@@ -3,12 +3,14 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use client_core::RecordsFeed;
 use gpui_kit::PlatformTextSystem;
 use image::RgbaImage;
+use protocol::model::{Observed, ReferenceAsk};
 
 use super::{Driver, Picture, TIMEOUT, open};
 use crate::gallery::frame;
-use crate::gallery::steps::Screen;
+use crate::gallery::steps::{Screen, Step};
 
 const SAME_IN_A_ROW: usize = 3;
 /// How long to give work on real threads a chance to change the screen between pictures.
@@ -24,7 +26,15 @@ pub(crate) fn take_with_its_window(
     screen: &Screen,
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (Picture, RgbaImage, Vec<String>) {
-    let (_dir, mut app) = open(screen.world, screen.frame.in_the_column(), text_system);
+    let saved_hubs = screen
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::SavedHubs(names) => Some(*names),
+            _ => None,
+        })
+        .unwrap_or(&[]);
+    let (_dir, mut app) = open(screen.hub, saved_hubs, screen.frame.in_the_column(), text_system);
     for step in screen.steps {
         app.step(step);
     }
@@ -67,9 +77,37 @@ impl Driver {
         last
     }
 
+    /// Taken once the hub has said what the window asks it, since that arrives on real threads, later than a few
+    /// pictures alike can tell.
     fn picture(&mut self) -> Capture {
-        self.frame();
+        self.references_said();
         let image = self.cx.capture_screenshot(self.handle).expect("take a picture of the gallery frame");
         Capture { image, problem: None }
+    }
+
+    /// Draws frames until the hub has said what each reference the window shows is, since one is drawn as the link
+    /// it's written as until then. A hub that can't be reached says nothing more, so there's nothing to wait for.
+    pub(super) fn references_said(&mut self) {
+        waiting::thread::until_ok(TIMEOUT, || {
+            self.frame();
+            let unsaid = self.unsaid_references();
+            if unsaid.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("timed out waiting for the hub to say what {} is", unsaid.join(", ")))
+            }
+        });
+    }
+
+    /// Read from what the app has taken in of the records, since what it hasn't, it hasn't drawn.
+    fn unsaid_references(&mut self) -> Vec<String> {
+        let view = self.view.clone();
+        self.cx.update(|cx| {
+            let view = view.read(cx);
+            let Some(feed) = view.feed().filter(RecordsFeed::connected) else { return Vec::new() };
+            let unsaid = |ask: &ReferenceAsk| matches!(view.records().reference_said(ask), Observed::NotKnown);
+            let shown = feed.github().shown().into_iter();
+            shown.filter(unsaid).map(|ask| format!("{}#{}", ask.repository, ask.number)).collect()
+        })
     }
 }

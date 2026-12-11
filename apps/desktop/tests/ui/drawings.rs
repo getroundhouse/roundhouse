@@ -33,9 +33,9 @@ fn as_text(svg: &str) -> FileContents {
 #[gpui_kit::test]
 fn an_svg_opened_from_all_files_shows_as_its_picture_and_source_shows_its_lines(cx: &mut TestAppContext) {
     let svg = drawing(10);
-    let (_hub, mut ui) = in_a_workspace(cx, |world, _| {
-        world.worktree = WorktreeFiles { paths: vec!["logo.svg".to_string()], folders: Vec::new(), truncated: false };
-        world.worktree_files.insert("logo.svg".to_string(), as_text(&svg));
+    let (_hub, mut ui) = in_a_workspace(cx, |hub, _| {
+        hub.set_worktree(WorktreeFiles { paths: vec!["logo.svg".to_string()], folders: Vec::new(), truncated: false });
+        hub.set_worktree_file("logo.svg", as_text(&svg));
     });
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-logo.svg"));
@@ -62,11 +62,11 @@ fn a_changed_svg_compares_as_pictures_and_source_shows_its_lines(cx: &mut TestAp
     let patch = format!(
         "diff --git a/logo.svg b/logo.svg\nindex 1a2b3c4..5d6e7f8 100644\n--- a/logo.svg\n+++ b/logo.svg\n@@ -1 +1 @@\n-{before}+{after}"
     );
-    let (_hub, mut ui) = in_a_workspace(cx, |world, workspace| {
+    let (_hub, mut ui) = in_a_workspace(cx, |hub, workspace| {
         let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
-        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch, truncated: false });
-        world.base_files.insert("logo.svg".to_string(), as_text(&before));
-        world.worktree_files.insert("logo.svg".to_string(), as_text(&after));
+        hub.set_diff(workspace, GitDiff { base_commit, patch, truncated: false });
+        hub.set_base_file("logo.svg", as_text(&before));
+        hub.set_worktree_file("logo.svg", as_text(&after));
     });
     let diff = ui.open_changes();
     let image = ui.cx.read_entity(&diff.file, |f, _| f.image.clone());
@@ -99,11 +99,11 @@ fn a_changed_svg_s_lines_let_go_of_the_keyboard_as_its_pictures_show(cx: &mut Te
     let patch = format!(
         "diff --git a/logo.svg b/logo.svg\nindex 1a2b3c4..5d6e7f8 100644\n--- a/logo.svg\n+++ b/logo.svg\n@@ -1 +1 @@\n-{before}+{after}"
     );
-    let (_hub, mut ui) = in_a_workspace(cx, |world, workspace| {
+    let (_hub, mut ui) = in_a_workspace(cx, |hub, workspace| {
         let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
-        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch, truncated: false });
-        world.base_files.insert("logo.svg".to_string(), as_text(&before));
-        world.worktree_files.insert("logo.svg".to_string(), as_text(&after));
+        hub.set_diff(workspace, GitDiff { base_commit, patch, truncated: false });
+        hub.set_base_file("logo.svg", as_text(&before));
+        hub.set_worktree_file("logo.svg", as_text(&after));
     });
     let diff = ui.open_changes();
     ui.open_diff_of(&diff, "logo.svg");

@@ -9,14 +9,14 @@ use protocol::capability::calls::output::McpContent;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{AttachmentId, HubSettingsChange, Seq, SessionId};
 
-use crate::support::{Stack, calls, is_alive, wait_until};
+use crate::support::{TestDaemon, calls, is_alive, wait_until};
 
 const SCREENSHOT: &str = "mcp:browser/take_screenshot {}";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Puts the stand-in where the hub keeps its builds, and returns where it writes what it was asked.
-fn with_a_stand_in(stack: &Stack) -> PathBuf {
-    let program = hub::BrowserBuilds::stand_in_at(&stack.paths().browser_dir).expect("a build for this machine");
+fn with_a_stand_in(daemon: &TestDaemon) -> PathBuf {
+    let program = hub::BrowserBuilds::stand_in_at(&daemon.paths().browser_dir).expect("a build for this machine");
     std::fs::create_dir_all(program.parent().unwrap()).unwrap();
     let stand_in = Path::new(env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin"));
     process::testing::install_program(stand_in, &program).unwrap();
@@ -37,9 +37,9 @@ fn browser(on: bool) -> HubSettingsChange {
 }
 
 /// The servers the agent was last launched with, by name.
-fn last_given(stack: &Stack) -> Vec<String> {
+fn last_given(daemon: &TestDaemon) -> Vec<String> {
     let told: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(stack.agent_state().join("last-mcp-config")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(daemon.agent_state().join("last-mcp-config")).unwrap()).unwrap();
     let mut given: Vec<_> = told["mcpServers"].as_object().unwrap().keys().cloned().collect();
     // Sorted, since a hub of a build with other features can write them in another order.
     given.sort();
@@ -53,8 +53,8 @@ type Shown = Vec<(AttachmentId, MediaType)>;
 type Said = (Option<String>, Vec<String>);
 
 /// Each tool's result in the chat, in turn: what it says, and its images.
-fn results(stack: &Stack, chat: &SessionId) -> Vec<(Said, Shown)> {
-    let (events, _) = stack.client().session_read(chat, Seq::new(1), 1000, true).unwrap();
+fn results(daemon: &TestDaemon, chat: &SessionId) -> Vec<(Said, Shown)> {
+    let (events, _) = daemon.client().session_read(chat, Seq::new(1), 1000, true).unwrap();
     let blocks = events.into_iter().filter_map(|event| match event.body {
         EventBody::AgentUser { blocks, .. } => Some(blocks),
         _ => None,
@@ -84,21 +84,21 @@ fn texts(output: &CallOutput) -> Said {
 /// shows as the call's line.
 #[test]
 fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_once_its_off_is_told_why_not() {
-    let stack = Stack::start();
-    let record = with_a_stand_in(&stack);
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let record = with_a_stand_in(&daemon);
+    let client = daemon.client();
     client.hub_configure(browser(true)).unwrap();
-    let (_, chat) = stack.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
 
     let shot = calls::run(&client, &chat.id, SCREENSHOT, 1);
-    let given_while_on = last_given(&stack);
+    let given_while_on = last_given(&daemon);
     let started = browsers(&record);
     client.hub_configure(browser(false)).unwrap();
     let refused = calls::run(&client, &chat.id, SCREENSHOT, 2);
 
     assert_eq!(given_while_on, ["browser", "roundhouse"]);
     let [(_, false)] = shot.as_slice() else { panic!("one call that worked: {shot:?}") };
-    let [(said, shown), (said_off, _)] = results(&stack, &chat.id).try_into().unwrap_or_else(|all| panic!("{all:?}"));
+    let [(said, shown), (said_off, _)] = results(&daemon, &chat.id).try_into().unwrap_or_else(|all| panic!("{all:?}"));
     let shot_said = "The chat's tab as it shows now: \"about:blank\" at about:blank.";
     assert_eq!(said, (Some("Took a screenshot".to_string()), vec![shot_said.to_string()]));
     let [(image, MediaType::Png)] = shown.as_slice() else { panic!("one PNG: {shown:?}") };

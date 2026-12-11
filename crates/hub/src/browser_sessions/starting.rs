@@ -1,5 +1,5 @@
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,6 +10,7 @@ use tokio::sync::{Notify, oneshot};
 use tokio::time::MissedTickBehavior;
 use tracing::warn;
 
+use super::builds::HubChrome;
 use super::keeper::keep;
 use super::sessions::{BrowserError, BrowserSessions, Running, State};
 
@@ -29,12 +30,11 @@ impl BrowserSessions {
             let _ = before.await;
             refused(&self.state.lock())?;
         }
-        let builds = self.builds()?;
+        let (dir, builds) = self.builds()?;
         let ensuring = builds.clone();
         let ensured = tokio::task::spawn_blocking(move || ensuring.ensure()).await;
-        ensured.map_err(|e| UpdateError::Folder { path: self.dir.clone(), source: io::Error::other(e) })??;
-        let (browser, events) =
-            Browser::start(&builds, &self.dir.join("profile"), &self.dir.join("chrome.log")).await?;
+        ensured.map_err(|e| UpdateError::Folder { path: dir.to_path_buf(), source: io::Error::other(e) })??;
+        let (browser, events) = Browser::start(&builds, &dir.join("profile"), &dir.join("chrome.log")).await?;
         let contexts = match Contexts::follow(browser.client(), events).await {
             Ok(contexts) => contexts,
             Err(e) => {
@@ -63,27 +63,20 @@ impl BrowserSessions {
         Ok(contexts)
     }
 
-    /// The builds of Chrome, in a folder of the hub's that only its user can open, which this makes.
-    fn builds(&self) -> Result<Builds, BrowserError> {
-        let source = self.source.clone().ok_or(BrowserError::NoBuild)?;
-        private_files::create_dir_all(&self.dir)
-            .map_err(|source| StartError::Folder { path: self.dir.clone(), source })?;
-        Ok(Builds::new(self.dir.join("builds"), source))
+    /// The hub's browser folder, which only its user can open, and which this makes, and the builds of Chrome in it.
+    fn builds(&self) -> Result<(&Path, Builds), BrowserError> {
+        let HubChrome { dir, source } = self.chrome.as_ref().ok_or(BrowserError::NoBuild)?;
+        private_files::create_dir_all(dir).map_err(|source| StartError::Folder { path: dir.clone(), source })?;
+        Ok((dir, Builds::new(dir.join("builds"), source.clone())))
     }
 
-    /// Looking for a newer Stable build at once, and then every [`BrowserSessions::look_every`]. `None` where Chrome
-    /// for Testing has no build for this machine.
+    /// Looking for a newer Stable build at once, and then every [`BrowserSessions::look_every`]. `None` for a hub that
+    /// runs no browser.
     pub(super) fn looks(&self) -> Option<impl Future<Output = ()> + Send + 'static> {
-        let (dir, source, every) = (self.dir.clone(), self.source.clone()?, self.look_every);
-        let builds = Builds::new(self.dir.join("builds"), source);
-        Some(look_for_builds(dir, builds, every, Arc::clone(&self.state)))
+        let HubChrome { dir, source } = self.chrome.clone()?;
+        let builds = Builds::new(dir.join("builds"), source);
+        Some(look_for_builds(dir, builds, self.look_every, Arc::clone(&self.state)))
     }
-}
-
-/// Whether Chrome for Testing has a build for this machine, as [`browser::Source::googles`] says, without which the
-/// hub can't run a browser, and shows no setting for one.
-pub(crate) fn runs_here() -> bool {
-    browser::Platform::of_this_machine().is_some()
 }
 
 /// Why no browser may start now: the hub is stopping, or the browser has been turned off.

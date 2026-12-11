@@ -7,7 +7,9 @@ use protocol::model::{
     AgentKind, DiffSide, PullRequestLinked, RecordKey, Rev, Seq, Session, SessionStatus, WorkspaceStatus,
 };
 
-use crate::support::{Stack, next_notice_of, session_of, wait_for_setup, wait_for_turn_end, wait_until, workspace_of};
+use crate::support::{
+    TestDaemon, next_notice_of, session_of, wait_for_setup, wait_for_turn_end, wait_until, workspace_of,
+};
 
 #[derive(Default)]
 struct Sidebar {
@@ -56,11 +58,11 @@ impl Sidebar {
 
 #[test]
 fn the_feed_reports_what_a_sidebar_shows() {
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     let feed = client.follow(protocol::client::subscriptions::Follow::Hub).unwrap();
 
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     assert_eq!(next_notice_of(&feed, "the repo", shown), HubNotice::Repo(repo.clone()));
     let workspace = client.workspace_create(&repo.id, Some("watched".into()), None, None).unwrap();
     // On its way as soon as it's recorded, then ready, then its setup running and finishing.
@@ -114,12 +116,12 @@ fn the_feed_reports_what_a_sidebar_shows() {
 
 #[test]
 fn a_client_copy_of_the_records_keeps_up_with_the_hub() {
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     // On a separate connection, so only the feed, and not the replies it would take in, can bring the changes.
-    let feed = RecordsFeed::start(&stack.client());
+    let feed = RecordsFeed::start(&daemon.client());
 
-    let (workspace, session) = stack.workspace(&client);
+    let (workspace, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     let kept = client.comment_add(&workspace.id, "a.txt", DiffSide::New, 1, "Kept", None).unwrap();
@@ -149,8 +151,8 @@ fn a_client_copy_of_the_records_keeps_up_with_the_hub() {
 
 #[test]
 fn a_client_copy_holds_what_each_kind_of_agent_offers_as_its_adapter_describes_it() {
-    let stack = Stack::start();
-    let client = stack.client();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
 
     let feed = RecordsFeed::start(&client);
 

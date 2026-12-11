@@ -3,8 +3,6 @@
 use std::io::Cursor;
 
 use client_core::FileToSend;
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text};
 use gpui_kit::component::TITLE_BAR_HEIGHT;
 use gpui_kit::{
     AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, MouseButton,
@@ -14,9 +12,11 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{AttachmentId, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::events::{finished_turn, first_turn, text};
+use test_hub::{AgentTurn, TestHub};
 use transcript::TranscriptEvent;
 
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::{Ui, scripted_workspace};
 
 /// Real, so the app can read its size, as it does for any image it shows.
 pub(crate) fn png() -> Vec<u8> {
@@ -33,19 +33,43 @@ fn sized(width: u32, height: u32, format: image::ImageFormat) -> Vec<u8> {
     bytes.into_inner()
 }
 
-fn open_a_chat<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui
+fn describe_attached(turn: &AgentTurn) -> String {
+    if turn.prompt.files.is_empty() {
+        return "nothing attached".to_string();
+    }
+    let parts: Vec<String> = turn
+        .prompt
+        .files
+        .iter()
+        .map(|file| {
+            let bytes = turn.attachment_bytes(&file.path).expect("hub wrote attachment to worker");
+            let (name, media) = (&file.attachment.name, file.attachment.media_type);
+            if media.is_bitmap() {
+                format!("{} {} bytes | {name}: on disk, {} bytes", media.mime(), bytes.len(), bytes.len())
+            } else if media == MediaType::Text {
+                let line = std::str::from_utf8(&bytes).unwrap().lines().next().unwrap_or_default();
+                format!("{name}: {line}")
+            } else {
+                format!("{name}: on disk, {} bytes", bytes.len())
+            }
+        })
+        .collect();
+    format!("attached: {}", parts.join(" | "))
+}
+
+fn open_scripted_attached_chat(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        let reply = describe_attached(&turn);
+        turn.say(reply);
+    });
+    (hub, ui)
 }
 
 /// Some apps copy a screenshot as a TIFF, which the agent can't be given.
 #[gpui_kit::test]
 fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_a_png(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
+    let (hub, mut ui) = open_scripted_attached_chat(cx);
 
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png())));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
@@ -62,7 +86,7 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
         _ => None,
     });
     let carried = carried.expect("the prompt carries the image");
-    assert_eq!(stack.client().attachment_read(&ui.active_chat(), &carried.id).unwrap(), png());
+    assert_eq!(hub.connect("test").unwrap().attachment_read(&ui.active_chat(), &carried.id).unwrap(), png());
 
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Tiff, encoded(image::ImageFormat::Tiff))));
     ui.wait("the TIFF to be attached", |ui| ui.attached() == ["Pasted image.png"]);
@@ -74,25 +98,24 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
     });
 }
 
-fn open_two_chats_on_a_fake_hub(
+fn open_two_chats_on_a_hub(
     cx: &mut TestAppContext,
-) -> (FakeHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let first = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let second = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+) -> (TestHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let first = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let second = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chats", |ui| ui.transcript().is_some() && ui.open_chats().len() == 2);
     ui.show_chat(&first);
-    (fake, ui, first, second)
+    (hub, ui, first, second)
 }
 
 #[gpui_kit::test]
 fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
-    let (world, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
-    let (_fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    let mut ui = crate::support::open_on_the_chat(cx, &hub, &chat);
     let dir = tempfile::tempdir().unwrap();
     let (notes, shot) = (dir.path().join("notes.txt"), dir.path().join("shot.png"));
     std::fs::write(&notes, "the plan\n").unwrap();
@@ -110,8 +133,7 @@ fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
+    let (_hub, mut ui) = open_scripted_attached_chat(cx);
     let dir = tempfile::tempdir().unwrap();
     let (log, blob, folder) = (dir.path().join("build.log"), dir.path().join("blob.bin"), dir.path().join("notes"));
     std::fs::write(&log, "error at line 42\n").unwrap();
@@ -133,7 +155,7 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
 /// A file can take a while to read.
 #[gpui_kit::test]
 fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut TestAppContext) {
-    let (_fake, mut ui, first, second) = open_two_chats_on_a_fake_hub(cx);
+    let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png())));
     ui.wait("the image to be attached", |ui| ui.attached().len() == 1);
 
@@ -157,7 +179,7 @@ fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut
 
 #[gpui_kit::test]
 fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppContext) {
-    let (_fake, mut ui, first, second) = open_two_chats_on_a_fake_hub(cx);
+    let (_hub, mut ui, first, second) = open_two_chats_on_a_hub(cx);
     let first_transcript = ui.transcript().unwrap();
     ui.show_chat(&second);
     let not_sent = |text: &str| TranscriptEvent::NotSent {
@@ -197,18 +219,17 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
         media_type: MediaType::Png,
         size_bytes,
     };
-    let mut world = World::default();
-    world.attachments.insert(carried.id.clone(), shot);
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    let hub = TestHub::new();
+    hub.attachments().add(carried.id.clone(), shot);
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let prompt = EventBody::UserPrompt {
         client_msg_id: None,
         prompt: Prompt::carrying("Look.".to_string(), vec![carried.clone()]),
         from: PromptFrom::Person,
     };
-    world.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
+    let mut ui = Ui::open_on(cx, &hub);
     let thumbnail = ElementId::Name(format!("picture/attachment/{}", carried.id).into());
     // The image is forty times as wide as it's tall, and a thumbnail is guessed to be under twice its height.
     ui.wait("the image's thumbnail", |ui| {

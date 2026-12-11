@@ -1,8 +1,7 @@
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use browser::{CommandError, Contexts, Source, StartError, Tab, TabError, TargetId, UpdateError};
+use browser::{CommandError, Contexts, StartError, Tab, TabError, TargetId, UpdateError};
 use parking_lot::Mutex;
 use protocol::model::{SessionId, WorkspaceId};
 use tokio::sync::{Mutex as AsyncMutex, Notify, oneshot};
@@ -10,6 +9,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::answered::Answered;
+use super::builds::{HubBrowser, HubChrome};
 use super::table::{Closed, Table};
 
 /// Each workspace's private session in the hub's browser, with a tab for each of its chats, as
@@ -17,10 +17,8 @@ use super::table::{Closed, Table};
 /// opens, and stops as the last closes, and nothing of either is stored. No session opens while the hub's setting has
 /// the browser off, which it is until a person turns it on.
 pub(crate) struct BrowserSessions {
-    /// The builds of Chrome, its profile and its log.
-    pub(super) dir: PathBuf,
-    /// Where builds come from. `None` where Chrome for Testing has no build for this machine.
-    pub(super) source: Option<Source>,
+    /// `None` for a hub that runs no browser, as where Chrome for Testing has no build for its machine.
+    pub(super) chrome: Option<HubChrome>,
     /// How often the hub looks for a newer Stable build while the browser is on.
     pub(super) look_every: Duration,
     pub(super) state: Arc<Mutex<State>>,
@@ -87,10 +85,9 @@ pub(crate) enum BrowserError {
 }
 
 impl BrowserSessions {
-    pub(crate) fn new(dir: PathBuf, source: Option<Source>, look_every: Duration) -> Self {
+    pub(crate) fn new(chrome: Option<HubChrome>, look_every: Duration) -> Self {
         Self {
-            dir,
-            source,
+            chrome,
             look_every,
             state: Arc::default(),
             one_at_a_time: AsyncMutex::new(()),
@@ -122,11 +119,15 @@ impl BrowserSessions {
         }
     }
 
+    pub(crate) fn can_run(&self) -> HubBrowser {
+        HubBrowser::of(self.chrome.as_ref())
+    }
+
     /// Whether the hub's setting has the browser on, which an agent launched now is told, so it has the browser's
-    /// tools. Never where Chrome for Testing has no build for this machine.
+    /// tools. Never on a hub that can't run one.
     pub(crate) fn is_on(&self) -> bool {
         let state = self.state.lock();
-        self.source.is_some() && state.on && !state.stopped
+        self.chrome.is_some() && state.on && !state.stopped
     }
 
     /// The tab the chat acts on in its workspace's session, opening the session, and starting the browser, if need be.

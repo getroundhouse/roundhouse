@@ -12,12 +12,12 @@ use protocol::model::{SessionId, SessionStatus};
 
 use crate::carrying_on::restart;
 use crate::support::{
-    Gate, Stack, assistant_text, quick_to_find_one_gone, read_all, signal, started_pid, wait_for_approval,
+    Gate, TestDaemon, assistant_text, quick_to_find_one_gone, read_all, signal, started_pid, wait_for_approval,
     wait_for_turn_end, wait_until,
 };
 
-fn hub_logged(stack: &Stack, event: &str) -> usize {
-    let log = std::fs::read_to_string(stack.hub_log()).unwrap_or_default();
+fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
+    let log = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default();
     log.lines().filter(|line| line.contains(&format!("\"event\":\"{event}\""))).count()
 }
 
@@ -29,15 +29,15 @@ fn user_prompts(client: &Connection, id: &SessionId) -> usize {
     count(&read_all(client, id), |b| matches!(b, EventBody::UserPrompt { .. }))
 }
 
-fn carried_on_after(stack: &Stack, before: usize) {
+fn carried_on_after(daemon: &TestDaemon, before: usize) {
     waiting::thread::until(Duration::from_secs(60), "the next hub to carry on with the worker", || {
-        hub_logged(stack, "recovery.worker_connected") > before
+        hub_logged(daemon, "recovery.worker_connected") > before
     });
 }
 
 /// A chat whose worker was cut off, a prompt sent meanwhile, and a hub that went before the worker was back.
 struct Restarted {
-    stack: Stack,
+    daemon: TestDaemon,
     client: Connection,
     session: SessionId,
     alpha: protocol::model::Seq,
@@ -45,10 +45,10 @@ struct Restarted {
 }
 
 fn restarted(idle: bool, graceful: bool) -> Restarted {
-    let mut stack = Stack::start_with(vec![quick_to_find_one_gone()]);
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone()]);
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     if idle {
         client.session_prompt(&session.id, "say:first", None).unwrap();
         wait_for_turn_end(&client, &session.id, 1);
@@ -57,23 +57,23 @@ fn restarted(idle: bool, graceful: bool) -> Restarted {
         wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     }
     started_pid(&read_all(&client, &session.id)).unwrap();
-    let worker = stack.worker_pid();
+    let worker = daemon.worker_pid();
     signal(worker, libc::SIGSTOP);
     waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
-        hub_logged(&stack, "worker.disconnected") > 0
+        hub_logged(&daemon, "worker.disconnected") > 0
     });
     let (alpha, _) = client.session_prompt(&session.id, "say:alpha", None).unwrap();
     drop(client);
     if graceful {
-        restart(&mut stack);
+        restart(&mut daemon);
     } else {
-        stack.kill_hub();
+        daemon.kill_hub();
     }
     signal(worker, libc::SIGCONT);
-    stack.start_hub();
-    carried_on_after(&stack, 0);
-    let client = stack.client();
-    Restarted { stack, client, session: session.id, alpha, tool }
+    daemon.start_hub();
+    carried_on_after(&daemon, 0);
+    let client = daemon.client();
+    Restarted { daemon, client, session: session.id, alpha, tool }
 }
 
 impl Restarted {
@@ -102,7 +102,7 @@ impl Restarted {
             self.client.session_get(&self.session).unwrap().status == SessionStatus::Idle
         });
         self.client.session_compact(&self.session, None).expect("compacting works");
-        let _ = &self.stack;
+        let _ = &self.daemon;
     }
 }
 
@@ -128,28 +128,28 @@ fn a_prompt_waiting_for_the_worker_reaches_an_idle_agent_once_though_the_hub_res
 
 /// Answered while the worker is cut off, so the next hub finds the answer in the log and the agent still waiting on it.
 fn answered_then_restarted(graceful: bool) {
-    let mut stack = Stack::start_with(vec![quick_to_find_one_gone()]);
-    let client = stack.client();
-    let (workspace, session) = stack.workspace_planning(&client);
+    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone()]);
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace_planning(&client);
     client.session_prompt(&session.id, "tool:echo x > x.txt", None).unwrap();
     let approval = wait_for_approval(&client, &session.id);
-    let worker = stack.worker_pid();
+    let worker = daemon.worker_pid();
     signal(worker, libc::SIGSTOP);
     waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
-        hub_logged(&stack, "worker.disconnected") > 0
+        hub_logged(&daemon, "worker.disconnected") > 0
     });
     client.session_decide(&session.id, &approval, protocol::fixtures::allow_once()).unwrap();
     drop(client);
     if graceful {
-        restart(&mut stack);
+        restart(&mut daemon);
     } else {
-        stack.kill_hub();
+        daemon.kill_hub();
     }
     signal(worker, libc::SIGCONT);
-    stack.start_hub();
-    carried_on_after(&stack, 0);
+    daemon.start_hub();
+    carried_on_after(&daemon, 0);
 
-    let client = stack.client();
+    let client = daemon.client();
     let events = wait_for_turn_end(&client, &session.id, 1);
     let written = std::path::PathBuf::from(workspace.path.unwrap()).join("x.txt");
     assert!(written.exists(), "the agent was given the answer, and ran what was allowed");
@@ -168,24 +168,24 @@ fn an_answer_kept_for_the_worker_reaches_the_agent_though_the_hub_restarted_clea
 
 /// The agent holds a prompt it was handed and hasn't read, so the next hub doesn't hand it over again.
 fn handed_then_restarted(graceful: bool) {
-    let mut stack = Stack::start_with(vec![quick_to_find_one_gone()]);
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let mut daemon = TestDaemon::start_with(vec![quick_to_find_one_gone()]);
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     let (steered, _) = client.session_prompt(&session.id, "say:steered", None).unwrap();
     tool.wait_for_a_prompt();
     drop(client);
     if graceful {
-        restart(&mut stack);
+        restart(&mut daemon);
     } else {
-        stack.kill_hub();
+        daemon.kill_hub();
     }
-    stack.start_hub();
-    carried_on_after(&stack, 0);
+    daemon.start_hub();
+    carried_on_after(&daemon, 0);
 
-    let client = stack.client();
+    let client = daemon.client();
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 1);
     let taken = |b: &EventBody| matches!(b, EventBody::PromptTaken { prompt } if *prompt == steered);

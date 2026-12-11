@@ -4,7 +4,7 @@ use protocol::model::{Proposal, ProposalId, ProposalRevision, RevisionNumber, Se
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 
 use super::super::{Hub, new_id};
-use crate::store::{Made, NewRevision, Revising, Withdrawing, now_ms};
+use crate::store::{Made, NewRevision, Revising, Withdrawing};
 
 impl Hub {
     /// Asked again with the same key, it returns the one it made.
@@ -22,7 +22,7 @@ impl Hub {
             return Ok(ProposalRecord { proposal, revision: None });
         }
         self.keep_from_agent(&session_id, attachments).await;
-        let made_at_ms = now_ms();
+        let made_at_ms = self.now_ms();
         let current = ProposalRevision {
             number: RevisionNumber::FIRST,
             changed: String::new(),
@@ -63,7 +63,7 @@ impl Hub {
         self.read_proposal(session_id, id.clone()).await?;
         self.keep_from_agent(session_id, attachments).await;
         let revision =
-            NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: now_ms(), images };
+            NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: self.now_ms(), images };
         let proposal = match self.blocking(move |store| store.revise_proposal(&id, &revision, &key)).await? {
             Revising::Wrote(Made::New(made)) => {
                 self.notify(HubNotice::Proposal(made.clone()));
@@ -86,7 +86,7 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "say why you're withdrawing it"));
         }
         self.read_proposal(session_id, id.clone()).await?;
-        let withdrawal = Withdrawal { why: why.trim().to_string(), call, at_ms: now_ms() };
+        let withdrawal = Withdrawal { why: why.trim().to_string(), call, at_ms: self.now_ms() };
         let proposal = match self.blocking(move |store| store.withdraw_proposal(&id, &withdrawal)).await? {
             Withdrawing::Withdrew(withdrawn) => {
                 self.notify(HubNotice::Proposal(withdrawn.clone()));

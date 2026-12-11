@@ -7,9 +7,7 @@ use serde::Serialize;
 
 use super::super::instances::{InstanceStage, record_instance};
 use super::super::made::{Made, inserted, made_by};
-use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, now_ms, rev_of, text_at, text_of,
-};
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
 
 const FIRST_PORT_BASE: u16 = 55_000;
 
@@ -57,7 +55,7 @@ columns! {
     } then {
         rev,
     }
-    written as WorkspaceValues with { client_request_id, repo_source, worker_environment }
+    written as WorkspaceValues with { client_request_id, repo_source, worker_environment }, updatable
 }
 
 /// The workspace's record as `conn` reads it, so inside a change its revision is that change's.
@@ -121,6 +119,41 @@ struct StoredLink<'a> {
     url: &'a str,
 }
 
+fn with_workspace_values<R>(
+    workspace: &Workspace,
+    placement: Option<&super::WorkspacePlacement>,
+    client_request_id: Option<&ClientRequestId>,
+    write: impl FnOnce(WorkspaceValues<'_>) -> Result<R, StoreError>,
+) -> Result<R, StoreError> {
+    let repo_source = placement.map(|p| serde_json::to_string(&p.source)).transpose()?.unwrap_or_default();
+    let worker_env = placement.map(|p| serde_json::to_string(&p.environment)).transpose()?.unwrap_or_default();
+    let values = WorkspaceValues {
+        id: &workspace.id.as_str(),
+        repo_id: &workspace.repo_id.as_str(),
+        name: &workspace.name,
+        branch: &workspace.branch.as_str(),
+        base_ref: &workspace.base_ref,
+        path: &workspace.path,
+        status: &text_of(&workspace.status),
+        provider: &workspace.provider.as_str(),
+        instance_id: &workspace.instance_id.as_str(),
+        created_at_ms: &workspace.created_at_ms,
+        archived_at_ms: &workspace.archived_at_ms,
+        setup: &serde_json::to_string(&workspace.setup)?,
+        port_base: &i64::from(workspace.port_base),
+        title: &workspace.title.as_deref(),
+        title_source: &text_of(&workspace.title_source),
+        pull_request_link: &linked_text(workspace.pull_request_link.as_ref())?,
+        user_active_at_ms: &workspace.user_active_at_ms,
+        comment_draft: &workspace.comment_draft.as_ref().map(serde_json::to_string).transpose()?,
+        pull_request_branch: &workspace.pull_request_branch.as_ref().map(BranchName::as_str),
+        client_request_id: &client_request_id.map(ClientRequestId::as_str),
+        repo_source: &repo_source,
+        worker_environment: &worker_env,
+    };
+    write(values)
+}
+
 impl Store {
     /// `None` if its name is taken in its repository. Its instance is recorded with it, so it's recorded before its
     /// provider is asked for it.
@@ -135,33 +168,11 @@ impl Store {
             return Ok(Some(Made::Earlier(made)));
         }
         let tx = conn.transaction()?;
-        let values = WorkspaceValues {
-            id: &workspace.id.as_str(),
-            repo_id: &workspace.repo_id.as_str(),
-            name: &workspace.name,
-            branch: &workspace.branch.as_str(),
-            base_ref: &workspace.base_ref,
-            path: &workspace.path,
-            status: &text_of(&workspace.status),
-            provider: &workspace.provider.as_str(),
-            instance_id: &workspace.instance_id.as_str(),
-            created_at_ms: &workspace.created_at_ms,
-            archived_at_ms: &workspace.archived_at_ms,
-            setup: &serde_json::to_string(&workspace.setup)?,
-            port_base: &i64::from(workspace.port_base),
-            title: &workspace.title.as_deref(),
-            title_source: &text_of(&workspace.title_source),
-            pull_request_link: &linked_text(workspace.pull_request_link.as_ref())?,
-            user_active_at_ms: &workspace.user_active_at_ms,
-            comment_draft: &workspace.comment_draft.as_ref().map(serde_json::to_string).transpose()?,
-            pull_request_branch: &workspace.pull_request_branch.as_ref().map(BranchName::as_str),
-            client_request_id: &client_request_id.map(ClientRequestId::as_str),
-            repo_source: &serde_json::to_string(&placement.source)?,
-            worker_environment: &serde_json::to_string(&placement.environment)?,
-        };
-        let insert =
-            format!("INSERT INTO workspaces {} ON CONFLICT (repo_id, name) DO NOTHING", WorkspaceValues::INSERT);
-        let added = tx.execute(&insert, values.params())?;
+        let added = with_workspace_values(workspace, Some(placement), client_request_id, |values| {
+            let insert =
+                format!("INSERT INTO workspaces {} ON CONFLICT (repo_id, name) DO NOTHING", WorkspaceValues::INSERT);
+            Ok(tx.execute(&insert, values.params())?)
+        })?;
         if added == 0 {
             return Ok(None);
         }
@@ -171,6 +182,18 @@ impl Store {
         let made = inserted(&tx, workspace.id.as_str())?;
         tx.commit()?;
         Ok(Some(made))
+    }
+
+    /// Replaces the columns of an existing workspace row using [`WorkspaceValues`], letting SQLite triggers assign the
+    /// new revision.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_update_workspace(&self, workspace: &Workspace) -> Result<Workspace, StoreError> {
+        with_workspace_values(workspace, None, None, |values| {
+            let sql = format!("UPDATE workspaces SET {} WHERE id = ?", WorkspaceValues::UPDATE_SET);
+            lock(&self.writer).execute(&sql, values.update_params(&workspace.id.as_str()))?;
+            Ok(())
+        })?;
+        self.get_workspace(&workspace.id)
     }
 
     /// `None` if there was nothing to remove.
@@ -229,7 +252,7 @@ impl Store {
         let conn = lock(&self.writer);
         match ended {
             Ended::Done => {
-                let archived_at = (moving == Move::Archive).then(now_ms);
+                let archived_at = (moving == Move::Archive).then(|| self.clock.now_ms());
                 conn.execute(
                     "UPDATE workspaces SET status = ?, archived_at_ms = ? WHERE id = ?",
                     params![text_of(&moving.after()), archived_at, id.as_str()],

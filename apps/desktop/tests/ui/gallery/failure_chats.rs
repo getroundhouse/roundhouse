@@ -1,11 +1,11 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{finished_turn, text};
-use client_core::fake_hub::{NOW_MS, World};
 use protocol::event::{Again, EventBody, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
 use protocol::model::SessionStatus;
 use protocol::tail::{Retrying, Tail};
 use spec_screens::chats::looked_around;
+use test_hub::events::{finished_turn, text};
+use test_hub::{NOW_MS, TestHub};
 
 use super::frame::CHAT;
 use super::screens::FOCUS;
@@ -13,35 +13,34 @@ use super::steps::{Screen, Step};
 use super::worlds::chat_world;
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen { name: "request-failed", frame: CHAT, world: Some(failed_world), steps: &[Step::Select(FOCUS)] },
-    Screen { name: "retrying", frame: CHAT, world: Some(retrying_world), steps: &[Step::Select(FOCUS)] },
+    Screen { name: "request-failed", frame: CHAT, hub: Some(failed_world), steps: &[Step::Select(FOCUS)] },
+    Screen { name: "retrying", frame: CHAT, hub: Some(retrying_world), steps: &[Step::Select(FOCUS)] },
 ];
 
-fn retrying_world() -> World {
-    let mut world = chat_world(SessionStatus::Running, looked_around());
-    let chat = world.sessions.last().unwrap().id.clone();
+fn retrying_world() -> TestHub {
+    let hub = chat_world(SessionStatus::Running, looked_around());
+    let chat = hub.last_session_id().unwrap();
+    hub.working_for(&chat, 41_300);
     let retrying = Retrying { run: None, attempt: 3, of: Some(10), status: Some(503), delay_ms: Some(2_400) };
-    world.tails.insert(chat.clone(), Tail { retrying: Some(retrying), ..Tail::default() });
-    world.working_for(&chat, 41_300);
-    world
+    hub.set_tail(&chat, Tail { retrying: Some(retrying), ..Tail::default() });
+    hub
 }
 
 /// Made up with an address, as the real one's has.
 pub(crate) const LIMIT_REACHED: &str = "You've reached your usage limit. Switch to another model, or manage usage at https://example.com/usage, to continue.";
 
 /// The hub says it stopped short on the turn that failed, so its card offers to try again.
-fn failed_world() -> World {
-    let mut world = chat_world(SessionStatus::Idle, failed());
-    stopped_short(&mut world);
-    world
+fn failed_world() -> TestHub {
+    let hub = chat_world(SessionStatus::Idle, failed());
+    stopped_short(&hub);
+    hub
 }
 
-/// The reply has been read, as the chat in front has on a real hub: the app marks one it shows unread, and a fake hub
-/// refuses to, which the window says in a banner.
-pub(super) fn stopped_short(world: &mut World) {
-    let chat = world.sessions.last().unwrap().id.clone();
-    world.read_reply(&chat);
-    world.sessions.last_mut().unwrap().reply_outcome = Some(TurnOutcome::Error);
+/// The reply has been read, as the chat in front has on a real hub.
+pub(super) fn stopped_short(hub: &TestHub) {
+    let chat = hub.last_session_id().unwrap();
+    hub.read_reply(&chat);
+    hub.update_session(&chat, |s| s.reply_outcome = Some(TurnOutcome::Error));
 }
 
 /// Saying it repeats the failure `again` says.

@@ -1,23 +1,30 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{command, first_turn, user_prompt};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ClipboardItem, TestAppContext, point, px};
-use protocol::capability::approvals::{Asks, Decision};
+use protocol::capability::approvals::{Asks, Decision, Request};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
-use protocol::event::EventBody;
+use protocol::capability::calls::output::Ended;
+use protocol::event::{AgentRunState, EventBody, TaskOutcome};
 use protocol::fixtures::{
-    ApprovalRequest, allow_once, approval_request, deny, tool_server, typed_command, typed_request,
+    ApprovalRequest, allow_once, approval_request, command_output, deny, tool_server, typed_call, typed_command,
+    typed_denied, typed_request, typed_result,
 };
-use protocol::model::{Record, RecordKey, Rev, SessionStatus, ToolServer, ToolServerName};
+use protocol::model::{ApprovalId, SessionStatus, SubagentId, ToolServer, ToolServerName, ToolUseId};
 use serde_json::json;
+use test_hub::events::{command, first_turn, user_prompt};
+use test_hub::{AgentTurn, TestHub};
 
-use crate::support::{FakeHub, Stack, Ui, id, one_chat, open_on_the_chat};
+use crate::support::{Ui, id, one_chat, open_on_the_chat, scripted_workspace};
 
 /// A removal the agent asks about even with full access, since what it removes is only known once it runs.
 const REMOVAL: &str = r#"rm -rf "$(cat gone-path)""#;
+const SAYS_ITS_FOR: &str = "Run a command the test asked for";
+const UNCHECKED_REASON: &str = "Dangerous rm operation on statically-unresolvable target: command substitution output";
 
 fn outcomes(ui: &Ui) -> Vec<Option<Decision>> {
     let outcome = |event: &protocol::event::SessionEvent| match &event.body {
@@ -27,26 +34,112 @@ fn outcomes(ui: &Ui) -> Vec<Option<Decision>> {
     ui.events().iter().filter_map(outcome).collect()
 }
 
-fn with_something_to_remove<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, std::path::PathBuf) {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    let workspace = ui.new_workspace();
-    let gone = ui.worktree(&workspace).join("gone");
-    ui.paste_text(r#"tool:mkdir gone && echo "$PWD/gone" > gone-path"#);
-    ui.press("enter");
-    ui.wait("the directory", |ui| ui.session_status() == Some(SessionStatus::Idle) && gone.exists());
-    (ui, gone)
+fn removal_request() -> Request {
+    let removal = Command { description: Some(SAYS_ITS_FOR.to_string()), ..typed_command(REMOVAL) };
+    Request {
+        asks: Asks::Call { call: Call::Command(removal) },
+        suggested: Vec::new(),
+        always: false,
+        why: Some(UNCHECKED_REASON.into()),
+    }
+}
+
+fn finish_command_call(
+    turn: &AgentTurn,
+    call_id: &str,
+    subagent: Option<SubagentId>,
+    decision: Decision,
+    removed: &AtomicBool,
+) {
+    let block = match decision {
+        Decision::Deny { words, .. } => {
+            let text = words.as_deref().unwrap_or("denied");
+            typed_denied(call_id, text, words.as_deref())
+        }
+        Decision::Allow { .. } => {
+            removed.store(true, Ordering::SeqCst);
+            typed_result(call_id, command_output("", Some(0), Ended::Exited), false)
+        }
+        other => panic!("unexpected decision for command approval: {other:?}"),
+    };
+    turn.event(EventBody::AgentUser { subagent, blocks: vec![block] });
+}
+
+async fn run_asking_subagents(turn: &mut AgentTurn, removed: &AtomicBool) {
+    let mut pending = Vec::new();
+    for n in 1..=2 {
+        let (agent_call, sub, call, approval) = (
+            ToolUseId::from(format!("agent-{n}")),
+            SubagentId::from(format!("sub-{n}")),
+            format!("call-{n}"),
+            ApprovalId::from(format!("approval-{n}")),
+        );
+        let desc = format!("Check {n}");
+        turn.event(EventBody::SubagentStarted {
+            call: agent_call,
+            subagent: Some(sub.clone()),
+            kind: Some("general-purpose".into()),
+            description: Some(desc.clone()),
+            prompt: Some(format!("{desc}.")),
+            in_background: true,
+        });
+        let cmd = Command { description: Some(SAYS_ITS_FOR.to_string()), ..typed_command(REMOVAL) };
+        turn.event(EventBody::Assistant {
+            message_id: Some(turn.next_id("msg").into()),
+            subagent: Some(sub.clone()),
+            model: None,
+            blocks: vec![typed_call(&call, Call::Command(cmd))],
+            first_index: None,
+        });
+        if n == 1 {
+            turn.event(EventBody::AgentState { state: AgentRunState::RequiresAction });
+        }
+        turn.event(EventBody::ApprovalRequested {
+            approval_id: approval.clone(),
+            request: Box::new(removal_request()),
+            tool_use_id: Some(call.clone().into()),
+            asked_by: Some(sub.clone()),
+        });
+        pending.push((approval, sub, call));
+    }
+    while !pending.is_empty() {
+        let Some((answered, decision)) = turn.next_decision().await else { return };
+        let pos = pending.iter().position(|(id, _, _)| *id == answered).unwrap();
+        let (_, sub, call) = pending.remove(pos);
+        finish_command_call(turn, &call, Some(sub.clone()), decision, removed);
+        turn.event(EventBody::SubagentEnded {
+            subagent: sub,
+            outcome: TaskOutcome::Finished,
+            report: Some("Done.".into()),
+            context_tokens: None,
+        });
+    }
+    turn.event(EventBody::AgentState { state: AgentRunState::Running });
 }
 
 #[gpui_kit::test]
 fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, gone) = with_something_to_remove(cx, &stack);
+    let (hub, mut ui) = scripted_workspace(cx);
+    let removed = Arc::new(AtomicBool::new(false));
+    let removed_in_turn = Arc::clone(&removed);
+    hub.queue_turn(move |mut turn| {
+        let removed_in_turn = Arc::clone(&removed_in_turn);
+        async move {
+            let call_id = "toolu-1";
+            turn.event(command(&turn.next_id("msg"), call_id, REMOVAL, Some(SAYS_ITS_FOR)));
+            if let Some(decision) =
+                turn.ask_approval("approval-1".into(), Some(call_id.into()), None, removal_request()).await
+            {
+                finish_command_call(&turn, call_id, None, decision, &removed_in_turn);
+            }
+        }
+    });
 
     ui.ask(&format!("tool:{REMOVAL}"));
     assert!(!ui.has(id("add")), "the composer is put away");
     assert!(ui.shows_label("question-given", REMOVAL), "the command, whole");
     assert!(ui.has(id("question-reason")) && !ui.has(id("question-skip")));
-    assert!(ui.shows_label("question-text", "Run a command the test asked for"), "what the agent said it's for");
+    assert!(ui.shows_label("question-text", SAYS_ITS_FOR), "what the agent said it's for");
 
     // With Allow chosen and nothing typed, Enter in the typing row sends nothing, since the row says it denies.
     ui.click(id("question-answer-0"));
@@ -54,7 +147,7 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     ui.press("enter");
     ui.frame();
     assert_eq!(ui.session_status(), Some(SessionStatus::WaitingApproval), "nothing was sent");
-    assert!(gone.exists() && outcomes(&ui).is_empty());
+    assert!(!removed.load(Ordering::SeqCst) && outcomes(&ui).is_empty());
 
     // Nor does a sentence meant for the composer: a key that types something takes back the Allow its `1` chose, so
     // its Enter sends nothing.
@@ -66,7 +159,7 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     ui.press("enter");
     ui.view().drafts().flushed().recv().unwrap();
     assert_eq!(ui.session_status(), Some(SessionStatus::WaitingApproval), "nothing was sent");
-    assert!(gone.exists() && outcomes(&ui).is_empty());
+    assert!(!removed.load(Ordering::SeqCst) && outcomes(&ui).is_empty());
 
     ui.click(id("question-other"));
     ui.input("Remove it by its full path");
@@ -74,7 +167,7 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     ui.wait("the person's words", |ui| ui.told_to_agent().contains("Remove it by its full path"));
     ui.wait_for_the_turn();
     assert_eq!(outcomes(&ui), [Some(deny(Some("Remove it by its full path")))]);
-    assert!(gone.exists(), "denied, so nothing was removed");
+    assert!(!removed.load(Ordering::SeqCst), "denied, so nothing was removed");
     assert!(ui.has(id("add")), "the composer is back");
     let denied = "Denied: Remove it by its full path";
     ui.wait("the call to say so", |ui| ui.shows_label("call-denied", denied));
@@ -82,8 +175,15 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
 
 #[gpui_kit::test]
 fn subagents_that_ask_at_once_are_asked_in_turn_with_who_asks_and_how_many_wait(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, gone) = with_something_to_remove(cx, &stack);
+    let (hub, mut ui) = scripted_workspace(cx);
+    let removed = Arc::new(AtomicBool::new(false));
+    let removed_in_turn = Arc::clone(&removed);
+    hub.queue_turn(move |mut turn| {
+        let removed_in_turn = Arc::clone(&removed_in_turn);
+        async move {
+            run_asking_subagents(&mut turn, &removed_in_turn).await;
+        }
+    });
 
     ui.ask(&format!("agents-ask:2:{REMOVAL}"));
     ui.wait("who asks", |ui| ui.shows_label("question-header", "Command · Check 1"));
@@ -93,21 +193,21 @@ fn subagents_that_ask_at_once_are_asked_in_turn_with_who_asks_and_how_many_wait(
     ui.click(id("question-send"));
     ui.wait("the second to be asked", |ui| ui.shows_label("question-header", "Command · Check 2"));
     assert!(!ui.has(id("question-more-waiting")));
-    assert!(gone.exists(), "the first was denied");
+    assert!(!removed.load(Ordering::SeqCst), "the first was denied");
 
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
-    // The chat's record says it's idle on the hub's feed, apart from its events, and the worktree changes on the disk,
-    // so the answers recorded are waited for, with the end of their turn, rather than read as soon as the chat is idle.
+    // The chat's record says it's idle on the hub's feed, apart from its events, so the answers recorded are waited
+    // for, with the end of their turn, rather than read as soon as the chat is idle.
     ui.wait("the removal, and its turn to be drawn to its end", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && !gone.exists() && ui.turn_drawn_to_its_end()
+        ui.session_status() == Some(SessionStatus::Idle) && removed.load(Ordering::SeqCst) && ui.turn_drawn_to_its_end()
     });
     assert_eq!(outcomes(&ui), [Some(deny(None)), Some(allow_once())]);
 }
 
 #[gpui_kit::test]
 fn the_command_asked_about_can_be_selected_and_copied_while_the_typing_row_has_focus(cx: &mut TestAppContext) {
-    let (_fake, mut ui) = asked_to_remove(cx);
+    let (_hub, mut ui) = asked_to_remove(cx);
     ui.click(id("question-other"));
 
     let given = ui.bounds(id("question-given"));
@@ -127,11 +227,10 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     let input = json!({ "title": "Signals should say why a train stopped" });
     let call = Call::Mcp { server: "GitHub_Northwind".into(), tool: "create_issue".into(), input };
     let events = first_turn(user_prompt("File it."), [typed_request("approval-1", "mcp-1", call)]);
-    let (mut world, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
     let named = |id: &str, name: &str| ToolServer { name: ToolServerName::stored(name.into()), ..tool_server(id) };
-    world.tool_servers.push(named("github", "GitHub (Northwind)"));
-    let (added, removed) = (world.after(), Rev::new(world.after().get() + 1));
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    hub.tool_servers().add(&named("github", "GitHub (Northwind)"));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     let whole = "{\n  \"title\": \"Signals should say why a train stopped\"\n}";
     ui.wait("the request", |ui| ui.shows_label("question-given", whole));
@@ -141,23 +240,22 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     let transcript = ui.transcript().unwrap();
     let panel = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.question().unwrap().entity_id());
     let before = panel(&ui);
-    // The fake hub's servers never change, so client-core is told of each change as the hub's feed would tell it, and
-    // the window hands the transcript the servers as it does in the app.
-    let feed = ui.view().feed().unwrap();
-    let gone = |id: &str, rev| feed.take_removal(RecordKey::ToolServer { id: id.into() }, rev);
+    let repo = hub.repos()[0].id.clone();
     let mut follow = |shown: &str| {
         let found = |ui: &mut Ui<'_>| format!("the header says {:?}", ui.labels_in("question-header"));
         ui.wait_saying(shown, |ui| ui.shows_label("question-header", shown), found);
     };
-    gone("github", added);
-    feed.take_record(Record::ToolServer(ToolServer { rev: added, ..named("github-2", "GitHub, Northwind") }));
+    hub.tool_servers().remove(&"github".into());
+    let replacement = named("github-2", "GitHub, Northwind");
+    hub.tool_servers().add(&replacement);
+    hub.tool_servers().set_for_repo(&repo, std::slice::from_ref(&replacement.id));
     follow("Create issue · GitHub, Northwind");
-    gone("github-2", removed);
+    hub.tool_servers().remove(&"github-2".into());
     follow("Create issue · GitHub_Northwind");
     assert_eq!(panel(&ui), before);
 }
 
-fn asked_to_remove(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
+fn asked_to_remove(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let says_its_for = "Run a command the test asked for";
     let removal = Command { description: Some(says_its_for.to_string()), ..typed_command(REMOVAL) };
     let request = ApprovalRequest {
@@ -170,12 +268,11 @@ fn asked_to_remove(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
         user_prompt(&format!("tool:{REMOVAL}")),
         [command("msg-1", "toolu-1", REMOVAL, Some(says_its_for)), request.into()],
     );
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::WaitingApproval, events);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::WaitingApproval, events);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the request", |ui| ui.shows_label("question-given", REMOVAL));
-    (fake, ui)
+    (hub, ui)
 }

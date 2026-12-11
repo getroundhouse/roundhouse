@@ -24,7 +24,7 @@ pub struct Saved {
 
 /// Saves the edit `hunks`, made from the text `made_from` names, to the file at `path`, as `WorkspaceFilePatch` says:
 /// what to reply and what to write, or why it's refused, worded for a person after "Couldn't save: ". The worker and
-/// the fake hub both save by it, so a test of the app sees the worker's refusals.
+/// `test-hub`'s stand-in worker both save by it, so a test of the app sees the worker's refusals.
 pub fn save(path: &str, found: Found<'_>, hunks: &str, made_from: &TextHash) -> Result<Saved, ApiError> {
     let refused = |why: &str| ApiError::new(ErrorCode::InvalidRequest, format!("{path} {why}"));
     // Made by the app, so one that can't be read, or doesn't fit the text it says it was made from, is the app's

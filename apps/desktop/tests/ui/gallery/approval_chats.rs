@@ -1,10 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    command, denied as denied_with, first_turn, launched, replied, subagent, subagent_started, subagents_listed, text,
-    typed_call, user_prompt, within,
-};
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Edit, Replace, Replaces, Runs};
@@ -12,35 +7,40 @@ use protocol::event::EventBody;
 use protocol::fixtures::{ApprovalRequest, approval_request, decided, deny, typed_command, typed_request};
 use protocol::model::{AgentKind, SessionStatus};
 use spec_screens::chats::{self, looked_around};
+use test_hub::TestHub;
+use test_hub::events::{
+    command, denied as denied_with, first_turn, launched, replied, subagent, subagent_started, subagents_listed, text,
+    typed_call, user_prompt, within,
+};
 
 use super::frame::{CHAT, QUESTION};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::typed_chats;
-use super::worlds::{chat_with_a_server, chat_world, in_plan_mode};
+use super::worlds::{chat_with_a_server, chat_world, in_plan_mode, sidebar};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "approval",
-        world: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, chats::approval()))),
+        hub: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, chats::approval()))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS), Step::Click("question-answer-0")],
     },
     Screen {
         name: "approval-denied",
-        world: Some(|| in_plan_mode(chat_world(SessionStatus::Idle, denied()))),
+        hub: Some(|| in_plan_mode(chat_world(SessionStatus::Idle, denied()))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "approval-full-access",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, removal(1))),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, removal(1))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "approval-denying",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, removal(3))),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, removal(3))),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -50,14 +50,14 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "approval-edit",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, edit())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, edit())),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
-    Screen { name: "approval-patch", world: Some(codex_patching), frame: QUESTION, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "approval-patch", hub: Some(codex_patching), frame: QUESTION, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "approval-mcp",
-        world: Some(|| in_plan_mode(chat_with_a_server(SessionStatus::WaitingApproval, filing()))),
+        hub: Some(|| in_plan_mode(chat_with_a_server(SessionStatus::WaitingApproval, filing()))),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
@@ -77,13 +77,16 @@ fn filing() -> Vec<EventBody> {
 
 /// A Codex chat waiting on approval of a patch, on a hub that describes its agents as the app's hub does, so the
 /// request is asked as Codex takes an answer, which is without words.
-fn codex_patching() -> World {
-    let mut world = chat_world(SessionStatus::WaitingApproval, patched());
-    world.agents = Some(agents::descriptions());
-    for chat in &mut world.sessions {
-        chat.agent = AgentKind::Codex;
+fn codex_patching() -> TestHub {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let focus = sidebar(&hub);
+    hub.chat(&focus, SessionStatus::WaitingApproval, patched());
+    for workspace in hub.workspaces() {
+        for chat in hub.sessions(&workspace.id) {
+            hub.update_session(&chat.id, |session| session.agent = AgentKind::Codex);
+        }
     }
-    world
+    hub
 }
 
 fn patched() -> Vec<EventBody> {

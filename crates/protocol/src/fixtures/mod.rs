@@ -31,6 +31,7 @@ pub use tool_server::{
     chat_with_tool_servers, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access,
 };
 
+pub mod events;
 pub mod observed;
 
 mod files;

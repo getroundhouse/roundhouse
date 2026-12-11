@@ -7,7 +7,7 @@ use protocol::capability::settings::Settings;
 use protocol::event::EventBody;
 use protocol::model::{CacheTtl, ModelName, Observation, PromptCache, SessionId};
 
-use crate::support::{self, Stack, wait_for_turn_end, wait_until};
+use crate::support::{self, TestDaemon, wait_for_turn_end, wait_until};
 
 fn now_ms() -> i64 {
     i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap()
@@ -40,9 +40,9 @@ pub(crate) fn cache_held(client: &Connection, session: &SessionId) -> PromptCach
 
 #[test]
 fn the_hub_says_when_a_chats_agents_newest_request_was_sent_and_for_how_long_its_cache_lasts() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let nothing_cached = |cache: Option<&PromptCache>| cache.is_none();
     cache_once(&client, &session.id, "the agent hasn't asked anything yet", nothing_cached);
 
@@ -59,9 +59,9 @@ fn the_hub_says_when_a_chats_agents_newest_request_was_sent_and_for_how_long_its
 
 #[test]
 fn a_prompt_whose_request_wrote_the_conversation_again_found_the_cache_expired_and_one_that_read_it_didnt() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     let PromptCache { used_at_ms: first_sent, .. } = cache_held(&client, &session.id);
@@ -87,9 +87,9 @@ fn a_prompt_whose_request_wrote_the_conversation_again_found_the_cache_expired_a
 
 #[test]
 fn a_compacted_chats_cache_holds_none_of_its_conversation_and_a_later_request_fills_it_again() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     cache_held(&client, &session.id);
@@ -105,9 +105,9 @@ fn a_compacted_chats_cache_holds_none_of_its_conversation_and_a_later_request_fi
 
 #[test]
 fn choosing_another_model_leaves_nothing_cached_and_choosing_the_same_leaves_the_cache() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     cache_held(&client, &session.id);

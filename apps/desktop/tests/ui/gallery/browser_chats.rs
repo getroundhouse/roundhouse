@@ -3,14 +3,14 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::calls::output::McpContent;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
 use protocol::model::{AttachmentId, SessionStatus};
 use serde_json::{Value, json};
+use test_hub::TestHub;
+use test_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 
 use super::pictures;
 use super::worlds::sidebar;
@@ -18,9 +18,9 @@ use super::worlds::sidebar;
 /// The screenshot's line, which the screens open.
 pub(crate) const SCREENSHOT: &str = "Took a screenshot of shop.example";
 
-pub(crate) fn browser_calls() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+pub(crate) fn browser_calls() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     let shot = pictures::shop_page();
     let size_bytes = u64::try_from(shot.len()).unwrap();
     let image = Attachment {
@@ -29,9 +29,9 @@ pub(crate) fn browser_calls() -> World {
         media_type: MediaType::Png,
         size_bytes,
     };
-    world.attachments.insert(image.id.clone(), shot);
-    world.chat(&focus, SessionStatus::Idle, calls(image));
-    world
+    let chat = hub.chat(&focus, SessionStatus::Idle, calls(image.clone()));
+    hub.attachments().add_from_agent(&chat, &image, shot);
+    hub
 }
 
 fn calls(image: Attachment) -> Vec<EventBody> {

@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text_pointing, user_prompt};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{first_turn, replied, text_pointing, user_prompt};
 
 use super::pictures;
 use super::worlds::chat_world;
@@ -25,7 +25,7 @@ const RECORDING: &str = ".context/recordings/setting-up.webm";
 const OFF: &str = "docs/screens/wake-off.png";
 const ON: &str = "docs/screens/wake-on.png";
 
-pub(super) fn pointed() -> World {
+pub(super) fn pointed() -> TestHub {
     let reply = format!(
         "The board reads each signal's own aspect now, so the fourth shows red while it's at stop.\n\n\
          ![The board after the fix]({AFTER})\n\nThe screenshot is in `docs/screens/`, beside the design."
@@ -36,7 +36,7 @@ pub(super) fn pointed() -> World {
     pointing(prompt, &reply, vec![(AFTER, MediaType::Png, pictures::signal_board())])
 }
 
-pub(super) fn pointed_at_a_video() -> World {
+pub(super) fn pointed_at_a_video() -> TestHub {
     let reply = format!(
         "Setup's progress shows in the chat now, as each step starts and ends. Here it is running:\n\n\
          ![A workspace setting up]({RECORDING})\n\nThe recording is in `.context/recordings/`."
@@ -48,7 +48,7 @@ pub(super) fn pointed_at_a_video() -> World {
 }
 
 /// One per line, with no empty line between them, which Markdown reads as one paragraph.
-pub(super) fn pointed_on_lines() -> World {
+pub(super) fn pointed_on_lines() -> TestHub {
     let reply = format!(
         "Keeping the Mac awake is a setting now, under the hub's settings. Off, then on:\n\n\
          ![The setting off]({OFF})\n![The setting on]({ON})\n\nBoth screenshots are in `docs/screens/`."
@@ -61,7 +61,7 @@ pub(super) fn pointed_on_lines() -> World {
     )
 }
 
-pub(super) fn pointed_among_words() -> World {
+pub(super) fn pointed_among_words() -> TestHub {
     let reply = format!(
         "Keeping the Mac awake is a setting now. Turned on, its row reads ![The setting on]({ON}) in the \
          hub's settings, and the screenshot is in `docs/screens/`."
@@ -70,7 +70,7 @@ pub(super) fn pointed_among_words() -> World {
     pointing(prompt, &reply, vec![(ON, MediaType::Png, pictures::setting(true))])
 }
 
-pub(super) fn diagrammed() -> World {
+pub(super) fn diagrammed() -> TestHub {
     let reply = "Here's how a prompt reaches the agent now:\n\n\
                  ```mermaid\n\
                  flowchart LR\n  \
@@ -85,24 +85,27 @@ pub(super) fn diagrammed() -> World {
     pointing("How does a prompt reach the agent now? Draw it.", reply, Vec::new())
 }
 
-pub(super) fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) -> World {
+pub(super) fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) -> TestHub {
     let attachment = |(address, media_type, bytes): &(&str, MediaType, Vec<u8>)| Attachment {
-        id: AttachmentId::from(format!("kept-{address}")),
+        id: AttachmentId::from(format!("kept-{}", address.replace(['/', '.'], "-"))),
         name: address.rsplit('/').next().unwrap_or(address).into(),
         media_type: *media_type,
         size_bytes: u64::try_from(bytes.len()).unwrap(),
     };
     let images: Vec<LinkedImage> =
         kept.iter().map(|kept| LinkedImage { address: kept.0.to_string(), attachment: attachment(kept) }).collect();
-    let ids: Vec<AttachmentId> = images.iter().map(|image| image.attachment.id.clone()).collect();
+    let attachments: Vec<Attachment> = images.iter().map(|image| image.attachment.clone()).collect();
     let events = first_turn(user_prompt(prompt), [text_pointing("msg-1", reply, images), replied(reply, 9, 0.05)]);
-    let mut world = chat_world(SessionStatus::Idle, events);
-    world.attachments.extend(ids.into_iter().zip(kept.into_iter().map(|(_, _, bytes)| bytes)));
-    world
+    let hub = chat_world(SessionStatus::Idle, events);
+    let chat = hub.last_session_id().unwrap();
+    for (file, (_, _, bytes)) in attachments.into_iter().zip(kept) {
+        hub.attachments().add_from_agent(&chat, &file, bytes);
+    }
+    hub
 }
 
 /// Its second edge's label is quoted only in part, which Mermaid refuses.
-pub(super) fn not_drawn() -> World {
+pub(super) fn not_drawn() -> TestHub {
     let reply = "Here's where a train's route is checked:\n\n\
                  ```mermaid\n\
                  flowchart LR\n  \

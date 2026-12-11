@@ -4,7 +4,7 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
 
-use crate::support::{Stack, Ui, hub_environment, sidebar_row};
+use crate::support::{TestDaemon, Ui, hub_environment, sidebar_row};
 
 const PAIR: &str =
     if cfg!(target_os = "macos") { "Pair a device with this Mac…" } else { "Pair a device with this computer…" };
@@ -12,9 +12,9 @@ const CONNECT: &str = "Connect another hub…";
 
 #[gpui_kit::test]
 fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _hub = stack.start_hub_ahead(&hub_environment());
-    let mut ui = Ui::open(cx, &stack);
+    let daemon = TestDaemon::new();
+    let _hub = daemon.start_hub_ahead(&hub_environment());
+    let mut ui = Ui::open(cx, &daemon);
 
     ui.click("hub-switcher");
     ui.click_menu_item(PAIR);
@@ -40,12 +40,12 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
 fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this_computers_name(
     cx: &mut TestAppContext,
 ) {
-    let local = Stack::new();
+    let local = TestDaemon::new();
     let _local_hub = local.start_hub_ahead(&hub_environment());
     let local_repo = local.client().repo_add(local.repo().to_str().unwrap()).unwrap();
     let local_ws = local.client().workspace_create(&local_repo.id, None, None, None).unwrap();
 
-    let remote = Stack::new();
+    let remote = TestDaemon::new();
     let _remote_hub = remote.start_hub_ahead(&hub_environment());
     let mut ui = Ui::open(cx, &local);
     ui.cx.update(|cx| desktop::app::the_device_name_is("Ada’s MacBook Air", cx));
@@ -120,9 +120,9 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
 
 #[gpui_kit::test]
 fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(cx: &mut TestAppContext) {
-    let local = Stack::new();
+    let local = TestDaemon::new();
     let _local_hub = local.start_hub_ahead(&hub_environment());
-    let remote = Stack::new();
+    let remote = TestDaemon::new();
     let remote_hub = remote.start_hub_ahead(&hub_environment());
     let repo = remote.client().repo_add(remote.repo().to_str().unwrap()).unwrap();
     let ws = remote.client().workspace_create(&repo.id, None, None, None).unwrap();
@@ -145,7 +145,7 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
 }
 
-fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &Stack, local: &Stack) {
+fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &TestDaemon, local: &TestDaemon) {
     ui.click("add-project");
     ui.wait("Add project's dialog", |ui| ui.has("add-project-dialog"));
     assert!(!ui.has("add-project-folder"), "no folder to choose on the other machine");
@@ -155,8 +155,9 @@ fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &Stack, local: &
     ui.click("add-project-confirm");
     ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
 
-    let named =
-        |stack: &Stack| stack.client().repo_list().unwrap().into_iter().map(|repo| repo.name).collect::<Vec<_>>();
+    let named = |daemon: &TestDaemon| {
+        daemon.client().repo_list().unwrap().into_iter().map(|repo| repo.name).collect::<Vec<_>>()
+    };
     assert_eq!(named(remote), ["elsewhere"], "added to the remote hub");
     assert!(!named(local).contains(&"elsewhere".to_owned()), "and not to this machine's");
 }

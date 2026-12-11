@@ -78,9 +78,8 @@ async fn a_request_for_a_worker_waits_for_its_provider_to_say_whether_it_is_gone
     hub.disconnected.clear(&workspace.id);
     let started = asking.await.unwrap();
 
-    // It tried to start one, which a stand-in has no command for, rather than being told it's waited for.
-    let error = started.unwrap_err();
-    assert!(!error.message.contains("waited for"), "refused: {}", error.message);
+    // Once cleared, the request proceeds to start a fresh worker cleanly rather than being refused as waited for.
+    started.unwrap();
 }
 
 #[tokio::test(start_paused = true)]

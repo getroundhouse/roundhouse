@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -15,7 +15,9 @@ pub struct Repositories(Arc<Mutex<Set>>);
 struct Set {
     named: BTreeMap<String, String>,
     hidden: Vec<String>,
+    hidden_from_lookup: BTreeSet<String>,
     only_to: BTreeMap<String, String>,
+    private: BTreeSet<String>,
     served_at: BTreeMap<String, String>,
     failing: bool,
     queries: usize,
@@ -36,7 +38,24 @@ impl Repositories {
 
     /// It's listed as private, as GitHub shows a private one to its owner.
     pub fn show_only_to(&self, id: &str, token: &str) {
-        self.0.lock().only_to.insert(id.to_string(), token.to_string());
+        self.visible_to(id, token, true);
+    }
+
+    /// Limits repository `id` to `token` and controls whether it is reported as private.
+    pub fn visible_to(&self, id: &str, token: &str, private: bool) {
+        let mut set = self.0.lock();
+        set.only_to.insert(id.to_string(), token.to_string());
+        if private {
+            set.private.insert(id.to_string());
+        } else {
+            set.private.remove(id);
+        }
+    }
+
+    /// Lists `id` in `viewer { repositories(...) }` while returning `NOT_FOUND` for `node(id:)` / `repository(...)`
+    /// lookups (e.g. a repository deleted between listing and adding).
+    pub fn hide_from_lookup(&self, id: &str) {
+        self.0.lock().hidden_from_lookup.insert(id.to_string());
     }
 
     /// Serves repository `id` from `url` in place of its address on github.com, for a test that has a machine clone
@@ -79,7 +98,7 @@ impl Repositories {
             (alias, set.named.contains_key(id).then(|| id.to_string()))
         });
         for (alias, id) in by_name.chain(by_id).collect::<Vec<_>>() {
-            if let Some(id) = id.filter(|id| set.shows(id, token)) {
+            if let Some(id) = id.filter(|id| set.shows(id, token) && !set.hidden_from_lookup.contains(id)) {
                 data[alias] = set.repository(&id);
             } else {
                 let message = "Could not resolve to a Repository.";
@@ -116,7 +135,7 @@ impl Set {
             .take(first)
             .map(|(id, _)| {
                 let mut node = self.repository(id);
-                node["isPrivate"] = json!(self.only_to.contains_key(*id));
+                node["isPrivate"] = json!(self.private.contains(*id));
                 node
             })
             .collect();

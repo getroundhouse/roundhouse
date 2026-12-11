@@ -72,6 +72,7 @@ fn layer_dependencies_follow_the_architecture() {
     check_boundary_layers(&graph, &mut violations);
     check_standalone_crates(&graph, &mut violations);
     check_the_app_builds_the_kit_from_its_copy(&graph, &mut violations);
+    check_no_production_crate_depends_on_test_hub(&graph, &mut violations);
     assert!(violations.is_empty(), "layer dependency violations:\n{}", violations.join("\n"));
 }
 
@@ -150,7 +151,6 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
             &[
                 "client-core",
                 "protocol",
-                "terminal-state",
                 "hint-words",
                 "written-counts",
                 "patching",
@@ -171,6 +171,22 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
     ];
     for &(package, but) in STANDALONE {
         graph.check_standalone(package, but, violations);
+    }
+}
+
+/// `test-hub` is dev-only: no workspace crate takes it as a runtime dependency, so neither clients nor `roundhoused`
+/// pull in its in-memory hub harness or Ghostty.
+fn check_no_production_crate_depends_on_test_hub(graph: &Graph<'_>, violations: &mut Vec<String>) {
+    assert!(graph.ours.contains(&"test-hub"), "workspace contains test-hub");
+    assert!(graph.ours.contains(&"test-worker"), "workspace contains test-worker");
+    for &package in &graph.ours {
+        let closure = graph.runtime_closure(package);
+        if closure.contains("test-hub") {
+            violations.push(format!("{package} has a runtime dependency on test-hub"));
+        }
+        if package != "test-hub" && closure.contains("test-worker") {
+            violations.push(format!("{package} has a runtime dependency on test-worker"));
+        }
     }
 }
 
@@ -196,9 +212,9 @@ fn check_the_app_builds_the_kit_from_its_copy(graph: &Graph<'_>, violations: &mu
     }
 }
 
-/// The worker keeps the only copy of each terminal. Tests still build Ghostty, through `client-core`'s `testing`
-/// feature, and `cargo metadata` resolves features for the whole workspace at once, so this asks `cargo tree`, which
-/// resolves only normal features across the clients in one invocation.
+/// The worker keeps the only copy of each terminal. Dev-only test harnesses (`test-hub` and `client-core`'s unit
+/// tests) still build Ghostty, and `cargo metadata` resolves features for the whole workspace at once, so this asks
+/// `cargo tree`, which resolves only normal features across the clients in one invocation.
 #[test]
 fn no_client_builds_ghostty() {
     let clients =

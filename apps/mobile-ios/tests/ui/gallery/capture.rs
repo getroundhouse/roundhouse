@@ -1,12 +1,11 @@
 #![cfg(test)]
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use client_core::this_device::Preferences;
-use client_core::{ClientError, Connection, fake_hub, stand_in_hub};
+use client_core::{ClientError, Connection, Introduction};
 use client_dial::PairedHub;
 use dictation::fake::FakeEngine;
 use dictation::{DoesntRunHere, empty_model};
@@ -23,6 +22,7 @@ use models::ModelFile;
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, HubRefusing};
 use protocol::versions::Versions;
 use spec_screens::Picture;
+use test_hub::TestHub;
 
 use super::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
@@ -55,7 +55,7 @@ struct Phone {
     app: Entity<MobileApp>,
     reachable: Arc<AtomicBool>,
     network: mobile::Told,
-    _serving: Option<fake_hub::Serving>,
+    _hub: Option<TestHub>,
     dir: tempfile::TempDir,
 }
 
@@ -72,35 +72,33 @@ fn window_on(device: Device) -> WindowOptions {
 
 impl Phone {
     fn open(hub: &Hub, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Phone {
-        // Under /tmp because of the socket path limit.
-        let dir = tempfile::Builder::new().prefix("phone-gallery-").tempdir_in("/tmp").unwrap();
-        let socket = dir.path().join("hub.sock");
+        let dir = tempfile::Builder::new().prefix("phone-gallery-").tempdir().unwrap();
         let vault = Arc::new(MemoryVault::default());
         let reachable = Arc::new(AtomicBool::new(true));
         let mut fails: fn(&PairedHub) -> ClientError = unreachable;
-        let serving = match hub {
-            Hub::Unpaired => None,
-            Hub::Holds(world) => {
+        let mut live_hub = None;
+        match hub {
+            Hub::Unpaired => {}
+            Hub::Holds(build) => {
                 vault.save(&kept()).unwrap();
-                Some(fake_hub::serve(&socket, world()))
+                live_hub = Some(build());
             }
             Hub::NeverAnswers => {
-                stand_in_hub::listen(&socket, |_| stand_in_hub::Does::Nothing);
                 vault.save(&kept()).unwrap();
-                None
+                let hub = TestHub::new();
+                hub.wire().held_list.hold();
+                live_hub = Some(hub);
             }
             Hub::Older => {
                 reachable.store(false, Ordering::Relaxed);
                 fails = older;
                 vault.save(&kept()).unwrap();
-                None
             }
             Hub::Unreachable => {
                 reachable.store(false, Ordering::Relaxed);
                 vault.save(&kept()).unwrap();
-                None
             }
-        };
+        }
         let mut cx = HeadlessAppContext::with_platform(
             text_system.clone(),
             Arc::new(mobile::Assets),
@@ -112,7 +110,7 @@ impl Phone {
         // Nothing moves, so a mark holds still, and the time holds still too, so how long ago something was is the
         // same on every run.
         cx.update(|cx| {
-            look::hold_still(fake_hub::NOW_MS, cx);
+            look::hold_still(test_hub::NOW_MS, cx);
             let safe_area =
                 Edges { top: px(device.status_bar()), bottom: px(device.home_indicator()), ..Edges::default() };
             mobile::the_safe_area_is(safe_area, cx);
@@ -121,7 +119,8 @@ impl Phone {
         look::preload_highlighting();
         // No app opens a link here.
         let (_, opened) = flume::unbounded();
-        let connect = connecting_to(socket, reachable.clone(), fails);
+        let connector = live_hub.as_ref().map(|hub| Arc::new(hub.connector()) as DirectConnect);
+        let connect = connecting_to(connector, reachable.clone(), fails);
         let options = window_on(device);
         let opening = cx
             .update(|cx| mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx));
@@ -134,7 +133,7 @@ impl Phone {
             *scrollbar = scrollbar.clone().with_motion(motion);
         });
         let network = mobile::Told::on_wifi();
-        let mut phone = Phone { cx, handle, app, reachable, network, _serving: serving, dir };
+        let mut phone = Phone { cx, handle, app, reachable, network, _hub: live_hub, dir };
         if let Hub::Holds(_) = hub {
             phone.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
         }
@@ -355,18 +354,22 @@ fn kept() -> PairedHubs {
     hubs
 }
 
+type DirectConnect = Arc<dyn Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync>;
+
 fn connecting_to(
-    socket: PathBuf,
+    connector: Option<DirectConnect>,
     reachable: Arc<AtomicBool>,
     fails: fn(&PairedHub) -> ClientError,
 ) -> impl Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync + 'static {
     move |hub| {
-        if reachable.load(Ordering::Relaxed) { connect(&socket) } else { Err(fails(hub)) }
+        if !reachable.load(Ordering::Relaxed) {
+            return Err(fails(hub));
+        }
+        if let Some(connect) = &connector {
+            return connect(&Introduction::from("roundhouse-ios"));
+        }
+        Err(fails(hub))
     }
-}
-
-fn connect(socket: &Path) -> Result<Connection, ClientError> {
-    stand_in_hub::connect_at(socket, "roundhouse-ios")
 }
 
 fn unreachable(_: &PairedHub) -> ClientError {

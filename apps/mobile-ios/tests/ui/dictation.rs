@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
 use dictation::empty_model::{self, HALF, MODEL};
 use dictation::fake::FakeEngine;
 use dictation::{DoesntRunHere, Readiness, RunsHere, Setup};
 use gpui_kit::{BackGesturePhase, TestAppContext};
 use models::ModelFile;
+use test_hub::TestHub;
 
-use crate::support::{FakeHub, Phone, id};
+use crate::support::{Phone, id};
 
 const WAIT_FOR_WIFI: &str = "action-sheet-cancel";
 
@@ -19,7 +19,7 @@ fn settings_with<'a>(
     cx: &'a mut TestAppContext,
     here: &[ModelFile],
     network: &mobile::Told,
-) -> (FakeHub, Phone<'a>, tempfile::TempDir) {
+) -> (TestHub, Phone<'a>, tempfile::TempDir) {
     on_a_phone_that(cx, here, Ok(()), network)
 }
 
@@ -28,8 +28,9 @@ fn on_a_phone_that<'a>(
     here: &[ModelFile],
     runs_here: Result<(), DoesntRunHere>,
     network: &mobile::Told,
-) -> (FakeHub, Phone<'a>, tempfile::TempDir) {
-    let (hub, mut phone) = Phone::on_a_fake_hub(cx, World::default());
+) -> (TestHub, Phone<'a>, tempfile::TempDir) {
+    let hub = TestHub::new();
+    let mut phone = Phone::open_on(cx, &hub);
     phone.wait("the app to connect", |phone| phone.is_connected());
     let dir = tempfile::tempdir().unwrap();
     let models = dir.path().join("models");

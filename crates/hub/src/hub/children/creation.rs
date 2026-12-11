@@ -16,7 +16,7 @@ use super::super::{Hub, new_id};
 use super::naming;
 use crate::error::internal;
 use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey};
-use crate::store::{Made, now_ms};
+use crate::store::Made;
 use crate::worker_link::WorkerLink;
 
 pub(super) struct Making<'a> {
@@ -66,7 +66,7 @@ impl Hub {
                 session_id: session_id.clone(),
                 // Which of the chat's agents asked isn't told.
                 made_by: MadeBy::Undetermined,
-                created_at_ms: now_ms(),
+                created_at_ms: self.now_ms(),
                 status: ChildStatus::Creating,
                 // Kept apart, as the observation `ChildWorktreeBranches`.
                 branches: None,

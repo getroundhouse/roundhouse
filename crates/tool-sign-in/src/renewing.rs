@@ -29,6 +29,19 @@ pub enum Renewal {
 }
 
 impl Renewable {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn seeded(server: ToolServerUrl) -> Self {
+        let resource = server.as_str().to_string();
+        Self {
+            server,
+            resource,
+            issuer: Issuer::new("https://seeded.invalid"),
+            token_endpoint: "https://seeded.invalid/token".to_string(),
+            client_id: ClientId::of_document("seeded"),
+            scopes: ToolScopes::default(),
+        }
+    }
+
     pub fn issuer(&self) -> &Issuer {
         &self.issuer
     }

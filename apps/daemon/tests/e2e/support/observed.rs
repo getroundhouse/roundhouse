@@ -7,7 +7,7 @@ use protocol::client::listed::Listed;
 use protocol::client::subscriptions::Follow;
 use protocol::model::{Branches, Observation, ObservationKey, Observed, WorkspaceId};
 
-use super::stack::TIMEOUT;
+use super::test_daemon::TIMEOUT;
 
 pub(crate) struct Observing {
     followed: Subscription,

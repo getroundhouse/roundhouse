@@ -9,10 +9,15 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::model::{AttachmentId, Session, TitleSource};
 use protocol::prompt::Prompt;
 
-use crate::support::{Stack, TIMEOUT, is_alive, patient_with_workers, wait_until, workspace};
+use crate::support::{TIMEOUT, TestDaemon, is_alive, patient_with_workers, wait_until, workspace};
 
-fn prompt_for_a_held_title(stack: &Stack, client: &Connection, chat: &Session, title: &str) -> std::path::PathBuf {
-    let state = stack.agent_state();
+fn prompt_for_a_held_title(
+    daemon: &TestDaemon,
+    client: &Connection,
+    chat: &Session,
+    title: &str,
+) -> std::path::PathBuf {
+    let state = daemon.agent_state();
     std::fs::create_dir_all(&state).unwrap();
     std::fs::write(state.join("title"), title).unwrap();
     std::fs::write(state.join("title-held"), "").unwrap();
@@ -39,8 +44,8 @@ fn given_with(state: &Path) -> String {
     std::fs::read_to_string(state.join("title-images")).unwrap()
 }
 
-fn ready_to_title(stack: &Stack) -> std::path::PathBuf {
-    let state = stack.agent_state();
+fn ready_to_title(daemon: &TestDaemon) -> std::path::PathBuf {
+    let state = daemon.agent_state();
     std::fs::create_dir_all(&state).unwrap();
     std::fs::write(state.join("title"), "Fix the queue error").unwrap();
     state
@@ -49,10 +54,10 @@ fn ready_to_title(stack: &Stack) -> std::path::PathBuf {
 /// A prompt such as "how do we fix this?" can be about a screenshot, so the model is given its images, and only them.
 #[test]
 fn a_prompts_images_go_with_it_for_its_title() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (made, chat) = stack.workspace(&client);
-    let state = ready_to_title(&stack);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (made, chat) = daemon.workspace(&client);
+    let state = ready_to_title(&daemon);
     let carried =
         vec![add(&client, &chat, "shot.png", MediaType::Png).id, add(&client, &chat, "build.log", MediaType::Text).id];
 
@@ -69,14 +74,14 @@ fn a_prompts_images_go_with_it_for_its_title() {
 /// A call stuck on a title would otherwise keep the worker running.
 #[test]
 fn archiving_stops_a_title_call_under_way_and_what_it_started() {
-    let stack = Stack::start_with(vec![patient_with_workers().env()]);
-    let client = stack.client();
-    let (made, chat) = stack.workspace(&client);
-    let state = prompt_for_a_held_title(&stack, &client, &chat, "Fix the login redirect");
+    let daemon = TestDaemon::start_with(vec![patient_with_workers().env()]);
+    let client = daemon.client();
+    let (made, chat) = daemon.workspace(&client);
+    let state = prompt_for_a_held_title(&daemon, &client, &chat, "Fix the login redirect");
     let pids: Vec<u32> =
         std::fs::read_to_string(state.join("title-pids")).unwrap().split(' ').map(|pid| pid.parse().unwrap()).collect();
 
-    let (paths, id, (archived, archiving)) = (stack.paths(), made.id.clone(), std::sync::mpsc::channel());
+    let (paths, id, (archived, archiving)) = (daemon.paths(), made.id.clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || {
         let answer = local_hub::connect_local(&paths, "test").unwrap().workspace_archive(&id, true);
         archived.send(answer.map(drop).map_err(|e| e.to_string()))

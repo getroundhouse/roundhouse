@@ -1,9 +1,9 @@
 //! What each shortcut does is tested by pressing it, beside what it's about, so here choosing one is only the example
 //! that shows the wiring.
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{CommitId, FileContents, GitDiff};
+use test_hub::TestHub;
 
 use super::{can_find, choose, enabled, in_a_workspace, items, key, keyed, on};
 
@@ -22,7 +22,7 @@ const NEEDS_A_WORKSPACE: [(&str, &str); 8] = [
 /// wherever focus is.
 #[gpui_kit::test]
 fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = on(cx, World::default());
+    let (_hub, mut ui) = on(cx, TestHub::new());
 
     assert!(enabled(&mut ui, "File", "Add Project…"), "Add Project… with nothing to put it in");
     assert!(!enabled(&mut ui, "File", "New Workspace"), "there's no repository to put it in");
@@ -33,9 +33,9 @@ fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut 
 
 #[gpui_kit::test]
 fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_the_rest_cant(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.repo("signals");
-    let (_hub, mut ui) = on(cx, world);
+    let hub = TestHub::new();
+    hub.repo("signals");
+    let (_hub, mut ui) = on(cx, hub);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
 
     assert!(enabled(&mut ui, "File", "New Workspace"), "with a repository");
@@ -50,11 +50,11 @@ fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_t
 /// ⌘W closes the file tab while it shows, rather than the chat behind it.
 #[gpui_kit::test]
 fn in_a_workspace_every_item_can_be_chosen_and_says_what_it_does_to_what_shows(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = in_a_workspace(cx, |world, workspace| {
+    let (_hub, mut ui) = in_a_workspace(cx, |hub, workspace| {
         let patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
         let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
-        world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: patch.to_string(), truncated: false });
-        world.base_files.insert("a.txt".to_string(), FileContents::Text { text: "one\n".to_string(), version: None });
+        hub.set_diff(workspace, GitDiff { base_commit, patch: patch.to_string(), truncated: false });
+        hub.set_base_file("a.txt", FileContents::Text { text: "one\n".to_string(), version: None });
     });
     for (menu, item) in NEEDS_A_WORKSPACE {
         let item = if item == "Show Diff" { "Hide Diff" } else { item };

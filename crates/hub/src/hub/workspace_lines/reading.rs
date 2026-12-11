@@ -9,7 +9,6 @@ use tracing::{debug, warn};
 use crate::hub::Hub;
 use crate::hub::observations::WorkspaceLines;
 use crate::jobs::{JobKind, Limits, step, uncut};
-use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
 
 /// Git sums up even a large worktree's changes in a second or two, so a worker that takes this long is stuck, and a
@@ -48,7 +47,7 @@ impl Hub {
     async fn read_lines_once(self: &Arc<Self>, id: &WorkspaceId, link: &Arc<WorkerLink>) {
         step("reading the workspace's record");
         let Ok(ready) = self.ready_workspace(id).await else { return };
-        let read_at_ms = now_ms();
+        let read_at_ms = self.now_ms();
         let asked = SummarizeChanges { path: ready.path().to_owned(), base_ref: ready.workspace().base_ref.clone() };
         step(format!("asking {link} to sum up its changes"));
         let summary = match link.call(asked).await {

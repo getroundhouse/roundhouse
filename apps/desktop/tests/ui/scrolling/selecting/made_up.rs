@@ -1,17 +1,17 @@
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    self, advised, finished_turn, launched, printed, start_turn, subagent_ended, subagent_started, subagents_listed,
-    text, typed_call, user_prompt,
-};
 use gpui_kit::{Bounds, Pixels, TestAppContext};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Runs;
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{
+    self, advised, finished_turn, launched, printed, start_turn, subagent_ended, subagent_started, subagents_listed,
+    text, typed_call, user_prompt,
+};
 
 use super::super::wait_for_the_list_to_settle;
 use super::bounds;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 pub(super) enum Said {
     Reply(String),
@@ -26,27 +26,26 @@ pub(super) type Turn = (String, Vec<Said>);
 pub(super) fn open_on_chats(
     cx: &mut TestAppContext,
     chats: Vec<Vec<Turn>>,
-) -> (FakeHub, Ui<'_>, Vec<SessionId>, Bounds<Pixels>) {
-    let (fake, ui, chats, window) = open_on_chats_of(cx, Vec::from_iter(chats.into_iter().map(events)));
-    (fake, ui, Vec::from_iter(chats.into_iter().map(|(id, _)| id)), window)
+) -> (TestHub, Ui<'_>, Vec<SessionId>, Bounds<Pixels>) {
+    let (hub, ui, chats, window) = open_on_chats_of(cx, Vec::from_iter(chats.into_iter().map(events)));
+    (hub, ui, Vec::from_iter(chats.into_iter().map(|(id, _)| id)), window)
 }
 
 /// Gives each chat with the newest of its events, to show it by with [`show`].
 pub(super) fn open_on_chats_of(
     cx: &mut TestAppContext,
     chats: Vec<Vec<EventBody>>,
-) -> (FakeHub, Ui<'_>, Vec<(SessionId, SessionEvent)>, Bounds<Pixels>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let ids = Vec::from_iter(chats.into_iter().map(|events| world.chat(&workspace, SessionStatus::Idle, events)));
-    let newest = |id: &SessionId| world.events_from(id, Seq::default()).last().cloned().unwrap();
+) -> (TestHub, Ui<'_>, Vec<(SessionId, SessionEvent)>, Bounds<Pixels>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let ids = Vec::from_iter(chats.into_iter().map(|events| hub.chat(&workspace, SessionStatus::Idle, events)));
+    let newest = |id: &SessionId| hub.events_from(id, Seq::default()).pop().unwrap();
     let chats = Vec::from_iter(ids.iter().map(|id| (id.clone(), newest(id))));
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let window = show(&mut ui, &chats[0]);
-    (fake, ui, chats, window)
+    (hub, ui, chats, window)
 }
 
 /// Gives where the transcript is.
@@ -57,9 +56,9 @@ pub(super) fn show(ui: &mut Ui<'_>, (chat, newest): &(SessionId, SessionEvent)) 
     bounds(ui, "transcript".into())
 }
 
-pub(super) fn open_on_a_chat(cx: &mut TestAppContext, turns: Vec<Turn>) -> (FakeHub, Ui<'_>, Bounds<Pixels>) {
-    let (fake, ui, _, window) = open_on_chats(cx, vec![turns]);
-    (fake, ui, window)
+pub(super) fn open_on_a_chat(cx: &mut TestAppContext, turns: Vec<Turn>) -> (TestHub, Ui<'_>, Bounds<Pixels>) {
+    let (hub, ui, _, window) = open_on_chats(cx, vec![turns]);
+    (hub, ui, window)
 }
 
 /// Each reply and each call its own message.

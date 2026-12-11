@@ -10,6 +10,7 @@ mod browser_sessions;
 mod cache_file;
 mod calls;
 mod child_process;
+mod clock;
 mod error;
 mod frames;
 mod gh;
@@ -55,14 +56,21 @@ pub use tool_sign_in::{
     Script as ToolServerScript, StandIn as ToolServerStandIn, Wants as ToolServerWants,
 };
 
-pub use crate::browser_sessions::BrowserBuilds;
+pub use crate::attachment_files::{AttachmentsInMemory, FileFor};
+pub use crate::browser_sessions::{BrowserBuilds, HubBrowser, HubChrome};
+pub use crate::clock::Clock;
 pub use crate::error::HubError;
-pub use crate::hub::UpdateFeed;
+pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
+pub use crate::hub::{FilesInMemory, Hub, InMemoryHub, ModelPreflight, UpdateFeed};
+pub use crate::login_files::SecretsInMemory;
 pub use crate::published_workers::ReleasedHubs;
+pub use crate::remote::{ClientListInMemory, PairingHost};
 pub use crate::run::{Ended, HubConfig, run};
+pub use crate::server::serve_stream;
+pub use crate::ssh::Ssh;
 pub use crate::timers::Timers;
 pub use crate::watchers::Watchers;
-pub use crate::worker_dial::EndpointPorts;
+pub use crate::worker_dial::{EndpointPorts, InMemoryDial};
 
 #[cfg(any(test, feature = "testing"))]
 #[must_use]

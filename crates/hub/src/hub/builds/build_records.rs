@@ -7,7 +7,6 @@ use tracing::{Instrument as _, debug, info, warn};
 use super::super::Hub;
 use crate::hub::observations::{Keeper, WorkerWord, WorkspaceWorkerBuild};
 use crate::spans;
-use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
@@ -56,7 +55,7 @@ impl Hub {
 
     pub(crate) async fn worker_build_heard(&self, workspace_id: &WorkspaceId, word: &WorkerWord<'_>) {
         let build = OtherBuild { said: word.link().said_build().map(str::to_string) };
-        word.said::<WorkspaceWorkerBuild>(workspace_id.clone(), build, now_ms()).await;
+        word.said::<WorkspaceWorkerBuild>(workspace_id.clone(), build, self.now_ms()).await;
     }
 
     /// `true` once there's nothing more to wait for: it's stopped, been replaced already, or the hub is stopping. Under

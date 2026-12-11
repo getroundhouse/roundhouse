@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::terminal::TerminalSize;
+use test_hub::TestHub;
 
 use super::frame::{TABS_MENU, TERMINAL};
 use super::screens::FOCUS;
@@ -12,13 +12,13 @@ use crate::support::Cells;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-tab-menu",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: TABS_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("new-tab"), Step::MoveAway],
     },
     Screen {
         name: "terminal",
-        world: Some(with_a_terminal),
+        hub: Some(with_a_terminal),
         frame: TERMINAL,
         steps: &[
             Step::Select(FOCUS),
@@ -29,7 +29,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "terminal-selection",
-        world: Some(with_a_terminal),
+        hub: Some(with_a_terminal),
         frame: TERMINAL,
         steps: &[
             Step::Select(FOCUS),
@@ -59,10 +59,10 @@ test result: \x1b[32mok\x1b[0m. 3 passed; 0 failed; 0 ignored\r\n\
 \r\n\
 \x1b[1;32maspen\x1b[0m $ ";
 
-fn with_a_terminal() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    converse(&mut world, &focus);
-    world.terminal(&focus, SIZE, TEST_RUN);
-    world
+fn with_a_terminal() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    converse(&hub, &focus);
+    hub.terminal(&focus, SIZE, TEST_RUN);
+    hub
 }

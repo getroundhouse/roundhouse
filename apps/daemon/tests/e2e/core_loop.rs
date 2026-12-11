@@ -6,13 +6,13 @@ use std::process::Command;
 use protocol::event::EventBody;
 use protocol::model::{Seq, WorkspaceStatus};
 
-use crate::support::{Gate, Stack, assert_gapless, assistant_text, git, read_all, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, assert_gapless, assistant_text, git, read_all, wait_for_turn_end, wait_until};
 
 #[test]
 fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     assert_eq!(git(&worktree, &["branch", "--show-current"]), workspace.branch.as_str());
     assert_eq!(
@@ -28,7 +28,7 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
     assert_eq!(assistant_text(&events), "hello from the agent");
 
     assert!(worktree.join("made.txt").exists());
-    assert!(!stack.repo().join("made.txt").exists());
+    assert!(!daemon.repo().join("made.txt").exists());
     let reported = events.iter().find_map(|e| match &e.body {
         EventBody::AgentInit { cwd, .. } => cwd.clone(),
         _ => None,
@@ -47,16 +47,16 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
         String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
     };
     let worker_pid = asked("ppid", agent_pid);
-    assert_ne!(worker_pid, stack.hub_pid());
+    assert_ne!(worker_pid, daemon.hub_pid());
     assert_eq!(asked("pgid", worker_pid), worker_pid);
 }
 
 #[test]
 fn a_prompt_sent_mid_turn_folds_in_and_the_session_stays_running_until_it_is_done() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let first = Gate::new(&stack, "first");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let first = Gate::new(&daemon, "first");
     client.session_prompt(&session.id, &format!("slow-until:{first}:first"), None).unwrap();
     wait_until("the first turn to start", || {
         read_all(&client, &session.id).iter().any(|e| matches!(e.body, EventBody::AgentInit { .. }))
@@ -73,11 +73,11 @@ fn a_prompt_sent_mid_turn_folds_in_and_the_session_stays_running_until_it_is_don
 
 #[test]
 fn many_sessions_run_at_once_without_mixing_their_output() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let gates = Vec::from_fn(4, |i| Gate::new(&stack, &format!("streaming-{i}")));
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let gates = Vec::from_fn(4, |i| Gate::new(&daemon, &format!("streaming-{i}")));
     let sessions = Vec::from_fn(4, |i| {
-        let (workspace, session) = stack.workspace(&client);
+        let (workspace, session) = daemon.workspace(&client);
         client.session_prompt(&session.id, &format!("slow-until:{}:s{i}-; tool:pwd", gates[i]), None).unwrap();
         (workspace, session, format!("s{i}-"))
     });
@@ -101,9 +101,9 @@ fn many_sessions_run_at_once_without_mixing_their_output() {
 
 #[test]
 fn raw_agent_lines_are_kept_so_the_log_can_be_rebuilt() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     let (events, _) = client.session_read(&session.id, Seq::new(1), 100, true).unwrap();

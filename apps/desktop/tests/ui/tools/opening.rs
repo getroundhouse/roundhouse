@@ -3,21 +3,22 @@
 use std::io::Cursor;
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{
-    self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
-    user_prompt,
-};
 use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext, px};
 use image::ImageFormat;
-use protocol::capability::calls::call::WebSearch;
+use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
+use protocol::capability::calls::call::{Read, WebSearch};
 use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::EventBody;
-use protocol::model::SessionStatus;
+use protocol::event::{ContentBlock, EventBody};
+use protocol::model::{AttachmentId, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{
+    self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
+    user_prompt,
+};
 
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::{Ui, scripted_workspace};
 
 /// The fake agent's commands come with no description.
 pub(crate) const COMMAND_LINE: &str = "Run";
@@ -50,12 +51,11 @@ fn a_call_opens_to_what_it_did_and_closes_again(cx: &mut TestAppContext) {
     assert_eq!(ui.shown("no-output/").len(), 1, "so it says so");
 }
 
-/// A read of an image opens to the image the hub kept, on a real hub, as the one window test of an image a tool sent
-/// back reaching the window from where the hub keeps it.
+/// A read of an image opens to the image the hub kept, as a window test of an image a tool sent back reaching the
+/// window from where the hub keeps it.
 #[gpui_kit::test]
 fn a_read_of_an_image_opens_to_the_image_the_hub_kept_which_opens_over_the_window(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = after_reading_an_image(cx, &stack);
+    let (_hub, mut ui) = after_reading_an_image(cx);
     assert!(ui.shown("picture/").is_empty(), "a call starts closed");
 
     ui.click_labelled("Read 1 image", 0);
@@ -71,25 +71,45 @@ fn a_read_of_an_image_opens_to_the_image_the_hub_kept_which_opens_over_the_windo
     assert!(!ui.has_dialog(), "and Escape closes it");
 }
 
-fn after_reading_an_image<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    let workspace = ui.new_workspace();
+fn after_reading_an_image(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, mut ui) = scripted_workspace(cx);
     // A click lets go a pixel from where it pressed, and the frame takes a click only inside its edge.
     let mut png = Cursor::new(Vec::new());
     image::RgbaImage::from_pixel(40, 30, image::Rgba([200, 30, 30, 255])).write_to(&mut png, ImageFormat::Png).unwrap();
-    std::fs::write(ui.worktree(&workspace).join("shot.png"), png.into_inner()).unwrap();
+    let bytes = png.into_inner();
+    hub.queue_turn(move |mut turn| {
+        let bytes = bytes.clone();
+        async move {
+            let call = turn.next_id("toolu");
+            let attachment = Attachment {
+                id: AttachmentId::from(turn.next_id("img")),
+                name: "shot.png".into(),
+                media_type: MediaType::Png,
+                size_bytes: u64::try_from(bytes.len()).unwrap(),
+            };
+            turn.event(typed_call(
+                &turn.next_id("msg"),
+                &call,
+                Call::Read(Read { path: "shot.png".into(), lines: None, pages: None }),
+            ));
+            let result = EventBody::AgentUser {
+                subagent: None,
+                blocks: vec![ContentBlock::CallResult {
+                    tool_use_id: call.into(),
+                    output: CallOutput::Image { image: attachment.clone(), prompt: None },
+                    is_error: false,
+                    denied: None,
+                    images: Vec::new(),
+                }],
+            };
+            turn.event_with_attachments(result, vec![NewAttachment { attachment, data: AttachmentBytes::new(bytes) }]);
+            turn.say("done");
+        }
+    });
     ui.paste_text("read:shot.png; say:done");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("done"));
-    ui
-}
-
-pub(crate) fn in_a_new_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui
+    (hub, ui)
 }
 
 /// Entries in the reply before the call, so the transcript can scroll further up past the call than any walk here
@@ -107,26 +127,26 @@ pub(super) fn open_on_a_command<'a>(
     cx: &'a mut TestAppContext,
     command: &str,
     printed: &str,
-) -> (FakeHub, Ui<'a>, ElementId, ElementId) {
-    let (fake, mut ui) = open_on_a_call(cx, ran(1, command, printed), COMMAND_LINE);
+) -> (TestHub, Ui<'a>, ElementId, ElementId) {
+    let (hub, mut ui) = open_on_a_call(cx, ran(1, command, printed), COMMAND_LINE);
     assert_eq!(command_open(&mut ui, 0), Some(true));
     let (command, output) = (ui.shown("command/").remove(0), ui.shown("output/").remove(0));
-    (fake, ui, command, output)
+    (hub, ui, command, output)
 }
 
 /// The call is open, with the transcript at its end.
-pub(super) fn open_on_a_call<'a>(cx: &'a mut TestAppContext, did: Vec<EventBody>, line: &str) -> (FakeHub, Ui<'a>) {
-    let (fake, mut ui) = open_on_words_around(cx, did);
+pub(super) fn open_on_a_call<'a>(cx: &'a mut TestAppContext, did: Vec<EventBody>, line: &str) -> (TestHub, Ui<'a>) {
+    let (hub, mut ui) = open_on_words_around(cx, did);
     to_the_end(&mut ui);
     ui.click_labelled(line, 0);
-    (fake, ui)
+    (hub, ui)
 }
 
-pub(super) fn open_on_words_around(cx: &mut TestAppContext, did: Vec<EventBody>) -> (FakeHub, Ui<'_>) {
+pub(super) fn open_on_words_around(cx: &mut TestAppContext, did: Vec<EventBody>) -> (TestHub, Ui<'_>) {
     let mut events = vec![text("msg-before", &words(BEFORE))];
     events.extend(did);
     events.extend([text("msg-after", &words(AFTER)), text("msg-done", "done")]);
-    let (fake, mut ui) = open_on_a_turn(cx, events);
+    let (hub, mut ui) = open_on_a_turn(cx, events);
     // Once every row there is measured, so what's above is as tall as it's drawn.
     ui.settle(Duration::from_millis(16));
     let above = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| {
@@ -134,21 +154,20 @@ pub(super) fn open_on_words_around(cx: &mut TestAppContext, did: Vec<EventBody>)
         (0..top.row).map(|row| list.row_height(row).unwrap_or_default()).sum::<Pixels>() + top.offset
     });
     assert!(above > px(400.0), "the transcript can scroll a long way up past the window's top: {above:?}");
-    (fake, ui)
+    (hub, ui)
 }
 
-pub(super) fn open_on_a_turn(cx: &mut TestAppContext, did: Vec<EventBody>) -> (FakeHub, Ui<'_>) {
+pub(super) fn open_on_a_turn(cx: &mut TestAppContext, did: Vec<EventBody>) -> (TestHub, Ui<'_>) {
     let mut events = first_turn(user_prompt("Check the signals."), []);
     events.extend(did);
     events.push(finished_turn(12, 0.04));
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, events);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, events);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the turn's end", |ui| ui.events().iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));
-    (fake, ui)
+    (hub, ui)
 }
 
 /// A command's call and what it printed, as the hub records them from Claude.

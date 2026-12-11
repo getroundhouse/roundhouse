@@ -185,6 +185,11 @@ impl Layered {
         true
     }
 
+    /// Where the first side's line numbers end, as its editor last laid out.
+    fn gutter(&self, cx: &App) -> Pixels {
+        self.sides.first().and_then(|side| side.editor.read(cx).text_origin_offset()).unwrap_or_default()
+    }
+
     /// The rows each editor kept room for, as one across both editors where both did.
     fn place_rows(&self, gutter: Pixels, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
         let Some(draw) = &self.rows else { return Vec::new() };
@@ -336,10 +341,12 @@ impl Element for Layered {
     ) -> Placed {
         // Under the rows, which keep the pointer from the editor and from the line beneath them.
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        let gutter = self.sides.first().and_then(|side| side.editor.read(cx).text_origin_offset()).unwrap_or_default();
-        self.measure(bounds.size.width, gutter, window, cx);
+        // Measured before the editors lay out, since the rows' heights move their lines, so beside the numbers as they
+        // last laid out, and placed beside them as they lay out now, which a viewer's first frame has nothing before.
+        self.measure(bounds.size.width, self.gutter(cx), window, cx);
         let widths: Vec<Pixels> = sides.iter().map(|side| window.layout_bounds(*side).size.width).collect();
         self.prepaint_sides(&widths, window, cx);
+        let gutter = self.gutter(cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| Placed {
             rows: self.place_rows(gutter, window, cx),
             controls: self.place_controls(window, cx),

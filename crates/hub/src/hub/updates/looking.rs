@@ -15,7 +15,7 @@ use update_feed::HubArchive;
 use super::reading::{UpdateFeed, read};
 use crate::hub::Hub;
 use crate::hub::observations::{Keeper, ReleaseOffered};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 /// How long the hub waits to read a feed again whose signature didn't match, as one being published can be, as the
 /// app waits.
@@ -27,13 +27,14 @@ pub(crate) struct Updates {
     changing: AsyncMutex<()>,
     found: Mutex<Found>,
     source: OnceLock<Source>,
-    pub(super) service_builds: PathBuf,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Source {
     pub(super) feed: UpdateFeed,
     pub(super) running: &'static str,
+    /// Where the hub's service keeps its builds, beside which an update is downloaded.
+    pub(super) service_builds: PathBuf,
 }
 
 impl Source {
@@ -92,8 +93,8 @@ impl Found {
 }
 
 impl Updates {
-    pub(crate) fn new(service_builds: PathBuf) -> Self {
-        Self { changing: AsyncMutex::new(()), found: Mutex::default(), source: OnceLock::new(), service_builds }
+    pub(crate) fn new() -> Self {
+        Self { changing: AsyncMutex::new(()), found: Mutex::default(), source: OnceLock::new() }
     }
 
     pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Option<HubUpdate>) {
@@ -103,8 +104,8 @@ impl Updates {
     }
 
     /// Only the first feed given is kept.
-    pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str) {
-        let _ = self.source.set(Source { feed, running });
+    pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str, service_builds: PathBuf) {
+        let _ = self.source.set(Source { feed, running, service_builds });
     }
 
     pub(super) fn source(&self) -> Option<&Source> {
@@ -136,7 +137,7 @@ impl Hub {
         self.release_offered(&read).await;
         let recorded = self
             .change_update(|found| {
-                found.read(read);
+                found.read(read, self.now_ms());
                 Ok(())
             })
             .await;
@@ -152,11 +153,11 @@ impl Hub {
             Ok(newer) => {
                 let offered = ReleaseOffer { version: newer.as_ref().map(|(version, _)| version.clone()) };
                 if self.observation_kept_by::<ReleaseOffered>((), Keeper::Hub).await.result().is_ok() {
-                    self.observation_read::<ReleaseOffered>((), offered, now_ms()).await;
+                    self.observation_read::<ReleaseOffered>((), offered, self.now_ms()).await;
                 }
             }
             Err(_) => {
-                self.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, now_ms()).await;
+                self.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, self.now_ms()).await;
             }
         }
     }
@@ -180,6 +181,16 @@ impl Hub {
         }
         Ok(outcome)
     }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn seed_hub_update(&self, update: HubUpdate) -> Result<(), ApiError> {
+        self.change_update(|now| {
+            now.found.look = Some(Look { archive: None, looked_at_ms: update.looked_at_ms, problem: update.problem });
+            now.found.attempt = update.attempt;
+            Ok(())
+        })
+        .await
+    }
 }
 
 pub(super) struct FoundNow<'a> {
@@ -193,7 +204,7 @@ pub(super) enum Starting {
 }
 
 impl FoundNow<'_> {
-    fn read(&mut self, read: Result<Option<(String, HubArchive)>, String>) {
+    fn read(&mut self, read: Result<Option<(String, HubArchive)>, String>, looked_at_ms: i64) {
         let before = self.found.look.take().and_then(|look| look.archive);
         let (archive, problem) = match read {
             Ok(newer) => (newer, None),
@@ -202,7 +213,7 @@ impl FoundNow<'_> {
                 (before, Some(problem))
             }
         };
-        self.found.look = Some(Look { archive, looked_at_ms: now_ms(), problem });
+        self.found.look = Some(Look { archive, looked_at_ms, problem });
     }
 
     pub(super) fn start_updating(

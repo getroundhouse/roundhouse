@@ -14,6 +14,8 @@ use tracing::warn;
 
 use super::columns::{At, ByColumn, Column, OneValue};
 use super::{error, schema};
+use crate::browser_sessions::HubBrowser;
+use crate::clock::Clock;
 use crate::error::JsonProblem;
 
 pub struct Store {
@@ -23,6 +25,11 @@ pub struct Store {
     pub(super) reader: Mutex<Connection>,
     /// Another, for finding text in a session, which reads all of it, so every client's reads go on meanwhile.
     pub(super) finder: Mutex<Connection>,
+    pub(super) clock: Clock,
+    /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
+    pub(super) durable: bool,
+    /// Whether the hub whose database this is can run a browser, which its settings say.
+    pub(super) browser: HubBrowser,
 }
 
 #[derive(Clone, Debug)]
@@ -109,6 +116,12 @@ impl Store {
         write: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, StoreError> {
         let mut conn = lock(&self.writer);
+        if !self.durable {
+            let tx = conn.transaction()?;
+            let value = write(&tx)?;
+            tx.commit()?;
+            return Ok(value);
+        }
         let set =
             conn.pragma_update(None, "synchronous", "FULL").and_then(|()| conn.pragma_update(None, "fullfsync", true));
         let written = set.and_then(|()| {
@@ -199,12 +212,23 @@ pub(super) fn json_at<T: DeserializeOwned>(row: &Row<'_>, column: impl At) -> ru
 
 impl Store {
     /// Opens the database at `path`, migrating it if it's older, and saving a copy in `backups_dir` before it does.
-    pub fn open(path: &Path, backups_dir: &Path) -> Result<Self, StoreError> {
+    pub fn open(path: &Path, backups_dir: &Path, browser: HubBrowser) -> Result<Self, StoreError> {
         let mut writer = open_connection(path)?;
-        migrate(&mut writer, backups_dir)?;
+        migrate(&mut writer, Some(backups_dir))?;
         let reader = open_connection(path)?;
         let finder = open_connection(path)?;
-        Ok(Self { writer: Mutex::new(writer), reader: Mutex::new(reader), finder: Mutex::new(finder) })
+        Ok(Self {
+            writer: Mutex::new(writer),
+            reader: Mutex::new(reader),
+            finder: Mutex::new(finder),
+            clock: Clock::system(),
+            durable: true,
+            browser,
+        })
+    }
+
+    pub fn clock(&self) -> &Clock {
+        &self.clock
     }
 
     /// Every write goes through the writer, so one asked for after this is never made. The last connection to close

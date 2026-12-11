@@ -9,15 +9,15 @@ use protocol::client::subscriptions::Follow;
 use protocol::client::{HubFrame, HubNotice};
 use protocol::model::{ChangeStatus, ChangeSummary, LineCounts, Observation, Observed};
 
-use crate::support::{Stack, changes_in, following, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, changes_in, following, wait_for_turn_end, wait_until};
 
 /// The turn runs in a workspace no client has open.
 #[test]
 fn a_turn_that_changes_files_has_a_client_that_follows_the_hub_hold_its_workspace_s_lines() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let feed = RecordsFeed::start(&stack.client());
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let feed = RecordsFeed::start(&daemon.client());
+    let (workspace, session) = daemon.workspace(&client);
     let before = now_ms();
 
     client.session_prompt(&session.id, "tool:echo changed > a.txt && echo new > new.txt", None).unwrap();
@@ -36,11 +36,11 @@ fn a_turn_that_changes_files_has_a_client_that_follows_the_hub_hold_its_workspac
 /// only the hub is sent the lines and none of the files.
 #[test]
 fn a_turn_that_changes_files_has_a_client_that_follows_the_workspace_hold_its_files() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
-    let mut both = following(&stack, vec![Follow::Hub, Follow::Workspace { id: workspace.id.clone() }]);
-    let mut hub_only = following(&stack, vec![Follow::Hub]);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
+    let mut both = following(&daemon, vec![Follow::Hub, Follow::Workspace { id: workspace.id.clone() }]);
+    let mut hub_only = following(&daemon, vec![Follow::Hub]);
 
     client.session_prompt(&session.id, "tool:echo changed > a.txt && echo new > new.txt", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

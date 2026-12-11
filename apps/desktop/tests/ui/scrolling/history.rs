@@ -2,31 +2,29 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::text;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta,
     TestAppContext, point, px,
 };
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::SessionId;
+use protocol::model::{Seq, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
 use transcript::Place;
 
-use super::{
-    LONG, just_over_4_kb, open_on_a_chat, open_on_a_chat_saying, open_on_a_long_chat, prose, session_saying, turns,
-};
-use crate::support::{FakeHub, Stack, Ui};
+use super::{LONG, just_over_4_kb, open_on_a_chat, open_on_a_chat_saying, open_on_a_long_chat, prose, turns};
+use crate::support::Ui;
 
 /// A frame's time, for letting the list measure what it does a few rows to a frame.
 pub(super) const A_FRAME: Duration = Duration::from_millis(16);
 
-/// The one window test of pages of history coming from where a real hub keeps them.
+/// Pages of history come from where the hub's store keeps them, a page at a time as scrolled to.
 #[gpui_kit::test]
 fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let newest = long_session(&stack);
+    let (hub, newest) = long_session();
 
-    let mut ui = Ui::open(cx, &stack);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let transcript = ui.transcript().unwrap();
     let total = wait_for_the_tail(&mut ui, &newest);
@@ -235,11 +233,6 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
     );
 }
 
-pub(super) fn settle_at_the_end(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId) {
-    let last = ui.row_of(&stack.newest_event(session));
-    wait_for_the_list_to_settle(ui, last);
-}
-
 /// Returns how many rows the chat has, as its log says.
 #[track_caller]
 pub(super) fn wait_for_the_tail(ui: &mut Ui<'_>, newest: &SessionEvent) -> usize {
@@ -312,16 +305,26 @@ pub(super) fn thumb(ui: &Ui<'_>) -> f32 {
 
 /// A prompt screens long and three replies as long, open at its end. The hub goes with the test, so it's returned to
 /// be kept.
-fn open_on_a_few_very_long_rows(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
+fn open_on_a_few_very_long_rows(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     // A few windows tall each, which is all a row whose length is gone by needs, and no taller, since the wheel goes
     // through all of them.
     let reply = vec!["the signal box keeps a ledger. ".repeat(40); 8].join("\n\n");
     let script = vec![format!("whole:{reply}"); 3].join("; ");
     let said = Vec::from_fn(3, |i| text(&format!("msg-{i}"), &reply));
-    let (fake, ui, _) = open_on_a_chat(cx, turns(vec![(script, said)]));
-    (fake, ui)
+    let (hub, ui, _) = open_on_a_chat(cx, turns(vec![(script, said)]));
+    (hub, ui)
 }
 
-fn long_session(stack: &Stack) -> SessionEvent {
-    session_saying(stack, LONG, |i| format!("message {i}"))
+fn long_session() -> (TestHub, SessionEvent) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let mut events = Vec::new();
+    for said in Vec::from_iter(0..LONG).chunks(25) {
+        let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));
+        turn_ending_with(&mut events, user_prompt("Keep the ledger."), said, finished_turn(12, 0.04));
+    }
+    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let newest = hub.events_from(&chat, Seq::default()).pop().unwrap();
+    (hub, newest)
 }

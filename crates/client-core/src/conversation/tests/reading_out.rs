@@ -7,32 +7,13 @@ use protocol::fixtures::{event, session, turn_ended};
 use protocol::model::{Ending, InteractionMode, ReplyPlace, Seq, SpokenThrough};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 
+use super::voice::FakeVoice;
 use crate::Hub;
-use crate::conversation::{FromVoice, ReadingOut, ToVoice, Voice, VoiceText};
+use crate::client::Reply;
+use crate::conversation::{FromVoice, ReadingOut, ToVoice, VoiceText};
 use crate::stand_in_hub::{self, Does};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-
-struct FakeVoice {
-    given: flume::Sender<ToVoice>,
-    says: flume::Receiver<FromVoice>,
-}
-
-impl Voice for FakeVoice {
-    type Said = FromVoice;
-
-    fn act(&mut self, what: ToVoice) {
-        let _ = self.given.send(what);
-    }
-
-    fn said(&self) -> flume::Receiver<FromVoice> {
-        self.says.clone()
-    }
-
-    fn read(&mut self, said: FromVoice) -> Option<FromVoice> {
-        Some(said)
-    }
-}
 
 fn said(seq: u64, message: &str, words: &str) -> SessionEvent {
     said_in_block(seq, message, None, words)
@@ -145,7 +126,7 @@ fn only_what_comes_after_the_tail_is_read_and_the_hub_is_told_in_order() {
 fn leaving_tells_the_hub_how_the_reply_ended_before_the_mode_ends() {
     let dir = tempfile::tempdir().unwrap();
     let (client, told) = hub(&dir.path().join("hub.sock"));
-    let (_hub, reading, voice_was_given, say, changed) = reading_out(&client);
+    let (hub, reading, voice_was_given, say, changed) = reading_out(&client);
     let text = VoiceText(1);
     voice_was_given.recv_timeout(TIMEOUT).unwrap();
     voice_was_given.recv_timeout(TIMEOUT).unwrap();
@@ -155,7 +136,8 @@ fn leaving_tells_the_hub_how_the_reply_ended_before_the_mode_ends() {
     changed.recv_timeout(TIMEOUT).unwrap();
     assert!(reading.reading_a_reply());
 
-    let ending = reading.leave();
+    let (answer, ending) = Reply::channel();
+    reading.leave(hub.line_up(&"s".into()), answer);
     assert_eq!(voice_was_given.recv_timeout(TIMEOUT), Ok(ToVoice::Stop));
     say.send(FromVoice::Stopped { cut: Some((text, 2)), never_started: Vec::new() }).unwrap();
     let stopped = Ending::Stopped { through: ReplyPlace { block: 0, through: 2 } };

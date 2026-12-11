@@ -1,0 +1,160 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+
+use hub::Hub;
+use parking_lot::Mutex;
+use protocol::client::ClientRequest;
+use protocol::client::subscriptions::Subscribe;
+use protocol::event::{EventBody, SessionEvent};
+use protocol::model::Level;
+use serde_json::Value;
+use tokio::sync::Notify;
+
+use crate::runtime;
+
+/// Records every [`ClientRequest`] sent over connections to a test hub. Every clone shares the same log.
+#[derive(Clone, Default)]
+pub struct Asked(Arc<Mutex<Vec<Value>>>);
+
+impl Asked {
+    /// `method` as it goes on the wire, such as `workspace_diff`.
+    pub fn count(&self, method: &str) -> usize {
+        self.0.lock().iter().filter(|asked| is_of(asked, method)).count()
+    }
+
+    pub fn last(&self, method: &str) -> Option<Value> {
+        self.0.lock().iter().rfind(|asked| is_of(asked, method)).cloned()
+    }
+
+    pub(super) fn heard(&self, request: &ClientRequest) {
+        self.0.lock().push(serde_json::to_value(request).unwrap_or_default());
+    }
+}
+
+fn is_of(asked: &Value, method: &str) -> bool {
+    asked.get("method").and_then(Value::as_str) == Some(method)
+}
+
+/// Async gate holding back `Follow::Hub`'s initial list, RPC replies or requests until [`HeldList::let_go`] releases
+/// them. Every clone shares the same gate.
+#[derive(Clone, Default)]
+pub struct HeldList(Arc<Held>);
+
+#[derive(Default)]
+struct Held {
+    state: Mutex<HeldState>,
+    released: Notify,
+}
+
+#[derive(Default)]
+struct HeldState {
+    holding: bool,
+    held: usize,
+}
+
+impl HeldList {
+    pub fn hold(&self) {
+        self.0.state.lock().holding = true;
+    }
+
+    pub fn let_go(&self) {
+        self.0.state.lock().holding = false;
+        self.0.released.notify_waiters();
+    }
+
+    pub fn held(&self) -> usize {
+        self.0.state.lock().held
+    }
+
+    /// Marks one item as held if the gate is currently closed.
+    pub(super) fn holds_back(&self) -> bool {
+        let mut state = self.0.state.lock();
+        if state.holding {
+            state.held += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Waits until [`HeldList::let_go`] opens the gate, then decrements the held count.
+    pub(super) async fn wait(&self) {
+        loop {
+            let notified = self.0.released.notified();
+            {
+                let mut state = self.0.state.lock();
+                if !state.holding {
+                    state.held = state.held.saturating_sub(1);
+                    return;
+                }
+            }
+            notified.await;
+        }
+    }
+}
+
+/// Once armed, the next read of a file or a folder drops its connection and holds the hub list on reconnect. Every
+/// clone shares it.
+#[derive(Clone, Default)]
+pub struct HangsUp(Arc<AtomicBool>);
+
+impl HangsUp {
+    pub fn arm(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub(super) fn now(&self) -> bool {
+        self.0.swap(false, Ordering::SeqCst)
+    }
+}
+
+/// Tracks active subscriptions across every connection and pushes live session events through the real hub.
+#[derive(Clone, Default)]
+pub struct Following(Arc<FollowingInner>);
+
+#[derive(Default)]
+struct FollowingInner {
+    levels: Mutex<HashMap<(u64, u64), Level>>,
+    hub: OnceLock<Arc<Hub>>,
+}
+
+impl Following {
+    pub(crate) fn attach_hub(&self, hub: Arc<Hub>) {
+        let _ = self.0.hub.set(hub);
+    }
+
+    pub fn any(&self, of: impl Fn(&Level) -> bool) -> bool {
+        self.0.levels.lock().values().any(of)
+    }
+
+    pub fn count(&self, of: impl Fn(&Level) -> bool) -> usize {
+        self.0.levels.lock().values().filter(|level| of(level)).count()
+    }
+
+    /// Appends `body` one second after `last`, records it through the real hub, updates `last`, and returns it.
+    #[expect(clippy::expect_used, reason = "test helper panics loudly if Following is detached from a TestHub")]
+    #[expect(clippy::unwrap_used, reason = "test helper panics loudly if the session is missing")]
+    pub fn send_after(&self, last: &mut SessionEvent, body: EventBody) -> SessionEvent {
+        let hub = self.0.hub.get().cloned().expect("Following attached to a running TestHub");
+        let session = last.session_id.clone();
+        let ts_ms = last.ts_ms + 1_000;
+        let recorded = runtime::block_on(async move { hub.seed_live_event(&session, ts_ms, body).await }).unwrap();
+        *last = recorded.clone();
+        recorded
+    }
+
+    pub(super) fn note_subscribe(&self, connection: u64, subscribe: &Subscribe) {
+        let mut levels = self.0.levels.lock();
+        for id in &subscribe.stop {
+            levels.remove(&(connection, *id));
+        }
+        for start in &subscribe.start {
+            levels.insert((connection, start.subscription_id), start.follow.level());
+        }
+    }
+
+    pub(super) fn ended(&self, connection: u64) {
+        self.0.levels.lock().retain(|(conn, _), _| *conn != connection);
+    }
+}

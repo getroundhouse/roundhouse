@@ -11,10 +11,10 @@ use protocol::event::{ContentBlock, Denied, EventBody, SessionEvent};
 use protocol::fixtures::{allow_once, deny};
 use protocol::model::{ApprovalId, SessionId, SessionStatus};
 
-use crate::support::{Stack, read_all, wait_for_approval, wait_for_status, wait_for_turn_end};
+use crate::support::{TestDaemon, read_all, wait_for_approval, wait_for_status, wait_for_turn_end};
 
 struct Planning {
-    stack: Stack,
+    daemon: TestDaemon,
     client: Connection,
     chat: SessionId,
     worktree: PathBuf,
@@ -22,11 +22,11 @@ struct Planning {
 
 impl Planning {
     fn start() -> Self {
-        let stack = Stack::start();
-        let client = stack.client();
-        let (workspace, chat) = stack.workspace_planning(&client);
+        let daemon = TestDaemon::start();
+        let client = daemon.client();
+        let (workspace, chat) = daemon.workspace_planning(&client);
         let worktree = PathBuf::from(workspace.path.unwrap());
-        Self { stack, client, chat: chat.id, worktree }
+        Self { daemon, client, chat: chat.id, worktree }
     }
 
     fn run(
@@ -55,15 +55,15 @@ fn an_approval_is_answered_and_recorded_as_it_was_given_however_it_was_given() {
 
 /// The client that saw it asked has gone, and answering twice is an error rather than a second response to the agent.
 fn allowed_by_a_different_client_once(chat: &Planning) {
-    let Planning { stack, chat: id, worktree, .. } = chat;
-    let first = stack.client();
+    let Planning { daemon, chat: id, worktree, .. } = chat;
+    let first = daemon.client();
     first.session_prompt(id, "tool:echo approved > approved.txt", None).unwrap();
     let approval = wait_for_approval(&first, id);
     wait_for_status(&first, id, SessionStatus::WaitingApproval);
     assert!(!worktree.join("approved.txt").exists(), "must not run before it's approved");
     drop(first);
 
-    let other = stack.client();
+    let other = daemon.client();
     other.session_decide(id, &approval, allow_once()).unwrap();
     let events = wait_for_turn_end(&other, id, 1);
     let twice = other.session_decide(id, &approval, allow_once());

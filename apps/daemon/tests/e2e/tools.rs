@@ -8,7 +8,7 @@ use protocol::model::{DiffSide, SessionStatus};
 
 use crate::support::github::{StandInGithub, workspace_on_github};
 use crate::support::{
-    Stack, assistant_text, calls, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
+    TestDaemon, assistant_text, calls, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
     wait_for_turn_end, wait_until,
 };
 
@@ -17,9 +17,9 @@ const WAIT: &str = r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"m
 
 /// Read rather than compared as text, since a hub started again in a run of every package's tests can be a build with
 /// other features, which writes the same file with its keys in another order.
-fn last_told(stack: &Stack) -> (String, String) {
+fn last_told(daemon: &TestDaemon) -> (String, String) {
     let told: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(stack.agent_state().join("last-mcp-config")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(daemon.agent_state().join("last-mcp-config")).unwrap()).unwrap();
     let server = &told["mcpServers"]["roundhouse"];
     (server["url"].as_str().unwrap().to_string(), server["headers"]["Authorization"].as_str().unwrap().to_string())
 }
@@ -28,9 +28,9 @@ fn last_told(stack: &Stack) -> (String, String) {
 fn an_agent_asking_where_its_pull_request_stands_hears_what_the_hub_read_from_github() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
 
     let answered = calls::run(&client, &chat.id, READ, 1);
 
@@ -41,9 +41,9 @@ fn an_agent_asking_where_its_pull_request_stands_hears_what_the_hub_read_from_gi
 
 #[test]
 fn an_agent_reading_the_diffs_comments_hears_each_one_the_person_left() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, chat) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, chat) = daemon.workspace(&client);
     client.comment_add(&workspace.id, "a.txt", DiffSide::New, 2, "Why this word?", None).unwrap();
 
     let answered = calls::run(&client, &chat.id, "mcp:get_diff_comments {}", 1);
@@ -56,22 +56,22 @@ fn an_agent_reading_the_diffs_comments_hears_each_one_the_person_left() {
 fn an_agent_started_after_the_hub_restarts_reaches_the_tools_where_it_did_with_the_same_token() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
     let answered = calls::run(&client, &chat.id, READ, 1);
     assert!(!answered[0].1, "{answered:?}");
-    let before = last_told(&stack);
+    let before = last_told(&daemon);
     let worker = parent_of(started_pid(&wait_for_turn_end(&client, &chat.id, 1)).unwrap());
 
     // As when the machine goes down, so a new worker starts, and its port is the one to have again.
-    stack.kill_hub_and_workers();
+    daemon.kill_hub_and_workers();
     wait_until("the worker to exit", || !is_alive(worker));
-    stack.start_hub();
-    let client = stack.client();
+    daemon.start_hub();
+    let client = daemon.client();
     let answered = calls::run(&client, &chat.id, READ, 2);
 
-    assert_eq!(last_told(&stack), before, "the same address and token");
+    assert_eq!(last_told(&daemon), before, "the same address and token");
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     assert!(text.contains("#7: Change 7"), "{text}");
 }
@@ -80,17 +80,17 @@ fn an_agent_started_after_the_hub_restarts_reaches_the_tools_where_it_did_with_t
 fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
     let answered = calls::run(&client, &chat.id, READ, 1);
     assert!(!answered[0].1, "{answered:?}");
     let agent = started_pid(&wait_for_turn_end(&client, &chat.id, 1)).unwrap();
     drop(client);
 
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     let answered = calls::run(&client, &chat.id, READ, 2);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
@@ -102,9 +102,9 @@ fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
 fn an_agent_waiting_on_its_pull_request_hears_once_it_has_merged() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
 
     client.session_prompt(&chat.id, WAIT, None).unwrap();
     let mut answered = Vec::new();
@@ -134,9 +134,9 @@ fn an_agent_waiting_on_its_pull_request_hears_once_it_has_merged() {
 fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (stack, _gh) = github.stack();
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
     client.session_prompt(&chat.id, WAIT, None).unwrap();
     wait_for_status(&client, &chat.id, SessionStatus::Background);
     let [wait] = client.session_get(&chat.id).unwrap().waits.try_into().unwrap();
@@ -157,12 +157,12 @@ fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
 
 /// A hub that dies leaves the agent running, so the next hub carries on with it. One that stops, or goes with the
 /// machine, takes the agent with it, so the next hub starts it again.
-fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool) {
+fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon), carried_on: bool) {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
-    let client = stack.client();
-    let (_, chat) = workspace_on_github(&stack, &client);
+    let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
+    let client = daemon.client();
+    let (_, chat) = workspace_on_github(&daemon, &client);
     client.session_prompt(&chat.id, WAIT, None).unwrap();
     wait_for_status(&client, &chat.id, SessionStatus::Background);
     let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
@@ -171,11 +171,11 @@ fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool
     // Merged only once the last hub has gone, since a read it began as the turn ended would end the wait, and, held,
     // would keep its worker from stopping for 15 s. Held from then, so the new hub reads it merged by itself, as the
     // first it reads.
-    stop(&mut stack);
+    stop(&mut daemon);
     github.hold();
     github.say(7, Merged);
-    stack.start_hub();
-    let client = stack.client();
+    daemon.start_hub();
+    let client = daemon.client();
     let waiting = client.session_get(&chat.id).unwrap();
     let still = (waiting.status, waiting.background_tasks.len(), waiting.queue_held);
     assert_eq!(still, (SessionStatus::Background, 1, false), "nothing it was doing was cut off");
@@ -192,19 +192,19 @@ fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool
 
 #[test]
 fn a_wait_lasts_across_the_hub_dying_and_starting_again() {
-    a_wait_lasts_across_a_restart(Stack::kill_hub, true);
+    a_wait_lasts_across_a_restart(TestDaemon::kill_hub, true);
 }
 
 #[test]
 fn a_wait_lasts_across_the_hub_going_with_its_workers() {
-    a_wait_lasts_across_a_restart(Stack::kill_hub_and_workers, false);
+    a_wait_lasts_across_a_restart(TestDaemon::kill_hub_and_workers, false);
 }
 
 #[test]
 fn a_wait_lasts_across_the_hub_stopping_and_starting_again() {
-    let stop = |stack: &mut Stack| {
-        stack.client().hub_shutdown().unwrap();
-        let mut hub = stack.hub.take().unwrap();
+    let stop = |daemon: &mut TestDaemon| {
+        daemon.client().hub_shutdown().unwrap();
+        let mut hub = daemon.hub.take().unwrap();
         wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
     };
     a_wait_lasts_across_a_restart(stop, false);
@@ -214,14 +214,14 @@ fn a_wait_lasts_across_the_hub_stopping_and_starting_again() {
 /// doesn't.
 #[test]
 fn a_wait_lasts_across_the_hub_stopping_for_an_update() {
-    let stop = |stack: &mut Stack| {
-        let client = stack.client();
+    let stop = |daemon: &mut TestDaemon| {
+        let client = daemon.client();
         // The previous client's connection has closed, but the hub may not have seen it go yet. Wait only for that,
         // so the assertion below still catches a wait being counted as work that would keep the hub running.
         wait_until("the previous client to disconnect", || client.hub_status().unwrap().clients == 1);
         let stopped = stop_hub_if_idle(&client).unwrap();
         assert_eq!(stopped, IdleStop::Stopped, "a wait holds up no update");
-        stack.hub.take().unwrap().wait().unwrap();
+        daemon.hub.take().unwrap().wait().unwrap();
     };
     a_wait_lasts_across_a_restart(stop, false);
 }

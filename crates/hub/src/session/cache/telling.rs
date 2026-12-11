@@ -63,7 +63,7 @@ impl LiveSession {
     pub(in super::super) async fn tell_cache(&self) {
         let Ok(hub) = self.hub() else { return };
         let CacheHeld::Known(held) = self.state.lock().prompt_cache.clone() else { return };
-        let as_of_ms = held.as_ref().map_or_else(crate::store::now_ms, |held| held.used_at_ms);
+        let as_of_ms = held.as_ref().map_or_else(|| hub.now_ms(), |held| held.used_at_ms);
         let context = hub.observation_value::<SessionContext>(&self.observed_as());
         self.told_cache(&hub, ConversationCache::worked_out(held, context.as_ref()), as_of_ms).await;
     }
@@ -77,7 +77,7 @@ impl LiveSession {
         let context = hub.observation_value::<SessionContext>(&of);
         let cache = ConversationCache::worked_out(told.held.clone(), context.as_ref());
         if cache != told {
-            self.told_cache(&hub, cache, crate::store::now_ms()).await;
+            self.told_cache(&hub, cache, hub.now_ms()).await;
         }
     }
 

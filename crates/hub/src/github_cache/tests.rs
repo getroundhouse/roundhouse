@@ -90,7 +90,7 @@ fn found(n: u64) -> ReferenceRead {
 }
 
 fn open(path: &Path) -> GithubCache {
-    GithubCache::open(Arc::new(CacheFile::open(path, &[&super::PART])))
+    GithubCache::open(Arc::new(CacheFile::open(path, &[&super::PART])), crate::clock::Clock::system())
 }
 
 fn version_of(path: &Path) -> i64 {

@@ -4,7 +4,7 @@ use protocol::model::{
 };
 
 use super::super::{Hub, new_id};
-use crate::store::{Commented, Made, now_ms};
+use crate::store::{Commented, Made};
 
 const UNKNOWN_SIDE: &str = "this hub doesn't know that side of a diff";
 
@@ -51,18 +51,24 @@ impl Hub {
             side,
             line,
             text,
-            created_at_ms: now_ms(),
+            created_at_ms: self.now_ms(),
             rev: Rev::default(),
         };
-        let Commented { made, workspace } =
-            self.blocking(move |store| store.add_comment(&comment, client_request_id.as_ref())).await?;
+        let commented = self.blocking(move |store| store.add_comment(&comment, client_request_id.as_ref())).await?;
+        Ok(self.told_of_comment_added(commented))
+    }
+
+    /// Tells clients of a comment just added, and of the comment being written that it saved. One added earlier by the
+    /// same request has been told of.
+    pub(in crate::hub) fn told_of_comment_added(&self, added: Commented<Made<DiffComment>>) -> DiffComment {
+        let Commented { made, workspace } = added;
         match made {
             Made::New(made) => {
                 self.notify(HubNotice::Comment(made.clone()));
                 self.told_of_writing(workspace);
-                Ok(made)
+                made
             }
-            Made::Earlier(made) => Ok(made),
+            Made::Earlier(made) => made,
         }
     }
 

@@ -1,14 +1,14 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
 use protocol::event::EventBody;
 use protocol::model::{
     Choice, OptionLetter, OptionPlace, ProposalOption, ProposalRevision, Recommendation, Response, RevisionNumber,
-    Round, SessionStatus, Withdrawal,
+    Round, Session, SessionStatus, Withdrawal,
 };
 use serde_json::json;
 use spec_screens::proposal_chats::{self, ID, events, first, proposed};
+use test_hub::TestHub;
+use test_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
 
 use super::frame::{CHAT, PROPOSAL};
 use super::screens::FOCUS;
@@ -16,16 +16,16 @@ use super::steps::{DictateWith, Screen, Step};
 use super::worlds::chat_world;
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen { name: "proposal-line", world: Some(world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "proposal-line", hub: Some(world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-tab",
-        world: Some(world),
+        hub: Some(world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "proposal-choosing",
-        world: Some(world),
+        hub: Some(world),
         frame: PROPOSAL,
         steps: &[
             Step::Select(FOCUS),
@@ -36,7 +36,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-dictation",
-        world: Some(world),
+        hub: Some(world),
         frame: PROPOSAL,
         steps: &[
             Step::Select(FOCUS),
@@ -54,7 +54,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "proposal-held",
-        world: Some(world),
+        hub: Some(world),
         frame: PROPOSAL,
         steps: &[
             Step::Select(FOCUS),
@@ -62,33 +62,28 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("choose-0-0"),
             Step::Click("input-state"),
             Step::Type("The signal, as long as its count survives a restart."),
-            Step::ProposalRevised(revised_unasked_world),
+            Step::ProposalRevised(revise_unasked),
             Step::MoveAway,
         ],
     },
-    Screen { name: "proposal-answered", world: Some(answered_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "proposal-answered", hub: Some(answered_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-another-round",
-        world: Some(asked_world),
+        hub: Some(asked_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
-    Screen {
-        name: "proposal-withdrawn-line",
-        world: Some(withdrawn_world),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
+    Screen { name: "proposal-withdrawn-line", hub: Some(withdrawn_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-withdrawn",
-        world: Some(withdrawn_world),
+        hub: Some(withdrawn_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
-    Screen { name: "proposal-revised-line", world: Some(revised_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "proposal-revised-line", hub: Some(revised_world), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "proposal-revised",
-        world: Some(revised_world),
+        hub: Some(revised_world),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal/2"), Step::MoveAway],
     },
@@ -99,7 +94,7 @@ const REVISED: &str = "toolu-p2";
 /// The prompt that answered the proposal, by its message ID, which the proposal's answer names.
 const TOLD: &str = "answer-1";
 
-pub(super) fn world() -> World {
+pub(super) fn world() -> TestHub {
     with_proposal(events(), [first(None)])
 }
 
@@ -122,11 +117,11 @@ fn asked_events() -> Vec<EventBody> {
     events
 }
 
-fn asked_world() -> World {
+fn asked_world() -> TestHub {
     with_proposal(asked_events(), [first(Some(another_round()))])
 }
 
-fn revised_world() -> World {
+fn revised_world() -> TestHub {
     let mut events = asked_events();
     events.extend([
         text("m5", "I'll drop B, which can't survive a restart, and write up the dispatcher's board."),
@@ -139,10 +134,11 @@ fn revised_world() -> World {
     with_proposal(events, vec![first, second])
 }
 
-fn revised_unasked_world() -> World {
+fn revise_unasked(hub: &TestHub) {
+    let session = hub.session(&hub.last_session_id().unwrap()).unwrap();
     let first = first(None);
     let second = second(&first);
-    with_proposal(events(), vec![first, second])
+    seed_proposal(hub, &session, vec![first, second], None);
 }
 
 fn second(first: &ProposalRevision) -> ProposalRevision {
@@ -178,7 +174,7 @@ fn second(first: &ProposalRevision) -> ProposalRevision {
     }
 }
 
-fn answered_world() -> World {
+fn answered_world() -> TestHub {
     let mut events = events();
     let told = format!(
         "I chose A, The signal, in your proposal \"Holding a train\" ({ID}). I wrote a note with it, which get_proposal reads."
@@ -199,7 +195,7 @@ fn answered_world() -> World {
 
 const WITHDREW: &str = "toolu-p9";
 
-fn withdrawn_world() -> World {
+fn withdrawn_world() -> TestHub {
     let mut events = events();
     let why = "Dispatch decides where holds live now, in the timetable service.";
     turn_ending_with(
@@ -212,20 +208,30 @@ fn withdrawn_world() -> World {
         ],
         replied("Withdrawn. I'll leave holding to the timetable service.", 12, 0.05),
     );
-    let mut world = with_proposal(events, [first(None)]);
-    for proposals in world.proposals.values_mut() {
-        for proposal in proposals {
-            let withdrawal = Withdrawal { why: why.into(), call: Some(WITHDREW.into()), at_ms: proposal.created_at_ms };
-            proposal.withdrawn = Some(withdrawal);
-        }
-    }
-    world
+    let hub = chat_world(SessionStatus::Idle, events);
+    let session = hub.session(&hub.last_session_id().unwrap()).unwrap();
+    let withdrawal = Withdrawal { why: why.into(), call: Some(WITHDREW.into()), at_ms: session.created_at_ms };
+    seed_proposal(&hub, &session, vec![first(None)], Some(withdrawal));
+    hub
 }
 
-fn with_proposal(events: Vec<EventBody>, revisions: impl Into<Vec<ProposalRevision>>) -> World {
-    let mut world = chat_world(SessionStatus::Idle, events);
-    let session = world.sessions.last().unwrap();
-    let proposal = proposal_chats::proposal(session, revisions.into());
-    world.proposals.insert(session.id.clone(), vec![proposal]);
-    world
+fn with_proposal(events: Vec<EventBody>, revisions: impl Into<Vec<ProposalRevision>>) -> TestHub {
+    let hub = chat_world(SessionStatus::Idle, events);
+    let session = hub.session(&hub.last_session_id().unwrap()).unwrap();
+    seed_proposal(&hub, &session, revisions.into(), None);
+    hub
+}
+
+fn seed_proposal(
+    hub: &TestHub,
+    session: &Session,
+    mut revisions: Vec<ProposalRevision>,
+    withdrawn: Option<Withdrawal>,
+) {
+    for revision in &mut revisions {
+        revision.made_at_ms = session.created_at_ms;
+    }
+    let mut proposal = proposal_chats::proposal(session, revisions.clone());
+    proposal.withdrawn = withdrawn;
+    hub.add_proposal_revisions(&proposal, &revisions);
 }

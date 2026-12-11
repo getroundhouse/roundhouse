@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{Level, Reference, SessionStatus};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
+use test_hub::events::{first_turn, replied, text, user_prompt};
 
 use crate::support::{one_chat, open_on_the_chat};
 
@@ -24,10 +24,10 @@ fn a_reference_is_shown_while_it_is_in_view_and_not_once_it_is_out_of_it(cx: &mu
         events.push(text(&format!("msg-{i}"), &"The block ahead is clear, so the train goes on. ".repeat(8)));
     }
     events.push(replied("Done.", 9, 0.04));
-    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
-    world.github_says.references = vec![issue()];
-    let following = world.following.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    hub.add_reference(issue());
+    let following = hub.following();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let transcript = ui.transcript().unwrap();
     let shows_it =
         move || following.any(|level| matches!(level, Level::Reference { reference } if reference.number.get() == 1));
@@ -50,12 +50,12 @@ fn a_reference_is_shown_while_it_is_in_view_and_not_once_it_is_out_of_it(cx: &mu
 #[gpui_kit::test]
 fn a_chat_behind_another_shows_none_of_its_chips(cx: &mut TestAppContext) {
     let reply = "It's on the client for now, which [#1](https://github.com/example/signals/issues/1) is to change.";
-    let (mut world, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("Where's it kept?"), text("msg-1", reply)]);
-    let workspace = world.sessions[0].workspace_id.clone();
-    let other = world.chat(&workspace, SessionStatus::Idle, vec![user_prompt("Anything else?")]);
-    world.github_says.references = vec![issue()];
-    let following = world.following.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("Where's it kept?"), text("msg-1", reply)]);
+    let workspace = hub.workspaces()[0].id.clone();
+    let other = hub.chat(&workspace, SessionStatus::Idle, vec![user_prompt("Anything else?")]);
+    hub.add_reference(issue());
+    let following = hub.following();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let shows_it =
         move || following.any(|level| matches!(level, Level::Reference { reference } if reference.number.get() == 1));
     ui.wait("#1 to be shown", |_| shows_it());
@@ -72,9 +72,9 @@ fn a_click_on_a_chip_opens_its_link(cx: &mut TestAppContext) {
     let link = "https://github.com/example/signals/issues/1#issuecomment-9";
     let reply = format!("It's on the client for now, as [the issue]({link}) says.");
     let events = vec![user_prompt("Where's the signal's state kept?"), text("msg-1", &reply)];
-    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
-    world.github_says.references = vec![issue()];
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    hub.add_reference(issue());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let chip = "reference/example/signals#1";
 
     ui.wait("the chip", |ui| ui.has(chip));
@@ -87,10 +87,11 @@ fn a_click_on_a_chip_opens_its_link(cx: &mut TestAppContext) {
 fn a_reference_in_a_streaming_reply_is_drawn_as_a_chip_while_a_thought_stays_a_link(cx: &mut TestAppContext) {
     let thought_issue = protocol::fixtures::issue("example/signals", 2, "Check the interlocking table");
     let link = "https://github.com/example/signals/issues/1";
-    let (mut world, chat) = one_chat(SessionStatus::Running, vec![user_prompt("Where's it kept?")]);
-    world.github_says.references = vec![issue(), thought_issue];
-    world.tails.insert(
-        chat.clone(),
+    let (hub, chat) = one_chat(SessionStatus::Running, vec![user_prompt("Where's it kept?")]);
+    hub.add_reference(issue());
+    hub.add_reference(thought_issue);
+    hub.set_tail(
+        &chat,
         Tail {
             messages: vec![TailMessage {
                 run: None,
@@ -114,8 +115,8 @@ fn a_reference_in_a_streaming_reply_is_drawn_as_a_chip_while_a_thought_stays_a_l
             ..Tail::default()
         },
     );
-    let following = world.following.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let following = hub.following();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let transcript = ui.transcript().unwrap();
     ui.cx.update_entity(&transcript, |t, cx| t.set_thinking_open(true, cx));
 

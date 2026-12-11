@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use process::Environment;
 use protocol::model::{GithubToken, GithubUsername};
 use serde::Deserialize;
@@ -26,7 +27,7 @@ const ASKED: [&str; 8] = ["auth", "status", "--active", "--hostname", "github.co
 const ASKED_OF_AN_OLDER_GH: [&str; 7] = ["auth", "status", "--active", "--hostname", "github.com", "--json", "hosts"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum GhTokens {
+pub enum GhTokens {
     /// With `GH_TOKEN` and `GITHUB_TOKEN` as agents on the hub's machine have them, so what's read is who `gh` is to an
     /// agent there.
     AsAgentsHaveThem,
@@ -36,7 +37,7 @@ pub(crate) enum GhTokens {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum GhRead {
+pub enum GhRead {
     /// `token` is `None` where it printed none, and `renews` is whether `gh` renews it by itself.
     LoggedIn { username: GithubUsername, token: Option<GithubToken>, renews: bool },
     /// `gh` is there, and logged in to nothing for github.com.
@@ -47,25 +48,50 @@ pub(crate) enum GhRead {
 
 #[derive(Debug, thiserror::Error)]
 #[error("couldn't tell who gh is logged in to github.com as: {0}")]
-pub(crate) struct GhUnread(String);
+pub struct GhUnread(String);
+
+impl GhUnread {
+    pub fn new(why: impl Into<String>) -> Self {
+        Self(why.into())
+    }
+}
+
+/// Who `gh` on the hub's machine is logged in to github.com as.
+#[async_trait]
+pub trait Gh: Send + Sync {
+    async fn read(&self, tokens: GhTokens) -> Result<GhRead, GhUnread>;
+
+    /// The token `gh` prints once it has renewed one it renews by itself whose time is up, as any run of `gh` the
+    /// person makes would. `None` when it printed none.
+    async fn renewed(&self, tokens: GhTokens) -> Option<GithubToken>;
+}
 
 /// Given what everything the hub starts there is, so it's found on that `PATH`.
-pub(crate) struct Gh {
+pub(crate) struct GhProgram {
     machine: MachineEnvironment,
     dir: PathBuf,
 }
 
-impl Gh {
+impl GhProgram {
     /// Run in `dir`, the hub's data directory, so it's in no repository.
     pub(crate) fn new(machine: MachineEnvironment, dir: PathBuf) -> Self {
         Self { machine, dir }
     }
 
+    /// The machine's environment, so a `gh` installed with Homebrew is found by a hub an app started.
+    #[cfg(test)]
+    pub(super) fn given(&self, tokens: GhTokens) -> Environment {
+        given_from(&self.machine, tokens)
+    }
+}
+
+#[async_trait]
+impl Gh for GhProgram {
     /// Refused when `gh` took too long, failed, as one older than 2.81 does, printed what the hub can't read, or named
     /// nobody, as for a token in the environment whose owner GitHub didn't say.
-    pub(crate) async fn read(&self, tokens: GhTokens) -> Result<GhRead, GhUnread> {
+    async fn read(&self, tokens: GhTokens) -> Result<GhRead, GhUnread> {
         let until = Instant::now() + READ_WITHIN;
-        let given = self.given(tokens);
+        let given = given_from(&self.machine, tokens);
         let Some(printed) = status(&given, &self.dir, until).await? else { return Ok(GhRead::NotInstalled) };
         let Read::LoggedIn { username, refreshable } =
             parse(&printed.stdout).ok_or_else(|| GhUnread("gh printed something else, or named nobody".into()))?
@@ -76,18 +102,15 @@ impl Gh {
         Ok(GhRead::LoggedIn { username: username.into(), token, renews: refreshable })
     }
 
-    /// The token `gh` prints once it has renewed one it renews by itself whose time is up, as any run of `gh` the
-    /// person makes would. `None` when it printed none.
-    pub(crate) async fn renewed(&self, tokens: GhTokens) -> Option<GithubToken> {
-        token(READ_WITHIN, &self.given(tokens), &self.dir, true).await
+    async fn renewed(&self, tokens: GhTokens) -> Option<GithubToken> {
+        token(READ_WITHIN, &given_from(&self.machine, tokens), &self.dir, true).await
     }
+}
 
-    /// The machine's environment, so a `gh` installed with Homebrew is found by a hub an app started.
-    pub(super) fn given(&self, tokens: GhTokens) -> Environment {
-        match tokens {
-            GhTokens::AsAgentsHaveThem => self.machine.given(),
-            GhTokens::TakenOut => TOKENS.into_iter().fold(self.machine.given(), Environment::without),
-        }
+fn given_from(machine: &MachineEnvironment, tokens: GhTokens) -> Environment {
+    match tokens {
+        GhTokens::AsAgentsHaveThem => machine.given(),
+        GhTokens::TakenOut => TOKENS.into_iter().fold(machine.given(), Environment::without),
     }
 }
 

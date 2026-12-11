@@ -4,15 +4,23 @@ use parking_lot::Mutex;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use tokio::task::{JoinHandle, JoinSet};
 
 use super::script::{Answering, chosen};
 use super::{Answer, Script};
 
-/// Serves until the runtime it was started on ends.
+/// Serves until it's dropped, which ends every answer it's still giving and frees its port.
 pub struct StandIn {
     api: String,
     asked: Arc<Mutex<Vec<String>>>,
     asked_count: watch::Receiver<usize>,
+    serving: JoinHandle<()>,
+}
+
+impl Drop for StandIn {
+    fn drop(&mut self) {
+        self.serving.abort();
+    }
 }
 
 impl StandIn {
@@ -28,13 +36,16 @@ impl StandIn {
         let (count, asked_count) = watch::channel(0);
         let count = Arc::new(count);
         let kept = asked.clone();
-        tokio::spawn(async move {
+        // The loop holds each answer's task, so the answers end as the loop does.
+        let serving = tokio::spawn(async move {
+            let mut answers = JoinSet::new();
             loop {
                 let (stream, _) = listener.accept().await.unwrap();
-                tokio::spawn(answer(stream, answering.clone(), kept.clone(), count.clone()));
+                answers.spawn(answer(stream, answering.clone(), kept.clone(), count.clone()));
+                while answers.try_join_next().is_some() {}
             }
         });
-        StandIn { api, asked, asked_count }
+        StandIn { api, asked, asked_count, serving }
     }
 
     pub fn api(&self) -> String {

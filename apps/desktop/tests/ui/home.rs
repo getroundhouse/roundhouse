@@ -1,15 +1,13 @@
-//! The app decides what Home shows and where the keys go, so most open on a fake hub. Archiving and restoring need the
-//! real one.
+//! The app decides what Home shows and where the keys go, on an in-memory hub.
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{LineCounts, Observation, Observed, RepoId, Rev, WorkspaceId, WorkspaceStatus};
+use protocol::worker::WorkerRequest;
+use test_hub::TestHub;
 
-use crate::support::{
-    FakeHub, Held, Stack, Ui, archive_elsewhere, home_row, open_on_the_world, order, sidebar_row, with_a_chat,
-};
+use crate::support::{Ui, archive_elsewhere, home_row, order, sidebar_row, with_a_chat};
 
 fn has(ui: &Ui, id: &WorkspaceId, status: WorkspaceStatus) -> bool {
     ui.view().records().workspaces().iter().any(|w| &w.id == id && w.status == status)
@@ -20,31 +18,22 @@ fn to_home(ui: &mut Ui) {
     ui.wait("Home", |ui| ui.has("home-page"));
 }
 
-/// The second showing. Returns them.
-fn open_home<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, WorkspaceId, WorkspaceId) {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    let first = ui.new_workspace();
-    let second = ui.new_workspace();
-    to_home(&mut ui);
-    (ui, first, second)
-}
-
 /// The workspace that isn't showing is first.
-fn open_home_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let made = [with_a_chat(&mut world, &repo, "ledger"), with_a_chat(&mut world, &repo, "points")];
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn open_home_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId, WorkspaceId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let made = [with_a_chat(&hub, &repo, "ledger"), with_a_chat(&hub, &repo, "points")];
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let showing = ui.view().selected().cloned().unwrap();
     let first = made.into_iter().find(|w| *w != showing).unwrap();
     to_home(&mut ui);
-    (fake, ui, first, showing)
+    (hub, ui, first, showing)
 }
 
 #[gpui_kit::test]
 fn home_shows_in_place_of_the_workspace_until_one_is_picked(cx: &mut TestAppContext) {
-    let (_hub, mut ui, first, second) = open_home_on_a_fake_hub(cx);
+    let (_hub, mut ui, first, second) = open_home_on_a_hub(cx);
 
     assert!(!ui.has("workspace-title"), "the workspace under it is hidden");
     assert_eq!(ui.view().selected(), Some(&second), "and still selected");
@@ -58,13 +47,12 @@ fn home_shows_in_place_of_the_workspace_until_one_is_picked(cx: &mut TestAppCont
 /// The sidebar's rows draw them by the same rule, which its tests go through.
 #[gpui_kit::test]
 fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace_id = with_a_chat(&mut world, &repo, "ledger");
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace_id = with_a_chat(&hub, &repo, "ledger");
     let lines = Observed::Current { value: LineCounts { added: 12, removed: 3 } };
-    world.observations =
-        vec![Observation::WorkspaceLines { workspace_id: workspace_id.clone(), lines, rev: Rev::new(1) }];
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    hub.observe(Observation::WorkspaceLines { workspace_id: workspace_id.clone(), lines, rev: Rev::default() });
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected().is_some());
 
     to_home(&mut ui);
@@ -75,12 +63,12 @@ fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
 /// Asked for by another client, which the hub's records say, so none of the buttons here was pressed.
 #[gpui_kit::test]
 fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_were(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let [going, coming, staying] = ["ledger", "points", "sidings"].map(|name| with_a_chat(&mut world, &repo, name));
-    world.workspace_mut(&going).status = WorkspaceStatus::Archiving;
-    world.workspace_mut(&coming).status = WorkspaceStatus::Restoring;
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let [going, coming, staying] = ["ledger", "points", "sidings"].map(|name| with_a_chat(&hub, &repo, name));
+    hub.update_workspace(&going, |w| w.status = WorkspaceStatus::Archiving);
+    hub.update_workspace(&coming, |w| w.status = WorkspaceStatus::Restoring);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some());
     to_home(&mut ui);
 
@@ -97,7 +85,7 @@ fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_we
 
 #[gpui_kit::test]
 fn the_list_narrows_to_what_the_search_matches_as_its_typed(cx: &mut TestAppContext) {
-    let (_hub, mut ui, first, second) = open_home_on_a_fake_hub(cx);
+    let (_hub, mut ui, first, second) = open_home_on_a_hub(cx);
     let branch = ui.view().records().workspaces().iter().find(|w| w.id == first).unwrap().branch.clone();
 
     // Home's search has the keys, since the composer under it is hidden.
@@ -109,7 +97,7 @@ fn the_list_narrows_to_what_the_search_matches_as_its_typed(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn the_workspaces_keys_do_nothing_while_home_hides_it(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _, _) = open_home_on_a_fake_hub(cx);
+    let (_hub, mut ui, _, _) = open_home_on_a_hub(cx);
     assert!(ui.changes_open(), "it starts open");
 
     ui.press("secondary-shift-b");
@@ -119,9 +107,9 @@ fn the_workspaces_keys_do_nothing_while_home_hides_it(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let held = Held::archive(&stack);
-    let (mut ui, _, second) = open_home(cx, &stack);
+    let (hub, mut ui, _, second) = open_home_on_a_hub(cx);
+    let held =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::ArchiveScript(_) | WorkerRequest::RemoveWorkspace(_)));
 
     // The one selected, so the selection moves to another under Home once it's archived.
     ui.click(SharedString::from(format!("home-archive-{second}")));
@@ -140,11 +128,11 @@ fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, first, _) = open_home(cx, &stack);
-    stack.client().workspace_archive(&first, false).unwrap();
+    let (hub, mut ui, first, _) = open_home_on_a_hub(cx);
+    hub.connect("test").unwrap().workspace_archive(&first, false).unwrap();
     ui.wait("it to be archived", |ui| has(ui, &first, WorkspaceStatus::Archived) && ui.view().busy.is_free());
-    let held = Held::checkout(&stack);
+    let held =
+        hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
     ui.click("home-archived");
     ui.click_menu_item("Showing all");
 
@@ -164,11 +152,11 @@ fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) 
 /// Archived from elsewhere while Settings shows over Home, so another workspace is selected under Home.
 #[gpui_kit::test]
 fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_moved_under_it(cx: &mut TestAppContext) {
-    let (_fake, mut ui, first, second) = open_home_on_a_fake_hub(cx);
+    let (hub, mut ui, first, second) = open_home_on_a_hub(cx);
     ui.press("secondary-,");
     ui.wait("Settings", |ui| ui.has("settings-back"));
 
-    archive_elsewhere(&mut ui, &second);
+    archive_elsewhere(&hub, &second);
     ui.wait("the other one, under Home", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());
     ui.press("escape");
 
@@ -181,12 +169,12 @@ fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_move
 /// listed, and the order is by name rather than last active, which puts the newest first.
 #[gpui_kit::test]
 fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let (signals, depot) = (world.repo("signals"), world.repo("depot"));
-    let [alder, birch, fir, elm] = ["alder", "birch", "fir", "elm"].map(|name| with_a_chat(&mut world, &signals, name));
-    let cedar = with_a_chat(&mut world, &depot, "cedar");
-    world.workspace_mut(&fir).status = WorkspaceStatus::Archived;
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let (signals, depot) = (hub.repo("signals"), hub.repo("depot"));
+    let [alder, birch, fir, elm] = ["alder", "birch", "fir", "elm"].map(|name| with_a_chat(&hub, &signals, name));
+    let cedar = with_a_chat(&hub, &depot, "cedar");
+    hub.update_workspace(&fir, |w| w.status = WorkspaceStatus::Archived);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     to_home(&mut ui);
     ui.input("r");
@@ -216,12 +204,12 @@ fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> RepoId {
 
 #[gpui_kit::test]
 fn create_opens_the_dialog_for_the_project_home_shows_or_else_the_selected_workspaces(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let (signals, depot) = (world.repo("signals"), world.repo("depot"));
-    with_a_chat(&mut world, &signals, "ledger");
+    let hub = TestHub::new();
+    let (signals, depot) = (hub.repo("signals"), hub.repo("depot"));
+    with_a_chat(&hub, &signals, "ledger");
     // Not in the first project, which Create falls back to with nothing selected.
-    let sidings = with_a_chat(&mut world, &depot, "sidings");
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let sidings = with_a_chat(&hub, &depot, "sidings");
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.pane().is_some());
     ui.click(sidebar_row(&sidings));
     ui.wait("sidings", |ui| ui.view().selected() == Some(&sidings));
@@ -241,12 +229,14 @@ fn create_opens_the_dialog_for_the_project_home_shows_or_else_the_selected_works
 
 #[gpui_kit::test]
 fn the_workspace_made_from_home_shows_in_its_place(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _, _) = open_home(cx, &stack);
+    let (hub, mut ui, _, _) = open_home_on_a_hub(cx);
+    let before = ui.view().records().workspaces().len();
+    hub.advance_clock(1_000);
 
     ui.click("home-create");
     ui.wait("the new-workspace dialog", Ui::has_dialog);
-    let made = ui.create_workspace();
+    ui.click("new-workspace-create");
+    let made = ui.wait_for_a_new_workspace(before);
 
     assert_eq!(ui.view().selected(), Some(&made));
     assert!(!ui.has("home-page"));

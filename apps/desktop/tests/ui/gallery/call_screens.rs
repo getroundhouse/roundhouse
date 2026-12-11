@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, printed, replied, text, typed_call, user_prompt};
 use look::Region;
 use protocol::capability::calls::Call;
 use protocol::event::EventBody;
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
 use protocol::model::{SessionStatus, ToolUseId};
 use spec_screens::chats;
+use test_hub::TestHub;
+use test_hub::events::{first_turn, printed, replied, text, typed_call, user_prompt};
 
 use super::frame::{CHAT, CONTEXT};
 use super::screens::FOCUS;
@@ -18,25 +18,25 @@ use super::worlds::{chat_world, context, in_plan_mode};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-output-alone",
-        world: Some(|| chat_world(SessionStatus::Idle, output_alone())),
+        hub: Some(|| chat_world(SessionStatus::Idle, output_alone())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Output")],
     },
     Screen {
         name: "tool-advisor-waiting",
-        world: Some(advisor_waiting),
+        hub: Some(advisor_waiting),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Ask the advisor")],
     },
     Screen {
         name: "plan-approval",
-        world: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, planned()))),
+        hub: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, planned()))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "context-working",
-        world: Some(context_working),
+        hub: Some(context_working),
         frame: CONTEXT,
         steps: &[
             Step::Select(FOCUS),
@@ -65,7 +65,7 @@ fn output_alone() -> Vec<EventBody> {
     )
 }
 
-fn advisor_waiting() -> World {
+fn advisor_waiting() -> TestHub {
     let events = first_turn(
         user_prompt(tool_chats::ASK),
         [
@@ -73,10 +73,9 @@ fn advisor_waiting() -> World {
             typed_call("msg-2", "srvtoolu-1", Call::Advisor),
         ],
     );
-    let mut world = chat_world(SessionStatus::Running, events);
-    let chat = world.sessions.last().unwrap().id.clone();
-    world.working_for(&chat, 64_200);
-    world
+    let hub = chat_world(SessionStatus::Running, events);
+    hub.working_for(&hub.last_session_id().unwrap(), 64_200);
+    hub
 }
 
 const PLAN: &str = "**Show each workspace's PR state in the sidebar**
@@ -102,11 +101,10 @@ fn planned() -> Vec<EventBody> {
     events
 }
 
-fn context_working() -> World {
-    let mut world = context();
-    let chat = world.sessions.last_mut().unwrap();
-    chat.status = SessionStatus::Running;
-    let id = chat.id.clone();
-    world.working_for(&id, 21_400);
-    world
+fn context_working() -> TestHub {
+    let hub = context();
+    let id = hub.last_session_id().unwrap();
+    hub.update_session(&id, |s| s.status = SessionStatus::Running);
+    hub.working_for(&id, 21_400);
+    hub
 }

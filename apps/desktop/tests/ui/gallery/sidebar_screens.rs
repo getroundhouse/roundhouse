@@ -1,8 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{PairingWorld, World};
 use gpui_kit::px;
-use protocol::model::Seq;
+use test_hub::TestHub;
 
 use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU};
 use super::screens::FOCUS;
@@ -15,32 +14,32 @@ const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=5f2d
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "sidebar-on-home",
-        world: Some(|| with_lines(conversation())),
+        hub: Some(|| with_lines(conversation())),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Type(DRAFT), Step::Click("home"), Step::MoveAway],
     },
     Screen {
         name: "sort-menu",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Point("workspaces-heading"), Step::Click("sort-workspaces")],
     },
     Screen {
         name: "sidebar-edge",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::Point("left-sidebar-edge")],
     },
     Screen {
         name: "row-end",
-        world: Some(expiring),
+        hub: Some(expiring),
         frame: SIDEBAR,
         // Typed in the screen's own workspace, the fourth, which is then left for another, so its row has a pencil.
         steps: &[Step::Select(FOCUS), Step::Type(DRAFT), Step::Select("alder"), Step::Point("workspace-ws-4")],
     },
     Screen {
         name: "project-collapsed",
-        world: Some(conversation),
+        hub: Some(conversation),
         // The first project is collapsed, with a workspace that has a reply nobody has read, and the pointer is left
         // on the second project's row.
         frame: SIDEBAR,
@@ -48,7 +47,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "project-dragged",
-        world: Some(conversation),
+        hub: Some(conversation),
         // The first project is held partway down over the second, not yet past half of it, so its own place is
         // still empty and the second hasn't moved.
         frame: SIDEBAR,
@@ -56,13 +55,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "hub-switcher-menu",
-        world: Some(with_saved_hub),
+        hub: Some(conversation),
         frame: SIDEBAR_MENU,
-        steps: &[Step::Select(FOCUS), Step::Click("hub-switcher"), Step::MoveAway],
+        steps: &[Step::SavedHubs(&["Mac Studio"]), Step::Select(FOCUS), Step::Click("hub-switcher"), Step::MoveAway],
     },
     Screen {
         name: "connect-hub",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -76,7 +75,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device",
-        world: Some(pairing_waiting),
+        hub: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -88,7 +87,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device-paired",
-        world: Some(pairing_connected),
+        hub: Some(pairing_connected),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -100,27 +99,21 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-fn with_saved_hub() -> World {
-    let mut world = conversation();
-    world.saved_hubs = vec!["Mac Studio"];
-    world
+fn pairing_waiting() -> TestHub {
+    let hub = conversation();
+    hub.pairing().allow();
+    hub
 }
 
-fn pairing_waiting() -> World {
-    let mut world = conversation();
-    world.pairing = Some(PairingWorld { paired_device: None });
-    world
+fn pairing_connected() -> TestHub {
+    let hub = conversation();
+    hub.pairing().pair_when_waited("Ada’s MacBook Air");
+    hub
 }
 
-fn pairing_connected() -> World {
-    let mut world = conversation();
-    world.pairing = Some(PairingWorld { paired_device: Some("Ada’s MacBook Air") });
-    world
-}
-
-fn expiring() -> World {
-    let mut world = with_lines(conversation());
-    let chat = world.sessions.iter().rfind(|session| session.last_seq > Seq::default()).unwrap().id.clone();
-    world.cached(&chat, 51);
-    world
+fn expiring() -> TestHub {
+    let hub = with_lines(conversation());
+    let chat = hub.last_session_id().unwrap();
+    hub.cached(&chat, 51);
+    hub
 }

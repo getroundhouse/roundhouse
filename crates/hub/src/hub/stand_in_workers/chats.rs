@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use parking_lot::Mutex;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::Settings;
 use protocol::capability::{Control, Report};
@@ -16,9 +17,9 @@ use protocol::worker::{AccountFor, AgentSpec, TitleFor, TitleReply, WorkerReques
 
 use super::super::Hub;
 use super::super::tests::flushed;
-use super::provider::{Asked, answer};
+use super::provider::Asked;
 use crate::session::Item;
-use crate::worker_link::{Answer, WorkerLink};
+use crate::worker_link::Answer;
 
 pub(in super::super) async fn a_chat(hub: &Arc<Hub>) -> (Workspace, Session) {
     let workspace = hub.workspace_create("r".into(), None, None, None).await.expect("a stand-in makes the worktree");
@@ -121,7 +122,7 @@ pub(in super::super) fn opened(start: &Start) -> EventBody {
     }
 }
 
-/// Replaces the workspace's stand-in, so a test sets it before anything it's about is asked of the worker.
+/// Updates the workspace's stand-in worker hook so subsequent requests hit `first` before built-in defaults.
 pub(in super::super) fn answering_first(
     hub: &Hub,
     workspace: &WorkspaceId,
@@ -137,12 +138,15 @@ pub(in super::super) fn answering_first_in_time(
     asked: &Arc<Asked>,
     first: impl Fn(&WorkerRequest) -> Option<Answer> + Send + 'static,
 ) {
-    let asked = asked.clone();
-    let link = WorkerLink::answering_in_time(move |request| {
-        asked.requests.lock().push(request.clone());
-        Some(first(&request).unwrap_or_else(|| Answer::Now(Ok(answer(request)))))
-    });
-    hub.workers.lock().insert(workspace.clone(), link);
+    let instance_id = hub.store.get_workspace(workspace).expect("workspace exists").instance_id;
+    let first = Mutex::new(first);
+    asked.registry.worker(&instance_id).on_request(Arc::new(move |request| {
+        let answer = (first.lock())(request)?;
+        Some(match answer {
+            Answer::Now(outcome) => test_worker::WorkerAnswer::Now(outcome),
+            Answer::Later(later) => test_worker::WorkerAnswer::Later(later),
+        })
+    }));
 }
 
 pub(in super::super) fn titling(

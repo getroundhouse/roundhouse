@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 use protocol::model::SessionStatus;
+use test_hub::TestHub;
+use test_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 
 use super::frame::CHAT;
 use super::screens::FOCUS;
@@ -12,31 +12,31 @@ use super::worlds::chat_world;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "copy-short-prompt",
-        world: Some(prompts),
+        hub: Some(prompts),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("bubble/event/1/0")],
     },
     Screen {
         name: "copy-long-prompt",
-        world: Some(prompts),
+        hub: Some(prompts),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("bubble/event/5/0")],
     },
     Screen {
         name: "copy-prompt-above-code",
-        world: Some(code_reply),
+        hub: Some(code_reply),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("bubble/event/1/0")],
     },
     Screen {
         name: "copy-code-block",
-        world: Some(code_reply),
+        hub: Some(code_reply),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Point("code-block-actions")],
     },
 ];
 
-fn prompts() -> World {
+fn prompts() -> TestHub {
     let first = "I'll keep the badge at its own width.";
     let second = "The name now shrinks to fit, and the badge stays whole.";
     let mut events = Vec::new();
@@ -47,7 +47,7 @@ fn prompts() -> World {
     chat_world(SessionStatus::Idle, events)
 }
 
-fn code_reply() -> World {
+fn code_reply() -> TestHub {
     let reply = "```python\ndef greet(name):\n    return f\"Hello, {name}!\"\n\nprint(greet(\"Roundhouse\"))\n```";
     chat_world(
         SessionStatus::Idle,

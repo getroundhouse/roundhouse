@@ -105,7 +105,7 @@ impl CacheFile {
         Self { conn: Mutex::new(Some(conn)), prepared }
     }
 
-    fn in_memory_alone() -> Self {
+    pub(crate) fn in_memory_alone() -> Self {
         Self { conn: Mutex::new(None), prepared: Vec::new() }
     }
 

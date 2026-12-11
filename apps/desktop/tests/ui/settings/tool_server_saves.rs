@@ -1,40 +1,40 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{ToolServerSaveWorld, World};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
-use protocol::client::tool_server_checks::NoToolList;
-use protocol::client::tool_server_saves::ToolServerSaved;
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::fixtures::tool_server;
+use protocol::model::{ToolServer, ToolServerUrl};
+use test_hub::{TestHub, ToolServerAsks, ToolServerScript};
 
 use super::open_settings;
 use super::tool_server_check::buttons;
 use super::tool_server_edit::edit;
 use super::tool_servers::{KEY, KEY_WAY, choose, fill_in, type_in};
 use super::tool_sign_in::refused;
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// Opens Add server in Settings, filled in with a key.
-pub(super) fn filled_in_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+pub(super) fn filled_in_on(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-mcp");
     ui.wait("Add server to be on", |ui| ui.on("mcp-add"));
     fill_in(&mut ui, "Runbooks", "https://mcp.example.com/mcp");
     choose(&mut ui, KEY_WAY);
     ui.paste_text(KEY);
-    (fake, ui)
+    (hub, ui)
 }
 
 /// Refused as any request the hub doesn't know is, which client-core's `refusals` words.
 #[gpui_kit::test]
 fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let refuses = ApiError::new(ErrorCode::Unsupported, "a hub from before saves");
-    world.tool_server_save = ToolServerSaveWorld::Answers(Err(refuses));
-    let asked = world.asked.clone();
-    let (_fake, mut ui) = filled_in_on(cx, world);
+    let hub = TestHub::new();
+    hub.wire().refuse(
+        |r| matches!(r, ClientRequest::ToolServerSave(_)),
+        ApiError::new(ErrorCode::Unsupported, "a hub from before saves"),
+    );
+    let asked = hub.asked();
+    let (_hub, mut ui) = filled_in_on(cx, hub);
 
     ui.click("mcp-panel-go");
 
@@ -47,13 +47,16 @@ fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppCont
 /// The hub hears of it, so that running agents are asked to connect to it again.
 #[gpui_kit::test]
 fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.tool_servers = vec![tool_server("runbooks")];
-    let refused_key = ToolServerSaved::NotListed { why: NoToolList::KeyRefused { status: 401 } };
-    world.tool_server_save = ToolServerSaveWorld::Answers(Ok(refused_key));
-    let asked = world.asked.clone();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let serving = TestHub::start_tool_server(ToolServerScript {
+        asks: ToolServerAsks::Answers(401),
+        ..ToolServerScript::default()
+    });
+    let hub = TestHub::new();
+    let runbooks =
+        ToolServer { url: ToolServerUrl::stored(serving.server().as_str().to_string()), ..tool_server("runbooks") };
+    hub.tool_servers().add(&runbooks);
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-mcp");
     ui.wait("its row", |ui| ui.has("mcp-more-runbooks"));
@@ -61,7 +64,7 @@ fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
     edit(&mut ui, &"runbooks".into());
     type_in(&mut ui, "mcp-key", KEY);
     ui.click("mcp-panel-go");
-    let name = tool_server("runbooks").name;
+    let name = runbooks.name;
     assert_eq!(refused(&mut ui), format!("{name} refused this key."));
     ui.click("mcp-anyway");
 
@@ -72,12 +75,19 @@ fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.tool_servers = (1..=16).map(|at| tool_server(&format!("server-{at:02}"))).collect();
-    let refused_key = ToolServerSaved::NotListed { why: NoToolList::KeyRefused { status: 401 } };
-    world.tool_server_save = ToolServerSaveWorld::Answers(Ok(refused_key));
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let serving = TestHub::start_tool_server(ToolServerScript {
+        asks: ToolServerAsks::Answers(401),
+        ..ToolServerScript::default()
+    });
+    let hub = TestHub::new();
+    for at in 1..=16 {
+        let mut server = tool_server(&format!("server-{at:02}"));
+        if at == 16 {
+            server.url = ToolServerUrl::stored(serving.server().as_str().to_string());
+        }
+        hub.tool_servers().add(&server);
+    }
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-mcp");
     ui.wait("their rows", |ui| ui.has("mcp-more-server-16"));
@@ -103,12 +113,11 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
 fn the_panel_says_the_server_is_asked_only_where_the_hub_asks_it_and_cancel_lets_go_of_the_save(
     cx: &mut TestAppContext,
 ) {
-    let mut world = World::default();
-    world.tool_servers = vec![tool_server("runbooks")];
-    world.tool_server_save = ToolServerSaveWorld::Asking;
-    let asked = world.asked.clone();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    hub.tool_servers().add(&tool_server("runbooks"));
+    hub.wire().hold_forever(|r| matches!(r, ClientRequest::ToolServerSave(_)));
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-mcp");
     ui.wait("its row", |ui| ui.has("mcp-more-runbooks"));

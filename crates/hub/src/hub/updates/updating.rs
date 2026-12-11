@@ -32,7 +32,7 @@ impl Hub {
 
     /// What it downloaded goes either way, and what an update cut short left goes as the next hub starts.
     async fn update(self: Arc<Self>, source: Source, version: String, archive: HubArchive) {
-        let downloads = self.updates.service_builds.join(SERVICE_UPDATE_DIR);
+        let downloads = source.service_builds.join(SERVICE_UPDATE_DIR);
         let placed = tokio::task::spawn_blocking(move || {
             let _ = std::fs::remove_dir_all(&downloads);
             let fetched = fetch_archive(&source.feed, &archive, &downloads).map_err(|e| e.to_string());

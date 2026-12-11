@@ -5,7 +5,7 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId};
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{Gate, Stack, assistant_text, parent_of, read_all, signal, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, assistant_text, parent_of, read_all, signal, wait_for_turn_end, wait_until};
 
 fn position(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> Option<Seq> {
     events.iter().find(|e| wanted(&e.body)).map(|e| e.seq)
@@ -13,17 +13,17 @@ fn position(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> Opt
 
 /// Returns once the agent has read the prompt, which it hasn't taken yet. Recording it isn't enough, since the hub
 /// delivers it after, and an agent that went away first would have it delivered to the one that replaces it.
-fn waiting_prompt(stack: &Stack, client: &Connection, session_id: &SessionId) -> Seq {
+fn waiting_prompt(daemon: &TestDaemon, client: &Connection, session_id: &SessionId) -> Seq {
     client.session_prompt(session_id, "hang", None).unwrap();
     wait_for_tool(client, session_id);
     let (steered, _) = client.session_prompt(session_id, "say:never", None).unwrap();
-    wait_for_read(stack, "say:never");
+    wait_for_read(daemon, "say:never");
     steered
 }
 
 /// The fake agent notes the prompt as it says it queued it, which the adapter doesn't record.
-fn wait_for_read(stack: &Stack, text: &str) {
-    let read = stack.agent_state().join("read-prompts");
+fn wait_for_read(daemon: &TestDaemon, text: &str) {
+    let read = daemon.agent_state().join("read-prompts");
     wait_until("the agent to read the prompt", || {
         std::fs::read_to_string(&read).is_ok_and(|read| read.lines().any(|line| line == text))
     });
@@ -39,10 +39,10 @@ fn wait_for_drop(client: &Connection, session_id: &SessionId, prompt: Seq) {
 
 #[test]
 fn a_prompt_sent_mid_turn_is_taken_only_once_the_running_tool_has_finished() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     let (first, _) = client.session_prompt(&session.id, &format!("hang-until:{tool}"), None).unwrap();
     wait_for_tool(&client, &session.id);
 
@@ -64,9 +64,9 @@ fn a_prompt_sent_mid_turn_is_taken_only_once_the_running_tool_has_finished() {
 
 #[test]
 fn stopping_drops_a_prompt_the_agent_hadnt_taken() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "hang", None).unwrap();
     wait_for_tool(&client, &session.id);
     let (steered, _) = client.session_prompt(&session.id, "say:never", None).unwrap();
@@ -92,10 +92,10 @@ fn agent_pid(client: &Connection, session_id: &SessionId) -> u32 {
 
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_it_died_is_dropped() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let steered = waiting_prompt(&stack, &client, &session.id);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let steered = waiting_prompt(&daemon, &client, &session.id);
 
     signal(agent_pid(&client, &session.id), libc::SIGKILL);
 
@@ -104,10 +104,10 @@ fn a_prompt_the_agent_hadnt_taken_when_it_died_is_dropped() {
 
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_its_worker_was_lost_is_dropped() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let steered = waiting_prompt(&stack, &client, &session.id);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let steered = waiting_prompt(&daemon, &client, &session.id);
 
     signal(parent_of(agent_pid(&client, &session.id)), libc::SIGKILL);
 
@@ -116,30 +116,30 @@ fn a_prompt_the_agent_hadnt_taken_when_its_worker_was_lost_is_dropped() {
 
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_it_went_with_its_hub_is_dropped() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let steered = waiting_prompt(&stack, &client, &session.id);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let steered = waiting_prompt(&daemon, &client, &session.id);
 
-    stack.kill_hub_and_workers();
-    stack.start_hub();
+    daemon.kill_hub_and_workers();
+    daemon.start_hub();
 
-    wait_for_drop(&stack.client(), &session.id, steered);
+    wait_for_drop(&daemon.client(), &session.id, steered);
 }
 
 /// The agent has no way to say so once its worker is lost, as it would have with the hub there.
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_its_hub_went_away_is_dropped_if_its_worker_is_lost_first() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let steered = waiting_prompt(&stack, &client, &session.id);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let steered = waiting_prompt(&daemon, &client, &session.id);
     let worker = parent_of(agent_pid(&client, &session.id));
     drop(client);
 
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     signal(worker, libc::SIGKILL);
 
     wait_for_drop(&client, &session.id, steered);
@@ -147,20 +147,20 @@ fn a_prompt_the_agent_hadnt_taken_when_its_hub_went_away_is_dropped_if_its_worke
 
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_its_hub_went_away_is_taken_once_the_next_hub_carries_on() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     let (first, _) = client.session_prompt(&session.id, &format!("hang-until:{tool}"), None).unwrap();
     wait_for_tool(&client, &session.id);
     let (steered, _) = client.session_prompt(&session.id, "say:steered", None).unwrap();
-    wait_for_read(&stack, "say:steered");
+    wait_for_read(&daemon, "say:steered");
     drop(client);
 
-    stack.kill_hub();
-    stack.start_hub();
+    daemon.kill_hub();
+    daemon.start_hub();
 
-    let client = stack.client();
+    let client = daemon.client();
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 1);
     let taken = |prompt: Seq| {

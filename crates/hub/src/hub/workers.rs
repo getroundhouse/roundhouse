@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -12,6 +13,7 @@ use tracing::{Instrument as _, warn};
 use super::Hub;
 use super::observations::Keeper;
 use super::ready::ReadyWorkspace;
+use super::stopping::shutting_down;
 use crate::session::Item;
 use crate::worker_link::{Opening, STOP_GRACE, WorkerLink};
 use crate::{jobs, spans};
@@ -46,7 +48,7 @@ impl Hub {
         workspace_id: &WorkspaceId,
     ) -> Result<Arc<WorkerLink>, ApiError> {
         if self.shutting_down.load(Ordering::SeqCst) {
-            return Err(ApiError::new(ErrorCode::Conflict, "the hub is shutting down"));
+            return Err(shutting_down());
         }
         if let Some(found) = self.open_worker(workspace_id) {
             return Ok(found);
@@ -63,13 +65,41 @@ impl Hub {
         if self.disconnected.contains(workspace_id) {
             return Err(super::carrying_on::not_connected());
         }
-        let provider = self.provider(&workspace.provider)?;
-        // One whose connection has ended, but whose cleanup is waiting for this gate, may still hold the instance.
-        let ended = self.workers.lock().get(workspace_id).cloned();
+        let link = self.open_worker_link(&workspace, &mut cleared).await?;
+        link.keep();
+        // Under the lock the hub takes its workers by as it stops, so one opened as it began to is among them or
+        // closed.
+        let stopping = {
+            let mut workers = self.workers.lock();
+            let stopping = self.shutting_down.load(Ordering::SeqCst);
+            if !stopping {
+                workers.insert(workspace.id.clone(), link.clone());
+            }
+            stopping
+        };
+        if stopping {
+            self.let_go_of_one_too_late(&link).await;
+            return Err(shutting_down());
+        }
+        // One being made has no worktree to watch yet, so it's watched once it has.
+        if let Ok(ready) = ReadyWorkspace::new(workspace) {
+            jobs::step(format!("asking {link} to watch the worktree's branches"));
+            self.watch_branches(&ready, &link).await;
+        }
+        Ok(link)
+    }
+
+    async fn open_worker_link(
+        self: &Arc<Self>,
+        workspace: &Workspace,
+        cleared: &mut bool,
+    ) -> Result<Arc<WorkerLink>, ApiError> {
+        let ended = self.workers.lock().get(&workspace.id).cloned();
         if let Some(ended) = &ended {
             jobs::step(format!("stopping {ended}, whose connection ended, before starting another"));
             ended.stop(STOP_GRACE).await;
         }
+        let provider = self.provider(&workspace.provider)?;
         // Or what an earlier hub left that this one didn't carry on with, such as a worker that was stopping, or the
         // agents of one that was killed. Or a stop that failed.
         if ended.is_some() || !*cleared {
@@ -77,29 +107,24 @@ impl Hub {
             *cleared = self.clear_instance(provider.as_ref(), &workspace.instance_id).await;
         }
         jobs::step("starting the workspace's worker");
-        // Whichever provider runs it, what its worker writes to stderr is kept here.
-        let log = protocol::paths::worker_log(&self.worker_logs_dir, &workspace.instance_id);
+        let log = self.worker_log(&workspace.instance_id);
         let (id, project) = (workspace.id.clone(), workspace.repo_id.clone());
         let instance_id = workspace.instance_id.clone();
         // Its worker is on the instance from the moment it starts, and not in the map until it's opened, so a start
         // dropped between leaves the next one to clear the instance first, and so does one that failed, which may not
         // have ended what it started. One refused because another worker serves the instance leaves it as it was,
         // since clearing it would end that worker.
-        let was_cleared = std::mem::replace(&mut *cleared, false);
-        let opened = WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::Started).await;
-        let refused = opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict);
-        if opened.is_ok() || refused {
+        let was_cleared = std::mem::replace(cleared, false);
+        let opened =
+            WorkerLink::open(self.clone(), provider, id, project, instance_id, log.as_deref(), Opening::Started).await;
+        if opened.is_ok() || opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict) {
             *cleared = was_cleared;
         }
-        let link = opened?;
-        link.keep();
-        self.workers.lock().insert(workspace.id.clone(), link.clone());
-        // One being made has no worktree to watch yet, so it's watched once it has.
-        if let Ok(ready) = ReadyWorkspace::new(workspace) {
-            jobs::step(format!("asking {link} to watch the worktree's branches"));
-            self.watch_branches(&ready, &link).await;
-        }
-        Ok(link)
+        opened
+    }
+
+    fn worker_log(&self, instance_id: &InstanceId) -> Option<PathBuf> {
+        self.worker_logs_dir.as_deref().map(|dir| protocol::paths::worker_log(dir, instance_id))
     }
 
     /// What it sends is held until [`WorkerLink::release`], so the hub can say first which agent each of its sessions
@@ -113,9 +138,10 @@ impl Hub {
         let provider = self.provider(&workspace.provider)?;
         let gate = self.worker_gate(workspace_id);
         let mut cleared = gate.lock().await;
-        let log = protocol::paths::worker_log(&self.worker_logs_dir, &workspace.instance_id);
+        let log = self.worker_log(&workspace.instance_id);
         let (id, project, instance_id) = (workspace.id.clone(), workspace.repo_id, workspace.instance_id);
-        let opening = WorkerLink::open(self.clone(), provider, id, project, instance_id, &log, Opening::LeftRunning);
+        let opening =
+            WorkerLink::open(self.clone(), provider, id, project, instance_id, log.as_deref(), Opening::LeftRunning);
         let link = match opening.await {
             Ok(link) => link,
             // One that hasn't dialed, and isn't said to be gone, may be at work yet, so it's left, and waited for.

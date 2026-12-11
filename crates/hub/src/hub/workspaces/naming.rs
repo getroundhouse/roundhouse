@@ -50,7 +50,7 @@ impl Names {
     }
 }
 
-pub(super) fn name_taken(name: &str, repo: &Repo) -> ApiError {
+pub(in crate::hub) fn name_taken(name: &str, repo: &Repo) -> ApiError {
     ApiError::new(ErrorCode::NameTaken, format!("{name} is already taken in {}", repo.name))
 }
 

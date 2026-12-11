@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::WorktreeTexts;
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::WorkspaceId;
+use test_hub::WorktreeTexts;
 
 use super::editing::{Editing, PATH, blocked_says, editing, numbered, says};
-use crate::all_files::{browsing_on_a_fake_hub_with, rendered, show_all_files, shown_text, viewer};
+use crate::all_files::{browsing_on_a_hub_with, rendered, show_all_files, shown_text, viewer};
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
 use crate::menus::{choose, enabled};
 use crate::support::Ui;
@@ -331,9 +331,11 @@ fn an_svg_s_source_is_typed_in_and_drawn_as_saved(cx: &mut TestAppContext) {
     let drawing = |width: u32| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="30"/>"#);
     let texts = WorktreeTexts::default();
     texts.write("logo.svg", &drawing(40));
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub_with(cx, |world| {
-        world.worktree.paths.push("logo.svg".to_string());
-        world.worktree_texts = texts.clone();
+    let (_hub, mut ui, _) = browsing_on_a_hub_with(cx, |hub| {
+        hub.update_all_files(|files| {
+            files.worktree.paths.push("logo.svg".to_string());
+            files.worktree_texts = texts.clone();
+        });
     });
     let picture = |ui: &mut Ui<'_>| {
         let viewer = viewer(ui);

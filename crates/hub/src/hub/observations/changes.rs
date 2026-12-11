@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use protocol::client::{ApiError, ObservationNotice};
-use protocol::model::{GithubAccountId, GithubAppId, WorkspaceId};
+use protocol::model::{GithubAccountId, GithubAppId, Rev, WorkspaceId};
 use tracing::{debug, warn};
 
 use super::failing::{self, Keeping};
@@ -10,7 +10,7 @@ use super::kept::{Change, Changed, Said, Step, Table};
 use super::kinds::{GoesWith, Kind, SessionKey};
 use super::tables::Gone;
 use crate::hub::Hub;
-use crate::store::{Store, now_ms};
+use crate::store::{Record, Store};
 
 impl Hub {
     /// A read that finds what's kept tells clients nothing and moves no revision. One that began before the read kept,
@@ -80,7 +80,7 @@ impl Hub {
             K::table(&mut self.observations.tables.lock()).all_kept_current = false;
         }
         for of in self.observations.kept_of::<K>() {
-            let at_ms = now_ms();
+            let at_ms = self.now_ms();
             self.change_observation::<K>(of, |_| Change::NoLongerKeptWithItsKind { at_ms }).await;
         }
     }
@@ -304,12 +304,7 @@ impl Hub {
             }
             Step::Changed(changed) => changed,
         };
-        // What it says is kept only while the record it goes with is there, which the database says as it gives the
-        // revision. Forgetting it needs no record.
-        let there = match &changed {
-            Changed::Says(_) => K::goes_with(&of).and_then(GoesWith::record),
-            Changed::Gone => None,
-        };
+        let there = kept_only_with::<K>(&of, &changed);
         let rev = self.blocking(move |store| store.next_rev_while_there(there.as_ref())).await;
         let Some(rev) = rev.inspect_err(|e| failing::logged::<K>(&of, doing, e))? else {
             // A word about what's gone, as a read that lands after its workspace was removed or archived, of which
@@ -318,14 +313,30 @@ impl Hub {
             debug!(name: "observation.of_nothing_there", table = K::FORM.table, "Kept nothing of a record that's gone");
             return Ok(());
         };
-        let notice = K::table(&mut observations.tables.lock()).change(&of, changed, rev, &observations.writer);
+        self.keep_changed::<K>(&of, changed, rev);
+        Ok(())
+    }
+
+    /// Keeps what changed under `rev`, in its table and the cache's file, and tells clients. The caller holds the lock
+    /// every change takes.
+    pub(super) fn keep_changed<K: Kind>(&self, of: &K::Of, changed: Changed<K::Value>, rev: Rev) {
+        let observations = &self.observations;
+        let notice = K::table(&mut observations.tables.lock()).change(of, changed, rev, &observations.writer);
         if let Some(notice) = notice {
             self.tell_of_observation(notice);
         }
-        Ok(())
     }
 
     pub(super) fn tell_of_observation(&self, notice: ObservationNotice) {
         self.notify(notice.into());
+    }
+}
+
+/// What it says is kept only while the record it goes with is there, which the database says as it gives the change
+/// its revision. Forgetting it needs no record.
+pub(super) fn kept_only_with<K: Kind>(of: &K::Of, changed: &Changed<K::Value>) -> Option<Record> {
+    match changed {
+        Changed::Says(_) => K::goes_with(of).and_then(GoesWith::record),
+        Changed::Gone => None,
     }
 }

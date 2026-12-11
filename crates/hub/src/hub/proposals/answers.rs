@@ -13,18 +13,18 @@ use protocol::prompt::Prompt;
 use tracing::warn;
 
 use super::super::{Hub, new_id};
-use crate::store::{AnswerToKeep, Answering, now_ms};
+use crate::store::{AnswerToKeep, Answering};
 
 impl Hub {
     pub(crate) async fn answer_proposal(self: &Arc<Self>, answer: ProposalAnswer) -> Result<Proposal, ApiError> {
         let ProposalAnswer { id, revision, chosen, note, client_request_id } = answer;
-        let choice = Choice { chosen, note: note.trim().to_string(), at_ms: now_ms() };
+        let choice = Choice { chosen, note: note.trim().to_string(), at_ms: self.now_ms() };
         self.respond(id, revision, Response::Chose(choice), client_request_id).await
     }
 
     pub(crate) async fn ask_another_round(self: &Arc<Self>, round: ProposalAnotherRound) -> Result<Proposal, ApiError> {
         let ProposalAnotherRound { id, revision, note, client_request_id } = round;
-        let round = Round { note: note.trim().to_string(), at_ms: now_ms() };
+        let round = Round { note: note.trim().to_string(), at_ms: self.now_ms() };
         self.respond(id, revision, Response::AnotherRound(round), client_request_id).await
     }
 

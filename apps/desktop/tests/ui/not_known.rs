@@ -1,31 +1,26 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
-use protocol::capability::settings::ModelCatalog;
 use protocol::fixtures::{github_account, github_user, observed};
-use protocol::model::{AgentKind, GithubSettings, Observation, Observed, Rev, SessionStatus};
+use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed, Rev, SessionStatus};
+use test_hub::TestHub;
 
 use crate::settings::open_settings;
-use crate::support::{FakeHub, Ui, one_chat};
+use crate::support::{Ui, one_chat};
 
 #[gpui_kit::test]
 fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut TestAppContext) {
-    let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
     let named = github_account("github-0001");
-    world.observe(observed::username(named.id.clone(), "ada"));
     let mut unnamed = github_account("github-0002");
     unnamed.user = github_user(7);
+    hub.github().add_account(&unnamed);
+    hub.github().add_account(&named);
+    hub.observe(observed::username(named.id.clone(), "ada"));
     let username = Observed::NotKnown;
-    world.observe(Observation::GithubUsername { account: unnamed.id.clone(), username, rev: Rev::new(1) });
-    world.github = Some(GithubSettings {
-        account: Some(named.id.clone()),
-        sent: None,
-        left_to_machine: Vec::new(),
-        set_up: Vec::new(),
-    });
-    world.github_accounts = vec![unnamed, named];
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.observe(Observation::GithubUsername { account: unnamed.id.clone(), username, rev: Rev::default() });
+    hub.github().set_default(&named.id);
+    let mut ui = Ui::open_on(cx, &hub);
 
     open_settings(&mut ui);
     ui.click("settings-page-git");
@@ -41,12 +36,14 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
 
 #[gpui_kit::test]
 fn the_model_picker_waits_for_a_list_a_lookup_answered(cx: &mut TestAppContext) {
-    let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());
-    world.agents = Some(agents::descriptions());
-    world.offer_models(AgentKind::Codex, &ModelCatalog::default());
-    world.observations.retain(|observation| !matches!(observation, Observation::ModelCatalog { .. }));
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let key =
+        ModelListKey { agent: AgentKind::Codex, repo, provider: "local".into(), account: None, cli_version: None };
+    hub.add_model_list(ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() }, None);
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.open_new_workspace();
     ui.pick_item("new-workspace-agent", "Codex");

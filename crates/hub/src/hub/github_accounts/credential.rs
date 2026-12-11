@@ -9,7 +9,6 @@ use super::super::Hub;
 use super::super::wall_clock::check_by_the_wall_clock;
 use crate::github_logins::DefaultCredential;
 use crate::hub::{GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, InstalledOn};
-use crate::store::now_ms;
 
 impl Hub {
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
@@ -38,10 +37,16 @@ impl Hub {
         self.observations_kept_current::<GithubAppBot>().await;
         self.observations_kept_current::<InstalledOn>().await;
         let stopped = stopped(self.github_checks_stopped.subscribe());
-        check_by_the_wall_clock(self.timers.check_github_logins_every, now_ms, stopped, |now_ms| {
-            let hub = Arc::clone(&self);
-            async move { hub.check_github_logins(now_ms).await }
-        })
+        let clock = self.clock().clone();
+        check_by_the_wall_clock(
+            self.timers.check_github_logins_every,
+            move || clock.now_ms(),
+            stopped,
+            |now_ms| {
+                let hub = Arc::clone(&self);
+                async move { hub.check_github_logins(now_ms).await }
+            },
+        )
         .await;
         self.observations_no_longer_kept::<GithubUsername>().await;
         self.observations_no_longer_kept::<GithubProfile>().await;

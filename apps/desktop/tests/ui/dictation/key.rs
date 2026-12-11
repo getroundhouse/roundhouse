@@ -6,9 +6,9 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 
 #[gpui_kit::test]
 fn holding_the_key_shows_what_is_heard_and_letting_go_puts_it_in_the_draft_without_sending(cx: &mut TestAppContext) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let asked = world.asked.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     ui.input("Please");
 

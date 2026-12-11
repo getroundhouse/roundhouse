@@ -2,15 +2,15 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::model::AccountId;
+use test_hub::TestHub;
 
 use super::agents::{id, record, says, to_agents};
 use super::made_up::{DAY_MS, added, holding_logins, in_agents_of};
 use super::settings_showing;
-use crate::support::{FakeHub, Ui, click_menu_item};
+use crate::support::{Ui, click_menu_item};
 
 const MINUTE_MS: i64 = 60_000;
 
@@ -18,8 +18,8 @@ const MINUTE_MS: i64 = 60_000;
 fn a_login_starts_to_warn_a_month_before_it_ends_with_nothing_else_drawing_the_page_again(cx: &mut TestAppContext) {
     let work = added("claude-login-0001", "Work", 200 * DAY_MS);
     let account = work.id.clone();
-    let fake = FakeHub::holding(holding_logins(vec![work]));
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = holding_logins(vec![work]);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the account", |ui| record(ui, &account).is_some());
     let warns_at_ms = record(&ui, &account).unwrap().held_login.unwrap().ends_at_ms.unwrap() - 30 * DAY_MS;
     ui.cx.update(|cx| look::hold_still(warns_at_ms - MINUTE_MS, cx));
@@ -33,8 +33,8 @@ fn a_login_starts_to_warn_a_month_before_it_ends_with_nothing_else_drawing_the_p
     assert!(says(&mut ui, &account).contains("Ends in"), "{}", says(&mut ui, &account));
 }
 
-/// A world with more accounts than fit, and their IDs in the order Added lists them, which is by name.
-fn more_than_fit() -> (World, Vec<AccountId>) {
+/// A hub with more accounts than fit, and their IDs in the order Added lists them, which is by name.
+fn more_than_fit() -> (TestHub, Vec<AccountId>) {
     let accounts: Vec<_> =
         (1..=16).map(|at| added(&format!("claude-login-{at:04}"), &format!("Account {at:02}"), 200 * DAY_MS)).collect();
     let ids = accounts.iter().map(|account| account.id.clone()).collect();
@@ -43,8 +43,8 @@ fn more_than_fit() -> (World, Vec<AccountId>) {
 
 #[gpui_kit::test]
 fn renewing_a_login_opens_its_panel_at_its_row_in_sight(cx: &mut TestAppContext) {
-    let (world, accounts) = more_than_fit();
-    let (_hub, mut ui) = in_agents_of(cx, world);
+    let (hub, accounts) = more_than_fit();
+    let (_hub, mut ui) = in_agents_of(cx, hub);
     let last = accounts.last().unwrap();
     ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible(id("account-more", last)), "the last row is at the bottom");
@@ -91,9 +91,9 @@ fn escape_closes_the_lower_of_two_panels_then_the_other_then_settings(cx: &mut T
 fn a_page_pulled_past_its_top_stretches_as_a_macs_does(cx: &mut TestAppContext) {
     use gpui_kit::{InputEvent as _, ScrollEvent, TouchPhase};
 
-    let (world, accounts) = more_than_fit();
+    let (hub, accounts) = more_than_fit();
     let first = &accounts[0];
-    let (_hub, mut ui) = in_agents_of(cx, world);
+    let (_hub, mut ui) = in_agents_of(cx, hub);
     let rests_at = ui.bounds(id("account", first)).top();
     ui.allow_motion();
 

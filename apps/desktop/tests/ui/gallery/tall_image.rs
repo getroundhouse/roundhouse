@@ -6,11 +6,11 @@
 use std::io::Cursor;
 use std::sync::Arc;
 
-use client_core::fake_hub::World;
 use gpui_kit::{PlatformTextSystem, px};
 use image::{GenericImageView as _, Rgba, RgbaImage};
 use protocol::attachment::MediaType;
 use protocol::model::WorktreeFiles;
+use test_hub::TestHub;
 
 use super::frame::{CHAT, FILE, Frame};
 use super::image_chats::pointing;
@@ -89,18 +89,18 @@ fn board_png() -> Vec<u8> {
     png.into_inner()
 }
 
-fn tall_image() -> World {
-    let mut world = diff();
+fn tall_image() -> TestHub {
+    let hub = diff();
     let paths = vec![BOARD.to_string(), worktree::PICTURE.to_string()];
     let listed = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
-    world.worktree_folders.insert(".context/gallery".to_string(), listed);
-    world.worktree_files.insert(BOARD.to_string(), worktree::png(board_png()));
-    world
+    hub.set_worktree_folder(".context/gallery", listed);
+    hub.set_worktree_file(BOARD, worktree::png(board_png()));
+    hub
 }
 
 pub(crate) const SCREENS: &[Screen] = &[Screen {
     name: "image-zoomed",
-    world: Some(tall_image),
+    hub: Some(tall_image),
     frame: FILE,
     // At its own pixels, and then as far down as it goes, which is far past where one texture would end.
     steps: &[
@@ -122,7 +122,7 @@ const AMONG_WORDS: &str = "linked-image/66";
 
 /// The board alone on a line, where it's as wide as it is and far taller than the window, and among words, where it's
 /// as tall as the text, so all of it is there to click.
-fn pointed_at() -> World {
+fn pointed_at() -> TestHub {
     let reply = format!("The whole board:\n\n![The board]({BOARD})\n\nIt is ![the board again]({BOARD}) for short.");
     let starts: Vec<String> = reply.match_indices("![").map(|(at, _)| format!("linked-image/{at}")).collect();
     assert_eq!(starts, [ALONE, AMONG_WORDS], "each is known by where it starts in the reply");
@@ -132,7 +132,7 @@ fn pointed_at() -> World {
 /// The chat is at its end, so the foot of the board alone on its line is in the window.
 const IN_A_REPLY: Screen = Screen {
     name: "tall-image-in-a-reply",
-    world: Some(pointed_at),
+    hub: Some(pointed_at),
     frame: CHAT,
     steps: &[Step::Select(FOCUS), Step::WaitFor(ALONE)],
 };
@@ -140,7 +140,7 @@ const IN_A_REPLY: Screen = Screen {
 /// Opened from the reply, at its own pixels, and then as far down as it goes, once it's drawn from its tiles.
 const OPENED_FROM_A_REPLY: Screen = Screen {
     name: "tall-image-opened-from-a-reply",
-    world: Some(pointed_at),
+    hub: Some(pointed_at),
     frame: Frame::Dialog,
     steps: &[
         Step::Select(FOCUS),

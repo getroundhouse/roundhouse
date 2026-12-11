@@ -12,7 +12,7 @@ use tracing::warn;
 
 use super::super::{Hub, observations};
 use crate::jobs::{Ended, JobKind, Jobs, Limits, NotStarted, step, uncut};
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 
 /// How old a list from the machine's own CLI gets before the next need of it asks the agent again, in the background,
 /// since whoever looks after that machine can update the CLI at any time, and nothing tells the hub. *Unconfirmed.*
@@ -58,6 +58,13 @@ impl ModelLists {
 
     pub(crate) fn stop(&self) {
         self.lookups.stop();
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) async fn seed(&self, list: ModelList, answered: bool) -> ModelList {
+        let _changing = self.changing.lock().await;
+        self.set(list.clone(), answered);
+        list
     }
 
     /// `known` says the hub knows a catalog there, as the cache file can keep one that no list held now has.
@@ -240,8 +247,12 @@ impl Hub {
         let answer = match answer {
             Ok(catalog) => {
                 let still = || lists.asking_for(key, asked);
-                let read =
-                    self.observation_read_while::<observations::ModelCatalog>(key.clone(), catalog, now_ms(), still);
+                let read = self.observation_read_while::<observations::ModelCatalog>(
+                    key.clone(),
+                    catalog,
+                    self.now_ms(),
+                    still,
+                );
                 read.await.result().map_err(|e| {
                     let message = format!("the hub couldn't keep which models the agent offers: {}", e.message);
                     ApiError::new(e.code, message)

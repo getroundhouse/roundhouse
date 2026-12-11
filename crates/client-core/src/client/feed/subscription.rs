@@ -48,21 +48,6 @@ impl RecordsFeed {
         self.follow.read(HubRecords::snapshot)
     }
 
-    #[cfg(any(test, feature = "testing"))]
-    pub fn take_record(&self, record: protocol::model::Record) {
-        self.follow.update(|records| records.apply_record(record));
-    }
-
-    #[cfg(any(test, feature = "testing"))]
-    pub fn take_removal(&self, record: protocol::model::RecordKey, rev: protocol::model::Rev) {
-        self.follow.update(|records| records.apply_notice(protocol::client::HubNotice::Removed { record, rev }));
-    }
-
-    #[cfg(any(test, feature = "testing"))]
-    pub fn take_observation(&self, observation: protocol::model::Observation) {
-        self.follow.update(|records| records.apply_notice(protocol::client::HubNotice::Observation(observation)));
-    }
-
     /// The first list of each level on it replaces what's held of that level, since it may be to another hub. Call it
     /// before anything that follows a session carries on on `connection`, since what that takes in goes into the same
     /// copy.

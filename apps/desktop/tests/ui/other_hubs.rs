@@ -2,18 +2,18 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{self, HubBuild, World};
 use desktop::app::{Agents, BuildLine, Linking, Quitting, StoppedHub, Updating};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::TestAppContext;
+use test_hub::{HubBuild, TestHub};
 
-use crate::support::{Stack, StandInHub, Ui, install_a_service, open_on_the_world};
+use crate::support::{StandInHub, TestDaemon, Ui, install_a_service};
 
 #[gpui_kit::test]
 fn a_hub_across_a_real_break_is_explained_and_can_be_restarted(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let other = stack.start_stand_in_hub(&["--running", "2"]);
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let daemon = TestDaemon::new();
+    let other = daemon.start_stand_in_hub(&["--running", "2"]);
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
 
     ui.wait(
         "the app to see the hub",
@@ -22,20 +22,20 @@ fn a_hub_across_a_real_break_is_explained_and_can_be_restarted(cx: &mut TestAppC
     ui.click("restart-hub");
 
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
-    let status = stack.client().hub_status().unwrap();
+    let status = daemon.client().hub_status().unwrap();
     assert_ne!(status.pid, other.0.id());
     assert!(status.on_demand);
 }
 
 #[gpui_kit::test]
 fn an_older_hub_with_nothing_running_is_replaced_when_the_app_connects(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
-    let older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1"]);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
+    let older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1"]);
 
-    let _ui = Ui::open(cx, &stack);
+    let _ui = Ui::open(cx, &daemon);
 
-    let status = stack.client().hub_status().unwrap();
+    let status = daemon.client().hub_status().unwrap();
     assert_ne!(status.pid, older.0.id());
     assert!(status.on_demand, "the app started this one because it needed it");
 }
@@ -43,12 +43,12 @@ fn an_older_hub_with_nothing_running_is_replaced_when_the_app_connects(cx: &mut 
 /// A restart stops none of its agents, so the app doesn't wait for them.
 #[gpui_kit::test]
 fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
     let args = ["--speaks-this-protocol", "--build", "1", "--running", "2", "--keeps-workers"];
-    let mut older = stack.start_stand_in_hub(&args);
+    let mut older = daemon.start_stand_in_hub(&args);
 
-    let mut ui = Ui::open(cx, &stack);
+    let mut ui = Ui::open(cx, &daemon);
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
     assert!(older.restarted(), "asked to restart, rather than to stop");
@@ -56,11 +56,11 @@ fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(
 
 #[gpui_kit::test]
 fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
     let args = ["--speaks-this-protocol", "--build", "1", "--running", "2", "--keeps-workers", "--setups", "1"];
-    let mut older = stack.start_stand_in_hub(&args);
-    let mut ui = Ui::open(cx, &stack);
+    let mut older = daemon.start_stand_in_hub(&args);
+    let mut ui = Ui::open(cx, &daemon);
     ui.wait_out_a_look();
     assert!(older.0.try_wait().unwrap().is_none());
     assert!(matches!(ui.build_line().update, Some(Updating::Finishing { .. })));
@@ -74,13 +74,13 @@ fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx
 /// A script can end between the app seeing it running and asking for the restart, so the hub goes as the app joins it.
 #[gpui_kit::test]
 fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
     let ends = "--setups-end-as-it-restarts";
     let args = ["--speaks-this-protocol", "--build", "1", "--keeps-workers", "--setups", "1", ends];
-    let mut older = stack.start_stand_in_hub(&args);
+    let mut older = daemon.start_stand_in_hub(&args);
 
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
     ui.wait("the app to connect", |ui| matches!(ui.view().linking(), Linking::Ready));
@@ -90,10 +90,10 @@ fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: 
 /// It finishes even with the window in front, since waiting for someone to leave had the update look stuck.
 #[gpui_kit::test]
 fn an_older_hub_with_an_agent_running_is_kept_and_the_update_finishes_once_it_is_done(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
-    let mut older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
-    let mut ui = Ui::open(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
+    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let mut ui = Ui::open(cx, &daemon);
     ui.wait_out_a_look();
     assert!(older.0.try_wait().unwrap().is_none(), "running: the older hub is kept, after the app looks again");
     assert!(matches!(ui.build_line().update, Some(Updating::Finishing { .. })), "running: the update waits to finish");
@@ -102,16 +102,16 @@ fn an_older_hub_with_an_agent_running_is_kept_and_the_update_finishes_once_it_is
     older.set_running(0);
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
-    assert!(stack.client().hub_status().unwrap().on_demand, "the app started this one because it needed it");
+    assert!(daemon.client().hub_status().unwrap().on_demand, "the app started this one because it needed it");
 }
 
 /// The records don't show a request ending, such as one creating a workspace, so the app looks every so often.
 #[gpui_kit::test]
 fn an_update_finishes_by_itself_once_nothing_else_is_under_way_on_the_older_hub(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
-    let mut older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
-    let mut ui = Ui::open(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
+    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
+    let mut ui = Ui::open(cx, &daemon);
     ui.bring_to_front();
     assert!(matches!(
         ui.build_line().update,
@@ -126,10 +126,10 @@ fn an_update_finishes_by_itself_once_nothing_else_is_under_way_on_the_older_hub(
 
 #[gpui_kit::test]
 fn an_update_finishes_on_the_look_after_one_that_was_under_way_as_the_hub_went_idle(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
-    let mut older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
-    let mut ui = Ui::open(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
+    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
+    let mut ui = Ui::open(cx, &daemon);
     ui.bring_to_front();
     older.hold_status();
     ui.wait_out_a_look();
@@ -145,15 +145,15 @@ fn an_update_finishes_on_the_look_after_one_that_was_under_way_as_the_hub_went_i
 /// A prompt sent between the app seeing the hub idle and stopping it starts an agent, which mustn't be stopped.
 #[gpui_kit::test]
 fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
+    let mut daemon = TestDaemon::new();
+    daemon.hub.build_number = Some(2);
     let args = ["--speaks-this-protocol", "--build", "1", "--running", "1", "--asked-to-stop-if-idle", "busy"];
-    let mut older = stack.start_stand_in_hub(&args);
-    let mut ui = Ui::open(cx, &stack);
+    let mut older = daemon.start_stand_in_hub(&args);
+    let mut ui = Ui::open(cx, &daemon);
 
     older.set_running(0);
 
-    let paths = stack.hub.paths.clone();
+    let paths = daemon.hub.paths.clone();
     ui.wait("the app to be back on the older hub after it refused", |ui| {
         let refused = local_hub::admin(&paths).is_ok_and(|hub| hub.status().unwrap().running_sessions == 1);
         refused && matches!(ui.view().linking(), Linking::Ready)
@@ -174,34 +174,33 @@ pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub)
 
 #[gpui_kit::test]
 fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.hub = Some(HubBuild { version: "0.9.0", number: fake_hub::BUILD_NUMBER - 1, on_demand: false });
+    let hub = TestHub::builder().build_info(HubBuild::older("0.9.0", test_hub::BUILD_NUMBER - 1, false)).build();
 
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("the build line to name the older hub", |ui| ui.build_line().other_hub.is_some());
     assert!(!ui.has("finish-update"));
 }
 #[gpui_kit::test]
 fn a_hub_started_by_hand_is_explained_and_left_alone(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut other = stack.start_stand_in_hub(&["--not-on-demand"]);
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut other = daemon.start_stand_in_hub(&["--not-on-demand"]);
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
 
     ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
 
     assert!(!ui.has("restart-hub"));
     assert!(other.0.try_wait().unwrap().is_none());
-    local_hub::stop_hub(&stack.hub.paths).unwrap();
+    local_hub::stop_hub(&daemon.hub.paths).unwrap();
     ui.click("try-hub-again");
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
 #[gpui_kit::test]
 fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut other = stack.start_stand_in_hub(&["--not-on-demand"]);
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut other = daemon.start_stand_in_hub(&["--not-on-demand"]);
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
     ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
     ui.cx.update(|cx| desktop::menu_bar::use_the_item(None, cx));
@@ -223,7 +222,8 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
     let dir = process::testing::tmp_dir("ahui-service-");
     let mut hub = crate::support::hub_source(dir.path());
     let definition = install_a_service(&hub.paths, &dir.path().join(crate::support::SERVICE));
-    hub.daemon = hub.daemon.with_service_defined_at(definition);
+    let daemon = hub.daemon_mut().unwrap();
+    *daemon = daemon.clone().with_service_defined_at(definition);
     let paths = hub.paths.clone();
 
     let mut ui = Ui::open_window(cx, hub, None);
@@ -237,26 +237,26 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
 
 #[gpui_kit::test]
 fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    let service = stack.look_for_a_service();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    let service = daemon.look_for_a_service();
+    let mut ui = Ui::open_with_a_repository(cx, &daemon);
     ui.new_workspace();
 
-    install_a_service(&stack.hub.paths, &service);
-    local_hub::stop_hub(&stack.hub.paths).unwrap();
+    install_a_service(&daemon.hub.paths, &service);
+    local_hub::stop_hub(&daemon.hub.paths).unwrap();
 
     ui.wait("the app to see the service stopped", |ui| {
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.has("workspace-title") && ui.has("start-hub-strip") && !ui.has("start-hub"));
-    assert!(local_hub::connect_local(&stack.hub.paths, "test").is_err(), "no hub is running");
+    assert!(local_hub::connect_local(&daemon.hub.paths, "test").is_err(), "no hub is running");
 }
 
 #[gpui_kit::test]
 fn a_hub_newer_than_the_app_is_not_offered_for_restart(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _newer = stack.start_stand_in_hub(&["--newer"]);
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let daemon = TestDaemon::new();
+    let _newer = daemon.start_stand_in_hub(&["--newer"]);
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
 
     ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
 
@@ -266,11 +266,11 @@ fn a_hub_newer_than_the_app_is_not_offered_for_restart(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _other = stack.start_stand_in_hub(&[]);
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let daemon = TestDaemon::new();
+    let _other = daemon.start_stand_in_hub(&[]);
+    let mut ui = Ui::open_without_waiting(cx, &daemon);
     ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
-    local_hub::stop_hub(&stack.hub.paths).unwrap();
+    local_hub::stop_hub(&daemon.hub.paths).unwrap();
 
     ui.click("restart-hub");
 
@@ -279,16 +279,15 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.hub = Some(HubBuild { version: "0.9.0", number: fake_hub::BUILD_NUMBER - 1, on_demand: false });
-    world.observe(protocol::fixtures::observed::release_offered(Some(fake_hub::BUILD)));
-    world.hub_update = Some(protocol::model::HubUpdate {
+    let hub = TestHub::builder().build_info(HubBuild::older("0.9.0", test_hub::BUILD_NUMBER - 1, false)).build();
+    hub.observe(protocol::fixtures::observed::release_offered(Some(test_hub::BUILD)));
+    hub.set_hub_update(protocol::model::HubUpdate {
         looked_at_ms: 1,
         problem: None,
         attempt: None,
         rev: protocol::model::Rev::default(),
     });
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the card to offer the hub's update", |ui| ui.has("update-hub"));
 
     ui.click("update-hub");

@@ -16,6 +16,7 @@ pub use references::References;
 mod repositories;
 pub use repositories::Repositories;
 mod script;
+mod stacks_and_checks;
 pub use script::Script;
 mod serving;
 pub use serving::StandIn;

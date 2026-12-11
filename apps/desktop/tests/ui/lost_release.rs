@@ -4,30 +4,30 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::lost_release::{self, Button};
 use gpui_kit::{
     ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::model::WorkspaceId;
+use test_hub::TestHub;
 
-use crate::support::{FakeHub, Ui, open_on_the_world, sidebar_row, with_a_chat};
+use crate::support::{Ui, sidebar_row, with_a_chat};
 
 /// Gives the first workspace, which isn't showing.
-fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let [other, showing] = ["ledger", "points"].map(|name| with_a_chat(&mut world, &repo, name));
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let [other, showing] = ["ledger", "points"].map(|name| with_a_chat(&hub, &repo, name));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.click(sidebar_row(&showing));
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.transcript().is_some());
-    (fake, ui, other)
+    (hub, ui, other)
 }
 
 /// A row held pressed keeps its archive button, though the pointer has left it, until the press is let go.
 #[gpui_kit::test]
 fn a_rows_press_whose_release_was_lost_is_let_go_at_the_next_move(cx: &mut TestAppContext) {
-    let (_fake, mut ui, pressed) = in_a_workspace(cx);
+    let (_hub, mut ui, pressed) = in_a_workspace(cx);
     let button = ElementId::Name(SharedString::from(format!("archive-{pressed}")));
     ui.hover(sidebar_row(&pressed));
     assert!(ui.has(button.clone()), "the pointer is over the row");
@@ -45,7 +45,7 @@ fn a_rows_press_whose_release_was_lost_is_let_go_at_the_next_move(cx: &mut TestA
 /// is held.
 #[gpui_kit::test]
 fn a_press_held_while_moves_say_no_button_is_held_is_let_go_only_when_it_is_released(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = in_a_workspace(cx);
+    let (_hub, mut ui, _) = in_a_workspace(cx);
     assert!(ui.changes_open(), "the sidebar of changes starts open");
     let on = ui.bounds("toggle-diff").center();
     let beside = on + point(px(1.0), px(0.0));

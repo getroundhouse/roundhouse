@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use client_core::fake_hub::events::text;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -8,13 +7,15 @@ use gpui_kit::{
     Point, ScrollDelta, ScrollEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
+use test_hub::TestHub;
+use test_hub::events::text;
 use transcript::Transcript;
 
 use super::super::{A_FRAME, press, turns};
 use super::kinds::{ADVISOR_LINE, REPORT, settled_at_its_last_row};
 use super::made_up::{advice, command, compacted, open_on_chats_of, show, subagent};
 use super::{COMMAND_LINE, LAST, bounds, click, copy, head, on_the_reply_saying, tail};
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// What the summary says to keep, in words the reply doesn't have.
 const KEPT: &str = "timetables sidings junctions ";
@@ -188,7 +189,7 @@ struct Summary {
 
 /// Opens on a chat with a long compaction summary, as the hub records the compaction the fake agent makes. The hub
 /// goes with the test, so it's returned to be kept.
-fn with_a_long_summary(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Summary) {
+fn with_a_long_summary(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Summary) {
     // About twice as tall as its area, so its end is out of sight below it, and no taller, since a drag held past it
     // goes through all of it, twice.
     let keep = format!("{}\n\n{AFTER}", KEPT.repeat(50));
@@ -198,14 +199,14 @@ fn with_a_long_summary(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Summary) {
         ("/compact the timetables, the sidings and the junctions".to_owned(), vec![compacted(&summary)]),
         (format!("say:{LAST}"), vec![text("msg-last", LAST)]),
     ]);
-    let (fake, mut ui, _, _) = open_on_chats_of(cx, vec![chat]);
+    let (hub, mut ui, _, _) = open_on_chats_of(cx, vec![chat]);
     let compacted = ui.events().into_iter().find(|event| matches!(event.body, EventBody::AgentCompacted { .. }));
     let seq = compacted.unwrap().seq;
     ui.click(SharedString::from(format!("compaction/event/{seq}/0")));
     ui.keep_to_the_end();
     let window = settled_at_its_last_row(&mut ui);
     let area = ElementId::from(SharedString::from(format!("summary-scroll/event/{seq}/0")));
-    (fake, ui, Summary { window, area: ElementId::from((area, "area")) })
+    (hub, ui, Summary { window, area: ElementId::from((area, "area")) })
 }
 
 /// Down the page when `y` is less than nothing, as a new gesture.

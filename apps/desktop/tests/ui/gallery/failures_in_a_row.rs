@@ -1,15 +1,15 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{
-    command, first_turn, in_background, launched, mcp, mcp_said, printed, replied, start_turn, subagent,
-    subagent_ended, subagent_started, task, text, user_prompt,
-};
-use client_core::fake_hub::{NOW_MS, World};
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EndedTask, EventBody, TaskKind, TaskOutcome};
 use protocol::model::{EndedWait, Seq, SessionStatus, WaitEnd, WaitEnded};
 use serde_json::json;
+use test_hub::events::{
+    command, first_turn, in_background, launched, mcp, mcp_said, printed, replied, start_turn, subagent,
+    subagent_ended, subagent_started, task, text, user_prompt,
+};
+use test_hub::{NOW_MS, TestHub};
 
 use super::failure_chats::{refused, stopped_short};
 use super::frame::CHAT;
@@ -21,25 +21,25 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "request-failed-picking-up",
         frame: CHAT,
-        world: Some(|| failing(refused_picking_up())),
+        hub: Some(|| failing(refused_picking_up())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "request-failed-in-a-row",
         frame: CHAT,
-        world: Some(|| failing(refused_partway_then_twice())),
+        hub: Some(|| failing(refused_partway_then_twice())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "request-failed-six-times",
         frame: CHAT,
-        world: Some(|| failing(refused_six_times())),
+        hub: Some(|| failing(refused_six_times())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "request-failed-six-times-open",
         frame: CHAT,
-        world: Some(|| failing(refused_six_times())),
+        hub: Some(|| failing(refused_six_times())),
         steps: &[Step::Select(FOCUS), Step::Open("2 earlier")],
     },
 ];
@@ -51,20 +51,20 @@ const FOUND: &str = "The depot releases a train as soon as its route is set, bef
 const APART_MS: i64 = 60_000;
 
 /// The hub says the row stopped short on the newest failure, so its card offers to try again.
-fn failing(events: Vec<EventBody>) -> World {
+fn failing(events: Vec<EventBody>) -> TestHub {
     let picked_up: Vec<Seq> = (1..)
         .map(Seq::new)
         .zip(&events)
         .filter(|(_, body)| matches!(body, EventBody::OwnTurn(_)))
         .map(|(seq, _)| seq)
         .collect();
-    let mut world = chat_world(SessionStatus::Idle, events);
-    stopped_short(&mut world);
-    let id = world.sessions.last().unwrap().id.clone();
+    let hub = chat_world(SessionStatus::Idle, events);
+    stopped_short(&hub);
+    let id = hub.last_session_id().unwrap();
     for seq in picked_up {
-        world.idle_before(&id, seq, APART_MS);
+        hub.idle_before(&id, seq, APART_MS);
     }
-    world
+    hub
 }
 
 fn refused_picking_up() -> Vec<EventBody> {

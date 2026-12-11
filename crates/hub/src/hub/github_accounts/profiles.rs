@@ -7,7 +7,6 @@ use tracing::warn;
 use super::super::{Hub, off_thread};
 use crate::github_logins::{GithubAccountChange, Heard, ProfileDue, ReadFrom};
 use crate::hub::{GithubProfile, GithubUsername};
-use crate::store::now_ms;
 
 impl Hub {
     /// Reads the profile `due` names, as of `checked_at_ms`, when the check that found it due ran, by the wall clock.
@@ -100,7 +99,7 @@ impl Hub {
         if let Some(profile) = profile {
             self.observation_read::<GithubProfile>(account, profile, at_ms).await.result()?;
         }
-        let logins = Arc::clone(&self.github_logins);
-        off_thread(move || logins.heard_of(now_ms())).await
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        off_thread(move || logins.heard_of(clock.now_ms())).await
     }
 }

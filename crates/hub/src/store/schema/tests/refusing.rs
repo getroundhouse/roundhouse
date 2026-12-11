@@ -10,7 +10,7 @@ fn a_database_from_a_newer_build_is_refused_and_left_as_it_is() {
     let newer = older_database(&path, &backups, KNOWN);
     newer.pragma_update(None, "user_version", i64::try_from(KNOWN + 1).unwrap()).unwrap();
 
-    let result = migrate(&mut open_connection(&path).unwrap(), &backups);
+    let result = migrate(&mut open_connection(&path).unwrap(), Some(&backups));
 
     assert!(matches!(result, Err(StoreError::TooNew { .. })), "got {result:?}");
     assert_eq!(schema_version(&newer).unwrap(), KNOWN + 1);
@@ -30,7 +30,7 @@ fn a_database_older_than_the_floor_is_refused_and_left_as_it_is() {
     made_from(&path, SHORT_OF_THE_FLOOR);
     let before = std::fs::read(&path).unwrap();
 
-    let result = migrate(&mut open_connection(&path).unwrap(), &backups);
+    let result = migrate(&mut open_connection(&path).unwrap(), Some(&backups));
 
     let Err(refused @ StoreError::TooOld { found: 71, release: "0.1.870", migrations: 72 }) = result else {
         panic!("got {result:?}");

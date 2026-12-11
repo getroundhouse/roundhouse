@@ -125,7 +125,7 @@ macro_rules! columns {
         $(then {
             $($added:ident $(= $added_sql:literal)?),+ $(,)?
         })?
-        $(written as $values:ident $(with { $($with:ident),+ $(,)? })?)?
+        $(written as $values:ident $(with { $($with:ident),+ $(,)? })? $(, $updatable:ident)?)?
     ) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug)]
@@ -160,10 +160,10 @@ macro_rules! columns {
             }
         }
 
-        $crate::store::columns::columns!(@values $vis $name [$($column),+] [$($values)?] [$($($($with),+)?)?]);
+        $crate::store::columns::columns!(@values $vis $name [$($column),+] [$($values)?] [$($($($with),+)?)?] [$($($updatable)?)?]);
     };
-    (@values $vis:vis $name:ident [$($column:ident),+] [] []) => {};
-    (@values $vis:vis $name:ident [$($column:ident),+] [$values:ident] [$($with:ident),*]) => {
+    (@values $vis:vis $name:ident [$($column:ident),+] [] [] []) => {};
+    (@values $vis:vis $name:ident [$($column:ident),+] [$values:ident] [$($with:ident),*] [$($updatable:ident)?]) => {
         #[doc = concat!("The value a write gives each column of [`", stringify!($name), "`]'s row.")]
         $vis struct $values<'a> {
             $($vis $column: &'a dyn rusqlite::ToSql,)+
@@ -185,6 +185,20 @@ macro_rules! columns {
 
             $vis fn params(self) -> impl rusqlite::Params {
                 rusqlite::params_from_iter([$(self.$column,)+ $(self.$with,)*])
+            }
+        }
+
+        $crate::store::columns::columns!(@updatable $vis $values [$($column),+] [$($updatable)?]);
+    };
+    (@updatable $vis:vis $values:ident [$($column:ident),+] []) => {};
+    (@updatable $vis:vis $values:ident [$($column:ident),+] [updatable]) => {
+        #[cfg(any(test, feature = "testing"))]
+        impl<'a> $values<'a> {
+            $vis const UPDATE_SET: &'static str =
+                $crate::store::columns::columns!(@join $(concat!(stringify!($column), " = ?")),+);
+
+            $vis fn update_params(self, where_id: &'a dyn rusqlite::ToSql) -> impl rusqlite::Params {
+                rusqlite::params_from_iter([$(self.$column,)+ where_id])
             }
         }
     };

@@ -2,11 +2,11 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::events::{finished_turn, text, user_prompt};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus, SettledAt};
+use test_hub::events::{finished_turn, text, user_prompt};
 
 use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
 use crate::support::Ui;
@@ -76,9 +76,9 @@ fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppCon
 /// Each is delivered as a live session event while the window watches.
 #[gpui_kit::test]
 fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: &mut TestAppContext) {
-    let (world, session) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
-    let following = world.following.clone();
-    let (_fake, mut ui, log) = open_on(cx, world, &session);
+    let (hub, session) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
+    let following = hub.following();
+    let (_hub, mut ui, log) = open_on(cx, hub, &session);
     loaded_prompt_rows(&mut ui, &log);
     open_the_list(&mut ui);
     let before = ui.bounds("outline-list");
@@ -173,10 +173,10 @@ fn the_list_opens_over_the_ticks_and_stays_while_the_pointer_rests_there_or_on_i
 
 #[gpui_kit::test]
 fn a_list_left_open_in_a_chat_that_stopped_showing_is_closed_when_it_shows_again(cx: &mut TestAppContext) {
-    let (mut world, chat) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
-    let workspace = world.session(&chat).unwrap().workspace_id.clone();
-    let other = world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let (_fake, mut ui, _) = open_on(cx, world, &chat);
+    let (hub, chat) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
+    let workspace = hub.session(&chat).unwrap().workspace_id;
+    let other = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let (_hub, mut ui, _) = open_on(cx, hub, &chat);
     ui.wait("the first chat", |ui| ui.has("outline"));
     open_the_list(&mut ui);
 

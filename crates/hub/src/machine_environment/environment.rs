@@ -60,7 +60,6 @@ impl MachineEnvironment {
         Self { vars: vars.into() }
     }
 
-    #[cfg(test)]
     pub(crate) fn only(vars: &[(&str, &str)]) -> Self {
         Self::new(vars.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect())
     }

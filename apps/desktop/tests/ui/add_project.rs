@@ -1,22 +1,20 @@
 //! `pairing.rs` has the dialog on a remote hub.
 
 use client_core::add_project::SEARCH_PAUSE;
-use client_core::fake_hub::{RepositoriesSaid, World};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
-use protocol::client::github_repositories::GithubRepositorySeen;
 use protocol::fixtures::{github_account, observed};
-use protocol::model::{GithubRepositoryName, Observation, Observed, Rev};
+use test_hub::{GithubRepositories, GithubScript, TestHub};
 
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::Ui;
 
 /// Picking it again closes the dialog on the project already there.
 #[gpui_kit::test]
 fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_listing_stand_in_github();
-    github.repositories.set("R_notes", "ada/notes");
-    github.repositories.set("R_signals", "ada/signals");
-    let mut ui = Ui::open(cx, &stack);
+    let repos = GithubRepositories::default();
+    repos.set("R_notes", "ada/notes");
+    repos.set("R_signals", "ada/signals");
+    let hub = with_an_account(repos);
+    let mut ui = Ui::open_on(cx, &hub);
 
     for _ in 0..2 {
         ui.click("add-project");
@@ -44,11 +42,11 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
 
 #[gpui_kit::test]
 fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_listing_stand_in_github();
-    github.repositories.set("R_notes", "ada/notes");
-    github.repositories.set("R_signals", "ada/signals");
-    let mut ui = Ui::open(cx, &stack);
+    let repos = GithubRepositories::default();
+    repos.set("R_notes", "ada/notes");
+    repos.set("R_signals", "ada/signals");
+    let hub = with_an_account(repos);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.click("add-project");
     ui.wait("the repositories ada can see", |ui| ui.has("github-repository-R_notes"));
 
@@ -66,12 +64,12 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_listing_stand_in_github();
+    let repos = GithubRepositories::default();
     for at in 0..60 {
-        github.repositories.set(&format!("R_{at:02}"), &format!("many/r{at:02}"));
+        repos.set(&format!("R_{at:02}"), &format!("many/r{at:02}"));
     }
-    let mut ui = Ui::open(cx, &stack);
+    let hub = with_an_account(repos);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.click("add-project");
     ui.wait("the first page", |ui| ui.has("github-repository-R_00"));
 
@@ -86,18 +84,18 @@ fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_listing_stand_in_github();
-    github.repositories.set("R_notes", "ada/notes");
-    github.repositories.fail(true);
-    let mut ui = Ui::open(cx, &stack);
+    let repos = GithubRepositories::default();
+    repos.set("R_notes", "ada/notes");
+    repos.fail(true);
+    let hub = with_an_account(repos.clone());
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.click("add-project");
     ui.wait("why there's no list", |ui| ui.has("add-project-unlisted"));
-    github.repositories.fail(false);
+    repos.fail(false);
     ui.click("add-project-try-again");
     ui.wait("the list", |ui| ui.has("github-repository-R_notes"));
-    github.repositories.hide("R_notes", true);
+    repos.hide("R_notes", true);
     ui.click("github-repository-R_notes");
     ui.click("add-project-confirm");
     ui.wait("why it wasn't added", |ui| ui.has("add-project-failure"));
@@ -109,12 +107,12 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
-    let mut world = with_an_account();
-    world.github_says.repositories =
-        RepositoriesSaid::Listed(vec![seen("R_notes", "ada/notes"), seen("R_signals", "ada/signals")]);
-    let asked = world.asked.clone();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let repos = GithubRepositories::default();
+    repos.set("R_notes", "ada/notes");
+    repos.set("R_signals", "ada/signals");
+    let hub = with_an_account(repos);
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.click("add-project");
     ui.wait("every repository", |ui| ui.has("github-repository-R_notes"));
 
@@ -135,21 +133,16 @@ fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    world.github_accounts.push(github_account("g1"));
-    world.github_says.repositories = RepositoriesSaid::Listed(vec![seen("R_ledger", "northwind/ledger")]);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let repos = GithubRepositories::default();
+    repos.set("R_ledger", "northwind/ledger");
+    let hub =
+        TestHub::builder().github_script(GithubScript { repositories: Some(repos), ..Default::default() }).build();
+    hub.github().add_account_with_token(&github_account("g1"), "tok-g1");
+    let mut ui = Ui::open_on(cx, &hub);
     ui.click("add-project");
     ui.wait("the repository, seen by the account's number", |ui| ui.texts_shown().contains("#1"));
 
-    // Newer than anything the fake hub listed, as the hub's next notice would be.
-    let username = Observed::Current { value: "ada".into() };
-    ui.view().feed().unwrap().take_observation(Observation::GithubUsername {
-        account: "g1".into(),
-        username,
-        rev: Rev::new(1_000),
-    });
+    hub.observe(observed::username("g1", "ada"));
 
     ui.wait("the account's name", |ui| ui.texts_shown().contains("ada"));
     assert!(ui.has_dialog());
@@ -157,10 +150,9 @@ fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestA
 
 #[gpui_kit::test]
 fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
-    let world = World::default();
-    let asked = world.asked.clone();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
 
     ui.click("add-project");
     ui.wait("why there's no list", |ui| ui.has("add-project-no-account"));
@@ -174,15 +166,17 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
 /// Create, at the sidebar's top, is off until there's one to make a workspace in.
 #[gpui_kit::test]
 fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open(cx, &stack);
+    let hub = TestHub::new();
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join(".git")).unwrap();
+    let path = folder.path().to_path_buf();
+    let mut ui = Ui::open_on(cx, &hub);
     assert!(ui.view().records().repos().is_empty());
     assert!(ui.off("create"), "with no project to make a workspace in");
 
     ui.click("add-project");
     ui.click("add-project-folder");
-    let folder = stack.repo();
-    ui.cx.simulate_path_prompt_response(move |_| Some(vec![folder]));
+    ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
 
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     assert!(!ui.has_dialog());
@@ -190,18 +184,11 @@ fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(c
     assert!(ui.on("create"), "with a project to make one in");
 }
 
-fn with_an_account() -> World {
-    let mut world = World::default();
-    world.github_accounts.push(github_account("g1"));
-    world.observe(observed::username("g1", "ada"));
-    world
-}
-
-fn seen(id: &str, repository: &'static str) -> GithubRepositorySeen {
-    GithubRepositorySeen {
-        id: id.into(),
-        repository: GithubRepositoryName::named(repository),
-        private: false,
-        seen_by: vec!["g1".into()],
-    }
+fn with_an_account(repositories: GithubRepositories) -> TestHub {
+    let hub = TestHub::builder()
+        .github_script(GithubScript { repositories: Some(repositories), ..Default::default() })
+        .build();
+    hub.github().add_account_with_token(&github_account("g1"), "tok-g1");
+    hub.observe(observed::username("g1", "ada"));
+    hub
 }

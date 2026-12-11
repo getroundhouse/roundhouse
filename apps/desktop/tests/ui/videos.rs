@@ -5,42 +5,41 @@
 
 use std::time::Duration;
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, taken, text_pointing, user_prompt};
 use desktop::file_view::opened_with_system;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
 use protocol::model::{AttachmentId, FileContents, Seq, SessionStatus, WorktreeFiles};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, taken, text_pointing, user_prompt};
 use video::fixtures::{AV1, MP4, TEN_BIT, TWO_SECONDS, UNKNOWN_LENGTH};
 
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 /// How far the test's clock moves for each frame it draws while a video plays, a little more than a frame's worth of
 /// the fixture's ten a second.
 const STEP: Duration = Duration::from_millis(120);
 
-fn replied<'a>(cx: &'a mut TestAppContext, reply: &str) -> (FakeHub, Ui<'a>) {
+fn replied<'a>(cx: &'a mut TestAppContext, reply: &str) -> (TestHub, Ui<'a>) {
     replied_with(cx, reply, TWO_SECONDS)
 }
 
-fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, video: &[u8]) -> (FakeHub, Ui<'a>) {
-    let mut world = World::default();
+fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, video: &[u8]) -> (TestHub, Ui<'a>) {
+    let hub = TestHub::new();
     let id = AttachmentId::from("kept-demo".to_string());
     let size_bytes = u64::try_from(video.len()).unwrap();
     let attachment = Attachment { id: id.clone(), name: "demo.webm".into(), media_type: MediaType::Webm, size_bytes };
     let places = reply.matches("](demo.webm)").count();
     let kept = vec![LinkedImage { address: "demo.webm".to_string(), attachment }; places];
-    world.attachments.insert(id, video.to_vec());
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    hub.attachments().add(id, video.to_vec());
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let events =
         vec![user_prompt("Show me."), taken(Seq::new(1)), text_pointing("shown", reply, kept), finished_turn(3, 0.01)];
-    world.chat(&workspace, SessionStatus::Idle, events);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.chat(&workspace, SessionStatus::Idle, events);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the video's still", |ui| ui.labelled("Play").len() == 2);
-    (fake, ui)
+    (hub, ui)
 }
 
 fn play_until(ui: &mut Ui<'_>, what: &str, done: impl Fn(&mut Ui<'_>) -> bool) {
@@ -104,7 +103,7 @@ fn expand_opens_the_video_over_the_window(cx: &mut TestAppContext) {
     assert!(!ui.has_dialog());
 }
 
-fn opened<'a>(cx: &'a mut TestAppContext, path: &str, media_type: MediaType, bytes: &[u8]) -> (FakeHub, Ui<'a>) {
+fn opened<'a>(cx: &'a mut TestAppContext, path: &str, media_type: MediaType, bytes: &[u8]) -> (TestHub, Ui<'a>) {
     opened_by(cx, path, media_type, bytes, "local")
 }
 
@@ -114,24 +113,23 @@ fn opened_by<'a>(
     media_type: MediaType,
     bytes: &[u8],
     provider: &str,
-) -> (FakeHub, Ui<'a>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.workspace_mut(&workspace).provider = provider.into();
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    world.worktree = WorktreeFiles { paths: vec![path.to_string()], folders: Vec::new(), truncated: false };
+) -> (TestHub, Ui<'a>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.update_workspace(&workspace, |w| w.provider = provider.into());
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.set_worktree(WorktreeFiles { paths: vec![path.to_string()], folders: Vec::new(), truncated: false });
     let contents = FileContents::Video { media_type, bytes: u64::try_from(bytes.len()).unwrap() };
-    world.worktree_files.insert(path.to_string(), contents);
-    world.worktree_videos.insert(path.to_string(), bytes.to_vec());
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.set_worktree_file(path, contents);
+    hub.set_worktree_video(path, bytes.to_vec());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has(format!("all-file-{path}")));
     ui.click(format!("all-file-{path}"));
     ui.wait("the video", |ui| shown(ui).is_some());
-    (fake, ui)
+    (hub, ui)
 }
 
 fn shown(ui: &Ui<'_>) -> Option<(String, bool)> {
@@ -209,7 +207,7 @@ fn a_video_on_this_machine_named_for_its_kind_opens_where_it_is(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn a_video_on_another_machine_opens_as_a_copy(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = opened_by(cx, "demo.mp4", MediaType::Mp4, MP4, "cloud");
+    let (_hub, mut ui) = opened_by(cx, "demo.mp4", MediaType::Mp4, MP4, "remote");
 
     ui.click_label("Open in system player");
 
@@ -269,20 +267,19 @@ fn a_video_playing_in_the_tab_stops_where_it_was_on_a_new_connection(cx: &mut Te
 
 #[gpui_kit::test]
 fn a_video_a_markdown_file_points_to_plays_where_it_is(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let paths = vec!["demo.md".to_string(), "media/demo.webm".to_string()];
-    world.worktree = WorktreeFiles { paths, folders: Vec::new(), truncated: false };
+    hub.set_worktree(WorktreeFiles { paths, folders: Vec::new(), truncated: false });
     let text = "# Demo\n\n![The demo](media/demo.webm)\n".to_string();
-    world.worktree_files.insert("demo.md".to_string(), FileContents::Text { text, version: None });
+    hub.set_worktree_file("demo.md", FileContents::Text { text, version: None });
     let bytes = u64::try_from(TWO_SECONDS.len()).unwrap();
     let video = FileContents::Video { media_type: MediaType::Webm, bytes };
-    world.worktree_files.insert("media/demo.webm".to_string(), video);
-    world.worktree_videos.insert("media/demo.webm".to_string(), TWO_SECONDS.to_vec());
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    hub.set_worktree_file("media/demo.webm", video);
+    hub.set_worktree_video("media/demo.webm", TWO_SECONDS.to_vec());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-demo.md"));

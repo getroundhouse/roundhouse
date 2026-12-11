@@ -1,37 +1,33 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::model::{FileContents, WorktreeFiles};
+use test_hub::TestHub;
 use video::fixtures::RECORDING_WEBM;
 
 use super::pictures;
 
-pub(crate) fn put_in(world: &mut World) {
+pub(crate) fn put_in(hub: &TestHub) {
     let strings = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
-    world.worktree = WorktreeFiles { paths: strings(FILES), folders: strings(FOLDERS), truncated: false };
+    hub.set_worktree(WorktreeFiles { paths: strings(FILES), folders: strings(FOLDERS), truncated: false });
     for (folder, paths, folders) in IN_FOLDERS {
         let files = WorktreeFiles { paths: strings(paths), folders: strings(folders), truncated: false };
-        world.worktree_folders.insert((*folder).to_string(), files);
+        hub.set_worktree_folder(*folder, files);
     }
-    world.worktree_texts.write(OPENED, MODEL);
-    world
-        .worktree_files
-        .insert(README.to_string(), FileContents::Text { text: README_TEXT.to_string(), version: None });
-    world.worktree_files.insert(PICTURE.to_string(), png(pictures::badge(SHOT_HEIGHT, false)));
+    hub.update_all_files(|files| files.worktree_texts.write(OPENED, MODEL));
+    hub.set_worktree_file(README, FileContents::Text { text: README_TEXT.to_string(), version: None });
+    hub.set_worktree_file(PICTURE, png(pictures::badge(SHOT_HEIGHT, false)));
 }
 
-pub(crate) fn put_videos_in(world: &mut World) {
+pub(crate) fn put_videos_in(hub: &TestHub) {
     let paths = [PICTURE, RECORDING, RECORDING_MP4].map(ToString::to_string).to_vec();
-    world
-        .worktree_folders
-        .insert(".context/gallery".to_string(), WorktreeFiles { paths, folders: Vec::new(), truncated: false });
+    hub.set_worktree_folder(".context/gallery", WorktreeFiles { paths, folders: Vec::new(), truncated: false });
     for (path, media_type, bytes) in
         [(RECORDING, MediaType::Webm, RECORDING_WEBM), (RECORDING_MP4, MediaType::Mp4, video::fixtures::RECORDING_MP4)]
     {
         let contents = FileContents::Video { media_type, bytes: u64::try_from(bytes.len()).unwrap() };
-        world.worktree_files.insert(path.to_string(), contents);
-        world.worktree_videos.insert(path.to_string(), bytes.to_vec());
+        hub.set_worktree_file(path, contents);
+        hub.set_worktree_video(path, bytes.to_vec());
     }
 }
 

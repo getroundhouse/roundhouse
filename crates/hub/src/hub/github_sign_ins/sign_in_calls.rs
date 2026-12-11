@@ -8,7 +8,7 @@ use tracing::error;
 use super::super::{Hub, off_thread};
 use crate::github_logins::{SignInChange, SignInEnd};
 use crate::jobs::{JobKind, NotStarted};
-use crate::store::{StartedSignIn, later_ms, now_ms};
+use crate::store::{StartedSignIn, later_ms};
 
 impl Hub {
     /// GitHub is asked for its code before anything is kept, so one it won't give changes nothing.
@@ -27,7 +27,7 @@ impl Hub {
             return Err(ApiError::new(code, why_not(not)));
         }
         let code = self.github.device_code().await?;
-        let code_ends_at_ms = later_ms(now_ms(), code.lasts);
+        let code_ends_at_ms = later_ms(self.now_ms(), code.lasts);
         let waiting = GithubSignInStatus::Waiting {
             code: code.user_code.clone(),
             address: code.address.clone(),

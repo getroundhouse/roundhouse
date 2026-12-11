@@ -89,6 +89,6 @@ impl Hub {
         let provider = self.providers.get(&key.provider).ok_or_else(unavailable)?;
         let on = key.account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
         let login = self.login_for(key.agent, on).await?.map(|handed| handed.login);
-        self.preflight_models(&provider, origin.clone(), key.agent, login).await
+        self.model_preflight.models(provider.as_ref(), origin.clone(), key.agent, login).await
     }
 }

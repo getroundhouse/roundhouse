@@ -6,7 +6,7 @@ use protocol::model::{AgentKind, ClientRequestId, Draft, Rev, Seq, Session, Sess
 
 use super::super::{Hub, new_id};
 use crate::session::ChatSettings;
-use crate::store::{Made, StoredSession, now_ms};
+use crate::store::{Made, StoredSession};
 
 impl Hub {
     pub(crate) async fn session_create(
@@ -32,7 +32,7 @@ impl Hub {
     ) -> Result<Session, ApiError> {
         self.ready_workspace(&workspace_id).await?;
         let id = new_id();
-        let now = now_ms();
+        let now = self.now_ms();
         let ChatSettings { model, mode, effort } = settings;
         let stored = StoredSession {
             session: Session {
@@ -76,13 +76,18 @@ impl Hub {
         };
         match self.blocking(move |store| store.insert_session(&stored, client_request_id.as_ref())).await? {
             Made::New(made) => {
-                self.notify(HubNotice::Session(made.session.clone()));
-                // Making it moved when the person last did something in its workspace.
-                self.announce_workspace(&made.session.workspace_id).await;
+                self.told_of_chat_made(made.session.clone()).await;
                 Ok(made.session)
             }
             Made::Earlier(made) => Ok(made.session),
         }
+    }
+
+    pub(in crate::hub) async fn told_of_chat_made(&self, session: Session) {
+        let workspace_id = session.workspace_id.clone();
+        self.notify(HubNotice::Session(session));
+        // Making it moved when the person last did something in its workspace.
+        self.announce_workspace(&workspace_id).await;
     }
 
     fn new_conversation_id(

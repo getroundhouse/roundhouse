@@ -1,30 +1,30 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
 use gpui_kit::{SharedString, TestAppContext, px};
 use protocol::model::SessionStatus;
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
-use crate::support::{FakeHub, Ui, open_on_the_world};
+use crate::support::Ui;
 
 /// The cache was used a minute before now, and the time is held there. Returns the line the turn ended with.
-fn resting_on_a_turn<'a>(cx: &'a mut TestAppContext, said: &[&str]) -> (FakeHub, Ui<'a>, SharedString) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+fn resting_on_a_turn<'a>(cx: &'a mut TestAppContext, said: &[&str]) -> (TestHub, Ui<'a>, SharedString) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let mut events = first_turn(user_prompt("Say something"), []);
     events.extend(said.iter().enumerate().map(|(i, said)| text(&format!("msg-{i}"), said)));
     events.push(finished_turn(4, 0.01));
     let line = SharedString::from(format!("turn-end/event/{}/0", events.len()));
-    let chat = world.chat(&workspace, SessionStatus::Idle, events);
-    world.cached(&chat, 1);
-    let (fake, mut ui) = open_on_the_world(cx, world);
+    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    hub.cached(&chat, 1);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("its line", |ui| ui.visible(line.clone()));
 
     ui.hover(line.clone());
     assert!(!ui.has("turn-card"), "passing over the line shows nothing");
     ui.wait_out_a_tooltip();
-    (fake, ui, line)
+    (hub, ui, line)
 }
 
 #[gpui_kit::test]
@@ -32,7 +32,7 @@ fn resting_on_a_finished_turn_shows_what_it_asked_of_the_model_just_above_its_li
     // Enough lines to put the turn's line low enough for the card to fit above it, each a short one, so there's
     // little text to lay out.
     let lines = Vec::from_fn(16, |i| format!("Line {i} of the answer."));
-    let (_fake, mut ui, line) = resting_on_a_turn(cx, &Vec::from_iter(lines.iter().map(String::as_str)));
+    let (_hub, mut ui, line) = resting_on_a_turn(cx, &Vec::from_iter(lines.iter().map(String::as_str)));
 
     assert!(ui.visible("turn-card"), "resting on it does");
     // What the fake hub's turns ask of the model.
@@ -47,7 +47,7 @@ fn resting_on_a_finished_turn_shows_what_it_asked_of_the_model_just_above_its_li
 
 #[gpui_kit::test]
 fn a_card_with_no_room_above_its_line_moves_down_only_as_far_as_it_has_to(cx: &mut TestAppContext) {
-    let (_fake, mut ui, line) = resting_on_a_turn(cx, &["hello"]);
+    let (_hub, mut ui, line) = resting_on_a_turn(cx, &["hello"]);
 
     let (card, line) = (ui.bounds("turn-card"), ui.bounds(line));
     assert!(line.top() - card.size.height < px(0.0), "this line is too near the top for the card: {line:?}");

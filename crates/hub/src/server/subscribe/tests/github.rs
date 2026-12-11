@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use github::References;
+use github::{References, StandIn};
 use protocol::client::listed::Listed;
 use protocol::client::subscriptions::{Follow, Subscribe};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice};
@@ -21,7 +21,8 @@ fn twelve() -> ReferenceAsk {
     }
 }
 
-async fn hub_with_an_issue(dir: &std::path::Path) -> Arc<Hub> {
+/// With the GitHub it reads, which answers until it's dropped.
+async fn hub_with_an_issue(dir: &std::path::Path) -> (Arc<Hub>, StandIn) {
     let about = About {
         url: "https://github.com/example/project/issues/12".into(),
         title: "Decide".into(),
@@ -37,9 +38,9 @@ async fn hub_with_an_issue(dir: &std::path::Path) -> Arc<Hub> {
         number: IssueNumber::try_from(12).unwrap(),
         summary: Read { said: IssueSummary { about, state: IssueState::Open }, read_at_ms: 1 },
     }));
-    let (hub, _, _) = hub_on_github_with(dir, &references).await;
+    let (hub, _, github) = hub_on_github_with(dir, &references).await;
     tokio::spawn(hub.clone().observe_github());
-    hub
+    (hub, github)
 }
 
 fn said_of_twelve(frame: &HubFrame) -> Option<&Observed<ReferenceSaid>> {
@@ -60,7 +61,7 @@ fn current_of_twelve(frame: &HubFrame) -> Option<&ReferenceSaid> {
 #[tokio::test]
 async fn a_chip_is_listed_and_then_sent_what_github_says_of_it() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_an_issue(dir.path()).await;
+    let (hub, _github) = hub_with_an_issue(dir.path()).await;
     let mut client = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
 
     let starts = vec![start(1, Follow::Reference { reference: twelve() })];

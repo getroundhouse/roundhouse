@@ -33,6 +33,16 @@ pub(crate) fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+pub(crate) fn open_memdb_connection(uri: &str) -> rusqlite::Result<Connection> {
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+        | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
+        | rusqlite::OpenFlags::SQLITE_OPEN_URI;
+    let conn = Connection::open_with_flags(uri, flags)?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    Ok(conn)
+}
+
 /// A build that updates from any release would need every migration from the first, which this one doesn't have, so it
 /// doesn't build without a floor.
 pub(super) const STARTS_AT: Floor = match FLOOR {
@@ -45,14 +55,14 @@ pub(super) const STARTS_AT: Floor = match FLOOR {
 pub(super) const KNOWN: usize = STARTS_AT.migrations + MIGRATIONS.len();
 
 /// One that an older build wrote is copied into `backups_dir` first, since a build from before a migration can't open
-/// what it leaves.
-pub(crate) fn migrate(conn: &mut Connection, backups_dir: &Path) -> Result<(), StoreError> {
+/// what it leaves. `None` for a store that keeps no copies of itself, as one in memory, which no build opens again.
+pub(crate) fn migrate(conn: &mut Connection, backups_dir: Option<&Path>) -> Result<(), StoreError> {
     migrate_through(conn, backups_dir, MIGRATIONS)
 }
 
 /// Runs the migrations until `target` have run, counting the floor's. It can't make a database older than the floor.
 #[cfg(test)]
-pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: &Path, target: usize) -> Result<(), StoreError> {
+pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: Option<&Path>, target: usize) -> Result<(), StoreError> {
     let since = target.checked_sub(STARTS_AT.migrations).expect("a database at the floor or newer");
     migrate_through(conn, backups_dir, &MIGRATIONS[..since])
 }
@@ -61,7 +71,7 @@ pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: &Path, target: usiz
 /// build's migrations, or add one that fails. A new database counts the floor's migrations as run.
 pub(super) fn migrate_through(
     conn: &mut Connection,
-    backups_dir: &Path,
+    backups_dir: Option<&Path>,
     since: &[Migration],
 ) -> Result<(), StoreError> {
     let Floor { release, migrations: at_floor } = STARTS_AT;
@@ -74,11 +84,13 @@ pub(super) fn migrate_through(
     if (1..at_floor).contains(&version) {
         return Err(StoreError::TooOld { found: version, release, migrations: at_floor });
     }
-    // Only a database that holds something and is about to change gets a copy. If the copy fails, such as
-    // on a full disk, the hub doesn't start rather than migrate without one: any update can bring a
-    // migration, and nothing would say the way back had gone. The database is untouched at that point, so
-    // the build before still opens it.
-    if (1..known).contains(&version) {
+    // Only a database that holds something and is about to change, in a store that keeps copies, gets one. If the
+    // copy fails, such as on a full disk, the hub doesn't start rather than migrate without one: any update can bring
+    // a migration, and nothing would say the way back had gone. The database is untouched at that point, so the build
+    // before still opens it.
+    if let Some(backups_dir) = backups_dir
+        && (1..known).contains(&version)
+    {
         let backup = back_up(conn, version, backups_dir)
             .map_err(|source| StoreError::Backup { dir: backups_dir.to_path_buf(), source })?;
         info!(

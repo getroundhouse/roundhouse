@@ -6,14 +6,14 @@ use std::process::{Child, Stdio};
 
 use process::testing::WholeEnvironment;
 
-use super::{Stack, TIMEOUT, daemon_for_tests};
+use super::{TIMEOUT, TestDaemon, daemon_for_tests};
 
 pub(crate) struct HubAhead {
     hub: Child,
     paths: protocol::paths::Paths,
 }
 
-impl Stack {
+impl TestDaemon {
     /// Workers get the hub's own `PATH`, as `environment` sets it, since it has no login shell to ask.
     pub(crate) fn start_hub_ahead(&self, environment: &WholeEnvironment) -> HubAhead {
         let hub = environment
@@ -35,8 +35,8 @@ impl Stack {
 }
 
 impl Drop for HubAhead {
-    /// The way the app stops a hub, so it has let go of its lock by the time the stack looks. Before the stack goes, so
-    /// a stand-in the hub calls is still there as it stops.
+    /// The way the app stops a hub, so it has let go of its lock by the time the test daemon looks. Before the test
+    /// daemon goes, so a stand-in the hub calls is still there as it stops.
     fn drop(&mut self) {
         let _ = local_hub::stop_hub(&self.paths);
         super::stopping::stop(&mut self.hub);

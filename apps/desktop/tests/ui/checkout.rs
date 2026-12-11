@@ -2,18 +2,18 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use desktop::checkout::Checkout;
 use gpui_kit::TestAppContext;
+use test_hub::TestHub;
 
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 #[gpui_kit::test]
 fn a_build_from_a_checkout_names_it_and_says_why_it_is_open(cx: &mut TestAppContext) {
-    let fake = FakeHub::holding(World::default());
+    let hub = TestHub::new();
     let checkout = Checkout::new("/w/aspen".into(), Some("Check the diff".to_string()));
 
-    let mut ui = Ui::open_on_from(cx, &fake, Some(checkout));
+    let mut ui = Ui::open_on_from(cx, &hub, Some(checkout));
 
     assert!(ui.has("checkout-card"));
     assert!(ui.has("checkout-note"));
@@ -22,10 +22,10 @@ fn a_build_from_a_checkout_names_it_and_says_why_it_is_open(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn a_build_opened_without_a_note_only_names_its_checkout(cx: &mut TestAppContext) {
-    let fake = FakeHub::holding(World::default());
+    let hub = TestHub::new();
     let checkout = Checkout::new("/w/aspen".into(), None);
 
-    let mut ui = Ui::open_on_from(cx, &fake, Some(checkout));
+    let mut ui = Ui::open_on_from(cx, &hub, Some(checkout));
 
     assert!(ui.has("checkout-card"));
     assert!(!ui.has("checkout-note"));
@@ -33,9 +33,9 @@ fn a_build_opened_without_a_note_only_names_its_checkout(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn a_stamped_build_has_no_checkout_to_name(cx: &mut TestAppContext) {
-    let fake = FakeHub::holding(World::default());
+    let hub = TestHub::new();
 
-    let mut ui = Ui::open_on(cx, &fake);
+    let mut ui = Ui::open_on(cx, &hub);
 
     assert!(!ui.has("checkout-card"));
 }

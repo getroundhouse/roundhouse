@@ -1,16 +1,18 @@
 use std::time::Duration;
 
-use protocol::client::listed::{ReferenceObservations, WorkspaceObservations};
-use protocol::client::{HubNotice, ObservationNotice};
+use protocol::client::listed::{Listed, ReferenceObservations, WorkspaceObservations};
+use protocol::client::subscriptions::Follow;
+use protocol::client::{ClientRequest, ClientResponse, HubFrame, HubNotice, ObservationNotice, ReplyOutcome};
+use protocol::fixtures;
 use protocol::model::{
     GithubLoginKind, GithubRepositoryName, IssueNumber, Local, Observation, Observed, OwnPullRequest,
-    OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PrState, PullRequestDetail, ReferenceAsk, ReferenceSaid,
-    RepositoryUnseen, Rev, SessionStatus, WorkspaceId,
+    OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PrState, PullRequestDetail, Records, ReferenceAsk,
+    ReferenceSaid, RepositoryUnseen, Rev, Workspace, WorkspaceId,
 };
 
-use crate::fake_hub::{Serving, World, serve};
 use crate::records::{HubRecords, Snapshot};
-use crate::{Connection, FollowedWorkspace, RecordsFeed, stand_in_hub};
+use crate::stand_in_hub::{self, Does, subscribed};
+use crate::{Connection, FollowedWorkspace, RecordsFeed};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -23,24 +25,80 @@ fn twelve() -> ReferenceAsk {
 
 /// The workspace `elm`, whose pull request is #7, open with a check running and a commit ahead, the workspace `oak`,
 /// where GitHub showed no repository, and issue 12.
-fn served() -> ((Serving, tempfile::TempDir), Connection) {
-    let mut world = World::default();
-    let repo = world.repo("aspen");
-    let elm = world.workspace(&repo, "elm");
-    let oak = world.workspace(&repo, "oak");
-    world.chat(&elm, SessionStatus::Idle, Vec::new());
-    let local = Local { uncommitted: 0, ahead: 1, behind: 0 };
-    world
-        .github_says
-        .pull_requests
-        .insert(elm, OwnPullRequest { pull_request: protocol::fixtures::pull_request(7), local });
-    world.github_says.unseen.insert(oak, unseen());
-    world.github_says.references.push(protocol::fixtures::issue("example/project", 12, "Decide"));
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub");
-    let serving = serve(&socket, world);
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
-    ((serving, dir), client)
+fn served() -> Connection {
+    let elm = Workspace { name: "elm".into(), ..fixtures::workspace("ws-elm") };
+    let oak = Workspace { name: "oak".into(), ..fixtures::workspace("ws-oak") };
+    let records = Records {
+        repos: vec![fixtures::repo("repo-1")],
+        workspaces: vec![elm.clone(), oak.clone()],
+        rev: Rev::new(1),
+        ..Records::default()
+    };
+    let (elm_id, oak_id) = (elm.id, oak.id);
+    let (client, _heard) = stand_in_hub::pipe(move |request| {
+        let ClientRequest::Subscribe(subscribe) = &request else {
+            return Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)));
+        };
+        subscribed(subscribe, |subscription_id, follow| {
+            let listed = listed_for(follow, &records, &elm_id, &oak_id);
+            listed.map(|listed| HubFrame::Listed { subscription_id, listed }).into_iter().collect()
+        })
+    });
+    client
+}
+
+fn listed_for(follow: &Follow, records: &Records, elm: &WorkspaceId, oak: &WorkspaceId) -> Option<Listed> {
+    let rev = Rev::new(2);
+    match follow {
+        Follow::Hub => Some(Listed::Hub(Box::new(records.clone()))),
+        Follow::Workspace { id } if id == elm => {
+            let local = Local { uncommitted: 0, ahead: 1, behind: 0 };
+            let own = OwnPullRequest { pull_request: fixtures::pull_request(7), local };
+            let observations = vec![
+                Observation::WorkspacePullRequest {
+                    workspace_id: id.clone(),
+                    pull_request: Observed::Current {
+                        value: OwnPullRequestSaid { pull_request: Some(OwnSummary::of(&own)) },
+                    },
+                    rev,
+                },
+                Observation::WorkspacePullRequestDetail {
+                    workspace_id: id.clone(),
+                    detail: Observed::Current {
+                        value: OwnPullRequestDetail { pull_request: Some(PullRequestDetail::of(&own.pull_request)) },
+                    },
+                    rev,
+                },
+            ];
+            Some(Listed::Workspace(WorkspaceObservations { workspace_id: id.clone(), observations, rev }))
+        }
+        Follow::Workspace { id } if id == oak => {
+            let obs = Observation::WorkspaceRepositoryUnseen {
+                workspace_id: id.clone(),
+                unseen: Observed::Current { value: Some(unseen()) },
+                rev,
+            };
+            Some(Listed::Workspace(WorkspaceObservations { workspace_id: id.clone(), observations: vec![obs], rev }))
+        }
+        Follow::Reference { reference } if *reference == twelve() => {
+            let about = fixtures::issue("example/project", 12, "Decide");
+            let obs = Observation::Reference {
+                reference: reference.clone(),
+                said: Observed::Current { value: ReferenceSaid::of(Some(&about)).unwrap() },
+                rev,
+            };
+            Some(Listed::Reference(ReferenceObservations {
+                reference: reference.clone(),
+                observations: vec![obs],
+                rev,
+            }))
+        }
+        Follow::Workspace { .. }
+        | Follow::Reference { .. }
+        | Follow::Session { .. }
+        | Follow::Terminal { .. }
+        | Follow::Unknown => None,
+    }
 }
 
 fn unseen() -> RepositoryUnseen {
@@ -110,7 +168,7 @@ fn said_of<T>(observed: &Observed<T>) -> Option<&T> {
 
 #[test]
 fn a_view_reads_github_from_the_hubs_observations() {
-    let (_hub, client) = served();
+    let client = served();
 
     let (read, _records, _shown) = read_once_said(&client);
 

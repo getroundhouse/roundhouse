@@ -13,7 +13,7 @@ use super::worlds::{chat_world, conversation};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "comment-dictation",
-        world: Some(super::worlds::diff),
+        hub: Some(super::worlds::diff),
         frame: super::frame::FILE,
         steps: &[
             Step::Select(FOCUS),
@@ -30,7 +30,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "dictation",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: COMPOSER,
         steps: &[
             Step::Select(FOCUS),
@@ -45,7 +45,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-dictation",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -61,7 +61,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "question-dictation",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -77,7 +77,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "questions-dictation",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::questions())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::questions())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -94,7 +94,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "approval-dictation",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, chats::approval())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, chats::approval())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -109,7 +109,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "written-answer-dictation",
-        world: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::written_answer())),
+        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::written_answer())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -124,13 +124,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "dictation-offer",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: DICTATION_CARD,
         steps: &[Step::Select(FOCUS), Step::Click(MICROPHONE), Step::WaitFor(TURN_ON), Step::MoveAway],
     },
     Screen {
         name: "dictation-not-ready",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: DICTATION_CARD,
         steps: &[
             Step::Select(FOCUS),

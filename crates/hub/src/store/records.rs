@@ -41,7 +41,7 @@ impl Store {
                 &format!("SELECT {} FROM diff_comments ORDER BY created_at_ms, id", CommentColumns::LIST),
                 comment_from_row,
             )?,
-            hub_settings: Some(hub_settings(&tx)?),
+            hub_settings: Some(hub_settings(&tx, self.browser)?),
             accounts: accounts(&tx)?,
             new_workspace_draft: Some(new_workspace_draft(&tx)?),
             github_accounts: github_accounts(&tx)?,

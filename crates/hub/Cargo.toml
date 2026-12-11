@@ -7,8 +7,15 @@ license.workspace = true
 
 [features]
 # What tests of the hub from outside it need, such as the names it picks from, shorter timers, a stand-in for GitHub,
-# and a database every migration has run on, which is kept as tests of processes keep what they share.
-testing = ["fetching/testing", "github/testing", "process/testing", "protocol/testing", "tool-sign-in/testing"]
+# a database every migration has run on, which is kept as tests of processes keep what they share, and ways to put
+# records straight into a hub that keeps everything in memory and to read back what it holds.
+testing = [
+    "fetching/testing",
+    "github/testing",
+    "process/testing",
+    "protocol/testing",
+    "tool-sign-in/testing",
+]
 
 [dependencies]
 base64.workspace = true
@@ -29,7 +36,8 @@ process.workspace = true
 protocol.workspace = true
 providers.workspace = true
 thiserror.workspace = true
-rusqlite.workspace = true
+# A store in memory starts as a copy of a database.
+rusqlite = { workspace = true, features = ["backup"] }
 serde.workspace = true
 serde_json.workspace = true
 tar.workspace = true
@@ -60,6 +68,7 @@ process = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+test-worker.workspace = true
 # For tests that pause time, so a timeout passes without being waited for.
 tokio = { workspace = true, features = ["test-util"] }
 waiting.workspace = true

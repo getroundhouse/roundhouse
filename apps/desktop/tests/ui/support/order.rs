@@ -1,9 +1,9 @@
-use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext};
-use protocol::model::{Record, Rev, SessionId, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
+use test_hub::TestHub;
 
-use super::{FakeHub, Stack, Ui, open_on_the_world, wait_until, with_a_chat};
+use super::{Ui, wait_until, with_a_chat};
 
 /// The window shows 15, and few enough that a test makes them quickly.
 pub(crate) const MORE_THAN_FIT: usize = 24;
@@ -21,32 +21,16 @@ fn last_active(ui: &Ui, workspaces: &[WorkspaceId]) -> Vec<i64> {
     workspaces.iter().map(|id| at(id).unwrap_or_else(|| panic!("the app has no record of {id:?}"))).collect()
 }
 
-pub(crate) fn three_workspaces<'a>(
-    cx: &'a mut TestAppContext,
-    stack: &Stack,
-) -> (Ui<'a>, [WorkspaceId; 3], [SessionId; 3]) {
-    let mut ui = Ui::open_with_a_repository(cx, stack);
-    let mut made = Vec::new();
-    for _ in 0..3 {
-        let workspace = ui.new_workspace();
-        made.push((workspace, ui.active_chat()));
-    }
-    let (workspaces, chats): (Vec<_>, Vec<_>) = made.into_iter().unzip();
-    let times = last_active(&ui, &workspaces);
-    assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "each made after the one before: {times:?}");
-    (ui, workspaces.try_into().unwrap(), chats.try_into().unwrap())
-}
-
 /// The last made is at the top. The hub goes with the test, so it's returned to be kept.
-pub(crate) fn three_workspaces_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3]) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let made = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
-    let (fake, mut ui) = open_on_the_world(cx, world);
+pub(crate) fn three_workspaces_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 3]) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let made = ["first", "second", "third"].map(|name| with_a_chat(&hub, &repo, name));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
     let times = last_active(&ui, &made);
     assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "each made after the one before: {times:?}");
-    (fake, ui, made)
+    (hub, ui, made)
 }
 
 /// A workspace's mark moves while its setup is running, so until it has ended nothing could be seen to come to rest.
@@ -55,22 +39,19 @@ pub(crate) fn wait_out_setup(ui: &mut Ui) {
     ui.wait("every workspace's setup to end", |ui| ui.view().records().workspaces().iter().all(ended));
 }
 
-/// Gives the app the record the hub sends when someone works in `workspace`, newer than every other workspace's.
-pub(crate) fn worked_in(ui: &mut Ui, workspace: &WorkspaceId) {
+/// Updates `workspace`'s activity on `hub` so it is newer than every other workspace's, and waits for the app to hear
+/// it.
+pub(crate) fn worked_in(hub: &TestHub, ui: &mut Ui, workspace: &WorkspaceId) {
     let latest = ui.view().records().workspaces().iter().map(Workspace::last_active_at_ms).max().unwrap_or(0);
     let at = latest + 1;
-    let current = ui.view().records().workspace(workspace).unwrap().clone();
-    let updated = Workspace { user_active_at_ms: Some(at), rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Workspace(updated));
+    hub.update_workspace(workspace, |w| w.user_active_at_ms = Some(at));
     ui.wait("the workspace activity", |ui| {
         ui.view().records().workspace(workspace).and_then(|w| w.user_active_at_ms) == Some(at)
     });
 }
 
-pub(crate) fn archive_elsewhere(ui: &mut Ui, workspace: &WorkspaceId) {
-    let current = ui.view().records().workspace(workspace).unwrap().clone();
-    let archived = Workspace { status: WorkspaceStatus::Archived, rev: Rev::new(current.rev.get() + 1), ..current };
-    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
+pub(crate) fn archive_elsewhere(hub: &TestHub, workspace: &WorkspaceId) {
+    hub.update_workspace(workspace, |w| w.status = WorkspaceStatus::Archived);
 }
 
 pub(crate) fn top(ui: &mut Ui, row: ElementId) -> Pixels {

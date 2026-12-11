@@ -25,6 +25,7 @@ use crate::session::{CarriedOver, Item, LiveSession, Starting};
 use crate::store::Store;
 use crate::store::tests::{open_in, store_with_session};
 use crate::timers::Timers;
+use crate::worker_dial::Endpoints;
 use crate::worker_link::WorkerLink;
 
 /// A chat nobody has chosen for runs on Sonnet at High, so a test can tell what the description gave it. Its token
@@ -137,10 +138,12 @@ fn hub_on(
     let path = dir.join("bin").display().to_string();
     let vars: Vec<(&str, &str)> = [("PATH", path.as_str())].into_iter().chain(given.iter().copied()).collect();
     let machine = crate::machine_environment::MachineEnvironment::only(&vars);
+    let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));
     Hub::new(
         Build::UNSTAMPED,
         store,
         HubDirs::in_dir(dir),
+        &endpoints,
         providers,
         github,
         machine,
@@ -153,6 +156,17 @@ fn hub_on(
 pub(super) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
     hub_on(store_with_session(dir), dir, provider, agents, github, Timers::DEFAULT, &[])
+}
+
+pub(super) fn hub_provided_in_memory(
+    dir: &Path,
+    provider: Arc<dyn Provider>,
+    dial: crate::worker_dial::InMemoryDial,
+    agents: Vec<AgentDescription>,
+) -> Hub {
+    let mut hub = hub_provided_by(dir, provider, agents);
+    hub.dial = Arc::new(crate::worker_dial::WorkerDial::in_memory(Arc::clone(&hub.store), dial));
+    hub
 }
 
 /// As `hub_in`, with `adapter` as the provider `elsewhere`.

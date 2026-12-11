@@ -9,7 +9,7 @@ use protocol::model::{
 };
 use protocol::worker::{PullRequestWaitUntil, ReadPullRequests, StartPullRequestWait, WaitAnswer};
 
-use super::{Hub, START_WITHIN, new_id, now_ms, remote_rules};
+use super::{Hub, START_WITHIN, new_id, remote_rules};
 #[cfg(test)]
 mod tests;
 

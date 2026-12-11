@@ -14,7 +14,8 @@ use reading::Reading;
 use transcript::Transcript;
 
 use super::{
-    OfHub, attaching, closed, composer, dictating, file_tab, proposal_tab, queue, reading, subagent_tab, terminals,
+    OfHub, attaching, closed, composer, conversing, dictating, file_tab, proposal_tab, queue, reading, subagent_tab,
+    terminals,
 };
 use crate::all_files::AllFiles;
 use crate::attached::Attachments;
@@ -109,9 +110,7 @@ pub struct WorkspacePane {
     pub(super) reading: Reading,
     pub(super) dictation: Entity<dictation_ui::Field>,
     pub(super) dictation_chat: Option<SessionId>,
-    /// The chat being talked to, and what the composer held as talking began, which isn't part of what they say, and
-    /// is put back once it's sent.
-    pub(super) typed_before_talking: Option<(SessionId, String)>,
+    pub(super) talking: Option<conversing::Talking>,
     pub(super) conversations: Entity<Conversations>,
     /// The view draws the window again as it changes.
     pub(super) tool_sign_in: Entity<ToolSigningIn>,
@@ -169,7 +168,7 @@ impl WorkspacePane {
             model_lookup: client_ui::FollowedModels::default(),
             dictation,
             dictation_chat: None,
-            typed_before_talking: None,
+            talking: None,
             conversations,
             tool_sign_in,
             reload_request: ReloadRequest::Known,
@@ -188,6 +187,7 @@ impl WorkspacePane {
             window: window.window_handle(),
             subscriptions: vec![on_enter, on_settings, on_dictation, needs_dictation, needs_speech, dictated, live],
         };
+        this.subscriptions.push(cx.on_release(Self::let_go_unsaid));
         this.take_kept_drafts(cx);
         // The chat last worked in.
         let latest = Session::last_worked_in(this.open_sessions()).map(|s| s.id.clone());

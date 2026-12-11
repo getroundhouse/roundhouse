@@ -7,7 +7,6 @@ use super::keepers::Keeper;
 use super::kept::Change;
 use super::kinds::Kind;
 use crate::hub::Hub;
-use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
 
 /// The one way the hub keeps what a workspace's worker says. Each change asks again, under the lock every change
@@ -41,7 +40,7 @@ impl WorkerWord<'_> {
 
     pub(crate) async fn keeps<K: Kind>(&self, of: K::Of) -> Keeping {
         let keeper = self.keeper();
-        let change = |_: &_| Change::KeptBy { keeper, at_ms: now_ms() };
+        let change = |_: &_| Change::KeptBy { keeper, at_ms: self.hub.now_ms() };
         self.hub.change_observation_while::<K>(of, || self.still_its(), change).await
     }
 

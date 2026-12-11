@@ -1,8 +1,9 @@
-#![cfg(unix)]
 #![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufReader, Read, Write};
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(unix)]
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,7 +15,9 @@ use protocol::client::{
 };
 use protocol::frame;
 
-use crate::{Connection, Ends, Introduction, Transport};
+use crate::{Connection, Introduction, PipeClose, PipeEnd, PipeWriter, pipe as client_pipe};
+#[cfg(unix)]
+use crate::{Ends, Transport};
 
 pub enum Does {
     Answers(Box<ReplyOutcome>),
@@ -28,6 +31,7 @@ pub enum Does {
 
 pub struct StandIn {
     hello: ReplyOutcome,
+    #[cfg(unix)]
     every_connection: bool,
 }
 
@@ -44,21 +48,39 @@ impl StandIn {
     }
 
     pub fn greeting(hello: ClientResponse) -> Self {
-        Self { hello: ReplyOutcome::Response(hello), every_connection: false }
-    }
-
-    pub fn refusing_hello(refused: ApiError) -> Self {
-        Self { hello: ReplyOutcome::Error(refused), every_connection: false }
+        Self {
+            hello: ReplyOutcome::Response(hello),
+            #[cfg(unix)]
+            every_connection: false,
+        }
     }
 
     /// Serves every connection, rather than only the first. What it's told to do with a request is done for one
     /// connection at a time.
+    #[cfg(unix)]
     #[must_use]
     pub fn to_every_connection(self) -> Self {
         Self { every_connection: true, ..self }
     }
 
+    /// Serves one cross-platform in-memory connection (no sockets or temp dirs), returning the greeted [`Connection`]
+    /// and a receiver of every request the stand-in heard.
+    pub fn connect_pipe(
+        self,
+        introduction: impl Into<Introduction>,
+        does: impl FnMut(ClientRequest) -> Does + Send + 'static,
+    ) -> crate::Result<(Connection, flume::Receiver<ClientRequest>)> {
+        let (transport, server_end) = client_pipe();
+        let (asked, heard) = flume::unbounded();
+        let hub = Arc::new(Hub { hello: self.hello, does: Mutex::new(Box::new(does)), asked });
+        std::thread::spawn(move || hub.serve_pipe(server_end));
+        let connection = Connection::over(transport)?;
+        connection.hello(introduction.into())?;
+        Ok((connection, heard))
+    }
+
     /// Sends each request, hellos too, to the receiver it returns, which nothing need read.
+    #[cfg(unix)]
     pub fn listen(
         self,
         socket: &Path,
@@ -71,13 +93,18 @@ impl StandIn {
             for stream in listener.incoming() {
                 let hub = hub.clone();
                 if !self.every_connection {
-                    return hub.serve(stream.unwrap());
+                    return hub.serve_unix(stream.unwrap());
                 }
-                std::thread::spawn(move || hub.serve(stream.unwrap()));
+                std::thread::spawn(move || hub.serve_unix(stream.unwrap()));
             }
         });
         heard
     }
+}
+
+/// Opens a cross-platform in-memory connection to a stand-in hub, returning `(connection, heard)`.
+pub fn pipe(does: impl FnMut(ClientRequest) -> Does + Send + 'static) -> (Connection, flume::Receiver<ClientRequest>) {
+    StandIn::default().connect_pipe("test", does).unwrap()
 }
 
 /// Refuses no start, then sends the frames `then` makes of each start's subscription ID and follow.
@@ -110,6 +137,7 @@ pub fn starts(heard: &flume::Receiver<ClientRequest>) -> Vec<usize> {
     started.collect()
 }
 
+#[cfg(unix)]
 pub fn connect(socket: &Path, does: impl FnMut(ClientRequest) -> Does + Send + 'static) -> Connection {
     listen(socket, does);
     connect_at(socket, "test").unwrap()
@@ -121,6 +149,7 @@ pub fn connect(socket: &Path, does: impl FnMut(ClientRequest) -> Does + Send + '
 /// # Errors
 ///
 /// If nothing listens there.
+#[cfg(unix)]
 pub fn open_at(socket: &Path) -> crate::Result<Connection> {
     let stream = UnixStream::connect(socket)?;
     Connection::over(Transport::new(stream.try_clone()?, stream.try_clone()?, Stream(stream)))
@@ -131,6 +160,7 @@ pub fn open_at(socket: &Path) -> crate::Result<Connection> {
 /// # Errors
 ///
 /// If nothing listens there, or it refuses the hello.
+#[cfg(unix)]
 pub fn connect_at(socket: &Path, introduction: impl Into<Introduction>) -> crate::Result<Connection> {
     let connection = open_at(socket)?;
     connection.hello(introduction.into())?;
@@ -138,8 +168,10 @@ pub fn connect_at(socket: &Path, introduction: impl Into<Introduction>) -> crate
 }
 
 /// Shut down to end the connection, as a hub's going does.
+#[cfg(unix)]
 struct Stream(UnixStream);
 
+#[cfg(unix)]
 impl Ends for Stream {
     fn end(&self) {
         let _ = self.0.shutdown(std::net::Shutdown::Both);
@@ -151,11 +183,44 @@ impl Ends for Stream {
 }
 
 /// Serves only the first client to connect.
+#[cfg(unix)]
 pub fn listen(
     socket: &Path,
     does: impl FnMut(ClientRequest) -> Does + Send + 'static,
 ) -> flume::Receiver<ClientRequest> {
     StandIn::default().listen(socket, does)
+}
+
+trait WriteClose: Write + Send {
+    fn shutdown(&mut self);
+}
+
+struct PipeWriteClose {
+    writer: PipeWriter,
+    closer: PipeClose,
+}
+
+impl Write for PipeWriteClose {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.writer.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.writer.flush()
+    }
+}
+
+impl WriteClose for PipeWriteClose {
+    fn shutdown(&mut self) {
+        self.closer.close();
+    }
+}
+
+#[cfg(unix)]
+impl WriteClose for UnixStream {
+    fn shutdown(&mut self) {
+        let _ = UnixStream::shutdown(self, std::net::Shutdown::Both);
+    }
 }
 
 struct Hub {
@@ -165,9 +230,20 @@ struct Hub {
 }
 
 impl Hub {
-    fn serve(&self, stream: UnixStream) {
-        let writer = Arc::new(Mutex::new(stream.try_clone().unwrap()));
-        for line in BufReader::new(stream).lines().map_while(std::result::Result::ok) {
+    fn serve_pipe(&self, end: PipeEnd) {
+        let (reader, writer, closer) = end.split();
+        let writer: Arc<Mutex<dyn WriteClose>> = Arc::new(Mutex::new(PipeWriteClose { writer, closer }));
+        self.serve(reader, &writer);
+    }
+
+    #[cfg(unix)]
+    fn serve_unix(&self, stream: UnixStream) {
+        let writer: Arc<Mutex<dyn WriteClose>> = Arc::new(Mutex::new(stream.try_clone().unwrap()));
+        self.serve(stream, &writer);
+    }
+
+    fn serve<R: Read>(&self, reader: R, writer: &Arc<Mutex<dyn WriteClose>>) {
+        for line in BufReader::new(reader).lines().map_while(std::result::Result::ok) {
             let ClientFrame { id, request } = frame::decode(line.as_bytes()).unwrap();
             // Nobody may be listening, for a stand-in whose requests a test doesn't look at.
             let _ = self.asked.send(request.clone());
@@ -176,9 +252,9 @@ impl Hub {
             } else {
                 (self.does.lock())(request)
             };
-            if !does_it(&writer, id, does) {
+            if !does_it(writer, id, does) {
                 // At once, though a request waiting with `Does::After` still holds the connection.
-                let _ = writer.lock().shutdown(std::net::Shutdown::Both);
+                writer.lock().shutdown();
                 return;
             }
         }
@@ -186,7 +262,7 @@ impl Hub {
 }
 
 /// False once the client has gone, or the stand-in has hung up on it.
-fn does_it(writer: &Arc<Mutex<UnixStream>>, id: u64, does: Does) -> bool {
+fn does_it(writer: &Arc<Mutex<dyn WriteClose>>, id: u64, does: Does) -> bool {
     let sent = |frames: &[HubFrame]| {
         // One write at a time, so what's sent after a reply follows it, though another thread writes too.
         let mut writer = writer.lock();
@@ -200,10 +276,10 @@ fn does_it(writer: &Arc<Mutex<UnixStream>>, id: u64, does: Does) -> bool {
             sent(&frames)
         }
         Does::After(until, then) => {
-            let writer = writer.clone();
+            let writer = Arc::clone(writer);
             std::thread::spawn(move || {
                 if until.recv().is_ok() && !does_it(&writer, id, *then) {
-                    let _ = writer.lock().shutdown(std::net::Shutdown::Both);
+                    writer.lock().shutdown();
                 }
             });
             true

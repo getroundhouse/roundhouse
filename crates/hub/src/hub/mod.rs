@@ -59,12 +59,20 @@ mod workspace_lines;
 mod workspaces;
 mod worktree;
 
-use crate::store::now_ms;
-
 mod coordinator;
-pub(crate) use coordinator::Hub;
+#[cfg(test)]
+pub(crate) mod doubles;
+mod in_memory;
+#[cfg(test)]
+mod in_memory_tests;
+mod parts;
+#[cfg(any(test, feature = "testing"))]
+mod seeding;
+pub use agents::ModelPreflight;
+pub use coordinator::Hub;
 use coordinator::{new_id, off_thread};
 pub(crate) use dirs::HubDirs;
+pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]
 pub(crate) use observations::{
     AccountIdentity, Referenced, ReleaseOffered, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,

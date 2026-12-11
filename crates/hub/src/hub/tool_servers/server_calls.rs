@@ -46,7 +46,7 @@ impl Hub {
 
     /// A client lists only the servers it holds of those a project's record names, so it's right whichever of the two
     /// it's told of first.
-    pub(super) fn announce_tool_server(&self, change: ToolServerChange) -> ToolServer {
+    pub(in crate::hub) fn announce_tool_server(&self, change: ToolServerChange) -> ToolServer {
         let ToolServerChange { server, changed, projects } = change;
         if changed {
             self.notify(HubNotice::ToolServer(server.clone()));

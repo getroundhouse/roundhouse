@@ -16,7 +16,7 @@ dictation = { workspace = true, features = ["testing"] }
 model-asr-nemotron = { workspace = true, features = ["testing"] }
 fetching.workspace = true
 hint-words.workspace = true
-hub = { workspace = true, features = ["testing"] }
+hub.workspace = true
 kept-recordings.workspace = true
 models = { workspace = true, features = ["download"] }
 parking_lot.workspace = true

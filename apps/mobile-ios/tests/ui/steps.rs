@@ -1,10 +1,10 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{first_turn, text, user_prompt};
 use gpui_kit::TestAppContext;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::model::SessionStatus;
+use test_hub::TestHub;
+use test_hub::events::{first_turn, text, user_prompt};
 
 use crate::support::Phone;
 
@@ -14,15 +14,15 @@ fn step(text: &str, status: TodoStatus, doing: Option<&str>) -> Todo {
 
 #[gpui_kit::test]
 fn steps_strip_starts_collapsed_and_toggles_on_tap(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace_id = world.workspace(&repo, "ledger");
-    let chat = world.chat(
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace_id = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(
         &workspace_id,
         SessionStatus::Running,
         first_turn(user_prompt("Work through the checklist."), [text("m1", "Starting now.")]),
     );
-    world.say_todos(
+    hub.say_todos(
         &chat,
         TodoList {
             items: vec![
@@ -33,8 +33,8 @@ fn steps_strip_starts_collapsed_and_toggles_on_tap(cx: &mut TestAppContext) {
             note: None,
         },
     );
-    let workspace = world.workspaces.iter().find(|w| w.id == workspace_id).unwrap().clone();
-    let (_hub, mut phone) = Phone::on_a_fake_hub(cx, world);
+    let workspace = hub.workspace_record(&workspace_id);
+    let mut phone = Phone::open_on(cx, &hub);
 
     phone.open_chat(&workspace);
     phone.wait("the steps strip", |phone| phone.has("steps") && phone.has("steps-toggle"));

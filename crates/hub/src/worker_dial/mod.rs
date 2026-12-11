@@ -10,7 +10,9 @@ mod tests;
 mod admitting;
 mod arrivals;
 mod dial;
+mod endpoints;
 
 pub(crate) use arrivals::Dialed;
-pub use dial::EndpointPorts;
 pub(crate) use dial::{Arrived, Endpoint, WorkerDial};
+pub use dial::{EndpointPorts, InMemoryDial};
+pub(crate) use endpoints::Endpoints;

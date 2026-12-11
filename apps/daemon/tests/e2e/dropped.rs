@@ -4,28 +4,28 @@ use protocol::event::{EventBody, ExitReason};
 use protocol::model::SessionStatus;
 
 use crate::support::{
-    Stack, assert_gapless, assistant_text, is_alive, read_all, started_pid, wait_for_status, wait_for_turn_end,
+    TestDaemon, assert_gapless, assistant_text, is_alive, read_all, started_pid, wait_for_status, wait_for_turn_end,
     wait_until,
 };
 
 #[cfg(unix)]
-fn hub_logged(stack: &Stack, event: &str) -> usize {
-    let log = std::fs::read_to_string(stack.hub_log()).unwrap_or_default();
+fn hub_logged(daemon: &TestDaemon, event: &str) -> usize {
+    let log = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default();
     log.lines().filter(|line| line.contains(&format!("\"event\":\"{event}\""))).count()
 }
 
 /// The local provider says a killed worker is gone once the system lets go of its claim.
 #[test]
 fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_new_one() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:first; hang", None).unwrap();
     // Said, so the agent has taken the prompt, which a worker killed before it had would leave sent and not answered.
     wait_until("the agent to take the prompt", || assistant_text(&read_all(&client, &session.id)) == "first");
     let agent = started_pid(&read_all(&client, &session.id)).unwrap();
 
-    Stack::kill_worker(stack.worker_pid());
+    TestDaemon::kill_worker(daemon.worker_pid());
 
     // Once the hub has lost it, a request for a worker makes a new one, rather than being refused for want of its
     // provider having been asked.
@@ -47,13 +47,13 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
 /// Here the agent is idle, its turn over, so nothing but telling every chat of the workspace records its loss.
 #[test]
 fn a_chat_with_an_idle_agent_records_its_loss_when_the_worker_is_found_gone() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:first", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
-    Stack::kill_worker(stack.worker_pid());
+    TestDaemon::kill_worker(daemon.worker_pid());
 
     wait_until("the chat to record the loss of its agent", || lost_agents(&read_all(&client, &session.id)) == 1);
 }
@@ -61,13 +61,13 @@ fn a_chat_with_an_idle_agent_records_its_loss_when_the_worker_is_found_gone() {
 /// The agent is killed with its worker before it has answered the prompt, so the prompt is dropped before its exit.
 #[test]
 fn a_chat_whose_agent_is_lost_as_it_starts_still_records_the_loss() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:first; hang", None).unwrap();
     wait_until("the agent to start", || started_pid(&read_all(&client, &session.id)).is_some());
 
-    Stack::kill_worker(stack.worker_pid());
+    TestDaemon::kill_worker(daemon.worker_pid());
 
     wait_until("the chat to record the loss of its agent", || lost_agents(&read_all(&client, &session.id)) == 1);
 }
@@ -89,21 +89,21 @@ fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_
     use crate::carrying_on::assert_one_agent_said_it_all_once;
     use crate::support::{Gate, signal};
 
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let tool = Gate::new(&stack, "tool");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let tool = Gate::new(&daemon, "tool");
     client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     let agent = started_pid(&read_all(&client, &session.id)).unwrap();
 
     // Neither the hub nor the worker stops: the hub is held still, and let go once the worker has given up on it.
-    signal(stack.hub_pid(), libc::SIGSTOP);
+    signal(daemon.hub_pid(), libc::SIGSTOP);
     waiting::thread::for_what_mustnt_happen(Duration::from_secs(5));
-    signal(stack.hub_pid(), libc::SIGCONT);
+    signal(daemon.hub_pid(), libc::SIGCONT);
 
-    wait_until("the hub to have lost the connection", || hub_logged(&stack, "worker.disconnected") > 0);
-    wait_until("the worker to be carried on with", || hub_logged(&stack, "recovery.worker_connected") > 0);
+    wait_until("the hub to have lost the connection", || hub_logged(&daemon, "worker.disconnected") > 0);
+    wait_until("the worker to be carried on with", || hub_logged(&daemon, "recovery.worker_connected") > 0);
     assert!(is_alive(agent), "the connection dropping ended the agent");
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 1);

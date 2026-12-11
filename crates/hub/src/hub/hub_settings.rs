@@ -4,6 +4,7 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use super::Hub;
+use crate::browser_sessions::HubBrowser;
 
 impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
@@ -21,7 +22,7 @@ impl Hub {
     /// One change at a time, so what's stored, what the hub does and what clients hear all change in the same order,
     /// however two clients' changes arrive.
     pub(crate) async fn hub_configure(&self, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
-        if change.browser_on == Some(true) && !crate::browser_sessions::runs_here() {
+        if change.browser_on == Some(true) && self.browser.can_run() == HubBrowser::CantRun {
             return Err(ApiError::new(ErrorCode::Unavailable, "Chrome for Testing has no build for the hub's machine"));
         }
         let _in_order = self.configuring.lock().await;

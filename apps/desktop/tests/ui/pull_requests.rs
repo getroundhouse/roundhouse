@@ -1,17 +1,16 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{Asked, World};
 use desktop::pull_request::Lookup;
 use gpui_kit::{AppContext as _, TestAppContext};
 use look::Work;
-use protocol::fixtures::{observed, pull_request};
+use protocol::fixtures::pull_request;
 use protocol::model::{
-    GithubLoginKind, GithubRepositoryName, Local, Observation, OwnPullRequest, OwnPullRequestDetail,
-    OwnPullRequestSaid, OwnSummary, PrState, PullRequestDetail, Record, RepositoryUnseen, Rev, SessionStatus,
+    GithubLoginKind, GithubRepositoryName, Local, OwnPullRequest, PrState, RepositoryUnseen, SessionStatus,
     WorkspaceId, WorkspaceStatus,
 };
+use test_hub::{Asked, TestHub};
 
-use crate::support::{FakeHub, Ui, open_on_the_world};
+use crate::support::Ui;
 
 fn lookup<T>(ui: &Ui<'_>, read: impl FnOnce(&Lookup<'_>) -> T) -> T {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| read(&p.pull_request()))
@@ -29,45 +28,28 @@ fn own_pr(number: u64, state: PrState) -> OwnPullRequest {
 
 fn open_workspace(
     cx: &mut TestAppContext,
-    prepare: impl FnOnce(&mut World, &WorkspaceId),
-) -> (FakeHub, Ui<'_>, Asked, WorkspaceId, Rev) {
-    let mut world = World::default();
-    let asked = world.asked.clone();
-    let repo = world.repo("signals");
-    let id = world.workspace(&repo, "ledger");
-    world.chat(&id, SessionStatus::Idle, Vec::new());
-    prepare(&mut world, &id);
-    let later = world.after();
-    let (fake, mut ui) = open_on_the_world(cx, world);
+    prepare: impl FnOnce(&TestHub, &WorkspaceId),
+) -> (TestHub, Ui<'_>, Asked, WorkspaceId) {
+    let hub = TestHub::new();
+    let asked = hub.asked();
+    let repo = hub.repo("signals");
+    let id = hub.workspace(&repo, "ledger");
+    hub.chat(&id, SessionStatus::Idle, Vec::new());
+    prepare(&hub, &id);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());
-    (fake, ui, asked, id, later)
+    (hub, ui, asked, id)
 }
 
 #[gpui_kit::test]
 fn the_pull_request_showing_is_what_the_hub_last_read(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked, id, later) = open_workspace(cx, |_, _| {});
+    let (hub, mut ui, asked, id) = open_workspace(cx, |_, _| {});
     ui.wait("it to have no pull request", |ui| lookup(ui, |lookup| *lookup == Lookup::Found(None)));
-    let feed = ui.view().feed().unwrap();
 
-    let send = |pr: &OwnPullRequest, rev: Rev| {
-        feed.take_observation(Observation::WorkspacePullRequest {
-            workspace_id: id.clone(),
-            pull_request: observed::current(OwnPullRequestSaid { pull_request: Some(OwnSummary::of(pr)) }),
-            rev,
-        });
-        feed.take_observation(Observation::WorkspacePullRequestDetail {
-            workspace_id: id.clone(),
-            detail: observed::current(OwnPullRequestDetail {
-                pull_request: Some(PullRequestDetail::of(&pr.pull_request)),
-            }),
-            rev,
-        });
-    };
-
-    send(&own_pr(7, PrState::Open), later);
+    hub.set_pull_request(&id, Some(&own_pr(7, PrState::Open)));
     ui.wait("the open pull request", |ui| state(ui) == Some(PrState::Open));
 
-    send(&own_pr(7, PrState::Merged), Rev::new(later.get() + 1));
+    hub.set_pull_request(&id, Some(&own_pr(7, PrState::Merged)));
     ui.wait("it to merge", |ui| state(ui) == Some(PrState::Merged));
     assert_eq!(asked.count("workspace_pull_request"), 0, "the app asks nothing itself");
 }
@@ -84,8 +66,8 @@ fn a_repository_github_doesnt_show_has_a_bar_that_says_so_and_opens_git(cx: &mut
         said: "Could not resolve to a Repository with the name 'railworks/roundhouse'.".into(),
         approve_at: None,
     };
-    let (_fake, mut ui, _asked, _id, _) = open_workspace(cx, |world, id| {
-        world.github_says.unseen.insert(id.clone(), unseen);
+    let (_hub, mut ui, _asked, _id) = open_workspace(cx, |hub, id| {
+        hub.set_repository_unseen(id, unseen);
     });
 
     ui.wait("unseen", |ui| lookup(ui, |lookup| matches!(lookup, Lookup::Unseen(_))));
@@ -101,8 +83,8 @@ fn a_repository_github_doesnt_show_has_a_bar_that_says_so_and_opens_git(cx: &mut
 
 #[gpui_kit::test]
 fn a_merged_pull_request_offers_archive_in_its_bar_and_in_the_header_while_the_bar_is_hidden(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked, id, later) = open_workspace(cx, |world, id| {
-        world.github_says.pull_requests.insert(id.clone(), own_pr(7, PrState::Merged));
+    let (_hub, mut ui, asked, id) = open_workspace(cx, |hub, id| {
+        hub.set_pull_request(id, Some(&own_pr(7, PrState::Merged)));
     });
     // The header stands in for the bar until the diff loads, so this waits for the bar itself.
     ui.wait("the bar to offer Archive", |ui| ui.shows_label("pull-request-bar", "Archive"));
@@ -116,10 +98,6 @@ fn a_merged_pull_request_offers_archive_in_its_bar_and_in_the_header_while_the_b
     ui.wait("the hub to be asked to archive it", |_| {
         asked.last("workspace_archive").and_then(|v| v.get("id")?.as_str().map(str::to_string)) == Some(id.to_string())
     });
-    let mut archived = ui.view().records().workspace(&id).unwrap().clone();
-    archived.status = WorkspaceStatus::Archived;
-    archived.rev = later;
-    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
     ui.wait("it to be archived", |ui| {
         ui.view().records().workspaces().iter().any(|w| w.id == id && w.status == WorkspaceStatus::Archived)
     });
@@ -132,16 +110,16 @@ fn work_shown(ui: &mut Ui<'_>, id: &WorkspaceId) -> Option<Work> {
 
 #[gpui_kit::test]
 fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_opens_again(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let asked = world.asked.clone();
-    let repo = world.repo("signals");
-    let first = world.workspace(&repo, "ledger");
-    world.chat(&first, SessionStatus::Idle, Vec::new());
-    let second = world.workspace(&repo, "points");
-    world.chat(&second, SessionStatus::Idle, Vec::new());
-    world.github_says.pull_requests.insert(first.clone(), own_pr(7, PrState::Open));
-    world.github_says.pull_requests.insert(second.clone(), own_pr(8, PrState::Open));
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let asked = hub.asked();
+    let repo = hub.repo("signals");
+    let first = hub.workspace(&repo, "ledger");
+    hub.chat(&first, SessionStatus::Idle, Vec::new());
+    let second = hub.workspace(&repo, "points");
+    hub.chat(&second, SessionStatus::Idle, Vec::new());
+    hub.set_pull_request(&first, Some(&own_pr(7, PrState::Open)));
+    hub.set_pull_request(&second, Some(&own_pr(8, PrState::Open)));
+    let mut ui = Ui::open_on(cx, &hub);
 
     let both = |ui: &mut Ui| [&first, &second].iter().all(|id| work_shown(ui, id) == Some(Work::Open));
     ui.wait("both rows to show it, the other unopened", both);

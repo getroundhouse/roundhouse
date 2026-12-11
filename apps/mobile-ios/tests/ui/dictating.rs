@@ -7,16 +7,16 @@ use dictation::fake::FakeEngine;
 use dictation::{Readiness, Setup};
 use gpui_kit::TestAppContext;
 
-use crate::support::{Phone, Stack, id};
+use crate::support::{Phone, TestDaemon, id};
 
 const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];
 
 fn with_the_model<'a>(
     cx: &'a mut TestAppContext,
-    stack: &Stack,
+    daemon: &TestDaemon,
     engine: &FakeEngine,
 ) -> (Phone<'a>, tempfile::TempDir) {
-    let phone = Phone::paired(cx, stack);
+    let phone = Phone::paired(cx, daemon);
     let dir = tempfile::tempdir().unwrap();
     let models = dir.path().join("models");
     empty_model::put(&models, MODEL.files).unwrap();
@@ -39,10 +39,10 @@ fn say(phone: &Phone<'_>, engine: &FakeEngine, said: &str) {
 
 #[gpui_kit::test]
 fn the_microphone_offers_dictation_then_dictates_a_prompt_that_send_sends_once_its_in(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
     let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = with_the_model(cx, &stack, &engine);
+    let (mut phone, _dir) = with_the_model(cx, &daemon, &engine);
     phone.open_chat(&workspace);
 
     phone.tap(id(mobile::MICROPHONE));
@@ -67,9 +67,9 @@ fn the_microphone_offers_dictation_then_dictates_a_prompt_that_send_sends_once_i
 
 #[gpui_kit::test]
 fn hide_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
-    let (mut phone, _dir) = with_the_model(cx, &stack, &FakeEngine::new(SCRIPT));
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
+    let (mut phone, _dir) = with_the_model(cx, &daemon, &FakeEngine::new(SCRIPT));
     phone.open_chat(&workspace);
 
     phone.tap(id(mobile::MICROPHONE));
@@ -82,10 +82,10 @@ fn hide_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn cancel_keeps_nothing_of_what_was_said(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let workspace = stack.workspace();
+    let daemon = TestDaemon::new();
+    let workspace = daemon.workspace();
     let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = with_the_model(cx, &stack, &engine);
+    let (mut phone, _dir) = with_the_model(cx, &daemon, &engine);
     phone.open_chat(&workspace);
     phone.tap(id(mobile::MICROPHONE));
     phone.tap(id(mobile::TURN_ON));
@@ -103,11 +103,11 @@ fn cancel_keeps_nothing_of_what_was_said(cx: &mut TestAppContext) {
 
 fn ready_in_a_chat<'a>(
     cx: &'a mut TestAppContext,
-    stack: &Stack,
+    daemon: &TestDaemon,
     engine: &FakeEngine,
 ) -> (Phone<'a>, tempfile::TempDir) {
-    let workspace = stack.workspace();
-    let (mut phone, dir) = with_the_model(cx, stack, engine);
+    let workspace = daemon.workspace();
+    let (mut phone, dir) = with_the_model(cx, daemon, engine);
     phone.open_chat(&workspace);
     phone.tap(id(mobile::MICROPHONE));
     phone.tap(id(mobile::TURN_ON));
@@ -117,9 +117,9 @@ fn ready_in_a_chat<'a>(
 
 #[gpui_kit::test]
 fn another_chat_in_the_composers_place_ends_the_recording(cx: &mut TestAppContext) {
-    let stack = Stack::new();
+    let daemon = TestDaemon::new();
     let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = ready_in_a_chat(cx, &stack, &engine);
+    let (mut phone, _dir) = ready_in_a_chat(cx, &daemon, &engine);
     let first = phone.chat_shown().unwrap();
     phone.tap(id(mobile::MICROPHONE));
     phone.wait("it to dictate", |phone| phone.has(id(dictation_ui::STOP)));
@@ -136,9 +136,9 @@ fn another_chat_in_the_composers_place_ends_the_recording(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn finishing_with_nothing_said_says_so_until_it_dictates_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
+    let daemon = TestDaemon::new();
     let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = ready_in_a_chat(cx, &stack, &engine);
+    let (mut phone, _dir) = ready_in_a_chat(cx, &daemon, &engine);
     phone.tap(id(mobile::MICROPHONE));
     phone.wait("it to dictate", |phone| phone.has(id(dictation_ui::STOP)));
 

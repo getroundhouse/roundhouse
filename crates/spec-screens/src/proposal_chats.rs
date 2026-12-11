@@ -1,5 +1,5 @@
-use client_core::fake_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use protocol::event::EventBody;
+use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use protocol::model::{
     OptionPlace, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Recommendation, Response,
     RevisionNumber, Session,

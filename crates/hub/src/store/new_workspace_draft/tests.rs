@@ -162,7 +162,12 @@ fn the_selected_agent_survives_reopening_and_an_agent_change_prevents_clearing_t
     assert_eq!(kept.agent, Some(AgentKind::Codex));
     drop(store);
 
-    let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
+    let store = Store::open(
+        &dir.path().join("hub.db"),
+        &dir.path().join("backups"),
+        crate::browser_sessions::HubBrowser::of_a_test_in(dir.path()),
+    )
+    .unwrap();
     assert_eq!(store.new_workspace_draft().unwrap(), kept);
     let claude = NewWorkspaceDraftToKeep { agent: Some(AgentKind::Claude), ..codex.clone() };
     let empty = NewWorkspaceDraftToKeep::default();

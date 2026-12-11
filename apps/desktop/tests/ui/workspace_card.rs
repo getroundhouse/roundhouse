@@ -9,9 +9,9 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 fn resting_on_a_workspace_s_name_shows_where_it_is_and_its_button_copies_the_path_until_the_pointer_has_gone(
     cx: &mut TestAppContext,
 ) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let id = world.workspaces[0].id.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let id = hub.workspaces()[0].id.clone();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let path = |ui: &Ui| ui.view().records().workspace(&id).and_then(|workspace| workspace.path.clone());
     assert!(path(&ui).is_some(), "the record says where its worktree is");
 

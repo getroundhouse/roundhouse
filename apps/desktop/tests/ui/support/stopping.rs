@@ -2,9 +2,9 @@
 
 use std::process::Child;
 
-use super::{Stack, TIMEOUT};
+use super::{TIMEOUT, TestDaemon};
 
-impl Drop for Stack {
+impl Drop for TestDaemon {
     /// Waits for each to exit, so none is running in its directory as that's removed. A hub that's gone already, such
     /// as one of another build that a test killed, is what was wanted.
     fn drop(&mut self) {

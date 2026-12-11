@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use client_core::fake_hub::{Asked, HeldList, World};
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
 use protocol::model::SessionStatus;
+use test_hub::{Asked, HeldList, TestHub};
 
 use crate::menus::{QUIT, choose};
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat, open_on_the_world};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 fn last_draft_text(asked: &Asked) -> Option<String> {
     asked.last("session_draft")?.get("draft")?.get("text")?.as_str().map(str::to_string)
@@ -35,10 +35,9 @@ fn release_after(held: &HeldList, after: Duration) -> Arc<AtomicBool> {
 
 #[gpui_kit::test]
 fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_submissions = true;
-    let asked = world.asked.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (test_hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = test_hub.asked();
+    let mut ui = open_on_the_chat(cx, &test_hub, &chat);
     let hub = ui.view().hub().clone();
     ui.paste_text("say:hi");
 
@@ -53,9 +52,9 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let asked = world.asked.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     // The first change is kept at once, so once the hub has answered it, the one after it waits for typing to pause.
     ui.input("half");
     ui.view().drafts().flushed().recv().unwrap();
@@ -85,18 +84,18 @@ fn quit_from_the_menu(ui: &mut Ui<'_>) {
     choose(ui, QUIT.0, QUIT.1);
 }
 
-fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, HeldList) {
-    let mut world = World::default();
-    world.repo("signals");
-    let held = world.held_replies.clone();
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, HeldList) {
+    let hub = TestHub::new();
+    hub.repo("signals");
+    let held = hub.wire().held_replies.clone();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    (fake, ui, held)
+    (hub, ui, held)
 }
 
 #[gpui_kit::test]
 fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
-    let (_fake, mut ui, held) = open_with_a_repo(cx);
+    let (_hub, mut ui, held) = open_with_a_repo(cx);
     let close = |ui: &mut Ui<'_>| VisualTestContext::from_window(ui.handle, ui.cx).simulate_close();
     assert!(close(&mut ui), "with nothing to lose, it closes");
     assert!(ui.asked().is_none(), "with nothing to lose, it doesn't ask");
@@ -126,9 +125,9 @@ fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let asked = world.asked.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.input("half a thought");
     ui.view().drafts().flushed().recv().unwrap();
     // One letter, as typing several can take longer than the pause in a test.
@@ -143,9 +142,9 @@ fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(cx: &mut TestAppContext) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let held = world.held_replies.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let held = hub.wire().held_replies.clone();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.input("half");
     ui.view().drafts().flushed().recv().unwrap();
     ui.give_up_on_a_frozen_hub_soon();
@@ -162,11 +161,10 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(c
 
 #[gpui_kit::test]
 fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_submissions = true;
-    let asked = world.asked.clone();
-    let held = world.held_replies.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let held = hub.wire().held_replies.clone();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait_for_the_sidebar_of_changes();
     held.hold();
     ui.paste_text("say:look");
@@ -205,7 +203,7 @@ fn quitting_waits_for_what_the_app_saves_on_this_device(
     from_the_menu: &mut TestAppContext,
     closing: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, _) = open_with_a_repo(from_the_menu);
+    let (_hub, mut ui, _) = open_with_a_repo(from_the_menu);
     let released = hold_a_save(&mut ui);
 
     quit_from_the_menu(&mut ui);
@@ -213,7 +211,7 @@ fn quitting_waits_for_what_the_app_saves_on_this_device(
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert!(released.load(Ordering::SeqCst), "it quit from the menu before the save was done");
 
-    let (_fake, mut ui, _) = open_with_a_repo(closing);
+    let (_hub, mut ui, _) = open_with_a_repo(closing);
     let released = hold_a_save(&mut ui);
 
     ui.close_to_quit();
@@ -223,7 +221,7 @@ fn quitting_waits_for_what_the_app_saves_on_this_device(
 
 #[gpui_kit::test]
 fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let (_fake, mut ui, held) = open_with_a_repo(cx);
+    let (_hub, mut ui, held) = open_with_a_repo(cx);
     held.hold();
     let _reply = ui.view().hub().ask(protocol::client::admin::HubStatus);
     let released = release_after(&held, Duration::from_millis(500));
@@ -236,10 +234,9 @@ fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppContext) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_submissions = true;
-    let held = world.held_replies.clone();
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let held = hub.wire().held_replies.clone();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.give_up_on_a_frozen_hub_soon();
     ui.wait_for_the_sidebar_of_changes();
     held.hold();

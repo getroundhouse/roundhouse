@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use look::Region;
 use protocol::model::{GithubLoginKind, GithubRepositoryName, RepositoryUnseen};
+use test_hub::TestHub;
 
 use super::frame::{Frame, Part, WORKSPACE_CARD};
 use super::screens::FOCUS;
@@ -12,7 +12,7 @@ use super::worlds::diff;
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "workspace-card-warning",
-        world: Some(unseen),
+        hub: Some(unseen),
         frame: WORKSPACE_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -21,7 +21,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pull-request-unseen",
-        world: Some(unseen),
+        hub: Some(unseen),
         frame: Frame::Exactly(Part::Region(Region::RightSidebar), &[Part::Region(Region::WarningsCard)]),
         steps: &[
             Step::Select(FOCUS),
@@ -41,9 +41,9 @@ pub(crate) fn signed_in_unseen() -> RepositoryUnseen {
     }
 }
 
-fn unseen() -> World {
-    let mut world = diff();
-    let focus = world.workspaces.iter().find(|workspace| workspace.name == FOCUS).unwrap().id.clone();
-    world.github_says.unseen.insert(focus, signed_in_unseen());
-    world
+fn unseen() -> TestHub {
+    let hub = diff();
+    let focus = hub.find_workspace(FOCUS).unwrap();
+    hub.set_repository_unseen(&focus, signed_in_unseen());
+    hub
 }

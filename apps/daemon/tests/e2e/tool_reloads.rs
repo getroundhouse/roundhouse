@@ -11,7 +11,7 @@ use protocol::client::ErrorCode;
 use protocol::event::EventBody;
 use protocol::model::SessionId;
 
-use crate::support::{Stack, calls, read_all, wait_until};
+use crate::support::{TestDaemon, calls, read_all, wait_until};
 use crate::tool_servers::{CALL, Took, add, serve, states};
 
 struct Server {
@@ -40,12 +40,12 @@ impl Server {
     }
 }
 
-fn chat_with(server: &Server) -> (Stack, Connection, SessionId) {
-    let stack = Stack::start();
-    let client = stack.client();
+fn chat_with(server: &Server) -> (TestDaemon, Connection, SessionId) {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
     add(&client, server.url.clone());
-    let (_, chat) = stack.workspace(&client);
-    (stack, client, chat.id)
+    let (_, chat) = daemon.workspace(&client);
+    (daemon, client, chat.id)
 }
 
 fn comes_to(client: &Connection, chat: &SessionId, state: ServerState) {
@@ -61,7 +61,7 @@ fn reload(client: &Connection, chat: &SessionId) -> Result<(), ClientError> {
 #[test]
 fn a_server_that_failed_as_its_agent_launched_is_connected_to_once_its_reloaded() {
     let server = Server::new(false);
-    let (_stack, client, chat) = chat_with(&server);
+    let (_daemon, client, chat) = chat_with(&server);
 
     let Err(ClientError::Api(refused)) = reload(&client, &chat) else { panic!("its agent isn't running") };
     assert_eq!(refused.code, ErrorCode::Conflict, "{refused:?}");
@@ -81,7 +81,7 @@ fn a_server_that_failed_as_its_agent_launched_is_connected_to_once_its_reloaded(
 #[test]
 fn a_server_thats_connected_has_its_tools_read_again_as_its_reloaded() {
     let server = Server::new(true);
-    let (_stack, client, chat) = chat_with(&server);
+    let (_daemon, client, chat) = chat_with(&server);
     assert_eq!(calls::run(&client, &chat, CALL, 1), [("Found issue 7".to_string(), false)]);
     server.took.try_iter().for_each(drop);
 
@@ -93,7 +93,7 @@ fn a_server_thats_connected_has_its_tools_read_again_as_its_reloaded() {
 #[test]
 fn a_server_reloaded_as_its_down_is_lost_until_its_reloaded_once_its_up() {
     let server = Server::new(true);
-    let (_stack, client, chat) = chat_with(&server);
+    let (_daemon, client, chat) = chat_with(&server);
     assert_eq!(calls::run(&client, &chat, CALL, 1), [("Found issue 7".to_string(), false)]);
     comes_to(&client, &chat, ServerState::Connected);
 

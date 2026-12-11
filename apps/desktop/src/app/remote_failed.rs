@@ -55,8 +55,9 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
-    /// Shows `hub` as failed with `failure`, as if the app had tried to connect to it, which takes another machine's
-    /// hub for real.
+    /// Shows `hub` as failed with `failure`, as if the app had tried to connect to it. Connecting takes another
+    /// machine's hub, reached over the network by a key from the system's credential store, neither of which a test
+    /// has.
     pub fn show_failed(&mut self, hub: super::PairedHub, failure: ConnectionFailure, cx: &mut Context<Self>) {
         // The link is still this machine's hub's, so what it says next would show in its place.
         self.following = None;

@@ -7,8 +7,11 @@ use protocol::model::{AttachmentId, SessionId};
 #[cfg(test)]
 mod tests;
 
+mod memory;
 mod storage;
 
+pub use memory::AttachmentsInMemory;
+pub(crate) use storage::AttachmentFiles;
+pub use storage::FileFor;
 #[cfg(test)]
 use storage::NEW_WORKSPACE_DRAFT_DIR;
-pub(crate) use storage::{AttachmentFiles, FileFor};

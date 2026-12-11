@@ -3,7 +3,7 @@ use gpui_kit::{Action, AppContext as _, ClipboardItem, TestAppContext};
 use protocol::model::WorkspaceStatus;
 
 use super::selecting::with_a_made_up_terminal;
-use super::{rows, showing, stack, type_keys, type_line, type_text, wait_for_a_row, with_a_terminal};
+use super::{rows, showing, test_daemon, type_keys, type_line, type_text, wait_for_a_row, with_a_terminal};
 use crate::support::Ui;
 
 /// Each prints what only it prints.
@@ -85,8 +85,8 @@ impl Reaching {
 /// Each waits for the row only it prints, a line of a few words, so the terminal has little to draw again.
 #[gpui_kit::test]
 fn whats_typed_and_pasted_in_a_terminal_reaches_its_shell(cx: &mut TestAppContext) {
-    let stack = stack();
-    let mut ui = with_a_terminal(cx, &stack);
+    let daemon = test_daemon();
+    let mut ui = with_a_terminal(cx, &daemon);
     let mut ways = vec![Reaching::Typed, Reaching::CtrlW, Reaching::CtrlC];
     if cfg!(target_os = "macos") {
         ways.push(Reaching::GhosttysMacKeys);
@@ -125,10 +125,10 @@ fn the_file_menu_archives_the_workspace_a_terminal_is_in(ui: &mut Ui<'_>) {
 }
 
 /// The terminal's Copy, Paste and Select All count only on the app's keys, since off the Mac the kit binds Ctrl-C to
-/// Copy. The app decides which keys are bound, so a fake hub's terminal does.
+/// Copy. The app decides which keys are bound, so an in-memory hub's terminal does.
 #[gpui_kit::test]
 fn a_terminal_leaves_its_program_every_key_but_those_the_app_binds(cx: &mut TestAppContext) {
-    let (_fake, mut ui) = with_a_made_up_terminal(cx);
+    let (_hub, mut ui) = with_a_made_up_terminal(cx);
     let close = if cfg!(target_os = "macos") { "cmd-w" } else { "ctrl-shift-w" };
 
     let bound = crate::menus::every_key_bound_where_focus_is(&mut ui);
@@ -149,10 +149,10 @@ fn a_terminal_leaves_its_program_every_key_but_those_the_app_binds(cx: &mut Test
     }
 }
 
-/// The app decides which chat shows, so a fake hub's terminal does.
+/// The app decides which chat shows, so an in-memory hub's terminal does.
 #[gpui_kit::test]
 fn stop_agent_is_left_to_the_chat_showing(cx: &mut TestAppContext) {
-    let (_fake, mut ui) = with_a_made_up_terminal(cx);
+    let (_hub, mut ui) = with_a_made_up_terminal(cx);
     let can_stop = |ui: &mut Ui<'_>| {
         ui.frame();
         ui.cx.update(|cx| cx.is_action_available(&desktop::StopAgent))
@@ -167,7 +167,7 @@ fn stop_agent_is_left_to_the_chat_showing(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_terminal_is_shown_only_while_its_in_front(cx: &mut TestAppContext) {
-    let (_fake, mut ui) = with_a_made_up_terminal(cx);
+    let (_hub, mut ui) = with_a_made_up_terminal(cx);
     let view = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.terminal()).unwrap();
     let shown = |ui: &Ui<'_>| ui.cx.read_entity(&view, |view, _| view.open_terminal().shown());
     assert!(shown(&ui));

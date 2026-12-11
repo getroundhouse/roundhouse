@@ -1,8 +1,8 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{text, turn, user_prompt};
 use protocol::model::SessionStatus;
+use test_hub::TestHub;
+use test_hub::events::{text, turn, user_prompt};
 
 use super::folder::record_into_its_folder;
 use crate::gallery::screens::FOCUS;
@@ -13,7 +13,7 @@ use crate::gallery::worlds::chat_world;
 /// bringing the match into view.
 const A_STEP_AS_FIND_GOES_TO_A_MATCH: Clip = Clip {
     name: "a-step-as-find-goes-to-a-match",
-    world: a_reply_with_a_match_at_each_end,
+    hub: a_reply_with_a_match_at_each_end,
     steps: &[Step::Select(FOCUS), Step::Find("needle")],
     shots: &[
         Shot::Hold(Frames(30)),
@@ -30,7 +30,7 @@ fn a_step_as_find_goes_to_a_match() {
     record_into_its_folder(&A_STEP_AS_FIND_GOES_TO_A_MATCH);
 }
 
-pub(super) fn a_reply_with_a_match_at_each_end() -> World {
+pub(super) fn a_reply_with_a_match_at_each_end() -> TestHub {
     let paragraphs = |word: &str| Vec::from_fn(60, |n| format!("{word} {}.", n + 1)).join("\n\n");
     let mut events = Vec::new();
     turn(&mut events, user_prompt("What came first?"), [text("early", &paragraphs("Early"))]);

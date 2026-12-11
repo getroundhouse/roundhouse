@@ -1,15 +1,15 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{replied, start_turn, text, turn_ending_with, user_prompt};
 use desktop::workspace_pane::{CONVERSATION_MODE, CONVERSATION_TURN_ON, DICTATION_PROGRESS};
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::event::EventBody;
 use protocol::model::{
-    ClientDevice, Ending, Interaction, ReplyHeard, ReplyPlace, Rev, SessionId, SessionStatus, SettledBy, SpokenThrough,
+    ClientDevice, Ending, Interaction, MessageId, ReplyPlace, SessionId, SessionStatus, SettledBy, SpokenThrough,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{Covering, Tail};
+use test_hub::TestHub;
+use test_hub::events::{replied, start_turn, text, turn_ending_with, user_prompt};
 
 use super::capture::THIS_MAC;
 use super::frame::{CHAT, CONVERSATION_BAR, CONVERSATION_CARD};
@@ -20,19 +20,19 @@ use super::worlds::{conversation, sidebar};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "conversation-heard",
-        world: Some(talked_over_and_speaking),
+        hub: Some(talked_over_and_speaking),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-not-read-out",
-        world: Some(stopped_and_not_read_out),
+        hub: Some(stopped_and_not_read_out),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-card",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: CONVERSATION_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -43,7 +43,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "conversation-card-getting-ready",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: CONVERSATION_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -56,49 +56,49 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "conversation-bar",
-        world: Some(|| waiting(this_mac())),
+        hub: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-working",
-        world: Some(|| working(this_mac(), false)),
+        hub: Some(|| working(this_mac(), false)),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-turn-on",
-        world: Some(|| waiting(this_mac())),
+        hub: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-getting-ready",
-        world: Some(|| waiting(this_mac())),
+        hub: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::StallVoiceDownload, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-not-ready",
-        world: Some(|| waiting(this_mac())),
+        hub: Some(|| waiting(this_mac())),
         frame: CONVERSATION_BAR,
         steps: &[Step::ConversationReady, Step::FailVoiceDownload, Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-elsewhere",
-        world: Some(|| waiting(mac_studio())),
+        hub: Some(|| waiting(mac_studio())),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-elsewhere-working",
-        world: Some(|| working(mac_studio(), false)),
+        hub: Some(|| working(mac_studio(), false)),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "conversation-bar-elsewhere-speaking",
-        world: Some(|| working(mac_studio(), true)),
+        hub: Some(|| working(mac_studio(), true)),
         frame: CONVERSATION_BAR,
         steps: &[Step::Select(FOCUS)],
     },
@@ -115,28 +115,28 @@ fn mac_studio() -> ClientDevice {
 const COVER_LINE: &str = "Hold on, I'm writing the brief for the parser agent, one sec.";
 const ANSWER: &str = "Sure, the parser agent's on it.";
 
-fn waiting(device: ClientDevice) -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+fn waiting(device: ClientDevice) -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     let mut events = vec![turned_on_on(device.clone())];
     let asked = said_out_loud("Can you get a subagent on the parser bug?");
     turn_ending_with(&mut events, asked, [text("msg-1", ANSWER)], replied(ANSWER, 6, 0.02));
-    let chat = world.chat(&focus, SessionStatus::Idle, events);
-    on(&mut world, &chat, device);
-    world
+    let chat = hub.chat(&focus, SessionStatus::Idle, events);
+    on(&hub, &chat, device);
+    hub
 }
 
-fn working(device: ClientDevice, speaking: bool) -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+fn working(device: ClientDevice, speaking: bool) -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     let mut events = vec![turned_on_on(device.clone())];
     start_turn(&mut events, said_out_loud("Can you get a subagent on the parser bug?"));
     if speaking {
         events.push(text("msg-1", ANSWER));
     }
-    let chat = world.chat(&focus, SessionStatus::Running, events);
-    world.working_for(&chat, 4_000);
-    on(&mut world, &chat, device);
+    let chat = hub.chat(&focus, SessionStatus::Running, events);
+    hub.working_for(&chat, 4_000);
+    on(&hub, &chat, device);
     let tail = if speaking {
         let through = ReplyPlace { block: 0, through: u32::try_from(ANSWER.find("on it").unwrap()).unwrap() };
         Tail { speaking: Some(SpokenThrough { message: "msg-1".into(), through }), ..Tail::default() }
@@ -144,13 +144,14 @@ fn working(device: ClientDevice, speaking: bool) -> World {
         let line = CoverLine { wait: CoverWait(1), number: 1, text: COVER_LINE.into() };
         Tail { covering: Some(Box::new(Covering { run: None, line })), ..Tail::default() }
     };
-    world.tails.insert(chat, tail);
-    world
+    hub.set_tail(&chat, tail);
+    hub
 }
 
-fn on(world: &mut World, chat: &SessionId, device: ClientDevice) {
-    let session = world.sessions.iter_mut().find(|session| &session.id == chat).unwrap();
-    session.interaction = Interaction::Conversation { device: Box::new(device) };
+fn on(hub: &TestHub, chat: &SessionId, device: ClientDevice) {
+    hub.update_session(chat, |session| {
+        session.interaction = Interaction::Conversation { device: Box::new(device) };
+    });
 }
 
 const TALKED_OVER: &str = "Sure, the parser agent's on it. For the sidebar, I'd keep the badge and let the name shrink \
@@ -165,25 +166,25 @@ const WRITTEN: &str = "Done. Below 200px the row draws `look::chat_mark` where t
                        - The badge's count moves to the mark's tooltip.\n\
                        - `sidebar/row.rs` chooses between them by the row's width.";
 
-fn talked_over_and_speaking() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+fn talked_over_and_speaking() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     let mut events = vec![turned_on()];
     let asked = said_out_loud("Can you get a subagent on the parser bug while we sort out the sidebar?");
     turn_ending_with(&mut events, asked, [text("msg-1", TALKED_OVER)], replied(TALKED_OVER, 9, 0.04));
     let asked = said_out_loud("Wait, what about narrow windows? Does the badge still fit?");
     turn_ending_with(&mut events, asked, [text("msg-2", SPEAKING)], replied(SPEAKING, 5, 0.02));
-    let chat = world.chat(&focus, SessionStatus::Idle, events);
+    let chat = hub.chat(&focus, SessionStatus::Idle, events);
     let talked_over = Ending::TalkedOver { through: through(TALKED_OVER, "then") };
-    world.replies_heard.insert(chat.clone(), vec![heard(&chat, "msg-1", talked_over)]);
+    hub.keep_reply_heard(&chat, &MessageId::from("msg-1"), talked_over, SettledBy::Device);
     let speaking = SpokenThrough { message: "msg-2".into(), through: through(SPEAKING, "show") };
-    world.tails.insert(chat, Tail { speaking: Some(speaking), ..Tail::default() });
-    world
+    hub.set_tail(&chat, Tail { speaking: Some(speaking), ..Tail::default() });
+    hub
 }
 
-fn stopped_and_not_read_out() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+fn stopped_and_not_read_out() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     let mut events = vec![turned_on()];
     let asked = said_out_loud("What should we call the badge once it's smaller?");
     turn_ending_with(&mut events, asked, [text("msg-1", STOPPED)], replied(STOPPED, 12, 0.03));
@@ -191,11 +192,11 @@ fn stopped_and_not_read_out() -> World {
     turn_ending_with(&mut events, asked, [text("msg-2", NOT_READ_OUT)], replied(NOT_READ_OUT, 4, 0.01));
     let asked = user_prompt("Do that. Use the mark the sidebar already draws, not a new icon.");
     turn_ending_with(&mut events, asked, [text("msg-3", WRITTEN)], replied(WRITTEN, 41, 0.11));
-    let chat = world.chat(&focus, SessionStatus::Idle, events);
+    let chat = hub.chat(&focus, SessionStatus::Idle, events);
     let stopped = Ending::Stopped { through: through(STOPPED, "count") };
-    let heard = vec![heard(&chat, "msg-1", stopped), heard(&chat, "msg-2", Ending::NotReadOut)];
-    world.replies_heard.insert(chat, heard);
-    world
+    hub.keep_reply_heard(&chat, &MessageId::from("msg-1"), stopped, SettledBy::Device);
+    hub.keep_reply_heard(&chat, &MessageId::from("msg-2"), Ending::NotReadOut, SettledBy::Device);
+    hub
 }
 
 fn turned_on() -> EventBody {
@@ -212,14 +213,4 @@ fn said_out_loud(text: &str) -> EventBody {
 
 fn through(reply: &str, word: &str) -> ReplyPlace {
     ReplyPlace { block: 0, through: u32::try_from(reply.find(word).unwrap()).unwrap() }
-}
-
-fn heard(chat: &SessionId, message: &str, ending: Ending) -> ReplyHeard {
-    ReplyHeard {
-        session_id: chat.clone(),
-        message: message.into(),
-        ending,
-        settled_by: SettledBy::Device,
-        rev: Rev::new(1),
-    }
 }

@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use client_core::fake_hub::{Asked, World};
 use desktop::dictating::STATUS;
 use desktop::workspace_pane::LIVE_LINE;
 use dictation::EngineError;
@@ -8,33 +7,44 @@ use dictation::fake::FakeEngine;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use models::ModelFiles;
+use protocol::capability::Claimed;
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
+use protocol::model::{RunCapabilities, RunId, SessionId, SessionStatus};
+use test_hub::{Asked, TestHub, WorkerHandle};
 
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
-pub(super) fn open_on_a_chat(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    open_on_the_chat(cx, world, &chat)
+pub(super) fn open_on_a_chat(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let ui = open_on_the_chat(cx, &hub, &chat);
+    (hub, ui)
 }
 
-pub(super) fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> (FakeHub, Ui<'_>, Asked) {
-    let (mut world, chat) = one_chat(status, Vec::new());
-    world.accept_submissions = true;
-    let asked = world.asked.clone();
-    let (fake, ui) = open_on_the_chat(cx, world, &chat);
-    (fake, ui, asked)
+pub(super) fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> (TestHub, Ui<'_>, Asked) {
+    let (hub, chat) = one_chat(status, Vec::new());
+    let asked = hub.asked();
+    let ui = open_on_the_chat(cx, &hub, &chat);
+    (hub, ui, asked)
 }
 
-pub(super) fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Asked) {
-    let mut world = World::default();
-    world.accept_submissions = true;
-    world.repo("signals");
-    let asked = world.asked.clone();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+pub(super) fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Asked) {
+    let hub = TestHub::new();
+    hub.repo("signals");
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the repository", |ui| !ui.view().records().repos().is_empty());
-    (fake, ui, asked)
+    (hub, ui, asked)
+}
+
+/// Attaches a live stand-in agent run to `chat` so the hub accepts `SessionDecide` and routes live worker events.
+pub(super) fn attach_agent(hub: &TestHub, chat: &SessionId) -> (WorkerHandle, RunId) {
+    let run = RunId::new(1);
+    let mut claims = protocol::fixtures::claude_claims();
+    claims.asking.questions = Some(Claimed {});
+    let session = hub.update_session(chat, |s| {
+        s.agent_capabilities = Some(RunCapabilities { run, claims: Box::new(claims) });
+    });
+    (hub.worker(&session.workspace_id), run)
 }
 
 pub(super) const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];
@@ -78,8 +88,13 @@ pub(super) fn use_model(
 }
 
 fn key(ui: &mut Ui, event: PlatformInput) {
-    ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_event(event, cx)).unwrap();
+    key_now(ui, event);
     ui.frame();
+}
+
+/// With nothing run after it, such as what dictation has heard.
+fn key_now(ui: &mut Ui, event: PlatformInput) {
+    ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_event(event, cx)).unwrap();
 }
 
 /// It dictates at once while it's held.
@@ -94,14 +109,28 @@ pub(super) fn on_the_keyboard(ui: &mut Ui, space_down: bool) {
 }
 
 pub(super) fn let_go(ui: &mut Ui) {
-    key(ui, PlatformInput::KeyUp(KeyUpEvent { keystroke: Keystroke::parse("space").unwrap() }));
+    key(ui, space_up());
+}
+
+fn space_up() -> PlatformInput {
+    PlatformInput::KeyUp(KeyUpEvent { keystroke: Keystroke::parse("space").unwrap() })
 }
 
 pub(super) fn type_keys(ui: &mut Ui, keys: &'static str, typed: &str) {
+    type_now(ui, keys, typed);
+    ui.frame();
+}
+
+fn type_now(ui: &mut Ui, keys: &'static str, typed: &str) {
     let mut keystroke = Keystroke::parse(keys).unwrap();
     keystroke.key_char = Some(typed.to_string());
     ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_keystroke(keystroke, cx)).unwrap();
-    ui.frame();
+}
+
+/// Lets go of Space and types with nothing run between, so the key comes before the last words have settled.
+pub(super) fn let_go_and_type(ui: &mut Ui, keys: &'static str, typed: &str) {
+    key_now(ui, space_up());
+    type_now(ui, keys, typed);
 }
 
 pub(super) fn press_space(ui: &mut Ui) {

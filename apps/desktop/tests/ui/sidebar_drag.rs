@@ -10,11 +10,9 @@ use gpui_kit::{
     TestAppContext, point, px, size,
 };
 use protocol::model::{RepoId, WorkspaceId};
+use test_hub::TestHub;
 
-use crate::support::{
-    FakeHub, MORE_THAN_FIT, Ui, open_on_the_world, project_row, sidebar_row as row, top, two_projects_world,
-    with_a_chat,
-};
+use crate::support::{MORE_THAN_FIT, Ui, project_row, sidebar_row as row, top, two_projects_hub, with_a_chat};
 
 fn drag(ui: &mut Ui, from: ElementId, to: ElementId) {
     let (from, to) = (ui.bounds(from).center(), ui.bounds(to).center());
@@ -41,11 +39,11 @@ fn saved_order(settings: &Path) -> Vec<String> {
     order.iter().map(|id| id.as_str().unwrap().to_string()).collect()
 }
 
-fn two_projects(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4]) {
-    let (world, projects, four) = two_projects_world();
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn two_projects(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4]) {
+    let (hub, projects, four) = two_projects_hub();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 4);
-    (fake, ui, projects, four)
+    (hub, ui, projects, four)
 }
 
 /// How much shorter [`one_long`] makes the window, so the sidebar's list is some 440 points tall rather than 660.
@@ -53,21 +51,21 @@ const SHORTER: Pixels = px(220.0);
 
 /// The long project is over twice as tall as what shows of the list, so one held near either end has a long way to
 /// scroll.
-fn one_long(cx: &mut TestAppContext, long: usize) -> (FakeHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4], WorkspaceId) {
-    let (mut world, projects, four) = two_projects_world();
-    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&mut world, &projects[long], &format!("more-{i}")));
-    let (fake, mut ui) = open_on_the_world(cx, world);
+fn one_long(cx: &mut TestAppContext, long: usize) -> (TestHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4], WorkspaceId) {
+    let (hub, projects, four) = two_projects_hub();
+    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&hub, &projects[long], &format!("more-{i}")));
+    let mut ui = Ui::open_on(cx, &hub);
     let was = ui.cx.update_window(ui.handle, |_, window, _| window.bounds().size).unwrap();
     ui.cx.simulate_window_resize(ui.handle, size(was.width, was.height - SHORTER));
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == MORE_THAN_FIT + 4);
-    (fake, ui, projects, four, made.last().unwrap().clone())
+    (hub, ui, projects, four, made.last().unwrap().clone())
 }
 
 #[gpui_kit::test]
 fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dragged_less_changes_nothing(
     cx: &mut TestAppContext,
 ) {
-    let (fake, mut ui, [first, second], [upper, _, third, last]) = two_projects(cx);
+    let (_hub, mut ui, [first, second], [upper, _, third, last]) = two_projects(cx);
     let was = top(&mut ui, project_row(&second));
 
     drag(&mut ui, project_row(&first), row(&upper));
@@ -92,7 +90,8 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
     );
     assert!(top(&mut ui, row(&third)) < top(&mut ui, row(&upper)), "dragged past: with its workspaces under it");
     let saved = [second.to_string(), first.to_string()];
-    ui.wait("the order the drag past left to be saved", |_| saved_order(&fake.settings_file()) == saved);
+    let settings = ui.settings_file();
+    ui.wait("the order the drag past left to be saved", |_| saved_order(&settings) == saved);
     ui.click(row(&last));
     ui.press("alt-secondary-down");
     assert_eq!(ui.view().selected(), Some(&upper), "dragged past: and the keys go in the order shown");
@@ -104,7 +103,7 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
 fn a_dragged_projects_row_and_workspaces_follow_the_pointer_as_one_and_slide_to_its_place_once_let_go(
     cx: &mut TestAppContext,
 ) {
-    let (_fake, mut ui, [first, second], [upper, lower, _, last]) = two_projects(cx);
+    let (_hub, mut ui, [first, second], [upper, lower, _, last]) = two_projects(cx);
     let (row_was, upper_was, lower_was) =
         (top(&mut ui, project_row(&first)), top(&mut ui, row(&upper)), top(&mut ui, row(&lower)));
     // Its place after the other is as far up from where the list ends as its lines reach.
@@ -142,7 +141,7 @@ fn a_dragged_projects_row_and_workspaces_follow_the_pointer_as_one_and_slide_to_
 
 #[gpui_kit::test]
 fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx: &mut TestAppContext) {
-    let (fake, mut ui, [first, second], [_, lower, .., last_of_all], _) = one_long(cx, 1);
+    let (_hub, mut ui, [first, second], [_, lower, .., last_of_all], _) = one_long(cx, 1);
     assert!(!ui.has(row(&last_of_all)), "the second project's last workspace is below the window");
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&first)).center());
     press(&mut ui, from);
@@ -163,12 +162,13 @@ fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx
     assert_eq!(end, area.bottom(), "where it goes no further than the end of the projects, which is in sight");
     let_go(&mut ui, near_the_bottom);
     let saved = [second.to_string(), first.to_string()];
-    ui.wait("the order to be saved", |_| saved_order(&fake.settings_file()) == saved);
+    let settings = ui.settings_file();
+    ui.wait("the order to be saved", |_| saved_order(&settings) == saved);
 }
 
 #[gpui_kit::test]
 fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx: &mut TestAppContext) {
-    let (fake, mut ui, [first, second], [_, lower, ..], newest) = one_long(cx, 0);
+    let (_hub, mut ui, [first, second], [_, lower, ..], newest) = one_long(cx, 0);
     let first_was = top(&mut ui, project_row(&first));
     ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(!ui.has(project_row(&first)), "the first project's row is above the window");
@@ -190,12 +190,13 @@ fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx:
     assert!(top(&mut ui, project_row(&second)) < top(&mut ui, project_row(&first)), "which it has gone past");
     let_go(&mut ui, near_the_top);
     let saved = [second.to_string(), first.to_string()];
-    ui.wait("the order to be saved", |_| saved_order(&fake.settings_file()) == saved);
+    let settings = ui.settings_file();
+    ui.wait("the order to be saved", |_| saved_order(&settings) == saved);
 }
 
 #[gpui_kit::test]
 fn a_project_held_past_the_top_of_the_list_is_on_its_surface_with_its_row_out_of_sight(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [_, second], [.., third, _], newest) = one_long(cx, 0);
+    let (_hub, mut ui, [_, second], [.., third, _], newest) = one_long(cx, 0);
     ui.scroll(row(&newest), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&second)).center());
     press(&mut ui, from);
@@ -213,7 +214,7 @@ fn a_project_held_past_the_top_of_the_list_is_on_its_surface_with_its_row_out_of
 /// before anything else, so the list doesn't scroll on once more, by however long that frame took to come.
 #[gpui_kit::test]
 fn a_project_let_go_while_the_list_scrolls_on_under_it_stays_where_it_was_let_go(cx: &mut TestAppContext) {
-    let (_fake, mut ui, [first, second], _, newest) = one_long(cx, 1);
+    let (_hub, mut ui, [first, second], _, newest) = one_long(cx, 1);
     let (area, from) = (ui.bounds("workspaces-list"), ui.bounds(project_row(&first)).center());
     press(&mut ui, from);
     hold_at(&mut ui, from + point(px(0.0), px(10.0)));

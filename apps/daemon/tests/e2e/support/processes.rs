@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use protocol::paths::Paths;
 
-use super::Stack;
+use super::TestDaemon;
 
 /// Returns what `kill` did. Signal 0 only checks that the process exists.
 #[cfg(unix)]
@@ -23,7 +23,7 @@ pub(crate) fn terminate(pid: u32) {
 
 pub(crate) use process::testing::is_running as is_alive;
 
-/// A stack's hubs and workers, and what starts a worker, are all given paths in its folder.
+/// A test daemon's hubs and workers, and what starts a worker, are all given paths in its folder.
 #[cfg(unix)]
 fn running_from(folder: &Path) -> String {
     let listed = Command::new("ps").args(["-axo", "pid=,ppid=,etime=,command="]).output();
@@ -88,7 +88,7 @@ impl Drop for Hub {
     }
 }
 
-impl Stack {
+impl TestDaemon {
     /// Read from the record the worker makes once it holds its instance, so it needs neither `ps` nor a Unix.
     pub(crate) fn worker_pid(&self) -> u32 {
         let adapters = std::fs::read_dir(self.path("adapter-instances")).into_iter().flatten();
@@ -126,7 +126,7 @@ impl Stack {
             let instance = instance.file_name();
             eprintln!("the worker instance {} recorded, and whether it runs: {worker:?}", instance.to_string_lossy());
         }
-        eprintln!("what runs from the stack's folder:\n{}", running_from(self.dir.path()));
+        eprintln!("what runs from the test daemon's folder:\n{}", running_from(self.dir.path()));
     }
 
     pub(crate) fn kill_worker(pid: u32) {
@@ -173,12 +173,12 @@ impl Stack {
     }
 }
 
-impl Drop for Stack {
+impl Drop for TestDaemon {
     fn drop(&mut self) {
-        // Nothing of a stack outlasts its test but what the test printed.
+        // Nothing of a test daemon outlasts its test but what the test printed.
         if std::thread::panicking() {
             let logged = std::fs::read(self.hub_log()).unwrap_or_default();
-            eprintln!("what the stack's hubs logged:\n{}", String::from_utf8_lossy(&logged));
+            eprintln!("what the test daemon's hubs logged:\n{}", String::from_utf8_lossy(&logged));
             self.print_worker_logs();
             self.print_what_runs();
         }

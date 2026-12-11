@@ -4,11 +4,11 @@ use desktop::browsing::fetch;
 use desktop::github_app_browsing::{come_back, form};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
-use hub::{GithubAnswer, GithubInstalled, GithubScript};
 use protocol::model::{GithubAccount, GithubLoginKind};
+use test_hub::{GithubAnswer, GithubInstalled, GithubScript, TestHub};
 
 use super::git::{default, in_git};
-use crate::support::{Stack, Ui};
+use crate::support::Ui;
 
 /// What GitHub sends the person back with once they've made the app.
 pub(super) const CODE: &str = "a-made-up-code";
@@ -30,7 +30,7 @@ pub(super) fn installed_as_set() -> (GithubInstalled, GithubScript) {
     (installed.clone(), GithubScript { installed: Some(installed), ..making(Vec::new()) })
 }
 
-pub(super) fn nowhere() -> GithubAnswer {
+fn nowhere() -> GithubAnswer {
     GithubAnswer::installations(&[])
 }
 
@@ -67,8 +67,8 @@ fn installation(ui: &Ui<'_>) -> Option<GithubAccount> {
     installed.cloned()
 }
 
-fn making_an_app<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = in_git(cx, stack);
+fn making_an_app<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
+    let mut ui = in_git(cx, hub);
     ui.click("git-connect");
     ui.click("git-make-app");
     ui.wait("the panel", |ui| ui.has("git-make-on-github"));
@@ -84,10 +84,9 @@ fn on_github(ui: &mut Ui<'_>) -> String {
 
 #[gpui_kit::test]
 fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_installed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
     let (installed, script) = installed_as_set();
-    let _github = stack.start_hub_with_stand_in_github(script);
-    let mut ui = making_an_app(cx, &stack);
+    let hub = TestHub::builder().github_script(script).build();
+    let mut ui = making_an_app(cx, &hub);
     assert_eq!(says(&mut ui), "Agents act as its bot, rather than as you. Only the hub holds its key.");
     let first = "Choose where to make it, and its name";
     assert_eq!(steps(&mut ui), [first, "Make it on GitHub", "Install it on the repositories agents should reach"]);
@@ -152,10 +151,9 @@ fn an_app_is_made_on_github_and_connected_as_the_window_comes_back_once_its_inst
 
 #[gpui_kit::test]
 fn an_app_under_an_organization_is_made_at_its_form_and_check_again_asks_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
     let (installed, script) = installed_as_set();
-    let _github = stack.start_hub_with_stand_in_github(script);
-    let mut ui = making_an_app(cx, &stack);
+    let hub = TestHub::builder().github_script(script).build();
+    let mut ui = making_an_app(cx, &hub);
     ui.paste_text("ada-roundhouse");
     ui.click("git-app-under-organization");
     assert!(ui.has("git-app-organization"));
@@ -186,9 +184,8 @@ fn an_app_under_an_organization_is_made_at_its_form_and_check_again_asks_the_hub
 
 #[gpui_kit::test]
 fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere()]));
-    let mut ui = making_an_app(cx, &stack);
+    let hub = TestHub::builder().github_script(making(vec![nowhere()])).build();
+    let mut ui = making_an_app(cx, &hub);
     ui.paste_text("ada-roundhouse");
     let first = on_github(&mut ui);
 
@@ -212,20 +209,8 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
 
 #[gpui_kit::test]
 fn cancelling_while_github_has_the_form_stops_the_listener(cx: &mut TestAppContext) {
-    let mut world = client_core::fake_hub::World::default();
-    world.github = Some(protocol::model::GithubSettings {
-        account: None,
-        sent: None,
-        left_to_machine: Vec::new(),
-        set_up: Vec::new(),
-    });
-    let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
-    super::open_settings(&mut ui);
-    ui.click("settings-page-git");
-    ui.wait("Git in Settings", |ui| ui.on("git-connect"));
-    ui.click("git-connect");
-    ui.click("git-make-app");
-    ui.wait("the panel", |ui| ui.has("git-make-on-github"));
+    let hub = TestHub::new();
+    let mut ui = making_an_app(cx, &hub);
     ui.paste_text("ada-roundhouse");
     let page = on_github(&mut ui);
 

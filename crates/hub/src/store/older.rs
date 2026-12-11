@@ -7,7 +7,7 @@ use super::{Store, schema};
 pub(crate) fn store_from_before(dir: &Path, version: usize, rows: &str) -> Store {
     let (path, backups) = (dir.join("hub.db"), dir.join("backups"));
     let mut conn = schema::open_connection(&path).unwrap();
-    schema::migrate_to(&mut conn, &backups, version).unwrap();
+    schema::migrate_to(&mut conn, Some(&backups), version).unwrap();
     let repo_and_workspace = "
         INSERT INTO repos (id, name, path, created_at_ms) VALUES ('r', 'repo', '/repo', 0);
         INSERT INTO workspaces (id, repo_id, name, branch, status, provider, instance_id, created_at_ms)
@@ -15,5 +15,5 @@ pub(crate) fn store_from_before(dir: &Path, version: usize, rows: &str) -> Store
     ";
     conn.execute_batch(&format!("{repo_and_workspace}{rows}")).unwrap();
     drop(conn);
-    Store::open(&path, &backups).unwrap()
+    Store::open(&path, &backups, crate::browser_sessions::HubBrowser::of_a_test_in(dir)).unwrap()
 }

@@ -9,7 +9,6 @@ use tokio::time::Instant;
 use tracing::warn;
 
 use crate::hub::{Hub, off_thread};
-use crate::store::now_ms;
 
 const A_PAGE: usize = 50;
 
@@ -52,8 +51,8 @@ impl Hub {
         {
             return Ok(Arc::clone(seen));
         }
-        let logins = Arc::clone(&self.github_logins);
-        let readers = off_thread(move || logins.readers(now_ms())).await?;
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        let readers = off_thread(move || logins.readers(clock.now_ms())).await?;
         if readers.is_empty() {
             let message = "no GitHub account is connected to list repositories as; connect one in Settings first";
             return Err(ApiError::new(ErrorCode::Unavailable, message));

@@ -11,7 +11,7 @@ use tracing::warn;
 use super::terminal_calls::end_shell;
 use super::{Open, Outcome, Stage};
 use crate::hub::Hub;
-use crate::store::{Store, now_ms};
+use crate::store::Store;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
@@ -48,7 +48,7 @@ impl Hub {
                 return outcome.ok().flatten().unwrap_or_else(|| Err(stopped_as_it_opened()));
             }
         };
-        let opened_at_ms = now_ms();
+        let opened_at_ms = self.now_ms();
         let opened = match self.terminal_start(&id, &workspace_id, size, opened_at_ms, &noted).await {
             Ok((link, started)) => self.terminal_started(&id, &link, opened_at_ms, started, &noted).await,
             Err(e) => Err(e),
@@ -128,6 +128,18 @@ impl Hub {
         let open = open.get_mut(id).filter(|open| open.opening_by(noted).is_some()).ok_or_else(stopped_as_it_opened)?;
         let record = Terminal { id: id.clone(), workspace_id: open.workspace_id.clone(), opened_at_ms, rev };
         open.stage = Stage::Open(record.clone());
+        self.notify(HubNotice::Terminal(record.clone()));
+        Ok(record)
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn seed_terminal(self: &Arc<Self>, terminal: Terminal) -> Result<Terminal, ApiError> {
+        let link = self.ensure_worker(&terminal.workspace_id).await?;
+        let _changing = self.terminals.changing.lock().await;
+        let rev = self.blocking(Store::next_rev).await?;
+        let record = Terminal { rev, ..terminal };
+        let open = Open::new(record.workspace_id.clone(), Some(link.id), Stage::Open(record.clone()));
+        self.terminals.open.lock().insert(record.id.clone(), open);
         self.notify(HubNotice::Terminal(record.clone()));
         Ok(record)
     }

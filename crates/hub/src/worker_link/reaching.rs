@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode, error_chain};
@@ -28,16 +29,19 @@ pub(super) struct Reached {
 }
 
 /// On failure nothing is left running that the hub started. One [`Opening::LeftRunning`] that doesn't dial in time
-/// fails with `Unavailable`, leaving the workspace disconnected, or `Worker` if its provider says it's gone.
+/// fails with `Unavailable`, leaving the workspace disconnected, or `Worker` if its provider says it's gone. A worker
+/// with no `log` writes to the hub's stderr.
 pub(super) async fn reach(
     hub: &Hub,
     provider: &dyn Provider,
     instance_id: &InstanceId,
-    log: &std::path::Path,
+    log: Option<&Path>,
     opening: Opening,
 ) -> Result<Reached, ApiError> {
     // Not one left running, which goes on writing to the log it has.
-    if opening == Opening::Started {
+    if opening == Opening::Started
+        && let Some(log) = log
+    {
         logging::move_aside_if_long(log);
     }
     let reached = match dialing(hub, provider, instance_id, opening).await? {
@@ -90,7 +94,7 @@ async fn dialed(
             provider.starts_or_stops_within()
         }
         Opening::LeftRunning => {
-            hub.dial.listen(endpoint).await?;
+            hub.dial.ensure_listening(endpoint).await?;
             hub.timers.before_serving
         }
     };
@@ -99,11 +103,7 @@ async fn dialed(
         Opening::LeftRunning => dial_unless_gone(hub, provider, instance_id, within).await?,
     }
     .ok_or_else(|| didnt_dial(within, opening))?;
-    Ok(Reached {
-        carrier: Carrier::Dialed(dialed.connection),
-        reader: Box::new(dialed.recv),
-        writer: Box::new(dialed.send),
-    })
+    Ok(Reached { carrier: dialed.carrier, reader: dialed.reader, writer: dialed.writer })
 }
 
 /// Where nothing yet says how long it's been disconnected, as for a hub that's starting. One that has just died can
@@ -187,7 +187,7 @@ async fn by_command(
     hub: &Hub,
     provider: &dyn Provider,
     instance_id: &InstanceId,
-    log: &std::path::Path,
+    log: Option<&Path>,
     opening: Opening,
 ) -> Result<Reached, ApiError> {
     let before_serving = hub.timers.before_serving;
@@ -204,8 +204,13 @@ async fn by_command(
             )),
         },
     }?;
-    let Spawned { process, reader, writer } =
-        child_process::spawn(&command.program, &command.args, &command.env, &hub.machine, Stderr::Log(log))
-            .map_err(|e| ApiError::new(ErrorCode::Worker, e.to_string()))?;
+    let Spawned { process, reader, writer } = child_process::spawn(
+        &command.program,
+        &command.args,
+        &command.env,
+        &hub.machine,
+        log.map_or(Stderr::Hubs, Stderr::Log),
+    )
+    .map_err(|e| ApiError::new(ErrorCode::Worker, e.to_string()))?;
     Ok(Reached { carrier: Carrier::Command(process), reader, writer })
 }

@@ -1,0 +1,110 @@
+use protocol::model::{
+    Level, Observation, ObservationKey, Observed, OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary,
+    PullRequestDetail, Reference, ReferenceAsk, ReferenceSaid, RepositoryUnseen, Rev, WorkspaceId,
+};
+
+use crate::builder::NOW_MS;
+use crate::harness::TestHub;
+use crate::runtime;
+
+#[expect(clippy::unwrap_used, reason = "in-memory test harness panics loudly on synthetic fixture failures")]
+impl TestHub {
+    /// Publishes `observation` on the hub's real observation cache and broadcasts it to matching subscribers.
+    pub fn observe(&self, observation: Observation) {
+        if let Observation::WorkspaceLines { workspace_id, lines: Observed::Current { value }, .. } = &observation {
+            self.worker(workspace_id).set_watched_lines(*value);
+        }
+        runtime::block_on(self.hub.seed_observation(observation)).unwrap();
+    }
+
+    /// What the hub holds of `key`, as a client following its level is told.
+    pub(crate) fn observed(&self, key: &ObservationKey) -> Option<Observation> {
+        let listed = runtime::block_on(self.hub.observations_listed(&key.level()?)).unwrap();
+        listed.into_iter().find(|observation| observation.key() == *key)
+    }
+
+    /// Forgets every observation the hub holds of itself, its workspaces and its chats.
+    pub fn clear_observations(&self) {
+        let mut levels = vec![Level::Hub];
+        for workspace in self.workspaces() {
+            levels.push(Level::Workspace { id: workspace.id.clone() });
+            let sessions = self.hub.store().list_sessions(&workspace.id).unwrap();
+            levels.extend(sessions.into_iter().map(|session| Level::Session { id: session.id }));
+        }
+        for level in &levels {
+            for observation in runtime::block_on(self.hub.observations_listed(level)).unwrap() {
+                runtime::block_on(self.hub.seed_observation_removed(observation.key())).unwrap();
+            }
+        }
+    }
+
+    /// Sets `workspace`'s observed pull request (summary and detail).
+    pub fn set_pull_request(&self, workspace: &WorkspaceId, own: Option<&OwnPullRequest>) {
+        let pr = Observation::WorkspacePullRequest {
+            workspace_id: workspace.clone(),
+            pull_request: Observed::Current { value: OwnPullRequestSaid { pull_request: own.map(OwnSummary::of) } },
+            rev: Rev::default(),
+        };
+        let detail = Observation::WorkspacePullRequestDetail {
+            workspace_id: workspace.clone(),
+            detail: Observed::Current {
+                value: OwnPullRequestDetail { pull_request: own.map(|p| PullRequestDetail::of(&p.pull_request)) },
+            },
+            rev: Rev::default(),
+        };
+        self.observe(pr);
+        self.observe(detail);
+    }
+
+    /// Marks `workspace`'s repository as unseen on GitHub, and its pull request as not known, unless the hub holds one
+    /// it read before.
+    pub fn set_repository_unseen(&self, workspace: &WorkspaceId, unseen: RepositoryUnseen) {
+        let pull_request = self.observed(&ObservationKey::WorkspacePullRequest { workspace_id: workspace.clone() });
+        let holds_one = matches!(
+            pull_request,
+            Some(Observation::WorkspacePullRequest {
+                pull_request: Observed::Current { value: OwnPullRequestSaid { pull_request: Some(_) } }
+                    | Observed::AsOf { value: OwnPullRequestSaid { pull_request: Some(_) }, .. },
+                ..
+            })
+        );
+        if !holds_one {
+            self.observe(Observation::WorkspacePullRequest {
+                workspace_id: workspace.clone(),
+                pull_request: Observed::NotKnown,
+                rev: Rev::default(),
+            });
+            self.observe(Observation::WorkspacePullRequestDetail {
+                workspace_id: workspace.clone(),
+                detail: Observed::NotKnown,
+                rev: Rev::default(),
+            });
+        }
+        self.observe(Observation::WorkspaceRepositoryUnseen {
+            workspace_id: workspace.clone(),
+            unseen: Observed::Current { value: Some(unseen) },
+            rev: Rev::default(),
+        });
+    }
+
+    /// Seeds `reference` into both the hub's GitHub summary cache and its `Observation::Reference`.
+    pub fn add_reference(&self, reference: Reference) {
+        if let Some(ask) = reference.asked() {
+            self.seed_reference(ask, Some(reference));
+        }
+    }
+
+    /// Seeds that GitHub has nothing at `ask`, as the hub says once it has looked.
+    pub fn add_missing_reference(&self, ask: ReferenceAsk) {
+        self.seed_reference(ask, None);
+    }
+
+    fn seed_reference(&self, ask: ReferenceAsk, found: Option<Reference>) {
+        let said = ReferenceSaid::of(found.as_ref());
+        self.hub.seed_github_cache_summary(&ask.repository, ask.number, found, NOW_MS);
+        if let Some(said) = said {
+            let said = Observed::Current { value: said };
+            self.observe(Observation::Reference { reference: ask, said, rev: Rev::default() });
+        }
+    }
+}

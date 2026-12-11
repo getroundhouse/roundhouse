@@ -1,33 +1,33 @@
-//! The app selects and copies itself, from client-core's copy of what the terminal shows, so these open on a
-//! fake hub's terminal, whose screen never changes.
+//! The app selects and copies itself, from client-core's copy of what the terminal shows, so these open on an
+//! in-memory hub's terminal, whose screen never changes.
 
-use client_core::fake_hub::World;
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::input::SelectAll;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, Point, SharedString, TestAppContext, point, px};
 use protocol::model::{SessionStatus, WorkspaceStatus};
 use protocol::terminal::TerminalSize;
+use test_hub::TestHub;
 
 use super::{rows, showing};
-use crate::support::{Cells, FakeHub, Ui, in_window};
+use crate::support::{Cells, Ui, in_window};
 
 const SHOWS: &[u8] = b"$ cat notes\r\ncopied\r\ndoubled word\r\neverything\r\n$ ";
 
-/// A fake hub doesn't let the view change it.
+/// Kept at its seeded size so the screen stays fixed.
 const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 8 };
 
 /// What the clipboard holds before each way, so what one way copied doesn't count for the next.
 const NOTHING_YET: &str = "nothing copied yet";
 
-pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    world.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let tab = SharedString::from(format!("terminal-{}", world.terminal(&workspace, SIZE, SHOWS)));
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    hub.keep_terminal_sizes();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let tab = SharedString::from(format!("terminal-{}", hub.terminal(&workspace, SIZE, SHOWS)));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the terminal's tab", |ui| ui.has(tab.clone()));
 
     ui.click(tab);
@@ -35,7 +35,7 @@ pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (FakeHub, Ui<'
     ui.wait("what the terminal shows", |ui| {
         ui.has(terminal_view::SHOWN_ID) && rows(ui).iter().any(|row| row.trim_end() == "everything")
     });
-    (fake, ui)
+    (hub, ui)
 }
 
 fn row_of(ui: &Ui<'_>, text: &str) -> u16 {

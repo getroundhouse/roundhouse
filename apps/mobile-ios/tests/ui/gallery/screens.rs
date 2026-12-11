@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
+use test_hub::TestHub;
 
 use super::worlds;
 
@@ -44,7 +44,7 @@ pub(super) struct Screen {
 
 pub(super) enum Hub {
     Unpaired,
-    Holds(fn() -> World),
+    Holds(fn() -> TestHub),
     NeverAnswers,
     Unreachable,
     Older,

@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{NOW_MS, World};
 use look::Region;
 use protocol::model::{
     About, AddressForm, ChecksRollup, GithubRepositoryId, GithubRepositoryName, Issue, IssueNumber, IssueState,
-    IssueSummary, Linking, Observation, Observed, PrState, PullRequest, PullRequestLink, PullRequestLinked, Read,
-    Reference, ReferenceLabel, RepoLink, RepoOrigin, Rev, Review, SessionStatus, Summary,
+    IssueSummary, Linking, Observation, Observed, PrState, ProposalId, PullRequest, PullRequestLink, PullRequestLinked,
+    Read, Reference, ReferenceAsk, ReferenceLabel, RepoLink, RepoOrigin, Rev, Review, SessionStatus, Summary,
 };
 use spec_screens::chats;
+use test_hub::{NOW_MS, TestHub};
 
 use super::frame::{Frame, PROPOSAL, Part};
 use super::screens::FOCUS;
@@ -120,51 +120,59 @@ fn references() -> Vec<Reference> {
 }
 
 /// Links each repository to GitHub, so a chip names one in the chat's repository by its number alone.
-fn on_github(world: &mut World) {
-    for repo in &mut world.repos {
+fn on_github(hub: &TestHub) {
+    for repo in hub.repos() {
         let path = repo.origin.checkout().unwrap_or_default().to_string();
         let said = protocol::fixtures::github_repository_said(&format!("example/{}", repo.name));
-        repo.origin = RepoOrigin::Linked { path, url: said.https.clone() };
         let id = GithubRepositoryId::from(format!("R_{}", repo.name));
-        repo.link = Linking::Linked { link: RepoLink::Github { id: id.clone(), by: AddressForm::Https } };
+        hub.update_repo(&repo.id, |r| {
+            r.origin = RepoOrigin::Linked { path, url: said.https.clone() };
+            r.link = Linking::Linked { link: RepoLink::Github { id: id.clone(), by: AddressForm::Https } };
+        });
         let said = Observed::AsOf { value: said, as_of_ms: NOW_MS };
-        world.observations.push(Observation::GithubRepository { id, said, rev: Rev::new(1) });
+        hub.observe(Observation::GithubRepository { id, said, rev: Rev::new(1) });
     }
 }
 
-fn file_link() -> World {
+fn file_link() -> TestHub {
     let prompt = "Where can I read about the file tab?";
     let reply = "See the [file guide](docs/guide/reference/the-diff.md:113) for how Markdown previews work.";
     chat_world(SessionStatus::Idle, chats::answered(prompt, reply))
 }
 
-fn named() -> World {
-    let mut world = chat_world(SessionStatus::Idle, chats::answered(ASK, REPLY));
-    on_github(&mut world);
-    world.github_says.references = references();
-    let birch = world.workspaces.iter().find(|workspace| workspace.name == "birch").unwrap().id.clone();
+fn named() -> TestHub {
+    let hub = chat_world(SessionStatus::Idle, chats::answered(ASK, REPLY));
+    on_github(&hub);
+    for reference in references() {
+        hub.add_reference(reference);
+    }
+    let typo = IssueNumber::try_from(1999).unwrap();
+    hub.add_missing_reference(ReferenceAsk { repository: repository("roundhouse"), number: typo });
+    let birch = hub.find_workspace("birch").unwrap();
     let url = "https://github.com/example/roundhouse/pull/1162".to_string();
     let mut pull_request = pull_requests::open();
     pull_request.pull_request.summary.said.about.url.clone_from(&url);
     // Which pull request it's on is what ties a chip to it, as the hub keeps it.
     let (repository, number) = (repository("roundhouse"), IssueNumber::try_from(1162).unwrap());
     let link = PullRequestLink { repository, number, url };
-    world.github_says.pull_requests.insert(birch.clone(), pull_request);
-    world.workspace_mut(&birch).pull_request_link = Some(PullRequestLinked { link: Some(link) });
-    world
+    hub.set_pull_request(&birch, Some(&pull_request));
+    hub.update_workspace(&birch, |w| w.pull_request_link = Some(PullRequestLinked { link: Some(link) }));
+    hub
 }
 
-fn proposal_naming() -> World {
-    let mut world = proposal_chats::world();
-    on_github(&mut world);
-    for proposal in world.proposals.values_mut().flatten() {
-        proposal.current.proposed.context.push_str(
-            " It's what [#1021](https://github.com/example/roundhouse/issues/1021) asks for, and \
-             [#1162](https://github.com/example/roundhouse/pull/1162) has to merge first.",
-        );
+fn proposal_naming() -> TestHub {
+    let hub = proposal_chats::world();
+    on_github(&hub);
+    let mut proposal = hub.proposal(&ProposalId::from(spec_screens::proposal_chats::ID)).unwrap();
+    proposal.current.proposed.context.push_str(
+        " It's what [#1021](https://github.com/example/roundhouse/issues/1021) asks for, and \
+         [#1162](https://github.com/example/roundhouse/pull/1162) has to merge first.",
+    );
+    hub.add_proposal(&proposal);
+    for reference in references() {
+        hub.add_reference(reference);
     }
-    world.github_says.references = references();
-    world
+    hub
 }
 
 const CHAT: Frame = Frame::Transcript(&[]);
@@ -173,17 +181,17 @@ const MENU: Frame = Frame::Transcript(&[Part::Menu]);
 const CARD_AND_MENU: Frame = Frame::Transcript(&[Part::Region(Region::ReferenceCard), Part::Menu]);
 
 pub(crate) const SCREENS: &[Screen] = &[
-    Screen { name: "reply-file-chip", world: Some(file_link), frame: CHAT, steps: &[Step::Select(FOCUS)] },
-    Screen { name: "references", world: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "reply-file-chip", hub: Some(file_link), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "references", hub: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "references-in-a-proposal",
-        world: Some(proposal_naming),
+        hub: Some(proposal_naming),
         frame: PROPOSAL,
         steps: &[Step::Select(FOCUS), Step::Click("open-proposal/8d0c6a5e-proposal"), Step::MoveAway],
     },
     Screen {
         name: "reference-card-issue",
-        world: Some(named),
+        hub: Some(named),
         frame: CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -192,7 +200,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "reference-card-pull-request",
-        world: Some(named),
+        hub: Some(named),
         frame: CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -201,13 +209,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "reference-menu",
-        world: Some(named),
+        hub: Some(named),
         frame: MENU,
         steps: &[Step::Select(FOCUS), Step::RightClick("reference/#1162")],
     },
     Screen {
         name: "reference-card-menu",
-        world: Some(named),
+        hub: Some(named),
         frame: CARD_AND_MENU,
         steps: &[
             Step::Select(FOCUS),

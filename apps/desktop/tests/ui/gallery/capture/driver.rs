@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use client_core::fake_hub::WorktreeTexts;
 use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
 use desktop::updates::{Kind, Problem};
@@ -15,9 +14,10 @@ use gpui_kit::{
 };
 use look::Region;
 use protocol::model::Seq;
+use test_hub::TestHub;
 
 use super::super::steps::{Step, Target};
-use crate::support::{Cells, Served, first_labelled_in, in_window, menu_item, sidebar_loaded};
+use crate::support::{Cells, first_labelled_in, in_window, menu_item, sidebar_loaded};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -35,10 +35,8 @@ pub(super) struct Driver {
     pub(super) dir: PathBuf,
     /// It shares with the app's own copy whether someone stopped it.
     pub(super) hub: HubSource,
-    /// Keeps the fake hub listening until the app's window has closed.
-    pub(super) _serving: Option<Served>,
-    /// The texts of the fake hub's worktree that a save changes, and a step changes as the agent would.
-    pub(super) worktree_texts: Option<WorktreeTexts>,
+    /// Keeps the live in-memory hub alive until the app's window has closed.
+    pub(super) live_hub: Option<TestHub>,
 }
 
 /// It holds only the agent's own events, so how many there are isn't the session's last `seq`.
@@ -85,7 +83,7 @@ impl Driver {
             Step::WheelDown(id, down) => self.wheel_down(id, *down),
             Step::StartComment(line) => self.start_comment(*line),
             Step::Click(id) => self.click(*id),
-            Step::ProposalRevised(world) => self.proposal_revised(*world),
+            Step::ProposalRevised(revise) => self.proposal_revised(*revise),
             Step::MoveAway => self.move_away(),
             Step::HoverTab(position) => self.hover_tab(*position),
             Step::Point(id) => self.point(*id),
@@ -129,10 +127,17 @@ impl Driver {
             Step::Open(label) => self.open(label),
             Step::Find(query) => self.find_text(query),
             Step::FileChanged(path, text) => self.file_changed(path, &text()),
-            Step::FileReadOnly(path) => self.worktree_texts.as_ref().expect("a screen on a hub").make_read_only(path),
+            Step::FileReadOnly(path) => self.file_read_only(path),
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
+            Step::SavedHubs(_) => {}
         }
+    }
+
+    fn file_read_only(&self, path: &str) {
+        self.live_hub.as_ref().expect("a screen on a hub").update_all_files(|f| {
+            f.worktree_texts.make_read_only(path);
+        });
     }
 
     fn open_settings(&mut self) {
@@ -182,8 +187,8 @@ impl Driver {
     }
 
     pub(super) fn point(&mut self, id: impl Into<gpui_kit::SharedString>) {
-        self.frame();
-        let id = id.into();
+        let id = gpui_kit::ElementId::from(id.into());
+        self.wait_for(&id);
         self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
     }
 
@@ -220,8 +225,8 @@ impl Driver {
     }
 
     pub(super) fn right_click(&mut self, id: &'static str) {
-        self.frame();
-        let id = gpui_kit::SharedString::from(id);
+        let id = gpui_kit::ElementId::from(gpui_kit::SharedString::from(id));
+        self.wait_for(&id);
         self.cx.update_window(self.handle, |_, window, cx| window.right_click(id, cx)).unwrap();
         // The menu opens on the next frame.
         self.frame();
@@ -239,14 +244,16 @@ impl Driver {
         self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
     }
 
-    /// Something drawn from what's still loading, such as an image, can't be clicked until it's there.
     pub(super) fn click(&mut self, id: impl Into<gpui_kit::SharedString>) {
         let id = gpui_kit::ElementId::from(id.into());
         self.wait_for(&id);
         self.cx.update_window(self.handle, |_, window, cx| window.click(id, cx)).unwrap();
     }
 
+    /// Something drawn from what's still loading, such as an image or a chip the hub has yet to describe, can't be
+    /// clicked or pointed at until it's there, nor while a chip arriving beside it could move it.
     pub(super) fn wait_for(&mut self, id: &gpui_kit::ElementId) {
+        self.references_said();
         self.until(&format!("{id:?} to be drawn"), |d| {
             let found = id.clone();
             d.cx.update_window(d.handle, |_, window, _| window.try_find(found).is_some()).unwrap()
@@ -331,6 +338,7 @@ impl Driver {
 
     pub(super) fn hover(&mut self, on: Target, shows: &'static str) {
         let on = self.find(on);
+        self.wait_for(&on);
         self.cx.update_window(self.handle, |_, window, cx| window.hover(on, cx)).unwrap();
         // The app's clock only moves when told to, and a tooltip waits for it.
         self.cx.run_until_parked();

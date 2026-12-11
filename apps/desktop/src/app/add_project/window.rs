@@ -61,7 +61,8 @@ impl AppView {
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
     /// Keeps the connection it has, for a picture of what the window offers on a paired hub, such as Add project's
-    /// dialog with no folder to choose.
+    /// dialog with no folder to choose. The app reaches a paired hub only over the network, by a key the system's
+    /// credential store keeps, and a test has neither.
     pub fn as_if_paired_with(&mut self, hub: crate::app::PairedHub, cx: &mut Context<Self>) {
         self.hub.remote = Some(hub);
         cx.notify();

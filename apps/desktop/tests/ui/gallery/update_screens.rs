@@ -1,12 +1,13 @@
 #![cfg(test)]
 
 use client_core::OlderSide;
-use client_core::fake_hub::events::{next_seq, replied, taken, text, user_prompt};
-use client_core::fake_hub::{BUILD, World};
 use desktop::updates::{Kind, Refusal};
 use look::Region;
+use protocol::client::ClientRequest;
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionStatus};
+use test_hub::events::{next_seq, replied, taken, text, user_prompt};
+use test_hub::{BUILD, TestHub};
 
 use super::frame::{CHAT, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
 use super::screens::FOCUS;
@@ -14,69 +15,64 @@ use super::steps::{Screen, Step, Target};
 use super::worlds::{chat_world, conversation, diff, finishing_update, hub_update_found, own_hub};
 
 pub(crate) const UPDATE_SCREENS: &[Screen] = &[
-    Screen { name: "no-hub", world: None, frame: Frame::Layout, steps: &[] },
-    Screen { name: "hub-stopped", world: None, frame: Frame::Layout, steps: &[Step::HubStopped] },
+    Screen { name: "no-hub", hub: None, frame: Frame::Layout, steps: &[] },
+    Screen { name: "hub-stopped", hub: None, frame: Frame::Layout, steps: &[Step::HubStopped] },
     Screen {
         name: "hub-stopped-strip",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::HubStopped],
     },
-    Screen { name: "service-stopped", world: None, frame: Frame::Layout, steps: &[Step::ServiceStopped] },
+    Screen { name: "service-stopped", hub: None, frame: Frame::Layout, steps: &[Step::ServiceStopped] },
     Screen {
         name: "hub-older",
-        world: None,
+        hub: None,
         frame: Frame::Layout,
         steps: &[Step::AcrossABreak(|| OlderSide::Hub { version: Some("0.9.0".to_string()) })],
     },
     Screen {
         name: "hub-older-unsaid",
-        world: None,
+        hub: None,
         frame: Frame::Layout,
         steps: &[Step::AcrossABreak(|| OlderSide::Hub { version: None })],
     },
     Screen {
         name: "app-older-ready",
-        world: None,
+        hub: None,
         frame: Frame::Layout,
         steps: &[Step::AcrossABreak(newer_hub), Step::UpdateReady("1.1.0")],
     },
     Screen {
         name: "app-older-checking",
-        world: None,
+        hub: None,
         frame: Frame::Layout,
         steps: &[Step::AcrossABreak(newer_hub), Step::UpdateChecking],
     },
     Screen {
         name: "app-older-nothing-newer",
-        world: None,
+        hub: None,
         frame: Frame::Layout,
         steps: &[Step::AcrossABreak(newer_hub), Step::UpToDate],
     },
-    Screen {
-        name: "app-older-not-updating",
-        world: None,
-        frame: Frame::Layout,
-        steps: &[Step::AcrossABreak(newer_hub)],
-    },
+    Screen { name: "app-older-not-updating", hub: None, frame: Frame::Layout, steps: &[Step::AcrossABreak(newer_hub)] },
     Screen {
         name: "about",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::About, Step::WaitFor("told-ok"), Step::MoveAway],
     },
     Screen {
         name: "update-ready",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateReady("1.0.1")],
     },
     Screen {
         name: "restart-to-update-question",
-        world: Some(diff),
+        hub: Some(comment_on_its_way),
         frame: SIDEBAR,
-        // The hub keeps what's typed and attached in a composer, and the gallery's hub leaves a comment being written
-        // on its way, so it's the comment that restarting would lose.
+        // The hub keeps what's typed and attached in a composer, and this hub leaves a comment being written on its
+        // way, so it's the comment that restarting would lose.
         steps: &[
             Step::Select(FOCUS),
             Step::OpenFile("crates/protocol/src/model.rs"),
@@ -86,10 +82,10 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
             Step::Click("restart-to-update"),
         ],
     },
-    Screen { name: "finishing-update", world: Some(finishing_update), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "finishing-update", hub: Some(finishing_update), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "update-details",
-        world: Some(finishing_update),
+        hub: Some(finishing_update),
         frame: Frame::Exactly(Part::Region(Region::LeftSidebar), &[Part::Region(Region::UpdateDetails)]),
         steps: &[
             Step::Select(FOCUS),
@@ -98,27 +94,27 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "finish-update-question",
-        world: Some(finishing_update),
+        hub: Some(finishing_update),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::AskToFinish],
     },
-    Screen { name: "own-hub", world: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
-    Screen { name: "hub-update-ready", world: Some(hub_update_found), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "own-hub", hub: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "hub-update-ready", hub: Some(hub_update_found), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "own-hub-card",
-        world: Some(own_hub),
+        hub: Some(own_hub),
         frame: BUILD_LINE_CARD,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("version"), shows: Region::BuildLineCard.id() }],
     },
     Screen {
         name: "update-problem",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateProblem(Kind::Unreachable, "connection refused")],
     },
     Screen {
         name: "update-problem-card",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: BUILD_LINE_CARD,
         steps: &[
             Step::Select(FOCUS),
@@ -131,7 +127,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-refused",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[
             Step::Select(FOCUS),
@@ -140,38 +136,38 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen {
         name: "update-translocated",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateProblem(Kind::Translocated, "opened where it was downloaded")],
     },
     Screen {
         name: "checking-for-updates",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpdateChecking],
     },
     Screen {
         name: "up-to-date",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[Step::Select(FOCUS), Step::UpToDate],
     },
     Screen {
         name: "help-menu",
-        world: Some(conversation),
+        hub: Some(conversation),
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::Click("help")],
     },
-    Screen { name: "updated", world: Some(updated), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "updated", hub: Some(updated), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "workspace-card",
-        world: Some(under_a_home_folder),
+        hub: Some(under_a_home_folder),
         frame: WORKSPACE_CARD,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id(TITLE), shows: Region::WorkspaceCard.id() }],
     },
     Screen {
         name: "workspace-card-moving",
-        world: Some(on_the_older_build),
+        hub: Some(on_the_older_build),
         frame: WORKSPACE_CARD,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id(TITLE), shows: Region::WorkspaceCard.id() }],
     },
@@ -185,23 +181,31 @@ fn newer_hub() -> OlderSide {
 
 const TITLE: &str = "workspace-title";
 
+fn comment_on_its_way() -> TestHub {
+    let hub = diff();
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::WorkspaceCommentDraft(_)));
+    hub
+}
+
 /// The workspace showing is under a home folder, as a workspace is outside the gallery, with a path too long for the
 /// card.
-fn under_a_home_folder() -> World {
-    let mut world = conversation();
-    let shown = world.workspaces.iter_mut().find(|workspace| workspace.name == FOCUS).unwrap();
-    shown.path = Some(format!("/Users/sam/Developer/roundhouse/workspaces/signals/{FOCUS}"));
-    world
+fn under_a_home_folder() -> TestHub {
+    let hub = conversation();
+    let shown = hub.find_workspace(FOCUS).unwrap();
+    hub.update_workspace(&shown, |workspace| {
+        workspace.path = Some(format!("/Users/sam/Developer/roundhouse/workspaces/signals/{FOCUS}"));
+    });
+    hub
 }
 
-fn on_the_older_build() -> World {
-    let mut world = under_a_home_folder();
-    let workspace_id = world.workspaces.iter().find(|workspace| workspace.name == FOCUS).unwrap().id.clone();
-    world.observe(protocol::fixtures::observed::worker_build(workspace_id, Some("0.9.0")));
-    world
+fn on_the_older_build() -> TestHub {
+    let hub = under_a_home_folder();
+    let workspace_id = hub.find_workspace(FOCUS).unwrap();
+    hub.observe(protocol::fixtures::observed::worker_build(workspace_id, Some("0.9.0")));
+    hub
 }
 
-fn updated() -> World {
+fn updated() -> TestHub {
     let started = |pid, resumed, build: &str, previous_build: Option<&str>| EventBody::AgentStarted {
         pid,
         resumed,

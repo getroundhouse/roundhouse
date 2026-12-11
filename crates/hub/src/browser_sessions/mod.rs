@@ -16,8 +16,7 @@ pub(crate) mod tests;
 mod tools;
 mod words;
 
-pub use builds::BrowserBuilds;
+pub use builds::{BrowserBuilds, HubBrowser, HubChrome};
 pub(crate) use calls::{BrowserCall, NotACall};
 pub(crate) use sessions::{BrowserError, BrowserSessions, ChatTab};
-pub(crate) use starting::runs_here;
 pub(crate) use table::Closed;

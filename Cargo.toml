@@ -16,6 +16,8 @@ members = [
     "crates/tool-server-http",
     "crates/hub",
     "crates/client-core",
+    "crates/test-worker",
+    "crates/test-hub",
     "crates/local-hub",
     "crates/logging",
     "apps/daemon",
@@ -92,6 +94,8 @@ default-members = [
     "crates/tool-server-http",
     "crates/hub",
     "crates/client-core",
+    "crates/test-worker",
+    "crates/test-hub",
     "crates/local-hub",
     "crates/logging",
     "apps/daemon",
@@ -169,6 +173,8 @@ tool-server-http = { path = "crates/tool-server-http" }
 hub = { path = "crates/hub" }
 daemon = { path = "apps/daemon" }
 client-core = { path = "crates/client-core" }
+test-worker = { path = "crates/test-worker" }
+test-hub = { path = "crates/test-hub" }
 local-hub = { path = "crates/local-hub" }
 logging = { path = "crates/logging" }
 hint-words = { path = "crates/hint-words" }

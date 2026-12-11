@@ -6,8 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# The fake hub draws a terminal with Ghostty, as a worker does. Nothing else in a client builds Ghostty.
-testing = ["protocol/testing", "dep:terminal-state"]
+testing = ["protocol/testing"]
 
 [dependencies]
 parking_lot.workspace = true
@@ -17,7 +16,6 @@ flume.workspace = true
 hint-words.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-terminal-state = { workspace = true, optional = true }
 thiserror.workspace = true
 uuid.workspace = true
 written-counts.workspace = true

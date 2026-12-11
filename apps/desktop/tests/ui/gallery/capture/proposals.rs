@@ -1,19 +1,20 @@
-//! A hub that holds one world from start to finish can't revise a screen's proposal, so these do as its feed would.
+use test_hub::TestHub;
 
-use std::sync::Arc;
-
-use client_core::fake_hub::World;
-
-use super::Driver;
+use super::{Driver, selected_pane};
 
 impl Driver {
-    pub(super) fn proposal_revised(&mut self, world: fn() -> World) {
-        let records = world().proposals.into_values().flatten();
-        self.update_pane(|pane, cx| {
-            let view = pane.proposal_tab_view().unwrap();
-            let shown = view.read(cx).proposal().id.clone();
-            let revised = records.into_iter().find(|proposal| proposal.id == shown).unwrap();
-            view.update(cx, |view, cx| view.set_proposal(Arc::new(revised), cx));
+    pub(super) fn proposal_revised(&mut self, revise: fn(&TestHub)) {
+        let before = self.cx.update(|cx| {
+            let pane = selected_pane(self.view.read(cx)).unwrap();
+            let view = pane.read(cx).proposal_tab_view().unwrap();
+            view.read(cx).proposal().current.number
+        });
+        revise(self.live_hub.as_ref().expect("a screen on a hub"));
+        self.wait("the revised proposal to reach the proposal tab", |view, cx| {
+            selected_pane(view).and_then(|pane| pane.read(cx).proposal_tab_view()).is_some_and(|tab| {
+                let tab = tab.read(cx);
+                tab.proposal().current.number > before || tab.held_back().is_some_and(|n| n > before)
+            })
         });
     }
 }

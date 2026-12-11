@@ -1,8 +1,8 @@
-use client_core::fake_hub::Asked;
 use desktop::workspace_pane::{MICROPHONE, NOTHING_HEARD, TURN_ON};
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
 use protocol::model::SessionStatus;
+use test_hub::Asked;
 
 use super::support::{SCRIPT, dictating, ended, hearing, live, open_accepting, open_on_a_chat, ready, ready_with, say};
 use crate::queue::queued;

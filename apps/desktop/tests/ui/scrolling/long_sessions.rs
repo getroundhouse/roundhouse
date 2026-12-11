@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
 use gpui_kit::TestAppContext;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
 
 use super::wait_for_the_list_to_settle;
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::Ui;
 
 /// More than a transcript loads at once.
 pub(super) const LONG: usize = 700;
@@ -20,7 +20,7 @@ pub(super) fn long_reply(i: usize) -> String {
 }
 
 /// The hub goes with the test, so it's returned to be kept.
-pub(super) fn open_on_a_long_chat(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
+pub(super) fn open_on_a_long_chat(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     open_on_a_chat_saying(cx, LONG, long_reply)
 }
 
@@ -29,61 +29,36 @@ pub(super) fn open_on_a_chat_saying(
     cx: &mut TestAppContext,
     count: usize,
     say: impl Fn(usize) -> String,
-) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let mut events = Vec::new();
     for said in Vec::from_iter(0..count).chunks(TO_A_PROMPT) {
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &say(i)));
         turn_ending_with(&mut events, user_prompt("Keep the ledger."), said, finished_turn(12, 0.04));
     }
-    let chat = world.chat(&workspace, SessionStatus::Idle, events);
-    let newest = world.events_from(&chat, Seq::default()).last().cloned().unwrap();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let newest = hub.events_from(&chat, Seq::default()).pop().unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let last = ui.row_of(&newest);
     wait_for_the_list_to_settle(&mut ui, last);
-    (fake, ui)
-}
-
-/// Returns the agent's newest event in it, as the hub recorded it.
-pub(super) fn session_saying(stack: &Stack, count: usize, say: impl Fn(usize) -> String) -> SessionEvent {
-    session_of(stack, &saying(count, say))
-}
-
-fn saying(count: usize, say: impl Fn(usize) -> String) -> Vec<String> {
-    // Each reply in one piece, since only what's recorded matters here, and streamed it took most of a test's time.
-    prompts(count, |i| format!("whole:{}", say(i)))
-}
-
-pub(super) fn prompts(count: usize, step: impl Fn(usize) -> String) -> Vec<String> {
-    Vec::from_fn(count, step).chunks(TO_A_PROMPT).map(|prompt| prompt.join("; ")).collect()
-}
-
-/// Returns the agent's newest event in it, as the hub recorded it.
-pub(super) fn session_of(stack: &Stack, prompts: &[String]) -> SessionEvent {
-    let session = stack.chat_in_a_new_workspace();
-    for prompt in prompts {
-        stack.run(&session, prompt);
-    }
-    stack.newest_event(&session)
+    (hub, ui)
 }
 
 /// Gives the newest event too, to settle at again. The hub goes with the test, so it's returned to be kept.
-pub(super) fn open_on_a_chat(cx: &mut TestAppContext, events: Vec<EventBody>) -> (FakeHub, Ui<'_>, SessionEvent) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let chat = world.chat(&workspace, SessionStatus::Idle, events);
-    let newest = world.events_from(&chat, Seq::default()).last().cloned().unwrap();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+pub(super) fn open_on_a_chat(cx: &mut TestAppContext, events: Vec<EventBody>) -> (TestHub, Ui<'_>, SessionEvent) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let newest = hub.events_from(&chat, Seq::default()).pop().unwrap();
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let last = ui.row_of(&newest);
     wait_for_the_list_to_settle(&mut ui, last);
-    (fake, ui, newest)
+    (hub, ui, newest)
 }
 
 pub(super) fn turns(turns: Vec<(String, Vec<EventBody>)>) -> Vec<EventBody> {

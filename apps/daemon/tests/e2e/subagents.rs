@@ -10,7 +10,7 @@ use protocol::client::subscriptions::{Follow, LogFrom};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
 use protocol::model::{Place, SessionId, Subagent, SubagentId, SubagentStatus, ToolUseId};
 
-use crate::support::{Follower, Gate, Stack, read_all, wait_for_turn_end, wait_until};
+use crate::support::{Follower, Gate, TestDaemon, read_all, wait_for_turn_end, wait_until};
 
 fn subagent_call(client: &Connection, session_id: &SessionId) -> ToolUseId {
     let mut call = None;
@@ -63,10 +63,10 @@ fn follow_places(client: &Connection, id: &SessionId, subagent: Option<&Subagent
 
 #[test]
 fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let report = Gate::new(&stack, "report");
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let report = Gate::new(&daemon, "report");
     client.session_prompt(&session.id, &format!("agent-until:{report}:Look around"), None).unwrap();
     let (call, id) = subagent(&client, &session.id);
     let (own, subagent) = (follow_places(&client, &session.id, None), follow_places(&client, &session.id, Some(&id)));
@@ -125,10 +125,10 @@ fn held(log: &SessionLog) -> Option<Vec<SessionEvent>> {
 
 #[test]
 fn a_view_holds_only_the_agents_own_events_or_one_subagents_and_the_feed_keeps_the_subagents_record() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
-    let hub = stack.hub();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
+    let hub = daemon.hub();
     let feed = hub.hub().records().unwrap();
     client.session_prompt(&session.id, "agent-calls:1:Look around", None).unwrap();
     let (_, id) = subagent(&client, &session.id);
@@ -151,7 +151,7 @@ fn a_view_holds_only_the_agents_own_events_or_one_subagents_and_the_feed_keeps_t
     wait_until("the feed to keep its record", || finished(&feed).is_some());
     assert_eq!(finished(&feed).unwrap().report.as_deref(), Some("There's a README here."));
     // Nor stop the feed on a new connection.
-    hub.hub().carry_on_to(&stack.client());
+    hub.hub().carry_on_to(&daemon.client());
     wait_until("the feed to follow again", || feed.connected());
     assert!(feed.take_errors().is_empty(), "{:?}", feed.take_errors());
 }

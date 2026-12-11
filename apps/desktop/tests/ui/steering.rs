@@ -2,33 +2,52 @@
 
 use client_core::session_log::PromptState;
 use gpui_kit::{AppContext as _, Pixels, TestAppContext};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Place, Seq, SessionId, SessionStatus};
+use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
 use protocol::prompt::Prompt;
+use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
+use test_hub::{AgentGate, TestHub};
 
 use crate::queue::queued;
-use crate::support::{Gate, Stack, Ui, top, wait_until};
+use crate::support::{Ui, scripted_workspace, top, wait_until};
 
-pub(crate) fn working(ui: &mut Ui, stack: &Stack) -> Gate {
-    let done = Gate::new(stack, "working-done");
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui.paste_text(&format!("hang-until:{done}"));
+pub(crate) fn working(hub: &TestHub, ui: &mut Ui) -> AgentGate {
+    let done = hub.gate();
+    let turn_done = done.clone();
+    hub.queue_turn(move |mut turn| {
+        let done = turn_done.clone();
+        async move {
+            turn.wait(&done).await;
+        }
+    });
+    start_working(ui);
+    done
+}
+
+pub(crate) fn start_working(ui: &mut Ui) {
+    ui.paste_text("work");
     ui.press("enter");
     ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));
-    done
 }
 
 #[gpui_kit::test]
 fn enter_while_the_agent_works_steers_it_and_the_prompt_waits_until_its_taken(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    let first = working(&mut ui, &stack);
+    let (hub, mut ui) = scripted_workspace(cx);
+    // Its own gate, so the agent is still working once it has taken the steering prompt.
+    let (first, second) = (hub.gate(), hub.gate());
+    let (turn_first, turn_second) = (first.clone(), second.clone());
+    hub.queue_turn(move |mut turn| {
+        let (first, second) = (turn_first.clone(), turn_second.clone());
+        async move {
+            assert!(turn.wait(&first).await);
+            assert!(turn.next_steer().await.is_some());
+            assert!(turn.wait(&second).await);
+            turn.say("steered");
+        }
+    });
+    start_working(&mut ui);
 
-    // Its own tool, so the agent is still working once it has taken this.
-    let second = Gate::new(&stack, "steered-done");
-    ui.paste_text(&format!("hang-until:{second}; say:steered"));
+    ui.paste_text("say:steered");
     ui.press("enter");
 
     let transcript = ui.transcript().unwrap();
@@ -43,7 +62,7 @@ fn enter_while_the_agent_works_steers_it_and_the_prompt_waits_until_its_taken(cx
     let state = |ui: &Ui| ui.cx.read_entity(&transcript, |t, _| t.prompt_state_at(at));
     assert_eq!(state(&ui), Some(PromptState::Waiting));
     assert!(queued(&ui).is_empty(), "steered, not queued");
-    first.open_once_the_agent_has_a_prompt();
+    first.open();
     ui.wait("the agent to take it", |ui| state(ui) == Some(PromptState::Taken));
     let ended = ui.events().iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. }));
     assert!(!ended, "taken because the agent said so, not because the turn is over");
@@ -54,10 +73,18 @@ fn enter_while_the_agent_works_steers_it_and_the_prompt_waits_until_its_taken(cx
 /// The log can settle a prompt while a frame is drawn, after a row has drawn it where it waited.
 #[gpui_kit::test]
 fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    let first = working(&mut ui, &stack);
+    let (hub, mut ui) = scripted_workspace(cx);
+    let first = hub.gate();
+    let turn_first = first.clone();
+    hub.queue_turn(move |mut turn| {
+        let first = turn_first.clone();
+        async move {
+            assert!(turn.wait(&first).await);
+            assert!(turn.next_steer().await.is_some());
+            turn.say("steered");
+        }
+    });
+    start_working(&mut ui);
     ui.paste_text("say:steered");
     ui.press("enter");
     let transcript = ui.transcript().unwrap();
@@ -79,8 +106,8 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
             });
         })
         .unwrap();
-    first.open_once_the_agent_has_a_prompt();
-    let taken = taking(&stack, &chat, sent.seq);
+    first.open();
+    let taken = taking(&hub, &chat, sent.seq);
     let row = ui.row_of(&taken);
     wait_until("the app's log to have where the agent took it", || {
         ui.cx.read_entity(&transcript, |t, _| t.event_at(row).is_some())
@@ -96,10 +123,9 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
     assert_eq!(copied.matches("say:steered").count(), 1, "and where it was taken after: {copied:?}");
 }
 
-fn taking(stack: &Stack, chat: &SessionId, prompt: Seq) -> SessionEvent {
+fn taking(hub: &TestHub, chat: &SessionId, prompt: Seq) -> SessionEvent {
     let took = |e: &SessionEvent| matches!(e.body, EventBody::PromptTaken { prompt: of } if of == prompt);
-    let taken =
-        || stack.client().session_read_places(chat, None, Place::new(1), 1000).unwrap().0.into_iter().find(took);
+    let taken = || hub.events_from(chat, Seq::default()).into_iter().find(took);
     wait_until("the agent to take the prompt", || taken().is_some());
     taken().unwrap()
 }
@@ -113,19 +139,51 @@ fn under_the_thought(ui: &mut Ui) -> bool {
     lowest(ui, "bubble/") > lowest(ui, "thinking/")
 }
 
+fn queue_thinking_then_steer(hub: &TestHub) -> AgentGate {
+    let thought = hub.gate();
+    let turn_thought = thought.clone();
+    hub.queue_turn(move |mut turn| {
+        let thought = turn_thought.clone();
+        async move {
+            let msg_id = MessageId::from(turn.next_id("msg"));
+            turn.stream_block_start(&msg_id, 0, BlockKind::Thinking, None);
+            let mut full = String::new();
+            for i in 0..4 {
+                let chunk = format!("idea{i} ");
+                turn.stream_thinking(&msg_id, 0, &chunk);
+                full.push_str(&chunk);
+            }
+            assert!(turn.wait(&thought).await);
+            let model = turn.settings().model.map(|m| m.as_str().to_string());
+            turn.event(EventBody::Assistant {
+                message_id: Some(msg_id.clone()),
+                subagent: None,
+                model,
+                blocks: vec![ContentBlock::Thinking { text: full }],
+                first_index: Some(0),
+            });
+            turn.delta(StreamDelta {
+                run: Some(turn.run),
+                message_id: msg_id,
+                subagent: None,
+                change: DeltaChange::MessageStop,
+            });
+            assert!(turn.next_steer().await.is_some());
+            turn.say("steered");
+        }
+    });
+    thought
+}
+
 /// The thought began before the prompt came, so it's recorded after it, but the agent reads the prompt after the
 /// thought.
 #[gpui_kit::test]
 fn a_prompt_sent_while_the_agent_thinks_is_drawn_under_the_thought(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
     let transcript = ui.transcript().unwrap();
     ui.cx.update_entity(&transcript, |t, cx| t.set_thinking_open(true, cx));
-    let thought = Gate::new(&stack, "thought");
-    ui.paste_text(&format!("think-until:{thought}:idea"));
+    let thought = queue_thinking_then_steer(&hub);
+    ui.paste_text("think");
     ui.press("enter");
     let thinking = |ui: &Ui, so_far: &str| ui.cx.read_entity(&transcript, |t, _| t.streaming_text().contains(so_far));
     ui.wait("the thought to stream", |ui| thinking(ui, "idea3"));
@@ -148,7 +206,7 @@ fn a_prompt_sent_while_the_agent_thinks_is_drawn_under_the_thought(cx: &mut Test
     assert_eq!(recorded(&ui), Some(Some(PromptState::Waiting)));
     assert!(thinking(&ui, "idea"), "still thinking");
     assert!(under_the_thought(&mut ui), "recorded, and waiting under the thought as it streams");
-    thought.open_once_the_agent_has_a_prompt();
+    thought.open();
     ui.wait("the agent to take it", |ui| recorded(ui) == Some(Some(PromptState::Taken)));
     assert!(under_the_thought(&mut ui), "taken, after the thought");
     ui.wait_idle_with("the steered answer", |text| text.contains("steered"));

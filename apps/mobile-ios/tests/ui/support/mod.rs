@@ -2,10 +2,10 @@
 
 #![cfg(test)]
 
-mod fake;
+mod hub;
 mod phone;
-mod stack;
+mod test_daemon;
 
-pub(crate) use fake::{FakeHub, den, paired};
+pub(crate) use hub::{den, paired};
 pub(crate) use phone::{Phone, TIMEOUT, asleep, id, pair_in, paired_vault};
-pub(crate) use stack::Stack;
+pub(crate) use test_daemon::TestDaemon;

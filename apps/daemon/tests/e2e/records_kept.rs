@@ -10,15 +10,15 @@ use crate::accounts::{limits_of, named_account, wait_for_adas_week};
 use crate::carrying_on::update;
 use crate::context::{after_prompts, wait_for_context};
 use crate::prompt_cache::cache_held;
-use crate::support::{Stack, wait_for_pull_request_looked_for, wait_for_turn_end};
+use crate::support::{TestDaemon, wait_for_pull_request_looked_for, wait_for_turn_end};
 
 /// The person read the chat and then marked it unread, so it's neither what a reply leaves nor what reading does. The
 /// hub that comes back still knows when the request before was sent, so it finds the next one found the cache expired.
 #[test]
 fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has_restarted() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     wait_for_pull_request_looked_for(&client, &workspace.id);
@@ -33,8 +33,8 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     cache_held(&client, &session.id);
     let all_before = client.records().unwrap();
 
-    update(&mut stack);
-    let client = stack.client();
+    update(&mut daemon);
+    let client = daemon.client();
     let after = client.session_get(&session.id).unwrap();
     let account_after = named_account(&client, &session.id);
     let limits_after = limits_of(&client, &account.id);

@@ -13,7 +13,7 @@ use protocol::tail::Tail;
 use super::reading::Reading;
 use super::telling::{Do, FromVoice, ToHub, ToVoice};
 use crate::Hub;
-use crate::client::{ClientError, LiveItem, LiveLog, Reply, Result};
+use crate::client::{ClientError, LiveItem, LiveLog, Place, Result};
 
 pub trait Voice: Send + 'static {
     type Said: Send + 'static;
@@ -36,7 +36,14 @@ enum Command {
     Stop,
     Talk,
     LetGo { sent: bool },
-    Leave(flume::Sender<Result<()>>),
+    Leave(Ending),
+}
+
+/// Ending the mode, in its place in the chat's line of prompts, with who hears how it went. Wherever it's dropped, the
+/// place leaves, so no prompt waits for an end that won't be told.
+struct Ending {
+    place: Place,
+    answer: flume::Sender<Result<()>>,
 }
 
 /// How long leaving waits for the voice to say it stopped, so how far it got lands before the mode ends.
@@ -95,13 +102,11 @@ impl ReadingOut {
         let _ = self.commands.send(Command::LetGo { sent });
     }
 
-    /// Stops the voice, tells the hub how each reply ended, then ends the mode, in that order, on threads that finish
-    /// by themselves.
-    pub fn leave(self) -> Reply<()> {
-        let (answer, reply) = Reply::channel();
+    /// Stops the voice, tells the hub how each reply ended, then ends the mode in its `place` in the chat's line, in
+    /// that order, on threads that finish by themselves. `answer` hears how ending it went.
+    pub(crate) fn leave(self, place: Place, answer: flume::Sender<Result<()>>) {
         // Reading out that's gone drops the answer, which says the mode didn't end.
-        let _ = self.commands.send(Command::Leave(answer));
-        reply
+        let _ = self.commands.send(Command::Leave(Ending { place, answer }));
     }
 
     pub fn reading(&self) -> bool {
@@ -128,7 +133,7 @@ struct Follower<V> {
 
 enum Tell {
     Hub(ToHub),
-    End(flume::Sender<Result<()>>),
+    End(Ending),
 }
 
 enum Woken<S> {
@@ -160,12 +165,10 @@ impl<V: Voice> Follower<V> {
                     _ => Vec::new(),
                 },
                 Woken::Command(command) => {
-                    if let Command::Leave(answer) = &command {
-                        ending = Some(answer.clone());
-                    }
                     let Some(reading) = self.reading.as_mut() else {
                         // Before the tail has come, nothing is being read, and leaving only ends the mode.
-                        if ending.is_some() {
+                        if let Command::Leave(leave) = command {
+                            ending = Some(leave);
                             break;
                         }
                         continue;
@@ -177,7 +180,8 @@ impl<V: Voice> Follower<V> {
                             reading.let_go(sent);
                             Vec::new()
                         }
-                        Command::Leave(_) => {
+                        Command::Leave(leave) => {
+                            ending = Some(leave);
                             leaving = Some(Instant::now() + LEAVING_WAITS);
                             reading.stop()
                         }
@@ -191,8 +195,8 @@ impl<V: Voice> Follower<V> {
             }
         }
         self.voice.act(ToVoice::Stop);
-        if let Some(answer) = ending {
-            let _ = self.to_hub.send(Tell::End(answer));
+        if let Some(ending) = ending {
+            let _ = self.to_hub.send(Tell::End(ending));
         }
         self.set_reading(NOTHING);
     }
@@ -273,6 +277,14 @@ impl Waiting {
     fn next_round(&self) -> bool {
         flume::Selector::new().recv(&self.rounds, |round| round.is_ok()).recv(&self.gone, |_| false).wait()
     }
+
+    /// Tells again with `tell` on each connection that catches up, while the last answer says its connection was lost.
+    fn again_while_lost<T>(&self, mut told: Result<T>, tell: impl Fn() -> Result<T>) -> Result<T> {
+        while matches!(told, Err(ClientError::Disconnected)) && self.next_round() {
+            told = tell();
+        }
+        told
+    }
 }
 
 /// Tells the hub what comes through `outbox`, in turn, so how a reply ended lands after how far it got, and before the
@@ -280,24 +292,24 @@ impl Waiting {
 /// which the next says anyway. What the hub refuses isn't told again, since it settles what the device doesn't say.
 fn tell_the_hub(id: &SessionId, hub: &Hub, outbox: &flume::Receiver<Tell>, waiting: &Waiting) {
     while let Ok(what) = outbox.recv() {
-        let told = loop {
-            let told = match &what {
-                Tell::Hub(ToHub::Speaking(through)) => {
-                    hub.call(SessionSpeaking { id: id.clone(), through: through.clone() }).map(drop)
-                }
-                Tell::Hub(ToHub::Heard { message, ending }) => {
-                    hub.call(SessionReplyHeard { id: id.clone(), message: message.clone(), ending: *ending })
-                }
-                Tell::End(_) => hub.call(SessionConversationEnd { id: id.clone() }).map(drop),
-            };
-            let lost = matches!(told, Err(ClientError::Disconnected)) && !matches!(what, Tell::Hub(ToHub::Speaking(_)));
-            if !lost || !waiting.next_round() {
-                break told;
+        match what {
+            Tell::Hub(ToHub::Speaking(through)) => {
+                let _ = hub.call(SessionSpeaking { id: id.clone(), through });
             }
-        };
-        if let Tell::End(answer) = what {
-            // Whoever asked may no longer listen.
-            let _ = answer.send(told);
+            Tell::Hub(ToHub::Heard { message, ending }) => {
+                let heard = || hub.call(SessionReplyHeard { id: id.clone(), message: message.clone(), ending });
+                let _ = waiting.again_while_lost(heard(), heard);
+            }
+            Tell::End(Ending { place, answer }) => {
+                let end = || hub.call(SessionConversationEnd { id: id.clone() }).map(drop);
+                place.wait_turn();
+                let told = end();
+                // A prompt written after waits for the hub's first answer, and not for a next connection, which may
+                // never come.
+                drop(place);
+                // Whoever asked may no longer listen.
+                let _ = answer.send(waiting.again_while_lost(told, end));
+            }
         }
     }
 }

@@ -2,7 +2,7 @@ use protocol::model::{AskKey, ChildStatus, ChildWorktree, ChildWorktreeId, MadeB
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::super::made::Made;
-use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, now_ms, rev_of};
+use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
     struct ChildColumns {
@@ -106,7 +106,7 @@ impl Store {
         let conn = lock(&self.writer);
         conn.execute(
             "UPDATE child_worktrees SET state = 'removed', removed_at_ms = ? WHERE id = ?",
-            params![now_ms(), id.as_str()],
+            params![self.clock.now_ms(), id.as_str()],
         )?;
         child_on(&conn, id)
     }

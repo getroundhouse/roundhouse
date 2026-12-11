@@ -1,7 +1,7 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
 use protocol::model::{CommitId, FileContents, GitDiff, WorktreeFiles};
+use test_hub::TestHub;
 
 use super::patch;
 use super::worlds::{finished_chat, sidebar};
@@ -45,14 +45,14 @@ fn changed() -> String {
 }
 
 /// The workspace's branch changes [`DRAWING`], which All files lists too.
-pub(super) fn changed_drawing() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    finished_chat(&mut world, &focus);
+pub(super) fn changed_drawing() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    finished_chat(&hub, &focus);
     let base_commit = CommitId::from(patch::BASE_COMMIT);
-    world.diffs.insert(focus, GitDiff { base_commit, patch: changed(), truncated: false });
-    world.worktree = WorktreeFiles { paths: vec![DRAWING.to_string()], folders: Vec::new(), truncated: false };
-    world.base_files.insert(DRAWING.to_string(), FileContents::Text { text: BEFORE.to_string(), version: None });
-    world.worktree_files.insert(DRAWING.to_string(), FileContents::Text { text: AFTER.to_string(), version: None });
-    world
+    hub.set_diff(&focus, GitDiff { base_commit, patch: changed(), truncated: false });
+    hub.set_worktree(WorktreeFiles { paths: vec![DRAWING.to_string()], folders: Vec::new(), truncated: false });
+    hub.set_base_file(DRAWING, FileContents::Text { text: BEFORE.to_string(), version: None });
+    hub.set_worktree_file(DRAWING, FileContents::Text { text: AFTER.to_string(), version: None });
+    hub
 }

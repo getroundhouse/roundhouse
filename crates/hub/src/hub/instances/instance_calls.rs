@@ -58,7 +58,7 @@ impl Hub {
             .filter_map(|provider| Endpoint::dialed_by(provider.workers_reach()))
             .collect();
         for endpoint in endpoints {
-            if let Err(e) = self.dial.listen(endpoint).await {
+            if let Err(e) = self.dial.ensure_listening(endpoint).await {
                 warn!(name: "dialed.unbound", ?endpoint, error = e.message, "Workers can't dial the hub");
             }
         }

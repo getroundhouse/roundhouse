@@ -1,12 +1,12 @@
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{command, printed, replied, text, turn_ending_with, user_prompt};
 use desktop::reading_aloud::READ_ALOUD_TURN_ON;
 use look::Region;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{Seq, SessionStatus};
 use spec_screens::chats;
+use test_hub::TestHub;
+use test_hub::events::{command, printed, replied, text, turn_ending_with, user_prompt};
 
 use super::frame::{CHAT, Frame, Part, QUEUE, TABS};
 use super::screens::FOCUS;
@@ -18,31 +18,31 @@ const UNTITLED_TAB: &str = "chat-chat-7";
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "turn-endings",
-        world: Some(|| chat_world(SessionStatus::Idle, endings())),
+        hub: Some(|| chat_world(SessionStatus::Idle, endings())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "read-aloud-card",
-        world: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
+        hub: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
         frame: Frame::Transcript(&[Part::Region(Region::ReadAloudCard)]),
         steps: &[Step::Select(FOCUS), Step::Click(READ_ALOUD), Step::WaitFor(READ_ALOUD_TURN_ON), Step::MoveAway],
     },
     Screen {
         name: "read-aloud-reading",
-        world: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
+        hub: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::SpeechReadySilently, Step::Click(READ_ALOUD), Step::MoveAway],
     },
     Screen {
         name: "prompt-dropped",
-        world: Some(|| chat_world(SessionStatus::Idle, dropped())),
+        hub: Some(|| chat_world(SessionStatus::Idle, dropped())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "queued-changing",
-        world: Some(queued),
+        hub: Some(queued),
         frame: QUEUE,
         steps: &[
             Step::Select(FOCUS),
@@ -52,10 +52,10 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::MoveAway,
         ],
     },
-    Screen { name: "untitled-chat", world: Some(untitled), frame: TABS, steps: &[Step::Select(FOCUS)] },
+    Screen { name: "untitled-chat", hub: Some(untitled), frame: TABS, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "rename-untitled-chat",
-        world: Some(untitled),
+        hub: Some(untitled),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::RightClick(UNTITLED_TAB), Step::ClickItem("Rename…")],
     },
@@ -112,11 +112,11 @@ fn dropped() -> Vec<EventBody> {
     events
 }
 
-fn untitled() -> World {
-    let mut world = conversation();
-    let focus = world.workspaces.iter().find(|workspace| workspace.name == FOCUS).unwrap().id.clone();
-    world.chat(&focus, SessionStatus::Idle, Vec::new());
-    world
+fn untitled() -> TestHub {
+    let hub = conversation();
+    let focus = hub.find_workspace(FOCUS).unwrap();
+    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub
 }
 
 fn ended(outcome: TurnOutcome, errors: Vec<String>, took_ms: u64) -> EventBody {

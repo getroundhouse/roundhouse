@@ -98,7 +98,7 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
     let mut notices = hub.subscribe_feed();
     let feed = served(&[release("0.1.9", true), release("0.1.10", false)], None);
 
-    hub.look_for_update(&on(feed, "0.1.8"), Duration::ZERO).await;
+    hub.look_for_update(&on(feed, "0.1.8", dir.path()), Duration::ZERO).await;
 
     let told = tokio::time::timeout(TIMEOUT, async {
         loop {
@@ -121,9 +121,10 @@ async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_adapter
     let hub = hub_with_adapter(dir.path(), adapter_making("elsewhere", vec![ARM.into()]));
     let releases = [release("0.1.9", true), release("0.1.10", true)];
 
-    hub.look_for_update(&on(served_published(&releases, &["0.1.9"]), "0.1.8"), Duration::ZERO).await;
+    hub.look_for_update(&on(served_published(&releases, &["0.1.9"]), "0.1.8", dir.path()), Duration::ZERO).await;
     let before = offered(&hub).await;
-    hub.look_for_update(&on(served_published(&releases, &["0.1.9", "0.1.10"]), "0.1.8"), Duration::ZERO).await;
+    hub.look_for_update(&on(served_published(&releases, &["0.1.9", "0.1.10"]), "0.1.8", dir.path()), Duration::ZERO)
+        .await;
 
     let older = Some(Observed::Current { value: offer(Some("0.1.9")) });
     assert_eq!(before, older, "0.1.10 wasn't published for Linux on ARM64");
@@ -137,7 +138,7 @@ async fn a_hub_on_the_newest_release_says_none_is_newer() {
     let hub = hub_in(dir.path());
     let feed = served(&[release("0.1.9", true)], None);
 
-    hub.look_for_update(&on(feed, "0.1.9"), Duration::ZERO).await;
+    hub.look_for_update(&on(feed, "0.1.9", dir.path()), Duration::ZERO).await;
 
     let update = listed(&hub).await.expect("the hub read the feed");
     assert_eq!(update.problem, None);
@@ -148,13 +149,13 @@ async fn a_hub_on_the_newest_release_says_none_is_newer() {
 async fn a_feed_signed_with_another_key_changes_nothing_but_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.look_for_update(&on(served(&[release("0.1.9", true)], None), "0.1.8"), Duration::ZERO).await;
+    hub.look_for_update(&on(served(&[release("0.1.9", true)], None), "0.1.8", dir.path()), Duration::ZERO).await;
     let before = listed(&hub).await.unwrap();
     let read_at_ms = crate::store::now_ms();
     let another = served(&[release("0.1.9", true)], None).key;
 
     let planted = served(&[release("0.1.9", true), release("0.1.20", true)], Some(another));
-    hub.look_for_update(&on(planted, "0.1.8"), Duration::ZERO).await;
+    hub.look_for_update(&on(planted, "0.1.8", dir.path()), Duration::ZERO).await;
 
     let after = listed(&hub).await.unwrap();
     assert!(after.problem.as_deref().is_some_and(|problem| problem.contains("signature")), "{after:?}");
@@ -169,7 +170,7 @@ async fn a_hub_that_hasnt_read_the_feed_lists_no_update() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let never = (listed(&hub).await, offered(&hub).await);
-    hub.look_for_update(&on(served(&[release("0.1.9", true)], None), "0.1.8"), Duration::ZERO).await;
+    hub.look_for_update(&on(served(&[release("0.1.9", true)], None), "0.1.8", dir.path()), Duration::ZERO).await;
     hub.observations_written().await;
     drop(hub);
 
@@ -194,8 +195,8 @@ fn release_of(version: &str, archive: &[u8]) -> String {
     format!(r#"{{"Version":"{version}","Type":"Full","WorkerVersions":{speaks},{hub}}}"#)
 }
 
-fn on(feed: UpdateFeed, running: &'static str) -> Source {
-    Source { feed, running }
+fn on(feed: UpdateFeed, running: &'static str, dir: &std::path::Path) -> Source {
+    Source { feed, running, service_builds: dir.join("service") }
 }
 
 /// A hub on 0.1.8 that reads a feed with 0.1.9, whose archive is served as `served`, though the feed describes it as
@@ -203,8 +204,8 @@ fn on(feed: UpdateFeed, running: &'static str) -> Source {
 async fn found_update(dir: &std::path::Path, archive: &[u8], served: Reply) -> (Arc<crate::hub::Hub>, Source) {
     let hub = hub_in(dir);
     let feed = served_beside(&[release_of("0.1.9", archive)], None, vec![(archive_name("0.1.9"), served)]);
-    hub.updates.read_from(feed.clone(), "0.1.8");
-    let source = on(feed, "0.1.8");
+    hub.updates.read_from(feed.clone(), "0.1.8", dir.join("service"));
+    let source = on(feed, "0.1.8", dir);
     hub.look_for_update(&source, Duration::ZERO).await;
     (hub, source)
 }

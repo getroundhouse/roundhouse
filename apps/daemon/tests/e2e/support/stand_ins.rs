@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::Stack;
+use super::TestDaemon;
 
 pub(super) fn fake_agent() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_FAKE_CLAUDE_fake_claude"))
@@ -24,7 +24,7 @@ fn recording_adapter() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_RECORDING_ADAPTER_recording_adapter"))
 }
 
-impl Stack {
+impl TestDaemon {
     /// Starts the hub again, since it reads its providers as it starts.
     pub(crate) fn make_through_an_adapter(&mut self) {
         self.write_adapter("workspaces", "home/clones", &[], &serde_json::json!([]));

@@ -1,0 +1,61 @@
+//! What a test reads the hub through, and drives it by, where it can't from outside.
+
+use std::sync::Arc;
+
+use protocol::attachment::{Attachment, AttachmentBytes};
+use protocol::client::ApiError;
+use protocol::model::{Level, Observation, Records, SessionId, WorkspaceId};
+use protocol::pairing::{Device, PairingCode};
+
+use super::super::Hub;
+use crate::attachment_files::FileFor;
+use crate::store::{AddedBy, Store};
+
+impl Hub {
+    pub fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    /// What a device that dials to pair with `code` reaches, for a hub with no iroh endpoint to dial: lists `key`
+    /// under `device_name`, and wakes whoever waits on the code.
+    pub async fn pair_device(&self, code: &PairingCode, device_name: &str, key: &str) -> Result<Device, ApiError> {
+        self.pair_by_key(code, device_name, key).await
+    }
+
+    /// Every record, as a client following the hub's level is first sent them.
+    pub async fn records(&self) -> Result<Records, ApiError> {
+        self.records_list().await
+    }
+
+    /// The observations at `level`, as a client following it is first told them.
+    pub async fn observations_listed(&self, level: &Level) -> Result<Vec<Observation>, ApiError> {
+        Ok(self.observations_at(level).await?.0)
+    }
+
+    /// Keeps a file in the chat as one an agent's tool or text gives the hub is kept, which no client can ask for.
+    pub async fn keep_file_from_agent(
+        &self,
+        session: &SessionId,
+        file: &Attachment,
+        data: AttachmentBytes,
+    ) -> Result<Attachment, ApiError> {
+        let Attachment { id, name, media_type, .. } = file.clone();
+        self.file_add(FileFor::Session(session.clone()), id, name, media_type, data, AddedBy::Agent).await
+    }
+
+    /// Ensures `workspace_id`'s worker is connected through the real provider and [`WorkerDial`](crate::worker_dial::WorkerDial)
+    /// path without exposing internal link types.
+    pub async fn ensure_workspace_worker(self: &Arc<Self>, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
+        self.ensure_worker(workspace_id).await.map(|_| ())
+    }
+
+    pub async fn test_check_tool_sign_ins(self: &Arc<Self>, now_ms: i64) {
+        self.check_tool_sign_ins(now_ms).await;
+    }
+
+    /// Spawns the event-driven task that broadcasts `HubNotice::HubSettings` whenever `GithubLogins` records a new
+    /// `SentCredential`, matching `Hub::run` without any background polling.
+    pub fn spawn_credential_notices(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(self.tell_of_what_workers_are_sent())
+    }
+}

@@ -3,9 +3,7 @@ use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::{fmt, fs, io};
 
-use rusqlite::Connection;
-#[cfg(any(test, feature = "testing"))]
-use rusqlite::OpenFlags;
+use rusqlite::{Connection, OpenFlags};
 use tracing::warn;
 
 use super::super::error::BackupError;
@@ -107,7 +105,6 @@ fn copy_file(file: &Path, unfinished: &Path) -> Result<(), BackupError> {
 
 /// Copies the database at `path` into `into`, for a tool that reads what a hub holds. It only reads the database,
 /// whether or not a hub has it open.
-#[cfg(any(test, feature = "testing"))]
 pub fn copy(path: &Path, into: &Path) -> Result<(), BackupError> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(BackupError::Open)?;
     vacuum_into(&conn, into)

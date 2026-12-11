@@ -1,14 +1,14 @@
-//! Held by a fake hub, since what the outline draws of what a hub holds needs no hub, worker or agent.
+//! Held by an in-memory hub, since what the outline draws of what a hub holds needs no real worker or agent.
 
 #![cfg(test)]
 
-use client_core::fake_hub::World;
-use client_core::fake_hub::events::{finished_turn, next_seq, start_turn, text, turn_ending_with, user_prompt};
 use gpui_kit::TestAppContext;
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId, SessionStatus};
+use test_hub::TestHub;
+use test_hub::events::{finished_turn, next_seq, start_turn, text, turn_ending_with, user_prompt};
 
-use crate::support::{FakeHub, Ui};
+use crate::support::Ui;
 
 #[derive(Default)]
 pub(super) struct Turns(Vec<EventBody>);
@@ -66,28 +66,27 @@ fn prose(paragraphs: usize, seed: usize) -> String {
     Vec::from_fn(paragraphs, paragraph).join("\n\n")
 }
 
-pub(super) fn chat_world(turns: Turns) -> (World, SessionId) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
-    let chat = world.chat(&workspace, SessionStatus::Idle, turns.0);
-    (world, chat)
+pub(super) fn chat_world(turns: Turns) -> (TestHub, SessionId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, turns.0);
+    (hub, chat)
 }
 
 pub(super) fn open_on<'a>(
     cx: &'a mut TestAppContext,
-    world: World,
+    hub: TestHub,
     chat: &SessionId,
-) -> (FakeHub, Ui<'a>, Vec<SessionEvent>) {
-    let log = world.events_from(chat, Seq::default()).cloned().collect();
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+) -> (TestHub, Ui<'a>, Vec<SessionEvent>) {
+    let log = hub.events_from(chat, Seq::default());
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(chat);
-    (fake, ui, log)
+    (hub, ui, log)
 }
 
-pub(super) fn open_on_a_chat(cx: &mut TestAppContext, turns: Turns) -> (FakeHub, Ui<'_>, Vec<SessionEvent>) {
-    let (world, chat) = chat_world(turns);
-    open_on(cx, world, &chat)
+pub(super) fn open_on_a_chat(cx: &mut TestAppContext, turns: Turns) -> (TestHub, Ui<'_>, Vec<SessionEvent>) {
+    let (hub, chat) = chat_world(turns);
+    open_on(cx, hub, &chat)
 }

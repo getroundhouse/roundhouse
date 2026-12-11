@@ -3,11 +3,11 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::{Action, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
+use test_hub::{NOW_MS, TestHub};
 
-use crate::support::{Ui, archive_elsewhere, open_on_the_world, sidebar_row, with_a_chat};
+use crate::support::{Ui, archive_elsewhere, sidebar_row, with_a_chat};
 
 /// Whether `action` is offered, which is whether anything where focus is takes it.
 fn offered(ui: &mut Ui<'_>, action: &dyn Action) -> bool {
@@ -27,11 +27,11 @@ fn show_home(ui: &mut Ui<'_>) {
 
 #[gpui_kit::test]
 fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &mut TestAppContext) {
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
-    world.workspace_mut(&first).user_active_at_ms = Some(NOW_MS);
-    let (_fake, mut ui) = open_on_the_world(cx, world);
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&hub, &repo, name));
+    hub.update_workspace(&first, |w| w.user_active_at_ms = Some(NOW_MS));
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());
     ui.click(sidebar_row(&second));
     ui.wait("the second", |ui| ui.view().selected() == Some(&second));
@@ -55,7 +55,7 @@ fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &
     assert!(!offered(&mut ui, &desktop::GoForward), "choosing one forgets what Back came back from");
     assert!(offered(&mut ui, &desktop::GoBack), "and Back comes back to the second");
 
-    archive_elsewhere(&mut ui, &second);
+    archive_elsewhere(&hub, &second);
     ui.wait("the second to be archived", |ui| {
         ui.view().records().workspaces().iter().any(|w| w.id == second && w.status == WorkspaceStatus::Archived)
     });

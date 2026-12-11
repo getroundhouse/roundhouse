@@ -6,7 +6,6 @@ use tokio::sync::MutexGuard;
 use tracing::{info, warn};
 
 use super::{LiveSession, Origin};
-use crate::store::now_ms;
 
 impl LiveSession {
     /// A running CLI hears as it next asks after its task, and takes a turn to tell the agent. With no agent running,
@@ -16,7 +15,7 @@ impl LiveSession {
         let hub = self.hub()?;
         {
             let starts = self.configuring.lock().await;
-            let (id, at_ms) = (self.id.clone(), now_ms());
+            let (id, at_ms) = (self.id.clone(), hub.now_ms());
             if let Some(wait) = hub.blocking(move |store| store.call_off_session_wait(&id, &wait, at_ms)).await? {
                 info!(name: "wait.called_off", %wait, session_id = %self.id, "The person called off a wait");
                 hub.wait_reads_settled().await;

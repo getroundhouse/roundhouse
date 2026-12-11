@@ -25,6 +25,15 @@ pub const CONVERSATION_STOP: &str = "conversation-stop";
 pub const TAKE_OVER: &str = "conversation-take-over";
 pub const CONVERSATION_BAR: &str = Region::ConversationBar.id();
 
+/// A chat being talked to, from the start of dictation until what was said has settled.
+pub(super) struct Talking {
+    chat: SessionId,
+    /// What the composer held as talking began, which isn't part of what they say, and is put back once it's sent.
+    before: String,
+    /// What was typed since, which waits to go in until what's said has, so it isn't said too.
+    typed: String,
+}
+
 impl WorkspacePane {
     fn conversation_here<'a>(&self, cx: &'a App) -> Option<&'a Conversation> {
         self.conversation_of(self.active.as_ref()?, cx).filter(|conversation| conversation.is_here())
@@ -77,41 +86,47 @@ impl WorkspacePane {
     }
 
     /// What the composer held as dictation began isn't part of what they say.
-    pub(super) fn talking(&mut self, cx: &mut Context<Self>) {
-        if self.dictation_chat != self.active {
+    pub(super) fn start_talking(&mut self, cx: &mut Context<Self>) {
+        if self.dictation_chat != self.active || self.conversation_here(cx).is_none() {
             return;
         }
-        if let (Some(conversation), Some(id)) = (self.conversation_here(cx), self.active.clone()) {
-            conversation.talk();
-            self.typed_before_talking = Some((id, self.composer.read(cx).text().to_string()));
-        }
+        let Some(chat) = self.active.clone() else { return };
+        self.conversations.update(cx, |conversations, _| conversations.talk(&chat));
+        self.talking = Some(Talking { chat, before: self.composer.read(cx).text().to_string(), typed: String::new() });
     }
 
-    /// Puts back what the composer held before. Returns whether it was said in conversation mode, rather than
-    /// dictated.
+    /// Puts back what the composer held before, and then what was typed meanwhile. Returns whether it was said in
+    /// conversation mode, rather than dictated.
     pub(super) fn send_said(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((talking_in, before)) = self.typed_before_talking.take() else { return false };
         // Another chat shows now, whose composer holds its own words: nothing of them was said.
-        if self.active.as_ref() != Some(&talking_in) {
-            if let Some(conversation) = self.conversation_of(&talking_in, cx) {
-                conversation.let_go(false);
-            }
+        if self.talking.as_ref().is_some_and(|talking| self.active.as_ref() != Some(&talking.chat)) {
+            self.let_go_unsaid(cx);
             return false;
         }
+        let Some(Talking { chat, before, typed }) = self.talking.take() else { return false };
         let now = self.composer.read(cx).text().to_string();
         let said = said_since(&before, &now).trim().to_string();
         let transcript = self.transcript().filter(|_| !said.is_empty());
         let sent = transcript
             .is_some_and(|t| t.update(cx, |t, cx| t.send_prompt_with(Prompt::new(said.clone()).said_out_loud(), cx)));
-        if let Some(conversation) = self.conversation_here(cx) {
-            conversation.let_go(sent);
-        }
+        // After it's sent, so an end asked for meanwhile comes after it.
+        self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, sent));
         if sent {
             self.sent_from_composer(said, true, cx);
             self.composer.update(cx, |composer, cx| composer.set_value(before, window, cx));
             self.keep_typed(true, cx);
         }
+        if !typed.is_empty() {
+            self.composer.update(cx, |composer, cx| composer.insert(typed, window, cx));
+        }
         true
+    }
+
+    /// Lets go of the chat being talked to with nothing sent, so an end asked for meanwhile goes to the hub and the
+    /// voice reads again.
+    pub(super) fn let_go_unsaid(&mut self, cx: &mut App) {
+        let Some(Talking { chat, .. }) = self.talking.take() else { return };
+        self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, false));
     }
 
     pub(super) fn conversation_button(&self, window: &Window, cx: &mut Context<Self>) -> Slot {
@@ -215,7 +230,7 @@ impl WorkspacePane {
     fn hearing(&self, window: &Window, cx: &mut Context<Self>) -> (Lucide, AnyElement, Vec<AnyElement>) {
         let field = self.dictation.read(cx);
         let now = self.composer.read(cx).text().to_string();
-        let before = self.typed_before_talking.as_ref().map_or("", |(_, before)| before.as_str());
+        let before = self.talking.as_ref().map_or("", |talking| talking.before.as_str());
         let heard = said_since(before, &now).trim().to_string();
         // Once it's longer than the bar it loses its start, so the words being said now stay in view.
         let words = h_flex()
@@ -284,8 +299,10 @@ impl WorkspacePane {
     fn leave_to_type(&mut self, typed: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         self.end_conversation(cx);
         window.focus(&self.composer.focus_handle(cx), cx);
-        if let Some(typed) = typed {
-            self.composer.update(cx, |composer, cx| composer.insert(typed, window, cx));
+        let Some(typed) = typed else { return };
+        match self.talking.as_mut().filter(|talking| self.active.as_ref() == Some(&talking.chat)) {
+            Some(talking) => talking.typed.push_str(&typed),
+            None => self.composer.update(cx, |composer, cx| composer.insert(typed, window, cx)),
         }
     }
 

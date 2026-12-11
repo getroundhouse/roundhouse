@@ -164,10 +164,10 @@ fn hello(hub: &Hub, request: &ClientRequest) -> Result<HelloReply, ApiError> {
 
 #[cfg(test)]
 impl Gate {
-    /// A connection from a client on the hub's machine, as the loopback endpoint admits one, for a test that serves it
-    /// on an in-memory stream.
-    pub(super) fn on_this_machine(hub: &Arc<Hub>) -> Gate {
-        let link = DeviceLink::named("a-test-key", "test");
+    /// A connection from a client on the hub's machine, taken to be admitted by `key`, listed as `name`, without the
+    /// list being read, so revoking `key` doesn't close it.
+    pub(super) fn on_this_machine(hub: &Arc<Hub>, key: &str, name: &str) -> Gate {
+        let link = DeviceLink::named(key, name);
         Gate::dialed(hub, link, Arc::new(watch::Sender::new(false)), Endpoint::Loopback)
     }
 }

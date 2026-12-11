@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use protocol::client::{ApiError, HubNotice};
+use protocol::client::ApiError;
 use protocol::model::{ClientDevice, Ending, MessageId, SettledBy, SpokenThrough};
 use tokio::sync::watch;
 use tracing::{Instrument as _, error};
@@ -37,6 +37,11 @@ struct Speaking {
 impl ReadingOut {
     pub(super) fn speaking(&self) -> Option<SpokenThrough> {
         self.speaking.as_ref().map(|speaking| speaking.through.clone())
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn seed_speaking(&mut self, through: Option<SpokenThrough>) {
+        self.speaking = through.map(|through| Speaking { through, connection: 0 });
     }
 }
 
@@ -162,10 +167,6 @@ impl LiveSession {
 
     /// Records how the reply `message` was heard, for a caller holding `settling`.
     async fn keep(&self, hub: &Hub, message: MessageId, ending: Ending, by: SettledBy) -> Result<(), ApiError> {
-        let id = self.id.clone();
-        if let Some(heard) = hub.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await? {
-            hub.notify(HubNotice::ReplyHeard(heard));
-        }
-        Ok(())
+        hub.reply_heard_kept(self.id.clone(), message, ending, by).await
     }
 }

@@ -7,8 +7,10 @@ mod tests;
 
 mod locked;
 mod login_file;
+mod memory;
 mod secret;
 
 pub(crate) use locked::{Locked, LoginFiles};
 pub(crate) use login_file::LoginFile;
+pub use memory::SecretsInMemory;
 pub(crate) use secret::{LoginSecret, Stored};

@@ -10,7 +10,7 @@ pub(super) fn older_database(path: &Path, backups: &Path, version: usize) -> Con
         crate::store::migrated::copy_to(path);
     }
     let mut conn = open_connection(path).unwrap();
-    migrate_to(&mut conn, backups, version).unwrap();
+    migrate_to(&mut conn, Some(backups), version).unwrap();
     conn.execute("INSERT INTO repos (id, name, path, created_at_ms) VALUES ('r', 'repo', '/repo', 0)", []).unwrap();
     conn
 }

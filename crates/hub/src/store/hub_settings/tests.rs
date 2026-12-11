@@ -1,7 +1,8 @@
 use protocol::model::HubSettingsChange;
 
+use crate::browser_sessions::HubBrowser;
 use crate::store::tests::store_with_session;
-use crate::store::{OneValue, lock, older, schema};
+use crate::store::{OneValue, Store, lock, older, schema};
 
 fn keep_awake(on: bool) -> HubSettingsChange {
     HubSettingsChange { keep_awake: Some(on), ..HubSettingsChange::default() }
@@ -13,6 +14,11 @@ fn allow_asked(on: bool) -> HubSettingsChange {
 
 fn browser(on: bool) -> HubSettingsChange {
     HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
+}
+
+/// The store [`store_with_session`] opened in `dir`, opened again as the next hub opens it.
+fn reopened(dir: &std::path::Path) -> Store {
+    Store::open(&dir.join("hub.db"), &dir.join("backups"), HubBrowser::of_a_test_in(dir)).unwrap()
 }
 
 #[test]
@@ -31,8 +37,7 @@ fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_rememb
     assert_eq!(listed.hub_settings, Some(off.clone()));
     assert_eq!(listed.rev, off.rev, "the list is as new as the change");
     drop(store);
-    let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
-    assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), off);
+    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), off);
 }
 
 #[test]
@@ -58,8 +63,7 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
     assert!(on.keep_awake, "the other setting is left as it was");
     assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
     drop(store);
-    let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
-    assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), on);
+    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
 }
 
 /// It reaches whatever the hub's machine does, so it's off on every hub, new or updated, until someone turns it on. A
@@ -70,7 +74,10 @@ fn a_hubs_browser_is_off_new_or_updated_until_someone_turns_it_on_and_then_remem
     let store = store_with_session(dir.path());
     let at_first = store.hub_settings().unwrap();
     let updated = older::store_from_before(updated_dir.path(), schema::BEFORE_BROWSER_ON, "").hub_settings().unwrap();
-    let off = crate::browser_sessions::runs_here().then_some(false);
+    let off = match HubBrowser::of_a_test_in(dir.path()) {
+        HubBrowser::CanRun => Some(false),
+        HubBrowser::CantRun => None,
+    };
 
     let on = store.change_hub_settings(&browser(true)).unwrap();
 
@@ -79,8 +86,19 @@ fn a_hubs_browser_is_off_new_or_updated_until_someone_turns_it_on_and_then_remem
     assert!(on.keep_awake && on.allow_asked_in_full_access == Some(false), "the other settings are left as they were");
     assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
     drop(store);
-    let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
-    assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), on);
+    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
+}
+
+/// Whatever it kept, as a hub on a machine Chrome for Testing has no build for, or one given no browser, says.
+#[test]
+fn a_hub_that_cant_run_a_browser_says_nothing_of_one_whatever_it_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    store_with_session(dir.path()).change_hub_settings(&browser(true)).unwrap();
+
+    let cant = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups"), HubBrowser::CantRun).unwrap();
+
+    assert_eq!(cant.hub_settings().unwrap().browser_on, None);
+    assert_eq!(cant.list_records().unwrap().hub_settings.unwrap().browser_on, None);
 }
 
 /// A hub from before it recorded them has none, so every client takes every provider as set up until the hub that
@@ -126,7 +144,8 @@ fn a_hub_is_given_an_id_once_and_keeps_it() {
     let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     // Each runs every migration from nothing, since one of them chooses the ID, and a test's usual store is a copy of
     // one they ran on once.
-    let open = |dir: &std::path::Path| crate::store::Store::open(&dir.join("hub.db"), &dir.join("backups")).unwrap();
+    let open =
+        |dir: &std::path::Path| Store::open(&dir.join("hub.db"), &dir.join("backups"), HubBrowser::CantRun).unwrap();
     let store = open(first.path());
     let id = store.hub_id().unwrap();
     assert_eq!(id.as_str().len(), 32, "{id}");

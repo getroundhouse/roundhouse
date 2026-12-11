@@ -3,32 +3,32 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::{BUILD, BUILD_NUMBER, HubBuild, World};
 use desktop::app::{AppView, HubSource, Linking, Quitting, StoppedHub};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::VisualTestContext;
+use tempfile::TempDir;
+use test_hub::{HubBuild, TestHub};
 
 use crate::menus::{QUIT, choose};
-use crate::support::{FakeHub, Stack, Ui, wait_out_setup};
+use crate::support::{TestDaemon, Ui, direct_source, wait_out_setup};
 
 /// A test is a build from a checkout, which doesn't keep running in the menu bar until it's turned on.
-fn kept_in_the_menu_bar<'a>(cx: &'a mut gpui_kit::TestAppContext, stack: &Stack) -> Ui<'a> {
-    keep_in_the_menu_bar(&stack.settings_file());
-    let ui = Ui::open_with_a_repository(cx, stack);
+fn kept_in_the_menu_bar<'a>(cx: &'a mut gpui_kit::TestAppContext, daemon: &TestDaemon) -> Ui<'a> {
+    keep_in_the_menu_bar(&daemon.settings_file());
+    let ui = Ui::open_with_a_repository(cx, daemon);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
     ui
 }
 
-/// Opens the app, kept in the menu bar, on a fake hub, for tests that never stop or restart the hub.
-fn kept_in_the_menu_bar_on_a_fake_hub(cx: &mut gpui_kit::TestAppContext) -> (FakeHub, Ui<'_>) {
-    let mut world = World::default();
-    world.repo("signals");
-    world.hub = Some(HubBuild { version: BUILD, number: BUILD_NUMBER, on_demand: true });
-    let fake = FakeHub::holding(world);
-    keep_in_the_menu_bar(&fake.settings_file());
-    let ui = Ui::open_on(cx, &fake);
+/// Opens the app, kept in the menu bar, on a hub, for tests that never stop or restart the hub.
+fn kept_in_the_menu_bar_on_a_hub(cx: &mut gpui_kit::TestAppContext) -> (TestHub, TempDir, Ui<'_>) {
+    let hub = TestHub::builder().build_info(HubBuild::on_demand()).build();
+    hub.repo("signals");
+    let (dir, source) = direct_source(&hub);
+    keep_in_the_menu_bar(&source.paths.data_dir.join("settings.json"));
+    let ui = Ui::open_on_source(cx, source);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
-    (fake, ui)
+    (hub, dir, ui)
 }
 
 fn keep_in_the_menu_bar(settings: &std::path::Path) {
@@ -60,7 +60,7 @@ fn hub_runs(hub: &HubSource) -> bool {
 
 #[gpui_kit::test]
 fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &mut gpui_kit::TestAppContext) {
-    let (fake, mut ui) = kept_in_the_menu_bar_on_a_fake_hub(cx);
+    let (hub, _dir, mut ui) = kept_in_the_menu_bar_on_a_hub(cx);
 
     choose(&mut ui, QUIT.0, QUIT.1);
     assert!(in_the_menu_bar(&mut ui), "quitting from the menu");
@@ -80,16 +80,15 @@ fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &
     assert!(!in_the_menu_bar(&mut ui), "it asks over the window");
     ui.click("quit-act");
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(hub_runs(fake.source()), "the hub was left running");
+    assert!(hub.connect("test").is_ok(), "the hub was left running");
 }
 
 /// A run to try a change goes once its window is closed.
 #[gpui_kit::test]
 fn a_build_from_a_checkout_quits_as_its_window_closes_until_the_setting_is_on(cx: &mut gpui_kit::TestAppContext) {
-    let mut world = World::default();
-    world.repo("signals");
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let hub = TestHub::new();
+    hub.repo("signals");
+    let mut ui = Ui::open_on(cx, &hub);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
 
     assert!(VisualTestContext::from_window(ui.handle, ui.cx).simulate_close(), "the window stayed");
@@ -98,8 +97,8 @@ fn a_build_from_a_checkout_quits_as_its_window_closes_until_the_setting_is_on(cx
 
 #[gpui_kit::test]
 fn the_item_s_quit_can_stop_the_app_s_hub_too(cx: &mut gpui_kit::TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = kept_in_the_menu_bar(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut ui = kept_in_the_menu_bar(cx, &daemon);
 
     open_the_item(&mut ui);
     use_the_item(&mut ui, Some(Choice::Quit));
@@ -107,30 +106,30 @@ fn the_item_s_quit_can_stop_the_app_s_hub_too(cx: &mut gpui_kit::TestAppContext)
     ui.click("quit-stop-hub");
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(!hub_runs(&stack.hub), "the hub is still running");
+    assert!(!hub_runs(&daemon.hub), "the hub is still running");
 }
 
 /// Quitting doesn't wait on the hub, so a hub that doesn't answer can't keep the app from quitting.
 #[gpui_kit::test]
 fn the_item_s_quit_waits_on_nothing_the_menu_didn_t_read(cx: &mut gpui_kit::TestAppContext) {
-    let (fake, mut ui) = kept_in_the_menu_bar_on_a_fake_hub(cx);
+    let (hub, _dir, mut ui) = kept_in_the_menu_bar_on_a_hub(cx);
 
     use_the_item(&mut ui, Some(Choice::Quit));
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert!(ui.asked().is_none());
-    assert!(hub_runs(fake.source()));
+    assert!(hub.connect("test").is_ok());
 }
 
 /// Such as one the command line started.
 #[gpui_kit::test]
 fn a_hub_started_while_the_app_s_is_stopped_is_connected_to(cx: &mut gpui_kit::TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = kept_in_the_menu_bar(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut ui = kept_in_the_menu_bar(cx, &daemon);
     use_the_item(&mut ui, Some(Choice::Stop));
     ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
 
-    drop(stack.client());
+    drop(daemon.client());
     let view = ui.view.clone();
     ui.cx.update(|cx| view.update(cx, AppView::connect));
 
@@ -139,26 +138,26 @@ fn a_hub_started_while_the_app_s_is_stopped_is_connected_to(cx: &mut gpui_kit::T
 
 #[gpui_kit::test]
 fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: &mut gpui_kit::TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = kept_in_the_menu_bar(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut ui = kept_in_the_menu_bar(cx, &daemon);
     open_the_item(&mut ui);
     assert!(offers(&mut ui, Choice::Restart));
 
     use_the_item(&mut ui, Some(Choice::Stop));
 
     ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
-    assert!(!hub_runs(&stack.hub), "the app started another hub");
+    assert!(!hub_runs(&daemon.hub), "the app started another hub");
     use_the_item(&mut ui, None);
     assert!(offers(&mut ui, Choice::Start));
     use_the_item(&mut ui, Some(Choice::Start));
     ui.wait("the hub to start again", |ui| matches!(ui.view().linking(), Linking::Ready));
-    assert!(hub_runs(&stack.hub));
+    assert!(hub_runs(&daemon.hub));
 }
 
 #[gpui_kit::test]
 fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx: &mut gpui_kit::TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = kept_in_the_menu_bar(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut ui = kept_in_the_menu_bar(cx, &daemon);
     ui.new_workspace();
     // Stop asks first while the setup script runs, and this is about stopping, not the question.
     wait_out_setup(&mut ui);
@@ -183,29 +182,29 @@ fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx
     ui.click("hub-switcher");
     ui.click_menu_item("Start the hub");
     ui.wait("the hub to start from the switcher", |ui| matches!(ui.view().linking(), Linking::Ready));
-    assert!(hub_runs(&stack.hub));
+    assert!(hub_runs(&daemon.hub));
 }
 
 #[gpui_kit::test]
 fn restarting_the_app_s_hub_from_the_item_connects_to_the_next(cx: &mut gpui_kit::TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = kept_in_the_menu_bar(cx, &stack);
-    let pid = |stack: &Stack| local_hub::admin(&stack.hub.paths).and_then(|hub| hub.status()).map(|s| s.pid);
-    let before = pid(&stack).unwrap();
+    let daemon = TestDaemon::new();
+    let mut ui = kept_in_the_menu_bar(cx, &daemon);
+    let pid = |daemon: &TestDaemon| local_hub::admin(&daemon.hub.paths).and_then(|hub| hub.status()).map(|s| s.pid);
+    let before = pid(&daemon).unwrap();
 
     use_the_item(&mut ui, Some(Choice::Restart));
 
     ui.wait("the next hub", |ui| {
-        matches!(ui.view().linking(), Linking::Ready) && pid(&stack).is_ok_and(|now| now != before)
+        matches!(ui.view().linking(), Linking::Ready) && pid(&daemon).is_ok_and(|now| now != before)
     });
 }
 
 #[gpui_kit::test]
 fn stopping_the_app_s_hub_asks_first_while_agents_are_at_work(cx: &mut gpui_kit::TestAppContext) {
-    let stack = Stack::new();
-    let mut hub = stack.start_stand_in_hub(&["--speaks-this-protocol", "--running", "2"]);
-    keep_in_the_menu_bar(&stack.settings_file());
-    let mut ui = Ui::open(cx, &stack);
+    let daemon = TestDaemon::new();
+    let mut hub = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--running", "2"]);
+    keep_in_the_menu_bar(&daemon.settings_file());
+    let mut ui = Ui::open(cx, &daemon);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
     ui.wait("the hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 

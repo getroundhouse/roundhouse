@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::{HOUR_MS, HubBuild, NOW_MS, World};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::model::{
     AttachmentId, CommentId, CommitId, ContextPart, ContextPartKind, ContextUsage, DiffComment, DiffSide, FileContents,
@@ -8,83 +7,103 @@ use protocol::model::{
     WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::chats;
+use test_hub::{HOUR_MS, HubBuild, NOW_MS, TestHub};
 
 use super::super::screens::FOCUS;
 use super::super::{file_chats, patch, pictures, pull_requests, typed_chats, worktree};
 use super::accounts;
 
-pub(in super::super) fn finishing_update() -> World {
+pub(in super::super) fn finishing_update() -> TestHub {
     older_hub(true)
 }
 
-pub(in super::super) fn own_hub() -> World {
+pub(in super::super) fn own_hub() -> TestHub {
     older_hub(false)
 }
 
-pub(in super::super) fn hub_update_found() -> World {
-    let mut world = older_hub(false);
-    world.observe(protocol::fixtures::observed::release_offered(Some(client_core::fake_hub::BUILD)));
-    world.hub_update = Some(protocol::model::HubUpdate {
+pub(in super::super) fn hub_update_found() -> TestHub {
+    let hub = older_hub(false);
+    hub.observe(protocol::fixtures::observed::release_offered(Some(test_hub::BUILD)));
+    hub.set_hub_update(protocol::model::HubUpdate {
         looked_at_ms: NOW_MS - HOUR_MS / 2,
         problem: None,
         attempt: None,
         rev: Rev::default(),
     });
-    world
+    hub
 }
 
-fn older_hub(on_demand: bool) -> World {
-    let mut world = conversation();
-    world.hub = Some(HubBuild { version: "0.9.0", number: 1, on_demand });
-    world
+fn older_hub(on_demand: bool) -> TestHub {
+    let hub = TestHub::builder().build_info(HubBuild::older("0.9.0", 1, on_demand)).build();
+    conversation_on(&hub);
+    hub
 }
 
 /// Returns the screen's own workspace, which comes after the first repository's others.
-pub(in super::super) fn sidebar(world: &mut World) -> WorkspaceId {
-    let roundhouse = world.repo("roundhouse");
-    let signal_box = world.repo("signal-box");
+pub(in super::super) fn sidebar(hub: &TestHub) -> WorkspaceId {
+    let roundhouse = hub.repo("roundhouse");
+    let signal_box = hub.repo("signal-box");
     for (name, status) in
         [("alder", SessionStatus::Idle), ("birch", SessionStatus::Running), ("cedar", SessionStatus::WaitingApproval)]
     {
-        let id = world.workspace(&roundhouse, name);
-        world.chat(&id, status, Vec::new());
+        let id = hub.workspace(&roundhouse, name);
+        hub.chat(&id, status, Vec::new());
     }
-    let focus = world.workspace(&roundhouse, FOCUS);
+    let focus = hub.workspace(&roundhouse, FOCUS);
     for (name, status) in [("elm", SessionStatus::Interrupted), ("fir", SessionStatus::Idle)] {
-        let id = world.workspace(&signal_box, name);
-        world.chat(&id, status, Vec::new());
+        let id = hub.workspace(&signal_box, name);
+        hub.chat(&id, status, Vec::new());
     }
-    let archived = world.workspace(&signal_box, "hazel");
-    world.workspace_mut(&archived).status = WorkspaceStatus::Archived;
-    worktree::put_in(world);
+    let archived = hub.workspace(&signal_box, "hazel");
+    hub.update_workspace(&archived, |ws| ws.status = WorkspaceStatus::Archived);
+    worktree::put_in(hub);
     focus
 }
 
-pub(in super::super) fn conversation() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    converse(&mut world, &focus);
-    world
+pub(super) fn conversation_on(hub: &TestHub) {
+    let focus = sidebar(hub);
+    converse(hub, &focus);
 }
 
-pub(in super::super) fn archiving() -> World {
-    let mut world = conversation();
-    world.workspace_mut(&WorkspaceId::from("ws-1")).status = WorkspaceStatus::Archiving;
-    world
+pub(in super::super) fn conversation() -> TestHub {
+    let hub = TestHub::new();
+    conversation_on(&hub);
+    hub
 }
 
-pub(in super::super) fn context() -> World {
+pub(in super::super) fn archiving() -> TestHub {
+    let hub = conversation();
+    hub.update_workspace(&WorkspaceId::from("ws-1"), |ws| ws.status = WorkspaceStatus::Archiving);
+    hub
+}
+
+pub(in super::super) fn context() -> TestHub {
     context_on(accounts::found(), how_full())
 }
 
-fn context_on(account: accounts::Heard, context: ContextUsage) -> World {
-    let mut world = conversation();
-    let chat = world.sessions.last_mut().unwrap();
-    chat.account = Some(account.account.id.clone());
-    let chat = chat.id.clone();
-    world.say_context(&chat, context);
-    accounts::hold(&mut world, vec![account]);
-    world
+pub(super) fn context_in(hub: &TestHub) {
+    context_with(hub, accounts::found(), how_full());
+}
+
+pub(super) fn context_base() -> TestHub {
+    let hub = conversation();
+    let chat = hub.last_session_id().unwrap();
+    hub.say_context(&chat, how_full());
+    hub
+}
+
+fn context_on(account: accounts::Heard, context: ContextUsage) -> TestHub {
+    let hub = TestHub::new();
+    context_with(&hub, account, context);
+    hub
+}
+
+fn context_with(hub: &TestHub, account: accounts::Heard, context: ContextUsage) {
+    conversation_on(hub);
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| session.account = Some(account.account.id.clone()));
+    hub.say_context(&chat, context);
+    accounts::hold(hub, vec![account]);
 }
 
 fn how_full() -> ContextUsage {
@@ -108,7 +127,7 @@ fn how_full() -> ContextUsage {
     }
 }
 
-pub(in super::super) fn context_with_a_models_limit() -> World {
+pub(in super::super) fn context_with_a_models_limit() -> TestHub {
     let fables = UsageLimit {
         window: LimitWindow::ModelSevenDays,
         model: Some(ModelLabel::new("Fable")),
@@ -121,7 +140,7 @@ pub(in super::super) fn context_with_a_models_limit() -> World {
     context_on(found, how_full())
 }
 
-pub(in super::super) fn context_capped() -> World {
+pub(in super::super) fn context_capped() -> TestHub {
     let mut context = how_full();
     (context.used_tokens, context.model_tokens, context.max_set_by) =
         (465_200, Some(1_000_000), Some(MaxSetBy::Settings));
@@ -135,63 +154,63 @@ pub(in super::super) fn context_capped() -> World {
     context_on(accounts::found(), context)
 }
 
-pub(in super::super) fn context_without_limits() -> World {
+pub(in super::super) fn context_without_limits() -> TestHub {
     context_on(accounts::Heard { limits: None, ..accounts::found() }, how_full())
 }
 
 /// It took a little longer as the hub saw it than the agent counted, and the hub's count is the one shown.
-pub(in super::super) fn finished_chat(world: &mut World, workspace: &WorkspaceId) {
-    let chat = world.chat(workspace, SessionStatus::Idle, chats::finished());
-    world.last_turn_took(&chat, 108_000);
+pub(in super::super) fn finished_chat(hub: &TestHub, workspace: &WorkspaceId) {
+    let chat = hub.chat(workspace, SessionStatus::Idle, chats::finished());
+    hub.last_turn_took(&chat, 108_000);
 }
 
-pub(in super::super) fn planning() -> World {
+pub(in super::super) fn planning() -> TestHub {
     in_plan_mode(conversation())
 }
 
-pub(in super::super) fn in_plan_mode(mut world: World) -> World {
-    let focus = world.workspaces.iter().find(|w| w.name == FOCUS).unwrap().id.clone();
-    let chat = world.sessions.iter_mut().find(|s| s.workspace_id == focus).unwrap();
-    chat.mode = protocol::fixtures::plan_mode();
-    world
+pub(in super::super) fn in_plan_mode(hub: TestHub) -> TestHub {
+    let focus = hub.find_workspace(FOCUS).unwrap();
+    let chat = hub.sessions(&focus)[0].id.clone();
+    hub.update_session(&chat, |session| session.mode = protocol::fixtures::plan_mode());
+    hub
 }
 
-pub(in super::super) fn converse(world: &mut World, focus: &WorkspaceId) {
-    world.workspace_mut(focus).branch = "sidebar-pr-state".into();
-    finished_chat(world, focus);
+pub(in super::super) fn converse(hub: &TestHub, focus: &WorkspaceId) {
+    hub.update_workspace(focus, |ws| ws.branch = "sidebar-pr-state".into());
+    finished_chat(hub, focus);
     let mut open = pull_requests::checked(pull_requests::open(), 5, 0, 0);
     open.pull_request.number = PullRequestNumber::try_from(182).unwrap();
     let about = &mut open.pull_request.summary.said.about;
     about.url = "https://example.com/pull/182".to_string();
     about.title = "Show PR state in the sidebar".to_string();
-    world.github_says.pull_requests.insert(focus.clone(), open);
+    hub.set_pull_request(focus, Some(&open));
 }
 
 /// The chat showing is read, as it is on screen.
-pub(in super::super) fn unread() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let alder = world.workspaces.iter().find(|w| w.name == "alder").unwrap().id.clone();
+pub(in super::super) fn unread() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let alder = hub.find_workspace("alder").unwrap();
     let reply = chats::answered(
         "Why does the hub log a warning on every reconnect?",
         "It logs one each time a client goes without saying goodbye. That's ordinary, so it should be a debug line.",
     );
-    let elsewhere = world.chat(&alder, SessionStatus::Idle, reply);
-    world.unread(&elsewhere);
+    let elsewhere = hub.chat(&alder, SessionStatus::Idle, reply);
+    hub.unread(&elsewhere);
     // Older than the conversation, so the app opens the workspace on that instead, as it opens the chat last worked in.
     let reply = chats::answered(
         "Which colours does GitHub use for a PR's state?",
         "Green for open, purple for merged, red for closed, and grey for a draft.",
     );
-    let other_chat = world.chat(&focus, SessionStatus::Idle, reply);
-    world.unread(&other_chat);
-    converse(&mut world, &focus);
-    world
+    let other_chat = hub.chat(&focus, SessionStatus::Idle, reply);
+    hub.unread(&other_chat);
+    converse(&hub, &focus);
+    hub
 }
 
-pub(in super::super) fn chat_tabs() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+pub(in super::super) fn chat_tabs() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     for (prompt, reply) in [
         (
             "Which colours does GitHub use for a PR's state?",
@@ -202,15 +221,15 @@ pub(in super::super) fn chat_tabs() -> World {
             "It logs one each time a client goes without saying goodbye.",
         ),
     ] {
-        world.chat(&focus, SessionStatus::Idle, chats::answered(prompt, reply));
+        hub.chat(&focus, SessionStatus::Idle, chats::answered(prompt, reply));
     }
-    converse(&mut world, &focus);
-    world
+    converse(&hub, &focus);
+    hub
 }
 
-pub(in super::super) fn closed_chats() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+pub(in super::super) fn closed_chats() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     for (prompt, reply, minutes_before_now) in [
         (
             "Why does the hub log a warning on every reconnect?",
@@ -223,23 +242,23 @@ pub(in super::super) fn closed_chats() -> World {
             9,
         ),
     ] {
-        let chat = world.chat(&focus, SessionStatus::Idle, chats::answered(prompt, reply));
-        world.close(&chat, minutes_before_now);
+        let chat = hub.chat(&focus, SessionStatus::Idle, chats::answered(prompt, reply));
+        hub.close(&chat, minutes_before_now);
     }
-    converse(&mut world, &focus);
-    world
+    converse(&hub, &focus);
+    hub
 }
 
-pub(in super::super) fn titled() -> World {
+pub(in super::super) fn titled() -> TestHub {
     with_titles(conversation())
 }
 
-/// The unread world with each workspace titled, so a row's menu offers a new title.
-pub(in super::super) fn unread_titled() -> World {
+/// The unread hub with each workspace titled, so a row's menu offers a new title.
+pub(in super::super) fn unread_titled() -> TestHub {
     with_titles(unread())
 }
 
-fn with_titles(mut world: World) -> World {
+fn with_titles(hub: TestHub) -> TestHub {
     let titles = [
         ("alder", "Fix the login redirect"),
         ("birch", "Speed up opening a large diff"),
@@ -248,41 +267,47 @@ fn with_titles(mut world: World) -> World {
         ("elm", "Retry a failed setup"),
         ("fir", "Read settings from TOML"),
     ];
-    for workspace in &mut world.workspaces {
-        workspace.title =
-            titles.iter().find(|(name, _)| *name == workspace.name).and_then(|(_, title)| Title::tidied(title));
+    for (name, title) in titles {
+        if let Some(id) = hub.find_workspace(name) {
+            hub.update_workspace(&id, |ws| ws.title = Title::tidied(title));
+        }
     }
-    world
+    hub
 }
 
-pub(in super::super) fn chat_world(status: SessionStatus, events: Vec<protocol::event::EventBody>) -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    world.chat(&focus, status, events);
-    world
+pub(in super::super) fn chat_world(status: SessionStatus, events: Vec<protocol::event::EventBody>) -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    hub.chat(&focus, status, events);
+    hub
 }
 
-pub(in super::super) fn attachments() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+pub(in super::super) fn attachments() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     let shot = pictures::badge(450, true);
     let attached = [
         ("shot-1", "Screenshot 2026-11-01 at 10.24.png", MediaType::Png, shot),
         ("log-1", "layout.log", MediaType::Text, chats::LAYOUT_LOG.as_bytes().to_vec()),
     ];
     let mut carried = Vec::new();
+    let mut payloads = Vec::new();
     for (id, name, media_type, data) in attached {
         let size_bytes = u64::try_from(data.len()).unwrap();
-        carried.push(Attachment { id: AttachmentId::from(id), name: name.to_string(), media_type, size_bytes });
-        world.attachments.insert(AttachmentId::from(id), data);
+        let attachment = Attachment { id: AttachmentId::from(id), name: name.to_string(), media_type, size_bytes };
+        carried.push(attachment.clone());
+        payloads.push((attachment, data));
     }
-    world.chat(&focus, SessionStatus::Idle, chats::attached(carried));
-    world
+    let chat = hub.chat(&focus, SessionStatus::Idle, chats::attached(carried));
+    for (attachment, data) in payloads {
+        hub.attachments().add_to_session(&chat, &attachment, data);
+    }
+    hub
 }
 
-pub(in super::super) fn read_image() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
+pub(in super::super) fn read_image() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
     // Short enough that the call it opens from stays in sight above it, under the composer.
     let shot = pictures::badge(300, true);
     let size_bytes = u64::try_from(shot.len()).unwrap();
@@ -292,25 +317,27 @@ pub(in super::super) fn read_image() -> World {
         media_type: MediaType::Png,
         size_bytes,
     };
-    world.attachments.insert(image.id.clone(), shot);
-    world.chat(&focus, SessionStatus::Idle, file_chats::read_image(image));
-    world
+    let chat = hub.chat(&focus, SessionStatus::Idle, file_chats::read_image(image.clone()));
+    hub.attachments().add_from_agent(&chat, &image, shot);
+    hub
 }
 
-pub(in super::super) fn made_image() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    let (looked_at, made) = codex_images(&mut world);
-    world.chat(&focus, SessionStatus::Idle, typed_chats::images(looked_at, made));
-    world
+pub(in super::super) fn made_image() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let (looked_at, made) = codex_images(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Idle, typed_chats::images(looked_at.clone(), made.clone()));
+    hub.attachments().add_from_agent(&chat, &looked_at, pictures::signal_board());
+    hub.attachments().add_from_agent(&chat, &made, pictures::signal_at_caution());
+    hub
 }
 
-pub(in super::super) fn codex_images(world: &mut World) -> (Attachment, Attachment) {
-    let mut kept = |id: &str, name: &str, bytes: Vec<u8>| {
+pub(in super::super) fn codex_images(hub: &TestHub) -> (Attachment, Attachment) {
+    let kept = |id: &str, name: &str, bytes: Vec<u8>| {
         let size_bytes = u64::try_from(bytes.len()).unwrap();
         let image =
             Attachment { id: AttachmentId::from(id), name: name.into(), media_type: MediaType::Png, size_bytes };
-        world.attachments.insert(image.id.clone(), bytes);
+        hub.attachments().add(image.id.clone(), bytes);
         image
     };
     (
@@ -319,48 +346,41 @@ pub(in super::super) fn codex_images(world: &mut World) -> (Attachment, Attachme
     )
 }
 
-pub(in super::super) fn videos() -> World {
-    let mut world = diff();
-    worktree::put_videos_in(&mut world);
-    world
+pub(in super::super) fn videos() -> TestHub {
+    let hub = diff();
+    worktree::put_videos_in(&hub);
+    hub
 }
 
-pub(in super::super) fn diff() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    finished_chat(&mut world, &focus);
-    world.diffs.insert(
-        focus.clone(),
+pub(in super::super) fn diff() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    finished_chat(&hub, &focus);
+    hub.set_diff(
+        &focus,
         GitDiff { base_commit: CommitId::from(patch::BASE_COMMIT), patch: patch::patch(), truncated: false },
     );
     // So the lines git left out of the file the screens open can be shown.
-    world
-        .base_files
-        .insert(worktree::OPENED.to_string(), FileContents::Text { text: worktree::MODEL.to_string(), version: None });
-    world
-        .base_files
-        .insert(patch::SPEC.to_string(), FileContents::Text { text: patch::SPEC_BEFORE.to_string(), version: None });
-    world.comments.insert(
-        focus.clone(),
-        vec![DiffComment {
-            id: CommentId::from("comment-1"),
-            workspace_id: focus,
-            path: "crates/protocol/src/model.rs".to_string(),
-            side: DiffSide::New,
-            line: patch::PULL_REQUEST_LINE,
-            text: "Should this say when it was last checked, so a stale state can show as stale?".to_string(),
-            created_at_ms: 0,
-            rev: Rev::default(),
-        }],
-    );
-    world
+    hub.set_base_file(worktree::OPENED, FileContents::Text { text: worktree::MODEL.to_string(), version: None });
+    hub.set_base_file(patch::SPEC, FileContents::Text { text: patch::SPEC_BEFORE.to_string(), version: None });
+    hub.add_comment(&DiffComment {
+        id: CommentId::from("comment-1"),
+        workspace_id: focus,
+        path: "crates/protocol/src/model.rs".to_string(),
+        side: DiffSide::New,
+        line: patch::PULL_REQUEST_LINE,
+        text: "Should this say when it was last checked, so a stale state can show as stale?".to_string(),
+        created_at_ms: 0,
+        rev: Rev::default(),
+    });
+    hub
 }
 
-pub(in super::super) fn setup_failed() -> World {
-    let mut world = World::default();
-    let focus = sidebar(&mut world);
-    world.workspace_mut(&focus).setup = SetupStatus::Failed { code: Some(1) };
-    world.chat(&focus, SessionStatus::Idle, Vec::new());
-    world.setup_logs.insert(focus, chats::SETUP_LOG.to_string());
-    world
+pub(in super::super) fn setup_failed() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    hub.update_workspace(&focus, |ws| ws.setup = SetupStatus::Failed { code: Some(1) });
+    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.set_setup_log(&focus, chats::SETUP_LOG);
+    hub
 }

@@ -1,53 +1,34 @@
-//! The app decides what the window shows of a worktree, so most open on a fake hub holding a made-up worktree. What's
-//! read again once the worktree changes, what's opened as the hub goes, and a file typed in reaching the disk, need the
-//! real ones.
+//! The app decides what the window shows of a worktree, so most open on an in-memory hub holding a made-up worktree.
+//! What's opened as the hub goes, and a file typed in reaching the disk across a hub crash, need the real ones.
 
 #![cfg(test)]
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::World;
 use desktop::app::Linking;
 use desktop::file_view::FileView;
 use desktop::workspace_pane::{Opened, Showing};
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceId, WorktreeFiles};
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, LineCounts, SessionStatus,
+    WorkspaceId, WorktreeFiles,
+};
+use test_hub::TestHub;
 
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::{TestDaemon, Ui};
 
 /// It adds its files but for the folder git ignores.
-const PATCH: &str = "diff --git a/.gitignore b/.gitignore
-new file mode 100644
-index 0000000..1e2f3a4
---- /dev/null
-+++ b/.gitignore
-@@ -0,0 +1 @@
-+build/
-diff --git a/src/app/view.rs b/src/app/view.rs
-new file mode 100644
-index 0000000..2a1b3c4
---- /dev/null
-+++ b/src/app/view.rs
-@@ -0,0 +1 @@
-+fn view() {}
-diff --git a/src/lib.rs b/src/lib.rs
-new file mode 100644
-index 0000000..5d6e7f8
---- /dev/null
-+++ b/src/lib.rs
-@@ -0,0 +1 @@
-+mod app;
-";
+const PATCH: &str = concat!(
+    "diff --git a/.gitignore b/.gitignore\nnew file mode 100644\nindex 0000000..1e2f3a4\n--- /dev/null\n+++ b/.gitignore\n@@ -0,0 +1 @@\n+build/\n",
+    "diff --git a/src/app/view.rs b/src/app/view.rs\nnew file mode 100644\nindex 0000000..2a1b3c4\n--- /dev/null\n+++ b/src/app/view.rs\n@@ -0,0 +1 @@\n+fn view() {}\n",
+    "diff --git a/src/lib.rs b/src/lib.rs\nnew file mode 100644\nindex 0000000..5d6e7f8\n--- /dev/null\n+++ b/src/lib.rs\n@@ -0,0 +1 @@\n+mod app;\n",
+);
 
-/// Two files in folders added to the repository's `a.txt`, and a folder git ignores that holds only a folder.
-fn browsing<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    browse(cx, stack)
-}
-
-fn browse<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = Ui::open(cx, stack);
+fn browse<'a>(cx: &'a mut TestAppContext, daemon: &mut TestDaemon) -> (local_hub::Daemon, Ui<'a>) {
+    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let real = daemon.without_a_daemon();
+    let mut ui = Ui::open(cx, daemon);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     let workspace = ui.new_workspace();
     let worktree = ui.worktree(&workspace);
@@ -61,63 +42,68 @@ fn browse<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     // the tab clicked after the workspace's first change.
     ui.wait("the changes", |ui| ui.has("file-src/lib.rs"));
     show_all_files(&mut ui);
-    ui
+    (real, ui)
 }
 
 /// Two workspaces each make that change.
-pub(crate) fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
-    browsing_on_a_fake_hub_with(cx, |_| {})
+pub(crate) fn browsing_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId) {
+    browsing_on_a_hub_with(cx, |_| {})
 }
 
-/// As `browsing_on_a_fake_hub`, with what `change` adds to the hub's world, such as files to type in.
-pub(crate) fn browsing_on_a_fake_hub_with(
+fn listed(paths: &[&str], folders: &[&str]) -> WorktreeFiles {
+    let strings = |names: &[&str]| names.iter().map(ToString::to_string).collect();
+    WorktreeFiles { paths: strings(paths), folders: strings(folders), truncated: false }
+}
+
+fn worktree_with(extra: &[&str]) -> WorktreeFiles {
+    let mut paths = vec![".gitignore", "a.txt", "long.md", "notes.md", "src/app/view.rs", "src/lib.rs"];
+    paths.extend_from_slice(extra);
+    paths.sort_unstable();
+    listed(&paths, &["build"])
+}
+
+fn text_file(text: &str) -> FileContents {
+    FileContents::Text { text: text.to_string(), version: None }
+}
+
+/// As `browsing_on_a_hub`, with what `change` adds to the hub, such as files to type in.
+pub(crate) fn browsing_on_a_hub_with(
     cx: &mut TestAppContext,
-    change: impl FnOnce(&mut World),
-) -> (FakeHub, Ui<'_>, WorkspaceId) {
-    let strings = |names: &[&str]| Vec::from_iter(names.iter().map(ToString::to_string));
-    let listed = |paths: &[&str], folders: &[&str]| WorktreeFiles {
-        paths: strings(paths),
-        folders: strings(folders),
-        truncated: false,
-    };
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| world.workspace(&repo, name));
+    change: impl FnOnce(&TestHub),
+) -> (TestHub, Ui<'_>, WorkspaceId) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
     for workspace in &workspaces {
-        world.chat(workspace, SessionStatus::Idle, Vec::new());
-        let diff = GitDiff { base_commit: CommitId::from("0000000"), patch: PATCH.to_string(), truncated: false };
-        world.diffs.insert(workspace.clone(), diff);
+        hub.chat(workspace, SessionStatus::Idle, Vec::new());
+        hub.set_diff(
+            workspace,
+            GitDiff { base_commit: CommitId::from("0000000"), patch: PATCH.into(), truncated: false },
+        );
     }
-    world.worktree =
-        listed(&[".gitignore", "a.txt", "long.md", "notes.md", "src/app/view.rs", "src/lib.rs"], &["build"]);
-    world.worktree_folders.insert("build".to_string(), listed(&[], &["build/out"]));
-    world.worktree_folders.insert("build/out".to_string(), listed(&["build/out/app.txt"], &[]));
-    let files = [("src/lib.rs", "mod app;\n".to_string()), ("build/out/app.txt", "built\n".to_string())];
-    let files = files.into_iter().chain([("notes.md", NOTES.to_string()), ("long.md", paragraphs(LONG))]);
-    for (path, text) in files {
-        world.worktree_files.insert(path.to_string(), FileContents::Text { text, version: None });
+    hub.set_worktree(worktree_with(&[]));
+    hub.set_worktree_folder("build", listed(&[], &["build/out"]));
+    hub.set_worktree_folder("build/out", listed(&["build/out/app.txt"], &[]));
+    for (path, text) in [("src/lib.rs", "mod app;\n"), ("build/out/app.txt", "built\n"), ("notes.md", NOTES)] {
+        hub.set_worktree_file(path, text_file(text));
     }
-    change(&mut world);
-    let fake = FakeHub::holding(world);
-    let mut ui = Ui::open_on(cx, &fake);
+    let mut long = String::new();
+    for ix in 1..=LONG {
+        let _ = write!(long, "Paragraph **{ix}**.\n\n");
+    }
+    hub.set_worktree_file("long.md", text_file(&long));
+    change(&hub);
+    let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let showing = ui.view().selected().cloned().unwrap();
-    let other = workspaces.into_iter().find(|w| *w != showing).unwrap();
     show_all_files(&mut ui);
-    (fake, ui, other)
+    (hub, ui, workspaces.into_iter().find(|w| *w != showing).unwrap())
 }
 
 const NOTES: &str = "# Notes\n\nThe **sidebar** lists them.\n";
 
 /// Far more than the window shows.
 const LONG: usize = 300;
-
-fn paragraphs(count: usize) -> String {
-    (1..=count).fold(String::new(), |mut text, ix| {
-        _ = write!(text, "Paragraph **{ix}**.\n\n");
-        text
-    })
-}
 
 pub(crate) fn show_all_files(ui: &mut Ui<'_>) {
     ui.click("sidebar-tab-all-files");
@@ -151,7 +137,7 @@ pub(crate) fn open_lib(ui: &mut Ui<'_>) {
 
 #[gpui_kit::test]
 fn all_files_lists_the_worktree_in_folders_that_start_closed(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     assert!(ui.has("all-folder-src") && !ui.has("all-file-src/lib.rs"));
 
     ui.click("all-folder-src");
@@ -163,7 +149,7 @@ fn all_files_lists_the_worktree_in_folders_that_start_closed(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn a_file_clicked_in_all_files_shows_as_it_is_in_the_file_tab(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     let chats = ui.open_chats();
 
     open_lib(&mut ui);
@@ -173,17 +159,14 @@ fn a_file_clicked_in_all_files_shows_as_it_is_in_the_file_tab(cx: &mut TestAppCo
     ui.wait("the changes", |ui| ui.has("file-src/lib.rs"));
     ui.click("file-src/lib.rs");
 
-    assert_eq!(
-        tab(&ui),
-        (Showing::File, Some("src/lib.rs".to_string()), Some(Opened::Diff { untracked: false })),
-        "the same tab"
-    );
+    let diffed = (Showing::File, Some("src/lib.rs".to_string()), Some(Opened::Diff { untracked: false }));
+    assert_eq!(tab(&ui), diffed, "the same tab");
     assert_eq!(views(&ui), (Some("src/lib.rs".to_string()), None), "the diff in place of the file");
 }
 
 #[gpui_kit::test]
 fn a_file_clicked_in_all_files_takes_the_place_of_a_diff(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     ui.click("sidebar-tab-changes");
     ui.wait("the changes", |ui| ui.has("file-src/lib.rs"));
     ui.click("file-src/lib.rs");
@@ -199,7 +182,7 @@ fn a_file_clicked_in_all_files_takes_the_place_of_a_diff(cx: &mut TestAppContext
 /// It can hold hundreds of thousands of files.
 #[gpui_kit::test]
 fn a_folder_git_ignores_is_read_as_it_opens(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
     assert!(ui.has("all-folder-build") && !ui.has("all-folder-build/out"));
 
     ui.click("all-folder-build");
@@ -215,7 +198,7 @@ fn a_folder_git_ignores_is_read_as_it_opens(cx: &mut TestAppContext) {
 /// The composer isn't drawn while the file tab shows a file, so the file has to get the focus.
 #[gpui_kit::test]
 fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContext) {
-    let (_hub, mut ui, other) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, other) = browsing_on_a_hub(cx);
     let browsed = ui.view().selected().cloned().unwrap();
     open_lib(&mut ui);
     ui.click(SharedString::from(format!("workspace-{other}")));
@@ -228,29 +211,57 @@ fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContex
     assert_eq!(tab(&ui).0, Showing::Chat, "Ctrl-Tab moved on from the file");
 }
 
+fn open_build_out(ui: &mut Ui<'_>) {
+    ui.click("all-folder-build");
+    ui.wait("what's in the ignored folder", |ui| ui.has("all-folder-build/out"));
+    ui.click("all-folder-build/out");
+    ui.wait("what's in the folder in that", |ui| ui.has("all-file-build/out/app.txt"));
+}
+
 /// Through the worker's watch of the worktree, a file written with no turn is read again. One git ignores, which no
 /// summary of the changes lists, is read again only as a turn ends, or, where the chat covered it then, as it comes in
 /// front.
 #[gpui_kit::test]
 fn the_file_shown_is_read_again_as_it_changes_and_one_git_ignores_as_a_turn_ends(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = browsing(cx, &stack);
+    let (hub, mut ui, _) = browsing_on_a_hub(cx);
+    hub.agent();
     open_lib(&mut ui);
-    let worktree = ui.worktree(ui.view().selected().unwrap());
-    std::fs::write(worktree.join("src/lib.rs"), "mod app;\nmod more;\n").unwrap();
-    ui.wait("the file written", |ui| shown_text(ui).as_deref() == Some("mod app;\nmod more;\n"));
+    let (showing, changed) = (ui.view().selected().cloned().unwrap(), "mod app;\nmod more;\n");
+    let (worker, path) = (hub.worker(&showing), hub.workspace_record(&showing).path.unwrap());
+    worker.set_file("src/lib.rs", text_file(changed));
+    hub.advance_clock(1);
+    let summary = ChangeSummary::new(
+        CommitId::from("0000000"),
+        vec![ChangedFile {
+            path: "src/lib.rs".to_string(),
+            from: None,
+            status: ChangeStatus::Added,
+            lines: Some(LineCounts { added: 2, removed: 0 }),
+            version: Some(FileVersion::of(changed.as_bytes())),
+            name_not_utf8: false,
+        }],
+    );
+    assert!(worker.emit_changes(path, summary));
+    ui.wait("the file written", |ui| shown_text(ui).as_deref() == Some(changed));
 
-    ui.click("all-folder-build");
-    ui.wait("what's in the ignored folder", |ui| ui.has("all-folder-build/out"));
-    ui.click("all-folder-build/out");
-    ui.wait("what's in the folder in that", |ui| ui.has("all-file-build/out/app.txt"));
+    open_build_out(&mut ui);
     ui.click("all-file-build/out/app.txt");
     ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built\n"));
-    let chat = ui.active_chat();
-    ui.show_chat(&chat);
+    ui.show_chat(&ui.active_chat());
 
-    ui.have_the_agent_run("echo more >> build/out/app.txt && echo new > new.txt");
-    ui.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle) && ui.has("all-file-new.txt"));
+    hub.queue_turn(move |mut turn| {
+        let worker = worker.clone();
+        async move {
+            worker.set_file("build/out/app.txt", text_file("built\nmore\n"));
+            worker.set_worktree(worktree_with(&["new.txt"]));
+            turn.say("done");
+        }
+    });
+    let before = ui.reply_seq();
+    ui.paste_text("write ignored and new");
+    ui.press("enter");
+    ui.wait_for_turn_after(before);
+    ui.wait("the new file listed", |ui| ui.has("all-file-new.txt"));
     ui.click("show-file-tab");
 
     ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("built\nmore\n"));
@@ -264,29 +275,24 @@ fn list_again(ui: &mut Ui<'_>, file: &str) {
 /// Each step writes what only it waits for.
 #[gpui_kit::test]
 fn what_s_open_in_all_files_is_read_again_and_stays_open_as_the_worktree_changes(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = browsing(cx, &stack);
-    let worktree = ui.worktree(ui.view().selected().unwrap());
-    ui.click("all-folder-build");
-    ui.wait("what's in the ignored folder", |ui| ui.has("all-folder-build/out"));
-    ui.click("all-folder-build/out");
-    ui.wait("what's in the folder in that", |ui| ui.has("all-file-build/out/app.txt"));
+    let (hub, mut ui, _) = browsing_on_a_hub(cx);
+    let worker = hub.worker(ui.view().selected().unwrap());
+    open_build_out(&mut ui);
 
-    std::fs::write(worktree.join("build/out/later.txt"), "later\n").unwrap();
-    std::fs::create_dir_all(worktree.join("docs/spec")).unwrap();
-    std::fs::write(worktree.join("docs/spec/files.md"), "# Files\n").unwrap();
+    worker.set_folder("build/out", listed(&["build/out/app.txt", "build/out/later.txt"], &[]));
+    worker.set_worktree(worktree_with(&["docs/spec/files.md"]));
     list_again(&mut ui, "build/out/later.txt");
 
     ui.wait("the new folders, sharing a row", |ui| ui.has("all-folder-docs/spec"));
     ui.click("all-folder-docs/spec");
     assert!(ui.has("all-file-docs/spec/files.md"));
-    std::fs::write(worktree.join("docs/README.md"), "# Docs\n").unwrap();
+    worker.set_worktree(worktree_with(&["docs/README.md", "docs/spec/files.md"]));
     list_again(&mut ui, "docs/README.md");
     assert!(ui.has("all-folder-docs") && ui.has("all-folder-docs/spec"), "the split row is two now");
     assert!(ui.has("all-file-docs/spec/files.md"), "and both folders of the split row stay open");
 
     ui.click("all-folder-build");
-    std::fs::write(worktree.join("build/out/again.txt"), "again\n").unwrap();
+    worker.set_folder("build/out", listed(&["build/out/again.txt", "build/out/app.txt", "build/out/later.txt"], &[]));
     ui.click("all-folder-build");
     ui.wait("what's in the folder left open, now", |ui| ui.has("all-file-build/out/again.txt"));
 }
@@ -294,23 +300,21 @@ fn what_s_open_in_all_files_is_read_again_and_stays_open_as_the_worktree_changes
 /// It can't be read only because the connection has gone, so it isn't said to be unreadable.
 #[gpui_kit::test]
 fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let daemon = stack.without_a_daemon();
-    let mut ui = browse(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    let (real, mut ui) = browse(cx, &mut daemon);
     ui.click("all-folder-src");
     let all_files =
         ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.all_files.clone())).unwrap();
 
     ui.click_and_leave("all-folder-build");
     ui.click_and_leave("all-file-src/lib.rs");
-    local_hub::stop_hub(&stack.hub.paths).unwrap();
+    local_hub::stop_hub(&daemon.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
 
     assert_eq!(ui.view().error.as_deref(), None);
     assert!(ui.cx.read_entity(&all_files, |a, _| a.is_open("build")), "the folder stays open");
     assert_eq!(ui.cx.read_entity(&viewer(&ui), |v, _| v.unshown_reason()), None);
-    local_hub::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
+    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("what's in the folder", |ui| ui.has("all-folder-build/out"));
     ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;\n"));
@@ -320,11 +324,8 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
 /// so, and keeps what's typed.
 #[gpui_kit::test]
 fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    // So the app can't start another as it finds this one gone.
-    let _daemon = stack.without_a_daemon();
-    let mut ui = browse(cx, &stack);
+    let mut daemon = TestDaemon::new();
+    let (_real, mut ui) = browse(cx, &mut daemon);
     let file = ui.worktree(ui.view().selected().unwrap()).join("src/lib.rs");
     let on_disk = || std::fs::read_to_string(&file).unwrap();
     open_lib(&mut ui);
@@ -335,7 +336,7 @@ fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext)
     ui.press("secondary-s");
 
     ui.wait("the file to be saved", |_| on_disk() == "mod app; // typed\n");
-    let frozen = ui.freeze_hub(&stack);
+    let frozen = ui.freeze_hub(&daemon);
     ui.input("!");
     ui.press("secondary-s");
     ui.wait("the save on its way", |ui| saying(ui) == Some("Saving…"));
@@ -356,7 +357,7 @@ fn saying(ui: &Ui<'_>) -> Option<&'static str> {
 /// A Markdown file opens rendered, so a copy has its words and not its marks.
 #[gpui_kit::test]
 fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
 
     ui.click("all-file-notes.md");
     ui.wait("the file, rendered", |ui| rendered(ui).as_deref() == Some("Notes\n\nThe sidebar lists them."));
@@ -370,7 +371,7 @@ fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppCon
 
 #[gpui_kit::test]
 fn a_long_markdown_file_draws_what_s_in_sight_and_copies_all_of_it(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
+    let (_hub, mut ui, _) = browsing_on_a_hub(cx);
 
     ui.click("all-file-long.md");
 

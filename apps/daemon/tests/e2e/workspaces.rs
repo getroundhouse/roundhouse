@@ -12,15 +12,15 @@ use protocol::model::{
 };
 
 use crate::support::{
-    Stack, assistant_text, commit_settings, git, is_alive, next_notice_of, read_all, wait_for_setup, wait_for_turn_end,
-    wait_until, workspace_of,
+    TestDaemon, assistant_text, commit_settings, git, is_alive, next_notice_of, read_all, wait_for_setup,
+    wait_for_turn_end, wait_until, workspace_of,
 };
 
 #[test]
 fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_all_back() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     client.session_prompt(&session.id, "tool:echo work > work.txt; say:done", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -46,7 +46,7 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     wait_until("its files to be deleted", || left().is_ok_and(|left: Vec<_>| left == [".lock"]));
     assert_eq!(client.workspace_list(false).unwrap().len(), 0);
     assert_eq!(client.workspace_list(true).unwrap().len(), 1);
-    assert!(!git(&stack.repo(), &["branch", "--list", workspace.branch.as_str()]).is_empty());
+    assert!(!git(&daemon.repo(), &["branch", "--list", workspace.branch.as_str()]).is_empty());
 
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict));
@@ -66,9 +66,9 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
 
 #[test]
 fn archiving_keeps_a_branch_the_agent_renamed_and_restoring_finds_it() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "tool:git branch -m fix-the-login-bug; say:renamed", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
@@ -81,9 +81,9 @@ fn archiving_keeps_a_branch_the_agent_renamed_and_restoring_finds_it() {
 
 #[test]
 fn a_forced_archive_stops_a_running_agent() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "hang", None).unwrap();
     let mut agent_pid = None;
     wait_until("the tool to start", || {
@@ -106,9 +106,9 @@ fn a_forced_archive_stops_a_running_agent() {
 /// untracked file. One file's diff of each is asked for by whether it's untracked.
 #[test]
 fn status_and_diff_come_from_the_worker() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let script = "tool:echo changed >> a.txt && echo new > new.txt && git rm -q --cached a.txt";
     client.session_prompt(&session.id, script, None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -134,9 +134,9 @@ fn status_and_diff_come_from_the_worker() {
 
 #[test]
 fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     let script = "tool:mkdir -p src build/out && echo 'fn main() {}' > src/main.rs && echo built > build/out/app.txt \
         && echo build/ >> .gitignore && echo changed > a.txt";
     client.session_prompt(&session.id, script, None).unwrap();
@@ -180,15 +180,15 @@ fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
 
 #[test]
 fn comments_are_kept_by_the_hub_and_survive_a_restart() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     let added = client.comment_add(&workspace.id, "a.txt", DiffSide::New, 1, "Rename this", None).unwrap();
     assert!(client.comment_add(&workspace.id, "a.txt", DiffSide::New, 1, "  ", None).is_err(), "an empty comment");
     drop(client);
-    stack.kill_hub();
-    stack.start_hub();
-    let client = stack.client();
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
     assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![added.clone()]);
     client.comment_delete(&added.id).unwrap();
     assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![]);
@@ -198,9 +198,9 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
 /// `hub/workspaces`, have that it holds however things have changed since.
 #[test]
 fn creating_again_with_the_same_request_id_returns_what_the_first_made() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     let (for_workspace, for_session, for_comment) = (new_request_id(), new_request_id(), new_request_id());
     let repo = &workspace.repo_id;
     let comment = |id: &ClientRequestId| {
@@ -231,9 +231,9 @@ fn creating_again_with_the_same_request_id_returns_what_the_first_made() {
 
 #[test]
 fn a_workspace_with_no_pull_request_reports_none_rather_than_failing() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (workspace, _) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
     assert_eq!(client.workspace_pull_request(&workspace.id).unwrap(), None);
 }
 
@@ -241,14 +241,14 @@ fn a_workspace_with_no_pull_request_reports_none_rather_than_failing() {
 /// has every station, so it takes the station with a number, and its instance and worker stay through the rename.
 #[test]
 fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id() {
-    let mut stack = Stack::start();
-    stack.make_through_an_adapter();
-    let client = stack.client();
+    let mut daemon = TestDaemon::start();
+    daemon.make_through_an_adapter();
+    let client = daemon.client();
     let feed = client.follow(protocol::client::subscriptions::Follow::Hub).unwrap();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     next_notice_of(&feed, "the repo", |notice| matches!(notice, HubNotice::Repo(_)));
     for name in hub::workspace_names() {
-        git(&stack.repo(), &["branch", &format!("{}/fix", name.to_uppercase())]);
+        git(&daemon.repo(), &["branch", &format!("{}/fix", name.to_uppercase())]);
     }
 
     let made = client.workspace_create(&repo.id, None, None, None).unwrap();
@@ -262,23 +262,23 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
     assert_eq!(made.name, renamed.name);
     assert_eq!(made.name, format!("{}-2", first.name));
     assert_eq!(made.branch.as_str(), format!("{}/start", made.name));
-    assert_eq!(stack.instances_made(), [made.instance_id.to_string()]);
-    let started_on: Vec<_> = stack.tickets_given().into_iter().map(|(instance, _)| instance).collect();
+    assert_eq!(daemon.instances_made(), [made.instance_id.to_string()]);
+    let started_on: Vec<_> = daemon.tickets_given().into_iter().map(|(instance, _)| instance).collect();
     assert_eq!(started_on, [made.instance_id.to_string()]);
-    stack.kill_hub();
-    let paths = stack.paths();
-    let store = hub::store::Store::open(&paths.database, &paths.backups_dir).unwrap();
+    daemon.kill_hub();
+    let paths = daemon.paths();
+    let store = hub::store::Store::open(&paths.database, &paths.backups_dir, hub::HubBrowser::CantRun).unwrap();
     let recorded: Vec<_> = store.recorded_instances().unwrap().into_iter().map(|i| (i.id, i.stage)).collect();
     assert_eq!(recorded, [(made.instance_id, hub::store::InstanceStage::Ready)]);
 }
 
 #[test]
 fn an_archive_refused_for_work_it_would_lose_changes_nothing() {
-    let stack = Stack::start();
-    let marker = stack.path("archived-marker");
-    commit_settings(&stack, &format!("[scripts]\narchive = \"touch {}\"\n", marker.display()));
-    let client = stack.client();
-    let (workspace, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let marker = daemon.path("archived-marker");
+    commit_settings(&daemon, &format!("[scripts]\narchive = \"touch {}\"\n", marker.display()));
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
     wait_for_setup(&client, &workspace.id);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);

@@ -9,7 +9,7 @@ use protocol::event::EventBody;
 use protocol::model::Seq;
 
 use crate::support::{
-    Follower, RawConnection, Stack, TIMEOUT, assert_gapless, terminate, wait_for_turn_end, wait_until,
+    Follower, RawConnection, TIMEOUT, TestDaemon, assert_gapless, terminate, wait_for_turn_end, wait_until,
 };
 
 /// A request no hub knows, as from a client newer than it.
@@ -27,10 +27,10 @@ impl Request for FromANewerClient {
 /// these changes the hub, so they share one.
 #[test]
 fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
-    let stack = Stack::start();
+    let daemon = TestDaemon::start();
 
     // The build: the daemon's, which was compiled with the same stamp as this test.
-    let client = stack.client();
+    let client = daemon.client();
     let build = protocol::this_build!().version();
     assert_eq!(client.hub_version(), build, "the build, from the hello");
     assert_eq!(client.hub_status().unwrap().hub_version, build, "the build, from the status");
@@ -41,28 +41,28 @@ fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
     client.hub_status().expect("the connection to carry on past a request it doesn't know");
 
     // A hello it refuses, from a client that can still see the hub on a new connection.
-    let mut refused = RawConnection::open(&stack);
+    let mut refused = RawConnection::open(&daemon);
     let hello = r#"{"method":"hello","client":"newer","protocol_version":9999}"#;
     let refusal = refused.ask(1, hello);
     assert!(matches!(&refusal, ReplyOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "a hello: {refusal:?}");
-    let status = local_hub::admin(&stack.paths()).unwrap().status().unwrap();
-    assert_eq!(status.pid, stack.hub_pid(), "the hub, after a refused hello");
-    assert!(!status.on_demand, "this stack starts its hub by hand");
+    let status = local_hub::admin(&daemon.paths()).unwrap().status().unwrap();
+    assert_eq!(status.pid, daemon.hub_pid(), "the hub, after a refused hello");
+    assert!(!status.on_demand, "this test daemon starts its hub by hand");
 }
 
 /// A client across a real break sends these as written, so a test can't build them from today's types.
 #[test]
 fn a_hub_shows_its_status_and_stops_without_a_hello() {
-    let mut stack = Stack::start();
-    let mut connection = RawConnection::open(&stack);
+    let mut daemon = TestDaemon::start();
+    let mut connection = RawConnection::open(&daemon);
 
     let status = connection.ask(1, r#"{"method":"hub_status"}"#);
 
-    assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(s)) if s.pid == stack.hub_pid()));
+    assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(s)) if s.pid == daemon.hub_pid()));
     let stopped = connection.ask_unless_closed(2, r#"{"method":"hub_shutdown"}"#);
     // It can stop before its reply gets out, which a client takes as done, as `Connection::hub_shutdown` does.
     assert!(matches!(stopped, None | Some(ReplyOutcome::Response(ClientResponse::Ok))), "{stopped:?}");
-    stack.hub.take().unwrap().wait().unwrap();
+    daemon.hub.take().unwrap().wait().unwrap();
 }
 
 fn mode(path: &Path) -> u32 {
@@ -72,31 +72,31 @@ fn mode(path: &Path) -> u32 {
 
 #[test]
 fn only_this_user_can_reach_the_hub_or_read_its_data() {
-    let stack = Stack::start_from_nothing();
-    assert_eq!(mode(&stack.path("home")), 0o700);
-    assert_eq!(mode(&stack.path("home/hub.db")), 0o600);
+    let daemon = TestDaemon::start_from_nothing();
+    assert_eq!(mode(&daemon.path("home")), 0o700);
+    assert_eq!(mode(&daemon.path("home/hub.db")), 0o600);
     // Created once there's something to write, and they must not be any looser. The hub admits whoever's key is in
     // the list of clients.
-    let client = stack.client();
-    stack.workspace(&client);
-    assert_eq!(mode(&stack.paths().authorized_clients), 0o600);
-    assert_eq!(mode(&stack.path("home/hub.db-wal")), 0o600);
+    let client = daemon.client();
+    daemon.workspace(&client);
+    assert_eq!(mode(&daemon.paths().authorized_clients), 0o600);
+    assert_eq!(mode(&daemon.path("home/hub.db-wal")), 0o600);
 }
 
 #[test]
 fn a_directory_the_user_pointed_us_at_keeps_its_permissions() {
     use std::os::unix::fs::PermissionsExt;
-    let mut stack = Stack::start();
-    stack.kill_hub();
-    let shared = stack.path("shared");
+    let mut daemon = TestDaemon::start();
+    daemon.kill_hub();
+    let shared = daemon.path("shared");
     std::fs::create_dir(&shared).unwrap();
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut command = stack.command();
+    let mut command = daemon.command();
     command.env("ROUNDHOUSE_HOME", &shared);
     let mut hub = command.spawn().unwrap();
     let paths = protocol::paths::resolve(|name| match name {
         protocol::paths::ENV_HOME => Some(shared.to_str().unwrap().to_string()),
-        protocol::paths::ENV_WORKSPACES => Some(stack.path("workspaces").to_str().unwrap().to_string()),
+        protocol::paths::ENV_WORKSPACES => Some(daemon.path("workspaces").to_str().unwrap().to_string()),
         _ => None,
     })
     .unwrap();
@@ -110,14 +110,14 @@ fn a_directory_the_user_pointed_us_at_keeps_its_permissions() {
 
 #[test]
 fn dropping_a_client_really_disconnects_it() {
-    let stack = Stack::start();
-    let watcher = stack.client();
+    let daemon = TestDaemon::start();
+    let watcher = daemon.client();
     let count = || watcher.hub_status().unwrap().clients;
-    // The client `Stack::start` waits for the hub with may not have been seen to leave yet.
-    wait_until("the hub to see the stack's own client leave", || count() == 1);
-    let (_, session) = stack.workspace(&watcher);
+    // The client `TestDaemon::start` waits for the hub with may not have been seen to leave yet.
+    wait_until("the hub to see the test daemon's own client leave", || count() == 1);
+    let (_, session) = daemon.workspace(&watcher);
 
-    let other = stack.client();
+    let other = daemon.client();
     let _subscription = other.follow_session(&session.id, Seq::new(1)).unwrap();
     let clone = other.clone();
     assert_eq!(count(), 2);
@@ -129,9 +129,9 @@ fn dropping_a_client_really_disconnects_it() {
 
 #[test]
 fn dropping_a_subscription_stops_its_stream_but_not_the_connection() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let first = client.follow_session(&session.id, Seq::new(1)).unwrap();
     drop(first);
     client.session_prompt(&session.id, "say:hello", None).unwrap();
@@ -146,20 +146,20 @@ fn dropping_a_subscription_stops_its_stream_but_not_the_connection() {
 
 #[test]
 fn a_second_hub_refuses_to_start_and_leaves_the_first_alone() {
-    let stack = Stack::start();
-    let mut second = stack.command().spawn().unwrap();
+    let daemon = TestDaemon::start();
+    let mut second = daemon.command().spawn().unwrap();
     wait_until("the second hub to exit", || !matches!(second.try_wait(), Ok(None)));
     assert!(!second.wait().unwrap().success());
-    assert_eq!(stack.client().hub_status().unwrap().pid, stack.hub_pid());
+    assert_eq!(daemon.client().hub_status().unwrap().pid, daemon.hub_pid());
 }
 
 #[test]
 fn losing_the_hub_ends_a_subscription_with_a_clear_signal() {
-    let mut stack = Stack::start();
-    let client = stack.client();
-    let (_, session) = stack.workspace(&client);
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, session) = daemon.workspace(&client);
     let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    stack.kill_hub();
+    daemon.kill_hub();
     let deadline = Instant::now() + TIMEOUT;
     while subscription.items.recv_timeout(deadline.saturating_duration_since(Instant::now())).is_ok() {}
 

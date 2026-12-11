@@ -9,7 +9,6 @@ use super::super::Hub;
 use super::super::pull_requests::When;
 use super::super::ready::ReadyWorkspace;
 use crate::hub::observations::{ChildWorktreeBranches, ChildWorktreeKey, WorkerWord, WorkspaceBranches};
-use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
 
 /// A worker reads the branches in milliseconds. Hitting this means something is wrong with it.
@@ -113,7 +112,7 @@ impl Hub {
             }
         };
         let of = ChildWorktreeKey { workspace_id: id.clone(), id: child.id };
-        word.read::<ChildWorktreeBranches>(of, branches, now_ms()).await;
+        word.read::<ChildWorktreeBranches>(of, branches, self.now_ms()).await;
     }
 
     pub(in super::super) async fn child_branches_known(
@@ -123,12 +122,12 @@ impl Hub {
         branches: Branches,
     ) {
         let of = ChildWorktreeKey { workspace_id: id.clone(), id: child };
-        self.observation_read::<ChildWorktreeBranches>(of, branches, now_ms()).await;
+        self.observation_read::<ChildWorktreeBranches>(of, branches, self.now_ms()).await;
     }
 
     async fn branches_read(self: &Arc<Self>, id: &WorkspaceId, word: &WorkerWord<'_>, branches: Branches) {
         let before = self.observations.value_of::<WorkspaceBranches>(id);
-        word.read::<WorkspaceBranches>(id.clone(), branches.clone(), now_ms()).await;
+        word.read::<WorkspaceBranches>(id.clone(), branches.clone(), self.now_ms()).await;
         // Nothing was known before, as after the hub's cache was emptied, so the pull request is read now it can be.
         let Some(before) = before else { return self.read_pull_request_after_move(id, When::Always) };
         match moved(&before, &branches) {
@@ -139,7 +138,7 @@ impl Hub {
     }
 
     pub(crate) async fn branches_known(&self, id: &WorkspaceId, branches: Branches) {
-        self.observation_read::<WorkspaceBranches>(id.clone(), branches, now_ms()).await;
+        self.observation_read::<WorkspaceBranches>(id.clone(), branches, self.now_ms()).await;
     }
 
     /// `None` until its worker has said them since the hub's cache was emptied.

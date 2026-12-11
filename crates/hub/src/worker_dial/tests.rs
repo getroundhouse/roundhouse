@@ -4,7 +4,7 @@ use std::time::Duration;
 use client_endpoint::Connection;
 use dialing::{Relays, WorkerEndpoint};
 use protocol::client::{ErrorCode, Outcome};
-use protocol::dialing::{Admission, Admitted, Ticket};
+use protocol::dialing::{Admission, Admitted, HubAddress, Ticket};
 use protocol::model::{InstanceId, ProviderName};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -16,11 +16,18 @@ const SILENT_WITHIN: Duration = Duration::from_secs(3);
 
 const WITHIN: Duration = Duration::from_secs(10);
 
-async fn listening(dir: &std::path::Path) -> WorkerDial {
+/// Its endpoints, with the dial made over them, with the one on loopback bound.
+async fn listening(dir: &std::path::Path) -> (Arc<Endpoints>, WorkerDial) {
+    let (endpoints, dial) = over(dir, Relays::None);
+    endpoints.listen(Endpoint::Loopback).await.unwrap();
+    (endpoints, dial)
+}
+
+fn over(dir: &std::path::Path, relays: Relays) -> (Arc<Endpoints>, WorkerDial) {
     let store = Arc::new(store_with_session(dir));
-    let dial = WorkerDial::new(dir, Relays::None, EndpointPorts::PRODUCT, store);
-    dial.listen(Endpoint::Loopback).await.unwrap();
-    dial
+    let endpoints = Arc::new(Endpoints::new(dir, &dir.join("clients"), relays, EndpointPorts::PRODUCT, store));
+    let dial = WorkerDial::over(Arc::clone(&endpoints));
+    (endpoints, dial)
 }
 
 async fn dial_as(worker: &WorkerEndpoint, ticket: &Ticket) -> (Connection, Outcome<Admitted>) {
@@ -41,7 +48,7 @@ fn admitted_as(outcome: Outcome<Admitted>) -> InstanceId {
 #[tokio::test]
 async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
     let dir = tempfile::tempdir().unwrap();
-    let dial = listening(dir.path()).await;
+    let (_endpoints, dial) = listening(dir.path()).await;
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
     let worker = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
     let another = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
@@ -63,7 +70,7 @@ async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
 #[tokio::test]
 async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() {
     let dir = tempfile::tempdir().unwrap();
-    let dial = listening(dir.path()).await;
+    let (_endpoints, dial) = listening(dir.path()).await;
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
     let worker = WorkerEndpoint::bind(&ticket.hub, None, None, SILENT_WITHIN).await.unwrap();
     let (_first, first) = dial_as(&worker, &ticket).await;
@@ -84,7 +91,7 @@ async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() 
 #[tokio::test]
 async fn a_newer_ticket_for_an_instance_leaves_the_one_before_admitting_none() {
     let dir = tempfile::tempdir().unwrap();
-    let dial = listening(dir.path()).await;
+    let (_endpoints, dial) = listening(dir.path()).await;
     let older = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
     let newer = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
     let worker = WorkerEndpoint::bind(&older.hub, None, None, SILENT_WITHIN).await.unwrap();
@@ -99,7 +106,7 @@ async fn a_newer_ticket_for_an_instance_leaves_the_one_before_admitting_none() {
 #[tokio::test]
 async fn an_instance_the_hub_has_no_record_of_gets_no_ticket() {
     let dir = tempfile::tempdir().unwrap();
-    let dial = listening(dir.path()).await;
+    let (_endpoints, dial) = listening(dir.path()).await;
 
     let ticket = dial.ticket(&"elsewhere".into(), Endpoint::Loopback).await;
 
@@ -110,7 +117,9 @@ async fn an_instance_the_hub_has_no_record_of_gets_no_ticket() {
 async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records() {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(store_with_session(dir.path()));
-    let dial = WorkerDial::new(dir.path(), Relays::None, EndpointPorts::PRODUCT, store.clone());
+    let endpoints =
+        Endpoints::new(dir.path(), &dir.path().join("clients"), Relays::None, EndpointPorts::PRODUCT, store.clone());
+    let dial = WorkerDial::over(Arc::new(endpoints));
 
     let before = store.providers_with_dialing_workers().unwrap();
     dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap();
@@ -125,16 +134,15 @@ async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records(
 #[tokio::test]
 async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_relay() {
     let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(store_with_session(dir.path()));
-    let dial = WorkerDial::new(dir.path(), Relays::Roundhouse, EndpointPorts::PRODUCT, store);
+    let (endpoints, dial) = over(dir.path(), Relays::Roundhouse);
 
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
 
     assert!(ticket.hub.relay.is_none(), "{:?}", ticket.hub);
     assert!(!ticket.hub.direct.is_empty(), "{:?}", ticket.hub);
     assert!(ticket.hub.direct.iter().all(|addr| addr.ip().is_loopback()), "{:?}", ticket.hub);
-    assert!(dial.is_bound(Endpoint::Loopback));
-    assert!(!dial.is_bound(Endpoint::Relayed), "nothing but loopback was bound");
+    assert!(endpoints.is_bound(Endpoint::Loopback));
+    assert!(!endpoints.is_bound(Endpoint::Relayed), "nothing but loopback was bound");
     let written = client_endpoint::address_file::read(&dir.path().join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE));
     assert_eq!(written.unwrap(), ticket.hub, "where a local worker finds it once a dial has failed");
 }
@@ -142,9 +150,9 @@ async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_r
 #[tokio::test]
 async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
     let dir = tempfile::tempdir().unwrap();
-    let dial = listening(dir.path()).await;
+    let (endpoints, dial) = listening(dir.path()).await;
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
-    let relayed = dial.listen(Endpoint::Relayed).await.unwrap().address().await;
+    let relayed = endpoints.listen(Endpoint::Relayed).await.unwrap().address().await;
     let worker = WorkerEndpoint::bind(&relayed, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_connection, outcome) = dial_as(&worker, &Ticket { hub: relayed, ..ticket }).await;
@@ -159,4 +167,36 @@ fn a_tests_ports_past_the_last_port_are_none() {
     let ports = EndpointPorts::for_a_test(10_000).unwrap();
     assert!(ports.loopback.contains(10_001) && !ports.loopback.contains(10_002));
     assert!(ports.relayed.contains(10_002) && ports.relayed.contains(10_003));
+}
+
+fn in_memory(dir: &std::path::Path) -> (WorkerDial, InMemoryDial, HubAddress) {
+    let at = HubAddress { key: "the-hubs-key".into(), relay: None, direct: Vec::new() };
+    let arriving = InMemoryDial::new(at.clone());
+    (WorkerDial::in_memory(Arc::new(store_with_session(dir)), arriving.clone()), arriving, at)
+}
+
+#[tokio::test]
+async fn an_in_memory_dials_tickets_say_the_hub_is_where_whoever_made_it_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let (dial, _, at) = in_memory(dir.path());
+
+    let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
+
+    assert_eq!(ticket.hub, at);
+}
+
+/// As one that dials is refused, so a stopping hub links no worker it didn't have.
+#[tokio::test]
+async fn a_worker_that_arrives_in_memory_once_the_hub_has_begun_to_stop_is_told_to_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let (dial, arriving, _) = in_memory(dir.path());
+    let (before, _ended) = arriving.arrive("w".into(), tokio::io::duplex(64).0);
+    assert!(!*before.borrow());
+    assert!(dial.worker(&"w".into(), WITHIN).await.is_some());
+
+    dial.refuse_more();
+    let (after, _ended) = arriving.arrive("w".into(), tokio::io::duplex(64).0);
+
+    assert!(*after.borrow());
+    assert!(dial.worker(&"w".into(), Duration::ZERO).await.is_none());
 }

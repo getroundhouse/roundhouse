@@ -1,9 +1,10 @@
 //! Only ever in memory, so a hub that restarts forgets them.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use protocol::pairing::{Device, PairingCode};
+use tokio::time::Instant;
 
 #[derive(Default)]
 pub(crate) struct Codes {

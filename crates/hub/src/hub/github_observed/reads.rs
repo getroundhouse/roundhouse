@@ -3,7 +3,6 @@ use protocol::model::{RepositoryUnseen, WorkspaceId};
 use tokio::sync::mpsc;
 
 use crate::hub::Hub;
-use crate::store::now_ms;
 
 /// A queue that loses none, since what a read heard of the repository is kept nowhere else until the task keeps it.
 pub(crate) struct ReadsEnded {
@@ -59,7 +58,7 @@ impl ReadsEnded {
 
 impl Hub {
     pub(crate) fn github_read_ended(&self, workspace: &WorkspaceId, went: ReadWent, heard: Heard) {
-        let ended = ReadEnded { workspace: workspace.clone(), went, heard, at_ms: now_ms() };
+        let ended = ReadEnded { workspace: workspace.clone(), went, heard, at_ms: self.now_ms() };
         // Fails only once the task's end is dropped, as the hub stops, which leaves nobody to tell.
         let _ = self.github_reads_ended.queue.send(ended);
     }

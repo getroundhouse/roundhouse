@@ -1,10 +1,72 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
-use protocol::event::EventBody;
-use protocol::model::Seq;
+use protocol::capability::turns::OwnTurn;
+use protocol::event::{
+    AgentTask, EndedTask, EventBody, FailureKind, RequestFailure, TaskKind, TaskOutcome, TurnOutcome,
+};
+use protocol::model::{Seq, SessionId};
+use test_hub::{AgentGate, AgentTurn, ScriptedAgents};
 
-use crate::support::{Gate, Stack, Ui, click, under_the_middle_of};
+use crate::support::{Ui, click, scripted_workspace, under_the_middle_of};
+
+const RATE_LIMIT_SAID: &str = "You've reached your usage limit. Manage it at https://example.com/usage, to continue.";
+
+fn fail_rate_limit(turn: &mut AgentTurn) {
+    turn.event(EventBody::RequestFailed {
+        subagent: None,
+        failure: RequestFailure {
+            message: RATE_LIMIT_SAID.into(),
+            kind: FailureKind::Limit,
+            resets_at_ms: Some(1_700_000_000_000),
+        },
+        again: None,
+    });
+    turn.end_with(EventBody::TurnEnded {
+        outcome: TurnOutcome::Error,
+        result: Some(RATE_LIMIT_SAID.into()),
+        errors: Vec::new(),
+        duration_ms: Some(1),
+        cost_usd: Some(0.0),
+        num_turns: Some(1),
+        started_at_ms: None,
+        models: Vec::new(),
+        tokens: None,
+        only_compacted: false,
+        request_failed: true,
+    });
+}
+
+fn background_task(id: &str, name: &str) -> AgentTask {
+    AgentTask { description: Some(format!("Wait for {name}")), ..AgentTask::new(id, TaskKind::Command) }
+}
+
+fn long_prose() -> String {
+    let sentence =
+        "Signal box keeps the ledger of every train that passes and lever frame holds route clear. ".repeat(5);
+    std::iter::repeat_n(sentence, 20).collect::<Vec<_>>().join("\n\n")
+}
+
+fn spawn_failing_followups(agent: ScriptedAgents, chat: SessionId, followups: Vec<(AgentTask, AgentGate, AgentGate)>) {
+    tokio::spawn(async move {
+        let mut remaining: Vec<AgentTask> = followups.iter().map(|(task, _, _)| task.clone()).collect();
+        for (task, start, answered) in followups {
+            start.wait().await;
+            remaining.retain(|other| other.id != task.id);
+            let left = remaining.clone();
+            let ended = EndedTask { task, outcome: TaskOutcome::Finished, wait: None };
+            let done = AgentGate::new();
+            let finished = done.clone();
+            assert!(agent.own_turn(&chat, OwnTurn::TaskEnded { ended: vec![ended] }, move |mut turn| async move {
+                turn.event(EventBody::AgentTasks { tasks: left, stopped: Vec::new() });
+                assert!(turn.wait(&answered).await);
+                fail_rate_limit(&mut turn);
+                finished.open();
+            }));
+            done.wait().await;
+        }
+    });
+}
 
 fn retry(card: Seq) -> ElementId {
     ElementId::NamedInteger("retry".into(), card.get())
@@ -20,11 +82,10 @@ fn prompts(ui: &Ui) -> Vec<String> {
 
 #[gpui_kit::test]
 fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
+    let (hub, mut ui) = scripted_workspace(cx);
+    hub.queue_turn(|mut turn| async move {
+        fail_rate_limit(&mut turn);
+    });
     ui.paste_text("fail:rate_limit");
     ui.press("enter");
     let failed =
@@ -55,18 +116,32 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     assert!(!ui.has(retry(card)), "the agent carried on past it");
 }
 
+fn queue_failing_chain(hub: &test_hub::TestHub) -> [(AgentGate, AgentGate); 2] {
+    let first = (hub.gate(), hub.gate());
+    let second = (hub.gate(), hub.gate());
+    let agent = hub.agent();
+    let followups = vec![
+        (background_task("task-1", "first"), first.0.clone(), first.1.clone()),
+        (background_task("task-2", "second"), second.0.clone(), second.1.clone()),
+    ];
+    hub.queue_turn(move |mut turn| {
+        let (agent, followups) = (agent.clone(), followups.clone());
+        async move {
+            let tasks: Vec<AgentTask> = followups.iter().map(|(task, _, _)| task.clone()).collect();
+            turn.say(long_prose());
+            turn.event(EventBody::AgentTasks { tasks, stopped: Vec::new() });
+            fail_rate_limit(&mut turn);
+            spawn_failing_followups(agent, turn.session_id.clone(), followups);
+        }
+    });
+    [first, second]
+}
+
 #[gpui_kit::test]
 fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    let file = |name: &str| stack.dir.path().join(name);
-    let (first, second) = (file("first").display().to_string(), file("second").display().to_string());
-    // Long enough that scrolled up, the cards and lines are out of sight, and no longer, since a reply streamed a
-    // paragraph at a time is laid out again as each comes.
-    ui.paste_text(&format!("prose:20:1; background:{first}; background:{second}; fail:rate_limit"));
+    let (hub, mut ui) = scripted_workspace(cx);
+    let [(first_start, first_answered), (second_start, second_answered)] = queue_failing_chain(&hub);
+    ui.paste_text("work and fail");
     ui.press("enter");
     let failures = |ui: &Ui| ui.events().iter().filter(|e| matches!(e.body, EventBody::RequestFailed { .. })).count();
     ui.wait("the first failure's card", |ui| failures(ui) == 1 && ui.shown("failed-request").len() == 1);
@@ -77,13 +152,9 @@ fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
     let failed = |body: &EventBody| matches!(body, EventBody::RequestFailed { .. });
     let picked_up = |body: &EventBody| matches!(body, EventBody::OwnTurn(_));
 
-    for (times, task) in [(2, "first"), (3, "second")] {
-        let answered = Gate::new(&stack, &format!("answered-{times}"));
+    for (times, start, answered) in [(2, first_start, first_answered), (3, second_start, second_answered)] {
         let card_before = newest(&ui, failed);
-        // Moved into place whole, since the agent reads what it says as soon as it's there.
-        let script = file(&format!("{task}.next"));
-        std::fs::write(&script, format!("request-until:{answered}; fail:rate_limit")).unwrap();
-        std::fs::rename(&script, file(task)).unwrap();
+        start.open();
         ui.wait("the line of the turn it picked up in", |ui| ui.shown("ended-task").len() == 1);
         let line = newest(&ui, picked_up);
         ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(2_000.0))));

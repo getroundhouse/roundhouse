@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use client_core::fake_hub::events::{command, first_turn, printed, text, user_prompt};
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
@@ -8,6 +7,7 @@ use protocol::event::EventBody;
 use protocol::fixtures::{typed_call, typed_result};
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::events::{command, first_turn, printed, text, user_prompt};
 
 use crate::support::{one_chat, open_on_the_chat};
 
@@ -46,9 +46,9 @@ fn steps_tray_toggles_and_hides_todo_tool_calls_from_the_transcript(cx: &mut Tes
             text("m3", "Working through the steps now."),
         ],
     );
-    let (mut world, chat) = one_chat(SessionStatus::Running, events);
-    world.say_todos(&chat, todos);
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Running, events);
+    hub.say_todos(&chat, todos);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("the steps tray", |ui| ui.visible("steps") && ui.visible("steps-toggle"));
     assert!(!ui.has("steps-rows"), "collapsed by default");
@@ -70,9 +70,9 @@ fn opening_a_finished_steps_tray_stays_open_across_record_updates(cx: &mut TestA
         items: vec![step("First", TodoStatus::Done, None), step("Second", TodoStatus::Cancelled, None)],
         note: None,
     };
-    let (mut world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("All done."), [text("m1", "Done.")]));
-    world.say_todos(&chat, finished);
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("All done."), [text("m1", "Done.")]));
+    hub.say_todos(&chat, finished);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("the finished steps tray", |ui| ui.visible("steps") && ui.visible("steps-toggle"));
     assert!(!ui.has("steps-rows"), "collapsed by default");
@@ -99,15 +99,17 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
         };
         step(&format!("Step number {index}"), status, None)
     });
-    let (mut world, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Do twenty steps."), []));
-    world.say_todos(&chat, TodoList { items, note: None });
-    world.sessions.last_mut().unwrap().queued = vec![QueuedPrompt {
-        client_msg_id: "q1".into(),
-        prompt: Prompt::new("Follow-up prompt"),
-        from: PromptFrom::Person,
-        compaction: None,
-    }];
-    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Do twenty steps."), []));
+    hub.say_todos(&chat, TodoList { items, note: None });
+    hub.update_session(&chat, |s| {
+        s.queued = vec![QueuedPrompt {
+            client_msg_id: "q1".into(),
+            prompt: Prompt::new("Follow-up prompt"),
+            from: PromptFrom::Person,
+            compaction: None,
+        }];
+    });
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("both trays stacked", |ui| ui.visible("steps") && ui.visible("queue") && ui.visible("stop"));
     ui.click("steps-toggle");

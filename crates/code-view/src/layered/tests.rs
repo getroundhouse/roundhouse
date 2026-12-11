@@ -1,11 +1,11 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::base::input::EditorState;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    AppContext as _, Bounds, Entity, Focusable as _, IntoElement as _, ParentElement as _, Pixels, Styled as _,
-    TestAppContext, VisualTestContext, div, px,
+    App, AppContext as _, Bounds, Entity, Focusable as _, IntoElement as _, ParentElement as _, Pixels, Styled as _,
+    TestAppContext, VisualTestContext, Window, div, px,
 };
 
 use crate::testing::{editor, numbered, showing};
@@ -106,6 +106,37 @@ fn the_same_lines_shown_again_measure_nothing_and_tell_nothing(cx: &mut TestAppC
 
     assert_eq!(told.get(), 0, "nothing that shows them was told");
     assert_eq!(measured.get() - before, 1, "drawn where it shows, and not measured again");
+}
+
+/// A host lays a row out beside the line numbers, such as a fold's arrows under them, so it's given where they end as
+/// the editor lays them out in the same frame, which in a viewer's first has no frame before it to go by.
+#[gpui_kit::test]
+fn a_row_is_given_where_the_line_numbers_end_from_the_first_frame(cx: &mut TestAppContext) {
+    let given = Rc::new(RefCell::new(Vec::new()));
+    let giving = given.clone();
+    let draw = move |_, gutter, _: &mut Window, _: &mut App| {
+        giving.borrow_mut().push(gutter);
+        div().size_full().into_any_element()
+    };
+    let between = vec![drawn(FIXED, Height::Lines(2), At::Above(0))];
+    let lines = Lines::new(numbered(200), Colours::Plain).with_feed(Feed { between, ..Feed::default() });
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        look::apply(look::Combination::COMPUTER, cx);
+    });
+
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        look::Combination::give_the_apps_to(window, cx);
+        let mut view = CodeView::new(window, cx);
+        view.draw_rows_with(Rc::new(draw), cx);
+        view.show(lines, window, cx);
+        view
+    });
+    cx.run_until_parked();
+
+    let numbers = cx.read_entity(&editor(&view, cx), |editor, _| editor.text_origin_offset());
+    assert!(numbers.is_some_and(|numbers| numbers > px(0.0)), "{numbers:?}");
+    assert_eq!(given.borrow().first().copied(), numbers, "in the first frame, as in every one: {:?}", given.borrow());
 }
 
 #[gpui_kit::test]

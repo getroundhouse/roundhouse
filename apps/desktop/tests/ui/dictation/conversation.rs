@@ -1,22 +1,26 @@
-use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
-use client_core::fake_hub::{Asked, World};
+use std::time::Duration;
+
 use desktop::workspace_pane::{
     CONVERSATION_BAR, CONVERSATION_CARD, CONVERSATION_MODE, CONVERSATION_NOT_NOW, CONVERSATION_STOP,
     CONVERSATION_TURN_ON, CONVERSATION_TYPE, LIVE_LINE, SPACE_TALKS_AFTER,
 };
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::client::ClientRequest;
 use protocol::event::EventBody;
-use protocol::model::{ClientDevice, Interaction, SessionStatus};
+use protocol::model::{ClientDevice, Interaction, InteractionMode, SessionStatus};
+use test_hub::events::{first_turn, replied, text, user_prompt};
+use test_hub::{Asked, TestHub};
 
 use super::holding_space::hold_for;
 use super::support::{
-    SCRIPT, dictating, ended, hearing, let_go, on_the_keyboard, press_space, ready, say, type_keys, use_model,
+    SCRIPT, dictating, ended, hearing, let_go, let_go_and_type, on_the_keyboard, press_space, ready, say, type_keys,
+    use_model,
 };
 use crate::support::made_up_model::{made_up, put};
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
 
-pub(super) fn in_conversation_mode(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, FakeEngine, Asked) {
+pub(super) fn in_conversation_mode(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, FakeEngine, Asked) {
     in_conversation_mode_with(cx, &[], Vec::new())
 }
 
@@ -24,11 +28,10 @@ fn in_conversation_mode_with<'a>(
     cx: &'a mut TestAppContext,
     typed: &[&'static str],
     events: Vec<EventBody>,
-) -> (FakeHub, Ui<'a>, FakeEngine, Asked) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
-    world.accept_submissions = true;
-    let asked = world.asked.clone();
-    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+) -> (TestHub, Ui<'a>, FakeEngine, Asked) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
     for key in typed {
         type_keys(&mut ui, key, key);
@@ -39,7 +42,7 @@ fn in_conversation_mode_with<'a>(
     });
     ui.click(CONVERSATION_MODE);
     ui.wait("the bar to take the composer's place", |ui| ui.has(CONVERSATION_BAR));
-    (fake, ui, engine, asked)
+    (hub, ui, engine, asked)
 }
 
 fn on(ui: &mut Ui) -> bool {
@@ -81,26 +84,104 @@ fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) 
     let_go(&mut ui);
 }
 
-pub(super) fn spoken(asked: &Asked) -> Option<String> {
+fn spoken(asked: &Asked) -> Option<String> {
     let prompt = asked.last("session_send")?;
     prompt.get("spoken")?.as_bool()?.then(|| prompt.get("text")?.as_str().map(str::to_string))?
+}
+
+/// Holds Space and says "fix the flaky test", still holding it.
+fn speak(ui: &mut Ui, engine: &FakeEngine) {
+    on_the_keyboard(ui, true);
+    press_space(ui);
+    hold_for(ui, SPACE_TALKS_AFTER);
+    say(ui, engine, "fix the flaky test");
+    on_the_keyboard(ui, false);
 }
 
 #[gpui_kit::test]
 fn letting_go_of_space_sends_what_was_said_out_loud(cx: &mut TestAppContext) {
     let (_fake, mut ui, engine, asked) = in_conversation_mode(cx);
 
-    on_the_keyboard(&mut ui, true);
-    press_space(&mut ui);
-    hold_for(&mut ui, SPACE_TALKS_AFTER);
-    say(&mut ui, &engine, "fix the flaky test");
-    on_the_keyboard(&mut ui, false);
+    speak(&mut ui, &engine);
     let_go(&mut ui);
     ended(&mut ui);
 
     ui.wait("what was said to be sent out loud", |_| spoken(&asked).is_some());
     assert!(ui.has(CONVERSATION_BAR), "the mode stays on");
     assert_eq!(ui.composer_text(), "", "nothing is left typed");
+}
+
+/// Each of the chat's prompts, whether it was said out loud, and the mode it was recorded in.
+fn prompts(ui: &Ui) -> Vec<(String, bool, InteractionMode)> {
+    let prompts = ui.events().into_iter().filter_map(|e| {
+        let EventBody::UserPrompt { prompt, .. } = e.body else { return None };
+        Some((prompt.text, prompt.spoken, e.interaction))
+    });
+    prompts.collect()
+}
+
+/// What was said is recorded as said, in conversation mode, and then the mode ends, with only what was `typed` in the
+/// composer.
+fn sent_as_said_then_ended(ui: &mut Ui, typed: &str) {
+    ui.wait_saying(
+        "what was said to be sent and the mode to end",
+        |ui| !prompts(ui).is_empty() && !on(ui),
+        |ui| format!("the chat has {:?}, the app says {:?}", prompts(ui), ui.view().error),
+    );
+    assert_eq!(prompts(ui), [("Fix the flaky test.".to_string(), true, InteractionMode::Conversation)]);
+    assert_eq!((ui.view().error.clone(), ui.composer_text()), (None, typed.to_string()));
+}
+
+/// What was said has more to do on its way to the hub than the key's end of the mode, which would reach it first.
+#[gpui_kit::test]
+fn a_key_typed_straight_after_speaking_ends_the_mode_once_what_was_said_has_been_answered(cx: &mut TestAppContext) {
+    let (hub, mut ui, engine, asked) = in_conversation_mode(cx);
+    let said = hub.wire().hold(|asked| matches!(asked, ClientRequest::SessionSend(send) if send.prompt.spoken));
+    speak(&mut ui, &engine);
+    let_go(&mut ui);
+    ended(&mut ui);
+    ui.wait("what was said to be on its way", |_| said.held() == 1);
+
+    type_keys(&mut ui, "a", "a");
+    type_keys(&mut ui, "b", "b");
+    waiting::thread::for_what_mustnt_happen(Duration::from_millis(200));
+    ui.frame();
+    assert_eq!(asked.count("session_conversation_end"), 0, "the mode was asked to end before what was said landed");
+    assert!(on(&mut ui) && ui.has(CONVERSATION_BAR), "the mode is on until the hub says otherwise");
+    said.let_go();
+
+    sent_as_said_then_ended(&mut ui, "ab");
+}
+
+/// The words heard last are still being worked out as the key comes, so nothing has been sent yet.
+#[gpui_kit::test]
+fn a_key_typed_before_what_was_said_has_settled_ends_the_mode_once_it_has_been_sent(cx: &mut TestAppContext) {
+    let (_hub, mut ui, engine, _) = in_conversation_mode(cx);
+    speak(&mut ui, &engine);
+
+    let_go_and_type(&mut ui, "a", "a");
+    assert!(dictating(&mut ui), "what was said had settled before the key came");
+    ended(&mut ui);
+
+    sent_as_said_then_ended(&mut ui, "a");
+}
+
+/// Archiving the workspace drops its pane while Space is held, so no letting go of Space ever reaches it.
+#[gpui_kit::test]
+fn an_end_waiting_for_what_is_being_said_goes_once_its_pane_is_gone(cx: &mut TestAppContext) {
+    let (hub, mut ui, engine, asked) = in_conversation_mode(cx);
+    let workspace = ui.view().selected().cloned().unwrap();
+    let pane = ui.pane().unwrap().downgrade();
+    let chat = ui.cx.read_entity(&pane.upgrade().unwrap(), |pane, _| pane.active.clone()).unwrap();
+    speak(&mut ui, &engine);
+    type_keys(&mut ui, "a", "a");
+    assert!(dictating(&mut ui), "Space is still held, so the end waits for what's being said");
+
+    hub.connect("elsewhere").unwrap().workspace_archive(&workspace, false).unwrap();
+    ui.wait("the pane to go", |_| pane.upgrade().is_none());
+
+    let ended_for = || asked.last("session_conversation_end")?.get("id")?.as_str().map(str::to_string);
+    ui.wait("the hub to be asked to end the mode", |_| ended_for().as_deref() == Some(chat.as_str()));
 }
 
 #[gpui_kit::test]
@@ -134,11 +215,7 @@ fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
 fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
     let (_fake, mut ui, engine, asked) = in_conversation_mode_with(cx, &["n", "o", "t", "e"], Vec::new());
 
-    on_the_keyboard(&mut ui, true);
-    press_space(&mut ui);
-    hold_for(&mut ui, SPACE_TALKS_AFTER);
-    say(&mut ui, &engine, "fix the flaky test");
-    on_the_keyboard(&mut ui, false);
+    speak(&mut ui, &engine);
     let_go(&mut ui);
     ended(&mut ui);
 
@@ -148,18 +225,17 @@ fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
 }
 
 /// Dictation's model is all here, so turning it on has it ready at once, and speech's voice reads nothing.
-fn neither_on(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, FakeEngine) {
-    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    world.accept_submissions = true;
-    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+fn neither_on(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, FakeEngine) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 100);
-    let models = fake.source().paths.data_dir.join("models");
+    let models = ui.source().paths.data_dir.join("models");
     put(&models, &files, &files.files[0], &bodies[0]);
     let engine = FakeEngine::new(SCRIPT);
     let loads = engine.clone();
     use_model(&mut ui, &models, files, "", move |_| Ok(loads.clone()));
     ui.cx.update(desktop::conversing::use_a_silent_voice);
-    (fake, ui, engine)
+    (hub, ui, engine)
 }
 
 #[gpui_kit::test]
@@ -253,20 +329,25 @@ fn the_key_does_nothing_where_the_card_cant_show(cx: &mut TestAppContext) {
     assert!(!on(&mut ui) && !ui.has(CONVERSATION_BAR), "the mode stays off");
 }
 
-/// The fake hub refuses every change.
+/// The wire rule refuses ending the conversation as an older hub would.
 #[gpui_kit::test]
 fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: &mut TestAppContext) {
     let this_mac = ClientDevice { id: "this-mac".into(), name: "This Mac".into() };
-    let mut world = World::default();
-    let repo = world.repo("signals");
-    let workspace = world.workspace(&repo, "ledger");
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
     let started = EventBody::ConversationStarted { device: this_mac.clone() };
-    let chat = world.chat(&workspace, SessionStatus::Idle, vec![started]);
-    let session = world.sessions.iter_mut().find(|session| session.id == chat).unwrap();
-    session.interaction = Interaction::Conversation { device: Box::new(this_mac.clone()) };
-    let fake = FakeHub::holding(world);
-    std::fs::write(fake.source().paths.data_dir.join("device-id"), this_mac.id.to_string()).unwrap();
-    let mut ui = Ui::open_on(cx, &fake);
+    let chat = hub.chat(&workspace, SessionStatus::Idle, vec![started]);
+    hub.update_session(&chat, |session| {
+        session.interaction = Interaction::Conversation { device: Box::new(this_mac.clone()) };
+    });
+    hub.wire().refuse(
+        |req| matches!(req, protocol::client::ClientRequest::SessionConversationEnd(_)),
+        protocol::client::ApiError::new(protocol::client::ErrorCode::Unsupported, "not supported"),
+    );
+    let (_dir, source) = direct_source(&hub);
+    std::fs::write(source.paths.data_dir.join("device-id"), this_mac.id.to_string()).unwrap();
+    let mut ui = Ui::open_on_source(cx, source);
     ui.wait("the bar, since the conversation is on this Mac", |ui| ui.has(CONVERSATION_BAR));
     ui.wait("the conversation to be here", here);
 

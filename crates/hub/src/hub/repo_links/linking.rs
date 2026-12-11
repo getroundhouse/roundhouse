@@ -10,7 +10,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
 use crate::hub::{GithubRepository, Hub, RepositoryUnlinked};
-use crate::store::{RepoToLink, Store, now_ms};
+use crate::store::{RepoToLink, Store};
 
 /// GitHub tells nobody when a repository is renamed, moved or transferred, so it's read again though nothing changed.
 /// As often as the check of a push, at one query for every hundred repositories. *Unconfirmed.*
@@ -65,8 +65,8 @@ impl Hub {
     /// that's linked and that no account sees now keeps its link, and what GitHub said of it last.
     pub(super) async fn link_repos(&self) {
         let Some((mut finding, linked)) = self.read_links_forgetting_the_rest().await else { return };
-        let logins = Arc::clone(&self.github_logins);
-        let readers = match crate::hub::off_thread(move || logins.readers(now_ms())).await {
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        let readers = match crate::hub::off_thread(move || logins.readers(clock.now_ms())).await {
             Ok(readers) => readers,
             Err(e) => {
                 return warn!(
@@ -90,7 +90,7 @@ impl Hub {
                 Some(why) => why,
                 None => Unlinked::CouldntTell { why: "GitHub said nothing of the repository".to_owned() },
             };
-            self.observation_read::<RepositoryUnlinked>(repo.id, why, now_ms()).await;
+            self.observation_read::<RepositoryUnlinked>(repo.id, why, self.now_ms()).await;
         }
     }
 
@@ -122,7 +122,7 @@ impl Hub {
         let named = finding.iter().map(|repo| RepositoryAsk::Named(repo.repository.clone()));
         let asks: Vec<_> = named.chain(reading.iter().cloned().map(RepositoryAsk::Id)).collect();
         let read = self.github.read_repositories(token, &asks, Leaving::ForOthers).await;
-        let read_at_ms = now_ms();
+        let read_at_ms = self.now_ms();
         let mut answers = read.answers.into_iter();
         let mut still_finding = Vec::new();
         for (repo, answer) in finding.into_iter().zip(answers.by_ref()) {

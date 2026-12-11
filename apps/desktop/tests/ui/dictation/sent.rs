@@ -1,23 +1,21 @@
-use client_core::fake_hub::events::{first_turn, user_prompt};
 use desktop::app::HubSource;
 use desktop::dictating::{DELETE_RECORDINGS, RECORDINGS_STATUS};
 use desktop::workspace_pane::{CONVERSATION_BAR, SPACE_TALKS_AFTER};
 use dictation::fake::FakeEngine;
 use gpui_kit::{ScrollDelta, SharedString, TestAppContext, point, px};
 use kept_recordings::{Field, SENT, Sent};
-use protocol::capability::approvals::Decision;
-use protocol::capability::asking::QuestionAnswer;
-use protocol::fixtures::{approval_request, asking, decided, question};
-use protocol::model::{OpenApproval, Record, Rev, Seq, Session, SessionStatus};
+use protocol::fixtures::{approval_request, asking, question};
+use protocol::model::SessionStatus;
+use test_hub::events::{first_turn, user_prompt};
 
 use super::comments::{SIGNALS_PATCH, open_diff};
-use super::conversation::{in_conversation_mode, spoken};
+use super::conversation::in_conversation_mode;
 use super::holding_space::{hold_for, hold_space_to_listen};
 use super::keeping::folder;
 use super::proposals::open_in_the_note;
 use super::support::{
-    ended, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings, open_with_a_repo,
-    press_space, ready, say, type_keys,
+    attach_agent, ended, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings,
+    open_with_a_repo, press_space, ready, say, sent, type_keys,
 };
 use crate::queue::queued;
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -59,9 +57,10 @@ fn send(ui: &mut Ui, text: &str) {
 
 #[gpui_kit::test]
 fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only_typed(cx: &mut TestAppContext) {
-    let (fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     send(&mut ui, "say:only typed");
 
     ui.input("say: Please");
@@ -83,7 +82,7 @@ fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only
     send(&mut ui, "");
 
     let whole = "say: Please Fix the test. Then Fix the test. today";
-    let sent = sent_is(&mut ui, fake.source(), &[whole, "say:in place of it", "Fix the test."]);
+    let sent = sent_is(&mut ui, &source, &[whole, "say:in place of it", "Fix the test."]);
     let chat = ui.active_chat().to_string();
     let from = &sent[0].from;
     assert_eq!((from.field, from.chat.as_ref(), from.said_out_loud), (Field::Composer, Some(&chat), false));
@@ -92,9 +91,10 @@ fn a_prompt_is_kept_whole_once_for_what_was_dictated_into_it_and_never_when_only
 
 #[gpui_kit::test]
 fn a_queued_prompt_is_kept_as_one_sent_is(cx: &mut TestAppContext) {
-    let (fake, mut ui, _) = open_accepting(cx, SessionStatus::Running);
+    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Running);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
 
     ui.input("say:only typed");
     ui.press("secondary-enter");
@@ -104,13 +104,14 @@ fn a_queued_prompt_is_kept_as_one_sent_is(cx: &mut TestAppContext) {
     ui.wait("it to go in", |ui| ui.composer_text().ends_with("Fix the test."));
     ui.press("secondary-enter");
 
-    sent_is(&mut ui, fake.source(), &["say: Please Fix the test."]);
+    sent_is(&mut ui, &source, &["say: Please Fix the test."]);
 }
 
 #[gpui_kit::test]
 fn whats_said_in_conversation_mode_is_kept_apart_from_whats_typed(cx: &mut TestAppContext) {
-    let (fake, mut ui, engine, asked) = in_conversation_mode(cx);
-    keep_in_its_folder(&mut ui, fake.source());
+    let (_hub, mut ui, engine, _) = in_conversation_mode(cx);
+    let source = ui.source().clone();
+    keep_in_its_folder(&mut ui, &source);
 
     on_the_keyboard(&mut ui, true);
     press_space(&mut ui);
@@ -119,9 +120,9 @@ fn whats_said_in_conversation_mode_is_kept_apart_from_whats_typed(cx: &mut TestA
     on_the_keyboard(&mut ui, false);
     let_go(&mut ui);
     ended(&mut ui);
-    ui.wait("it to be sent", |_| spoken(&asked).is_some());
+    ui.wait("it to be sent", |ui| sent(ui));
 
-    let sent = sent_is(&mut ui, fake.source(), &["Fix the flaky test."]);
+    let sent = sent_is(&mut ui, &source, &["Fix the flaky test."]);
     assert!(sent[0].from.said_out_loud);
     type_keys(&mut ui, "a", "a");
     ui.wait("the composer to come back", |ui| !ui.has(CONVERSATION_BAR) && ui.composer_text() == "a");
@@ -129,15 +130,16 @@ fn whats_said_in_conversation_mode_is_kept_apart_from_whats_typed(cx: &mut TestA
     dictate(&mut ui, &engine);
     ui.wait("it to go in", |ui| !ui.composer_text().is_empty());
     send(&mut ui, "");
-    let sent = sent_is(&mut ui, fake.source(), &["Fix the flaky test.", "Fix the test."]);
+    let sent = sent_is(&mut ui, &source, &["Fix the flaky test.", "Fix the test."]);
     assert!(!sent[1].from.said_out_loud);
 }
 
 #[gpui_kit::test]
 fn what_was_typed_and_dictated_to_start_a_workspace_is_kept(cx: &mut TestAppContext) {
-    let (fake, mut ui, _) = open_with_a_repo(cx);
+    let (_hub, mut ui, _) = open_with_a_repo(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     let create = |ui: &mut Ui| {
         let before = ui.view().records().workspaces().len();
         ui.press("enter");
@@ -153,16 +155,17 @@ fn what_was_typed_and_dictated_to_start_a_workspace_is_kept(cx: &mut TestAppCont
     ui.wait("it to go in", |ui| ui.dialog_text() == "say: Fix the test.");
     create(&mut ui);
 
-    let sent = sent_is(&mut ui, fake.source(), &["say: Fix the test."]);
+    let sent = sent_is(&mut ui, &source, &["say: Fix the test."]);
     let from = &sent[0].from;
     assert_eq!((from.field, from.workspace.as_ref(), from.chat.as_ref()), (Field::NewWorkspace, None, None));
 }
 
 #[gpui_kit::test]
 fn a_comment_dictated_is_kept(cx: &mut TestAppContext) {
-    let (fake, mut ui, diff, workspace) = open_diff(cx, SIGNALS_PATCH, None);
+    let (_hub, mut ui, diff, workspace) = open_diff(cx, SIGNALS_PATCH, None);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     ui.open_diff_of(&diff, "signals.txt");
     ui.start_comment(&diff, "signals.txt", 1);
     ui.input("Only typed");
@@ -175,7 +178,7 @@ fn a_comment_dictated_is_kept(cx: &mut TestAppContext) {
     ui.press("enter");
     ui.wait("the second comment", |ui| ui.comments(&diff).len() == 2);
 
-    let sent = sent_is(&mut ui, fake.source(), &["Please Fix the test."]);
+    let sent = sent_is(&mut ui, &source, &["Please Fix the test."]);
     let from = &sent[0].from;
     assert_eq!((from.field, from.workspace.as_deref()), (Field::DiffComment, Some(workspace.as_str())));
 }
@@ -186,38 +189,25 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
         user_prompt("ask"),
         [approval_request("approval-1", asking(vec![question("First?", &["One", "Two"], false)])).into()],
     );
-    let (mut world, chat) = one_chat(SessionStatus::WaitingApproval, events);
-    world.accept_submissions = true;
-    let (following, asked) = (world.following.clone(), world.asked.clone());
-    let mut last = world.events_from(&chat, Seq::new(1)).last().unwrap().clone();
-    let session = world.sessions.iter().find(|s| s.id == chat).unwrap().clone();
-    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    let (worker, run) = attach_agent(&hub, &chat);
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let source = ui.source().clone();
     ui.wait("the first question", |ui| ui.has("question-other"));
     let engine = ready(&mut ui);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     ui.click("question-other");
     ui.input("Only typed");
     ui.press("enter");
     ui.wait("the first answer", |_| asked.count("session_decide") == 1);
+    ui.wait_for_every_call();
 
-    following.send_after(
-        &mut last,
-        decided(
-            "approval-1",
-            Decision::Answer { answers: vec![QuestionAnswer { picked: Vec::new(), typed: Some("Only typed".into()) }] },
-        ),
-    );
-    let second = following.send_after(
-        &mut last,
+    assert!(worker.emit_agent_event(
+        chat.clone(),
+        run,
         approval_request("approval-2", asking(vec![question("What next?", &["One", "Two"], false)])).into(),
-    );
-    ui.view().feed().unwrap().take_record(Record::Session(Session {
-        status: SessionStatus::WaitingApproval,
-        last_seq: second.seq,
-        open_approvals: vec![OpenApproval { seq: second.seq, approval_id: "approval-2".into() }],
-        rev: Rev::new(10),
-        ..session
-    }));
+    ));
     ui.wait("the second question", |ui| ui.shows_label("question-text", "What next?"));
     ui.click("question-other");
     ui.input("Please");
@@ -225,7 +215,7 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     ui.press("enter");
 
     ui.wait("the answer", |_| asked.count("session_decide") == 2);
-    let sent = sent_is(&mut ui, fake.source(), &["Please Fix the test."]);
+    let sent = sent_is(&mut ui, &source, &["Please Fix the test."]);
     let from = &sent[0].from;
     assert_eq!((from.field, from.chat.clone()), (Field::Answer, Some(chat.to_string())));
     assert!(from.workspace.is_some());
@@ -233,25 +223,27 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn a_proposals_note_dictated_is_kept(cx: &mut TestAppContext) {
-    let (fake, mut ui, _view, chat) = open_in_the_note(cx);
+    let (_hub, mut ui, _view, chat) = open_in_the_note(cx);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     ui.input("Please");
     dictate(&mut ui, &engine);
     ui.click("send-proposal-answer");
 
-    let sent = sent_is(&mut ui, fake.source(), &["Please Fix the test."]);
+    let sent = sent_is(&mut ui, &source, &["Please Fix the test."]);
     let from = &sent[0].from;
     assert_eq!((from.field, from.chat.clone()), (Field::ProposalNote, Some(chat.to_string())));
 }
 
 #[gpui_kit::test]
 fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_deleted(cx: &mut TestAppContext) {
-    let (fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let source = ui.source().clone();
     let engine = ready(&mut ui);
     // Dictated while it was off.
     dictate(&mut ui, &engine);
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     send(&mut ui, "say:dictated while off");
 
     // Let go of before it dictated.
@@ -268,7 +260,7 @@ fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_dele
     dictate(&mut ui, &engine);
     ui.wait("it to go in", |ui| !ui.composer_text().is_empty());
     send(&mut ui, "");
-    sent_is(&mut ui, fake.source(), &["Fix the test."]);
+    sent_is(&mut ui, &source, &["Fix the test."]);
 
     // Deleted.
     dictate(&mut ui, &engine);
@@ -279,13 +271,13 @@ fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_dele
     ui.click(DELETE_RECORDINGS);
     ui.click(SharedString::from(format!("{DELETE_RECORDINGS}-act")));
     ui.wait("them to go", |ui| !ui.has(RECORDINGS_STATUS));
-    assert!(!folder(fake.source()).exists());
+    assert!(!folder(&source).exists());
     ui.press("escape");
-    keep_in_its_folder(&mut ui, fake.source());
+    keep_in_its_folder(&mut ui, &source);
     send(&mut ui, "say:deleted since");
 
     dictate(&mut ui, &engine);
     ui.wait("it to go in", |ui| !ui.composer_text().is_empty());
     send(&mut ui, "");
-    sent_is(&mut ui, fake.source(), &["Fix the test."]);
+    sent_is(&mut ui, &source, &["Fix the test."]);
 }

@@ -10,7 +10,7 @@ use crate::model::{
     SessionId, UsageLimit, WaitId, WaitRead, WorkspaceId,
 };
 
-/// 1 November 2026, at 3 PM in UTC, when the fake hub's pictures are drawn.
+/// 1 November 2026, at 3 PM in UTC, when `test-hub`'s pictures are drawn.
 pub const SAID_AT_MS: i64 = 1_793_545_200_000;
 
 const REV: Rev = Rev::new(1);

@@ -10,7 +10,7 @@ use tracing::{error, warn};
 use super::super::{Hub, off_thread};
 use crate::github_logins::{GithubAccountChange, InstallationToken, Looked, MintDue, PROFILE_READ_EVERY};
 use crate::hub::{GithubAppBot, GithubAppSaid, InstalledOn};
-use crate::store::{StoreError, now_ms};
+use crate::store::StoreError;
 
 impl Hub {
     /// Refused with GitHub's first failure, which leaves what was connected before it, and when the app's key is gone
@@ -24,9 +24,9 @@ impl Hub {
         let before = off_thread(move || logins.installation_logins(id)).await?;
         let found = self.github.installations(id, &key).await?;
         self.installations_named(id, &found).await;
-        let logins = Arc::clone(&self.github_logins);
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
         let Looked { connect, forgot } =
-            off_thread(move || logins.installations_found(&before, &found, by_person, now_ms())).await?;
+            off_thread(move || logins.installations_found(&before, &found, by_person, clock.now_ms())).await?;
         for account in forgot {
             self.announce_github_account(GithubAccountChange { account, changed: true, settings: None });
         }
@@ -37,7 +37,7 @@ impl Hub {
             };
             let token = InstallationToken { token, token_ends_at_ms: ends_at_ms };
             let (logins, told, connected_at_ms, on) =
-                (Arc::clone(&self.github_logins), bot.clone(), now_ms(), installation.on.name.clone());
+                (Arc::clone(&self.github_logins), bot.clone(), self.now_ms(), installation.on.name.clone());
             let connecting =
                 move || logins.connect_installation(id, &told, &installation, token, by_person, connected_at_ms);
             if let Some(change) = off_thread(connecting).await? {
@@ -55,7 +55,7 @@ impl Hub {
     /// shows as it is. A failure refuses the look only while the hub knows nothing, since it can't tell which
     /// installation is on the app's owner, nor its bot.
     async fn read_app(&self, id: GithubAppId, key: &GithubAppKey) -> Result<(), ApiError> {
-        let asked_at_ms = now_ms();
+        let asked_at_ms = self.now_ms();
         let every = i64::try_from(PROFILE_READ_EVERY.as_millis()).unwrap_or(i64::MAX);
         let read_at_ms = self.observations.read_at::<GithubAppSaid>(&id);
         if read_at_ms.is_some_and(|read_at_ms| read_at_ms > asked_at_ms.saturating_sub(every)) {
@@ -83,7 +83,7 @@ impl Hub {
         let Some(said) = self.observations.value_of::<GithubAppSaid>(&id) else {
             return Err(ApiError::new(ErrorCode::Unavailable, "GitHub hasn't said what it calls the app yet"));
         };
-        let asked_at_ms = now_ms();
+        let asked_at_ms = self.now_ms();
         let bot = self.github.bot(&said.slug).await?;
         self.observation_read::<GithubAppBot>(id, bot.clone(), asked_at_ms).await.result()?;
         Ok(bot)
@@ -101,7 +101,7 @@ impl Hub {
                 );
             }
         };
-        let read_at_ms = now_ms();
+        let read_at_ms = self.now_ms();
         for (account, _) in accounts {
             let Some(installed) = &account.installation else { continue };
             let Some(listed) = found.iter().find(|listed| listed.on.id == installed.on.id) else { continue };
@@ -113,8 +113,8 @@ impl Hub {
     /// Works out again what workers are sent, since what they're sent, and the check of reach, say where the default's
     /// installation is.
     async fn workers_sent_again(&self, id: GithubAppId) {
-        let logins = Arc::clone(&self.github_logins);
-        if let Err(e) = off_thread(move || logins.heard_of(now_ms())).await {
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        if let Err(e) = off_thread(move || logins.heard_of(clock.now_ms())).await {
             warn!(
                 name: "github.sent_not_worked_out",
                 app = %id,
@@ -144,7 +144,7 @@ impl Hub {
                 return;
             }
         };
-        let (logins, minted_at_ms) = (Arc::clone(&self.github_logins), now_ms());
+        let (logins, minted_at_ms) = (Arc::clone(&self.github_logins), self.now_ms());
         match off_thread(move || logins.minted(&due, minted, minted_at_ms)).await {
             Ok(Some(change)) => {
                 self.announce_github_account(change);

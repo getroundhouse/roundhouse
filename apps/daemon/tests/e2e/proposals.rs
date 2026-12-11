@@ -10,7 +10,7 @@ use protocol::model::{
 };
 use protocol::prompt::PromptFrom;
 
-use crate::support::{Stack, read_all, session_records, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, read_all, session_records, wait_for_turn_end, wait_until};
 
 const PROPOSE: &str = r#"mcp:propose {"title":"Search","context":"Find what was said.","questions":[{"header":"Index","question":"Where does it live?","options":[{"label":"The hub's database","description":"FTS5","body":"**In step** after a crash."},{"label":"The logs","description":"Nothing kept"}],"recommended":"A","why":"It's fast."}]}"#;
 
@@ -41,10 +41,10 @@ fn proposals(feed: &RecordsFeed, chat: &SessionId) -> Vec<Arc<Proposal>> {
 
 #[test]
 fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_chat_and_read_back() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, chat) = stack.workspace(&client);
-    let hub = stack.hub();
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    let hub = daemon.hub();
     let feed = hub.hub().records().unwrap();
     // The chat open, as a client that shows it has it, which follows its session, and with it the session's records.
     let _open = hub.hub().open_session(&chat, View::Own);
@@ -70,9 +70,9 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
 
 #[test]
 fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, chat) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
     let one_option = r#"mcp:propose {"title":"Search","questions":[{"header":"Index","question":"Where?","options":[{"label":"The hub"}]}]}"#;
 
     let refused = calls(&client, &chat.id, one_option, 1);
@@ -84,9 +84,9 @@ fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
 
 #[test]
 fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, chat) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
     calls(&client, &chat.id, PROPOSE, 1);
     let [proposal] = session_records(&client, &chat.id).proposals.try_into().unwrap();
     let answer = |chosen, note: &str, request: &str| {
@@ -134,9 +134,9 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
 
 #[test]
 fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
-    let stack = Stack::start();
-    let client = stack.client();
-    let (_, chat) = stack.workspace(&client);
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
     calls(&client, &chat.id, PROPOSE, 1);
     let [proposal] = session_records(&client, &chat.id).proposals.try_into().unwrap();
     let round = ProposalAnotherRound {

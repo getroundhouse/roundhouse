@@ -1,26 +1,25 @@
-//! The UI tests have their own `Gate`, until #248 gives the two suites one support.
-
 #![cfg(test)]
 
 use std::fmt;
 use std::path::PathBuf;
 
-use super::{Stack, wait_until};
+use super::{TestDaemon, wait_until};
 
 /// The fake agent's `*-until:` commands, and [`Gate::shell_wait`], work until it's opened.
 pub(crate) struct Gate(PathBuf);
 
 impl Gate {
     /// Each of a test's gates needs a different name.
-    pub(crate) fn new(stack: &Stack, name: &str) -> Self {
-        Self(stack.path(name))
+    pub(crate) fn new(daemon: &TestDaemon, name: &str) -> Self {
+        Self(daemon.path(name))
     }
 
     pub(crate) fn open(&self) {
         std::fs::write(&self.0, "").unwrap();
     }
 
-    /// Gives up once the stack's directory has gone too, so a test that fails before opening it leaves nothing waiting.
+    /// Gives up once the test daemon's directory has gone too, so a test that fails before opening it leaves nothing
+    /// waiting.
     pub(crate) fn shell_wait(&self) -> String {
         let dir = self.0.parent().map_or_default(|dir| dir.display().to_string());
         format!("until [ -e '{}' ] || [ ! -d '{dir}' ]; do sleep 0.05; done", self.0.display())

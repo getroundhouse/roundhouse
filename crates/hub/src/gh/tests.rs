@@ -5,7 +5,7 @@ use std::path::Path;
 use protocol::model::GithubToken;
 
 use super::reading::GhUnread;
-use super::{Gh, GhRead, GhTokens};
+use super::{Gh, GhProgram, GhRead, GhTokens};
 use crate::machine_environment::MachineEnvironment;
 
 /// The login `gh` uses, logged in through its own config, as it prints it once GitHub has said its token works.
@@ -40,7 +40,7 @@ async fn found(status: &str, token: &str) -> (Result<GhRead, GhUnread>, String) 
     let dir = tempfile::tempdir().unwrap();
     let path = gh(dir.path(), status, token);
 
-    let found = Gh::new(path, dir.path().to_path_buf()).read(GhTokens::TakenOut).await;
+    let found = GhProgram::new(path, dir.path().to_path_buf()).read(GhTokens::TakenOut).await;
 
     (found, std::fs::read_to_string(dir.path().join("asked")).unwrap_or_default())
 }
@@ -90,7 +90,7 @@ async fn a_renewed_token_is_asked_for_without_no_refresh() {
     let dir = tempfile::tempdir().unwrap();
     let path = gh(dir.path(), &format!("echo '{ADA_RENEWED_BY_GH}'"), &token_is("ghu_renewed"));
 
-    let renewed = Gh::new(path, dir.path().to_path_buf()).renewed(GhTokens::TakenOut).await;
+    let renewed = GhProgram::new(path, dir.path().to_path_buf()).renewed(GhTokens::TakenOut).await;
 
     assert_eq!(renewed, Some(GithubToken::new("ghu_renewed")));
     let asked = std::fs::read_to_string(dir.path().join("asked")).unwrap();
@@ -127,7 +127,7 @@ async fn no_gh_on_the_path_is_not_installed() {
     let dir = tempfile::tempdir().unwrap();
 
     let path = MachineEnvironment::only(&[("PATH", &dir.path().display().to_string())]);
-    let found = Gh::new(path, dir.path().to_path_buf()).read(GhTokens::TakenOut).await;
+    let found = GhProgram::new(path, dir.path().to_path_buf()).read(GhTokens::TakenOut).await;
 
     assert_eq!(found.unwrap(), GhRead::NotInstalled);
 }
@@ -153,7 +153,7 @@ async fn what_cant_be_read_is_refused_rather_than_taken_for_logged_out() {
 async fn gh_is_read_without_the_tokens_the_hub_was_started_with() {
     let dir = tempfile::tempdir().unwrap();
     let machine = MachineEnvironment::only(&[("GH_TOKEN", "the-profiles"), ("PATH", "/bin")]);
-    let gh = Gh::new(machine, dir.path().to_path_buf());
+    let gh = GhProgram::new(machine, dir.path().to_path_buf());
     let command = || {
         let mut command = std::process::Command::new("gh");
         command.env("GH_TOKEN", "the-hubs-own").env("GITHUB_TOKEN", "the-hubs-own").env("PATH", "/usr/bin");

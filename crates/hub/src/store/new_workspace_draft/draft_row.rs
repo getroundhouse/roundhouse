@@ -5,7 +5,7 @@ use protocol::model::{AttachmentId, NewWorkspaceDraft, NewWorkspaceDraftToKeep, 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::attachments::{FileColumns, file_from_row, named_on};
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, now_ms, rev_of, text_of};
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, rev_of, text_of};
 use crate::attachment_files::FileFor;
 
 const UNNAMED: &str = "NOT EXISTS (
@@ -63,7 +63,13 @@ impl Store {
         conn.execute(
             "INSERT INTO new_workspace_draft_files (id, name, media_type, size_bytes, created_at_ms)
              VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-            params![file.id.as_str(), file.name, text_of(&file.media_type), file.size_bytes.cast_signed(), now_ms()],
+            params![
+                file.id.as_str(),
+                file.name,
+                text_of(&file.media_type),
+                file.size_bytes.cast_signed(),
+                self.clock.now_ms()
+            ],
         )?;
         read_draft_file(&conn, &file.id)?.ok_or_else(|| not_found(&file.id))
     }
@@ -77,7 +83,7 @@ impl Store {
     pub fn renew_new_workspace_draft_files(&self, ids: &[AttachmentId]) -> Result<(), StoreError> {
         let conn = lock(&self.writer);
         let mut statement = conn.prepare("UPDATE new_workspace_draft_files SET created_at_ms = ?1 WHERE id = ?2")?;
-        let now = now_ms();
+        let now = self.clock.now_ms();
         for id in ids {
             statement.execute(params![now, id.as_str()])?;
         }

@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Session, SessionId, ToolUseId, Wait, WaitEnd, WaitEnded, WaitId, WorkspaceId};
 use protocol::worker::WaitAnswer;
 use tracing::{error, info, warn};
 
-use super::super::{Hub, now_ms};
+use super::super::Hub;
 
 /// Well within the minute a worker waits for its hub to answer an ask, so a wait is never recorded after the agent that
 /// asked for it has stopped waiting to hear of it, which would leave it for nobody.
@@ -31,7 +31,7 @@ impl Hub {
     pub(crate) async fn cancel_wait(&self, session_id: &SessionId, id: WaitId) -> Result<WaitAnswer, ApiError> {
         let mut wait = self.own_wait(session_id, id).await?;
         if wait.ended.is_none() {
-            let (id, ended) = (wait.id.clone(), WaitEnded { at_ms: now_ms(), how: WaitEnd::Cancelled });
+            let (id, ended) = (wait.id.clone(), WaitEnded { at_ms: self.now_ms(), how: WaitEnd::Cancelled });
             match self.blocking(move |store| store.end_wait(&id, ended)).await? {
                 Some(cancelled) => {
                     info!(name: "wait.cancelled", wait = %cancelled.id, "An agent cancelled its wait");
@@ -57,7 +57,7 @@ impl Hub {
     /// Calls off every wait of the workspace, so none ending meanwhile starts an agent in a worktree that's about to
     /// go.
     pub(crate) async fn call_off_waits_of(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
-        let (id, at_ms) = (workspace_id.clone(), now_ms());
+        let (id, at_ms) = (workspace_id.clone(), self.now_ms());
         let called_off = self.blocking(move |store| store.call_off_workspace_waits(&id, at_ms)).await?;
         self.wait_reads_settled().await;
         for wait in called_off {
@@ -80,18 +80,21 @@ impl Hub {
         Ok(wait)
     }
 
+    /// Starts `wait`, or finds the one an earlier try of the same call started, and tells clients of its chat.
+    pub(in crate::hub) async fn start_wait_told(&self, wait: Wait) -> Result<Wait, ApiError> {
+        let wait = self.start_wait(wait).await?;
+        self.announce_chat_of(&wait).await;
+        Ok(wait)
+    }
+
     pub(super) async fn announce_chat_of(&self, wait: &Wait) {
-        let id = wait.session_id.clone();
-        match self.blocking(move |store| store.get_session(&id)).await {
-            Ok(stored) => self.notify(HubNotice::Session(stored.session)),
-            Err(e) => {
-                error!(
-                    name: "wait.change_untold",
-                    session_id = %wait.session_id,
-                    error = %e,
-                    "Couldn't announce a change to a chat's wait"
-                );
-            }
+        if let Err(e) = self.announce_session(wait.session_id.clone()).await {
+            error!(
+                name: "wait.change_untold",
+                session_id = %wait.session_id,
+                error = %e,
+                "Couldn't announce a change to a chat's wait"
+            );
         }
     }
 

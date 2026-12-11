@@ -9,8 +9,8 @@ use super::super::prompts::note_prompts;
 use super::super::sent::{Sent, note_sent};
 use super::super::subagents::note_subagents;
 use super::super::{
-    Appended, ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, now_ms, place_column,
-    place_of, seq_column, seq_of, text_of,
+    Appended, ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, place_column, place_of,
+    seq_column, seq_of, text_of,
 };
 use super::change::{SessionChange, change_session};
 
@@ -42,7 +42,11 @@ pub struct Places<'a> {
 }
 
 /// Whoever decided it, since nobody can send it now.
-fn clear_decision_draft(conn: &Connection, session_id: &SessionId, body: &EventBody) -> Result<(), StoreError> {
+pub(super) fn clear_decision_draft(
+    conn: &Connection,
+    session_id: &SessionId,
+    body: &EventBody,
+) -> Result<(), StoreError> {
     let EventBody::ApprovalResolved { approval_id, .. } = body else { return Ok(()) };
     conn.execute(
         "UPDATE sessions SET decision_draft = NULL WHERE id = ?1 AND json_extract(decision_draft, '$.approval_id') = ?2",
@@ -57,6 +61,7 @@ pub fn cancelled_approval(approval_id: ApprovalId) -> EventBody {
 }
 
 struct Recording<'a> {
+    pub(super) ts_ms: i64,
     pub(super) run: Option<RunId>,
     pub(super) body: &'a EventBody,
     pub(super) raw: Option<&'a str>,
@@ -65,13 +70,12 @@ struct Recording<'a> {
 }
 
 fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
-    let Recording { run, body, raw, client_msg_id, change } = recording;
+    let Recording { ts_ms, run, body, raw, client_msg_id, change } = recording;
     let last_seq = tx
         .query_row("SELECT last_seq FROM sessions WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
         .optional()?;
     let last_seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
     let seq = last_seq.next();
-    let ts_ms = now_ms();
     let encoded = serde_json::to_string(body)?;
     let subagent = body.subagent();
     let place = last_place(tx, session_id, subagent)?.next();
@@ -146,7 +150,8 @@ impl Store {
         {
             return Ok(Appended::already_recorded(event));
         }
-        let appended = append_in(&tx, session_id, Recording { run, body, raw, client_msg_id, change })?;
+        let ts_ms = self.clock.now_ms();
+        let appended = append_in(&tx, session_id, Recording { ts_ms, run, body, raw, client_msg_id, change })?;
         tx.commit()?;
         Ok(appended)
     }
@@ -162,9 +167,10 @@ impl Store {
     ) -> Result<[Appended; 2], StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let asked = Recording { run, body: request, raw, client_msg_id: None, change: Some(change) };
+        let ts_ms = self.clock.now_ms();
+        let asked = Recording { ts_ms, run, body: request, raw, client_msg_id: None, change: Some(change) };
         let asked = append_in(&tx, session_id, asked)?;
-        let answered = Recording { run: None, body: answer, raw: None, client_msg_id: None, change: None };
+        let answered = Recording { ts_ms, run: None, body: answer, raw: None, client_msg_id: None, change: None };
         let answered = append_in(&tx, session_id, answered)?;
         tx.commit()?;
         Ok([asked, answered])
@@ -249,7 +255,11 @@ pub(super) fn newest_own_failure() -> String {
 }
 
 /// The newest event's place, or 0 if there's none.
-fn last_place(conn: &Connection, session_id: &SessionId, subagent: Option<&SubagentId>) -> rusqlite::Result<Place> {
+pub(super) fn last_place(
+    conn: &Connection,
+    session_id: &SessionId,
+    subagent: Option<&SubagentId>,
+) -> rusqlite::Result<Place> {
     conn.query_row(
         "SELECT ifnull(max(place), 0) FROM events WHERE session_id = ? AND subagent IS ?",
         params![session_id.as_str(), subagent.map(SubagentId::as_str)],
@@ -312,7 +322,7 @@ fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Result<(SessionE
     Ok((event, size))
 }
 
-fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {
+pub(super) fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {
     let on: bool = tx.query_row(
         "SELECT conversation IS NOT NULL FROM sessions WHERE id = ?",
         [session_id.as_str()],
@@ -322,6 +332,6 @@ fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<Interaction
 }
 
 /// NULL for typing, as in every event from before it was recorded.
-fn interaction_column(mode: InteractionMode) -> Option<String> {
+pub(super) fn interaction_column(mode: InteractionMode) -> Option<String> {
     (!mode.is_typing()).then(|| text_of(&mode))
 }

@@ -5,4 +5,5 @@ mod reading;
 #[cfg(unix)]
 mod tests;
 
-pub(crate) use reading::Ssh;
+pub use reading::Ssh;
+pub(crate) use reading::SshProgram;

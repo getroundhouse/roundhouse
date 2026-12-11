@@ -1,26 +1,26 @@
-use client_core::fake_hub::Asked;
-use client_core::fake_hub::events::{first_turn, user_prompt};
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::fixtures::{approval_request, asking, question, to_run};
 use protocol::model::{AnswerSoFar, DecisionDraft, SessionId, SessionStatus, SoFar};
+use test_hub::events::{first_turn, user_prompt};
+use test_hub::{Asked, TestHub};
 
 use super::support::{
-    SCRIPT, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo, press_space, ready,
-    ready_with, say,
+    SCRIPT, attach_agent, ended, hearing, hold_option_space, let_go, live, open_on_a_chat, open_with_a_repo,
+    press_space, ready, ready_with, say,
 };
-use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
-fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (FakeHub, Ui<'_>, SessionId, Asked) {
+fn open_asking(cx: &mut TestAppContext, asks: Asks) -> (TestHub, Ui<'_>, SessionId, Asked) {
     let events = first_turn(user_prompt("go"), [approval_request("approval-1", asks).into()]);
-    let (mut world, chat) = one_chat(SessionStatus::WaitingApproval, events);
-    world.accept_submissions = true;
-    let asked = world.asked.clone();
-    let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    attach_agent(&hub, &chat);
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("what it asks to show", |ui| ui.has("question"));
-    (fake, ui, chat, asked)
+    (hub, ui, chat, asked)
 }
 
 fn last_decision(asked: &Asked) -> Option<Decision> {

@@ -1,0 +1,43 @@
+//! In-process real `hub::Hub` harness for client, gallery, and UI tests.
+//!
+//! Runs the production hub backed by in-memory SQLite (`vfs=memdb`), in-memory storage and live host seams,
+//! full-duplex in-memory stand-in workers (`test-worker`), and a cross-platform in-memory client pipe.
+
+mod agent;
+mod asking;
+mod attachments;
+mod builder;
+mod chats;
+mod chosen;
+mod connections;
+mod harness;
+mod integrations;
+mod laws;
+mod observing;
+mod pipe;
+mod runtime;
+mod settings;
+mod stand_ins;
+mod tool_servers;
+pub mod wire;
+
+pub use attachments::AttachmentsHandle;
+pub use builder::{BUILD, BUILD_NUMBER, HOUR_MS, HubBuild, NOW_MS, TestHubBuilder};
+pub use harness::TestHub;
+pub use hub::{
+    GhRead, GithubAnswer, GithubGate, GithubInstalled, GithubPullRequestState, GithubPullRequests, GithubRepositories,
+    GithubScript, GithubStandIn, ToolServerAsks, ToolServerGate, ToolServerPage, ToolServerPerson,
+    ToolServerRefreshing, ToolServerRegisters, ToolServerSaysAllowed, ToolServerScript, ToolServerStandIn,
+    ToolServerWants,
+};
+pub use integrations::{GhHandle, HeldWorker, PairingHandle, SshHandle};
+pub use protocol::fixtures::events;
+pub use runtime::live_tasks;
+pub use settings::{AccountsHandle, GithubHandle};
+pub use stand_ins::{GhStandIn, PAIRING_CODE};
+pub use test_worker::{
+    AgentGate, AgentTurn, RequestHook, ScriptedAgents, TerminalShows, TitleHook, WorkerAnswer, WorkerHandle,
+    WorkerReads, WorktreeFilesState, WorktreeTexts, scripted_capabilities,
+};
+pub use tool_servers::ToolServersHandle;
+pub use wire::{Asked, Following, HangsUp, HeldList, WireAction, WireRule, WireRules};

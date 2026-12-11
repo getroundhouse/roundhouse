@@ -3,29 +3,29 @@ use protocol::client::admin::{ModelTarget, ModelsFor};
 use protocol::model::{AgentKind, ModelListKey, ModelLookup, ModelName, NewWorkspaceDraftToKeep, Observation};
 use serde_json::{Value, json};
 
-use crate::support::{Stack, git, known, wait_until};
+use crate::support::{TestDaemon, git, known, wait_until};
 
 #[test]
 fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
-    let mut stack = Stack::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
-    stack.make_through_an_adapter();
-    let client = stack.client();
-    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let mut daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    daemon.make_through_an_adapter();
+    let client = daemon.client();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let model = ModelName::named("model-from-this-login");
-    offer_models(&stack, &model);
+    offer_models(&daemon, &model);
 
     let asked = ModelsFor { agent: AgentKind::Codex, target: ModelTarget::Project(repo.id.clone()), again: false };
     let first = client.models_for(asked.clone()).unwrap();
-    let catalog = answered(&stack, &first.key, 1);
+    let catalog = answered(&daemon, &first.key, 1);
     assert!(client.workspace_list(true).unwrap().is_empty());
     let launch: protocol::provider::OpenPreflight =
-        serde_json::from_slice(&std::fs::read(stack.path("instances-made.preflight")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(daemon.path("instances-made.preflight")).unwrap()).unwrap();
     assert_eq!(launch.project, repo.origin);
     assert_eq!(launch.agent, AgentKind::Codex);
-    assert!(stack.instances_made().is_empty());
+    assert!(daemon.instances_made().is_empty());
     let (effort, no_effort) = as_offered(&catalog, &model);
-    assert!(requests(&stack).iter().all(|v| v["method"] != "thread/start" && v["method"] != "turn/start"));
+    assert!(requests(&daemon).iter().all(|v| v["method"] != "thread/start" && v["method"] != "turn/start"));
 
     let draft = NewWorkspaceDraftToKeep {
         agent: Some(AgentKind::Codex),
@@ -48,7 +48,7 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     saw_first_turn(&made.workspace, &model);
     let chat = client.models_for(ModelsFor { target: ModelTarget::Session(made.session.id.clone()), ..asked.clone() });
     assert_eq!(chat.unwrap().key, first.key, "the chat's list is the dialog's");
-    assert_eq!(lists_asked(&stack), 1, "the dialog's list served the checks and the first chat");
+    assert_eq!(lists_asked(&daemon), 1, "the dialog's list served the checks and the first chat");
     let obsolete = Settings { model: obsolete.model, ..Settings::default() };
     assert!(
         client.session_configure(&made.session.id, obsolete).is_err(),
@@ -62,7 +62,7 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     assert_eq!(cleared.effort, Effort::Unset);
 
     client.models_for(ModelsFor { again: true, ..asked }).unwrap();
-    answered(&stack, &first.key, 2);
+    answered(&daemon, &first.key, 2);
 }
 
 /// The default effort of `model`, which the catalog offers first, at its efforts, and the model after it, which has
@@ -79,8 +79,8 @@ fn as_offered(catalog: &protocol::capability::settings::ModelCatalog, model: &Mo
     (effort, no_effort.model.clone())
 }
 
-fn answered(stack: &Stack, key: &ModelListKey, times: usize) -> protocol::capability::settings::ModelCatalog {
-    let client = stack.client();
+fn answered(daemon: &TestDaemon, key: &ModelListKey, times: usize) -> protocol::capability::settings::ModelCatalog {
+    let client = daemon.client();
     let mut catalog = None;
     wait_until("the agent's answer", || {
         let records = client.records().unwrap();
@@ -89,21 +89,21 @@ fn answered(stack: &Stack, key: &ModelListKey, times: usize) -> protocol::capabi
             Observation::ModelCatalog { list, catalog, .. } if list == key => known(catalog).cloned(),
             _ => None,
         });
-        answered && catalog.is_some() && lists_asked(stack) == times
+        answered && catalog.is_some() && lists_asked(daemon) == times
     });
     catalog.unwrap()
 }
 
-fn requests(stack: &Stack) -> Vec<Value> {
-    let asked = std::fs::read_to_string(stack.repo().join("native-requests.jsonl")).unwrap_or_default();
+fn requests(daemon: &TestDaemon) -> Vec<Value> {
+    let asked = std::fs::read_to_string(daemon.repo().join("native-requests.jsonl")).unwrap_or_default();
     asked.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
 }
 
-fn lists_asked(stack: &Stack) -> usize {
-    requests(stack).iter().filter(|v| v["method"] == "model/list" && v["params"]["cursor"].is_null()).count()
+fn lists_asked(daemon: &TestDaemon) -> usize {
+    requests(daemon).iter().filter(|v| v["method"] == "model/list" && v["params"]["cursor"].is_null()).count()
 }
 
-fn offer_models(stack: &Stack, model: &ModelName) {
+fn offer_models(daemon: &TestDaemon, model: &ModelName) {
     let other = json!({"model":"without-effort","displayName":"No effort control","isDefault":false,"hidden":false,"supportedReasoningEfforts":[]});
     let native = json!({"model":model,"displayName":"Discovery model","isDefault":true,"hidden":false,
         "supportedReasoningEfforts":[{"reasoningEffort":"none"},{"reasoningEffort":"deliberate","displayName":"Take time"}],"defaultReasoningEffort":"deliberate"});
@@ -112,9 +112,9 @@ fn offer_models(stack: &Stack, model: &ModelName) {
         {"on":"model/list","params":{"cursor":"page-two","includeHidden":false},"actions":[{"result":{"data":[other],"nextCursor":null}}]},
         {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}
     ]);
-    std::fs::write(stack.repo().join("native-script.json"), script.to_string()).unwrap();
-    git(&stack.repo(), &["add", "native-script.json"]);
-    git(&stack.repo(), &["commit", "-qm", "the project's model source"]);
+    std::fs::write(daemon.repo().join("native-script.json"), script.to_string()).unwrap();
+    git(&daemon.repo(), &["add", "native-script.json"]);
+    git(&daemon.repo(), &["commit", "-qm", "the project's model source"]);
 }
 
 fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
@@ -130,4 +130,29 @@ fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
                     && v["params"]["effort"] == "deliberate"
             })
     });
+}
+
+/// The project has no catalog for the stand-in to give, so it exits without an answer, until one is committed.
+#[test]
+fn a_model_list_that_failed_is_answered_once_asked_again_after_the_agent_can_answer() {
+    let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
+    let mut daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    daemon.make_through_an_adapter();
+    let client = daemon.client();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let asked = ModelsFor { agent: AgentKind::Codex, target: ModelTarget::Project(repo.id), again: false };
+    let first = client.models_for(asked.clone()).unwrap();
+    let lookup = || {
+        let lists = client.records().unwrap().model_lists;
+        lists.into_iter().find(|list| list.key == first.key).map(|list| list.lookup)
+    };
+    wait_until("the lookup to fail", || matches!(lookup(), Some(ModelLookup::Failed { .. })));
+    let model = ModelName::named("model-from-this-login");
+    offer_models(&daemon, &model);
+
+    let again = client.models_for(ModelsFor { again: true, ..asked }).unwrap();
+
+    assert_eq!(again.key, first.key);
+    let catalog = answered(&daemon, &first.key, 1);
+    assert_eq!(catalog.default_model, Some(model));
 }

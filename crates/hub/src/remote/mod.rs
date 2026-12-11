@@ -1,4 +1,10 @@
+mod authorized;
 pub(crate) mod codes;
 pub(crate) mod machine;
+mod pairing_host;
 mod state;
+pub(crate) use authorized::AuthorizedClients;
+pub use authorized::ClientListInMemory;
+pub use pairing_host::PairingHost;
+pub(crate) use pairing_host::ThisMachine;
 pub(crate) use state::{DeviceLink, Remote, Revoke, random_text};

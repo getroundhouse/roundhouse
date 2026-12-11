@@ -45,7 +45,8 @@ impl Store {
                 OneValue::read::<String>,
             );
             let account = found.optional()?.map_or_else(|| connecting.account.clone(), GithubAccountId::from);
-            connect_login(tx, &GithubConnecting { account: &account, installation: Some(installation), ..*connecting })
+            let connecting = GithubConnecting { account: &account, installation: Some(installation), ..*connecting };
+            connect_login(tx, &connecting, self.browser)
         })
     }
 
