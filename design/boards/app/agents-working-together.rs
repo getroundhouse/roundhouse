@@ -1,6 +1,7 @@
 // Agents working together: what an agent starts and sends, as the app would show it, in a chat giving direction and in
-// one receiving it, in the queue and on a phone, as the guide's page of that name describes it. What's decided is
-// built as the app would draw it, in the `on_boards` of `look` and `transcript`, until the feature is.
+// one receiving it, in the queue and on a phone, as the guide's page of that name describes it. What's decided and not
+// yet in the app is built as the app would draw it, in the `on_boards` of `look` and `transcript`, until the feature
+// is.
 
 use board::prelude::*;
 
@@ -16,94 +17,76 @@ fn calls(width: u16) -> Part {
         case("Starting a workspace"),
         frame(
             "start-workspace",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("start-workspace", Lucide::AppWindow, "Started")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::SettingUp, Work::NoPr, "Move the JSON parser")))
-                    .summary("Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else.")
-                    .action(transcript::on_boards::open("open-workspace")),
-            ),
+            transcript::call_line("start-workspace", Lucide::AppWindow, "Started")
+                .chip(look::on_boards::chip_with_signal(Signal::SettingUp, Work::NoPr, "Move the JSON parser"))
+                .summary("Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else.")
+                .action(transcript::open_button("open-workspace")),
         ),
         case("Starting a chat in this workspace"),
         frame(
             "start-chat",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("start-chat", Lucide::MessagesSquare, "Started")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers")))
-                    .summary("Codex · Review what changed in the four parsers, and send what you find to their chats.")
-                    .action(transcript::on_boards::open("open-chat")),
-            ),
+            transcript::call_line("start-chat", Lucide::MessagesSquare, "Started")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"))
+                .summary("Codex · Review what changed in the four parsers, and send what you find to their chats.")
+                .action(transcript::open_button("open-chat")),
         ),
         case("Sending a chat a prompt"),
         frame(
             "message",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("message", Lucide::MessagesSquare, "Message")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Failed, Work::NoPr, "Move the TOML parser")))
-                    .summary("Keep the old error's name as an alias until the CLI moves too.")
-                    .action(transcript::on_boards::open("open-message")),
-            ),
+            transcript::call_line("message", Lucide::MessagesSquare, "Message")
+                .chip(look::on_boards::chip_with_signal(Signal::Failed, Work::NoPr, "Move the TOML parser"))
+                .summary("Keep the old error's name as an alias until the CLI moves too.")
+                .action(transcript::open_button("open-message")),
         ),
         case("Following a chat for one of its turns"),
         frame(
             "follow-turn",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("follow-turn", Lucide::Bell, "Following")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the JSON parser")))
-                    .note("until its turn ends")
-                    .action(transcript::on_boards::open("open-follow-turn")),
-            ),
+            transcript::call_line("follow-turn", Lucide::Bell, "Following")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the JSON parser"))
+                .note("until its turn ends")
+                .action(transcript::open_button("open-follow-turn")),
         ),
         case("Following a chat until it's cancelled"),
         frame(
             "follow-on",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("follow-on", Lucide::Bell, "Following")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers")))
-                    .note("until it's cancelled")
-                    .action(transcript::on_boards::open("open-follow-on")),
-            ),
+            transcript::call_line("follow-on", Lucide::Bell, "Following")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"))
+                .note("until it's cancelled")
+                .action(transcript::open_button("open-follow-on")),
         ),
         case("Cancelling it"),
         frame(
             "unfollow",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("unfollow", Lucide::BellOff, "Stopped following")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers")))
-                    .action(transcript::on_boards::open("open-unfollow")),
-            ),
+            transcript::call_line("unfollow", Lucide::BellOff, "Stopped following")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .action(transcript::open_button("open-unfollow")),
         ),
         case("Answering a chat's question"),
         frame(
             "answer",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser")))
-                    .summary("Chose Split it in two")
-                    .action(transcript::on_boards::open("open-answer")),
-            ),
+            transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .summary("Chose Split it in two")
+                .action(transcript::open_button("open-answer")),
         ),
         case("Stopping a chat's turn"),
         frame(
             "stop",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("stop", Lucide::MessagesSquare, "Stopped")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers")))
-                    .action(transcript::on_boards::open("open-stopped")),
-            ),
+            transcript::call_line("stop", Lucide::MessagesSquare, "Stopped")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .action(transcript::open_button("open-stopped")),
         ),
         case("Closing a chat, which stops its agent"),
         frame(
             "close",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("close", Lucide::MessagesSquare, "Closed")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers")))
-                    .action(transcript::on_boards::open("open-closed")),
-            ),
+            transcript::call_line("close", Lucide::MessagesSquare, "Closed")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .action(transcript::open_button("open-closed")),
         ),
         case("Archiving a workspace, whose branch and chats are kept"),
         frame(
             "archive",
-            transcript::on_boards::in_two_rows_when_compact(transcript::call_line("archive", Lucide::AppWindow, "Archived").chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::Merged, "Move the JSON parser")))),
+            transcript::call_line("archive", Lucide::AppWindow, "Archived").chip(look::on_boards::chip_with_signal(Signal::Idle, Work::Merged, "Move the JSON parser")),
         ),
     ])
 }
@@ -160,42 +143,34 @@ fn what_the_hub_tells(width: u16) -> Part {
         case("As a chat it follows finishes"),
         frame(
             "finished",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("finished", Lucide::MessagesSquare, "Finished")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::Open, "Move the JSON parser")))
-                    .summary("The old name stays as an alias. The tests pass, and the pull request is open.")
-                    .action(transcript::on_boards::open("open-finished")),
-            ),
+            transcript::call_line("finished", Lucide::MessagesSquare, "Finished")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::Open, "Move the JSON parser"))
+                .summary("The old name stays as an alias. The tests pass, and the pull request is open.")
+                .action(transcript::open_button("open-finished")),
         ),
         case("As one asks a question"),
         frame(
             "asked",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser")))
-                    .summary("Should the YAML parser's errors stay one type, or split in two?")
-                    .action(transcript::on_boards::open("open-asked")),
-            ),
+            transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .summary("Should the YAML parser's errors stay one type, or split in two?")
+                .action(transcript::open_button("open-asked")),
         ),
         case("As one makes a proposal"),
         frame(
             "proposed",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("proposed", Lucide::MessagesSquare, "Proposed")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser")))
-                    .summary("Splitting the YAML parser's errors")
-                    .action(transcript::on_boards::open("open-proposed")),
-            ),
+            transcript::call_line("proposed", Lucide::MessagesSquare, "Proposed")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .summary("Splitting the YAML parser's errors")
+                .action(transcript::open_button("open-proposed")),
         ),
         case("As one fails"),
         frame(
             "failed",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("failed", Lucide::MessagesSquare, "Failed")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Failed, Work::NoPr, "Move the TOML parser")))
-                    .summary("The agent exited before its turn ended.")
-                    .action(transcript::on_boards::open("open-failed")),
-            ),
+            transcript::call_line("failed", Lucide::MessagesSquare, "Failed")
+                .chip(look::on_boards::chip_with_signal(Signal::Failed, Work::NoPr, "Move the TOML parser"))
+                .summary("The agent exited before its turn ended.")
+                .action(transcript::open_button("open-failed")),
         ),
     ])
 }
@@ -205,22 +180,18 @@ fn answering_a_question(width: u16) -> Part {
     stack().id("round-trip").width(width).pad_x(Space::Small).gap(Space::Small).fill(Color::pane()).ink(Color::text()).of([
         frame(
             "asked",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser")))
-                    .summary("Should the YAML parser's errors stay one type, or split in two?")
-                    .action(transcript::on_boards::open("open-asked")),
-            ),
+            transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .summary("Should the YAML parser's errors stay one type, or split in two?")
+                .action(transcript::open_button("open-asked")),
         ),
         reply("Split in two, so a file that can't be read isn't taken for one that can't be parsed."),
         frame(
             "answer",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the YAML parser")))
-                    .summary("Split in two")
-                    .action(transcript::on_boards::open("open-answer")),
-            ),
+            transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the YAML parser"))
+                .summary("Split in two")
+                .action(transcript::open_button("open-answer")),
         ),
     ])
 }
@@ -232,37 +203,31 @@ fn answered_by_words(width: u16) -> Part {
         case("A question it asked"),
         frame(
             "its-question",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("its-question", Lucide::MessageCircleQuestionMark, "Asked")
-                    .badge(look::badge(BadgeKind::Plain, "Errors"))
-                    .summary("Split in two")
-                    .note("·\u{a0}answered by")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))),
-            ),
+            transcript::call_line("its-question", Lucide::MessageCircleQuestionMark, "Asked")
+                .badge(look::badge(BadgeKind::Plain, "Errors"))
+                .summary("Split in two")
+                .note("·\u{a0}answered by")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers")),
         ),
         case("A proposal it made"),
         frame(
             "its-proposal",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("its-proposal", Lucide::Split, "Answered")
-                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
-                    .note("Chose A, Split in two")
-                    .note("·\u{a0}by")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers")))
-                    .action(transcript::on_boards::open("open-proposal")),
-            ),
+            transcript::call_line("its-proposal", Lucide::Split, "Answered")
+                .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
+                .note("Chose A, Split in two")
+                .note("·\u{a0}by")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
+                .action(transcript::open_button("open-proposal")),
         ),
         case("A proposal it made, answered with a note"),
         frame(
             "its-proposal-noted",
-            transcript::on_boards::in_two_rows_when_compact(
-                transcript::call_line("its-proposal-noted", Lucide::Split, "Answered")
-                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
-                    .note("Chose A, Split in two · with a note")
-                    .note("·\u{a0}by")
-                    .chip(look::on_boards::shrinking(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers")))
-                    .action(transcript::on_boards::open("open-proposal-noted")),
-            ),
+            transcript::call_line("its-proposal-noted", Lucide::Split, "Answered")
+                .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
+                .note("Chose A, Split in two · with a note")
+                .note("·\u{a0}by")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
+                .action(transcript::open_button("open-proposal-noted")),
         ),
     ])
 }
@@ -297,7 +262,7 @@ pub fn agents_working_together() -> Board {
                     calls(776),
                 ]),
                 part("What the hub tells it").of([
-                    says("Each of the hub's prompts as O5 decided, which come only to a chat that follows the other, as O9 decided. A proposal is told as a question is, with Proposed, as the proposing chat's line says. What the hub's prompt holds for the agent, such as the finished chat's last reply, isn't decided."),
+                    says("Each of the hub's prompts as O5 decided, which come only to a chat that follows the other, as O9 decided. A proposal is told as a question is, with Proposed, as the proposing chat's line says. The hub's prompt says what happened and links the chat, as O5 decided. It leaves out the finished chat's last reply, which could fill the agent's context, so the agent reads the chat if it wants more."),
                     what_the_hub_tells(776),
                 ]),
                 part("Answering another chat's question").of([

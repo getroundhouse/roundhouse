@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use super::{Button, ButtonKind, Side, Sizing as _, button, icon_button, stop_button};
 use crate::dimensions::Reach;
-use crate::{Combination, ControlSize, DrawnFor as _, Input, spec_table};
+use crate::{Combination, ControlSize, DrawnFor as _, Input, Width, spec_table};
 
 /// A window at a desk's reach, for what's sized as it's drawn.
 fn at_a_desk(cx: &mut TestAppContext) -> &mut VisualTestContext {
@@ -179,6 +179,46 @@ fn a_button_made_before_its_drawn_takes_the_size_of_the_reach_its_drawn_for(cx: 
     squares.dedup();
     let near = squares.iter().zip(tall).all(|(square, tall)| (*square - tall * (5.0 / 12.0)).abs() < px(0.5));
     assert!(squares.len() == 2 && near, "the square in each one that stops: {squares:?}");
+}
+
+/// Open, beside what it acts on, and Show, which has no icon, drawn for each width.
+struct ForEachWidth;
+
+impl Render for ForEachWidth {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let beside =
+            |id, words| button(id, ButtonKind::Outlined, ControlSize::Small, words).only_its_icon_when_compact();
+        div().children(Width::ALL.map(|width| {
+            let buttons =
+                vec![beside("open", "Open").icon(gpui_kit::assets::IconName::ArrowUpRight), beside("show", "Show")];
+            width.around(move |_, _| part(width.name(), buttons))
+        }))
+    }
+}
+
+#[gpui_kit::test]
+fn a_button_beside_what_it_acts_on_shows_only_its_icon_in_a_compact_layout(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| crate::theme::apply(Combination::PHONE, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        ForEachWidth
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let tall = ControlSize::Small.height_at(Reach::Handheld);
+
+    let [compact, regular, wide] = cx.update(|window, _| {
+        Width::ALL.map(|width| {
+            let part = window.within(width.name());
+            let open = part.find("open");
+            (open.bounds().size, open.label().map(str::to_string), part.find("show").bounds().size.width)
+        })
+    });
+
+    assert_eq!(compact.0, size(tall, tall), "only its icon");
+    assert_eq!(compact.1.as_deref(), Some("Open"), "an assistive app calls it by its words");
+    assert!(regular.0.width > tall && wide.0.width > tall, "its words: {regular:?}, {wide:?}");
+    assert_eq!(compact.2, wide.2, "one with no icon keeps its words");
 }
 
 /// Alone in a window, so the only raised fill painted is its tooltip's.

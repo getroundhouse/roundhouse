@@ -1,5 +1,5 @@
 //! A call's line in a compact layout, which has a row for its title and what it names, and rows under it for what
-//! follows, for boards to show until it's built.
+//! follows, so what follows is never cut off to make room for what it names.
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -8,15 +8,6 @@ use look::LineText;
 
 use super::call_line::{CallLine, Part, grouped, runs, together};
 use super::frame::SIZE;
-
-/// How a line is set out in a compact layout.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum WhenCompact {
-    /// As in a wider one, where what follows the title gives way.
-    OneRow,
-    /// A row for its title and what it names, and rows under it for what follows.
-    TwoRows,
-}
 
 impl CallLine {
     /// The title and what the line names on the first row, with the lead and the button, and cut off as on one row

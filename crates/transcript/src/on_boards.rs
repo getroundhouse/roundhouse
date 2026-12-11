@@ -15,7 +15,7 @@ use protocol::event::EventBody;
 use serde_json::json;
 
 use crate::questions::{Asks, ToolUse};
-use crate::rows::{CallLine, bubble, denied_line, failed_line, narrowed, prompt_row, working_line_of};
+use crate::rows::{bubble, denied_line, failed_line, narrowed, prompt_row, working_line_of};
 use crate::{QuestionPanel, call_line};
 
 /// A call's line and the lines under it, which take their text from the chat they're in.
@@ -121,23 +121,4 @@ pub fn outlined_bubble_with_who_inside(from: look::Chip, text: impl Into<SharedS
             .child(said(text, window));
         prompt_row().child(narrowed(bubble)).into_any_element()
     })
-}
-
-/// A line's Open: its word and arrow, and only its arrow in a compact layout, so the line keeps room for the chip it's
-/// about, as O7 decided. Built here until a call line draws its own Open.
-pub fn open(id: &'static str) -> Undecided {
-    Undecided::new(move |window, _| {
-        let (kind, size) = (look::ButtonKind::Outlined, look::ControlSize::Small);
-        if look::Width::of(window) == look::Width::Compact {
-            look::icon_button(id, kind, size, IconName::ArrowUpRight).into_any_element()
-        } else {
-            look::button(id, kind, size, "Open").icon(IconName::ArrowUpRight).into_any_element()
-        }
-    })
-}
-
-/// A line that, in a compact layout, has a row for its title and what it names, and rows under it for what follows,
-/// as O8 decided. Built here until a call line draws it.
-pub fn in_two_rows_when_compact(line: CallLine) -> CallLine {
-    line.in_two_rows_when_compact()
 }

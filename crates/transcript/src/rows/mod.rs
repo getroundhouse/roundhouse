@@ -28,7 +28,7 @@ pub(crate) use around::{NEAR, blocks_of, redrawn_with, retry_at};
 use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
-pub use line::{CallLine, call_line};
+pub use line::{CallLine, call_line, open_button};
 pub(crate) use line::{denied_line, failed_line};
 pub(in crate::rows) use message::InRow;
 use message::render_block;

@@ -1,5 +1,9 @@
+use gpui_kit::{
+    Context, IntoElement, ParentElement as _, Pixels, Render, Styled as _, TestAppContext, Window, div, px,
+};
+
 use super::{ChipKind, ChipSize, IssueState, PullRequestState, chip};
-use crate::spec_table;
+use crate::{Combination, spec_table};
 
 #[test]
 fn the_specs_table_has_every_kind_of_chip_in_order() {
@@ -68,4 +72,40 @@ fn a_chip_says_what_it_cant_be_drawn_with() {
     assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").changed(12, 3).fault().is_some());
     assert!(issue.state(PullRequestState::Open).fault().is_some());
     assert!(small.state(IssueState::Open).fault().is_some());
+}
+
+const TOO_NARROW: f32 = 120.0;
+
+/// A long chip in a line too narrow for it, which gives way, and under it one that doesn't.
+struct TooNarrow;
+
+impl Render for TooNarrow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let long = || chip(ChipKind::Subagent, ChipSize::Regular, "Find every place that checks for a stop signal");
+        let line = |chip| div().flex().w(px(TOO_NARROW)).child(chip);
+        div().child(line(long().gives_way())).child(line(long()))
+    }
+}
+
+#[gpui_kit::test]
+fn a_chip_that_gives_way_cuts_off_its_name_to_fit_its_line(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| crate::apply(Combination::COMPUTER, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        TooNarrow
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    // A fill is painted in several pieces, each as wide as the chip.
+    let mut widths: Vec<Pixels> = cx.update(|window, cx| {
+        let fill: gpui_kit::Background = crate::colors::colors(cx).raised.into();
+        let chips = window.painted_quads().into_iter().filter(|quad| quad.background == fill);
+        chips.map(|quad| px(quad.bounds.size.width.0 / window.scale_factor())).collect()
+    });
+    widths.dedup();
+
+    assert_eq!(widths.len(), 2, "{widths:?}");
+    assert!(widths[0] <= px(TOO_NARROW), "it gives way: {widths:?}");
+    assert!(widths[1] > px(TOO_NARROW), "one that doesn't keeps its name whole: {widths:?}");
 }
