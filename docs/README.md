@@ -34,6 +34,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/standards/product-development.md` | How a new feature goes from an idea to the product |
 | `docs/standards/design.md` | How the product is designed before it's built: what's settled in what order, how the owner decides, and how code is built from a design and checked against it |
 | `docs/standards/components.md` | How code makes and uses the components screens are built from, and how a component's API is laid out |
+| `docs/standards/area-components.md` | How a piece of one area of the app is made a component |
 | `docs/standards/test-levels.md` | Where each kind of test goes, and the hub it runs on |
 | `docs/standards/testing.md` | What a test runs in, and how a test is written |
 | `docs/standards/workarounds.md` | The kinds of workaround, and what one needs before it's kept |

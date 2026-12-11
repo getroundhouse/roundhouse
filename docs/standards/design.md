@@ -29,7 +29,7 @@ Each level is made only from the ones above it, and is settled before anything r
 | Level | What it holds | In code |
 |---|---|---|
 | Foundations | Colour, type, space, shape and motion, by name | `look`'s foundations |
-| Components | Buttons, fields, cards and the rest, each in every kind, size and state | `look`'s components |
+| Components | Buttons, fields, cards and the rest, each in every kind, size and state | `look`, and each area's crate |
 | Patterns | How components are put together for one purpose that recurs, such as asking for a decision, or saying something went wrong, and when each form of it applies | Where they're drawn, and `look` where one part can hold it |
 | Screens | What each client shows, made of those, with made-up data | `apps/` and `transcript` |
 
