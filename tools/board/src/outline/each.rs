@@ -5,7 +5,7 @@
 
 use look::{Combination, Input, IssueState, PullRequestState, Reach, Signal, Space, Work};
 
-use super::drafts::boxed;
+use super::layout::boxed;
 use super::part::{Part, What, here};
 use crate::model::{BoxKind, Scope};
 use crate::refusal::Place;

@@ -96,7 +96,7 @@ pub(super) fn wrapped(drawn: Div, says: &Said, widest: f32) -> Div {
     }
 }
 
-/// A draft's box, laid out and drawn as it says, holding nothing yet.
+/// A layout box, laid out and drawn as it says, holding nothing yet.
 pub(super) fn frame(boxed: &Boxed, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx).clone();
     let layout = boxed.layout;

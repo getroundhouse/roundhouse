@@ -3,7 +3,7 @@
 
 use look::{Color, Corner, Space, Strength, Type, Work};
 
-use super::drafts::PartSize;
+use super::layout::PartSize;
 use super::part::{Part, What, id_of};
 use crate::model::{
     Align, Arrange, At, BoxKind, Boxed, Cut, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle,

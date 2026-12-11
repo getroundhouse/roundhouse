@@ -73,7 +73,7 @@ pub fn icon(name: IconName) -> Part {
     Part::new(What::Icon(Icon { id: None, name, size: IconSize::Regular, ink: None }))
 }
 
-/// A draft's shape.
+/// A shape the board draws itself, such as a rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     /// A line as wide as what it's in, as thick as an edge.

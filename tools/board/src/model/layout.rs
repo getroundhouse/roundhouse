@@ -1,4 +1,4 @@
-//! How a draft lays out what's in it, and how big it is, each named as CSS names it.
+//! How a layout box lays out what's in it, and how big it is, each named as CSS names it.
 
 use gpui_kit::{Pixels, px};
 use look::{CardWidth, Color, DialogWidth};

@@ -65,7 +65,7 @@ pub(super) enum What {
     },
     Decided(Decided),
     Rail(Sizing),
-    /// A draft's box in what a part shows, or, written straight in the board or in another, a row, a column or a grid
+    /// A layout box in what a part shows, or, written straight in the board or in another, a row, a column or a grid
     /// of the board's parts.
     Box {
         boxed: Boxed,
