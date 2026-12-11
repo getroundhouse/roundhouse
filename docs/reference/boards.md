@@ -65,6 +65,7 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 | `panel()` | A surface, such as a card's, laid out as a stack |
 | `text("…")` | Words set as `.typeset(Type::…)`, `.ink(Color::…)` and `.emphasis(true)` say |
 | `words("…")` | Words set as what they're in sets them |
+| `explained("…", "…")` | A headline with its explanation beside it, over a line, such as a principle and its reason. `.of([…])` puts a picture of it under it |
 | `icon(Lucide::…)` | Any of Lucide's icons. `.size(IconSize::…)` and `.ink(…)` |
 | `shape(Shape::…, Color::…)` | A `Rule`, a `Circle` or a `Square` |
 | `mark(Signal::…)` | A workspace's or a chat's mark, held still. `.work(Work::…)` and `.size(Size::…)` |
@@ -110,7 +111,7 @@ ROUNDHOUSE_BUILT=red ROUNDHOUSE_WINDOWS=settings-dictation-failed cargo test -p 
 
 `cargo run -p boards -- check AREA/NAME` refuses a board that breaks one, each as `file:line:column`, and so do the tests of `boards`, on any machine.
 
-- **A file holds `use` lines, the board's function and helpers.** A helper takes parameters, each a plain name or `_`, and returns a `Part`, and none calls itself.
+- **A file holds `use` lines, the board's function and helpers.** A helper takes parameters, each a plain name or `_`, and returns a `Part`, and none calls itself. A helper that more than one board would write is a part in `tools/board` instead, as `explained` is.
 - **A function's body is one expression** of calls, method calls, arrays, paths and literals. So there's no `let`, closure, `if`, `match`, loop or macro.
 - **A size or a colour is a token,** such as `Space::Small` or `Color::text_muted()`. A width, a height, a place, a cut, a ring and a grid's columns are the only numbers.
 - **A part goes only where it's held,** and takes only its methods. Each ID is on one element, and a note's ID is some element's.
