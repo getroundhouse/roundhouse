@@ -29,7 +29,6 @@ pub(crate) fn take_with_its_window(
         app.step(step);
     }
     let capture = app.settle();
-    let capture = app.without_the_chats_scrollbar(screen, capture);
     let (image, mut problems) = app
         .cx
         .update_window(app.handle, |_, window, cx| frame::crop(screen, window, &capture.image, cx))
@@ -42,7 +41,6 @@ pub(crate) fn take_with_its_window(
 
 pub(super) struct Capture {
     pub(super) image: RgbaImage,
-    pub(super) draw_started: Instant,
     pub(super) problem: Option<String>,
 }
 
@@ -70,8 +68,8 @@ impl Driver {
     }
 
     fn picture(&mut self) -> Capture {
-        let draw_started = self.frame();
+        self.frame();
         let image = self.cx.capture_screenshot(self.handle).expect("take a picture of the gallery frame");
-        Capture { image, draw_started, problem: None }
+        Capture { image, problem: None }
     }
 }

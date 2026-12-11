@@ -8,7 +8,6 @@ mod paired_hub;
 mod picture;
 mod proposals;
 mod recording;
-mod scrollbar;
 mod stopped_hub;
 mod voice;
 

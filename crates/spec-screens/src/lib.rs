@@ -39,17 +39,25 @@ impl Screens {
     /// look at.
     pub fn look_at(&self, name: &str, picture: &Picture) -> Vec<String> {
         let mut problems = Vec::new();
-        self.keep_to_look_at(name, picture);
         // A picture that never stops changing can't look the same from one run to the next, so it can't be compared.
         if !picture.settled {
+            self.keep_to_look_at(name, picture);
             problems.push(format!("{name} keeps changing"));
         } else if std::env::var_os(UPDATE).is_some() {
             self.accept(name, &picture.image);
+            self.copy_to_look_at(name);
         } else {
             match self.compare(name, &picture.image) {
-                Verdict::Matches => {}
-                Verdict::Differs => problems.push(format!("{name} no longer matches its image")),
-                Verdict::Missing => problems.push(format!("{name} has no image")),
+                // The approved PNG already encodes these exact pixels, so copying avoids re-encoding it.
+                Verdict::Matches => self.copy_to_look_at(name),
+                Verdict::Differs => {
+                    self.keep_to_look_at(name, picture);
+                    problems.push(format!("{name} no longer matches its image"));
+                }
+                Verdict::Missing => {
+                    self.keep_to_look_at(name, picture);
+                    problems.push(format!("{name} has no image"));
+                }
             }
         }
         problems
@@ -59,6 +67,12 @@ impl Screens {
         let out = self.within(&root().join(".context/gallery"));
         std::fs::create_dir_all(&out).unwrap();
         picture.image.save(out.join(format!("{name}.png"))).unwrap();
+    }
+
+    fn copy_to_look_at(&self, name: &str) {
+        let out = self.within(&root().join(".context/gallery"));
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::copy(self.path(name), out.join(format!("{name}.png"))).unwrap();
     }
 
     pub fn compare(&self, name: &str, drawn: &RgbaImage) -> Verdict {

@@ -1,5 +1,6 @@
 #![cfg(test)]
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use diff_screens::DIFF_SCREENS;
 use gpui_kit::PlatformTextSystem;
@@ -64,22 +65,51 @@ fn text_of_every_kind_sits_on_body_texts_baseline_at_every_scale() {
     assert!(problems.is_empty(), "text off body text's baseline:\n{}", problems.join("\n"));
 }
 
+fn check_all_screens() -> Vec<String> {
+    look::preload_highlighting();
+    let all: Vec<&'static steps::Screen> = screens().collect();
+    let next = AtomicUsize::new(0);
+    let workers = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get).min(all.len().max(1));
+    let mut per_screen: Vec<Vec<String>> = vec![Vec::new(); all.len()];
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let all = &all;
+            let next = &next;
+            handles.push(scope.spawn(move || {
+                // One per worker avoids CoreText's RwLock contention while keeping each worker's font cache warm.
+                let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
+                let mut found = Vec::new();
+                loop {
+                    let ix = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&screen) = all.get(ix) else { break };
+                    let _checking = CheckingScreen(screen.name);
+                    let (picture, capture_problems) = capture::take(screen, &text_system);
+                    let screen_problems = if capture_problems.is_empty() {
+                        DESKTOP.look_at(screen.name, &picture)
+                    } else {
+                        DESKTOP.keep_to_look_at(screen.name, &picture);
+                        capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)).collect()
+                    };
+                    if !screen_problems.is_empty() {
+                        found.push((ix, screen_problems));
+                    }
+                }
+                found
+            }));
+        }
+        for handle in handles {
+            for (ix, screen_problems) in handle.join().unwrap() {
+                per_screen[ix] = screen_problems;
+            }
+        }
+    });
+    per_screen.into_iter().flatten().collect()
+}
+
 #[test]
 fn every_screen_looks_as_approved() {
-    // Made once, since it's the slow part of starting, and every screen shapes text the same way. On its own,
-    // because the platform it otherwise comes with has to be made on the main thread, and a test isn't on it.
-    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
-    let mut problems = Vec::new();
-    for screen in screens() {
-        let _checking = CheckingScreen(screen.name);
-        let (picture, capture_problems) = capture::take(screen, &text_system);
-        if capture_problems.is_empty() {
-            problems.extend(DESKTOP.look_at(screen.name, &picture));
-        } else {
-            DESKTOP.keep_to_look_at(screen.name, &picture);
-            problems.extend(capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)));
-        }
-    }
+    let mut problems = check_all_screens();
     let names: Vec<&str> = screens()
         .map(|s| s.name)
         .chain([
