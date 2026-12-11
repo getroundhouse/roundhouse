@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use process::GroupGuard;
 use protocol::worker::AgentSpec;
 use tokio::process::{Child, ChildStdin};
 use tokio::sync::mpsc;
@@ -11,7 +12,6 @@ use tracing::Instrument as _;
 use super::Tap;
 use super::recovery::Recovery;
 use crate::claude::login_check::{self, Output};
-use crate::stdio::GroupGuard;
 use crate::{AgentError, AgentOptions, AgentOutput};
 
 pub(super) struct Launched {

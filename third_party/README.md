@@ -142,7 +142,7 @@ The newest release is taken at least once a week, since upstream tags about one 
 
 ## Cua Driver
 
-`cua/vendor/` is our copy of [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver), Cua's library for using apps on a Mac and on Windows: listing apps and windows, reading what a window shows through the system's accessibility API, clicking and typing in a window without bringing it in front, and on a Mac making a virtual display. Agents use apps through it, as `docs/decisions/computer-use-through-cua-driver.md` says, by way of the `computer` crate. Its pin is `CUA_VERSION`, `CUA_COMMIT` and `CUA_KEPT`, and a release is tagged `cua-driver-rs-v` and its version.
+`cua/vendor/` is our copy of [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver), Cua's library for using apps on a Mac and on Windows: listing apps and windows, reading what a window shows through the system's accessibility API, clicking and typing in a window without bringing it in front, and on a Mac making a virtual display. Agents use apps through it, as `docs/decisions/computer-use-through-cua-driver.md` says, by way of the `computer-helper` crate. Its pin is `CUA_VERSION`, `CUA_COMMIT` and `CUA_KEPT`, and a release is tagged `cua-driver-rs-v` and its version.
 
 ### What's here
 
@@ -159,21 +159,21 @@ Beside `vendor/`, `cua/.rustfmt.toml` gives `cargo fmt --all` rustfmt's defaults
 
 The code is under MIT, and `cua-cursor-motion` keeps a copy of the license beside it. The `uniffi` crates the SDK builds come from crates.io unchanged, under MPL-2.0, which `docs/decisions/no-strong-copyleft.md` allows.
 
-On a Mac, `platform-macos` captures the screen with `screencapturekit`, which builds a Swift bridge, so building it needs Xcode's command-line tools, and each program that links it needs the Swift runtime's path, as `crates/computer/build.rs` says.
+On a Mac, `platform-macos` captures the screen with `screencapturekit`, which builds a Swift bridge, so building it needs Xcode's command-line tools, and each program that links it needs the Swift runtime's path, as `crates/computer-helper/build.rs` says.
 
 ### Checking a change
 
-CI builds the copy on a Mac, with `computer` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. A change to `platform-macos` is checked by hand on a Mac with `computer`'s ignored tests, which make displays on the screen and type into TextEdit, as their docs say:
+CI builds the copy on a Mac, with `computer-helper` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. A change to `platform-macos` is checked by hand on a Mac with the daemon's ignored tests of a chat's helper, which make displays on the screen and type into TextEdit, as their docs say:
 
 ```sh
-cargo test -p computer -- --ignored
+cargo test -p daemon --test e2e computer -- --ignored
 ```
 
-The program that runs them needs Accessibility and Screen Recording.
+The program that runs them needs Accessibility.
 
 ### Taking a new release
 
-Renovate's pull request changes only `CUA_VERSION`. Once the sync is done, run `cargo test -p computer -- --ignored` on a Mac, as "Checking a change" says, and the full checks.
+Renovate's pull request changes only `CUA_VERSION`. Once the sync is done, run the hand tests on a Mac, as "Checking a change" says, and the full checks.
 
 ### Our changes
 
@@ -185,7 +185,7 @@ Each file is under `libs/cua-driver/rust/`.
 | `core-without-default-features.patch` | `platform-macos` and `platform-windows` take `cua-driver-core` without its default features, so it builds no QuickJS, Rego or YAML, on Windows with only `keyring` | `crates/platform-macos/Cargo.toml`, `crates/platform-windows/Cargo.toml` | The defaults are for the scripts and policies an operator gives Cua's daemon, which a program that runs the driver itself doesn't use, so they built a JavaScript engine and a Rego engine nothing called. Cua's daemon takes core with its defaults itself, so it keeps them |
 | `sdk-without-linux.patch` | The SDK doesn't name `platform-linux`, or the `portal-*` features that turn on its parts | `crates/cua-driver-sdk/Cargo.toml` | Cargo resolves every system's dependencies, so the copy would otherwise have to keep the Linux crate, which computer use doesn't run on yet. It isn't for upstream |
 | `zune-core-unpinned.patch` | The workspace asks for `zune-core` 0.5.1 or any later 0.5 release, rather than exactly 0.5.1 | `Cargo.toml` | An exact version holds back every other crate in the build that takes `zune-core`, and it held ours at 0.5.1 |
-| `display-serial-per-process.patch` | Each process takes the serials of the displays it makes from a separate block, chosen by its process ID | `crates/platform-macos/src/virtual_display.rs` | macOS refuses a display whose serial another process's display has, and every process started from the same serial, so a second driver couldn't make a display while another process held one. Each chat's driver runs in a separate process, as `crates/computer` says |
+| `display-serial-per-process.patch` | Each process takes the serials of the displays it makes from a separate block, chosen by its process ID | `crates/platform-macos/src/virtual_display.rs` | macOS refuses a display whose serial another process's display has, and every process started from the same serial, so a second driver couldn't make a display while another process held one. Each chat's driver runs in a separate process, as `docs/decisions/computer-use-through-cua-driver.md` says |
 
 ## GPUI's and Zed's crates
 

@@ -73,6 +73,10 @@ enum Role {
         #[arg(long)]
         now: bool,
     },
+    /// Uses apps for one chat, as its worker asks on stdin, answering each on stdout. Started by the worker the first
+    /// time the chat uses an app.
+    #[command(hide = true, name = computer::HELPER_MODE)]
+    ComputerHelper,
     /// Runs agents and git for a workspace. Started by a hub's provider.
     #[command(group(clap::ArgGroup::new("transport").required(true)))]
     Worker {
@@ -135,7 +139,9 @@ fn start_log(role: &Role) -> anyhow::Result<()> {
         return Ok(log.json_to(std::sync::Arc::new(open_log(file)?)).start()?);
     }
     let has_a_file = match role {
-        Role::Hub { .. } | Role::Worker { .. } | Role::Delete { .. } => !std::io::stderr().is_terminal(),
+        Role::Hub { .. } | Role::Worker { .. } | Role::Delete { .. } | Role::ComputerHelper => {
+            !std::io::stderr().is_terminal()
+        }
         Role::GitCredential { .. }
         | Role::WorkerVersions
         | Role::PrintEnvironment
@@ -234,6 +240,10 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         Role::PrintEnvironment => Ok(process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?),
         Role::StartInSession { asked } => Err(process::exec_in_session(&asked).into()),
         Role::Delete { paths } => delete(&paths),
+        Role::ComputerHelper => Ok(crate::runtime::run_to_end(computer_helper::serve(
+            tokio::io::BufReader::new(tokio::io::stdin()),
+            tokio::io::stdout(),
+        ))??),
         Role::Worker { reach, log, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
             reach.transport(log.filter(|_| detach)),
             worker_role::Given {

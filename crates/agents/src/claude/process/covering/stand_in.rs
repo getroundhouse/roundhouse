@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use process::Environment;
+use process::{Environment, GroupGuard};
 use protocol::model::AgentLogin;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -16,7 +16,6 @@ use tracing::{Instrument as _, debug};
 use super::super::start;
 use crate::AgentError;
 use crate::claude::login_check::{self, Output};
-use crate::stdio::GroupGuard;
 
 /// Haiku answers in under a second once its CLI has started, so one taking this long won't be in time to say.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(8);

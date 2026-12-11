@@ -7,6 +7,7 @@ mod busy;
 mod copying;
 mod environment;
 mod group;
+mod guard;
 mod os_user;
 mod piped;
 mod printed_environment;
@@ -32,6 +33,7 @@ pub use environment::{Environment, TakesEnvironment};
 #[cfg(unix)]
 pub use group::group_running;
 pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_group, signal_group};
+pub use guard::GroupGuard;
 pub use os_user::{HomeAndShell, home_and_shell};
 #[cfg(unix)]
 pub use os_user::{OsUser, login_shell};

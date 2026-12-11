@@ -1,5 +1,4 @@
 use std::collections::VecDeque;
-use std::path::PathBuf;
 use std::process::ExitStatus;
 
 use serde_json::Value;
@@ -66,45 +65,6 @@ pub(crate) async fn read_stderr(stderr: ChildStderr) -> Vec<String> {
         tail.push_back(line);
     }
     tail.into()
-}
-
-/// Unless marked finished, dropping this guard kills the whole process group.
-pub(crate) struct GroupGuard {
-    pid: u32,
-    pid_file: Option<PathBuf>,
-    finished: bool,
-}
-
-impl GroupGuard {
-    pub(crate) fn new(pid: u32, pid_file: Option<PathBuf>) -> Self {
-        if let Some(path) = &pid_file
-            && let Err(error) = process::ProcessRecord::write(path, pid)
-        {
-            warn!(
-                name: "agent.process_unrecorded",
-                pid,
-                path = %path.display(),
-                %error,
-                "Couldn't record a process, so it's left running if the worker is killed"
-            );
-        }
-        Self { pid, pid_file, finished: false }
-    }
-
-    pub(crate) fn finished(mut self) {
-        self.finished = true;
-    }
-}
-
-impl Drop for GroupGuard {
-    fn drop(&mut self) {
-        if !self.finished {
-            process::signal_group(self.pid, process::Signal::Kill);
-        }
-        if let Some(path) = &self.pid_file {
-            let _ = std::fs::remove_file(path);
-        }
-    }
 }
 
 #[cfg(unix)]

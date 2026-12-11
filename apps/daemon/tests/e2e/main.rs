@@ -23,6 +23,8 @@ mod claiming;
 #[cfg(unix)]
 mod client_restart;
 mod compacting;
+#[cfg(target_os = "macos")]
+mod computer;
 #[cfg(unix)]
 mod connection;
 mod context;
