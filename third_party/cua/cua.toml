@@ -1,0 +1,26 @@
+# The release of https://github.com/trycua/cua that third_party/cua/vendor was made from, what it kept of
+# it, and our patches on top of it, which tools/third-party-sync writes, and reads to bring the next release in.
+release = "cua-driver-rs-v0.73.7"
+commit = "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9"
+tree = "fd6ef8429fec95b906905f776b07005415d18202807da35db5b927a9c2e9bd47"
+kept = [
+    "libs/cua-driver/rust/crates/cua-driver-sdk",
+    "libs/cua-driver/rust/crates/cua-driver-contract",
+    "libs/cua-driver/rust/crates/cua-driver-core",
+    "libs/cua-driver/rust/crates/platform-macos",
+    "libs/cua-driver/rust/crates/platform-windows",
+    "libs/cua-driver/rust/crates/cursor-overlay",
+    "libs/cua-driver/rust/crates/cua-cursor-motion",
+    "libs/cua-driver/rust/Skills/cua-driver",
+    "libs/cua-driver/rust/include/cua_driver_abi.h",
+    "libs/cua-driver/rust/Cargo.toml",
+    "libs/cua-driver/rust/README.md",
+    "libs/cua-driver/rust/THIRD_PARTY_NOTICES.md",
+    "LICENSE.md",
+]
+patches = [
+    "core-without-default-features",
+    "sdk-without-linux",
+    "zune-core-unpinned",
+    "display-serial-per-process",
+]

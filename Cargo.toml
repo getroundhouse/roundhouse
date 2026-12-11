@@ -48,6 +48,7 @@ members = [
     "crates/code-view",
     "crates/image-view",
     "crates/video",
+    "crates/computer",
     "crates/kept-recordings",
     "crates/hint-words",
     "crates/libvpx-build",
@@ -111,6 +112,7 @@ default-members = [
     "crates/waiting",
     "crates/written-counts",
     "crates/video",
+    "crates/computer",
     "crates/kept-recordings",
     "crates/hint-words",
     "crates/libvpx-build",
@@ -135,6 +137,7 @@ default-members = [
 ]
 # The copies in `third_party/` keep upstream's manifests and lints.
 exclude = [
+    "third_party/cua/vendor",
     "third_party/gpui-kit/vendor",
     "third_party/gpui",
     "third_party/gpui_platform_apple",
@@ -227,6 +230,9 @@ fastrand = "2.5.0"
 iroh = { version = "1.6.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
 iroh-relay = { version = "1.6.0", default-features = false }
+# Our copy, as `third_party/README.md` says.
+cua-driver-contract = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-contract" }
+cua-driver-sdk = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-sdk" }
 flume = "0.12.0"
 flate2 = "1.1.11"
 # Our copy, as `third_party/README.md` says. It pins exact GPUI snapshots, so `tools/third-party-sync` moves this

@@ -118,6 +118,18 @@
     },
     {
       description: [
+        'docs/decisions/computer-use-through-cua-driver.md: agents use apps through our copy of Cua Driver, which',
+        'tools/third-party-sync brings to a release, merged with our changes, as it does gpui-kit.',
+      ],
+      matchDepNames: [
+        'trycua/cua',
+      ],
+      prBodyNotes: [
+        '> [!WARNING]\n> This changes only `CUA_VERSION`. Set `CUA_COMMIT` in `tools/third-party-sync/src/pin.rs` to the commit the new `cua-driver-rs-v` tag points at, run `cargo run -p third-party-sync -- cua`, and settle any conflicts, as `third_party/README.md` says, then run the full checks, before merging. The policy test fails until the copy is on the release the tool pins.',
+      ],
+    },
+    {
+      description: [
         'The crate reads the packages vpk makes, so both are pinned to one version. The updater delivers every later',
         "fix, and a broken one can't be fixed by an update, so it waits for approval.",
       ],
@@ -480,15 +492,16 @@
       description: [
         'A version in Rust with a `// renovate:` comment on the line above it, such as',
         "`// renovate: datasource=github-tags depName=longbridge/gpui-kit` over the line that sets third-party-sync's `GPUI_KIT_RELEASE`.",
+        'An `extractVersion=` after the name reads the version from tags that start with something else, as Cua\'s do.',
       ],
       managerFilePatterns: [
         '**/*.rs',
       ],
       matchStrings: [
-        '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s*\\n\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+: &str = "v?(?<currentValue>[^"]+)"',
+        '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+: &str = "v?(?<currentValue>[^"]+)"',
       ],
       versioningTemplate: 'loose',
-      extractVersionTemplate: '^v?(?<version>.+)$',
+      extractVersionTemplate: '{{#if extractVersion}}{{{extractVersion}}}{{else}}^v?(?<version>.+)${{/if}}',
     },
     {
       customType: 'regex',

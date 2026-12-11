@@ -35,6 +35,31 @@ const GPUI_KIT_KEPT: &[&str] = &[
     "!crates/kit/tests/rendering.rs",
 ];
 
+const CUA_UPSTREAM: &str = "https://github.com/trycua/cua.git";
+
+// renovate: datasource=github-tags depName=trycua/cua extractVersion=^cua-driver-rs-v(?<version>.+)$
+const CUA_VERSION: &str = "0.73.7";
+/// The commit Cua Driver's release [`CUA_VERSION`] tags.
+const CUA_COMMIT: &str = "fb3fb6b9a05ac64c9a3775e226814aab2718a0c9";
+
+/// The crates a program needs to run the driver in its own process, on a Mac and on Windows, and what their code reads
+/// from elsewhere in upstream's repository.
+const CUA_KEPT: &[&str] = &[
+    "libs/cua-driver/rust/crates/cua-driver-sdk",
+    "libs/cua-driver/rust/crates/cua-driver-contract",
+    "libs/cua-driver/rust/crates/cua-driver-core",
+    "libs/cua-driver/rust/crates/platform-macos",
+    "libs/cua-driver/rust/crates/platform-windows",
+    "libs/cua-driver/rust/crates/cursor-overlay",
+    "libs/cua-driver/rust/crates/cua-cursor-motion",
+    "libs/cua-driver/rust/Skills/cua-driver",
+    "libs/cua-driver/rust/include/cua_driver_abi.h",
+    "libs/cua-driver/rust/Cargo.toml",
+    "libs/cua-driver/rust/README.md",
+    "libs/cua-driver/rust/THIRD_PARTY_NOTICES.md",
+    "LICENSE.md",
+];
+
 #[derive(Clone, Debug)]
 pub struct Pin {
     /// Its folder in `third_party/`, which names its record too, such as `gpui-kit`.
@@ -63,16 +88,28 @@ pub enum Moves {
 impl Pin {
     /// Every copy the tool keeps.
     pub fn ours() -> Vec<Self> {
-        vec![Self {
-            name: "gpui-kit".to_string(),
-            project: "gpui-kit".to_string(),
-            upstream: GPUI_KIT_UPSTREAM.to_string(),
-            release: Release::new(GPUI_KIT_RELEASE),
-            commit: Commit::new(GPUI_KIT_COMMIT),
-            kept: GPUI_KIT_KEPT.iter().map(|path| Kept::from(*path)).collect(),
-            manifest: CopyPath::new("Cargo.toml"),
-            moves: Moves::KitAndGpui,
-        }]
+        vec![
+            Self {
+                name: "gpui-kit".to_string(),
+                project: "gpui-kit".to_string(),
+                upstream: GPUI_KIT_UPSTREAM.to_string(),
+                release: Release::new(GPUI_KIT_RELEASE),
+                commit: Commit::new(GPUI_KIT_COMMIT),
+                kept: GPUI_KIT_KEPT.iter().map(|path| Kept::from(*path)).collect(),
+                manifest: CopyPath::new("Cargo.toml"),
+                moves: Moves::KitAndGpui,
+            },
+            Self {
+                name: "cua".to_string(),
+                project: "Cua Driver".to_string(),
+                upstream: CUA_UPSTREAM.to_string(),
+                release: Release::new(format!("cua-driver-rs-v{CUA_VERSION}")),
+                commit: Commit::new(CUA_COMMIT),
+                kept: CUA_KEPT.iter().map(|path| Kept::from(*path)).collect(),
+                manifest: CopyPath::new("libs/cua-driver/rust/Cargo.toml"),
+                moves: Moves::Nothing,
+            },
+        ]
     }
 
     /// Its folder, from the root of this repository, such as `third_party/gpui-kit`.

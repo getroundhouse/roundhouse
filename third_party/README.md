@@ -1,12 +1,12 @@
 # Code from other projects
 
-Other projects' code that the apps build from a copy kept here, on one of the project's releases, with our changes on top: gpui-kit, in `gpui-kit/`, and four crates of GPUI's and Zed's, in `gpui/`, `gpui_platform_apple/`, `gpui_platform_ios/` and `zed-font-kit/`. And what the build needs beside libvpx's source, which it fetches, in `libvpx/`.
+Other projects' code that the apps build from a copy kept here, on one of the project's releases, with our changes on top: gpui-kit, in `gpui-kit/`, Cua Driver, in `cua/`, and four crates of GPUI's and Zed's, in `gpui/`, `gpui_platform_apple/`, `gpui_platform_ios/` and `zed-font-kit/`. And what the build needs beside libvpx's source, which it fetches, in `libvpx/`.
 
 Renovate reads nothing in this folder, as `ignorePaths` in `.github/renovate.json5` has it. Each copy keeps upstream's manifests and workflows, so the versions in them are upstream's, and change only when the copy is brought to a new release. `Cargo.lock` still takes the newest crate each of those versions allows, in Renovate's pull request for the whole lockfile.
 
 ## Copies the tool keeps
 
-`tools/third-party-sync` makes gpui-kit's copy from upstream's repository, at the release its pin in `tools/third-party-sync/src/pin.rs` names, fetching only the files the pin keeps.
+`tools/third-party-sync` makes gpui-kit's copy and Cua Driver's from upstream's repository, each at the release its pin in `tools/third-party-sync/src/pin.rs` names, fetching only the files the pin keeps.
 
 Another project's code often has nearly what the app needs, and the change to it is often a few lines. With a copy, that change goes in the same pull request as the app code that needs it, and the app's tests and the merge queue check the two together. Keeping each change in its own patch file beside the copy shows how each one moves when a new release comes in, and keeps each ready to offer upstream on its own.
 
@@ -139,6 +139,53 @@ The newest release is taken at least once a week, since upstream tags about one 
 | `footnotes-in-place.patch` | `MarkdownExtensions::footnotes_in_place`, which keeps each footnote where it's written: a reference as its label in brackets, `[label]`, and a definition as a paragraph that starts with `[label]: `, each label in italics, as the kit drew them before `v0.13.0` | `crates/base/src/text/format/markdown.rs`, `crates/base/src/text/markdown_ext.rs` | `v0.13.0` numbers a document's footnotes and lists them at its end. The transcript draws each block of a text from its own parse, so a text with a footnote was drawn as one block, and a rendered Markdown diff couldn't mark which of its blocks changed. A chat and a rendered Markdown file draw a footnote where it's written |
 | `candlestick-test-ignored.patch` | Skips the test `candlestick_layer_stays_above_grid_and_below_tooltip_under_reveal`, with why | `crates/component/src/chart/mod.rs` | On `v0.13.0` the hovered candle's tooltip never paints in it, in CI's `kit` job and on a Mac, though upstream's own CI passes it on a later main with no change to the charts, so the cause isn't found. The app draws no charts, and the owner chose to skip it so the `kit` job runs the kit's other tests. It isn't for upstream, and goes once a release passes it, as #3573 says |
 | `clipboard-icon-size.patch` | `Clipboard::icon_size`, which sets the copy button's icon's size apart from the button's | `crates/component/src/clipboard.rs` | The copy button's icon took its size only from the button's, so a button as tall as a small control on a handheld drew a larger icon than a small control's. It hands the size to `Button::content_style` |
+
+## Cua Driver
+
+`cua/vendor/` is our copy of [Cua Driver](https://github.com/trycua/cua/tree/main/libs/cua-driver), Cua's library for using apps on a Mac and on Windows: listing apps and windows, reading what a window shows through the system's accessibility API, clicking and typing in a window without bringing it in front, and on a Mac making a virtual display. Agents use apps through it, as `docs/decisions/computer-use-through-cua-driver.md` says, by way of the `computer` crate. Its pin is `CUA_VERSION`, `CUA_COMMIT` and `CUA_KEPT`, and a release is tagged `cua-driver-rs-v` and its version.
+
+### What's here
+
+Cua's repository holds several projects. The copy keeps the crates of its Rust driver, in `libs/cua-driver/rust/`, that a program needs to run the driver in its own process, on a Mac and on Windows:
+
+- `crates/`: `cua-driver-sdk`, which a program calls, `cua-driver-contract`, the inputs and outputs of its calls, `cua-driver-core`, `platform-macos`, `platform-windows`, `cursor-overlay` and `cua-cursor-motion`, each whole.
+- `Skills/cua-driver/`, which `cua-driver-core` compiles in, and `include/cua_driver_abi.h`, which the SDK's tests read.
+- `Cargo.toml`: the driver's workspace manifest, and its `README.md` and `THIRD_PARTY_NOTICES.md`.
+- `LICENSE.md`, from the root of the repository.
+
+The driver's Linux crate, its command-line program and daemon, its perception crates, its tests, examples and lockfile, and the rest of Cua's repository aren't kept.
+
+Beside `vendor/`, `cua/.rustfmt.toml` gives `cargo fmt --all` rustfmt's defaults for the copy, since Cua keeps no settings for rustfmt, and ours would reformat its code.
+
+The code is under MIT, and `cua-cursor-motion` keeps a copy of the license beside it. The `uniffi` crates the SDK builds come from crates.io unchanged, under MPL-2.0, which `docs/decisions/no-strong-copyleft.md` allows.
+
+On a Mac, `platform-macos` captures the screen with `screencapturekit`, which builds a Swift bridge, so building it needs Xcode's command-line tools, and each program that links it needs the Swift runtime's path, as `crates/computer/build.rs` says.
+
+### Checking a change
+
+CI builds the copy on a Mac, with `computer` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. A change to `platform-macos` is checked by hand on a Mac with `computer`'s ignored tests, which make displays on the screen and type into TextEdit, as their docs say:
+
+```sh
+cargo test -p computer -- --ignored
+```
+
+The program that runs them needs Accessibility and Screen Recording.
+
+### Taking a new release
+
+Renovate's pull request changes only `CUA_VERSION`. Once the sync is done, run `cargo test -p computer -- --ignored` on a Mac, as "Checking a change" says, and the full checks.
+
+### Our changes
+
+Each file is under `libs/cua-driver/rust/`.
+
+| Patch | Change | Files | Why |
+|---|---|---|---|
+| — | The workspace lists only the packages the copy keeps | `Cargo.toml` | Cargo looks for every member, and the copy keeps few of upstream's. `tools/third-party-sync` makes this change itself. It isn't for upstream, which builds them all |
+| `core-without-default-features.patch` | `platform-macos` and `platform-windows` take `cua-driver-core` without its default features, so it builds no QuickJS, Rego or YAML, on Windows with only `keyring` | `crates/platform-macos/Cargo.toml`, `crates/platform-windows/Cargo.toml` | The defaults are for the scripts and policies an operator gives Cua's daemon, which a program that runs the driver itself doesn't use, so they built a JavaScript engine and a Rego engine nothing called. Cua's daemon takes core with its defaults itself, so it keeps them |
+| `sdk-without-linux.patch` | The SDK doesn't name `platform-linux`, or the `portal-*` features that turn on its parts | `crates/cua-driver-sdk/Cargo.toml` | Cargo resolves every system's dependencies, so the copy would otherwise have to keep the Linux crate, which computer use doesn't run on yet. It isn't for upstream |
+| `zune-core-unpinned.patch` | The workspace asks for `zune-core` 0.5.1 or any later 0.5 release, rather than exactly 0.5.1 | `Cargo.toml` | An exact version holds back every other crate in the build that takes `zune-core`, and it held ours at 0.5.1 |
+| `display-serial-per-process.patch` | Each process takes the serials of the displays it makes from a separate block, chosen by its process ID | `crates/platform-macos/src/virtual_display.rs` | macOS refuses a display whose serial another process's display has, and every process started from the same serial, so a second driver couldn't make a display while another process held one. Each chat's driver runs in a separate process, as `crates/computer` says |
 
 ## GPUI's and Zed's crates
 

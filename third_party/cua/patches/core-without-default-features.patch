@@ -1,0 +1,35 @@
+diff --git a/libs/cua-driver/rust/crates/platform-macos/Cargo.toml b/libs/cua-driver/rust/crates/platform-macos/Cargo.toml
+index 6799276..aeb9169 100644
+--- a/libs/cua-driver/rust/crates/platform-macos/Cargo.toml
++++ b/libs/cua-driver/rust/crates/platform-macos/Cargo.toml
+@@ -19,7 +19,7 @@ time = { workspace = true }
+ # Insertion-ordered map for the keyed per-session cursor render collection.
+ # IndexMap gives deterministic iteration order = stable cursor z-order frame
+ # to frame (a plain HashMap would flicker overlapping cursors).
+-cua-driver-core = { path = "../cua-driver-core" }
++cua-driver-core = { path = "../cua-driver-core", default-features = false }
+ cua-driver-contract = { path = "../cua-driver-contract" }
+ cursor-overlay = { path = "../cursor-overlay" }
+ 
+diff --git a/libs/cua-driver/rust/crates/platform-windows/Cargo.toml b/libs/cua-driver/rust/crates/platform-windows/Cargo.toml
+index c62976b..411ce81 100644
+--- a/libs/cua-driver/rust/crates/platform-windows/Cargo.toml
++++ b/libs/cua-driver/rust/crates/platform-windows/Cargo.toml
+@@ -12,7 +12,7 @@ anyhow = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ async-trait = "0.1"
+-cua-driver-core = { path = "../cua-driver-core" }
++cua-driver-core = { path = "../cua-driver-core", default-features = false }
+ cua-driver-contract = { path = "../cua-driver-contract" }
+ cursor-overlay = { path = "../cursor-overlay" }
+ zeroize = { workspace = true }
+@@ -25,7 +25,7 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
+ clipboard-rs = "0.3.5"
+-cua-driver-core = { path = "../cua-driver-core", features = ["keyring"] }
++cua-driver-core = { path = "../cua-driver-core", default-features = false, features = ["keyring"] }
+ image = { workspace = true }
+ windows = { version = "0.61", features = [
+     "Win32_Foundation",

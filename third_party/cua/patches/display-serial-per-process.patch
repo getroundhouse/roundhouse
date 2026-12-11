@@ -1,0 +1,36 @@
+diff --git a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
+index d631ea7..b868647 100644
+--- a/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
++++ b/libs/cua-driver/rust/crates/platform-macos/src/virtual_display.rs
+@@ -40,9 +40,19 @@ pub struct DisplayInfo {
+ }
+ 
+ static DISPLAYS: Mutex<Option<HashMap<u32, Handle>>> = Mutex::new(None);
+-// macOS identifies a display by vendor, product and serial, so a serial is
+-// never reused while the daemon runs.
+-static NEXT_SERIAL: AtomicU32 = AtomicU32::new(0x6001);
++// macOS identifies a display by vendor, product and serial, and refuses a
++// display whose serial another process's display has. So each process takes
++// serials from a separate block, chosen by its process ID, and never reuses
++// one while it runs. Zero means the block isn't chosen yet.
++static NEXT_SERIAL: AtomicU32 = AtomicU32::new(0);
++const FIRST_SERIAL: u32 = 0x6001;
++const SERIALS_PER_PROCESS: u32 = 0x1000;
++
++fn next_serial() -> u32 {
++    let first = FIRST_SERIAL + (std::process::id() & 0xFFFF) * SERIALS_PER_PROCESS;
++    let _ = NEXT_SERIAL.compare_exchange(0, first, Ordering::Relaxed, Ordering::Relaxed);
++    NEXT_SERIAL.fetch_add(1, Ordering::Relaxed)
++}
+ 
+ pub fn validate_size(width: u32, height: u32) -> Result<(), String> {
+     for (label, edge) in [("width", width), ("height", height)] {
+@@ -93,7 +103,7 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
+     if map.len() >= MAX_DISPLAYS {
+         return Err(format!("at most {MAX_DISPLAYS} virtual displays"));
+     }
+-    let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
++    let serial = next_serial();
+     let handle = unsafe { build(width, height, name, serial)? };
+     let display_id: u32 = unsafe { msg_send![&*handle.0, displayID] };
+     if display_id == 0 {

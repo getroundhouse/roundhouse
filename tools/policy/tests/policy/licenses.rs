@@ -41,6 +41,13 @@ const VENDORED: &[(&str, &str, &str, &[&str])] = &[
     ("third_party/gpui-kit/vendor", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-kit/vendor/crates/base", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-kit/vendor/crates/component", "LICENSE-APACHE", "Apache-2.0", APACHE),
+    ("third_party/cua/vendor", "LICENSE.md", "MIT", &["Permission is hereby granted, free of charge"]),
+    (
+        "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-cursor-motion",
+        "LICENSE",
+        "MIT",
+        &["Permission is hereby granted, free of charge"],
+    ),
     ("third_party/gpui", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui_platform_apple", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui_platform_ios", "LICENSE-APACHE", "Apache-2.0", APACHE),

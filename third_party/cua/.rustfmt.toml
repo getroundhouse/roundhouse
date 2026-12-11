@@ -1,0 +1,2 @@
+# Cua keeps no rustfmt settings, so its code is formatted with rustfmt's defaults, which this file, nearer than
+# ours, gives `cargo fmt --all` for the copy.

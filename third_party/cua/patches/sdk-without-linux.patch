@@ -1,0 +1,24 @@
+diff --git a/libs/cua-driver/rust/crates/cua-driver-sdk/Cargo.toml b/libs/cua-driver/rust/crates/cua-driver-sdk/Cargo.toml
+index 066810f..5c748d9 100644
+--- a/libs/cua-driver/rust/crates/cua-driver-sdk/Cargo.toml
++++ b/libs/cua-driver/rust/crates/cua-driver-sdk/Cargo.toml
+@@ -32,19 +32,11 @@ core-foundation = "0.10"
+ [target.'cfg(target_os = "windows")'.dependencies]
+ platform-windows = { path = "../platform-windows" }
+ 
+-# A musl Linux build is the static headless guest daemon (cua-spacesd in any
+-# OCI image): no desktop platform, so none of the X11/AT-SPI C libraries.
+-[target.'cfg(all(target_os = "linux", not(target_env = "musl")))'.dependencies]
+-platform-linux = { path = "../platform-linux" }
+-
+ [target.'cfg(target_os = "linux")'.dev-dependencies]
+ oo7 = { version = "=0.6.0", default-features = false, features = ["async-std", "native_crypto"] }
+ 
+ [features]
+ default = []
+-portal-input = ["platform-linux/portal-input"]
+-portal-capture = ["platform-linux/portal-capture"]
+-portal-libei = ["portal-input", "portal-capture"]
+ 
+ [dev-dependencies]
+ tempfile = "3"
