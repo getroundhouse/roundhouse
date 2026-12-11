@@ -109,7 +109,7 @@ fn going(
     let (mark, pointed_at) = mark(group, shared, cx);
     let open = Opens::task(task).map(|opens| {
         let id = ElementId::Name(format!("background-open/{}", task.id).into());
-        open_tab(id, opens, &tab_title(task, names), &shared.this)
+        open_tab(id, opens, &tab_title(task, names), &shared.this).into_any_element()
     });
     let says = Says::of(task, names).unwrap_or_else(|| Says::For(group.one().to_string()));
     in_the_background(("background", task.id.as_str()), mark, says, pointed_at, open, window, cx)

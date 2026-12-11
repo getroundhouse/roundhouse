@@ -97,7 +97,7 @@ fn output(answer: Option<&Answer>) -> Option<&str> {
     answer.and_then(Answer::text_beside_images).filter(|text| !text.trim().is_empty())
 }
 
-fn open_button(names: Option<&Names>, toggle: &Toggle) -> Option<AnyElement> {
+fn open_button(names: Option<&Names>, toggle: &Toggle) -> Option<look::Button> {
     let subagent = names?.opened()?;
     let id = toggle.key.element("open-subagent");
     let title = subagent.called.as_deref().unwrap_or(UNTITLED);

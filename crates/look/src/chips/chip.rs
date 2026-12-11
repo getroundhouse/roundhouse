@@ -33,7 +33,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         state: None,
         title: None,
         signal: None,
-        shrinks: false,
+        gives_way: false,
     }
 }
 
@@ -52,9 +52,7 @@ pub struct Chip {
     /// The mark the sidebar and a chat's tab show, so `on_boards` can draw a workspace's chip and a chat's, which
     /// aren't built yet.
     signal: Option<(Signal, Work)>,
-    /// Whether it gives way in a line too narrow for it, cutting off its name, as `on_boards` draws an option that
-    /// isn't decided.
-    shrinks: bool,
+    gives_way: bool,
 }
 
 const TITLE_WIDTH: Pixels = px(240.0);
@@ -154,9 +152,9 @@ impl Chip {
         Icon::new(name).flex_none().sized(self.size.mark(), window).text_color(color).into_any_element()
     }
 
-    /// Giving way in a line too narrow for it, as `on_boards` draws an option that isn't decided.
-    pub(crate) fn shrinking(mut self) -> Self {
-        self.shrinks = true;
+    /// Gives way in a line too narrow for it, cutting off its name.
+    pub fn gives_way(mut self) -> Self {
+        self.gives_way = true;
         self
     }
 
@@ -224,7 +222,7 @@ impl RenderOnce for Chip {
         });
         h_flex()
             .flex_none()
-            .when(self.shrinks, |chip| chip.flex_shrink(1.0))
+            .when(self.gives_way, |chip| chip.flex_shrink(1.0))
             .min_w_0()
             .h(height)
             .gap(INSIDE)

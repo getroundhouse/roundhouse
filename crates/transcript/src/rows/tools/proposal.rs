@@ -20,7 +20,7 @@ use protocol::model::{
 use super::super::around::Answers;
 use super::super::{Shared, row};
 use super::Toggle;
-use super::line::call_line;
+use super::line::{call_line, open_button};
 use crate::transcript::{Did, ProposalCall};
 use crate::{PROPOSAL_ICON, TranscriptEvent};
 
@@ -168,19 +168,14 @@ fn opens(proposal: &ProposalId, revision: RevisionNumber) -> ElementId {
     ElementId::Name(button.into())
 }
 
-/// Outlined, as a subagent's is.
-fn open(proposal: &ProposalId, button: ElementId, shared: &Shared) -> AnyElement {
+fn open(proposal: &ProposalId, button: ElementId, shared: &Shared) -> look::Button {
     let (this, id) = (shared.this.clone(), proposal.clone());
-    look::button(button, look::ButtonKind::Outlined, look::ControlSize::Small, "Open")
-        .icon(gpui_kit::assets::IconName::ArrowUpRight)
-        .tooltip("Open in the proposal tab")
-        .on_click(move |_, _, cx| {
-            // The line under it would take the click too.
-            cx.stop_propagation();
-            let proposal = id.clone();
-            let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::OpenProposal { proposal }));
-        })
-        .into_any_element()
+    open_button(button).tooltip("Open in the proposal tab").on_click(move |_, _, cx| {
+        // The line under it would take the click too.
+        cx.stop_propagation();
+        let proposal = id.clone();
+        let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::OpenProposal { proposal }));
+    })
 }
 
 #[cfg(test)]

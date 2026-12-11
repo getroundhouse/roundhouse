@@ -17,7 +17,7 @@ use look::{Lined as _, Typeset as _};
 use protocol::event::{AgentTask, TaskKind};
 use protocol::model::{SubagentId, SubagentStatus, ToolUseId};
 
-use super::line::{CallLine, call_line};
+use super::line::{CallLine, call_line, open_button};
 use super::{Answer, Subagent, Toggle, block, line};
 use crate::find::{FindLook, Part as Text};
 use crate::folds::Fold;
@@ -125,19 +125,18 @@ pub(in crate::rows) fn tab_title(task: &AgentTask, servers: &ToolServerNames) ->
     Says::of(task, servers).map_or_else(|| agent::UNTITLED.to_string(), Says::into_words)
 }
 
-/// Outlined, as a button that opens something is, so it reads as the way in, apart from the call's line, whose click
-/// opens the call where it is.
-pub(in crate::rows) fn open_tab(id: ElementId, opens: Opens, title: &str, this: &WeakEntity<Transcript>) -> AnyElement {
+pub(in crate::rows) fn open_tab(
+    id: ElementId,
+    opens: Opens,
+    title: &str,
+    this: &WeakEntity<Transcript>,
+) -> look::Button {
     let (this, title) = (this.clone(), title.to_string());
-    look::button(id, look::ButtonKind::Outlined, look::ControlSize::Small, "Open")
-        .icon(IconName::ArrowUpRight)
-        .tooltip("Open in the subagent tab")
-        .on_click(move |_, _, cx| {
-            // The line under it would take the click too, and open or close the call.
-            cx.stop_propagation();
-            let _ = this.update(cx, |transcript, cx| transcript.open_subagent(&opens, title.clone(), cx));
-        })
-        .into_any_element()
+    open_button(id).tooltip("Open in the subagent tab").on_click(move |_, _, cx| {
+        // The line under it would take the click too, and open or close the call.
+        cx.stop_propagation();
+        let _ = this.update(cx, |transcript, cx| transcript.open_subagent(&opens, title.clone(), cx));
+    })
 }
 
 /// Quieter than what it reported, which is the outcome, under the word Asked, since a prompt is what a person sends.

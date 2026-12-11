@@ -1,0 +1,72 @@
+use gpui_kit::assets::IconName;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    Bounds, Context, IntoElement, ParentElement as _, Pixels, Render, Styled as _, TestAppContext, Window, div, px,
+};
+use look::{Combination, DrawnFor as _, Width};
+
+use super::call_line;
+
+/// A proposal's line, with its chip, what it asks and Open, in a column as wide as a phone's chat, drawn for each
+/// width. Each line is found by its width's name.
+struct ForEachWidth;
+
+impl Render for ForEachWidth {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().children(Width::ALL.map(|width| {
+            width.around(move |_, _| {
+                let open = look::button("open", look::ButtonKind::Outlined, look::ControlSize::Small, "Open")
+                    .icon(IconName::ArrowUpRight);
+                let chip = look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, "Holding a train for longer");
+                let line = call_line(width.name(), IconName::Split, "Proposed")
+                    .chip(chip)
+                    .note("3 options · waiting for you")
+                    .action(open);
+                div().w(px(340.0)).child(line)
+            })
+        }))
+    }
+}
+
+/// Where a line and its Open were drawn, and the right edge of its chip, which is the only fill raised off the pane.
+struct Drawn {
+    line: Bounds<Pixels>,
+    open: Bounds<Pixels>,
+    chip_ends: Option<Pixels>,
+}
+
+#[gpui_kit::test]
+fn a_compact_line_has_what_follows_what_it_names_under_it_and_only_open_s_icon(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(Combination::PHONE, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        ForEachWidth
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    let [compact, regular, wide] = cx.update(|window, cx| {
+        let raised: gpui_kit::Background = look::colors(cx).raised.into();
+        let scale = window.scale_factor();
+        let chips: Vec<(Pixels, Pixels)> = window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| quad.background == raised)
+            .map(|quad| (px(quad.bounds.origin.y.0 / scale), px(quad.bounds.right().0 / scale)))
+            .collect();
+        Width::ALL.map(|width| {
+            let line = window.find(width.name()).bounds();
+            let open = window.within(width.name()).find("open").bounds();
+            let chip = chips.iter().find(|(top, _)| line.top() <= *top && *top < line.bottom());
+            Drawn { line, open, chip_ends: chip.map(|(_, ends)| *ends) }
+        })
+    });
+
+    let row = regular.line.size.height;
+    assert_eq!(wide.line.size.height, row, "a wider layout's line is one row");
+    assert!(compact.line.size.height > row, "what it asks is on a row under the chip");
+    assert_eq!(compact.open.size.width, compact.open.size.height, "Open is only its icon");
+    assert!(wide.open.size.width > wide.open.size.height, "and has its word where there's room");
+    let gives_way = compact.chip_ends.is_some_and(|ends| ends <= compact.open.left());
+    assert!(gives_way, "the chip gives way rather than run under Open: {:?}", compact.chip_ends);
+}

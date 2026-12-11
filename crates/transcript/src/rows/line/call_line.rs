@@ -13,7 +13,6 @@ use gpui_kit::{
 use look::{LineText, RightClickMenu as _, Tooltipped as _};
 
 use super::frame::{frame, glyph, lead, opening, still_icon};
-use super::two_rows::WhenCompact;
 use crate::calls::lines::Counts;
 use crate::find::{self, Marks, Part as Text};
 use crate::rows::tools::Toggle;
@@ -44,8 +43,13 @@ pub fn call_line(id: impl Into<ElementId>, icon: IconName, title: impl Into<Shar
         copies: None,
         label: None,
         line_text: None,
-        when_compact: WhenCompact::OneRow,
     }
+}
+
+/// A line's Open, for what opens in a separate tab, such as a subagent's work. It's outlined, as a button that opens
+/// something is, so it reads as the way in, apart from the line, whose click opens the call where it is.
+pub fn open_button(id: impl Into<ElementId>) -> look::Button {
+    look::button(id, look::ButtonKind::Outlined, look::ControlSize::Small, "Open").icon(IconName::ArrowUpRight)
 }
 
 #[derive(IntoElement)]
@@ -64,14 +68,13 @@ pub struct CallLine {
     open: bool,
     on_toggle: Option<OnToggle>,
     /// It always shows, so the way it offers is seen before the pointer finds it.
-    pub(super) action: Option<AnyElement>,
+    pub(super) action: Option<look::Button>,
     /// Under touch, when it isn't the title.
     copies: Option<SharedString>,
     /// What an assistive app calls one that doesn't open, when it isn't its title and its notes.
     label: Option<SharedString>,
     /// The transcript's, which places every line's text, made once as the transcript is drawn.
     line_text: Option<LineText>,
-    when_compact: WhenCompact,
 }
 
 type OnToggle = Rc<dyn Fn(&mut App)>;
@@ -115,8 +118,9 @@ impl CallLine {
         self.marked_pill(words, Marks::default())
     }
 
+    /// It gives way once the summary has, cutting off its name.
     pub fn chip(self, chip: look::Chip) -> Self {
-        self.part(Part::Chip(chip))
+        self.part(Part::Chip(chip.gives_way()))
     }
 
     pub fn badge(self, badge: look::Badge) -> Self {
@@ -143,9 +147,9 @@ impl CallLine {
         self.part(Part::Counts(Counts { added, removed }))
     }
 
-    /// A button at its end, such as Open.
-    pub fn action(mut self, action: impl IntoElement) -> Self {
-        self.action = Some(action.into_any_element());
+    /// A button at its end, such as Open, which shows only its icon in a compact layout, so the line keeps the room.
+    pub fn action(mut self, action: look::Button) -> Self {
+        self.action = Some(action.only_its_icon_when_compact());
         self
     }
 
@@ -181,11 +185,6 @@ impl CallLine {
         self.part(Part::Pill(words.into(), marks))
     }
 
-    pub(crate) fn in_two_rows_when_compact(mut self) -> Self {
-        self.when_compact = WhenCompact::TwoRows;
-        self
-    }
-
     fn part(mut self, part: Part) -> Self {
         self.parts.push(part);
         self
@@ -208,7 +207,8 @@ impl CallLine {
     }
 
     /// The title and the parts give way to the button rather than pushing it off, since it always shows: the parts
-    /// first, and then the title, which still takes at most most of what's left.
+    /// first, and then the title, which still takes at most most of what's left. In a compact layout, what follows
+    /// what the line names goes on the rows under it.
     fn fill(
         self,
         frame: Stateful<Div>,
@@ -218,7 +218,7 @@ impl CallLine {
         window: &Window,
         cx: &App,
     ) -> Stateful<Div> {
-        if self.when_compact == WhenCompact::TwoRows && look::Width::of(window) == look::Width::Compact {
+        if look::Width::of(window) == look::Width::Compact {
             return self.fill_two_rows(frame, lead, title, line_text, window, cx);
         }
         let title = div().flex_none().max_w(relative(0.7)).overflow_hidden().text_ellipsis().child(title);

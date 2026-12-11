@@ -34,12 +34,6 @@ pub fn chip_with_signal(signal: Signal, work: Work, title: impl Into<SharedStrin
     crate::chip(ChipKind::Subagent, ChipSize::Regular, title).signalled(signal, work)
 }
 
-/// `chip`, giving way in a line too narrow for it by cutting off its name, as O7 on the board for agents working
-/// together has it at a phone's width.
-pub fn shrinking(chip: Chip) -> Chip {
-    chip.shrinking()
-}
-
 /// The mark beside the name, as the site has them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lockup {

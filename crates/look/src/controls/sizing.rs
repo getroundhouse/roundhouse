@@ -29,6 +29,13 @@ impl Shape {
         }
     }
 
+    /// The square of its size, for one that shows only its icon.
+    pub(super) fn square(self) -> Shape {
+        match self {
+            Shape::Words(size) | Shape::Square(size) => Shape::Square(size),
+        }
+    }
+
     pub(super) fn sized(self, kit: Button, window: &Window) -> Button {
         match self {
             Shape::Words(size) => kit.sized(size, window),

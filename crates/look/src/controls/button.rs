@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use super::ButtonKind;
 use super::kinds::filled_states;
+use super::shows::Shows;
 use super::sizing::{Shape, Width};
 use crate::ControlSize;
 use crate::colors::colors;
@@ -20,11 +21,13 @@ use crate::shape::{Corner, Shaped as _};
 use crate::work::Work;
 
 pub fn button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, words: impl Into<SharedString>) -> Button {
-    Button::new(kind.drawn(KitButton::new(id)).label(words), kind, Shape::Words(size))
+    let mut button = Button::new(kind.drawn(KitButton::new(id)), kind, Shape::Words(size));
+    button.shows.words = Some(words.into());
+    button
 }
 
 pub fn icon_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, icon: impl Into<Icon>) -> Button {
-    Button::new(kind.drawn(KitButton::new(id)).icon(icon.into()), kind, Shape::Square(size))
+    Button::new(kind.drawn(KitButton::new(id)), kind, Shape::Square(size)).icon(icon)
 }
 
 /// It's named by [`Button::accessibility_label`], since it has no words.
@@ -65,6 +68,7 @@ pub struct Button {
     kit: KitButton,
     kind: ButtonKind,
     shape: Shape,
+    shows: Shows,
     width: Option<Width>,
     stands_out: Vec<Side>,
     off: bool,
@@ -86,6 +90,7 @@ impl Button {
             kit,
             kind,
             shape,
+            shows: Shows::default(),
             width: None,
             stands_out: Vec::new(),
             off: false,
@@ -101,7 +106,8 @@ impl Button {
         self
     }
 
-    pub fn icon(self, icon: impl Into<Icon>) -> Self {
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.shows.icon = true;
         self.kit(|kit| kit.icon(icon.into()))
     }
 
@@ -127,8 +133,9 @@ impl Button {
     }
 
     /// Where its words don't say, as for a button that's only an icon.
-    pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self {
-        self.kit(|kit| kit.accessibility_label(label))
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.shows.label = Some(label.into());
+        self
     }
 
     /// Runs `handler` on a click, or on Enter or Space once it has the keyboard.
@@ -187,6 +194,13 @@ impl Button {
         self
     }
 
+    /// Shows only its icon in a compact layout, called by its words, so what it's beside, such as the line it acts on,
+    /// keeps the room. One with no icon keeps its words.
+    pub fn only_its_icon_when_compact(mut self) -> Self {
+        self.shows.only_its_icon_when_compact = true;
+        self
+    }
+
     /// Shows it only while the pointer is over `group` or the keyboard's focus is on it, and it keeps its room. Under
     /// touch, where nothing rests on the group, it always shows.
     pub fn shown_while_over(mut self, group: impl Into<SharedString>) -> Self {
@@ -215,12 +229,13 @@ impl Button {
             (ButtonKind::Main, Some(work)) => work.hue(colors),
             _ => None,
         };
+        let (kit, shape) = self.shows.given(self.kit, self.shape, window);
         let kit = match self.width {
-            Some(Width::Of(width)) => self.shape.sized(self.kit, window).w(width),
-            Some(Width::Full) => self.shape.sized(self.kit, window).w_full(),
-            None => self.shape.sized(self.kit, window),
+            Some(Width::Of(width)) => shape.sized(kit, window).w(width),
+            Some(Width::Full) => shape.sized(kit, window).w_full(),
+            None => shape.sized(kit, window),
         };
-        let out = -self.shape.room(window);
+        let out = -shape.room(window);
         let kit = self.stands_out.iter().fold(kit, |kit, side| match side {
             Side::Top => kit.mt(out),
             Side::Right => kit.mr(out),

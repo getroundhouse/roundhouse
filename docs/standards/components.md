@@ -61,6 +61,7 @@ A new size or option of a component goes through these steps as a kind does, and
 | Draw it in the colours of where a pull request stands | `of_work` |
 | Set how wide it is, or share a row | `width`, `full_width`, `grows` |
 | Line its words or icon up with what's beside it, past its own room | `stands_out` |
+| Show only its icon in a compact layout | `only_its_icon_when_compact` |
 | Show it only while the pointer is over a group, such as a heading | `shown_while_over` |
 | Make a copy button shown only under the pointer | `look::copy_button_shown_while_over` |
 
@@ -186,6 +187,7 @@ What's done on a card as a whole, such as keeping the keyboard's focus or measur
 |---|---|
 | Show a thing the app knows, such as a file or a subagent, with its kind's mark | `look::chip(kind, names)`, with a `look::ChipKind`, where `names` is a file's or a folder's path, of which it shows the last part, or the words it shows |
 | Say which of a file's lines it's about, what a change did to it, or that it's gone | `lines`, `changed`, `gone` |
+| Cut off its name in a line too narrow for it | `gives_way` |
 | Show a value as it was written, such as a command, or what went wrong | `look::pill(kind, value)`, with a `look::PillKind`, where `value` is its words, or its words with what a find marked |
 | Say what's true of the thing beside it, in a word or two | `look::badge(kind, words)`, with a `look::BadgeKind`, and `id` for a test to find it and an assistive app to read it |
 | Show a tag someone chose, in their colour | `look::label(words, color)` |

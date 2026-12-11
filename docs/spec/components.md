@@ -21,7 +21,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 | A button beside what it acts on, such as a call line's Open | Width: compact | Only its icon, so what it acts on keeps the room |
 | A call's line | Width: compact | Its title and what it names on the first row, cut off where they don't fit, and what follows on the rows under it |
 
-*Not built:* a list's row washed when it's pressed under touch, rather than under the pointer, which #2883 has. A button beside what it acts on with only its icon, and a call's line on more than one row, at a compact width.
+*Not built:* a list's row washed when it's pressed under touch, rather than under the pointer, which #2883 has.
 
 ## Buttons
 
