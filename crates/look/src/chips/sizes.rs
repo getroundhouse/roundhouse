@@ -1,5 +1,7 @@
 use gpui_kit::{App, Pixels, Window, px};
 
+use crate::control_sizes::ControlSize;
+use crate::dimensions::Reach;
 use crate::icon_sizes::IconSize;
 use crate::named::named;
 use crate::typography::Type;
@@ -17,10 +19,17 @@ named! {
 }
 
 impl ChipSize {
-    pub const fn height(self) -> Pixels {
-        match self {
-            ChipSize::Regular => crate::pills::HEIGHT,
-            ChipSize::Small => px(20.0),
+    pub fn height(self, window: &Window) -> Pixels {
+        self.height_at(Reach::of(window))
+    }
+
+    /// A regular one is as tall as a small control at each reach, as a pill is, so the three sit in one line. A small
+    /// one is shorter than a line of a paragraph's words, and grows on a handheld as they do.
+    pub(crate) const fn height_at(self, reach: Reach) -> Pixels {
+        match (self, reach) {
+            (ChipSize::Regular, reach) => ControlSize::Small.height_at(reach),
+            (ChipSize::Small, Reach::Desk) => px(20.0),
+            (ChipSize::Small, Reach::Handheld) => px(24.0),
         }
     }
 
@@ -43,16 +52,18 @@ impl ChipSize {
         let text = self.text();
         let below = crate::baseline::below_middle(&text.family(cx), text.size(window), window);
         let scale = window.scale_factor();
-        px(crate::baseline::nearest_pixel((self.height() / 2.0 + below).scale(scale)).0 / scale)
+        px(crate::baseline::nearest_pixel((self.height(window) / 2.0 + below).scale(scale)).0 / scale)
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn written(self) -> [String; 4] {
+    pub fn written(self) -> [String; 5] {
+        let pixels = |reach| format!("{}px", f32::from(self.height_at(reach)));
         [
             format!("{self:?}"),
-            format!("{}px", f32::from(self.height())),
+            pixels(Reach::Desk),
             format!("{:?}", self.text()),
             format!("{:?}", self.mark()),
+            pixels(Reach::Handheld),
         ]
     }
 }

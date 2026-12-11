@@ -4,11 +4,12 @@ use std::f32::consts::TAU;
 
 use gpui_kit::base::plot::shape::{Arc, ArcData};
 use gpui_kit::{
-    App, BorderStyle, Bounds, Corners, Edges, Hsla, IntoElement, ParentElement as _, Pixels, Point, Styled as _,
-    Window, canvas, div, point, px, quad, size, transparent_black,
+    App, BorderStyle, Bounds, Corners, Edges, Hsla, IntoElement, ParentElement as _, Pixels, Point, RenderOnce,
+    Styled as _, Window, canvas, div, point, px, quad, size, transparent_black,
 };
 
 use crate::colors::Strength;
+use crate::dimensions::Reach;
 use crate::fan;
 
 const MINUTE_MS: i64 = 60_000;
@@ -20,30 +21,49 @@ pub enum CacheMark {
     Clock,
 }
 
-/// As small text is tall, so a wedge of a quarter or less can still be seen.
-const ACROSS: Pixels = px(11.0);
+/// As small text is tall, so a wedge of a quarter or less can still be seen, and taller on a handheld by as much as the
+/// text beside it is.
+const fn across(reach: Reach) -> Pixels {
+    match reach {
+        Reach::Desk => px(11.0),
+        Reach::Handheld => px(14.0),
+    }
+}
 
 pub fn cache_mark(mark: CacheMark, color: Hsla) -> impl IntoElement {
-    let drawn = canvas(
-        |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| bounds,
-        move |_, bounds, window, _| {
-            let radius = bounds.size.width.min(bounds.size.height) / 2.0;
-            let center = bounds.center();
-            match mark {
-                CacheMark::Left(left) => {
-                    fan::disc(window, center, radius, Strength::Medium.of(color));
-                    let left = left.clamp(0.0, 1.0);
-                    if left > 0.0 {
-                        let wedge = Arc::new().inner_radius(0.0).outer_radius(radius.as_f32());
-                        wedge.paint(&ArcData::new(&(), 0, left, 0.0, left * TAU), color, &bounds, window);
+    Mark { mark, color }
+}
+
+#[derive(IntoElement)]
+struct Mark {
+    mark: CacheMark,
+    color: Hsla,
+}
+
+impl RenderOnce for Mark {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let Mark { mark, color } = self;
+        let drawn = canvas(
+            |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| bounds,
+            move |_, bounds, window, _| {
+                let radius = bounds.size.width.min(bounds.size.height) / 2.0;
+                let center = bounds.center();
+                match mark {
+                    CacheMark::Left(left) => {
+                        fan::disc(window, center, radius, Strength::Medium.of(color));
+                        let left = left.clamp(0.0, 1.0);
+                        if left > 0.0 {
+                            let wedge = Arc::new().inner_radius(0.0).outer_radius(radius.as_f32());
+                            wedge.paint(&ArcData::new(&(), 0, left, 0.0, left * TAU), color, &bounds, window);
+                        }
                     }
+                    CacheMark::Clock => clock(window, center, radius, color),
                 }
-                CacheMark::Clock => clock(window, center, radius, color),
-            }
-        },
-    )
-    .size_full();
-    div().flex_none().size(ACROSS).child(drawn)
+            },
+        )
+        .size_full();
+        div().flex_none().size(across(Reach::of(window))).child(drawn)
+    }
 }
 
 fn clock(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: Hsla) {

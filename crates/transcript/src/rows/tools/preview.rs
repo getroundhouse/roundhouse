@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString,
+    App, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{InRegion as _, Region, Typeset as _};
@@ -41,15 +41,15 @@ impl EditPreview {
         Rc::make_mut(&mut self.sections).push(diff::from_text(was, is));
         self
     }
+}
 
-    /// With each changed line's bar `bar` wide, which in the app is [`numbered::BAR`]. It's given rather than read
-    /// here, so that `on_boards` can draw an option that isn't decided at another width.
-    pub(crate) fn drawn(self, bar: Pixels, window: &Window, cx: &App) -> AnyElement {
+impl RenderOnce for EditPreview {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // It isn't in the transcript, so it has nothing to find in.
         let none = Marks::default();
         let sections = marks::marked(&self.sections);
         let rows =
-            (sections.iter()).flat_map(|section| numbered::rows(&self.language, section, &none, None, bar, window, cx));
+            (sections.iter()).flat_map(|section| numbered::rows(&self.language, section, &none, None, window, cx));
         let lines = div().id("edit-preview-lines").children(rows.collect::<Vec<_>>()).test_support();
         let preview = look::raised(cx)
             .region(Region::EditPreview)
@@ -65,11 +65,5 @@ impl EditPreview {
             .overflow_scroll()
             .restrict_scroll_to_axis();
         holding_wide(preview, lines).into_any_element()
-    }
-}
-
-impl RenderOnce for EditPreview {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(numbered::BAR, window, cx)
     }
 }

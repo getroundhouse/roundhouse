@@ -65,4 +65,5 @@ patches = [
     "upstream-window-tasks",
     "footnotes-in-place",
     "candlestick-test-ignored",
+    "clipboard-icon-size",
 ]

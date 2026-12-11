@@ -36,16 +36,9 @@ enum Text {
     Drawn(AnyElement),
 }
 
-/// Its corner at its end, and the room above and below it.
-#[derive(Clone, Copy)]
-pub(crate) struct BlockShape {
-    pub(crate) corner: Pixels,
-    pub(crate) around: Pixels,
-}
-
-impl BlockShape {
-    pub(crate) const BUILT: BlockShape = BlockShape { corner: px(4.0), around: px(2.0) };
-}
+/// The room above and below a changed block. It's a length of the rendered diff rather than a step of space, since the
+/// smallest step would set a block as it was and as it is further apart.
+const AROUND: Pixels = px(2.0);
 
 impl ChangedBlock {
     fn of_source(mark: Mark, id: ElementId, source: SharedString) -> Self {
@@ -57,10 +50,10 @@ impl ChangedBlock {
     pub(super) fn of_drawn(mark: Mark, text: AnyElement, kept_next: bool) -> Self {
         ChangedBlock { mark, text: Text::Drawn(text), kept_next }
     }
+}
 
-    /// Drawn in `shape`, which in the app is [`BlockShape::BUILT`]. It's given rather than read here, so that
-    /// `on_boards` can draw an option that isn't decided in another.
-    pub(crate) fn drawn(self, shape: BlockShape, cx: &mut App) -> AnyElement {
+impl RenderOnce for ChangedBlock {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let text = match self.text {
             Text::Drawn(text) => text,
             Text::Alone { id, source } => alone(id, &source, cx),
@@ -68,21 +61,15 @@ impl ChangedBlock {
         let colors = look::colors(cx);
         let block = div()
             .w_full()
-            .my(shape.around)
+            .my(AROUND)
             .pl(look::Space::Medium)
             .pr(look::Space::Small)
             .py(look::Space::XSmall)
             .border_l(look::QUOTE_RULE)
             .border_color(color(self.mark, colors))
-            .rounded_r(shape.corner)
+            .rounded_r(look::Corner::ChangedBlock.radius())
             .when(self.kept_next, |block| block.mb(look::Space::Medium));
         tinted(block, self.mark, colors).child(text).into_any_element()
-    }
-}
-
-impl RenderOnce for ChangedBlock {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(BlockShape::BUILT, cx)
     }
 }
 

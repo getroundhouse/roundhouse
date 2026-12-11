@@ -2,8 +2,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _, Window, div,
-    px,
+    AnyElement, App, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _, Window, div, px,
 };
 
 use super::{ChipKind, ChipSize, GithubState, IssueState, PullRequestState};
@@ -166,15 +165,7 @@ impl Chip {
 
 impl RenderOnce for Chip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let height = self.size.height();
-        self.drawn(height, window, cx)
-    }
-}
-
-impl Chip {
-    /// Drawn `height` tall, which in the app is its size's height. It's given rather than read here, so that
-    /// `on_boards` can draw an option that isn't decided at another height.
-    pub(crate) fn drawn(self, height: Pixels, window: &mut Window, cx: &mut App) -> Div {
+        let height = self.size.height(window);
         let colors = colors(cx);
         self.check();
         let (name, lines, mark) = (self.name(), self.lines_written(), self.mark(window, cx));

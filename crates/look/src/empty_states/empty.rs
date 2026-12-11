@@ -5,9 +5,10 @@ use gpui_kit::{
 };
 
 use super::EmptyKind;
-use super::kinds::{MARK, SAYS};
+use super::kinds::{mark_width, says_width};
 use crate::colors::colors;
 use crate::controls::Button;
+use crate::dimensions::Reach;
 use crate::mark::still;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
@@ -48,15 +49,21 @@ impl Empty {
 impl RenderOnce for Empty {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
+        let reach = Reach::of(window);
         let said = |words: SharedString| {
-            div().max_w(SAYS).text_center().typeset(Type::Body, window).text_color(colors.text_muted).child(words)
+            div()
+                .max_w(says_width(reach))
+                .text_center()
+                .typeset(Type::Body, window)
+                .text_color(colors.text_muted)
+                .child(words)
         };
         let drawn = v_flex()
             .size_full()
             .items_center()
             .justify_center()
             .gap(Space::Large)
-            .child(still(MARK, self.kind.mark(colors)))
+            .child(still(mark_width(reach), self.kind.mark(colors)))
             .child(
                 v_flex()
                     .items_center()

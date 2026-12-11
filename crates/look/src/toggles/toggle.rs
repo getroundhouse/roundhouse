@@ -1,6 +1,8 @@
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{Sizable as _, Size};
 use gpui_kit::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 
+use crate::dimensions::Reach;
 use crate::hand::Off as _;
 
 type Flip = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
@@ -53,7 +55,16 @@ impl Toggle {
 }
 
 impl RenderOnce for Toggle {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        self.drawn()
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        self.drawn().with_size(kit_size(Reach::of(window)))
+    }
+}
+
+/// The kit's size whose track is 36 by 20 at a desk, and 44 by 24 on a handheld, larger by as much as the text beside
+/// it is.
+pub(super) const fn kit_size(reach: Reach) -> Size {
+    match reach {
+        Reach::Desk => Size::Medium,
+        Reach::Handheld => Size::Large,
     }
 }
