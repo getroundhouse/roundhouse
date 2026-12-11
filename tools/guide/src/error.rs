@@ -30,6 +30,8 @@ pub enum Error {
     ListedTwice(PagePath),
     #[error("{page}: links to {target}, which isn't there")]
     Missing { page: PagePath, target: String },
+    #[error("{page}: links to {target}, which isn't published")]
+    NotPublished { page: PagePath, target: PagePath },
     #[error("{page}: links to {target}, which is outside the repository")]
     Outside { page: PagePath, target: String },
     #[error("{page}: links to `#{fragment}` in {target}, which has no heading that makes it")]
@@ -57,8 +59,9 @@ pub enum NotDrawn {
     PictureElsewhere,
     /// An address that's neither a path nor on the web, such as `javascript:`.
     AddressKind,
-    /// What Markdown, as the guide reads it, doesn't make: math, front matter, MDX, or part of a list or a table
-    /// outside one.
+    /// Any but `published: false`.
+    FrontMatter,
+    /// What Markdown, as the guide reads it, doesn't make: math, MDX, or part of a list or a table outside one.
     NotMade,
 }
 
@@ -74,6 +77,7 @@ impl fmt::Display for NotDrawn {
             Self::LinkInHeading => "a link in a heading",
             Self::PictureElsewhere => "a picture that isn't a file in the repository",
             Self::AddressKind => "an address that's neither a path nor on the web",
+            Self::FrontMatter => "front matter other than `published: false`",
             Self::NotMade => "something Markdown, as the guide reads it, doesn't make",
         })
     }

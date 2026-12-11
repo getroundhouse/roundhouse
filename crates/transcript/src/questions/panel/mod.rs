@@ -8,6 +8,7 @@ mod tool_use;
 mod typing;
 
 pub(crate) use asks::Asks;
+pub(crate) use tool_use::ToolUse;
 
 mod question_panel;
 pub use question_panel::QuestionPanel;

@@ -38,6 +38,7 @@ That server doesn't say how long a file may be kept, so a browser can go on usin
 - **A page is three columns: every page, this page, and this page's headings.** The headings go under 1180 pixels, and under 860 every page is behind one row above the page, which opens without a script.
 - **They're set to be read,** in a column no wider than 760 pixels, with a page's first paragraph larger and muted, as what it's for. Words are a step quieter than headings, and a link among them is underlined in copper, as here.
 - **The page showing is the one row that's filled,** as the row showing is in the app's Settings, and the pages that are parts of a page sit a step in from it, under a line.
+- **A prompt to tell an agent is drawn as a slice of a chat,** as the owner chose: the chat's pane, edged, with a card's 10px corners, and in it the prompt as the app draws one sent, on the right, in the copper wash of a prompt's bubble, `#36251a`, with a control's 6px corners. The steps after it fade into the pane's bottom edge, so it reads as a chat that goes on.
 - **A block of code is on the surface the app's code blocks have, `#201b18`,** and a note that warns is amber, the app's colour for what needs you. Copper is the brand's colour, so a plain note has it.
 - **A picture is one of the app's real screens,** inside a thin edge, at its own size or smaller to fit, and it opens whole when clicked.
 - **The only script is `fan.js`, for the mark beside the name.**

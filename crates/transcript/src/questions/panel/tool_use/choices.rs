@@ -85,6 +85,12 @@ impl ToolUse {
         Some(Self { approval, can_type, server, question, given, reason })
     }
 
+    /// Asked as `question`, with nothing of the call shown, for answers that aren't built yet.
+    pub(crate) fn asking(body: &EventBody, question: Question) -> Option<Self> {
+        let asked = Self::read(body, Approval::of(body)?.into_owned(), true)?;
+        Some(Self { question, given: None, ..asked })
+    }
+
     pub(in super::super) fn server(&self) -> Option<&ServerName> {
         self.server.as_ref()
     }

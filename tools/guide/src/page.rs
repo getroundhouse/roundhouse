@@ -1,7 +1,7 @@
 use std::fmt;
 
-use markdown::ParseOptions;
-use markdown::mdast::{Heading as HeadingNode, Node};
+use markdown::mdast::{Heading as HeadingNode, Node, Yaml};
+use markdown::{Constructs, ParseOptions};
 
 use crate::error::{Error, NotDrawn};
 use crate::slug::{Slug, Slugs};
@@ -52,8 +52,14 @@ impl fmt::Display for PagePath {
     }
 }
 
+/// The front matter that keeps a page off the site, such as one for a feature that isn't built yet. No other front
+/// matter is drawn.
+const NOT_PUBLISHED: &str = "published: false";
+
 pub(crate) struct Page {
     pub(crate) path: PagePath,
+    /// Whether the site has it. One that isn't is drawn, so what it links to and shows is checked, and not written.
+    pub(crate) published: bool,
     pub(crate) title: String,
     /// Its first paragraph, for a search engine or a link's preview.
     pub(crate) summary: String,
@@ -71,12 +77,19 @@ pub(crate) struct Heading {
 impl Page {
     pub(crate) fn parse(path: PagePath, text: &str) -> Result<Self, Error> {
         // The parser panics on some texts, as the comment on it in the workspace's manifest says.
-        let root = match std::panic::catch_unwind(|| markdown::to_mdast(text, &ParseOptions::gfm())) {
+        let root = match std::panic::catch_unwind(|| markdown::to_mdast(text, &options())) {
             Ok(Ok(root)) => root,
             Ok(Err(message)) => return Err(Error::Markdown { page: path, message: message.to_string() }),
             Err(_) => return Err(Error::Markdown { page: path, message: "the parser panicked".to_string() }),
         };
-        let blocks = root.children().map_or(&[][..], Vec::as_slice);
+        let all = root.children().map_or(&[][..], Vec::as_slice);
+        let (published, blocks) = match all.split_first() {
+            Some((Node::Yaml(Yaml { value, .. }), rest)) if value.trim() == NOT_PUBLISHED => (false, rest),
+            Some((Node::Yaml(_) | Node::Toml(_), _)) => {
+                return Err(Error::Unsupported { page: path, what: NotDrawn::FrontMatter });
+            }
+            _ => (true, all),
+        };
         let Some(Node::Heading(HeadingNode { depth: 1, children: title, .. })) = blocks.first() else {
             return Err(Error::NoTitle(path));
         };
@@ -94,12 +107,17 @@ impl Page {
             return Err(Error::Unsupported { page: path, what });
         }
         let summary = blocks.iter().find(|block| matches!(block, Node::Paragraph(_))).map_or_default(plain);
-        Ok(Self { path, title, summary, root, headings })
+        Ok(Self { path, published, title, summary, root, headings })
     }
 
     pub(crate) fn has_heading(&self, fragment: &str) -> bool {
         self.headings.iter().any(|heading| heading.slug.as_str() == fragment)
     }
+}
+
+/// GitHub's Markdown, with front matter, so a page can say it isn't published.
+fn options() -> ParseOptions {
+    ParseOptions { constructs: Constructs { frontmatter: true, ..Constructs::gfm() }, ..ParseOptions::gfm() }
 }
 
 fn collect_headings(node: &Node, slugs: &mut Slugs, found: &mut Vec<Heading>) {

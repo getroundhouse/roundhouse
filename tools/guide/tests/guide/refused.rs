@@ -115,6 +115,53 @@ fn a_page_that_doesnt_start_with_its_title_is_refused() {
     }
 }
 
+/// A page that says it isn't published.
+const LATER: &[u8] = b"---\npublished: false\n---\n\n# Later\n";
+
+#[test]
+fn a_page_that_isnt_published_is_in_no_contents_and_linked_from_no_page_that_is() {
+    let linked = Fixture::new(&[
+        ("docs/guide/README.md", b"# Guide\n\n## First\n\n- [A](a.md)\n"),
+        ("docs/guide/a.md", b"# A\n\nSee [what's next](later.md).\n"),
+        ("docs/guide/later.md", LATER),
+    ])
+    .refused();
+    let listed = Fixture::new(&[
+        ("docs/guide/README.md", b"# Guide\n\n## First\n\n- [Later](later.md)\n"),
+        ("docs/guide/later.md", LATER),
+    ])
+    .refused();
+
+    assert!(matches!(linked, Error::NotPublished { ref target, .. } if target.to_string() == "later.md"), "{linked}");
+    assert!(matches!(listed, Error::NotPublished { ref page, .. } if page.to_string() == "README.md"), "{listed}");
+}
+
+#[test]
+fn a_page_that_isnt_published_is_still_checked() {
+    let refused = Fixture::new(&[
+        ("docs/guide/README.md", b"# Guide\n"),
+        ("docs/guide/later.md", b"---\npublished: false\n---\n\n# Later\n\nSee [gone](gone.md).\n"),
+    ])
+    .refused();
+
+    assert!(matches!(refused, Error::Missing { ref target, .. } if target == "gone.md"), "{refused}");
+}
+
+#[test]
+fn front_matter_that_isnt_exactly_not_published_is_refused() {
+    let fronts = [
+        "---\npublished: true\n---\n",
+        "---\nPublished: false\n---\n",
+        "---\npublished: false\ntitle: Later\n---\n",
+        "+++\npublished = false\n+++\n",
+    ];
+    for front in fronts {
+        let refused = Fixture::of_one_page(&format!("{front}\n# Guide\n")).refused();
+
+        assert!(matches!(refused, Error::Unsupported { what: NotDrawn::FrontMatter, .. }), "{front:?}: {refused}");
+    }
+}
+
 #[test]
 fn a_directory_thats_already_there_isnt_built_into() {
     let fixture = Fixture::with_a("# A\n");

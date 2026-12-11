@@ -1,6 +1,6 @@
 # A board shows real pieces of the app
 
-**Status:** Decided. *Not built* for what `transcript` and `client-ui` draw, and for a screen from a build.
+**Status:** Decided. *Not built* for what `client-ui` draws, and for a screen from a build.
 **First recorded:** 2026-12-10, in #3599.
 
 What a board shows of the app is drawn by the app's code. So a design is built as UI, not yet wired into the app, and an option that isn't decided is real code on `main`, in a module named `on_boards` in the crate it would join. The parts that lay out and explain a board, such as a heading, a box round something or a sentence, never stand in for a piece of the app. This replaces what [designed-on-boards.md](designed-on-boards.md) chose for an option that isn't built.

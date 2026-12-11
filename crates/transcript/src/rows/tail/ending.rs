@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
-use look::{Moving, Signal};
+use look::{LineText, Moving, Signal};
 use protocol::event::SessionEvent;
 use protocol::model::{MessageId, QueuedPrompt, ReplyHeard};
 use protocol::tail::{BlockKind, Retrying, Tail};
@@ -170,19 +170,32 @@ fn working_line(
     window: &Window,
     cx: &App,
 ) -> impl IntoElement {
-    let line_text = &shared.line_text;
     let so_far = started_at_ms.map(|started| {
         let elapsed = look::now_ms(cx) - started;
         // The hub's clock can be a little ahead of this one.
         turn_times::so_far(Duration::from_millis(u64::try_from(elapsed).unwrap_or(0)))
     });
+    let mark = shared.moving.room(Moving::ChatMark(Signal::Working));
+    working_line_of(mark, so_far, doing(tail), &shared.line_text, window, cx)
+}
+
+/// The working line, from what it shows: the mark, how long the agent has been at it, and what it's doing.
+pub(crate) fn working_line_of(
+    mark: impl IntoElement,
+    so_far: Option<String>,
+    doing: Option<String>,
+    line_text: &LineText,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     tail_line(window, cx)
         .id("working-line")
-        .child(shared.moving.room(Moving::ChatMark(Signal::Working)))
+        .child(mark)
         .children(so_far.map(|so_far| line_text.code.set(div().flex_none().child(so_far))))
         // Cut off where the line ends, rather than running past the pane.
-        .children(doing(tail).map(|doing| line_text.body.set(clipped(doing).min_w_0())))
+        .children(doing.map(|doing| line_text.body.set(clipped(doing).min_w_0())))
         .test_support()
+        .into_any_element()
 }
 
 fn doing(tail: &Tail) -> Option<String> {
