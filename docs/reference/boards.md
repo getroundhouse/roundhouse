@@ -2,6 +2,8 @@
 
 How to write a design board and read its picture. A board is a Rust file in `design/boards/<area>/<name>.rs`, written in `look`'s tokens and real components, and the `boards` program draws it as that checkout's code draws it. `design/boards/components/chip-kinds.rs` is the example. `tools/board` is the library, and its `outline` module has each function's doc.
 
+Each part's design is on one board, and `docs/standards/design.md` says which: a separate board, or the board of the feature it's part of.
+
 ## A board's file
 
 ```rust

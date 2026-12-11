@@ -16,7 +16,7 @@ A change to how the product looks, or to what a person sees and does, goes throu
 
 **Nothing about how the product looks goes into what the app draws unless a ready part of the design shows it, however small the change.** Code that chooses for itself is how many small choices, each sensible alone, add up to a product that isn't one design.
 
-**What's built is used as it is.** The gallery's pictures and `docs/spec/` show how a component or a pattern is built, and using it that way needs no board. Being built doesn't make it ready. A board is for the foundations, and for what's being designed or changed, and a part is decided once it has one. *Unconfirmed*
+**Each part's design is on one board.** A foundation and each of `look`'s components has a separate board, since everything shares them. Anything else is on the board of the feature it's part of, and a large feature, such as the chat, has a board that brings its features' boards together. A part built before it had a board gets one when it's next designed.
 
 Three kinds of change need no design: one a person can't see, such as caching, one that puts back what the guide or the design already shows, and one the app settles, as "What the app settles" says.
 
@@ -29,7 +29,7 @@ Each level is made only from the ones above it, and is settled before anything r
 | Level | What it holds | In code |
 |---|---|---|
 | Foundations | Colour, type, space, shape and motion, by name | `look`'s foundations |
-| Components | Buttons, fields, cards and the rest, each in every kind, size and state | `look`, and each area's crate |
+| Components | Buttons, fields, cards and the rest, each in every kind, size and state | `look`'s components |
 | Patterns | How components are put together for one purpose that recurs, such as asking for a decision, or saying something went wrong, and when each form of it applies | Where they're drawn, and `look` where one part can hold it |
 | Screens | What each client shows, made of those, with made-up data | `apps/` and `transcript` |
 
@@ -66,7 +66,7 @@ Only the owner marks a board ready, or agrees to changing one that is.
 - **An open question is on the board, with its options side by side at their true size.** It has an ID, two to four options, what each costs, and the one the agent recommends with its reasons. The board's rail lists the open questions under `To decide`. A question for later is on the issue.
 - **Where a part is only judged with what's around it, an option is shown in its whole window.** A crop is enough where the choice is simple and the part is plain without its surroundings.
 - **The owner decides there or in the chat.** The decision is applied, the question taken off the board, and the options not chosen deleted. It leaves a line in the board's `Decided` log: its ID and name, the choice and why, the date and its PR.
-- **A board made for one question isn't kept once it's answered and built.** The lasting board, or the gallery, shows what was chosen. *Unconfirmed*
+- **A board made for one question isn't kept once it's answered and built.** The feature's board shows what was chosen. *Unconfirmed*
 - **A foundation's board gives its principles and how its values are derived, then shows every value and the foundation in use.** The values are drawn from `look`. In use is one window, one iPhone screen and the few parts a principle points at.
 - **The issue tracks the work.** It names the questions, and its closing comment says what was decided, so that it's found from GitHub.
 - **When the design contradicts itself, the guide or the code, don't pick a side.** Put it on the board.
