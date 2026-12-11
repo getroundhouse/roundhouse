@@ -73,7 +73,7 @@ A box takes `.gap`, `.pad`, `.pad_x`, `.pad_y`, `.align`, `.justify`, `.fill`, `
 
 ## A part for each value
 
-`each(Reach::ALL).draws(controls)` draws what the helper `controls` makes once for each value, side by side, each under the value's name. So a size is seen at a desk's sizes and at a handheld's from one line. `.down(list)` before `.draws` adds a row for each value of a second list, named at its left. `.again(list)` after that draws the grid again for each value of a third list, under the value's name. There's no fourth, and with four lists the board draws the cases worth showing.
+`each(Reach::ALL).draws(controls)` draws what the helper `controls` makes once for each value, side by side, each under the value's name. So a size is seen at a desk's sizes and at a handheld's from one line. `.down(list)` before `.draws` adds a row for each value of a second list, named at its left. `.again(list)` after that draws the grid again for each value of a third list, under the value's name. There's no fourth, and with four lists the board draws the cases worth showing. `docs/standards/design.md` says which list goes where.
 
 ```rust
 fn key(_: Reach, _: Input) -> Part {

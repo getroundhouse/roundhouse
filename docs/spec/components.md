@@ -4,7 +4,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ## Which clients each is for
 
-- **A component is shared by every client unless one of `look.md`'s three traits decides it,** as the owner decided. Reach decides what only a device held in the hand has, width what's there only when there's room or there isn't, and input what only a pointer can do. So a tablet with a trackpad, or a desktop window made narrow, gets what fits it rather than what its device usually has.
+- **A component is shared by every client unless one of `look.md`'s three dimensions decides it,** as the owner decided. Reach decides what only a device held in the hand has, width what's there only when there's room or there isn't, and input what only a pointer can do. So a tablet with a trackpad, or a desktop window made narrow, gets what fits it rather than what its device usually has.
 
 | Component | Decided by | What changes |
 |---|---|---|
@@ -72,7 +72,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 - **A key to press is shown where it's pressed, as the system it's on writes keys,** so the same key reads the same everywhere. That's Cmd on a Mac and Ctrl elsewhere, and Return as `⏎`. Escape is `Esc` everywhere, as the owner decided, since the Mac's symbol for it reads as undo. A key on its own, beside what it does, is on a small raised key, such as `⌘ F` at the end of Settings' search. A key after a button's words is written as text, in the button's colour, such as Return after Create and after a comment's Comment and Save. `look::KeyKind` holds the kinds. A tooltip's key is `Plain`, in muted text. The keys in the kit's menus are drawn by the kit, written as text. *Unconfirmed.*
 
-- **Only a client with a pointer shows keys,** as the owner decided, since an iPad's keyboard almost always comes with a trackpad, so no fourth trait is needed for one component.
+- **Only a client with a pointer shows keys,** as the owner decided, since an iPad's keyboard almost always comes with a trackpad, so no fourth dimension is needed for one component.
 
 **Every kind of key, by its name.** Each is a kind in `look::KeyKind`. *Unconfirmed.*
 
