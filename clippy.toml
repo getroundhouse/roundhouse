@@ -3,7 +3,7 @@ allow-expect-in-tests = true
 allow-dbg-in-tests = true
 too-many-lines-threshold = 60
 # Clippy's own list too, which `..` keeps.
-doc-valid-idents = ["WebM", "QuickTime", ".."]
+doc-valid-idents = ["WebM", "QuickTime", "TextEdit", ".."]
 disallowed-types = [
     { path = "std::sync::Mutex", reason = "use parking_lot::Mutex; see docs/standards/rust.md" },
     { path = "std::sync::RwLock", reason = "use parking_lot::RwLock; see docs/standards/rust.md" },

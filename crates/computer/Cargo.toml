@@ -1,0 +1,20 @@
+[package]
+name = "computer"
+description = "A chat's use of the computer, through our copy of Cua Driver run in this process: the apps it opens, what it does in them, and on a Mac a separate display for their windows. Builds nothing on Linux."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cua-driver-contract.workspace = true
+cua-driver-sdk.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
