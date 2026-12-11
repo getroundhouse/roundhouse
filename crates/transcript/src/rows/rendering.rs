@@ -252,7 +252,7 @@ pub(super) fn render_event(
         EventBody::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), window, cx),
         EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
         EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
-        EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, window, cx),
+        EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, cx),
         // These tell the hub things, and there's nothing here for a person. An agent's start says something only when
         // it's on another build than the chat's agent last was, above.
         EventBody::PromptTaken { .. }

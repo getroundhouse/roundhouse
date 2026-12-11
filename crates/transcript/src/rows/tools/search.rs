@@ -1,10 +1,11 @@
 use client_core::calls::files::file_name;
 use client_core::calls::{FileLines, Found, Search};
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, Window, div};
 use look::{Typeset as _, language};
 
-use super::line::{Line, Part};
+use super::line::call_line;
 use super::{Answer, Toggle, block, line, numbered};
 use crate::calls::lines::NumberedLine;
 use crate::find::Part as Text;
@@ -28,13 +29,13 @@ pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, wi
         Found::Files(_) | Found::Raw(_) => listed(found).is_some(),
         Found::Count { .. } | Found::Nothing => false,
     });
-    let line = Line::new(IconName::Search, search.title())
+    let line = call_line(toggle.line_id(), IconName::Search, search.title())
         .copies(search.pattern.to_string())
-        .part(Part::Pill(search.pattern.to_string().into(), toggle.marks(Text::Pill, search.pattern)))
-        .part(
-            search.path.map(|path| Part::Chip(look::chip(looked_in(path), look::ChipSize::Regular, path.to_string()))),
-        )
-        .part(found.as_ref().map(|found| Part::Note(found.summary().into())))
+        .marked_pill(search.pattern.to_string(), toggle.marks(Text::Pill, search.pattern))
+        .when_some(search.path, |line, path| {
+            line.chip(look::chip(looked_in(path), look::ChipSize::Regular, path.to_string()))
+        })
+        .when_some(found.as_ref(), |line, found| line.note(found.summary()))
         .opens(can_open);
     let opened = || found.and_then(|found| opened(&found, toggle, window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)

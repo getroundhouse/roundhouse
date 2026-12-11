@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use protocol::capability::calls::Call;
 
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line};
 use crate::find::Part as Text;
 use crate::folds::Fold;
@@ -14,9 +14,10 @@ use crate::rows::shown::Gather;
 pub(in crate::rows) const ICON: IconName = IconName::Wrench;
 
 pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
-    let about = Recorded::Typed(call).summary().map(|about| Part::Code(about.into()));
     let title = typed::title(call);
-    let line = Line::new(ICON, title).part(about).shows_output(true);
+    let line = call_line(toggle.line_id(), ICON, title)
+        .when_some(Recorded::Typed(call).summary(), CallLine::code)
+        .shows_output(true);
     // What came back, if anything: a failure that says nothing of what went wrong shows no more than its line does.
     let output = answer.and_then(Answer::text_beside_images).filter(|text| !text.trim().is_empty());
     let opened = || {

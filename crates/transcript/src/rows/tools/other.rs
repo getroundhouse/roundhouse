@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, SharedString, Window};
 use serde_json::Value;
 
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::{Answer, Outcome, Toggle, block, line};
 use crate::find::Part as Text;
 use crate::folds::Fold;
@@ -22,14 +22,12 @@ pub(super) fn draw(
 ) -> AnyElement {
     let icon = if server.is_some() { IconName::Plug } else { IconName::Wrench };
     let detail = other.detail.clone().filter(|_| !toggle.open);
-    let line = Line::new(icon, other.title.clone())
-        .part(
-            server
-                .cloned()
-                .map(|server| Part::Chip(look::chip(look::ChipKind::Server, look::ChipSize::Regular, server))),
-        )
-        .part(other.tool.clone().map(|tool| Part::Note(tool.into())))
-        .part(detail.map(|detail| Part::Code(detail.into())))
+    let line = call_line(toggle.line_id(), icon, other.title.clone())
+        .when_some(server.cloned(), |line, server| {
+            line.chip(look::chip(look::ChipKind::Server, look::ChipSize::Regular, server))
+        })
+        .when_some(other.tool.clone(), CallLine::note)
+        .when_some(detail, CallLine::code)
         .shows_output(true);
     // With no description, the title is the tool's name, made readable by the app.
     let line = if other.tool.is_some() { line.found(toggle) } else { line };

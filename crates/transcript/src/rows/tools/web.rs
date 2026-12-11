@@ -12,7 +12,7 @@ use gpui_kit::{
 use look::{LineText, Typeset as _};
 use protocol::model::site;
 
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line};
 use crate::find::{self, Marks, Part as Text};
 use crate::folds::Fold;
@@ -20,11 +20,9 @@ use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
 pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
-    let line = Line::new(IconName::Globe, Fetch::TITLE).copies(fetch.url.to_string()).part(Part::Chip(look::chip(
-        look::ChipKind::Site,
-        look::ChipSize::Regular,
-        site(fetch.url).to_string(),
-    )));
+    let line = call_line(toggle.line_id(), IconName::Globe, Fetch::TITLE)
+        .copies(fetch.url.to_string())
+        .chip(look::chip(look::ChipKind::Site, look::ChipSize::Regular, site(fetch.url).to_string()));
     let opened = || Some(fetched(fetch, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }
@@ -85,10 +83,10 @@ pub(super) fn search(
 ) -> AnyElement {
     let results = results(answer);
     let can_open = results.as_ref().is_some_and(|results| !results.is_empty());
-    let line = Line::new(IconName::Globe, WebSearch::TITLE)
+    let line = call_line(toggle.line_id(), IconName::Globe, WebSearch::TITLE)
         .copies(search.query.to_string())
-        .part(Part::Pill(search.query.to_string().into(), toggle.marks(Text::Pill, search.query)))
-        .part(results.as_ref().and_then(Results::summary).map(|summary| Part::Note(summary.into())))
+        .marked_pill(search.query.to_string(), toggle.marks(Text::Pill, search.query))
+        .when_some(results.as_ref().and_then(Results::summary), CallLine::note)
         .opens(can_open);
     let opened = || results.and_then(|results| pages(&results, toggle, window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)

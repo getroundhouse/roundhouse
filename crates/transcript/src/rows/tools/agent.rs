@@ -17,7 +17,7 @@ use look::{Lined as _, Typeset as _};
 use protocol::event::{AgentTask, TaskKind};
 use protocol::model::{SubagentId, SubagentStatus, ToolUseId};
 
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::{Answer, Subagent, Toggle, block, line};
 use crate::find::{FindLook, Part as Text};
 use crate::folds::Fold;
@@ -38,13 +38,12 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let mut line =
-        Line::new(ICON, call.title())
-            .copies(call.prompt.unwrap_or_else(|| call.title()).to_string())
-            .part(agent::shown_kind(call.kind).map(|kind| {
-                Part::Chip(look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, kind.to_string()))
-            }))
-            .part(standing(subagent).map(|standing| Part::Note(standing.into())));
+    let mut line = call_line(toggle.line_id(), ICON, call.title())
+        .copies(call.prompt.unwrap_or_else(|| call.title()).to_string())
+        .when_some(agent::shown_kind(call.kind), |line, kind| {
+            line.chip(look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, kind.to_string()))
+        })
+        .when_some(standing(subagent), CallLine::note);
     // The tab reads the work of the subagent its call started, which only a hub that keeps it apart can, whether or not
     // its record has come, or ever will, as for one recorded before the agent said when its subagents started.
     if let Some(subagent) = subagent.filter(|s| s.apart) {

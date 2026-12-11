@@ -1,12 +1,13 @@
 //! Opened, what it said, or a line saying why there's nothing to read, so an open call always shows something.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
 use look::Typeset as _;
 
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::{Answer, Reply, Toggle, block, line};
 use crate::find::Part as Text;
 use crate::folds::Fold;
@@ -25,10 +26,11 @@ const EMPTY: &str = "The advisor's reply was empty.";
 pub(super) fn draw(reply: &Reply, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let answer = reply.result();
     let advice = advice(answer);
-    let start = advice.and_then(|advice| Part::start_while_closed(advice, toggle.open));
-    let dropped = matches!(reply, Reply::Dropped).then(|| Part::Note(DROPPED_NOTE.into()));
-    let line =
-        Line::new(IconName::Lightbulb, TITLE).copies(advice.unwrap_or(TITLE).to_string()).part(start).part(dropped);
+    let start = advice.and_then(|advice| line::start_while_closed(advice, toggle.open));
+    let line = call_line(toggle.line_id(), IconName::Lightbulb, TITLE)
+        .copies(advice.unwrap_or(TITLE).to_string())
+        .when_some(start, CallLine::summary)
+        .when(matches!(reply, Reply::Dropped), |line| line.note(DROPPED_NOTE));
     let opened = || said(reply, advice, toggle, window, cx).map(|said| block::frame(cx).child(said).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }

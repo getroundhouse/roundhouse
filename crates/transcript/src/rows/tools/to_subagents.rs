@@ -3,10 +3,11 @@
 use client_core::calls::agent::UNTITLED;
 use client_core::calls::{ToSubagents, count, first_line};
 use gpui_kit::component::v_flex;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window};
 
 use super::agent::{self, Opens};
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line};
 use crate::find::Part as Text;
 use crate::folds::Fold;
@@ -26,14 +27,14 @@ pub(super) fn draw(
     let called =
         names.map_or_default(|names| names.subagents.iter().filter_map(|named| named.called.as_deref()).collect());
     let Said { title, called, others } = said(to, called);
-    let mut line = Line::new(agent::ICON, title).shows_output(true);
+    let mut line = call_line(toggle.line_id(), agent::ICON, title).shows_output(true);
     for called in called {
-        line = line.part(Part::Chip(look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, called.to_string())));
+        line = line.chip(look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, called.to_string()));
     }
-    line = line.part(others.map(|others| Part::Note(others.into())));
+    line = line.when_some(others, CallLine::note);
     let message = message(to);
     if let Some(message) = message {
-        line = line.part(Part::Summary(first_line(message).to_string().into()));
+        line = line.summary(first_line(message).to_string());
     }
     if let Some(open) = open_button(names, toggle) {
         line = line.action(open);

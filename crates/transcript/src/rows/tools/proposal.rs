@@ -20,12 +20,12 @@ use protocol::model::{
 use super::super::around::Answers;
 use super::super::{Shared, row};
 use super::Toggle;
-use super::line::{Line, Part};
+use super::line::call_line;
 use crate::transcript::{Did, ProposalCall};
 use crate::{PROPOSAL_ICON, TranscriptEvent};
 
 /// It doesn't open, and has Open at its end.
-pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn draw(call: &ProposalCall, toggle: &Toggle) -> AnyElement {
     let ProposalCall { proposal, did } = call;
     let title = proposal.current.proposed.title.trim().to_string();
     // Each line is its own element, the first revision's as it was before there were revisions.
@@ -45,14 +45,14 @@ pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, window: &Window, cx: &A
         }
     };
     let label = format!("{verb} {title}: {said}");
-    let line = Line::new(PROPOSAL_ICON, verb)
+    let line = call_line(ElementId::Name(id.into()), PROPOSAL_ICON, verb)
         .copies(title.clone())
-        .part(Part::Chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title)))
-        .part(Part::Note(said.into()))
+        .chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title))
+        .note(said)
         .action(open(&proposal.id, button, toggle.shared));
     // It doesn't open, since what the agent wrote is read in the tab, which Open brings up. A call that failed made no
     // proposal, so there's nothing under it to say either.
-    line.still(ElementId::Name(id.into()), label, &toggle.shared.line_text, window, cx)
+    line.opens(false).accessibility_label(label).placed_with(&toggle.shared.line_text).into_any_element()
 }
 
 const NEVER_GOT: &str = "The agent stopped before it read this, so it never got your answer. Ask it to read the \
@@ -72,18 +72,14 @@ pub(in super::super) fn answered(
         Some(title) => format!("{verb} {title}: {said}"),
         None => format!("{verb} {said}"),
     };
-    let chip = title.map(|title| Part::Chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title)));
-    let line = Line::new(PROPOSAL_ICON, verb).part(chip).part(Part::Note(said.into()));
+    let id = ElementId::Name(format!("answered-proposal/{seq}").into());
+    let line = call_line(id, PROPOSAL_ICON, verb)
+        .when_some(title, |line, title| line.chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title)))
+        .note(said);
     // Its own ID, since the proposal's line has one too.
     let line = line.action(open(&answers.id, ElementId::Name(format!("open-response/{seq}").into()), shared));
-    let id = ElementId::Name(format!("answered-proposal/{seq}").into());
-    let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line.still(
-        id,
-        label,
-        &shared.line_text,
-        window,
-        cx,
-    ));
+    let line = line.opens(false).accessibility_label(label).placed_with(&shared.line_text);
+    let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line);
     let never_got = (state == PromptState::Dropped).then(|| {
         div()
             .id(ElementId::Name(format!("answer-never-got/{seq}").into()))

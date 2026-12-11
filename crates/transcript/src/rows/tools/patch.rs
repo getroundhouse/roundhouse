@@ -6,17 +6,17 @@ use std::rc::Rc;
 use client_core::calls::files::file_name;
 use client_core::calls::{count, typed};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
+use gpui_kit::{AnyElement, App, ElementId, IntoElement, ParentElement, Window};
 use look::language;
 use protocol::capability::calls::call::{FilePatch, Patch, PatchChange};
 use protocol::capability::calls::output::FileOutcome;
 use protocol::event::FileChange;
 
-use super::files::{edit_line, whole, write_line};
-use super::line::{Line, Part};
+use super::files::{chip, edit_line, whole, write_line};
+use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line, marks, numbered};
 use crate::calls::diff;
-use crate::calls::lines::Section;
+use crate::calls::lines::{Counts, Section};
 use crate::find::Part as Text;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
@@ -24,12 +24,14 @@ use crate::rows::shown::Gather;
 
 pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let files = patched(patch, answer);
-    let line = match files.as_slice() {
-        [file] => file.line(),
-        _ => Line::new(IconName::Files, format!("Edit {}", count(files.len(), "file", "files")))
-            .part(Part::Counts(files.iter().map(|file| diff::counts(&file.sections)).sum()))
-            .part(Part::Note(names(&files).into()))
-            .copies(files.iter().map(|file| file.path).collect::<Vec<_>>().join("\n")),
+    let line = if let [file] = files.as_slice() {
+        file.line(toggle.line_id())
+    } else {
+        let Counts { added, removed } = files.iter().map(|file| diff::counts(&file.sections)).sum();
+        call_line(toggle.line_id(), IconName::Files, format!("Edit {}", count(files.len(), "file", "files")))
+            .counts(added, removed)
+            .note(names(&files))
+            .copies(files.iter().map(|file| file.path).collect::<Vec<_>>().join("\n"))
     }
     .opens(!files.is_empty());
     let opened = || {
@@ -83,17 +85,17 @@ enum Does {
 }
 
 impl Patched<'_> {
-    fn line(&self) -> Line {
+    fn line(&self, id: ElementId) -> CallLine {
         match self.does {
             Does::Adds { lines, replaced } => {
-                write_line(self.path, lines, replaced.then(|| diff::counts(&self.sections)))
+                write_line(id, self.path, lines, replaced.then(|| diff::counts(&self.sections)))
             }
-            Does::Deletes => Line::new(IconName::Trash, "Delete").copies(self.path.to_string()).part(Part::Chip(
-                look::chip(look::ChipKind::File, look::ChipSize::Regular, self.path.to_string()).gone(true),
-            )),
+            Does::Deletes => {
+                call_line(id, IconName::Trash, "Delete").copies(self.path.to_string()).chip(chip(self.path).gone(true))
+            }
             Does::Changes => {
                 let title = if self.moved_to.is_some() { "Move" } else { "Edit" };
-                edit_line(title, self.path, self.moved_to.unwrap_or(self.path), &self.sections)
+                edit_line(id, title, self.path, self.moved_to.unwrap_or(self.path), &self.sections)
             }
         }
     }

@@ -11,7 +11,7 @@
 //! closures, `if`, `match`, loops or macros, and no size or colour but a token, so it's the board's parts and never
 //! control flow.
 //!
-//! rustc checks the rest: that each name is one `look` or the board's parts have, and takes what it's given.
+//! rustc checks the rest: that each name is one the prelude brings in, and takes what it's given.
 
 use proc_macro2::Span;
 use syn::spanned::Spanned as _;

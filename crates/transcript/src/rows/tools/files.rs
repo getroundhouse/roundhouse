@@ -4,12 +4,12 @@ use client_core::calls::{EditFile, ReadFile, WriteFile, count, files};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement, Render,
+    AnyElement, App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{InRegion as _, Region, Typeset as _, language};
 
-use super::line::{Line, Part, Preview};
+use super::line::{CallLine, Preview, call_line};
 use super::{Answer, Toggle, amount, block, line, marks, numbered};
 use crate::calls::diff;
 use crate::calls::lines::{Counts, Mark, NumberedLine, Section};
@@ -35,8 +35,10 @@ pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, wi
         None => file_chip,
     };
     let can_open = !read.lines.is_empty() || !read.images.is_empty() || read.text.is_some();
-    let line =
-        Line::new(IconName::FileText, title).part(Part::Chip(file_chip)).copies(file.path.to_string()).opens(can_open);
+    let line = call_line(toggle.line_id(), IconName::FileText, title)
+        .chip(file_chip)
+        .copies(file.path.to_string())
+        .opens(can_open);
     let output = |text| block::output(toggle, Text::Output, text, look::colors(cx).text_muted, window, cx);
     let opened = || {
         if read.lines.is_empty() && read.images.is_empty() {
@@ -104,7 +106,7 @@ pub(super) fn write(
     cx: &App,
 ) -> AnyElement {
     let replaced = answer.and_then(Answer::hunks).map(diff::change_counts);
-    let line = write_line(file.path, file.content.lines().count(), replaced);
+    let line = write_line(toggle.line_id(), file.path, file.content.lines().count(), replaced);
     let opened = || Some(shown_file(toggle, file.path, &marks::marked(&Rc::new(written(file, answer))), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
@@ -118,27 +120,33 @@ pub(super) fn written(file: &WriteFile, answer: Option<&Answer>) -> Vec<Section>
 }
 
 /// One over a file that was there is a change, counted like an edit, with what it `replaced`.
-pub(super) fn write_line(path: &str, lines: usize, replaced: Option<Counts>) -> Line {
+pub(super) fn write_line(id: ElementId, path: &str, lines: usize, replaced: Option<Counts>) -> CallLine {
     let icon = if replaced.is_some() { IconName::FilePen } else { IconName::FilePlus };
-    Line::new(icon, format!("Write {}", count(lines, "line", "lines")))
-        .part(changed(path, replaced))
+    call_line(id, icon, format!("Write {}", count(lines, "line", "lines")))
+        .chip(changed(path, replaced))
         .copies(path.to_string())
 }
 
 pub(super) fn edit(file: &EditFile, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let sections = Rc::new(edited(file, answer));
-    let line = edit_line("Edit", file.path, file.path, &sections);
+    let line = edit_line(toggle.line_id(), "Edit", file.path, file.path, &sections);
     let opened = || Some(shown_file(toggle, file.path, &marks::marked(&sections), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// `named` is where it went if it moved. A change with no lines, as a file only moved has, has no counts or diff.
-pub(super) fn edit_line(title: &'static str, path: &str, named: &str, sections: &Rc<Vec<Section>>) -> Line {
-    let line = Line::new(IconName::FilePen, title).copies(named.to_string());
+pub(super) fn edit_line(
+    id: ElementId,
+    title: &'static str,
+    path: &str,
+    named: &str,
+    sections: &Rc<Vec<Section>>,
+) -> CallLine {
+    let line = call_line(id, IconName::FilePen, title).copies(named.to_string());
     if sections.iter().all(Vec::is_empty) {
-        return line.part(chip(named));
+        return line.chip(chip(named));
     }
-    line.part(changed(named, Some(diff::counts(sections)))).preview(preview(language(path), sections.clone()))
+    line.chip(changed(named, Some(diff::counts(sections)))).preview(preview(language(path), sections.clone()))
 }
 
 pub(super) fn shown_edit(file: &EditFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
@@ -173,16 +181,16 @@ pub(super) fn shown_lines(
     });
 }
 
-pub(super) fn chip(path: &str) -> Part {
-    Part::Chip(look::chip(look::ChipKind::File, look::ChipSize::Regular, path.to_string()))
+pub(super) fn chip(path: &str) -> look::Chip {
+    look::chip(look::ChipKind::File, look::ChipSize::Regular, path.to_string())
 }
 
-fn changed(path: &str, counts: Option<Counts>) -> Part {
-    let file = look::chip(look::ChipKind::File, look::ChipSize::Regular, path.to_string());
-    Part::Chip(match counts {
+fn changed(path: &str, counts: Option<Counts>) -> look::Chip {
+    let file = chip(path);
+    match counts {
         Some(Counts { added, removed }) => file.changed(added, removed),
         None => file,
-    })
+    }
 }
 
 pub(super) fn whole(content: &str) -> Section {

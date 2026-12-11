@@ -17,7 +17,7 @@ pub fn chip_kinds() -> Board {
 
 - **The file's folder is its area of the spec,** such as `chats`, and its function is named as the file is, with `_` for each `-`. The build finds it, so a board is listed nowhere.
 - **Every part is a function named for what it is,** and what a part holds is the array in `.of([…])`. So the file's indentation is the board's tree.
-- **`use board::prelude::*;` brings in everything a board names:** the parts, `look` for its components, and the tokens.
+- **`use board::prelude::*;` brings in everything a board names:** the parts, `look` and `transcript` for their components, and the tokens.
 - **A file opens with a `//` comment, not `//!`,** since the build takes it in with `include!`.
 
 ## The parts
@@ -48,7 +48,7 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 - **`.ring(x, y, width, height)` draws a ring round a box of what's shown,** to say where to look in a whole window. A screen takes several.
 - **`frame("id", values::greys())` is a foundation's values,** drawn from what `look` holds as the board is drawn. `tools/board/src/values` has each one: the colours, the greys, what each made colour is set to, the strengths, the spaces, the corners, the kinds of text, code's line spacings, the controls, the heights, the icons and the motions. A value that isn't there yet is added there, not drawn as a gallery sheet for the board to show.
 - **`each(Reach::ALL).draws(controls)` draws what a helper makes once for each value of a list,** or for each pairing of two or three lists' values, as "A part for each value" below says.
-- **`frame("id", look::button(…))` is a real component in a real state,** drawn by `look`'s builder. `holder("id", look::list_row(…)).of([…])` is one that holds parts.
+- **`frame("id", look::button(…))` is a real component in a real state,** drawn by `look`'s builder. `holder("id", look::list_row(…)).of([…])` is one that holds parts. `frame("id", transcript::call_line(…))` is one of an area's, as `docs/standards/area-components.md` says.
 
 **What's being designed is built,** in a module named `on_boards` in the crate it would join, such as `look::on_boards`, and a board frames it as it frames any component. Nothing on a board is drawn to look like the app, as `docs/decisions/boards-show-the-app.md` says.
 

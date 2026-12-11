@@ -13,7 +13,7 @@ use protocol::capability::asking::Question;
 use protocol::model::Seq;
 
 use super::around::{AnswerTo, Asked, Settled};
-use super::line::{self, Line, Part};
+use super::line::{self, CallLine, call_line};
 use super::text::place;
 use super::tools::{Toggle, block};
 use super::{InRow, Shared, row};
@@ -38,13 +38,13 @@ pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, window: &Window, cx
     // question is among them.
     let toggle = Toggle { seq, key, fold: Fold::Output, open, shared, find: &find, in_row: InRow::Own(0) };
     let title = if questions.len() > 1 { format!("Asked {} questions", questions.len()) } else { "Asked".to_string() };
-    let mut line = Line::new(ICON, title);
+    let mut line = call_line(toggle.line_id(), ICON, title);
     for header in questions.iter().filter_map(|question| question.header.clone()) {
-        line = line.part(Part::Badge(look::badge(look::BadgeKind::Plain, header)));
+        line = line.badge(look::badge(look::BadgeKind::Plain, header));
     }
     // Opened, the block says what was answered, so the line doesn't say it twice.
     let said = summary(questions, &asked.settled).filter(|_| !asked.open);
-    let line = line.part(said.map(|said| Part::Summary(said.into())));
+    let line = line.when_some(said, CallLine::summary);
     let opened = || (!questions.is_empty()).then(|| answers(questions, asked, &toggle, window, cx));
     // On its own row, spaced as a row of calls is, so it reads as one of them.
     row().pb(look::Space::Small).child(line::drawn(line, None, opened, &toggle, window, cx)).into_any_element()

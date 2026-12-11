@@ -11,7 +11,7 @@ use protocol::event::{FailureKind, RequestFailure};
 use protocol::model::Seq;
 
 use super::around::{Around, Started, Tries, Try};
-use super::line::{self, Line, Part as LinePart};
+use super::line::{self, CallLine, call_line};
 use super::{Shared, from_blocks, own_turn, row};
 use crate::find::{FindLook, Part};
 use crate::folds::Fold;
@@ -117,27 +117,32 @@ fn lines(
 ) -> Vec<AnyElement> {
     let earlier = tries.earlier();
     let fold = (earlier > 0).then(|| fold(seq, tries, earlier, shared, window, cx));
-    let each = tries.shown().iter().flat_map(|one| lines_of(one, names, cx)).enumerate().map(|(ix, (line, label))| {
-        line.still(ItemKey::Event(seq, ix).element("failed-try"), label, &shared.line_text, window, cx)
-    });
+    let mut ix = 0;
+    let mut next_id = || {
+        ix += 1;
+        ItemKey::Event(seq, ix - 1).element("failed-try")
+    };
+    let each = (tries.shown().iter())
+        .flat_map(|one| lines_of(one, names, &mut next_id, cx))
+        .map(|line| line.placed_with(&shared.line_text).into_any_element());
     fold.into_iter().chain(each).collect()
 }
 
-/// A subagent's has no Open button, which its call's line has.
-fn lines_of(one: &Try, names: &ToolServerNames, cx: &App) -> Vec<(Line, String)> {
+/// A subagent's has no Open button, which its call's line has. Each takes the next of `next_id`, in order.
+fn lines_of(one: &Try, names: &ToolServerNames, next_id: &mut impl FnMut() -> ElementId, cx: &App) -> Vec<CallLine> {
     let at = look::day_and_time(one.at_ms, cx);
     let (icon, title) = match &one.started {
         Started::Tasks(ended) => {
-            return ended.iter().map(|ended| own_turn::line(ended, names, at.as_deref())).collect();
+            return ended.iter().map(|ended| own_turn::line(ended, names, at.as_deref(), next_id())).collect();
         }
         Started::Prompt => (IconName::MessageSquare, "Your prompt"),
         Started::Partway => (IconName::Activity, "Partway through the turn"),
         Started::ByItself => (IconName::CornerDownRight, "Picked up by itself"),
     };
-    let line = Line::new(icon, title);
-    let Some(at) = at else { return vec![(line, title.to_string())] };
+    let line = call_line(next_id(), icon, title).opens(false);
+    let Some(at) = at else { return vec![line.accessibility_label(title)] };
     let label = format!("{title}, {at}");
-    vec![(line.part(LinePart::Note(at.into())), label)]
+    vec![line.note(at).accessibility_label(label)]
 }
 
 fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, window: &Window, cx: &App) -> AnyElement {

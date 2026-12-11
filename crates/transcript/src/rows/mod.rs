@@ -29,6 +29,7 @@ use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
 pub(crate) use line::failed_line;
+pub use line::{CallLine, call_line};
 pub(in crate::rows) use message::InRow;
 use message::render_block;
 use notices::exit_output;
