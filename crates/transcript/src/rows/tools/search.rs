@@ -80,15 +80,7 @@ fn opened(found: &Found, toggle: &Toggle, window: &Window, cx: &App) -> Option<A
                 let marks = toggle.find.marks_of(&(toggle.key.clone(), Text::nth(Text::FoundLines, i)), || {
                     numbered::rows_text(&lines).into()
                 });
-                rows.extend(numbered::rows(
-                    language(file.path),
-                    &lines,
-                    &marks,
-                    Some(&area),
-                    numbered::BAR,
-                    window,
-                    cx,
-                ));
+                rows.extend(numbered::rows(language(file.path), &lines, &marks, Some(&area), window, cx));
             }
             numbered::scrolling(toggle, &id, div().id(id.clone()).pb(look::Space::Small).children(rows), window)
                 .into_any_element()

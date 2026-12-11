@@ -1,4 +1,4 @@
-use gpui_kit::component::{Icon, IconName, Sizable as _};
+use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{
     Context, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, Styled as _, TestAppContext,
     Window, div,
@@ -7,7 +7,7 @@ use gpui_kit::{
 use super::{IconSize, IconSizing as _};
 use crate::dimensions::Reach;
 use crate::typography::{Type, rem};
-use crate::{Combination, ControlSize, spec_table};
+use crate::{Combination, spec_table};
 
 #[test]
 fn the_specs_table_has_every_icon_size_in_order_as_the_app_sizes_it() {
@@ -53,12 +53,4 @@ fn an_icon_is_drawn_as_big_as_its_size(cx: &mut TestAppContext) {
 
         assert_eq!(drawn, [size.size_at(Reach::Desk); 2], "{size:?}");
     }
-}
-
-/// The kit's Copy button sizes its icon by the kit's size, inside it, where a style from outside doesn't reach.
-#[gpui_kit::test]
-fn a_copy_buttons_icon_is_a_small_squares(cx: &mut TestAppContext) {
-    let icon = Icon::new(IconName::Copy).with_size(crate::copy::KIT_SIZE);
-
-    assert_eq!(drawn(cx, |_| icon), [ControlSize::Small.icon().size_at(Reach::Desk); 2]);
 }

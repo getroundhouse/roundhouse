@@ -11,9 +11,9 @@ fn the_specs_table_has_every_kind_of_chip_in_order() {
 
 #[test]
 fn the_specs_table_has_every_size_of_chip_in_order() {
-    let table: Vec<[String; 4]> = spec_table::rows("**Every size of a chip, by its name.**");
+    let table: Vec<[String; 5]> = spec_table::rows("**Every size of a chip, by its name.**");
 
-    let sizes: Vec<[String; 4]> = ChipSize::ALL.iter().map(|size| size.written()).collect();
+    let sizes: Vec<[String; 5]> = ChipSize::ALL.iter().map(|size| size.written()).collect();
     assert_eq!(table, sizes, "docs/spec/components.md's table of a chip's sizes, against crates/look/src/chips");
 }
 

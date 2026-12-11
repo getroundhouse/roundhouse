@@ -29,8 +29,9 @@ fn line_height(window: &Window) -> Pixels {
 
 const AROUND_LINES: look::Space = look::Space::XSmall;
 const NUMBERS_WIDTH: f32 = 44.0;
-/// The bar beside a line that changed.
-pub(super) const BAR: Pixels = px(3.0);
+/// The bar beside a line that changed, a quote's rule, as a changed block's in a rendered diff is, so the two mark a
+/// change alike.
+const BAR: Pixels = look::QUOTE_RULE;
 type Styles = Vec<(Range<usize>, HighlightStyle)>;
 
 /// A dozen lines and half of the next, and the room above the lines, so a dozen fit whole and anything longer shows
@@ -58,7 +59,7 @@ pub(super) fn lines(
         }
         let lines = &section[..shown];
         let len = joined_len(lines);
-        drawn.extend(rows(language, lines, &marks.within(at, at + len), Some(&area), BAR, window, cx));
+        drawn.extend(rows(language, lines, &marks.within(at, at + len), Some(&area), window, cx));
         at += len + 1;
     }
     let more = (more > 0).then(|| format!("and {}", count(more, "more line", "more lines")));
@@ -105,13 +106,12 @@ pub(super) fn scrolling(toggle: &Toggle, id: &ElementId, part: impl IntoElement,
 }
 
 /// `marks` are where the matches are in [`rows_text`]. A line's text is never cut short, so the rows go in an area that
-/// holds them as wide as the longest. A changed line's bar is `bar` wide, which in the app is [`BAR`].
+/// holds them as wide as the longest.
 pub(super) fn rows(
     language: &str,
     lines: &[NumberedLine],
     marks: &Marks,
     area: Option<&ElementId>,
-    bar: Pixels,
     window: &Window,
     cx: &App,
 ) -> Vec<AnyElement> {
@@ -124,7 +124,7 @@ pub(super) fn rows(
             let range = start..start + line.text.len();
             start = range.end + 1;
             let marks = marks.within(range.start, range.end);
-            row(line, &styles_within(&spans, &range), &marks, area.cloned(), bar, window, cx)
+            row(line, &styles_within(&spans, &range), &marks, area.cloned(), window, cx)
         })
         .collect()
 }
@@ -134,7 +134,6 @@ fn row(
     syntax: &[(Range<usize>, HighlightStyle)],
     marks: &Marks,
     area: Option<ElementId>,
-    bar: Pixels,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
@@ -153,7 +152,7 @@ fn row(
     h_flex()
         .h(line_height(window))
         .flex_none()
-        .border_l(bar)
+        .border_l(BAR)
         .border_color(tint.unwrap_or(gpui_kit::transparent_black()))
         .when_some(tint, |d, tint| d.bg(Strength::Soft.of(tint)))
         .child(

@@ -19,6 +19,8 @@ named! {
         InlineControl,
         /// What's drawn a few pixels across, such as the square in Stop.
         Glyph,
+        /// A block of a rendered diff that changed, at its end, since a quote's rule is at its start.
+        ChangedBlock,
     }
 }
 
@@ -27,7 +29,7 @@ impl Corner {
         match self {
             Corner::Control => px(6.0),
             Corner::Card => px(10.0),
-            Corner::InlineControl => px(4.0),
+            Corner::InlineControl | Corner::ChangedBlock => px(4.0),
             Corner::Glyph => px(2.0),
         }
     }

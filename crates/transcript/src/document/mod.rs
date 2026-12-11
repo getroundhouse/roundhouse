@@ -10,6 +10,5 @@ mod tables;
 mod tests;
 mod view;
 
-pub(crate) use block::BlockShape;
 pub use block::{ChangedBlock, added_block, removed_block};
 pub use view::Document;

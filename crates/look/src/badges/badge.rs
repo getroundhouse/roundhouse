@@ -1,16 +1,23 @@
 use gpui_kit::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 
 use super::BadgeKind;
 use crate::colors::colors;
+use crate::dimensions::Reach;
 use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// Smaller than a pill or a chip, so it reads as said of what it's beside.
-pub(crate) const HEIGHT: Pixels = px(18.0);
+/// Smaller than a pill or a chip, so it reads as said of what it's beside, and a quarter taller on a handheld, as its
+/// detail text is.
+pub(super) fn height(window: &Window) -> Pixels {
+    match Reach::of(window) {
+        Reach::Desk => px(18.0),
+        Reach::Handheld => px(22.0),
+    }
+}
 
 pub fn badge(kind: BadgeKind, words: impl Into<SharedString>) -> Badge {
     Badge { kind, words: words.into(), id: None }
@@ -34,14 +41,7 @@ impl Badge {
 
 impl RenderOnce for Badge {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(HEIGHT, window, cx)
-    }
-}
-
-impl Badge {
-    /// Drawn `height` tall, which in the app is [`HEIGHT`]. It's given rather than read here, so that `on_boards` can
-    /// draw an option that isn't decided at another height.
-    pub(crate) fn drawn(self, height: Pixels, window: &mut Window, cx: &mut App) -> AnyElement {
+        let height = height(window);
         let (words, fill) = self.kind.colors(colors(cx));
         let drawn = div()
             .flex()

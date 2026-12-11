@@ -15,12 +15,12 @@ use crate::icon_sizes::{IconSize, IconSizing as _};
 use crate::lines::Lined as _;
 use crate::menus::Menu;
 use crate::region::Region;
-use crate::shape::{Corner, Shaped as _};
+use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::theme::PRESSED;
 use crate::typography::{Type, Typeset as _};
 
-/// A button there is a square as tall as the bar, so its icon is further in than this, about where a phone's own apps
+/// A button there is a square as tall as its row, so its icon is further in than this, about where a phone's own apps
 /// draw theirs.
 pub(super) const END: Space = Space::XSmall;
 /// As a share of its text's size, so the title and the line under it fit in the bar, which they wouldn't at their usual
@@ -104,19 +104,12 @@ impl TopBar {
 }
 
 impl RenderOnce for TopBar {
+    /// As tall as a regular bar with the line under it, as every bar is, so its row is a line shorter, and each of its
+    /// buttons is a square as tall as the row.
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let row = BarSize::Regular.height(window);
-        self.drawn(row, None, window, cx)
-    }
-}
-
-impl TopBar {
-    /// Its row drawn `row` tall, which in the app is a regular bar's height, and each of its buttons a square `square`
-    /// wide if it's given one, rather than at the button's size. They're given rather than read here, so that
-    /// `on_boards` can draw an option that isn't decided at other sizes.
-    pub(crate) fn drawn(self, row: Pixels, square: Option<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
-        let start = squared(self.start, square, window, cx);
-        let end = squared(self.end, square, window, cx);
+        let row = BarSize::Regular.height(window) - EDGE;
+        let start = squared(self.start, row, window, cx);
+        let end = squared(self.end, row, window, cx);
         let colors = colors(cx);
         let line = |kind: Type| div().typeset(kind, window).line_height(relative(LINE)).truncate();
         let names = v_flex()
@@ -173,13 +166,7 @@ impl TopBar {
     }
 }
 
-/// Each button at its size, or a square `square` wide.
-fn squared(buttons: Vec<Button>, square: Option<Pixels>, window: &Window, cx: &App) -> Vec<AnyElement> {
-    buttons
-        .into_iter()
-        .map(|button| match square {
-            Some(side) => button.drawn(window, cx).size(side).into_any_element(),
-            None => button.into_any_element(),
-        })
-        .collect()
+/// Each button a square `side` wide.
+fn squared(buttons: Vec<Button>, side: Pixels, window: &Window, cx: &App) -> Vec<AnyElement> {
+    buttons.into_iter().map(|button| button.drawn(window, cx).size(side).into_any_element()).collect()
 }

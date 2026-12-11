@@ -1,7 +1,8 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    App, ClipboardItem, ElementId, IntoElement, RenderOnce, SharedString, Window,
+    App, ClipboardItem, ElementId, IntoElement, RenderOnce, SharedString, StyleRefinement, Window,
     prelude::FluentBuilder,
 };
 use rust_i18n::t;
@@ -23,6 +24,7 @@ pub struct Clipboard {
     tooltip_show_delay: Option<Duration>,
     accessibility_label: Option<SharedString>,
     size: Size,
+    icon_size: Option<Size>,
 }
 
 impl Sizable for Clipboard {
@@ -45,6 +47,7 @@ impl Clipboard {
             tooltip_show_delay: None,
             accessibility_label: None,
             size: Size::XSmall,
+            icon_size: None,
         }
     }
 
@@ -74,6 +77,13 @@ impl Clipboard {
     /// read, and its tooltip is a hint rather than a name.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Sets its icon's size, for a design system whose icons don't follow the
+    /// button's size. Without it the icon takes its size from the button's.
+    pub fn icon_size(mut self, size: impl Into<Size>) -> Self {
+        self.icon_size = Some(size.into());
         self
     }
 
@@ -125,6 +135,9 @@ impl RenderOnce for Clipboard {
             .when_some(self.label, |this, label| this.label(label))
             .ghost()
             .with_size(self.size)
+            .when_some(self.icon_size, |this, size| {
+                this.content_style(StyleRefinement::default(), size)
+            })
             .when_some(self.tooltip_text, |this, text| this.tooltip(text))
             .when_some(self.tooltip_show_delay, |this, delay| {
                 this.tooltip_show_delay(delay)

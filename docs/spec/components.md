@@ -55,7 +55,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ### Copy buttons
 
-- **Every Copy button has the same borderless cutout, icon and feedback,** whether it copies a prompt, code, a command, a final reply or a workspace's path, so the action is recognisable wherever it appears. Its 24px square holds a 14px copy icon at 80% opacity. A pane-coloured surround with 6px corners reaches 1px beyond it without taking layout space. The button fills under the pointer and shows a check after copying. Each area's rules say where it sits and whether it appears only on hover.
+- **Every Copy button has the same borderless cutout, icon and feedback,** whether it copies a prompt, code, a command, a final reply or a workspace's path, so the action is recognisable wherever it appears. It's a small control's square, 24px at a desk and 32px on a handheld, holding a small control's copy icon, 14px and 17px, at 80% opacity. A pane-coloured surround with 6px corners reaches 1px beyond it without taking layout space. The button fills under the pointer and shows a check after copying. Each area's rules say where it sits and whether it appears only on hover.
 
 - **Read aloud, beside a finished turn's Copy, is drawn as Copy is,** in the same cutout, square and opacity, with a 14px speaker, so the two read as a pair. While it reads, it's lit as a button that's on, with a filled square for Stop, as wide as the square in Stop's icon would be. *Unconfirmed.*
 
@@ -70,7 +70,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ## Keys
 
-- **A key to press is shown where it's pressed, as the system it's on writes keys,** so the same key reads the same everywhere. That's Cmd on a Mac and Ctrl elsewhere, and Return as `⏎`. Escape is `Esc` everywhere, as the owner decided, since the Mac's symbol for it reads as undo. A key on its own, beside what it does, is on a small raised key, such as `⌘ F` at the end of Settings' search. A key after a button's words is written as text, in the button's colour, such as Return after Create and after a comment's Comment and Save. `look::KeyKind` holds the kinds. A tooltip's key is `Plain`, in muted text. The keys in the kit's menus are drawn by the kit, written as text. *Unconfirmed.*
+- **A key to press is shown where it's pressed, as the system it's on writes keys,** so the same key reads the same everywhere. That's Cmd on a Mac and Ctrl elsewhere, and Return as `⏎`. Escape is `Esc` everywhere, as the owner decided, since the Mac's symbol for it reads as undo. A key on its own, beside what it does, is on a small raised key, such as `⌘ F` at the end of Settings' search. It's 16px tall at a desk and 19px on a handheld, taller by as much as its text is. A key after a button's words is written as text, in the button's colour, such as Return after Create and after a comment's Comment and Save. `look::KeyKind` holds the kinds. A tooltip's key is `Plain`, in muted text. The keys in the kit's menus are drawn by the kit, written as text. *Unconfirmed.*
 
 - **Only a client with a pointer shows keys,** as the owner decided, since an iPad's keyboard almost always comes with a trackpad, so no fourth dimension is needed for one component.
 
@@ -87,7 +87,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ## Toggles
 
-- **A setting that's on or off is a toggle, flipped where it's shown,** such as Settings' Keep computer awake. On is the main action's light fill under a knob in the pane's colour. Off is a dark track under a knob in the muted text's colour, so an off toggle still reads as one, as the owner decided. One that's greyed out can't be flipped, and still shows whether it's on, under the arrow, as `look.md` says. `look::Toggle` is it. *Unconfirmed:* the knob in the pane's colour while it's on.
+- **A setting that's on or off is a toggle, flipped where it's shown,** such as Settings' Keep computer awake. On is the main action's light fill under a knob in the pane's colour. Off is a dark track under a knob in the muted text's colour, so an off toggle still reads as one, as the owner decided. Its track is 36 by 20px at a desk and 44 by 24px on a handheld, larger by as much as the text beside it is. One that's greyed out can't be flipped, and still shows whether it's on, under the arrow, as `look.md` says. `look::Toggle` is it. *Unconfirmed:* the knob in the pane's colour while it's on.
 
   **A toggle on, off, and each greyed out.** *Unconfirmed.*
 
@@ -126,7 +126,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ### A handheld's bar across the top
 
-- **A handheld's screen has a bar across its top that names it,** as a phone's own apps do. The name is in its middle, with what goes back at its start and what's done there at its end. It's there because a screen fills the device and nothing else says where it is or how to leave. It's a regular bar, 44 points tall, on the pane's surface with a line under it. Its surface runs up under the status bar, with what it holds below that. Every screen on a phone or a tablet has one, at any width, and a desk never does, as the owner decided. A desk's window names what's showing at any width. `look::top_bar` draws one.
+- **A handheld's screen has a bar across its top that names it,** as a phone's own apps do. The name is in its middle, with what goes back at its start and what's done there at its end. It's there because a screen fills the device and nothing else says where it is or how to leave. It's a regular bar, 44 points tall with the line under it, as every bar is, on the pane's surface. A button at its start or end is a square as tall as its row, 43 points. Its surface runs up under the status bar, with what it holds below that. Every screen on a phone or a tablet has one, at any width, and a desk never does, as the owner decided. A desk's window names what's showing at any width. `look::top_bar` draws one.
 - **Its buttons are borderless icons, each a square as tall as the bar, 4 points in from the screen's edges,** so an icon sits about where a phone's own apps draw theirs, and a tap anywhere in the square counts. *Unconfirmed.*
 - **The title is body text, emphasised, and a line under it says more in a detail's text, muted, such as a workspace's branch or how the hub's connection stands.** Both fit in the bar, with their lines 1.2 times their text's size apart, closer than text is set elsewhere. *Unconfirmed.*
 - **The title stays in the bar's middle whatever is at its ends, and gives way only once it would run into them.** Then it moves off the middle towards the end with fewer buttons. Once it has no more room, it's cut short with an ellipsis. *Unconfirmed.*
@@ -318,7 +318,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ### Pills
 
-- **A pill is a value as it was written, such as a command, a search's pattern or what a web search asked.** It's filled, in code's type, with a control's corners. Like a chip, it's 24px tall. What's in it is 8px in from each end, and it's cut short with an ellipsis where it has no room. It opens nothing, and is selected and copied as text. Its kind says its colours. `look::PillKind` holds the kinds. *Unconfirmed:* its room.
+- **A pill is a value as it was written, such as a command, a search's pattern or what a web search asked.** It's filled, in code's type, with a control's corners. Like a chip, it's as tall as a small control, 24px at a desk and 32px on a handheld. What's in it is 8px in from each end, and it's cut short with an ellipsis where it has no room. It opens nothing, and is selected and copied as text. Its kind says its colours. `look::PillKind` holds the kinds. *Unconfirmed:* its room.
 
 **Every kind of pill, by its name.** Each is a kind in `look::PillKind`. *Unconfirmed.*
 
@@ -333,7 +333,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ### Chips
 
-- **A chip is a thing the app knows, such as a file or a subagent, in one frame whatever its kind,** as the owner decided. So a line with different chips reads as one system. A chip is filled with the one edge for something to use, with a control's corners. It has its kind's mark, then its name in body text, then what's said of it. That's in code's type on the name's baseline, so the two sizes of text read as one line. It's 24px tall, as a small control is, with 6px at its start and between its parts. The owner decided this from pictures of six, so its words have room above and below them and its parts don't crowd. The 6px is a chip's own value, rather than a space, since the smallest space crowded the mark and the name and the next was looser than it needs. A pill is as tall, so the two sit in one line. Among a paragraph's words, such as an issue a reply names, a chip is small, as the owner chose. It's 20px, with a detail's text and a small mark, so it's shorter than a line of the paragraph and doesn't touch a chip on the line above or below. A small chip has no lines or what changed, since code's type doesn't come as small as its words. Its kind says its mark and what it shows of what it names, such as a path's last part. `look::ChipKind` holds the kinds. *Unconfirmed:* 8px at its end. *Not built:* a click that opens it, and its card on hover and its menu, but for an issue's and a pull request's chips. *Not built:* the chips for a workspace, a branch and a commit, and a file's folder where two files in view share a name.
+- **A chip is a thing the app knows, such as a file or a subagent, in one frame whatever its kind,** as the owner decided. So a line with different chips reads as one system. A chip is filled with the one edge for something to use, with a control's corners. It has its kind's mark, then its name in body text, then what's said of it. That's in code's type on the name's baseline, so the two sizes of text read as one line. It's as tall as a small control, 24px at a desk and 32px on a handheld, with 6px at its start and between its parts. The owner decided this from pictures of six, so its words have room above and below them and its parts don't crowd. The 6px is a chip's own value, rather than a space, since the smallest space crowded the mark and the name and the next was looser than it needs. A pill is as tall, so the two sit in one line. Among a paragraph's words, such as an issue a reply names, a chip is small, as the owner chose. It's 20px at a desk and 24px on a handheld, with a detail's text and a small mark, so it's shorter than a line of the paragraph and doesn't touch a chip on the line above or below. A small chip has no lines or what changed, since code's type doesn't come as small as its words. Its kind says its mark and what it shows of what it names, such as a path's last part. `look::ChipKind` holds the kinds. *Unconfirmed:* 8px at its end. *Not built:* a click that opens it, and its card on hover and its menu, but for an issue's and a pull request's chips. *Not built:* the chips for a workspace, a branch and a commit, and a file's folder where two files in view share a name.
 - **An issue's or a pull request's chip has its state's mark, then its number, and its title after it,** as the owner chose, so a list of several reads as what each is. The mark is in its state's colour, as GitHub draws them. The title shows where the chip is given one, muted, and is cut short with an ellipsis past 240px. Until its state is known, its mark is an open one's, muted, so it doesn't say it's open before anyone knows. *Unconfirmed:* 240px.
 - **A file's chip always has the icon for its kind, and says what more there is to say of it,** as the owner decided. After its name, it shows the lines a call named, such as `model.rs :12–40`, and the lines a change added and removed, such as `model.rs +12 −3`. A deleted file's name is struck through.
 
@@ -352,10 +352,10 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 **Every size of a chip, by its name.** Each is a size in `look::ChipSize`, which keeps its mark and its words in proportion to how tall it is. So a small one is a regular one made smaller rather than squeezed. The owner chose this from pictures of it among a reply's words, beside one with words as big as theirs, which crowded its edges.
 
-| Name | Height | Text | Mark |
-|---|---|---|---|
-| `Regular` | 24px | Body | Regular |
-| `Small` | 20px | Detail | Small |
+| Name | Height | Text | Mark | Height on a handheld |
+|---|---|---|---|---|
+| `Regular` | 24px | Body | Regular | 32px |
+| `Small` | 20px | Detail | Small | 24px |
 
 **Every state of an issue's chip, by its name.** Each is a state in `look::IssueState`, with the mark GitHub draws for it, in the colour of the pull request's state it's most like, as GitHub colours them. *Unconfirmed.*
 
@@ -381,7 +381,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ### Badges and labels
 
-- **A badge says what's true of the thing beside it, in a word or two, such as `Default` beside an account.** It's 18px tall, tinted in its kind's tone, with no edge. Its words are in a detail's text and stronger. That way it reads as said of the thing rather than as another thing. It opens nothing. `look::BadgeKind` holds the kinds. *Unconfirmed:* its height and tints.
+- **A badge says what's true of the thing beside it, in a word or two, such as `Default` beside an account.** It's 18px tall at a desk and 22px on a handheld, a quarter taller, as its text is. It's tinted in its kind's tone, with no edge. Its words are in a detail's text and stronger. That way it reads as said of the thing rather than as another thing. It opens nothing. `look::BadgeKind` holds the kinds. *Unconfirmed:* its height at a desk, and its tints.
 - **A label is a tag someone chose, such as a GitHub label, tinted in the colour they gave it.** It has an edge and a fill of that hue, faint. Its words are in that hue too, as light whatever the colour, so a pale yellow and a dark red read alike. It's as tall as a badge, and round, since its colour is theirs rather than the app's. *Unconfirmed:* its tints, and how light its words are.
 
 **Every kind of badge, by its name.** Each is a kind in `look::BadgeKind`. *Unconfirmed.*
@@ -488,7 +488,7 @@ The mark has three layers, and each is about one thing, so several facts can sho
 
 ## Empty states
 
-- **An empty pane shows the mark in copper, what's missing and why, and the one thing to do about it,** as a main button. The mark is 72px wide there, with five rows. What it says under its heading is muted, and wraps at 400px.
+- **An empty pane shows the mark in copper, what's missing and why, and the one thing to do about it,** as a main button. The mark is 72px wide there at a desk, with five rows, and 87px on a handheld, larger by as much as the text is, with seven. What it says under its heading is muted, and wraps at 400px at a desk and 486px on a handheld, so on a phone it wraps at the screen.
 
   **The pane with projects and no workspace yet, which says to start one.** *Unconfirmed.*
 

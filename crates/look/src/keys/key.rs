@@ -2,12 +2,12 @@ use gpui_kit::component::h_flex;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, Pixels, RenderOnce, SharedString,
-    Styled as _, Window, div, px,
+    App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _,
+    Window, div, px,
 };
 
 use super::KeyKind;
-use crate::{Corner, EDGE, Input, Shaped as _, Space, Type, Typeset as _, colors};
+use crate::{Corner, EDGE, Input, Reach, Shaped as _, Space, Type, Typeset as _, colors};
 
 /// Read for the system it's drawn on, so `secondary` is Cmd on a Mac and Ctrl elsewhere. It shows only with a pointer,
 /// and under touch takes no room.
@@ -15,8 +15,13 @@ pub fn key(kind: KeyKind, binding: impl Into<SharedString>) -> Key {
     Key { kind, binding: binding.into() }
 }
 
-/// A capped key's height.
-pub(crate) const HEIGHT: Pixels = px(16.0);
+/// A capped key's height, taller on a handheld by as much as its text is, so what it says has the same room.
+fn height(window: &Window) -> Pixels {
+    match Reach::of(window) {
+        Reach::Desk => px(16.0),
+        Reach::Handheld => px(19.0),
+    }
+}
 
 /// In the order the kit writes them on a Mac.
 const HELD: [char; 4] = ['⌃', '⌥', '⇧', '⌘'];
@@ -50,14 +55,7 @@ impl Key {
 
 impl RenderOnce for Key {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(HEIGHT, window, cx)
-    }
-}
-
-impl Key {
-    /// Drawn `height` tall if it's capped, which in the app is [`HEIGHT`]. It's given rather than read here, so that
-    /// `on_boards` can draw an option that isn't decided at another height.
-    pub(crate) fn drawn(self, height: Pixels, window: &mut Window, cx: &mut App) -> AnyElement {
+        let height = height(window);
         if Input::of(window) == Input::Touch {
             // Out of the layout, so whatever it's beside leaves no gap for it either.
             return div().hidden().into_any_element();
