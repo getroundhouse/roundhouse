@@ -34,7 +34,7 @@ Two ideas sit behind the rules:
 | No `std::sync::Mutex` | `disallowed-types` in `clippy.toml`. See "Async and locks" |
 | Text views are made as `docs/decisions/transcript-keeps-its-texts.md` says. | `disallowed-methods` in `clippy.toml` |
 | No reading a row's column by its number. The hub reads it by name, as `crates/hub/src/store/columns.rs` says | `disallowed-methods` in `clippy.toml` |
-| A colour drawn over another is a role at a step of `look::Strength`, as `docs/spec/look.md` says | `disallowed-methods` in `clippy.toml` |
+| A colour drawn over another is a role at a step of `look::Strength`, as the Colours board says | `disallowed-methods` in `clippy.toml` |
 | No glob imports, but for `prelude::*`, and `super::*` in test modules | `wildcard_imports`, part of pedantic |
 
 Each library also sets `#![warn(clippy::wildcard_enum_match_arm)]` in `lib.rs`. It goes there because Cargo refuses `[lints] workspace = true` alongside a crate's own lints, and because this lint isn't useful in tests.

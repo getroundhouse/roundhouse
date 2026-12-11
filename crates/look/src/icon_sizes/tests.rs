@@ -5,17 +5,9 @@ use gpui_kit::{
 };
 
 use super::{IconSize, IconSizing as _};
+use crate::Combination;
 use crate::dimensions::Reach;
 use crate::typography::{Type, rem};
-use crate::{Combination, spec_table};
-
-#[test]
-fn the_specs_table_has_every_icon_size_in_order_as_the_app_sizes_it() {
-    let table: Vec<[String; 3]> = spec_table::rows("**Every size of an icon, by its name.**");
-
-    let sized: Vec<[String; 3]> = IconSize::ALL.iter().map(|size| size.written()).collect();
-    assert_eq!(table, sized, "docs/spec/look.md's table of icon sizes, against crates/look/src/icon_sizes/sizing.rs");
-}
 
 #[test]
 fn an_icon_among_text_is_as_big_as_the_text() {

@@ -5,7 +5,7 @@ use super::made::Made;
 use super::palette::{Colors, DARK};
 use super::ramp::Stop;
 
-/// A role of [`Colors`] with its name and how it's made, for the board and the spec's table that show every one.
+/// A role of [`Colors`] with its name and how it's made, so every one can be shown.
 #[derive(Clone, Copy, Debug)]
 pub struct NamedColor {
     pub group: &'static str,

@@ -1,15 +1,6 @@
 use gpui_kit::{AbsoluteLength, Styled as _, div};
 
 use super::{Corner, Shaped as _};
-use crate::spec_table;
-
-#[test]
-fn the_specs_table_has_every_corner_in_order_as_the_app_rounds_it() {
-    let table: Vec<[String; 2]> = spec_table::rows("**Every corner, by its name.**");
-
-    let rounded: Vec<[String; 2]> = Corner::ALL.iter().map(|corner| corner.written()).collect();
-    assert_eq!(table, rounded, "docs/spec/look.md's table of the corners, against crates/look/src/shape.rs");
-}
 
 #[test]
 fn each_corner_rounds_all_four_as_far_as_it_says() {

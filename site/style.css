@@ -1,4 +1,4 @@
-/* From the table of colours in docs/spec/look.md. */
+/* The app's colours, from look::Colors. */
 :root {
   --pane: #140f0c;
   --sidebar: #17120f;

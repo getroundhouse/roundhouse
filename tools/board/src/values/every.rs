@@ -24,7 +24,7 @@ macro_rules! value {
 }
 
 value!(
-    /// Every role of `look::Colors` by its name, grouped as the spec groups them, with its colour.
+    /// Every role of `look::Colors` by its name, grouped as `look` groups them, with its colour.
     Colours,
     colours,
     super::colours::drawn
@@ -102,4 +102,17 @@ value!(
     Widths,
     widths,
     super::widths::drawn
+);
+value!(
+    /// Each of Markdown's headings, inline code, and the room between paragraphs and a list's items, as shares of the
+    /// text they're in.
+    Markdown,
+    markdown,
+    super::markdown::drawn
+);
+value!(
+    /// What's raised over the rest, with its one shadow.
+    Shadow,
+    shadow,
+    super::shadow::drawn
 );

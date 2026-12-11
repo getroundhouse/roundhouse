@@ -9,8 +9,8 @@ use super::ramp::{Chroma, Lightness, Ramp, Stop};
 use super::srgb::Srgb;
 use super::strength::Strength;
 
-/// Makes the struct, the list the spec's table and the sheet are checked against, a role named by itself, and the dark
-/// theme from one list of roles, so they can't disagree about which roles there are.
+/// Makes the struct, the list of every role, a role named by itself, and the dark theme from one list of roles, so they
+/// can't disagree about which roles there are.
 macro_rules! colors {
     ($($group:literal { $($(#[doc = $doc:literal])+ $role:ident = $made:expr,)+ })+) => {
         /// The colours of the theme the app draws with, which [`colors`](fn@crate::colors) gives.

@@ -26,7 +26,7 @@ pub fn colours() -> Board {
                 .of([screen("card-kinds").id("needs-and-stopped").cut(372, 150, 536, 340)]),
                 explained(
                     "Familiar where people know it",
-                    "Diffs, code and pull requests use the colours people already know from review tools, the Dark+ theme and GitHub. The one exception is green, where the app has one green for everything, so an open pull request uses the app's green rather than GitHub's.",
+                    "Diffs, code and pull requests use the colours people already know from review tools, the Dark+ theme and GitHub. There are two exceptions. The app has one green for everything, so an open pull request uses the app's green rather than GitHub's. And plain code is the app's text colour rather than Dark+'s, so it's as warm as the words around it.",
                 )
                 .of([across().align(Align::Start).gap(Space::XLarge).of([
                     screen("diff").id("diff").cut(0, 84, 598, 180),
@@ -38,6 +38,15 @@ pub fn colours() -> Board {
                         frame("pr-queued", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1023").state(PullRequestState::Queued)),
                     ]),
                 ])]),
+                explained(
+                    "Two edges",
+                    "A thin edge separates, around a card, along a header or between rows. Something to use, such as the composer, a field or a button that opens something, has a lighter edge, so it reads as something to use rather than as a line between two things.",
+                ),
+                explained(
+                    "One soft shadow",
+                    "Only what opens over the rest, such as a menu, a hover card or a dialog, has a shadow, and it's always the same one.",
+                )
+                .of([frame("shadow", values::shadow())]),
                 explained(
                     "Steps, not one-offs",
                     "Colours come from a few scales. The greys are even steps of one ramp, text colours are set to contrast targets measured with APCA, and see-through colours use one of seven strengths. A new colour is a choice from a scale, not a new value.",
@@ -53,7 +62,11 @@ pub fn colours() -> Board {
                 ),
                 explained(
                     "Text, by contrast against the pane",
-                    "Text colours continue past the lightest grey, on the same hue. Each is set to a contrast against the pane, measured with APCA. The main button is made the same way and is lighter than body text.",
+                    "Text colours continue past the lightest grey, on the same hue. Each is set to a contrast against the pane, measured with APCA, which judges dark colours as the eye does where WCAG 2's ratio doesn't. Body text is set where it reads best, muted text at the least for text that's read, and faint text at the least for any text. The main button is made the same way and is lighter than body text.",
+                ),
+                explained(
+                    "A coloured word isn't held to a contrast",
+                    "An error's red and code's colours are chosen for what they mean, so some read below muted text.",
                 ),
                 explained(
                     "Copper blended toward the text colour",
@@ -72,7 +85,7 @@ pub fn colours() -> Board {
             part("What each text colour, tint and wash is set to").id("set-to").of([frame("made-colours", values::made_colours())]),
         ]),
         section("Every colour and strength").id("values").of([
-            says("Every role by name, grouped as in the spec, and the seven strengths, each over five roles."),
+            says("Every role by name, grouped by what it's for, and the seven strengths, each over five roles."),
             across()
                 .align(Align::Start)
                 .gap(Space::XXLarge)
