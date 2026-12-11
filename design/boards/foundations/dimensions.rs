@@ -39,7 +39,7 @@ fn settings_row(_: Width) -> Part {
 }
 
 pub fn dimensions() -> Board {
-    board("Dimensions").of([
+    board("Dimensions").status(Status::ReadyForReview).of([
         says("How Roundhouse is designed for each device: the three dimensions what's drawn varies by, what each decides, and the combinations of them that are real."),
         section("Principles").id("principles").of([
             says("The principles every client is designed by."),
