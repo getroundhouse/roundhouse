@@ -91,7 +91,7 @@ impl<'a> Ui<'a> {
         let opening = self.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx));
         (self.handle, self.view) = self.cx.foreground_executor().block_test(opening).unwrap();
         self.seen_approval = Seq::default();
-        self.wait("the app to connect", |ui| ui.view().is_connected());
+        self.wait_to_connect();
     }
 }
 

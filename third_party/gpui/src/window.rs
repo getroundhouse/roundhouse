@@ -178,7 +178,10 @@ impl WindowInvalidator {
         let mut inner = self.inner.borrow_mut();
         inner.update_count += 1;
         inner.dirty_views.insert(entity);
-        if inner.draw_phase == DrawPhase::None {
+        // Changed for Roundhouse: allow `cx.notify()` during `DrawPhase::Focus`, after painting
+        // has finished, so `on_focus_in`/`on_focus_out` listeners still notify observers and
+        // schedule a redraw instead of being silently dropped.
+        if matches!(inner.draw_phase, DrawPhase::None | DrawPhase::Focus) {
             #[cfg(feature = "profiler")]
             let dirty_at = Self::record_frame_dirty(&mut inner);
             let became_dirty = !inner.dirty;

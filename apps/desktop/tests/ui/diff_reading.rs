@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 use desktop::file_diff::FileDiff;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AppContext as _, Bounds, ElementId, Focusable as _, InputEvent as _, MouseButton, Pixels, Point, ScrollDelta,
-    ScrollEvent, TestAppContext, point, px,
+    AppContext as _, Bounds, ElementId, Focusable as _, InputEvent as _, Pixels, ScrollDelta, ScrollEvent,
+    TestAppContext, point, px,
 };
 use protocol::model::{CommentDraft, DiffSide};
 use test_hub::TestHub;
@@ -42,18 +42,6 @@ fn copy_every_line(ui: &mut Ui<'_>, diff: &Diff) -> Option<String> {
     ui.press("secondary-a");
     ui.press("secondary-c");
     copied(ui)
-}
-
-fn drag(ui: &mut Ui<'_>, from: Point<Pixels>, to: Point<Pixels>) {
-    ui.cx
-        .update_window(ui.handle, |_, window, cx| {
-            window.pointer_move(from, None, cx);
-            window.pointer_down(from, MouseButton::Left, cx);
-            window.pointer_move(to, Some(MouseButton::Left), cx);
-            window.pointer_up(to, MouseButton::Left, cx);
-        })
-        .unwrap();
-    ui.frame();
 }
 
 /// `long.txt`, of 200 lines, as `PATCH` changes it, its line `wide` too long to see the end of.
@@ -150,7 +138,7 @@ fn lines_opened_above_and_a_comment_started_leave_the_top_line_and_what_s_select
     ui.cx.update_entity(&diff.file, |f, cx| f.open_folded(7..27, cx));
     ui.scroll("diff-lines", ScrollDelta::Pixels(point(px(0.0), px(-200.0))));
     let (from, to) = (bounds_of(&mut ui, "add-comment-new-20"), bounds_of(&mut ui, "add-comment-new-21"));
-    drag(&mut ui, point(from.right() + px(30.0), from.center().y), point(to.right() + px(30.0), to.center().y));
+    ui.drag(point(from.right() + px(30.0), from.center().y), point(to.right() + px(30.0), to.center().y));
     let (before, chosen) = (top(&mut ui), selected(&ui));
     assert!(before.0.is_some() && chosen.is_some(), "{before:?} {chosen:?}");
 

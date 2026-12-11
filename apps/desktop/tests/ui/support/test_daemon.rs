@@ -25,6 +25,18 @@ impl TestDaemon {
         Self::in_environment(&hub_environment())
     }
 
+    /// For a test that kills the hub, so the worker it leaves finds it gone sooner.
+    pub(crate) fn quick_to_find_hub_gone() -> Self {
+        Self::quick_to_find_hub_gone_in(hub_environment())
+    }
+
+    /// As [`Self::quick_to_find_hub_gone`], for a test that has added to its `environment`.
+    pub(crate) fn quick_to_find_hub_gone_in(mut environment: WholeEnvironment) -> Self {
+        let (key, value) = worker::Timers::QUICK_TO_FIND_ONE_GONE.env();
+        environment.set(key, value);
+        Self::in_environment(&environment)
+    }
+
     /// [`hub_environment`] gives `environment` with what a test adds.
     pub(crate) fn in_environment(environment: &WholeEnvironment) -> Self {
         super::client_key::keep_this_processs_client_key_apart();

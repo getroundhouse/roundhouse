@@ -4,8 +4,8 @@
 
 use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
-use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AppContext as _, ElementId, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
 use test_hub::TestHub;
 
@@ -176,14 +176,7 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
     };
     let (from, to) = (start(&mut ui, 28), start(&mut ui, 31) + point(px(400.0), px(0.0)));
 
-    ui.cx
-        .update_window(ui.handle, |_, window, cx| {
-            window.pointer_move(from, None, cx);
-            window.pointer_down(from, MouseButton::Left, cx);
-            window.pointer_move(to, Some(MouseButton::Left), cx);
-            window.pointer_up(to, MouseButton::Left, cx);
-        })
-        .unwrap();
+    ui.drag(from, to);
     ui.press("secondary-c");
 
     let copied = "line 28\nline 29\nline 30\nline thirty\nline 31";

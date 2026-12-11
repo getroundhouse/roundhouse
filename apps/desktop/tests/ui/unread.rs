@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_core::Connection;
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::model::{CommitId, GitDiff, Seq, SessionId, SessionStatus, WorkspaceId};
@@ -32,13 +33,13 @@ fn last_mark_unread(asked: &Asked) -> Option<String> {
     asked.last("session_mark_unread")?.get("id")?.as_str().map(str::to_string)
 }
 
-fn read_at_the_hub(daemon: &TestDaemon, chat: &SessionId) -> bool {
-    let session = daemon.client().session_get(chat).unwrap();
+fn read_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
+    let session = client.session_get(chat).unwrap();
     session.has_reply() && !session.unread()
 }
 
-fn unread_at_the_hub(daemon: &TestDaemon, chat: &SessionId) -> bool {
-    daemon.client().session_get(chat).unwrap().unread()
+fn unread_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
+    client.session_get(chat).unwrap().unread()
 }
 
 fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> (Ui<'a>, WorkspaceId, SessionId) {
@@ -168,59 +169,63 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
 fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     let (mut ui, workspace, chat) = open_with_a_workspace(cx, &daemon);
+    let client = daemon.client();
     ui.paste_text("say:read this later");
     ui.press("enter");
-    ui.wait("the hub to have it read", |_| read_at_the_hub(&daemon, &chat));
+    ui.wait("the hub to have it read", |_| read_at_the_hub(&client, &chat));
 
     mark_unread_from_its_tab(&mut ui, &workspace, &chat);
 
-    assert!(unread_at_the_hub(&daemon, &chat));
+    assert!(unread_at_the_hub(&client, &chat));
     for _ in 0..20 {
         ui.frame();
     }
-    assert!(unread_at_the_hub(&daemon, &chat), "showing it still doesn't read it");
+    assert!(unread_at_the_hub(&client, &chat), "showing it still doesn't read it");
 
-    let pid = daemon.client().hub_status().unwrap().pid;
+    let pid = client.hub_status().unwrap().pid;
+    drop(client);
     local_hub::stop_hub(&daemon.hub.paths).unwrap();
     ui.wait_for_new_hub(&daemon, pid);
     for _ in 0..50 {
         ui.frame();
     }
 
-    assert!(unread_at_the_hub(&daemon, &chat), "a hub restart doesn't read it");
+    let client = daemon.client();
+    assert!(unread_at_the_hub(&client, &chat), "a hub restart doesn't read it");
     assert!(tab_unread(&ui, &chat) && row_unread(&ui, &workspace));
     // Going elsewhere and coming back still reads it, so it isn't unread only because nothing is read since.
     let other = ui.new_chat();
     ui.show_chat(&chat);
     assert_ne!(other, chat);
-    ui.wait("the hub to have it read", |_| read_at_the_hub(&daemon, &chat));
+    ui.wait("the hub to have it read", |_| read_at_the_hub(&client, &chat));
 }
 
 #[gpui_kit::test]
 fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     // The hub is started first, so the app finds it, and can't start a hub once it goes.
-    daemon.client();
+    let client = daemon.client();
     let real = daemon.without_a_daemon();
     let (mut ui, workspace, chat) = open_with_a_workspace(cx, &daemon);
     ui.paste_text("say:read this later");
     ui.press("enter");
-    ui.wait("the hub to have it read", |_| read_at_the_hub(&daemon, &chat));
+    ui.wait("the hub to have it read", |_| read_at_the_hub(&client, &chat));
     mark_unread_from_its_tab(&mut ui, &workspace, &chat);
 
+    drop(client);
     local_hub::stop_hub(&daemon.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
-    local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
+    let client = local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
     ui.click("try-hub-again");
     ui.wait("the hub to be back", |ui| matches!(ui.view().linking(), Linking::Ready));
     for _ in 0..50 {
         ui.frame();
     }
 
-    assert!(unread_at_the_hub(&daemon, &chat), "finding the hub again doesn't read it");
+    assert!(unread_at_the_hub(&client, &chat), "finding the hub again doesn't read it");
     ui.new_chat();
     ui.show_chat(&chat);
-    ui.wait("the hub to have it read", |_| read_at_the_hub(&daemon, &chat));
+    ui.wait("the hub to have it read", |_| read_at_the_hub(&client, &chat));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,22 +239,23 @@ enum ShownAgain {
 fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_back(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     let (mut ui, _, first) = open_with_a_workspace(cx, &daemon);
+    let mut client = daemon.client();
     let later = ui.new_chat();
     ui.paste_text("say:read this later");
     ui.press("enter");
-    ui.wait("the hub to have it read", |_| read_at_the_hub(&daemon, &later));
+    ui.wait("the hub to have it read", |_| read_at_the_hub(&client, &later));
 
     for shown in [ShownAgain::FromAnotherChat, ShownAgain::ByGoingAwayAndBack] {
         // The menu offers what the app has of the chat, which comes after the hub has it read.
         ui.wait(&format!("{shown:?}: the app to have it read"), |ui| !tab_unread(ui, &later));
         ui.right_click(SharedString::from(format!("chat-{later}")));
         ui.click(ElementId::Integer(0));
-        let unread = |ui: &mut Ui| unread_at_the_hub(&daemon, &later) && tab_unread(ui, &later);
+        let unread = |ui: &mut Ui| unread_at_the_hub(&client, &later) && tab_unread(ui, &later);
         ui.wait(&format!("{shown:?}: it to be unread, and its tab to say so"), unread);
         if shown == ShownAgain::FromAnotherChat {
             ui.show_chat(&first);
         }
-        let (pane, pid) = (ui.pane().unwrap(), daemon.client().hub_status().unwrap().pid);
+        let (pane, pid) = (ui.pane().unwrap(), client.hub_status().unwrap().pid);
 
         ui.cx.update(|cx| ui.view.update(cx, |view, cx| view.restart_hub(pid, cx)));
         ui.cx.update(|cx| {
@@ -264,7 +270,8 @@ fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_
         assert!(matches!(ui.view().linking(), Linking::Connecting), "{shown:?}: still connecting");
         assert!(tab_unread(&ui, &later), "{shown:?}: nothing is read without a hub");
         ui.wait_for_new_hub(&daemon, pid);
-        ui.wait(&format!("{shown:?}: the hub to have it read"), |_| read_at_the_hub(&daemon, &later));
+        client = daemon.client();
+        ui.wait(&format!("{shown:?}: the hub to have it read"), |_| read_at_the_hub(&client, &later));
     }
 }
 

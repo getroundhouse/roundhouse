@@ -35,8 +35,7 @@ fn a_drag_from_a_button_in_the_strip_is_the_buttons(cx: &mut TestAppContext) {
     // Let go off the button, so it isn't a click either.
     let from = center(&mut ui, "toggle-diff");
     let to = point(from.x, from.y + px(200.0));
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
-    ui.frame();
+    ui.drag(from, to);
     assert!(ui.changes_open(), "the sidebar of changes is still open");
 
     ui.click("toggle-diff");

@@ -53,10 +53,6 @@ fn grid_origin(ui: &mut Ui<'_>) -> Point<Pixels> {
     ui.cx.update_window(ui.handle, |_, window, _| window.find(terminal_view::SHOWN_ID).bounds().origin).unwrap()
 }
 
-fn drag(ui: &mut Ui<'_>, from: Point<Pixels>, to: Point<Pixels>) {
-    ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
-}
-
 fn clipboard(ui: &Ui<'_>) -> Option<String> {
     ui.cx.read_from_clipboard().and_then(|item| item.text())
 }
@@ -86,7 +82,7 @@ impl Copying {
             Copying::ADragForTheCopyKey | Copying::ThePanesCopyWhereverFocusIs => {
                 let row = row_of(ui, "copied");
                 let (from, to) = (place(ui, 0.1, row), place(ui, 5.9, row));
-                drag(ui, from, to);
+                ui.drag(from, to);
             }
             Copying::ADoubleClick => {
                 // With another word after it, so selecting the line would copy more.
@@ -101,7 +97,7 @@ impl Copying {
             Copying::ADragPastTheGridsEdge => {
                 let from = place(ui, 5.9, row_of(ui, "copied"));
                 let above = grid_origin(ui) - point(px(0.0), px(30.0));
-                drag(ui, from, above);
+                ui.drag(from, above);
             }
             Copying::TheSelectAllKey => ui.press(SELECT_ALL),
         }

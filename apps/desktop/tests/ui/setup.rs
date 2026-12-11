@@ -38,7 +38,7 @@ fn a_failed_setup_is_shown_with_its_log_and_can_be_run_again(cx: &mut TestAppCon
 /// A hub that stops cleanly says first that it stopped the setup, so only a crash leaves it for the next hub.
 #[gpui_kit::test]
 fn a_setup_cut_off_by_the_hub_crashing_shows_as_failed_after_it_comes_back(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
+    let daemon = TestDaemon::quick_to_find_hub_gone();
     commit_settings(&daemon, "[scripts]\nsetup = \"sleep 60\"\n");
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &daemon);

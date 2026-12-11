@@ -156,10 +156,7 @@ fn dragging_the_scrollbar_s_thumb_stops_part_way_through_a_long_reply(cx: &mut T
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
     let before = top(&ui);
 
-    ui.cx
-        .update_window(ui.handle, |_, window, cx| window.drag(thumb_at, point(thumb_at.x, thumb_at.y - px(40.0)), cx))
-        .unwrap();
-    ui.frame();
+    ui.drag(thumb_at, point(thumb_at.x, thumb_at.y - px(40.0)));
 
     let after = top(&ui);
     assert_eq!(after.row, before.row, "a short drag stays in the same reply");
