@@ -5,10 +5,13 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl git openssh-client procps xz-utils > /dev/null
+apt-get install -y -qq --no-install-recommends ca-certificates curl git openssh-client procps sudo xz-utils > /dev/null
 
-# Agents run as a user, since Claude Code won't skip its approvals as root.
+# Agents run as a user, since Claude Code won't skip its approvals as root. The user can be root when it asks, so a
+# repository's scripts and its agents can install packages. The sandbox is what keeps them from the hub's machine.
 id roundhouse > /dev/null 2>&1 || useradd --create-home --shell /bin/bash roundhouse
+echo 'roundhouse ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/roundhouse
+chmod 0440 /etc/sudoers.d/roundhouse
 mkdir -p /opt/roundhouse
 
 # The newest release of each agent's command line, into the user's ~/.local/bin.
