@@ -23,5 +23,5 @@ What a board shows of the app is drawn by the app's code. So a design is built a
 
 - **An option that changes a built component needs a way into it,** such as the component taking its height from its caller, kept in that crate until the question is answered.
 - **Board-only code is compiled with the app's crates,** and the `boards` program depends on each crate that has some.
-- **A board can't reach `transcript` or `client-ui` yet,** so a call's line, a reply or the sidebar's rows aren't on a board.
+- **A board can't reach `client-ui` yet,** so the composer's tray and the model picker aren't on a board.
 - **A screen from a build is still a change made by hand,** and kept nowhere.
