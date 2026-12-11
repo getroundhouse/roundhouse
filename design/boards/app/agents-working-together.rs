@@ -1,7 +1,7 @@
 // Agents working together: what an agent starts and sends, as the app would show it, in a chat giving direction and in
-// one receiving it, in the queue and on a phone, as the guide's page of that name describes it. What's decided and not
-// yet in the app is built as the app would draw it, in the `on_boards` of `look` and `transcript`, until the feature
-// is.
+// one receiving it, in one following, in a reply, in the queue and on a phone, as the guide's page of that name
+// describes it. What's decided and not yet in the app is built as the app would draw it, in the `on_boards` of `look`
+// and `transcript`, until the feature is.
 
 use board::prelude::*;
 
@@ -10,10 +10,15 @@ fn case(words: &str) -> Part {
     text(words).typeset(Type::Detail).ink(Color::text_faint())
 }
 
+// A stretch of a chat, `width` wide, as the transcript sets it.
+fn chat(width: u16) -> Part {
+    stack().width(width).pad_x(Space::Small).gap(Space::Small).fill(Color::pane()).ink(Color::text())
+}
+
 // The calls of a chat giving direction, `width` wide, each chip with the mark the sidebar and a chat's tab show, as O2 and O4
 // decided.
 fn calls(width: u16) -> Part {
-    stack().id("call-lines").width(width).pad_x(Space::Small).gap(Space::Small).fill(Color::pane()).ink(Color::text()).of([
+    chat(width).id("call-lines").of([
         case("Starting a workspace"),
         frame(
             "start-workspace",
@@ -99,20 +104,13 @@ fn reply(words: &str) -> Part {
 // A chat receiving direction, `width` wide, with the prompts another chat sent it: its brief, then the agent's reply, a
 // prompt you sent, another reply, and a shorter prompt from the other chat, so it's seen beside one of yours.
 fn conversation(width: u16, brief: Part, later: Part) -> Part {
-    stack()
-        .id("conversation")
-        .width(width)
-        .pad_x(Space::Small)
-        .gap(Space::Small)
-        .fill(Color::pane())
-        .ink(Color::text())
-        .of([
-            brief,
-            reply("I'll move the JSON parser's errors first, then fix its tests."),
-            frame("yours", transcript::on_boards::yours("Keep the old error's name as an alias for now.")),
-            reply("The old name stays as an alias. The tests pass, and the pull request is open."),
-            later,
-        ])
+    chat(width).id("conversation").of([
+        brief,
+        reply("I'll move the JSON parser's errors first, then fix its tests."),
+        frame("yours", transcript::on_boards::yours("Keep the old error's name as an alias for now.")),
+        reply("The old name stays as an alias. The tests pass, and the pull request is open."),
+        later,
+    ])
 }
 
 // In an outlined bubble at the right, with who sent it as its first line, at its right, as O3 decided.
@@ -139,7 +137,7 @@ fn prompts_with_who_inside_outlined(width: u16) -> Part {
 // What the hub tells a chat giving direction, `width` wide, each as a line built from what the hub records, as O5
 // decided.
 fn what_the_hub_tells(width: u16) -> Part {
-    stack().id("hub-lines").width(width).pad_x(Space::Small).gap(Space::Small).fill(Color::pane()).ink(Color::text()).of([
+    chat(width).id("hub-lines").of([
         case("As a chat it follows finishes"),
         frame(
             "finished",
@@ -177,7 +175,7 @@ fn what_the_hub_tells(width: u16) -> Part {
 
 // A chat giving direction, `width` wide, as another chat's question comes, and its agent answers it.
 fn answering_a_question(width: u16) -> Part {
-    stack().id("round-trip").width(width).pad_x(Space::Small).gap(Space::Small).fill(Color::pane()).ink(Color::text()).of([
+    chat(width).id("round-trip").of([
         frame(
             "asked",
             transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
@@ -199,7 +197,7 @@ fn answering_a_question(width: u16) -> Part {
 // A question a chat receiving direction asked and a proposal it made, once the chat giving it has answered them, with Answered by
 // and the answering chat's chip after each answer, as O6 decided, `width` wide.
 fn answered_by_words(width: u16) -> Part {
-    stack().width(width).pad_x(Space::Small).gap(Space::Small).fill(Color::pane()).ink(Color::text()).of([
+    chat(width).of([
         case("A question it asked"),
         frame(
             "its-question",
@@ -232,6 +230,216 @@ fn answered_by_words(width: u16) -> Part {
     ])
 }
 
+// A chat following #12 until its required checks pass, `width` wide, with the pull request named by its chip on its
+// line and in its news, which is titled by what happened, as O10 decided, and the failed check named on its line while
+// it stands, as O11 decided.
+fn followed_by_chip(width: u16) -> Part {
+    stack().gap(Space::Medium).of([
+        case("While it follows"),
+        chat(width).id("following").of([
+            reply("I've opened #12, and I'm following it until its required checks pass."),
+            frame(
+                "line",
+                transcript::on_boards::follow_line(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open), "· 2 required checks running"),
+            ),
+        ]),
+        case("A check fails, and it keeps following"),
+        chat(width).id("problem").of([
+            frame(
+                "failed",
+                transcript::call_line("failed", Lucide::GitPullRequest, "Checks failed")
+                    .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
+                    .summary("lint")
+                    .opens(false),
+            ),
+            reply("The lint check failed on an unused import. I've removed it and pushed again."),
+            frame(
+                "line-again",
+                transcript::on_boards::follow_line(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open), "· 2 required checks running"),
+            ),
+        ]),
+        case("A check fails, and it leaves the fix to you"),
+        chat(width).id("standing").of([
+            frame(
+                "left-to-you",
+                transcript::call_line("left-to-you", Lucide::GitPullRequest, "Checks failed")
+                    .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
+                    .summary("lint")
+                    .opens(false),
+            ),
+            reply("The lint check failed on a rule that was turned on today, so I've left it for you to decide."),
+            frame(
+                "line-failed",
+                transcript::on_boards::follow_line(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open), "· lint failed"),
+            ),
+        ]),
+        case("Its required checks pass, which is what it followed until"),
+        chat(width).id("until").of([
+            frame(
+                "passed",
+                transcript::call_line("passed", Lucide::GitPullRequest, "Checks passed")
+                    .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
+                    .note("·\u{a0}following ended")
+                    .opens(false),
+            ),
+            reply("#12's required checks passed, so I've added it to the merge queue."),
+        ]),
+        case("You stop it"),
+        chat(width).id("you-stop").of([
+            frame(
+                "stopped",
+                transcript::call_line("stopped", Lucide::BellOff, "Stopped following")
+                    .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
+                    .note("·\u{a0}by you")
+                    .opens(false),
+            ),
+            reply("I've stopped following #12, and left it as it is."),
+        ]),
+        case("A chat it follows, whose line #3677 adds"),
+        chat(width).id("chat").of([frame(
+            "chat-line",
+            transcript::on_boards::follow_line(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"), "· until its turn ends"),
+        )]),
+    ])
+}
+
+fn followed_by_chip_on_a_phone(_: Combination, _: Width) -> Part {
+    followed_by_chip(362)
+}
+
+// What the hub tells a chat as one it follows waits for you, `width` wide, each line titled Waiting for you, with what
+// for after the chat's chip, as O12 decided.
+fn waiting_for_you(width: u16) -> Part {
+    chat(width).id("waiting").of([
+        case("For its plan to be approved"),
+        frame(
+            "plan",
+            transcript::call_line("plan", Lucide::MessagesSquare, "Waiting for you")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .summary("to approve its plan, Split the YAML parser's errors in two")
+                .action(transcript::open_button("open-plan")),
+        ),
+        case("To run a command"),
+        frame(
+            "command",
+            transcript::call_line("command", Lucide::MessagesSquare, "Waiting for you")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::Open, "Release the parsers"))
+                .summary("to run cargo publish -p parsers --dry-run")
+                .action(transcript::open_button("open-command")),
+        ),
+        case("To reach the network"),
+        frame(
+            "network",
+            transcript::call_line("network", Lucide::MessagesSquare, "Waiting for you")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Update the lockfile"))
+                .summary("to let it reach crates.io")
+                .action(transcript::open_button("open-network")),
+        ),
+        case("To reach a file"),
+        frame(
+            "file",
+            transcript::call_line("file", Lucide::MessagesSquare, "Waiting for you")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Update the lockfile"))
+                .summary("to let it write to ~/.cargo/config.toml")
+                .action(transcript::open_button("open-file")),
+        ),
+        case("To answer a tool server"),
+        frame(
+            "server",
+            transcript::call_line("server", Lucide::MessagesSquare, "Waiting for you")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "File the parser bugs"))
+                .summary("to answer Linear: Which team should the issues go in?")
+                .action(transcript::open_button("open-server")),
+        ),
+    ])
+}
+
+fn waiting_for_you_on_a_phone(_: Combination, _: Width) -> Part {
+    waiting_for_you(362)
+}
+
+// What the hub tells a chat as one it follows is stopped, `width` wide: by you, or by another chat's agent.
+fn stopped(width: u16) -> Part {
+    chat(width).id("stopped").of([
+        case("Stopped by you"),
+        frame(
+            "by-you",
+            transcript::call_line("by-you", Lucide::MessagesSquare, "Stopped")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .note("·\u{a0}by you")
+                .action(transcript::open_button("open-by-you")),
+        ),
+        case("Stopped by another chat's agent"),
+        frame(
+            "by-a-chat",
+            transcript::call_line("by-a-chat", Lucide::MessagesSquare, "Stopped")
+                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .note("·\u{a0}by")
+                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
+                .action(transcript::open_button("open-by-a-chat")),
+        ),
+    ])
+}
+
+fn stopped_on_a_phone(_: Combination, _: Width) -> Part {
+    stopped(362)
+}
+
+// A chip among a reply's words, set as the transcript sets one in a paragraph.
+fn among(chip: Part) -> Part {
+    across().align(Align::Stretch).of([chip])
+}
+
+// A line of an agent's reply, of words and chips.
+fn reply_line() -> Part {
+    across().gap(Space::XSmall).typeset(Type::Body)
+}
+
+// An agent's reply, `width` wide, naming a workspace and a chat by their chips, then a proposal by its chip as it waits
+// for your answer, once it's answered and once it's withdrawn, as O13 decided, each beside the pull request it's for.
+fn reply_with_links(width: u16) -> Part {
+    chat(width).id("reply").of([
+        reply_line().of([
+            words("I started"),
+            among(frame("workspace", look::on_boards::small_chip_with_signal(Signal::Working, Work::NoPr, "Move the JSON parser"))),
+            words(","),
+        ]),
+        reply_line().of([
+            words("and"),
+            among(frame("chat", look::on_boards::small_chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"))),
+            words("reviews it."),
+        ]),
+        case("Waiting for your answer"),
+        reply_line().of([
+            words("It proposed"),
+            among(frame("proposal-waiting", look::on_boards::proposal_chip(look::on_boards::ProposalStands::Waiting, "Error types"))),
+            words("for"),
+            among(frame("for-waiting", look::chip(ChipKind::PullRequest, ChipSize::Small, "#12").state(PullRequestState::Open))),
+            words("."),
+        ]),
+        case("Answered"),
+        reply_line().of([
+            words("You answered"),
+            among(frame("proposal-answered", look::on_boards::proposal_chip(look::on_boards::ProposalStands::Answered, "Error types"))),
+            words("for"),
+            among(frame("for-answered", look::chip(ChipKind::PullRequest, ChipSize::Small, "#12").state(PullRequestState::Open))),
+            words("."),
+        ]),
+        case("Withdrawn"),
+        reply_line().of([
+            words("It withdrew"),
+            among(frame("proposal-withdrawn", look::on_boards::proposal_chip(look::on_boards::ProposalStands::Withdrawn, "Error types"))),
+            words("for"),
+            among(frame("for-withdrawn", look::chip(ChipKind::PullRequest, ChipSize::Small, "#12").state(PullRequestState::Open))),
+            words("."),
+        ]),
+    ])
+}
+
+fn reply_with_links_on_a_phone(_: Combination, _: Width) -> Part {
+    reply_with_links(362)
+}
+
 // What's decided, for a phone in a compact layout: the column the transcript has there.
 fn on_a_phone(_: Combination, _: Width) -> Part {
     across().align(Align::Start).gap(Space::XXLarge).of([
@@ -253,7 +461,7 @@ fn on_a_phone(_: Combination, _: Width) -> Part {
 
 pub fn agents_working_together() -> Board {
     board("Agents working together").status(Status::Ready).of([
-        says("What an agent starts, and what it sends, as the app would show them. The sidebar and a chat's tabs show a workspace or chat an agent started as they show any other, as O1 decided, so they aren't drawn. O1 to O9 are the decisions #556 records."),
+        says("What an agent starts, and what it sends, as the app would show them. The sidebar and a chat's tabs show a workspace or chat an agent started as they show any other, as O1 decided, so they aren't drawn. O1 to O13 are the decisions #556 records."),
         section("Giving direction").id("giving").of([
             says("A chat whose agent starts workspaces and chats, sends them prompts, answers their questions and stops them, and hears from the hub how the ones it follows go, drawn by the transcript's and look's code. Any chat can give direction and receive it."),
             across().align(Align::Start).gap(Space::XXLarge).of([
@@ -270,6 +478,35 @@ pub fn agents_working_together() -> Board {
                     reuse("answering", answering_a_question(776)),
                 ]),
             ]),
+        ]),
+        section("Following").id("following").of([
+            says("What a chat that follows a pull request or another chat shows, drawn by the transcript's and look's code. Each is drawn at a desk, then on a phone."),
+            across().align(Align::Start).gap(Space::XXLarge).of([
+                part("Following a pull request").of([
+                    says("From #3684: a chat following #12 until its required checks pass, with the pull request's chip on its line and in its news, which is titled by what happened, as O10 decided. First its line at the chat's end while it follows. Then the news, with the agent's reply after it, as a check fails and the follow goes on, and as one fails and the agent leaves the fix to you, when the line names the failed check, as O11 decided. Then as the required checks pass, which ends it, and as you stop it. The last row is a chat's follow, which #3677 adds."),
+                    reuse("pull-request", followed_by_chip(776)),
+                    reuse("pull-request", each([Combination::PHONE]).down([Width::Compact]).draws(followed_by_chip_on_a_phone)),
+                ]),
+                part("A chat it follows, waiting for you").of([
+                    says("From #3677: Waiting for you, the chat's chip, then what for, in the plan card's words, as O12 decided. It waits for its plan to be approved, which only you can do for now, as #3670 says, or for your permission to run a command, reach the network or a file, or answer a tool server. Each line opens the chat, as O5's do."),
+                    waiting_for_you(776),
+                    each([Combination::PHONE]).down([Width::Compact]).draws(waiting_for_you_on_a_phone),
+                ]),
+                part("A chat it follows, stopped").of([
+                    says("From #3677: Stopped, the chat's chip, then who stopped it after a dot, as in O6's lines. That's you, or the chip of the chat whose agent stopped it. The agent is told which, since you stepping in means something other than the work being done. A turn that finished or failed has O5's line."),
+                    stopped(776),
+                    each([Combination::PHONE]).down([Width::Compact]).draws(stopped_on_a_phone),
+                ]),
+            ]),
+            part("Its light while it follows").of([
+                says("From #3684: a chat with a follow and no turn has the slower light, as a chat waiting on a pull request has now. It's on the workspace's row in the sidebar and on the chat's tab, both ringed. This is the gallery's window of a wait, which a follow replaces."),
+                screen("waiting-on-pull-request").window().ring(8, 293, 272, 35).ring(296, 42, 198, 36),
+            ]),
+        ]),
+        section("In a reply").id("links").of([
+            says("From #3674: an agent's reply names a workspace, a chat and a proposal by their links, each a small chip among its words, drawn by the transcript's and look's code. The workspace's and the chat's carry the sidebar's mark, as O4 decided. A proposal's icon is blue while it waits for your answer, the one that needs you, and grey once answered, as a call's proposal chip is. Once withdrawn it's faint, with its name struck through, as O13 decided. The blue is a draft, as no colour in the palette is a proposal's yet. Drawn at a desk, then on a phone."),
+            reply_with_links(776),
+            each([Combination::PHONE]).down([Width::Compact]).draws(reply_with_links_on_a_phone),
         ]),
         across().align(Align::Start).gap(Space::XXLarge).of([
             section("Receiving direction").id("receiving").of([

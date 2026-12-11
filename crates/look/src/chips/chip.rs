@@ -2,12 +2,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _, Window, div, px,
+    AnyElement, App, Hsla, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _, Window, div,
+    px,
 };
 
 use super::{ChipKind, ChipSize, GithubState, IssueState, PullRequestState};
 use crate::baseline::LineText;
-use crate::colors::colors;
+use crate::colors::{Colors, colors};
 use crate::counts::{LinesKind, lines_changed};
 use crate::file_icons::{file_icon_at, folder_icon};
 use crate::icon_sizes::IconSizing as _;
@@ -33,6 +34,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         state: None,
         title: None,
         signal: None,
+        tint: None,
         gives_way: false,
     }
 }
@@ -52,10 +54,15 @@ pub struct Chip {
     /// The mark the sidebar and a chat's tab show, so `on_boards` can draw a workspace's chip and a chat's, which
     /// aren't built yet.
     signal: Option<(Signal, Work)>,
+    /// The colour a proposal's icon takes for where it stands, so `on_boards` can draw it.
+    tint: Option<Ink>,
     gives_way: bool,
 }
 
 const TITLE_WIDTH: Pixels = px(240.0);
+
+/// A colour taken from the theme, as a role or a board's draft of one that isn't in the palette yet.
+pub(crate) type Ink = fn(&Colors) -> Hsla;
 
 impl Chip {
     /// Shows the lines from `first`, counting from 1, to `last`, or to the file's end. A regular chip's only, since
@@ -164,11 +171,16 @@ impl Chip {
         self
     }
 
+    /// Gives a proposal's icon the colour of where it stands, as `on_boards` draws it.
+    pub(crate) fn tinted(mut self, ink: Ink) -> Self {
+        self.tint = Some(ink);
+        self
+    }
+
     fn mark(&self, window: &Window, cx: &App) -> AnyElement {
-        let muted = colors(cx).text_muted;
         let mark = self.size.mark();
-        let icon =
-            |name: IconName| Icon::new(name).flex_none().sized(mark, window).text_color(muted).into_any_element();
+        let tinted = |name: IconName, color| Icon::new(name).flex_none().sized(mark, window).text_color(color);
+        let icon = |name: IconName| tinted(name, colors(cx).text_muted).into_any_element();
         if let Some((signal, work)) = self.signal {
             return crate::mark(signal, work, crate::Size::Inline, cx).into_any_element();
         }
@@ -178,7 +190,10 @@ impl Chip {
             ChipKind::Subagent => icon(IconName::Bot),
             ChipKind::Server => icon(IconName::Plug),
             ChipKind::Site => icon(IconName::Globe),
-            ChipKind::Proposal => icon(IconName::Split),
+            ChipKind::Proposal => match self.tint {
+                Some(ink) => tinted(IconName::Split, ink(colors(cx))).into_any_element(),
+                None => icon(IconName::Split),
+            },
             ChipKind::Issue => self.state_mark(IssueState::Open.icon(), window, cx),
             ChipKind::PullRequest => self.state_mark(PullRequestState::Open.icon(), window, cx),
         }

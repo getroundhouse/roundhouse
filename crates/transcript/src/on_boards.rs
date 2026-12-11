@@ -4,10 +4,11 @@
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    App, AppContext as _, Div, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div,
+    AnyElement, App, AppContext as _, Div, ElementId, IntoElement, ParentElement as _, SharedString, Styled as _,
+    WeakEntity, Window, div,
 };
 use look::on_boards::Undecided;
-use look::{LineText, Signal, Size, Type, Typeset as _};
+use look::{LineText, Signal, Size, TaskRing, Type, Typeset as _};
 use protocol::capability::approvals::{Asks as Asking, Request};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::capability::calls::Call;
@@ -15,7 +16,9 @@ use protocol::event::EventBody;
 use serde_json::json;
 
 use crate::questions::{Asks, ToolUse};
-use crate::rows::{bubble, denied_line, failed_line, narrowed, prompt_row, working_line_of};
+use crate::rows::{
+    bubble, clipped, denied_line, failed_line, in_the_background, narrowed, prompt_row, working_line_of,
+};
 use crate::{QuestionPanel, call_line};
 
 /// A call's line and the lines under it, which take their text from the chat they're in.
@@ -121,4 +124,36 @@ pub fn outlined_bubble_with_who_inside(from: look::Chip, text: impl Into<SharedS
             .child(said(text, window));
         prompt_row().child(narrowed(bubble)).into_any_element()
     })
+}
+
+/// How readily where a follow stands shrinks, against 1 for its chip, so it's cut off before the chip gives way, as a
+/// call line's summary is.
+const STANDS_GIVES_WAY: f32 = 1000.0;
+
+/// What pointing at a follow's line says.
+const FOLLOWS_UNTIL: &str = "Until it reaches what it follows until, telling the agent of each problem once";
+
+/// A follow's line at the chat's end, with the ring a wait's line has, naming what it follows by its chip, then where
+/// it stands, and Stop.
+pub fn follow_line(chip: look::Chip, stands: impl Into<SharedString>) -> Undecided {
+    let stands = stands.into();
+    Undecided::new(move |window, cx| {
+        let ring = look::task_ring(TaskRing::Watching, cx).into_any_element();
+        let words = h_flex()
+            .min_w_0()
+            .gap(look::Space::Small)
+            .child(div().flex_none().child("Following"))
+            .child(chip.gives_way())
+            .child(clipped(stands.to_string()).min_w_0().flex_shrink(STANDS_GIVES_WAY));
+        let label = format!("Following, {stands}");
+        in_the_background(("follow", &stands), ring, (words, label), FOLLOWS_UNTIL, Some(stop(&stands)), window, cx)
+            .into_any_element()
+    })
+}
+
+fn stop(key: &str) -> AnyElement {
+    let id = ElementId::Name(format!("follow-stop/{key}").into());
+    look::button(id, look::ButtonKind::Outlined, look::ControlSize::Small, "Stop")
+        .tooltip("Stop following, and tell the agent")
+        .into_any_element()
 }

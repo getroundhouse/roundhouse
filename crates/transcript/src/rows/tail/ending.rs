@@ -156,7 +156,7 @@ fn thought(text: String, window: &Window, cx: &App) -> Div {
     tail_line(window, cx).child(still_icon(thinking::ICON, window, cx)).child(clipped(text))
 }
 
-pub(super) fn clipped(text: String) -> Div {
+pub(crate) fn clipped(text: String) -> Div {
     div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(text)
 }
 
