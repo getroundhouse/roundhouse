@@ -30,6 +30,9 @@ const AROUND: u32 = 32;
 /// How `after` differs from `before`, the picture it's written over, or `None` where it's the same picture.
 pub fn changed(before: &RgbaImage, after: &Rendered) -> Option<Changed> {
     let was = (before.dimensions() != after.image.dimensions()).then(|| before.dimensions());
+    if was.is_none() && before.as_raw() == after.image.as_raw() {
+        return None;
+    }
     let differs = Differs::between(before, &after.image);
     let Some(bounds) = differs.bounds() else {
         return was.map(|was| Changed { ids: Vec::new(), elsewhere: false, region: None, was: Some(was) });
@@ -76,11 +79,31 @@ struct Differs {
 
 impl Differs {
     fn between(before: &RgbaImage, after: &RgbaImage) -> Self {
-        let width = after.width();
-        let same = |x: u32, y: u32| {
-            x < before.width() && y < before.height() && before.get_pixel(x, y) == after.get_pixel(x, y)
-        };
-        let pixels = (0..after.height()).flat_map(|y| (0..width).map(move |x| !same(x, y))).collect();
+        let (width, height) = after.dimensions();
+        let (before_w, before_h) = before.dimensions();
+        let shared_w = width.min(before_w) as usize;
+        let shared_h = height.min(before_h) as usize;
+        let w = width as usize;
+        let bw = before_w as usize;
+        let before_raw = before.as_raw();
+        let after_raw = after.as_raw();
+        let mut pixels = vec![false; w * height as usize];
+        for y in 0..height as usize {
+            let row = &mut pixels[y * w..(y + 1) * w];
+            if y >= shared_h {
+                row.fill(true);
+                continue;
+            }
+            let a_row = &after_raw[y * w * 4..(y * w + shared_w) * 4];
+            let b_row = &before_raw[y * bw * 4..(y * bw + shared_w) * 4];
+            if a_row != b_row {
+                let (a_px, b_px) = (a_row.as_chunks::<4>().0, b_row.as_chunks::<4>().0);
+                for (diff, (a, b)) in row[..shared_w].iter_mut().zip(a_px.iter().zip(b_px)) {
+                    *diff = a != b;
+                }
+            }
+            row[shared_w..].fill(true);
+        }
         Differs { width, pixels }
     }
 
@@ -186,10 +209,12 @@ mod tests {
     #[test]
     fn a_picture_of_another_size_says_what_it_was_and_counts_what_is_past_the_old_edge() {
         let taller = changed(&RgbaImage::new(200, 60), &drawn(RgbaImage::new(200, 100))).unwrap();
+        let wider = changed(&RgbaImage::new(140, 100), &drawn(RgbaImage::new(200, 100))).unwrap();
         let shorter = changed(&RgbaImage::new(200, 120), &drawn(RgbaImage::new(200, 100))).unwrap();
 
         assert_eq!((taller.was, ids(&taller)), (Some((200, 60)), vec!["now", "rail"]));
         assert_eq!(taller.region.as_ref().map(RgbaImage::dimensions), Some((200, 72)));
+        assert_eq!((wider.was, ids(&wider)), (Some((140, 100)), vec!["rail"]));
         assert_eq!(shorter, Changed { ids: Vec::new(), elsewhere: false, region: None, was: Some((200, 120)) });
     }
 }

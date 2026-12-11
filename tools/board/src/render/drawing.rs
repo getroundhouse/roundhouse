@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, Context, ElementId, HeadlessAppContext, Pixels, Point, Size, point, px, size};
-use image::{RgbaImage, imageops};
+use image::RgbaImage;
 
 use super::error::RenderError;
 use super::icons::Icons;
@@ -35,6 +35,11 @@ impl Rendered {
         let Some((of, held)) = self.placed.split_first() else { return Vec::new() };
         let inner = |each: &Placed| held.iter().any(|other| other != each && other.address.holds(&each.address));
         held.iter().filter(|each| of.address.holds(&each.address) && !inner(each)).map(|each| &each.id).collect()
+    }
+
+    /// The width and height in pixels of the element with `id` in this picture, if laid out inside it.
+    pub fn size_of(&self, id: &Id) -> Option<(u32, u32)> {
+        self.placed.iter().find(|each| &each.id == id).map(|each| (each.pixels.width, each.pixels.height))
     }
 }
 
@@ -143,13 +148,36 @@ pub(super) fn in_pieces(
             if !picture.settled {
                 return Err(RenderError::Unsettled);
             }
-            let cut = imageops::crop_imm(&picture.image, margin, margin, whole_pixels(wide), whole_pixels(tall));
-            imageops::replace(&mut image, &cut.to_image(), whole_pixels(left).into(), whole_pixels(top).into());
+            copy_piece(
+                &mut image,
+                &picture.image,
+                margin,
+                whole_pixels(left),
+                whole_pixels(top),
+                whole_pixels(wide),
+                whole_pixels(tall),
+            );
             left += piece;
         }
         top += piece;
     }
     Ok(image)
+}
+
+/// Copies the `width` × `height` rectangle at `(margin, margin)` in `piece` into `whole` at `(left, top)` row by row.
+fn copy_piece(whole: &mut RgbaImage, piece: &RgbaImage, margin: u32, left: u32, top: u32, width: u32, height: u32) {
+    let dst_stride = whole.width() as usize * 4;
+    let src_stride = piece.width() as usize * 4;
+    let row_bytes = width as usize * 4;
+    let src_x = margin as usize * 4;
+    let dst_x = left as usize * 4;
+    let src = piece.as_raw();
+    let dst: &mut [u8] = whole.as_mut();
+    for row in 0..height as usize {
+        let src_start = (margin as usize + row) * src_stride + src_x;
+        let dst_start = (top as usize + row) * dst_stride + dst_x;
+        dst[dst_start..dst_start + row_bytes].copy_from_slice(&src[src_start..src_start + row_bytes]);
+    }
 }
 
 /// The board with the window's top left at `from` on it, laid out as it was measured.
@@ -197,7 +225,11 @@ pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessApp
         let measured = cx.update(|cx| cx.global::<Measured>().clone());
         let placement = pins.place(&measured);
         passes += 1;
-        if pins.placed.as_ref() == Some(&placement) || passes > LAYOUTS {
+        let settled_first_pass = pins.placed.is_none() && !placement.affects_layout(drawn.size);
+        if pins.placed.as_ref() == Some(&placement) || settled_first_pass || passes > LAYOUTS {
+            if settled_first_pass {
+                pins.placed = Some(placement);
+            }
             return Ok((cx, Laid { drawn, measured, pins }));
         }
         pins.placed = Some(placement);

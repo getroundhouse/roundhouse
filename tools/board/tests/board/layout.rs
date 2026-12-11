@@ -74,8 +74,8 @@ fn every_value_of_a_foundation_is_drawn_from_look_with_nothing_to_warn_of() {
 
     assert_eq!(rendered.warnings, []);
     for id in VALUES {
-        let alone = drawn(every_value, Some(id));
-        assert!(alone.width() > 100 && alone.height() > 100, "{id}: {} by {}", alone.width(), alone.height());
+        let (width, height) = rendered.size_of(&Id::new(id).unwrap()).unwrap_or_else(|| panic!("{id} wasn't placed"));
+        assert!(width > 100 && height > 100, "{id}: {width} by {height}");
     }
 }
 
@@ -199,13 +199,15 @@ fn a_board_wider_than_a_piece_is_drawn_in_pieces_and_joined() {
     assert!((0..image.height()).any(|y| *image.get_pixel(x, y) != ground), "the last piece is drawn");
 }
 
-/// Pieces 150 points on a side cut through the board's words and components, which must join without a seam.
+/// Pieces 400 points on a side cut through the board's words and components on both axes, which must join without a
+/// seam.
 #[test]
 fn a_board_drawn_in_small_pieces_is_the_board_drawn_whole() {
     let whole = drawn(laid_out, None);
 
-    let in_pieces = board::render_in_pieces(&checked(laid_out), None, 150.0).unwrap().image;
+    let in_pieces = board::render_in_pieces(&checked(laid_out), None, 400.0).unwrap().image;
 
+    assert!(whole.width() > 2 * 400 && whole.height() > 2 * 400, "board must span pieces on both axes");
     assert_eq!(in_pieces.dimensions(), whole.dimensions());
     assert!(in_pieces == whole, "the pieces don't join into the board drawn whole");
 }

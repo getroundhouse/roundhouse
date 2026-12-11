@@ -30,6 +30,17 @@ pub(crate) struct Placement {
     pub(super) extent: Size<Pixels>,
 }
 
+impl Placement {
+    /// Whether applying this placement changes any box's layout (column notes or an extent past `drawn`).
+    /// Lines are drawn as absolute overlays and move no element.
+    pub(crate) fn affects_layout(&self, drawn: Size<Pixels>) -> bool {
+        !self.tops.is_empty()
+            || !self.columns.is_empty()
+            || self.extent.width > drawn.width
+            || self.extent.height > drawn.height
+    }
+}
+
 /// A note's line, from the dot on what it's pinned to, in the window.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Line {

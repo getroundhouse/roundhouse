@@ -3,7 +3,7 @@
 
 use board::prelude::*;
 use board::{Id, READ_WHOLE, RenderError};
-use image::{Rgba, RgbaImage, imageops};
+use image::{DynamicImage, Rgba, RgbaImage, imageops};
 
 use crate::laid_out::laid_out;
 use crate::layout::checked;
@@ -82,7 +82,7 @@ fn the_overview_is_the_whole_board_shrunk_with_each_section_and_question_marked(
 
     let (width, height) = overview.image.dimensions();
     assert_eq!(height, u32::from(READ_WHOLE), "{width} by {height} of {} by {}", whole.width(), whole.height());
-    let plain = imageops::thumbnail(&whole, width, height);
+    let plain = DynamicImage::ImageRgba8(whole).thumbnail_exact(width, height).into_rgba8();
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss, reason = "pixels")]
     let shrunk = |pixels: u32| (pixels as f32 * overview.scale) as u32;
     let marked = ["section #now", "question #Q1"].map(|element| pixels(&outline, element));
@@ -91,11 +91,21 @@ fn the_overview_is_the_whole_board_shrunk_with_each_section_and_question_marked(
             x + 2 >= shrunk(left) && x <= shrunk(right) + 2 && y + 2 >= shrunk(top) && y <= shrunk(bottom) + 2
         })
     };
-    let drawn_over: Vec<(u32, u32)> = plain
-        .enumerate_pixels()
-        .filter(|&(x, y, pixel)| overview.image.get_pixel(x, y) != pixel)
-        .map(|(x, y, _)| (x, y))
-        .collect();
+    let mut drawn_over = Vec::new();
+    let row_bytes = width as usize * 4;
+    for y in 0..height {
+        let start = y as usize * row_bytes;
+        let a_row = &plain.as_raw()[start..start + row_bytes];
+        let b_row = &overview.image.as_raw()[start..start + row_bytes];
+        if a_row == b_row {
+            continue;
+        }
+        for (x, (a, b)) in a_row.as_chunks::<4>().0.iter().zip(b_row.as_chunks::<4>().0).enumerate() {
+            if a != b {
+                drawn_over.push((u32::try_from(x).unwrap(), y));
+            }
+        }
+    }
     assert!(!drawn_over.is_empty(), "nothing is marked");
     assert!(drawn_over.iter().all(|&(x, y)| in_a_mark(x, y)), "a mark is drawn outside a section or a question");
     for (left, top, _, _) in marked {
@@ -122,7 +132,7 @@ fn swatches_with_one_recoloured() -> Board {
 }
 
 fn count(image: &RgbaImage, colour: Rgba<u8>) -> usize {
-    image.pixels().filter(|pixel| **pixel == colour).count()
+    image.as_raw().as_chunks::<4>().0.iter().filter(|pixel| **pixel == colour.0).count()
 }
 
 #[test]
