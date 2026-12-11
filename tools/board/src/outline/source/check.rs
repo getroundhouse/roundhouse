@@ -3,9 +3,9 @@
 //! - `use` lines, but none from the UI kit itself;
 //! - one function that takes nothing and returns `Board`, which is the board, and which the `boards` program finds by
 //!   its file's name;
-//! - helper functions, each taking parameters, as plain names such as `name: &str` or `chosen: bool`, and returning a
-//!   `Part`, which the board and other helpers call, or give to `each` by name, though none calls itself, however far
-//!   round.
+//! - helper functions, each taking parameters, as plain names such as `name: &str` or `chosen: bool`, or `_` for one it
+//!   doesn't use, such as the reach `each` gives a helper that's drawn at it, and returning a `Part`, which the board
+//!   and other helpers call, or give to `each` by name, though none calls itself, however far round.
 //!
 //! Each function's body is one expression of calls, method calls, arrays, paths and literals. So a board has no `let`,
 //! closures, `if`, `match`, loops or macros, and no size or colour but a token, so it's the board's parts and never
@@ -161,7 +161,7 @@ impl Checking {
         }
         for input in &signature.inputs {
             if !plain(input) {
-                self.refuse(input.span(), Code::Other("parameters but plain names, such as `name: &str`"));
+                self.refuse(input.span(), Code::Other("parameters but plain names, such as `name: &str`, or `_`"));
             }
         }
         let statements = &function.block.stmts;
@@ -243,10 +243,11 @@ impl Checking {
     }
 }
 
-/// Whether a parameter is a plain name with its type, such as `name: &str`.
+/// Whether a parameter is a plain name with its type, such as `name: &str`, or `_` with its type.
 fn plain(input: &FnArg) -> bool {
     let FnArg::Typed(typed) = input else { return false };
-    matches!(&*typed.pat, Pat::Ident(name) if name.mutability.is_none() && name.by_ref.is_none() && name.subpat.is_none())
+    let named = matches!(&*typed.pat, Pat::Ident(name) if name.mutability.is_none() && name.by_ref.is_none() && name.subpat.is_none());
+    named || matches!(&*typed.pat, Pat::Wild(_))
 }
 
 /// Without the parentheses around it.

@@ -114,7 +114,7 @@ impl Assembly {
             }
             What::Decided(decided) => Some(model::Part::Decided(decided)),
             What::Rail(sizing) => Some(model::Part::Rail(Rail { sizing, written: at })),
-            What::Box { boxed, children } if boxed.kind != BoxKind::Each => {
+            What::Box { boxed, children } if !matches!(boxed.kind, BoxKind::Each { .. }) => {
                 self.placed(boxed.id.as_ref(), at);
                 let name = boxed.kind.name();
                 let parts = children
@@ -164,8 +164,8 @@ impl Assembly {
                 Node::Component(component)
             }
             What::Note { id, on, words, at: point } => Node::Note(Note { id, on: on?, words, at: point, written: at }),
-            What::For { name, scope, children } => {
-                Node::For(For { name, scope, content: self.content(children, "each") })
+            What::For { names, scopes, children } => {
+                Node::For(For { names, scopes, content: self.content(children, "each") })
             }
             other @ (What::Section { .. }
             | What::Question { .. }

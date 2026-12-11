@@ -20,15 +20,15 @@ fn described(what: &str) -> Part {
 }
 
 // The values below, each drawn at a desk's sizes and at a handheld's.
-fn control_values() -> Part {
+fn control_values(_: Reach) -> Part {
     frame("control-values", values::controls())
 }
 
-fn icon_values() -> Part {
+fn icon_values(_: Reach) -> Part {
     frame("icon-values", values::icons())
 }
 
-fn heights() -> Part {
+fn heights(_: Reach) -> Part {
     frame("heights", values::heights())
 }
 
@@ -157,15 +157,16 @@ pub fn space_and_shape() -> Board {
                 part("Space").id("space").of([says("The six steps, by name."), frame("spaces", values::spaces())]),
                 part("Corners").id("corners").of([says("Each corner, by what it's on."), frame("corner-values", values::corners())]),
             ]),
-            part("Controls")
-                .id("controls")
-                .of([says("Each size of control, by where it sits, at a desk and then on a handheld."), each(Reach::ALL, control_values)]),
+            part("Controls").id("controls").of([
+                says("Each size of control, by where it sits, at a desk and then on a handheld."),
+                each(Reach::ALL).draws(control_values),
+            ]),
             part("Icons")
                 .id("icons")
-                .of([says("Each size of icon, by where it's drawn, at a desk and then on a handheld."), each(Reach::ALL, icon_values)]),
+                .of([says("Each size of icon, by where it's drawn, at a desk and then on a handheld."), each(Reach::ALL).draws(icon_values)]),
             part("Bars and rows")
                 .id("bars-and-rows")
-                .of([says("Each height of bar and of row, at a desk and then on a handheld."), each(Reach::ALL, heights)]),
+                .of([says("Each height of bar and of row, at a desk and then on a handheld."), each(Reach::ALL).draws(heights)]),
             part("Lines").id("lines").of([says("Each way a line is drawn."), screen("lines").id("line-sheet")]),
         ]),
         section("In use").id("use").of([
