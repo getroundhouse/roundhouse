@@ -3,7 +3,7 @@
 //! list is columns, two are columns and rows, and a third draws the grid again for each of its values, under a
 //! heading. There's no fourth: with four, the board's author draws the cases worth showing.
 
-use look::{Combination, Input, IssueState, PullRequestState, Reach, Space};
+use look::{Combination, Input, IssueState, PullRequestState, Reach, Signal, Space, Work};
 
 use super::drafts::boxed;
 use super::part::{Part, What, here};
@@ -75,7 +75,17 @@ macro_rules! states {
     };
 }
 
-states!(IssueState, PullRequestState);
+states!(IssueState, PullRequestState, Signal);
+
+/// Where a workspace's pull request stands, and `no-pull-request` where it has none.
+impl Named for Work {
+    fn called(self) -> String {
+        match self {
+            Work::NoPr => "no-pull-request".into(),
+            Work::Draft | Work::Open | Work::Queued | Work::Merged | Work::Closed => variant(&format!("{self:?}")),
+        }
+    }
+}
 
 /// `NotPlanned` as `not-planned`.
 fn variant(debug: &str) -> String {
@@ -221,7 +231,7 @@ fn drawn(at: Place, columns: usize, rows: usize, copies: Vec<Part>) -> Part {
 
 #[cfg(test)]
 mod tests {
-    use look::{Combination, Input, IssueState, Reach};
+    use look::{Combination, Input, IssueState, Reach, Signal, Work};
 
     use super::{List as _, Named};
 
@@ -237,5 +247,7 @@ mod tests {
         );
         let states: Vec<String> = IssueState::ALL.values().into_iter().map(Named::called).collect();
         assert_eq!(states, ["open", "done", "not-planned"]);
+        assert_eq!([Signal::SettingUp, Signal::Working].map(Named::called), ["setting-up", "working"]);
+        assert_eq!([Work::NoPr, Work::Queued].map(Named::called), ["no-pull-request", "queued"]);
     }
 }
