@@ -7063,6 +7063,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 name = "kit-sync"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "ring",
  "serde",
  "tempfile",
@@ -10627,8 +10628,8 @@ name = "policy"
 version = "0.1.0"
 dependencies = [
  "kit-sync",
+ "memchr",
  "proc-macro2",
- "process",
  "ring",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",

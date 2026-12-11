@@ -106,7 +106,7 @@ fn no_test_runs_cargo() {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut files = Vec::new();
-    for dir in covered_crates(&metadata) {
+    for dir in covered_crates(metadata) {
         add_rust_files(&dir, &mut files);
     }
     assert!(files.len() > 100, "found only {} files, so this isn't looking in the right place", files.len());
@@ -117,7 +117,11 @@ fn no_test_runs_cargo() {
         if ALLOWED_CARGO_SPAWNERS.contains(&relative.as_str()) {
             continue;
         }
-        let code: TokenStream = std::fs::read_to_string(&file).unwrap().parse().unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        if !text.contains("\"cargo\"") && !text.contains("\"CARGO\"") {
+            continue;
+        }
+        let code: TokenStream = text.parse().unwrap();
         if spawns_cargo(code) {
             found.push(relative);
         }

@@ -8,46 +8,81 @@ use kit_sync::{Git, Pin};
 use ring::digest::{SHA256, digest};
 use serde_json::Value;
 
-use super::workspace::{built_by, metadata};
+use super::workspace::{built_by, built_by_any, metadata};
 
-/// Excluding dev-dependencies.
-fn runtime_closure(metadata: &Value, package: &str) -> HashSet<String> {
-    let id_to_name: HashMap<&str, &str> = metadata["packages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| (p["id"].as_str().unwrap(), p["name"].as_str().unwrap()))
-        .collect();
-    let nodes: HashMap<&str, &Value> =
-        metadata["resolve"]["nodes"].as_array().unwrap().iter().map(|n| (n["id"].as_str().unwrap(), n)).collect();
-    let start = id_to_name.iter().find(|(_, name)| **name == package).map(|(id, _)| *id).unwrap();
-    let mut seen = HashSet::new();
-    let mut stack = vec![start];
-    while let Some(id) = stack.pop() {
-        for dep in nodes[id]["deps"].as_array().unwrap() {
-            let runtime = dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null());
-            let dep_id = dep["pkg"].as_str().unwrap();
-            if runtime && seen.insert(id_to_name[dep_id].to_string()) {
-                stack.push(dep_id);
+/// Indexed view of `cargo metadata` for fast runtime-closure lookups across all layer checks.
+struct Graph<'a> {
+    metadata: &'a Value,
+    id_to_name: HashMap<&'a str, &'a str>,
+    name_to_id: HashMap<&'a str, &'a str>,
+    nodes: HashMap<&'a str, &'a Value>,
+    ours: Vec<&'a str>,
+}
+
+impl<'a> Graph<'a> {
+    fn new(metadata: &'a Value) -> Self {
+        let packages = metadata["packages"].as_array().unwrap();
+        let id_to_name: HashMap<_, _> =
+            packages.iter().map(|p| (p["id"].as_str().unwrap(), p["name"].as_str().unwrap())).collect();
+        let name_to_id: HashMap<_, _> = id_to_name.iter().map(|(&id, &name)| (name, id)).collect();
+        let nodes: HashMap<_, _> =
+            metadata["resolve"]["nodes"].as_array().unwrap().iter().map(|n| (n["id"].as_str().unwrap(), n)).collect();
+        let ours: Vec<&str> =
+            packages.iter().filter(|p| p["source"].is_null()).filter_map(|p| p["name"].as_str()).collect();
+        assert!(ours.contains(&"protocol"), "ours are the packages with no source, which come from paths");
+        Self { metadata, id_to_name, name_to_id, nodes, ours }
+    }
+
+    /// Excluding dev-dependencies.
+    fn runtime_closure(&self, package: &str) -> HashSet<&'a str> {
+        let start = self.name_to_id[package];
+        let mut seen = HashSet::new();
+        let mut stack = vec![start];
+        while let Some(id) = stack.pop() {
+            for dep in self.nodes[id]["deps"].as_array().unwrap() {
+                let runtime = dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null());
+                let dep_id = dep["pkg"].as_str().unwrap();
+                if runtime && seen.insert(self.id_to_name[dep_id]) {
+                    stack.push(dep_id);
+                }
+            }
+        }
+        seen
+    }
+
+    /// Checks `package` needs none of our crates but `but`, no async runtime and no UI.
+    fn check_standalone(&self, package: &str, but: &[&str], violations: &mut Vec<String>) {
+        let closure = self.runtime_closure(package);
+        for banned in
+            self.ours.iter().copied().filter(|name| !but.contains(name)).chain(["tokio", "async-std", "smol", "gpui"])
+        {
+            if closure.contains(banned) {
+                violations.push(format!("{package} depends on {banned}"));
             }
         }
     }
-    seen
 }
 
+/// Every layer rule from `docs/principles/layers.md` in one test so nextest runs `cargo metadata` once rather than
+/// spawning nineteen processes that contend on Cargo's lock and each parse the full graph.
 #[test]
-fn protocol_stays_free_of_io_and_ui() {
-    let metadata = metadata();
-    let closure = runtime_closure(metadata, "protocol");
+fn layer_dependencies_follow_the_architecture() {
+    let graph = Graph::new(metadata());
+    let mut violations = Vec::new();
+    check_boundary_layers(&graph, &mut violations);
+    check_standalone_crates(&graph, &mut violations);
+    check_the_app_builds_the_kit_from_its_copy(&graph, &mut violations);
+    assert!(violations.is_empty(), "layer dependency violations:\n{}", violations.join("\n"));
+}
+
+fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
+    let protocol = graph.runtime_closure("protocol");
     for banned in ["tokio", "rusqlite", "gpui", "libc"] {
-        assert!(!closure.contains(banned), "protocol depends on {banned}");
+        if protocol.contains(banned) {
+            violations.push(format!("protocol depends on {banned}"));
+        }
     }
-}
-
-#[test]
-fn nothing_outside_the_ui_depends_on_gpui() {
-    let metadata = metadata();
-    for package in [
+    let non_ui = [
         "process",
         "protocol",
         "hub",
@@ -61,185 +96,125 @@ fn nothing_outside_the_ui_depends_on_gpui() {
         "local-hub",
         "daemon",
         "cli",
-    ] {
-        let gpui: Vec<_> = runtime_closure(metadata, package)
-            .into_iter()
-            .filter(|name| name.starts_with("gpui") || name == "zed")
-            .collect();
-        assert!(gpui.is_empty(), "{package} depends on {gpui:?}");
+    ];
+    for package in non_ui {
+        let gpui: Vec<_> =
+            graph.runtime_closure(package).into_iter().filter(|n| n.starts_with("gpui") || *n == "zed").collect();
+        if !gpui.is_empty() {
+            violations.push(format!("{package} depends on {gpui:?}"));
+        }
     }
-}
-
-#[test]
-fn clients_only_reach_the_hub_through_the_protocol() {
-    let metadata = metadata();
     for package in ["client-core", "local-hub", "cli", "mobile-ios"] {
-        let closure = runtime_closure(metadata, package);
+        let closure = graph.runtime_closure(package);
         for banned in ["hub", "github", "tool-sign-in", "tool-server-http", "worker", "agents", "providers"] {
-            assert!(!closure.contains(banned), "{package} depends on {banned}");
+            if closure.contains(banned) {
+                violations.push(format!("{package} depends on {banned}"));
+            }
         }
     }
-}
-
-/// The worker keeps the only copy of each terminal. Tests still build Ghostty, through `client-core`'s `testing`
-/// feature, and `cargo metadata` resolves features for the whole workspace at once, so this asks `cargo tree`, which
-/// resolves them as a build of each client does.
-#[test]
-fn no_client_builds_ghostty() {
-    let clients =
-        ["client-core", "terminal-view", "transcript", "client-ui", "local-hub", "cli", "desktop", "mobile-ios"];
-    // Asked for at once, since Cargo does part of each outside its lock, as the licenses' graphs are.
-    let builds: Vec<Vec<String>> = std::thread::scope(|scope| {
-        let building: Vec<_> = clients.map(|package| scope.spawn(move || built_by(package))).into();
-        building.into_iter().map(|built| built.join().unwrap()).collect()
-    });
-    for (package, built) in clients.into_iter().zip(builds) {
-        assert!(built.iter().any(|name| name == "client-core"), "{package} builds client-core, as every client does");
-        for banned in ["terminal-state", "libghostty-vt"] {
-            assert!(!built.iter().any(|name| name == banned), "{package} builds {banned}");
-        }
-    }
-}
-
-/// A phone starts no process, and every client builds `client-core`, so starting a hub is only `local-hub`'s.
-#[test]
-fn client_core_and_the_phone_start_no_processes() {
-    let metadata = metadata();
+    // A phone starts no process, and every client builds `client-core`, so starting a hub is only `local-hub`'s.
     for package in ["client-core", "mobile-ios"] {
-        let closure = runtime_closure(metadata, package);
+        let closure = graph.runtime_closure(package);
         for banned in ["local-hub", "process", "private-files"] {
-            assert!(!closure.contains(banned), "{package} depends on {banned}");
+            if closure.contains(banned) {
+                violations.push(format!("{package} depends on {banned}"));
+            }
         }
     }
-}
-
-/// Fails if `package` needs any of our crates but those in `but`, an async runtime or a UI, so any client on any device
-/// can use it.
-fn needs_none_of_ours_no_async_runtime_and_no_ui(package: &str, but: &[&str]) {
-    let metadata = metadata();
-    let closure = runtime_closure(metadata, package);
-    let packages = metadata["packages"].as_array().unwrap();
-    let ours: Vec<&str> =
-        packages.iter().filter(|p| p["source"].is_null()).filter_map(|p| p["name"].as_str()).collect();
-    assert!(ours.contains(&"protocol"), "ours are the packages with no source, which come from paths in the workspace");
-    for banned in ours.into_iter().filter(|name| !but.contains(name)).chain(["tokio", "async-std", "smol", "gpui"]) {
-        assert!(!closure.contains(banned), "{package} depends on {banned}");
-    }
-}
-
-#[test]
-fn dictation_needs_none_of_our_other_crates_but_nemotron_and_sound_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui(
-        "dictation",
-        &["model-asr-nemotron", "models", "fetching", "sound", "now-playing"],
-    );
-}
-
-#[test]
-fn nemotron_needs_none_of_our_other_crates_but_models_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("model-asr-nemotron", &["models", "fetching"]);
-}
-
-#[test]
-fn sound_needs_none_of_our_other_crates_but_now_playing_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("sound", &["now-playing"]);
-}
-
-#[test]
-fn speaking_needs_none_of_our_other_crates_but_phonon_and_sound_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui(
-        "speaking",
-        &["phonon", "sound", "models", "fetching", "now-playing"],
-    );
-}
-
-#[test]
-fn conversation_needs_none_of_our_other_crates_but_client_core_and_speaking_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui(
-        "conversation",
-        &[
-            "client-core",
-            "protocol",
-            "terminal-state",
-            "hint-words",
-            "written-counts",
-            "patching",
-            "speaking",
-            "phonon",
-            "sound",
-            "models",
-            "fetching",
-            "now-playing",
-        ],
-    );
-}
-
-/// `client-core` needs none of the crates a voice is made of, so the CLI never builds one.
-#[test]
-fn client_core_has_no_voice() {
-    let closure = runtime_closure(metadata(), "client-core");
+    // `client-core` needs none of the crates a voice is made of, so the CLI never builds one.
+    let client_core = graph.runtime_closure("client-core");
     for banned in ["speaking", "phonon", "sound", "dictation", "model-asr-nemotron"] {
-        assert!(!closure.contains(banned), "client-core depends on {banned}");
+        if client_core.contains(banned) {
+            violations.push(format!("client-core depends on {banned}"));
+        }
+    }
+    let hub = graph.runtime_closure("hub");
+    for banned in ["worker", "agents"] {
+        if hub.contains(banned) {
+            violations.push(format!("hub depends on {banned}"));
+        }
+    }
+    if graph.runtime_closure("worker").contains("hub") {
+        violations.push("worker depends on hub".into());
     }
 }
 
-#[test]
-fn phonon_needs_none_of_our_other_crates_but_models_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("phonon", &["models", "fetching"]);
-}
-
-/// Every process logs with `logging`, so it can be in any of them.
-#[test]
-fn logging_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("logging", &[]);
-}
-
-#[test]
-fn models_need_none_of_our_other_crates_but_fetching_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("models", &["fetching"]);
-}
-
-#[test]
-fn fetching_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("fetching", &[]);
-}
-
-#[test]
-fn now_playing_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("now-playing", &[]);
-}
-
-#[test]
-fn video_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
-    needs_none_of_ours_no_async_runtime_and_no_ui("video", &[]);
-}
-
-#[test]
-fn the_hub_and_the_worker_stay_apart() {
-    let metadata = metadata();
-    assert!(!runtime_closure(metadata, "hub").contains("worker"));
-    assert!(!runtime_closure(metadata, "hub").contains("agents"));
-    assert!(!runtime_closure(metadata, "worker").contains("hub"));
+fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
+    const STANDALONE: &[(&str, &[&str])] = &[
+        ("dictation", &["model-asr-nemotron", "models", "fetching", "sound", "now-playing"]),
+        ("model-asr-nemotron", &["models", "fetching"]),
+        ("sound", &["now-playing"]),
+        ("speaking", &["phonon", "sound", "models", "fetching", "now-playing"]),
+        (
+            "conversation",
+            &[
+                "client-core",
+                "protocol",
+                "terminal-state",
+                "hint-words",
+                "written-counts",
+                "patching",
+                "speaking",
+                "phonon",
+                "sound",
+                "models",
+                "fetching",
+                "now-playing",
+            ],
+        ),
+        ("phonon", &["models", "fetching"]),
+        ("logging", &[]),
+        ("models", &["fetching"]),
+        ("fetching", &[]),
+        ("now-playing", &[]),
+        ("video", &[]),
+    ];
+    for &(package, but) in STANDALONE {
+        graph.check_standalone(package, but, violations);
+    }
 }
 
 /// The app builds the kit only from its copy, so a change to the copy is what the app gets, and no dependency brings a
 /// kit whose types aren't the copy's.
-#[test]
-fn the_app_builds_the_kit_from_its_copy() {
-    let metadata = metadata();
-    let copy = Path::new(metadata["workspace_root"].as_str().unwrap()).join("third_party/gpui-kit/vendor");
-    let packages = metadata["packages"].as_array().unwrap();
+fn check_the_app_builds_the_kit_from_its_copy(graph: &Graph<'_>, violations: &mut Vec<String>) {
+    let copy = Path::new(graph.metadata["workspace_root"].as_str().unwrap()).join("third_party/gpui-kit/vendor");
+    let packages = graph.metadata["packages"].as_array().unwrap();
     let in_copy = |package: &Value| {
         Path::new(package["manifest_path"].as_str().unwrap()).starts_with(&copy) && package["source"].is_null()
     };
     let from_copy: BTreeSet<&str> =
         packages.iter().filter(|package| in_copy(package)).map(|package| package["name"].as_str().unwrap()).collect();
-    assert!(from_copy.contains("gpui-kit"), "the app builds the kit from the copy, but only these: {from_copy:?}");
+    if !from_copy.contains("gpui-kit") {
+        violations.push(format!("the app builds the kit from the copy, but only these: {from_copy:?}"));
+    }
     let elsewhere: Vec<&str> = (packages.iter())
         .filter(|package| from_copy.contains(package["name"].as_str().unwrap()) && !in_copy(package))
         .map(|package| package["id"].as_str().unwrap())
         .collect();
-    assert!(elsewhere.is_empty(), "these aren't the copy's, so the app builds another kit for them: {elsewhere:?}");
+    if !elsewhere.is_empty() {
+        violations.push(format!("these aren't the copy's, so the app builds another kit for them: {elsewhere:?}"));
+    }
+}
+
+/// The worker keeps the only copy of each terminal. Tests still build Ghostty, through `client-core`'s `testing`
+/// feature, and `cargo metadata` resolves features for the whole workspace at once, so this asks `cargo tree`, which
+/// resolves only normal features across the clients in one invocation.
+#[test]
+fn no_client_builds_ghostty() {
+    let clients =
+        ["client-core", "terminal-view", "transcript", "client-ui", "local-hub", "cli", "desktop", "mobile-ios"];
+    let union = built_by_any(&clients);
+    assert!(union.iter().any(|name| name == "client-core"), "clients build client-core");
+    let banned = ["terminal-state", "libghostty-vt"];
+    if banned.iter().any(|name| union.iter().any(|built| built == name)) {
+        for package in clients {
+            let built = built_by(package);
+            for name in banned {
+                assert!(!built.iter().any(|crate_name| crate_name == name), "{package} builds {name}");
+            }
+        }
+        panic!("the clients' union built one of {banned:?} though none did alone");
+    }
 }
 
 /// `vpk` makes the packages and the feed that the app's `velopack` reads, and Velopack releases the two together.

@@ -32,7 +32,7 @@ fn a_sleep_either_paces_a_check_or_holds_a_process_until_its_stopped() {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut files = Vec::new();
-    for dir in covered_crates(&metadata) {
+    for dir in covered_crates(metadata) {
         add_rust_files(&dir, &mut files);
     }
     assert!(files.len() > 100, "found only {} files, so this isn't looking in the right place", files.len());

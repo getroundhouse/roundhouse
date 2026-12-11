@@ -93,13 +93,17 @@ fn every_event_has_a_name_a_fixed_message_and_its_values_as_fields() {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut loose = Vec::new();
-    let crates = covered_crates(&metadata);
+    let crates = covered_crates(metadata);
     assert!(crates.len() > 10, "found only {} crates, so this isn't looking in the right place", crates.len());
     for dir in crates {
         let mut files = Vec::new();
         add_rust_files(&dir, &mut files);
         for file in files.iter().filter(|file| !is_a_test(file.strip_prefix(&dir).unwrap())) {
-            let code: TokenStream = std::fs::read_to_string(file).unwrap().parse().unwrap();
+            let text = std::fs::read_to_string(file).unwrap();
+            if !text.contains('!') || !LOGGING.iter().any(|name| text.contains(name)) {
+                continue;
+            }
+            let code: TokenStream = text.parse().unwrap();
             let found = loose_events(code);
             if !found.is_empty() {
                 loose.push(format!("{}: {found:#?}", file.strip_prefix(root).unwrap().display()));
