@@ -170,7 +170,7 @@ CI builds the copy on a Mac, with `computer-helper` and its tests, and checks it
 cargo test -p daemon --test e2e computer -- --ignored
 ```
 
-The program that runs them needs Accessibility.
+The program that runs them needs Accessibility, and Screen Recording for the one that takes a screenshot.
 
 ### Taking a new release
 

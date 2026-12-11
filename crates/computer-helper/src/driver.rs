@@ -4,8 +4,8 @@ use std::sync::Arc;
 #[cfg(target_os = "macos")]
 use cua_driver_contract::SetWindowFrameInput;
 use cua_driver_contract::{
-    ActionTarget, ClickInput, ClickPosition, GetWindowStateInput, InputDeliveryMode, ListWindowsInput, TypeTextInput,
-    WindowInfo, WindowStateOutput,
+    ActionTarget, ClickInput, ClickPosition, GetWindowStateInput, HotkeyInput, InputDeliveryMode, InvokeMenuInput,
+    ListWindowsInput, PressKeyInput, ScrollDirection, TypeTextInput, WindowInfo, WindowStateOutput,
 };
 use cua_driver_sdk::{
     ConfiguredDriverOptions, CuaDriver, CuaDriverSession, DriverError, RuntimeAuthorizationOptions,
@@ -29,6 +29,29 @@ pub(crate) struct Driver {
 pub(crate) struct Window {
     pub(crate) pid: u32,
     pub(crate) id: u64,
+}
+
+impl Window {
+    fn target(self) -> ActionTarget {
+        ActionTarget::Window { pid: self.pid, window_id: self.id }
+    }
+}
+
+/// Where in a window to click or scroll.
+pub(crate) enum At {
+    /// An element, by the token a read of the window gave it.
+    Element(String),
+    /// A point in the window's last screenshot, in its pixels from the top left.
+    Point { x: f64, y: f64 },
+}
+
+/// A picture of a window.
+pub(crate) struct Screenshot {
+    /// In base64.
+    pub(crate) png: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) title: Option<String>,
 }
 
 /// Where a window or a display is on the desktop, which spans every display, in points from the top left of the main
@@ -81,6 +104,8 @@ pub(crate) enum Error {
     Garbled { tool: &'static str, source: serde_json::Error },
     #[error("{} isn't UTF-8, which the driver takes paths in", .0.display())]
     NotUtf8(PathBuf),
+    #[error("get_window_state answered with a {0} image, not a PNG")]
+    NotPng(String),
 }
 
 impl Driver {
@@ -159,13 +184,31 @@ impl Driver {
     /// The window's elements, as a tree an agent reads, with each one's number and the token Cua acts on it by, or only
     /// those whose role or name holds `find`, with their ancestors.
     pub(crate) async fn read(&self, window: Window, find: Option<&str>) -> Result<WindowStateOutput, Error> {
+        self.window_state(window, find, Read::Elements).await
+    }
+
+    /// A picture of the window, whose pixels a click or scroll at a point is in after it. Its elements keep the
+    /// tokens the window's last read gave them.
+    pub(crate) async fn screenshot(&self, window: Window) -> Result<Screenshot, Error> {
+        const TOOL: &str = "get_window_state";
+        let mut state = self.window_state(window, None, Read::Picture).await?;
+        let image = state.images.pop().ok_or(Error::Unanswered { tool: TOOL, missing: "a screenshot" })?;
+        if image.mime_type != "image/png" {
+            return Err(Error::NotPng(image.mime_type));
+        }
+        let size = state.screenshot_width.zip(state.screenshot_height);
+        let (width, height) = size.ok_or(Error::Unanswered { tool: TOOL, missing: "the screenshot's size" })?;
+        Ok(Screenshot { png: image.data_base64, width, height, title: state.window_title })
+    }
+
+    async fn window_state(&self, window: Window, find: Option<&str>, read: Read) -> Result<WindowStateOutput, Error> {
         let input = GetWindowStateInput {
             pid: window.pid,
             window_id: window.id,
             session: None,
             query: find.map(str::to_owned),
-            include_accessibility_tree: Some(true),
-            include_screenshot: Some(false),
+            include_accessibility_tree: Some(read == Read::Elements),
+            include_screenshot: Some(read == Read::Picture),
             screenshot_out_file: None,
             max_elements: None,
             max_depth: None,
@@ -180,11 +223,14 @@ impl Driver {
         Ok(self.session.get_window_state(input).await?)
     }
 
-    /// Clicks the element `token` names, from a read of the window, without bringing the window in front.
-    pub(crate) async fn click(&self, window: Window, token: &str) -> Result<(), Error> {
+    /// Clicks without bringing the window in front.
+    pub(crate) async fn click(&self, window: Window, at: At) -> Result<(), Error> {
         let input = ClickInput {
-            target: ActionTarget::Window { pid: window.pid, window_id: window.id },
-            position: ClickPosition::Element { element_token: token.to_owned() },
+            target: window.target(),
+            position: match at {
+                At::Element(element_token) => ClickPosition::Element { element_token },
+                At::Point { x, y } => ClickPosition::Coordinates { x, y },
+            },
             delivery_mode: InputDeliveryMode::Background,
             session: None,
             button: None,
@@ -196,13 +242,66 @@ impl Driver {
 
     /// Types `text` into the window, as keys pressed while it has the keyboard, without bringing it in front.
     pub(crate) async fn type_text(&self, window: Window, text: &str) -> Result<(), Error> {
-        let input = TypeTextInput {
-            text: text.to_owned(),
-            target: Some(ActionTarget::Window { pid: window.pid, window_id: window.id }),
-            scope: None,
+        let input = TypeTextInput { text: text.to_owned(), target: Some(window.target()), scope: None, session: None };
+        succeeded("type_text", self.session.type_text(input).await?)
+    }
+
+    /// Presses `key` with `modifiers` held, such as `cmd`, while the window has the keyboard, without bringing it in
+    /// front. A shortcut for a menu item chooses the item, which keys sent to an app behind others don't reach.
+    pub(crate) async fn press_key(&self, window: Window, key: &str, modifiers: Vec<String>) -> Result<(), Error> {
+        if modifiers.is_empty() {
+            let input = PressKeyInput {
+                key: key.to_owned(),
+                target: Some(window.target()),
+                scope: None,
+                session: None,
+                modifiers: None,
+            };
+            return succeeded("press_key", self.session.press_key(input).await?);
+        }
+        let mut keys = modifiers;
+        keys.push(key.to_owned());
+        let input = HotkeyInput { keys, target: Some(window.target()), scope: None, session: None };
+        succeeded("hotkey", self.session.hotkey(input).await?)
+    }
+
+    /// Sets the value of the element `token` names, from a read of the window.
+    pub(crate) async fn set_value(&self, window: Window, token: &str, value: &str) -> Result<(), Error> {
+        let arguments = json!({ "pid": window.pid, "element_token": token, "value": value });
+        self.call_tool("set_value", &arguments).await.map(drop)
+    }
+
+    /// Scrolls what's under the element or point a few lines, without bringing the window in front.
+    pub(crate) async fn scroll(&self, window: Window, direction: ScrollDirection, at: At) -> Result<(), Error> {
+        let mut arguments = json!({
+            "pid": window.pid,
+            "window_id": window.id,
+            "direction": direction.as_str(),
+            "delivery_mode": "background",
+        });
+        // The SDK's typed scroll takes only a point.
+        match at {
+            At::Element(token) => arguments["element_token"] = json!(token),
+            At::Point { x, y } => {
+                arguments["x"] = json!(x);
+                arguments["y"] = json!(y);
+            }
+        }
+        self.call_tool("scroll", &arguments).await.map(drop)
+    }
+
+    /// Chooses the item at the end of `path` in the app's menus, without bringing the app in front. For an item the
+    /// app hasn't checked since it went behind others, Cua opens the menus above it, which macOS draws on the person's
+    /// screen for a moment.
+    pub(crate) async fn choose_menu_item(&self, window: Window, path: &[String]) -> Result<(), Error> {
+        let input = InvokeMenuInput {
+            pid: window.pid,
+            window_id: window.id,
+            path: path.to_vec(),
+            delivery_mode: None,
             session: None,
         };
-        succeeded("type_text", self.session.type_text(input).await?)
+        succeeded("invoke_menu", self.session.invoke_menu(input).await?)
     }
 
     /// Makes a display of `width` by `height` pixels for this driver's windows, which Cua removes as the driver ends.
@@ -223,13 +322,25 @@ impl Driver {
 
     /// A tool the SDK has no typed call for, which answers in JSON.
     async fn call(&self, tool: &'static str, arguments: &Value) -> Result<Value, Error> {
-        let result = self.session.call_tool(tool.to_owned(), arguments.to_string()).await?;
-        if result.is_error {
-            return Err(Error::Failed { tool, message: result.text });
-        }
+        let result = self.call_tool(tool, arguments).await?;
         let answer = result.structured_json.ok_or(Error::Unanswered { tool, missing: "its answer" })?;
         serde_json::from_str(&answer).map_err(|source| Error::Garbled { tool, source })
     }
+
+    /// A tool the SDK has no typed call for, or none that takes these arguments.
+    async fn call_tool(&self, tool: &'static str, arguments: &Value) -> Result<ToolResult, Error> {
+        let result = self.session.call_tool(tool.to_owned(), arguments.to_string()).await?;
+        if result.is_error { Err(Error::Failed { tool, message: result.text }) } else { Ok(result) }
+    }
+}
+
+/// What a read of a window gets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// Its elements, each with a number and a token.
+    Elements,
+    /// A screenshot, leaving the elements' tokens as the last read gave them.
+    Picture,
 }
 
 fn succeeded(tool: &'static str, result: ToolResult) -> Result<(), Error> {

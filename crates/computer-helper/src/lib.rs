@@ -5,6 +5,8 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
+mod actions;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 mod chat;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod driver;

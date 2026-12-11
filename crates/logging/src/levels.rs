@@ -6,6 +6,7 @@ pub const OURS: &[&str] = &[
     "browser",
     "client_ui",
     "computer",
+    "computer_helper",
     "daemon",
     "desktop",
     "dialing",
