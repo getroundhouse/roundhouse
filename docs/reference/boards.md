@@ -92,6 +92,7 @@ each(Reach::ALL).down([Input::Pointer, Input::Touch]).draws(key)
 - **Each ID the helper makes has its values' names before it,** as `reuse` puts one, so `frame("key", …)` is `desk.pointer.key`, `handheld.touch.key` and so on.
 - **A question's options are a grid's columns where each shows one `each` of the same list,** such as `option("a", "44 points").of([each(Reach::ALL).draws(rows_at_44), cost("…")])`, with a helper for each option. The list's values are the rows, named at the left, so each option is beside the others at each value, at the same top. Each option's name is over its column and its cost under it, and a note pinned to what one shows is beside the question. Options that each show one `each` of different lists are refused. A question whose options show anything else sets them out as `.options(…)` says.
 - **What the kit sizes from its theme is a computer's in every copy,** since the app holds one theme. That's a code field's text, a menu, a tooltip and a dialog.
+- **Outside a copy, a board is drawn for a wide window,** as the desktop app's is, however big its picture is. So a part cut from it is laid out as the whole board was.
 
 ## Pictures the gallery draws when it's asked
 
@@ -145,3 +146,18 @@ cargo run -p boards -- render AREA/NAME OUT.png          # The whole board at it
 - **`render --only ID` draws one element alone,** laid out by itself at its own size, as the chips board's sheet is compared with the gallery's. It reads only the pictures that element shows, so a part with no window in it is drawn in a checkout where the gallery hasn't drawn the board's windows.
 
 A picture's true size is two pixels to a point, as the gallery's pictures are, so a screen on a board is its approved image pixel for pixel.
+
+## A ready board's pictures
+
+Each real component a ready board frames is held to its approved picture, `docs/spec/screens/boards/AREA/NAME/REACH.INPUT.WIDTH/ID.png`, so a change to how one looks fails until it's accepted, and its PR shows it.
+
+```sh
+cargo test -p boards gallery                               # Each frame on a ready board, against its picture
+ROUNDHOUSE_UPDATE_SCREENS=1 cargo test -p boards gallery   # Accepts how they look now
+```
+
+- **Each is cut from where it is on its board,** with the outermost where one frame holds another. Drawn alone, as `render --only` draws it, a component that fills what holds it would be as wide as it is by itself.
+- **Its folder names the reach, input and width it's drawn for,** such as `handheld.touch.compact`, since its ID names only the values `each` drew it for. One outside a copy is in `desk.pointer.wide`, as the board is drawn.
+- **The board is drawn without its windows and screens from a build,** each an empty box, since the gallery draws them only when it's asked. So a board is drawn the same in every checkout.
+- **A picture that's no ready board's frame fails the test,** so one a board stops framing is deleted with it.
+- **Like the apps' galleries, it runs only on a Mac,** in the full checks, and never in CI.

@@ -9,7 +9,7 @@ Where each kind of test goes, and the hub a test of the hub or the window runs o
 | The agent adapter | Normalizing the CLI's captured output | `crates/agents/tests/` |
 | The whole backend | What spans processes: restarts, crashes, a real worker, with a fake agent | `apps/daemon/tests/` |
 | The window | Clicking and typing through to what's shown | `apps/desktop/tests/` |
-| How each screen looks, and the app icon | That each still matches its approved image | `apps/desktop/tests/ui/gallery/` and `apps/mobile-ios/tests/ui/gallery/` |
+| How each screen looks, the app icon, and what a ready board frames | That each still matches its approved image | `apps/desktop/tests/ui/gallery/`, `apps/mobile-ios/tests/ui/gallery/` and `design/boards/gallery.rs` |
 | The repo's rules | Dependencies, licenses, file length and lint inheritance, against the real dependency graph | `tools/policy/` |
 | The guide's tool | That it publishes each page and refuses a link, heading or picture that isn't there, against made-up guides. CI's `guide` job builds the real one | `tools/guide/tests/` |
 | The third-party tool | That it makes each copy in `third_party/` it pins and keeps its patches in step with it, against stand-ins for upstream's repository and this one | `tools/third-party-sync/tests/` |

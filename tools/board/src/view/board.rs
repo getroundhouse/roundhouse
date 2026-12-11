@@ -3,7 +3,7 @@ use gpui_kit::{
     AnyElement, App, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point,
     Render, Size, Styled as _, TestSupportExt as _, Window, div, px,
 };
-use look::{Colors, Space};
+use look::{Colors, DrawnFor as _, Space};
 
 use super::measured::holding;
 use super::nodes::{frame, node};
@@ -12,7 +12,7 @@ use super::pins::Pins;
 use super::question::{option_alone, question};
 use crate::id::Id;
 use crate::model::{
-    Address, Board, Build, Decided, Element, Node, Part, Question, Scope, Status, Step, find, scopes_around,
+    Address, Board, Build, Decided, DrawnAt, Element, Node, Part, Question, Scope, Status, Step, find, scopes_around,
 };
 use crate::outline::Checked;
 
@@ -187,12 +187,23 @@ fn has_rail(parts: &[Part]) -> bool {
 }
 
 impl Render for BoardView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let board = self.board.board();
-        let drawn = match &self.only {
-            Some(id) => self.alone(&board, id, window, cx),
-            None => self.whole(&board, window, cx),
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let view = BoardView {
+            board: self.board.clone(),
+            pins: self.pins.clone(),
+            only: self.only.clone(),
+            from: self.from,
+            size: self.size,
         };
+        // Drawn for the board's width, not the width of the window it's measured in, so a piece of it drawn in a
+        // narrower window is laid out as the whole was. What's drawn for another width says so, with `each`.
+        let drawn = DrawnAt::BOARD.width.around(move |window, cx| {
+            let board = view.board.board();
+            match &view.only {
+                Some(id) => view.alone(&board, id, window, cx),
+                None => view.whole(&board, window, cx),
+            }
+        });
         let measured = div().id(ElementId::Name(DRAWN.into())).test_support().flex_none();
         let measured = match self.size {
             Some(size) => measured.w(size.width).h(size.height).ml(-self.from.x).mt(-self.from.y),

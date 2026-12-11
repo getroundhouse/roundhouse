@@ -22,6 +22,9 @@ pub struct Screens {
 
 pub const DESKTOP: Screens = Screens { folder: None };
 pub const PHONE: Screens = Screens { folder: Some("phone") };
+/// What a ready board frames, by its board's name, what it's drawn for and its ID, such as
+/// `components/chip-kinds/desk.pointer.wide/file`.
+pub const BOARDS: Screens = Screens { folder: Some("boards") };
 
 pub enum Verdict {
     Matches,
@@ -59,15 +62,18 @@ impl Screens {
     }
 
     pub fn keep_to_look_at(&self, name: &str, picture: &Picture) {
-        let out = self.within(&root().join(".context/gallery"));
-        std::fs::create_dir_all(&out).unwrap();
-        picture.image.save(out.join(format!("{name}.png"))).unwrap();
+        picture.image.save(self.to_look_at(name)).unwrap();
     }
 
     fn copy_to_look_at(&self, name: &str) {
-        let out = self.within(&root().join(".context/gallery"));
-        std::fs::create_dir_all(&out).unwrap();
-        std::fs::copy(self.path(name), out.join(format!("{name}.png"))).unwrap();
+        std::fs::copy(self.path(name), self.to_look_at(name)).unwrap();
+    }
+
+    /// Where a picture is kept to look at, in a folder that's there, since a name can hold folders.
+    fn to_look_at(&self, name: &str) -> PathBuf {
+        let file = self.within(&root().join(".context/gallery")).join(format!("{name}.png"));
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        file
     }
 
     pub fn compare(&self, name: &str, drawn: &RgbaImage) -> Verdict {
@@ -87,6 +93,15 @@ impl Screens {
             .collect()
     }
 
+    /// Each image in the folder, or in the folders in it, that isn't one of `named`, by its name as `named` has it,
+    /// such as `components/chip-kinds/desk.pointer.wide/file`.
+    pub fn without_a_name(&self, named: &[String]) -> Vec<String> {
+        let mut found = Vec::new();
+        images_in(&self.dir(), "", &mut found);
+        found.retain(|name| !named.contains(name));
+        found
+    }
+
     /// A file kept beside the screens' images, by `name` with its extension.
     pub fn beside(&self, name: &str) -> PathBuf {
         self.dir().join(name)
@@ -102,6 +117,20 @@ impl Screens {
 
     fn path(&self, name: &str) -> PathBuf {
         self.dir().join(format!("{name}.png"))
+    }
+}
+
+/// Each PNG in `dir` and the folders in it, by its path from where the search began without `.png`.
+fn images_in(dir: &Path, prefix: &str, found: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            let folder = path.file_name().unwrap().to_string_lossy().into_owned();
+            images_in(&path, &format!("{prefix}{folder}/"), found);
+        } else if path.extension().is_some_and(|extension| extension == "png") {
+            let stem = path.file_stem().unwrap().to_string_lossy();
+            found.push(format!("{prefix}{stem}"));
+        }
     }
 }
 

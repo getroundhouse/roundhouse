@@ -11,7 +11,7 @@ use super::placed::placed;
 use super::sheet::{Mark, Sheet, Shown, picture};
 use super::warnings::warnings;
 use crate::id::Id;
-use crate::model::{Address, Board, Element, elements};
+use crate::model::{Address, Board, DrawnAt, Element, Node, drawn_at, elements};
 use crate::outline::Checked;
 
 /// How much of what's round a part `look` shows with it, in points, so the part is seen where it is.
@@ -77,7 +77,44 @@ pub fn compare(board: &Checked, ids: &[Id]) -> Result<Rendered, RenderError> {
     Ok(Rendered { image, warnings: warnings(&made, &laid, &within), scale, placed: Vec::new() })
 }
 
-/// The element's box and `around` more on every side, in whole points, as far as the board goes.
+/// A real component the board frames, as [`frames`] draws it.
+pub struct Framed {
+    pub id: Id,
+    /// What it's drawn for, which its picture's folder is named by, since its ID says only what `each` drew it for.
+    pub drawn_at: DrawnAt,
+    pub image: RgbaImage,
+}
+
+/// Each real component the board frames, cut from where it is on the board at its true size, so it's as wide as the
+/// board makes it, rather than as wide as it would be alone. One in another is drawn with it, so only the outermost is
+/// cut.
+pub fn frames(board: &Checked) -> Result<Vec<Framed>, RenderError> {
+    let (mut cx, laid) = lay_out(board, None)?;
+    let made = board.board();
+    let walked = elements(&made);
+    let framed: Vec<(&Id, &Address)> = walked
+        .iter()
+        .filter_map(|each| {
+            if let Element::Node(Node::Component(component)) = each.element {
+                Some((&component.id, &each.address))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let outermost = framed.iter().filter(|(_, at)| !framed.iter().any(|(_, other)| other != at && other.holds(at)));
+    let mut drawn = Vec::new();
+    for &(id, at) in outermost {
+        let region = region(&made, &laid, at, id, 0.0)?;
+        let image = in_pieces(&mut cx, board, &laid, None, region, PIECE)?;
+        drawn.push(Framed { id: id.clone(), drawn_at: drawn_at(&made, at), image });
+    }
+    Ok(drawn)
+}
+
+/// The element's box and `around` more on every side, in whole pixels of the picture, as far as the board goes. So an
+/// element on a half point is cut where it is, rather than with a row of what's round it, and moving it by half a
+/// point doesn't change its picture.
 fn region(board: &Board, laid: &Laid, at: &Address, id: &Id, around: f32) -> Result<Bounds<Pixels>, RenderError> {
     let Some(bounds) = laid.bounds(at) else {
         let holders = measured_elements(board, laid);
@@ -85,11 +122,13 @@ fn region(board: &Board, laid: &Laid, at: &Address, id: &Id, around: f32) -> Res
         let component = drawn_by.map_or_else(|| "a component".to_string(), |(_, label, _)| label.clone());
         return Err(RenderError::InAComponent { id: id.clone(), component });
     };
-    let (left, top) = ((bounds.left() - px(around)).floor(), (bounds.top() - px(around)).floor());
-    let (right, bottom) = ((bounds.right() + px(around)).ceil(), (bounds.bottom() + px(around)).ceil());
+    let before = |edge: Pixels| px((f32::from(edge) * SCALE).floor() / SCALE);
+    let after = |edge: Pixels| px((f32::from(edge) * SCALE).ceil() / SCALE);
+    let (left, top) = (before(bounds.left() - px(around)), before(bounds.top() - px(around)));
+    let (right, bottom) = (after(bounds.right() + px(around)), after(bounds.bottom() + px(around)));
     let drawn = laid.drawn;
     let (left, top) = (left.max(drawn.left()), top.max(drawn.top()));
-    let (right, bottom) = (right.min(drawn.right().ceil()), bottom.min(drawn.bottom().ceil()));
+    let (right, bottom) = (right.min(after(drawn.right())), bottom.min(after(drawn.bottom())));
     Ok(Bounds::new(point(left, top), size(right - left, bottom - top)))
 }
 
