@@ -3,7 +3,7 @@
 //! list is columns, two are columns and rows, and a third draws the grid again for each of its values, under a
 //! heading. There's no fourth: with four, the board's author draws the cases worth showing.
 
-use look::{Combination, Input, IssueState, PullRequestState, Reach, Signal, Space, Work};
+use look::{Combination, Input, IssueState, PullRequestState, Reach, Signal, Space, Width, Work};
 
 use super::layout::boxed;
 use super::part::{Part, What, here};
@@ -27,6 +27,11 @@ pub trait Named: Copy + 'static {
     fn input(self) -> Option<Input> {
         None
     }
+
+    /// The width its copies are drawn for, for a width, so each layout in them is that width's.
+    fn width(self) -> Option<Width> {
+        None
+    }
 }
 
 impl Named for Reach {
@@ -45,6 +50,16 @@ impl Named for Input {
     }
 
     fn input(self) -> Option<Input> {
+        Some(self)
+    }
+}
+
+impl Named for Width {
+    fn called(self) -> String {
+        self.name().into()
+    }
+
+    fn width(self) -> Option<Width> {
         Some(self)
     }
 }
@@ -204,7 +219,10 @@ impl<A: Named, B: Named, C: Named> EachAgain<A, B, C> {
 
 /// A value's name, and what its copies are drawn for.
 fn marked<V: Named>(value: V) -> (String, Vec<Scope>) {
-    let scopes = value.reach().map(Scope::of).into_iter().chain(value.input().map(Scope::of)).collect();
+    let scopes = (value.reach().map(Scope::of).into_iter())
+        .chain(value.input().map(Scope::of))
+        .chain(value.width().map(Scope::of))
+        .collect();
     (value.called(), scopes)
 }
 
@@ -231,7 +249,7 @@ fn drawn(at: Place, columns: usize, rows: usize, copies: Vec<Part>) -> Part {
 
 #[cfg(test)]
 mod tests {
-    use look::{Combination, Input, IssueState, Reach, Signal, Work};
+    use look::{Combination, Input, IssueState, Reach, Signal, Width, Work};
 
     use super::{List as _, Named};
 
@@ -241,6 +259,7 @@ mod tests {
 
         assert_eq!(Reach::ALL.map(Named::called), ["desk", "handheld"]);
         assert_eq!([Input::Pointer, Input::Touch].map(Named::called), ["pointer", "touch"]);
+        assert_eq!(Width::ALL.map(Named::called), ["compact", "regular", "wide"]);
         assert_eq!(
             [Combination::COMPUTER, Combination::PHONE, not_real].map(Named::called),
             ["computer", "phone", "desk-touch"]

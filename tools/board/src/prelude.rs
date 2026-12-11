@@ -7,7 +7,7 @@ pub use look;
 pub use look::{
     BadgeKind, BannerKind, ButtonKind, CardKind, CardWidth, ChipKind, ChipSize, Color, Combination, ControlSize,
     Corner, CountKind, DialogWidth, IconSize, Input, IssueState, KeyKind, PillKind, PullRequestState, Reach, RowSize,
-    Signal, Size, Space, Strength, Type, Work,
+    Signal, Size, Space, Strength, Type, Width, Work,
 };
 // And `transcript` for the transcript's, such as `transcript::call_line(…)`.
 pub use transcript;

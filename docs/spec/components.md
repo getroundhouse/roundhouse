@@ -18,8 +18,10 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 | A sheet | Width: compact | A regular or wide layout opens a dialog, or a card over the rest |
 | A dialog | Width: regular and wide | A compact layout opens a sheet, or the whole screen for a task of several steps |
 | Tabs | Width: regular and wide | In a compact layout the screen's title opens a menu of what the tabs hold |
+| A button beside what it acts on, such as a call line's Open | Width: compact | Only its icon, so what it acts on keeps the room |
+| A call's line | Width: compact | Its title and what it names on the first row, cut off where they don't fit, and what follows on the rows under it |
 
-*Not built:* a list's row washed when it's pressed under touch, rather than under the pointer, as `look.md` says, which #2883 has.
+*Not built:* a list's row washed when it's pressed under touch, rather than under the pointer, as `look.md` says, which #2883 has. A button beside what it acts on with only its icon, and a call's line on more than one row, at a compact width.
 
 ## Buttons
 

@@ -2,8 +2,10 @@
 //! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::v_flex;
-use gpui_kit::{AppContext as _, Div, IntoElement, ParentElement as _, WeakEntity, Window};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext as _, Div, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div,
+};
 use look::on_boards::Undecided;
 use look::{LineText, Signal, Size, Type, Typeset as _};
 use protocol::capability::approvals::{Asks as Asking, Request};
@@ -13,7 +15,7 @@ use protocol::event::EventBody;
 use serde_json::json;
 
 use crate::questions::{Asks, ToolUse};
-use crate::rows::{denied_line, failed_line, working_line_of};
+use crate::rows::{CallLine, bubble, denied_line, failed_line, narrowed, prompt_row, working_line_of};
 use crate::{QuestionPanel, call_line};
 
 /// A call's line and the lines under it, which take their text from the chat they're in.
@@ -86,4 +88,56 @@ pub fn refused_step(title: &'static str, said: &'static str) -> Undecided {
             .child(denied_line(Some(said), Some(said), window, cx))
             .into_any_element()
     })
+}
+
+/// From, then the chip of the chat that sent a prompt.
+fn sent_by(chip: look::Chip, window: &Window, cx: &App) -> Div {
+    let from = div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child("From");
+    h_flex().gap(look::Space::Small).items_center().child(from).child(chip)
+}
+
+fn said(text: SharedString, window: &Window) -> Div {
+    div().typeset(look::Type::Body, window).child(text)
+}
+
+/// A prompt you sent, as the app draws one now, so one another chat sent is seen beside it.
+pub fn yours(text: impl Into<SharedString>) -> Undecided {
+    let text = text.into();
+    Undecided::new(move |window, cx| {
+        prompt_row().child(narrowed(bubble(cx).child(said(text, window)))).into_any_element()
+    })
+}
+
+/// A prompt another chat sent, in a bubble with an edge and no fill, at the right, with who sent it as its first line,
+/// at the bubble's right, as O3 decided.
+pub fn outlined_bubble_with_who_inside(from: look::Chip, text: impl Into<SharedString>) -> Undecided {
+    let text = text.into();
+    Undecided::new(move |window, cx| {
+        let bubble = bubble(cx)
+            .bg(gpui_kit::transparent_black())
+            .border(look::EDGE)
+            .border_color(look::colors(cx).control_edge)
+            .child(sent_by(from, window, cx).justify_end())
+            .child(said(text, window));
+        prompt_row().child(narrowed(bubble)).into_any_element()
+    })
+}
+
+/// A line's Open: its word and arrow, and only its arrow in a compact layout, so the line keeps room for the chip it's
+/// about, as O7 decided. Built here until a call line draws its own Open.
+pub fn open(id: &'static str) -> Undecided {
+    Undecided::new(move |window, _| {
+        let (kind, size) = (look::ButtonKind::Outlined, look::ControlSize::Small);
+        if look::Width::of(window) == look::Width::Compact {
+            look::icon_button(id, kind, size, IconName::ArrowUpRight).into_any_element()
+        } else {
+            look::button(id, kind, size, "Open").icon(IconName::ArrowUpRight).into_any_element()
+        }
+    })
+}
+
+/// A line that, in a compact layout, has a row for its title and what it names, and rows under it for what follows,
+/// as O8 decided. Built here until a call line draws it.
+pub fn in_two_rows_when_compact(line: CallLine) -> CallLine {
+    line.in_two_rows_when_compact()
 }

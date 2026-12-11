@@ -3,8 +3,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
-    relative,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window,
+    div, relative,
 };
 use look::{IconSizing as _, RightClickMenu as _, Shaped as _, Typeset as _};
 
@@ -47,13 +47,8 @@ pub(super) fn prompt_bubble(
     let faint = state != Some(PromptState::Taken);
     let dropped = state == Some(PromptState::Dropped);
     let copy = typed.then(|| copy_button(key, text, window, cx)).flatten();
-    let bubble = v_flex()
+    let bubble = bubble(cx)
         .id(key.element("bubble"))
-        .gap(look::Space::Medium)
-        .px(look::Space::Large)
-        .py(look::Space::Medium)
-        .corners(look::Corner::Control)
-        .bg(colors.prompt)
         .when(faint, |d| d.opacity(0.6))
         .children(attachments::view(carried, window, cx))
         .when(typed, |d| {
@@ -65,12 +60,11 @@ pub(super) fn prompt_bubble(
         .test_support();
     let bubble =
         if typed { bubble.copied_by_a_long_press(text.to_string(), window) } else { bubble.into_any_element() };
-    let bubble = v_flex().relative().max_w(relative(WIDEST_SHARE)).child(bubble).children(copy);
+    let bubble = narrowed(bubble).children(copy);
     // The row, so the button stays while the pointer moves from the bubble onto it.
-    row()
+    prompt_row()
         .id(key.element("prompt-row"))
         .group(GROUP)
-        .items_end()
         .child(bubble)
         .when(dropped, |d| {
             d.child(
@@ -82,6 +76,26 @@ pub(super) fn prompt_bubble(
         })
         .test_support()
         .into_any_element()
+}
+
+/// What a prompt's text and what it carries are set in.
+pub(crate) fn bubble(cx: &App) -> Div {
+    v_flex()
+        .gap(look::Space::Medium)
+        .px(look::Space::Large)
+        .py(look::Space::Medium)
+        .corners(look::Corner::Control)
+        .bg(look::colors(cx).prompt)
+}
+
+/// No wider than most of the column.
+pub(crate) fn narrowed(bubble: impl IntoElement) -> Div {
+    v_flex().relative().max_w(relative(WIDEST_SHARE)).child(bubble)
+}
+
+/// A prompt's row, which holds it at the column's right.
+pub(crate) fn prompt_row() -> Div {
+    row().items_end()
 }
 
 fn said_out_loud(text: AnyElement, window: &Window, cx: &App) -> impl IntoElement {

@@ -18,7 +18,7 @@ pub(crate) struct For {
     /// The values' names, the column's first, then the row's and the grid's, such as `handheld`, which label the
     /// copy's column, row and grid, and are before each ID in it.
     pub names: Vec<String>,
-    /// What it's drawn for, the outermost first: a reach, an input or both for each value that's a dimension's or a
+    /// What it's drawn for, the outermost first: a reach, an input, a width, or a reach and an input for a
     /// combination, and nothing for a state.
     pub scopes: Vec<Scope>,
     pub content: Vec<Node>,
