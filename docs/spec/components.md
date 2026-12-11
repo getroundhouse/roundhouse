@@ -162,7 +162,8 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Fields
 
-- **A field on its own is boxed, and one in what frames it is bare,** as the owner decided. A boxed field has the edge of something to use, a faint fill and a copper ring while it's typed in, such as the rename dialog's, a setting's and Settings' search. A bare field is set in something that frames it already, such as Home's search in its bar and the find bar's, so it has none of them. `look::FieldKind` holds the kinds. *Unconfirmed:* the fill, `control_edge` at 30%, and the edge turning copper with the ring.
+- **A field on its own is boxed, and one in what frames it is bare,** as the owner decided. A boxed field has the edge of something to use and a faint fill, such as the rename dialog's, a setting's and Settings' search. A bare field is set in something that frames it already, such as Home's search in its bar and the find bar's, so it has none of them. `look::FieldKind` holds the kinds. *Unconfirmed:* the fill, `control_edge` at 30%.
+- **A field that has the keyboard shows it with a copper edge and the caret, in place of the ring,** as the owner decided on 2026-12-11. The ring round a field was the strongest thing in a dialog as it opened. A button keeps its ring, since it has no caret, and a bare field shows the caret alone.
 - **A field is one of a control's sizes, as tall as the buttons beside it,** as the owner decided. It's large in a dialog, regular in a setting's panel and Settings' search, and small in the find bar. What's typed is its size's kind of text, and it leaves its size's room at each end. An icon before what's typed, such as a search's, is as big as a square's icon of its size, in the muted text's colour. *Unconfirmed.*
 - **What a field says while it's empty is faint, as a hint is,** such as Search settings, as the owner decided. So is what the composer says while it's empty.
 
@@ -170,8 +171,8 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 | Name | For |
 |---|---|
-| `Boxed` | On its own, with an edge and a faint fill, and a copper ring while it's typed in, such as a dialog's, a setting's or Settings' search |
-| `Bare` | Set in something that frames it already, with no edge, fill or ring, such as Home's search in its bar or the find bar's |
+| `Boxed` | On its own, with an edge and a faint fill, and a copper edge while it's typed in, such as a dialog's, a setting's or Settings' search |
+| `Bare` | Set in something that frames it already, with no edge or fill, such as Home's search in its bar or the find bar's |
 
 **Every kind of field in every state, at the regular size: empty, with something typed, typed in and off, as the app draws each.** Each typed in is pressed for real, one at a time. *Unconfirmed.*
 
@@ -240,7 +241,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 - **The app asks and tells in its own dialogs, never in the system's alert,** as the owner decided, so each looks and answers like the rest of the app. The dialogs cover disconnecting an account, removing a GitHub app, quitting, archiving anyway, and closing or moving a chat whose agent is working. They also cover what went wrong deleting dictation's model or saving settings, and About Roundhouse. The system's own windows for choosing a file stay.
 - **Enter confirms a dialog, as its last answer does, and Escape closes it, as Cancel does.** A dialog that asks before stopping or losing something is the exception. There Enter keeps things as they are, as Escape does, so a key pressed without reading loses nothing. A dialog that can't be confirmed yet, such as a rename with nothing typed, stays open. *Unconfirmed.*
-- **A dialog takes the focus to its first control as it opens, without drawing that control's focus ring until the keyboard is used,** as the owner decided. So a screen reader and the keyboard start inside the dialog, while one opened with the pointer shows no ring. A field draws its ring whenever it's typed in, as the boxed field above says. *Unconfirmed:* that a button anywhere draws its ring only once the keyboard has been used, so a clicked button shows none, as on a Mac, and that a dialog opened from a shortcut shows the ring at once.
+- **A dialog takes the focus to its first control as it opens, without drawing that control's focus ring until the keyboard is used,** as the owner decided. So a screen reader and the keyboard start inside the dialog, while one opened with the pointer shows no ring. A field has no ring, and shows the keyboard whenever it's typed in, as the rule on a field with the keyboard says. *Unconfirmed:* that a button anywhere draws its ring only once the keyboard has been used, so a clicked button shows none, as on a Mac, and that a dialog opened from a shortcut shows the ring at once.
 - **A dialog that's only what's in it draws all of itself,** with the one shadow a dialog has. The new workspace's composer is one, in the composer's fill and corners. An image opened from a chat or a proposal is another: a panel as big as the window allows, on the inset colour, with a thin edge and a card's corners, holding a bar and the image. A click on the image closes it. *Unconfirmed.*
 - **A dialog dims everything behind it to 45% of its brightness,** under the shadow's black at `XStrong`, as the owner decided, so it's plainly the one thing to deal with, and what's behind it reads as out of reach. *Not built:* the kit draws a dialog's shadow itself, fainter than the one shadow.
 - **A dialog is as wide as what it holds needs, of three widths,** unless the window is narrower. `look::DialogWidth` holds them. *Unconfirmed.*
