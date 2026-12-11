@@ -14,6 +14,14 @@ pub enum Input {
 }
 
 impl Input {
+    /// What it's called, such as where a board shows what's drawn for it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Input::Pointer => "pointer",
+            Input::Touch => "touch",
+        }
+    }
+
     /// The input what's being drawn in `window` is for: the nearest [`DrawnFor::around`]'s, or else the window's. A
     /// handler finds the window's, since it runs after the drawing, so what's built as a handler runs, such as a menu,
     /// is told the input where it was drawn.

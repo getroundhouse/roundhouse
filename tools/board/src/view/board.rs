@@ -7,10 +7,10 @@ use look::{Colors, Space};
 
 use super::measured::holding;
 use super::nodes::{frame, node};
-use super::parts::{group, head, note_box, option_alone, question, rail, section};
+use super::parts::{head, note_box, option_alone, question, rail, section};
 use super::pins::Pins;
 use crate::id::Id;
-use crate::model::{Address, Board, Decided, Element, Node, Part, Question, Step, find};
+use crate::model::{Address, Board, Build, Decided, Element, Node, Part, Question, Scope, Step, find, scopes_around};
 use crate::outline::Checked;
 
 /// What's drawn, which the window is measured by.
@@ -131,13 +131,17 @@ impl BoardView {
         let Some(walked) = find(board, id) else { return div().into_any_element() };
         let address = walked.address.clone();
         let drawn = match walked.element {
-            Element::Node(Node::Group(each)) => group(each, &address, &self.pins, window, cx),
-            // Its picture is set into a board drawn at a desk's sizes, so it's on the board's colour.
-            Element::Node(each @ Node::Component(component)) if component.handheld => {
-                let drawn = node(each, &address, &self.pins, window, cx);
-                return div().flex_none().bg(colors.pane).text_color(colors.text).child(drawn).into_any_element();
+            // Drawn for the value of each copy of `each` it's in, as it is on the board.
+            Element::Node(each) => {
+                let on_the_ground = matches!(each, Node::Group(_));
+                let (each, at, pins) = (each.clone(), address.clone(), self.pins.clone());
+                let build: Build = Box::new(move |window, cx| node(&each, &at, &pins, window, cx));
+                let drawn = Scope::all_around(scopes_around(board, &address), build)(window, cx);
+                if !on_the_ground {
+                    return drawn;
+                }
+                drawn
             }
-            Element::Node(each) => return node(each, &address, &self.pins, window, cx),
             Element::Section(each) => section(each, &address, &self.pins, window, cx),
             Element::Question(each) => question(each, &address, &self.pins, window, cx),
             Element::Choice(each) => option_alone(board, each, &address, &self.pins, window, cx),

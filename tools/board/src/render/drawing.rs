@@ -5,7 +5,6 @@ use gpui_kit::{Bounds, Context, ElementId, HeadlessAppContext, Pixels, Point, Si
 use image::{RgbaImage, imageops};
 
 use super::error::RenderError;
-use super::handheld::pictures;
 use super::icons::Icons;
 use super::laid::Laid;
 use super::placed::{Placed, placed};
@@ -173,14 +172,12 @@ pub(super) fn whole_pixels(points: f32) -> u32 {
 pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessAppContext, Laid), RenderError> {
     let made = board.board();
     let alone = only.map(|id| address(&made, id)).transpose()?;
-    let drawn_for = board.drawn_for();
-    let mut cx = headless::app(drawn_for, &text_system()?, Icons);
+    // A part for another reach or input is drawn for it where it's drawn, with `each`.
+    let mut cx = headless::app(look::Combination::COMPUTER, &text_system()?, Icons);
     let shown = images(&made, board.screens(), alone.as_ref())?;
-    let at_a_handheld = pictures(&made, board.handheld(), drawn_for.reach)?;
     cx.update(|cx| {
         look::hold_still(0, cx);
         cx.set_global(shown.clone());
-        cx.set_global(at_a_handheld);
     });
     let mut pins = Pins::of(&made);
     let mut passes = 0;

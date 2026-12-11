@@ -5,17 +5,21 @@ use look::{Color, Corner, Space, Strength, Type, Work};
 
 use super::drafts::PartSize;
 use super::part::{Part, What, id_of};
-use crate::model::{Align, Arrange, At, Boxed, Cut, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle};
+use crate::model::{
+    Align, Arrange, At, BoxKind, Boxed, Cut, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle,
+};
 use crate::refusal::Problem;
 
-const BOXES: &[&str] = &["stack", "across", "grid", "panel"];
-const FLEXED: &[&str] = &["stack", "across", "grid", "panel", "text"];
-const SIZED: &[&str] = &["stack", "across", "grid", "panel", "text", "section", "part", "question", "option", "rail"];
+const BOXES: &[&str] = &["stack", "across", "grid", "panel", "each"];
+const FLEXED: &[&str] = &["stack", "across", "grid", "panel", "each", "text"];
+const SIZED: &[&str] =
+    &["stack", "across", "grid", "panel", "each", "text", "section", "part", "question", "option", "rail"];
 const WIDE: &[&str] = &[
     "stack",
     "across",
     "grid",
     "panel",
+    "each",
     "text",
     "section",
     "part",
@@ -27,17 +31,21 @@ const WIDE: &[&str] = &[
     "recommend",
     "note",
 ];
-const PLACED: &[&str] = &["stack", "across", "grid", "panel", "text", "section", "question", "note", "rail"];
-const INKED: &[&str] = &["stack", "across", "grid", "panel", "text", "icon", "shape"];
+const PLACED: &[&str] = &["stack", "across", "grid", "panel", "each", "text", "section", "question", "note", "rail"];
+const INKED: &[&str] = &["stack", "across", "grid", "panel", "each", "text", "icon", "shape"];
 const HOLDERS: &[&str] = &["section", "part", "question", "option", "stack", "across", "grid", "panel", "holder"];
 const NAMED: &[&str] =
-    &["section", "part", "screen", "stack", "across", "grid", "panel", "text", "icon", "shape", "mark", "note"];
+    &["section", "part", "screen", "stack", "across", "grid", "panel", "each", "text", "icon", "shape", "mark", "note"];
 
 impl Part {
     /// What it holds, in order.
     #[track_caller]
     #[must_use]
     pub fn of<const N: usize>(mut self, parts: [Part; N]) -> Self {
+        // What `each` holds is what its helper makes.
+        if matches!(&self.what, What::Box { boxed, .. } if boxed.kind == BoxKind::Each) {
+            return self.not_for("of", HOLDERS);
+        }
         let Some(held) = self.what.held() else { return self.not_for("of", HOLDERS) };
         held.extend(parts);
         self
@@ -183,20 +191,6 @@ impl Part {
     pub fn window(mut self) -> Self {
         let What::Screen { drawn, .. } = &mut self.what else { return self.not_for("window", &["screen"]) };
         drawn.window = true;
-        self
-    }
-
-    /// The component at a handheld's sizes, on a board that's otherwise at a desk's, so a size is seen at both. Its
-    /// picture is drawn by another process, since a process draws at one reach.
-    #[track_caller]
-    #[must_use]
-    pub fn handheld(mut self) -> Self {
-        let What::Frame { component, .. } = &mut self.what else {
-            return self.not_for("handheld", &["frame", "holder"]);
-        };
-        if let Some(component) = component {
-            component.handheld = true;
-        }
         self
     }
 

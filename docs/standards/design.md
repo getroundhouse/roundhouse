@@ -45,7 +45,7 @@ A design is set out on boards. A board is a Rust file in `design/boards`, in a f
 - **How a part is now is never drawn by hand.** It's the gallery's approved picture of a screen, or a real component in a real state.
 - **A foundation's values come from one place, `look`.** The board draws them from what `look` holds as it's drawn, at a desk's sizes and at a handheld's. So a retuned value changes the board, and nothing on it is retyped or kept as a picture. No approved picture holds a foundation's values, as the owner decided: a change to the design needs his approval, and that's the gate.
 - **An option that isn't built is built in the app or drawn on the board from components,** as the case needs. Built in the app, it's the true picture in its place. Drawn on the board, it's quicker to change.
-- **A design for a handheld is shown with the iPhone gallery's screens,** and a component or a value at a handheld's sizes is drawn on the board with `.handheld()`.
+- **A design for a handheld is shown with the iPhone gallery's screens,** and a component or a value at a handheld's sizes is drawn on the board with `each`, beside it at a desk's.
 - **Content is made up,** as a fixture's is, since the repo is public.
 - **A board's picture isn't committed.** It's drawn from the file whenever it's looked at.
 

@@ -4,7 +4,8 @@
 //! - one function that takes nothing and returns `Board`, which is the board, and which the `boards` program finds by
 //!   its file's name;
 //! - helper functions, each taking parameters, as plain names such as `name: &str` or `chosen: bool`, and returning a
-//!   `Part`, which the board and other helpers call, though none calls itself, however far round.
+//!   `Part`, which the board and other helpers call, or give to `each` by name, though none calls itself, however far
+//!   round.
 //!
 //! Each function's body is one expression of calls, method calls, arrays, paths and literals. So a board has no `let`,
 //! closures, `if`, `match`, loops or macros, and no size or colour but a token, so it's the board's parts and never
@@ -305,6 +306,12 @@ fn called<'a>(expr: &Expr, helpers: &[&'a str], found: &mut Vec<&'a str>) {
         Expr::MethodCall(call) => {
             self::called(&call.receiver, helpers, found);
             call.args.iter().for_each(|arg| self::called(arg, helpers, found));
+        }
+        // Named and not called, it's given to `each`, which calls it.
+        Expr::Path(named) => {
+            if let Some(helper) = helpers.iter().find(|helper| named.path.is_ident(**helper)) {
+                found.push(helper);
+            }
         }
         Expr::Array(array) => array.elems.iter().for_each(|each| self::called(each, helpers, found)),
         Expr::Paren(paren) => self::called(&paren.expr, helpers, found),

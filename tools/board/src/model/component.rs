@@ -17,8 +17,6 @@ pub(crate) struct Component {
     /// What it holds that the board draws, such as a list row's words.
     pub children: Vec<Node>,
     pub draw: Draw,
-    /// Drawn at a handheld's sizes, whatever reach the rest of the board is drawn at.
-    pub handheld: bool,
 }
 
 /// `look`'s builder for a component, which is used up as it's drawn, so a board is made again for each frame it's drawn

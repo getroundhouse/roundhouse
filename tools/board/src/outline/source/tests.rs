@@ -99,6 +99,16 @@ fn a_helper_takes_parameters_and_makes_a_part_with_no_control_flow() {
         board_with("    board(\"S\")")
     );
     assert_eq!(refused(&round), [(Code::CallsItself("a".into()), 9), (Code::CallsItself("b".into()), 13)]);
+
+    let given_to_each = format!(
+        "{}
+fn a() -> Part {{
+    each(Reach::ALL, a)
+}}
+",
+        board_with("    board(\"S\")")
+    );
+    assert_eq!(refused(&given_to_each), [(Code::CallsItself("a".into()), 9)]);
 }
 
 #[test]

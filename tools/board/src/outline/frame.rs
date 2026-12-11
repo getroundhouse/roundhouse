@@ -28,7 +28,7 @@ pub fn holder<C: IntoElement + ParentElement + 'static>(id: &str, component: C) 
 fn framed<C>(id: &str, written: &'static str, holds: bool, fault: Option<Problem>, draw: Draw) -> Part {
     let mut refused = Vec::new();
     let id = id_of(id, written, &mut refused);
-    let component = id.map(|id| Component { id, name: named::<C>(), children: Vec::new(), draw, handheld: false });
+    let component = id.map(|id| Component { id, name: named::<C>(), children: Vec::new(), draw });
     let mut part = Part { refused, ..Part::new(What::Frame { component, holds, children: Vec::new() }) };
     if let Some(fault) = fault {
         part.refuse(fault);

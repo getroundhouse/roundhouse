@@ -16,6 +16,15 @@ impl Combination {
     /// A handheld's reach, with touch: the iPhone app.
     pub const PHONE: Combination = Combination { reach: Reach::Handheld, input: Input::Touch };
 
+    /// What it's called, for one of the few that are real, such as where a board shows what's drawn for it.
+    pub const fn name(self) -> Option<&'static str> {
+        match self {
+            Combination::COMPUTER => Some("computer"),
+            Combination::PHONE => Some("phone"),
+            Combination { .. } => None,
+        }
+    }
+
     /// The combination what's being drawn in `window` is for, as [`Reach::of`] and [`Input::of`] say.
     pub fn of(window: &Window) -> Combination {
         Combination { reach: Reach::of(window), input: Input::of(window) }

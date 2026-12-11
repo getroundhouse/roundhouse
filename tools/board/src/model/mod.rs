@@ -4,6 +4,7 @@
 mod board;
 mod check;
 mod component;
+mod each;
 mod layout;
 mod node;
 mod status;
@@ -13,6 +14,7 @@ pub use board::Arrange;
 pub(crate) use board::{Arranged, Board, Choice, Decided, Note, Part, Question, Rail, Recommend, Said, Section};
 pub(crate) use check::{About, check};
 pub(crate) use component::{Component, Draw};
+pub(crate) use each::{Build, For, Scope, scopes_around};
 pub use layout::{Align, Flex, IntoLength, Justify, Length, Sides};
 pub(crate) use layout::{At, Edge, Sizing};
 pub(crate) use node::{

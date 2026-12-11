@@ -36,7 +36,7 @@ pub fn grid(columns: u16) -> Part {
 }
 
 #[track_caller]
-fn boxed(kind: BoxKind) -> Part {
+pub(super) fn boxed(kind: BoxKind) -> Part {
     let boxed = Boxed {
         id: None,
         kind,
