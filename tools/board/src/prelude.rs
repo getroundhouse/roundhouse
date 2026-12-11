@@ -15,7 +15,7 @@ pub use transcript;
 // A board names `values` for a foundation's values drawn from `look`, such as `values::greys()`.
 pub use crate::model::{Align, Arrange, Flex, Justify, Length, Sides, Status};
 pub use crate::outline::{
-    Board, Part, Shape, across, board, cost, decided, each, frame, grid, holder, icon, mark, note, option, panel, part,
-    question, rail, recommend, reuse, says, screen, section, shape, stack, text, words,
+    Board, Part, Shape, across, board, cost, decided, each, explained, frame, grid, holder, icon, mark, note, option,
+    panel, part, question, rail, recommend, reuse, says, screen, section, shape, stack, text, words,
 };
 pub use crate::values;

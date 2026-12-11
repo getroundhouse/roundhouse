@@ -5,25 +5,6 @@
 
 use board::prelude::*;
 
-// One principle: its name and the reason for it.
-fn principle(headline: &str, why: &str) -> Part {
-    across().gap(Space::Large).align(Align::Start).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
-        text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-        text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
-    ])
-}
-
-// A principle with a picture of it under it, for one that can't be seen in the values.
-fn shown(headline: &str, why: &str, picture: Part) -> Part {
-    stack().gap(Space::Medium).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
-        across().gap(Space::Large).align(Align::Start).of([
-            text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-            text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
-        ]),
-        picture,
-    ])
-}
-
 // A line of sample text over a muted label that says what it shows.
 fn sample(label: &str, shown: Part) -> Part {
     stack().width(280).gap(Space::XSmall).of([shown, text(label).typeset(Type::Detail).ink(Color::text_muted())])
@@ -40,26 +21,26 @@ pub fn r#type() -> Board {
         section("Principles").id("principles").of([
             says("The principles all text follows."),
             stack().of([
-                principle(
+                explained(
                     "The system font, small but readable",
                     "Body text is small enough to keep many agents in view and still easy to read. Secondary text is muted, at the same size or one size smaller.",
                 ),
-                shown(
+                explained(
                     "Medium for emphasis, never bold",
                     "The app's own emphasis, like a card's title, is medium weight. Emphasis someone wrote, like bold in a reply, is semibold. Nothing is bold, because bold is too loud in a dense layout.",
-                    screen("cache-expiring").id("semibold").cut(306, 276, 580, 146),
-                ),
-                principle("Letters as the font draws them", "macOS's font thickening is turned off, so a weight looks the same in every colour."),
-                shown(
+                )
+                .of([screen("cache-expiring").id("semibold").cut(306, 276, 580, 146)]),
+                explained("Letters as the font draws them", "macOS's font thickening is turned off, so a weight looks the same in every colour."),
+                explained(
                     "A name only changes when it needs you",
                     "In a list of similar things, like workspaces or chat tabs, a name's colour and weight change only for something that needs you, such as an unread reply. The selected item is shown by its background or underline. Names are read side by side, so any change to one reads as news.",
-                    screen("cache-expiring").id("sidebar").cut(0, 252, 290, 290),
-                ),
-                principle(
+                )
+                .of([screen("cache-expiring").id("sidebar").cut(0, 252, 290, 290)]),
+                explained(
                     "Every kind of text has a name",
                     "Text is set by a named kind that says what it's for, so a size means the same thing everywhere. Two kinds can be the same size today, like details and code, and still change separately later.",
                 ),
-                principle(
+                explained(
                     "One baseline per line",
                     "Text of different sizes or fonts on one line shares a baseline, like the words of a sentence. Icons stay centred, and so does text on a shape such as a button.",
                 ),

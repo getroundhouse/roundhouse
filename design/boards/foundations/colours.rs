@@ -5,25 +5,6 @@
 
 use board::prelude::*;
 
-// A headline with the explanation beside it: a principle, or one way a colour is derived.
-fn explained(headline: &str, why: &str) -> Part {
-    across().gap(Space::Large).align(Align::Start).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
-        text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-        text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
-    ])
-}
-
-// A principle with a picture of it under it, for one that can't be seen in the values.
-fn shown(headline: &str, why: &str, picture: Part) -> Part {
-    stack().gap(Space::Medium).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
-        across().gap(Space::Large).align(Align::Start).of([
-            text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-            text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
-        ]),
-        picture,
-    ])
-}
-
 pub fn colours() -> Board {
     board("Colours").status(Status::Ready).of([
         says("How Roundhouse uses colour: the principles, how each colour is derived, and every colour as this checkout draws it. There are no open questions."),
@@ -38,25 +19,25 @@ pub fn colours() -> Board {
                     "A calm, warm, dark field",
                     "The greys are near-black with a slight tint of the brand's copper, so the app reads as one calm surface with a few raised things on it. There's only a dark theme. A light theme would give the same roles a second set of values.",
                 ),
-                shown(
+                explained(
                     "Status colours only mean status",
                     "Copper is the brand colour and never a status. File icons are coloured, but they only appear where a status never does. So a status colour can't be mistaken for anything else. Amber marks a card that needs you, and red marks where the agent stopped short.",
-                    screen("card-kinds").id("needs-and-stopped").cut(372, 150, 536, 340),
-                ),
-                shown(
+                )
+                .of([screen("card-kinds").id("needs-and-stopped").cut(372, 150, 536, 340)]),
+                explained(
                     "Familiar where people know it",
                     "Diffs, code and pull requests use the colours people already know from review tools, the Dark+ theme and GitHub. The one exception is green, where the app has one green for everything, so an open pull request uses the app's green rather than GitHub's.",
-                    across().align(Align::Start).gap(Space::XLarge).of([
-                        screen("diff").id("diff").cut(0, 84, 598, 180),
-                        across().gap(Space::Small).of([
-                            frame("pr-open", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1021").state(PullRequestState::Open)),
-                            frame("pr-merged", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1024").state(PullRequestState::Merged)),
-                            frame("pr-closed", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1025").state(PullRequestState::Closed)),
-                            frame("pr-draft", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1022").state(PullRequestState::Draft)),
-                            frame("pr-queued", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1023").state(PullRequestState::Queued)),
-                        ]),
+                )
+                .of([across().align(Align::Start).gap(Space::XLarge).of([
+                    screen("diff").id("diff").cut(0, 84, 598, 180),
+                    across().gap(Space::Small).of([
+                        frame("pr-open", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1021").state(PullRequestState::Open)),
+                        frame("pr-merged", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1024").state(PullRequestState::Merged)),
+                        frame("pr-closed", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1025").state(PullRequestState::Closed)),
+                        frame("pr-draft", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1022").state(PullRequestState::Draft)),
+                        frame("pr-queued", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1023").state(PullRequestState::Queued)),
                     ]),
-                ),
+                ])]),
                 explained(
                     "Steps, not one-offs",
                     "Colours come from a few scales. The greys are even steps of one ramp, text colours are set to contrast targets measured with APCA, and see-through colours use one of seven strengths. A new colour is a choice from a scale, not a new value.",

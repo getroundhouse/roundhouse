@@ -4,25 +4,6 @@
 
 use board::prelude::*;
 
-// One principle: its name and the reason for it.
-fn principle(headline: &str, why: &str) -> Part {
-    across().gap(Space::Large).align(Align::Start).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
-        text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-        text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
-    ])
-}
-
-// A principle with a picture of it under it, for one that can't be seen in the values.
-fn shown(headline: &str, why: &str, picture: Part) -> Part {
-    stack().gap(Space::Medium).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
-        across().gap(Space::Large).align(Align::Start).of([
-            text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-            text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
-        ]),
-        picture,
-    ])
-}
-
 // Something decided that the app doesn't do yet: what was decided, and what the app does today.
 fn not_built(decided: &str, today: &str) -> Part {
     across().gap(Space::Large).align(Align::Start).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
@@ -37,32 +18,32 @@ pub fn motion() -> Board {
         section("Principles").id("principles").of([
             says("The principles all motion follows."),
             stack().of([
-                principle(
+                explained(
                     "Motion shows where something went",
                     "A panel slides out past its edge, a row slides to its new place, and a scroll passes the rows on its way. Things that appear and disappear in place fade.",
                 ),
-                principle(
+                explained(
                     "Never slow enough to wait for",
                     "Motion is quick. Things that open from something, like a menu, are quicker still, because they're opened many times a day.",
                 ),
-                principle(
+                explained(
                     "Slows as it arrives",
                     "Everything uses one curve, ease-out cubic, so the start feels like a response and the end feels like settling.",
                 ),
-                principle(
+                explained(
                     "Continues from where it is",
                     "A motion that's reversed partway doesn't jump. Once it's at rest it asks for no more frames, so an idle window draws nothing.",
                 ),
-                shown(
+                explained(
                     "Work moves while it's happening",
                     "The status mark's light, a task's ring and a subagent's robot move for as long as the work goes on, and stop when it does. The status mark is shown in each of its states, held still.",
-                    screen("mark-states").id("marks"),
-                ),
-                principle(
+                )
+                .of([screen("mark-states").id("marks")]),
+                explained(
                     "Reduce Motion is respected",
                     "With Reduce Motion on, things that slide or scroll jump to where they're going, and the mark, the ring and the robot hold still. Fades still fade, because a fade moves nothing across the screen.",
                 ),
-                principle(
+                explained(
                     "A little more in the right places",
                     "Motion can be more expressive where it helps. Each such place is designed case by case, with the part it belongs to.",
                 ),

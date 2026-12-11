@@ -24,6 +24,6 @@ pub use frame::{frame, holder};
 pub use layout::{PartSize, Shape, across, grid, icon, mark, panel, shape, stack, text, words};
 pub use part::Part;
 pub use parts::{
-    Board, board, cost, decided, note, option, part, question, rail, recommend, reuse, says, screen, section,
+    Board, board, cost, decided, explained, note, option, part, question, rail, recommend, reuse, says, screen, section,
 };
 pub use source::Code;
