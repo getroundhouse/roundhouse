@@ -96,3 +96,10 @@ value!(
     motions,
     super::motions::drawn
 );
+value!(
+    /// Every `look::Width` as a band of rems from its narrowest, with where it starts in points at the reach it's
+    /// drawn at.
+    Widths,
+    widths,
+    super::widths::drawn
+);

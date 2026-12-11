@@ -15,9 +15,10 @@ mod motions;
 mod spaces;
 mod strengths;
 mod table;
+mod widths;
 
 pub use every::{
     CodeLineSpacings, Colours, Controls, Corners, Greys, Heights, Icons, KindsOfText, MadeColours, Motions, Spaces,
-    Strengths, code_lines, colours, controls, corners, greys, heights, icons, kinds_of_text, made_colours, motions,
-    spaces, strengths,
+    Strengths, Widths, code_lines, colours, controls, corners, greys, heights, icons, kinds_of_text, made_colours,
+    motions, spaces, strengths, widths,
 };

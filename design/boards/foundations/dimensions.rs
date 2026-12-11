@@ -1,6 +1,6 @@
 // The Dimensions foundation board: how each client is designed for its device, the three dimensions what's drawn
-// varies by, what each decides, and the combinations that are real. Reach and input are drawn from `look` as the board
-// is drawn. Width isn't in `look` yet, so it's shown with gallery screens.
+// varies by, what each decides, and the combinations that are real. Each dimension and where each width starts are
+// drawn from `look` as the board is drawn. The gallery's screens show what isn't built.
 
 use board::prelude::*;
 
@@ -27,6 +27,15 @@ fn pressed_by(_: Input) -> Part {
 
 fn drawn_on(_: Combination) -> Part {
     create()
+}
+
+fn widths(_: Reach) -> Part {
+    frame("widths", values::widths())
+}
+
+// A row that opens another screen, which has a chevron only in a compact layout.
+fn settings_row(_: Width) -> Part {
+    stack().width(240).of([frame("row", look::list_row("row", RowSize::Regular).opens().child("Settings"))])
 }
 
 pub fn dimensions() -> Board {
@@ -110,20 +119,30 @@ pub fn dimensions() -> Board {
                     "Compact serves a phone and a closed foldable, regular a tablet and an open foldable, and wide the desktop's sidebar, chat and changes. A client lays itself out again as its width changes.",
                 ),
                 explained(
+                    "A width starts at a number of rems",
+                    "Rems rather than points, so a layout has room for as many words at every reach. A handheld's text is bigger, so it gets a narrower layout than a desk at the same size.",
+                )
+                .of([each(Reach::ALL).draws(widths)]),
+                explained(
                     "What needs room goes by width",
-                    "A regular or wide layout opens a dialog where a compact one opens a sheet, or the whole screen for a task of several steps. Tabs become a menu under the screen's title, and only a compact layout's rows have a chevron, since in a wider one what a row opens shows beside the list.",
+                    "A regular or wide layout opens a dialog where a compact one opens a sheet, or the whole screen for a task of several steps. Tabs become a menu under the screen's title.",
                 )
                 .of([across()
                     .gap(Space::XXLarge)
                     .align(Align::Start)
                     .of([screen("phone/new-workspace").id("compact"), screen("new-workspace").id("wide")])]),
                 explained(
+                    "Only a compact layout's rows have a chevron",
+                    "A row that opens another screen has one, since in a wider layout what it opens shows beside the list.",
+                )
+                .of([each(Width::ALL).draws(settings_row)]),
+                explained(
                     "A change of width keeps what's open",
                     "The same workspace, chat and panel stay open in the new layout, scrolled where they were, as when a foldable opens.",
                 ),
                 explained(
-                    "Not built: width itself",
-                    "`look` has no width yet, so each client lays out one: the desktop app wide and the iPhone app compact, whatever its window's size. With no regular layout, an iPad lays out a phone's.",
+                    "Not built: a layout for every width",
+                    "The desktop app lays out its wide layout and the iPhone app its compact one, whatever their width. So a desktop window made narrow keeps three panes, and an iPad, which is regular, lays out a phone's screens with no chevrons.",
                 )
                 .of([screen("phone/ipad-workspaces").id("ipad")]),
             ]),
@@ -132,7 +151,7 @@ pub fn dimensions() -> Board {
             says("The few combinations that are real have names, each for a kind of device rather than a product."),
             stack().of([explained(
                 "A computer and a phone",
-                "A computer is a desk with a pointer: the desktop app, on a Mac, Windows or Linux. A phone is a handheld with touch: the iPhone app. A tablet gets a name once one is real.",
+                "A computer is a desk with a pointer: the desktop app, on a Mac, Windows or Linux. A phone is a handheld with touch: the iPhone app. Neither names a width, which is the window's. A tablet gets a name once one is real.",
             )
             .of([each([Combination::COMPUTER, Combination::PHONE]).draws(drawn_on)])]),
         ]),
