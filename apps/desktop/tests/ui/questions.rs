@@ -1,14 +1,14 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::capability::approvals::{Asks, Decision, Request};
+use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::{Question, by_text};
 use protocol::capability::calls::Call;
 use protocol::event::EventBody;
 use protocol::fixtures::question;
-use protocol::model::{ApprovalId, SessionStatus, ToolUseId};
-use test_hub::events::{denied, said, typed_call};
-use test_hub::{AgentTurn, TestHub};
+use protocol::model::SessionStatus;
+use test_hub::events::{denied, said};
+use test_hub::{AgentTurn, TestHub, ask_about_call};
 
 use crate::support::{Ui, id, scripted_workspace};
 
@@ -24,16 +24,8 @@ fn open_scripted(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
 }
 
 async fn ask_in_turn(turn: &mut AgentTurn, questions: Vec<Question>) {
-    let tool_use_id = ToolUseId::from(turn.next_id("toolu"));
-    let approval_id = ApprovalId::from(turn.next_id("req"));
-    let request = Request {
-        asks: Asks::Questions { questions: questions.clone() },
-        suggested: Vec::new(),
-        always: false,
-        why: None,
-    };
-    turn.event(typed_call(&turn.next_id("msg"), tool_use_id.as_str(), Call::Questions));
-    let decision = turn.ask_approval(approval_id, Some(tool_use_id.clone()), None, request).await;
+    let asks = Asks::Questions { questions: questions.clone() };
+    let (tool_use_id, decision) = ask_about_call(turn, Call::Questions, asks).await;
     let result = match decision {
         Some(Decision::Answer { answers }) => {
             let answered = by_text(&questions, &answers);

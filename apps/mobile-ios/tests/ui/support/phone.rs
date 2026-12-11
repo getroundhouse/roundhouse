@@ -43,7 +43,7 @@ pub(crate) fn paired_vault(daemon: &TestDaemon) -> Arc<MemoryVault> {
 }
 
 /// Pairs with the test daemon's hub as the vault's key, and keeps the hub beside any kept already, shown.
-pub(crate) fn pair_in(vault: &MemoryVault, daemon: &TestDaemon) {
+fn pair_in(vault: &MemoryVault, daemon: &TestDaemon) {
     let link = PairingLink::parse(&daemon.pairing_link()).unwrap();
     vault.keep(client_dial::pair(&link, &vault.key().unwrap(), client_endpoint::Route::Any, "phone").unwrap());
 }
@@ -365,19 +365,5 @@ impl<'a> Phone<'a> {
             _ => None,
         };
         self.events().into_iter().filter_map(prompt).collect()
-    }
-
-    pub(crate) fn told_to_agent(&self) -> String {
-        let mut told = String::new();
-        for event in self.events() {
-            if let EventBody::AgentUser { blocks, .. } = &event.body {
-                for block in blocks {
-                    if let ContentBlock::CallResult { output, .. } = block {
-                        told.push_str(&client_core::calls::typed::output(output));
-                    }
-                }
-            }
-        }
-        told
     }
 }

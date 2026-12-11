@@ -6,17 +6,15 @@ use dictation::empty_model::{self, MODEL};
 use dictation::fake::FakeEngine;
 use dictation::{Readiness, Setup};
 use gpui_kit::TestAppContext;
+use protocol::model::Workspace;
+use test_hub::TestHub;
 
-use crate::support::{Phone, TestDaemon, id};
+use crate::support::{Phone, a_workspace, id};
 
 const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];
 
-fn with_the_model<'a>(
-    cx: &'a mut TestAppContext,
-    daemon: &TestDaemon,
-    engine: &FakeEngine,
-) -> (Phone<'a>, tempfile::TempDir) {
-    let phone = Phone::paired(cx, daemon);
+/// Gives `phone` dictation's model, which hears as `engine` does, in the directory this returns.
+fn with_the_model(phone: &Phone<'_>, engine: &FakeEngine) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let models = dir.path().join("models");
     empty_model::put(&models, MODEL.files).unwrap();
@@ -25,7 +23,19 @@ fn with_the_model<'a>(
     let runs_here = dictation::RunsHere::Known(Ok(()));
     let setup = Setup { files: MODEL, dir: models, from: String::new(), load, runs_here };
     phone.cx.update(|cx| mobile::use_model(setup, Arc::new(mobile::Told::on_wifi()), cx));
-    (phone, dir)
+    dir
+}
+
+/// A hub with a workspace, and the phone on it with dictation's model.
+fn on_a_hub<'a>(
+    cx: &'a mut TestAppContext,
+    hub: &TestHub,
+    engine: &FakeEngine,
+) -> (Workspace, Phone<'a>, tempfile::TempDir) {
+    let workspace = a_workspace(hub);
+    let phone = Phone::open_on(cx, hub);
+    let dir = with_the_model(&phone, engine);
+    (workspace, phone, dir)
 }
 
 fn ready(phone: &Phone<'_>) -> bool {
@@ -39,10 +49,8 @@ fn say(phone: &Phone<'_>, engine: &FakeEngine, said: &str) {
 
 #[gpui_kit::test]
 fn the_microphone_offers_dictation_then_dictates_a_prompt_that_send_sends_once_its_in(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let workspace = daemon.workspace();
-    let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = with_the_model(cx, &daemon, &engine);
+    let (hub, engine) = (TestHub::scripted(), FakeEngine::new(SCRIPT));
+    let (workspace, mut phone, _dir) = on_a_hub(cx, &hub, &engine);
     phone.open_chat(&workspace);
 
     phone.tap(id(mobile::MICROPHONE));
@@ -67,9 +75,8 @@ fn the_microphone_offers_dictation_then_dictates_a_prompt_that_send_sends_once_i
 
 #[gpui_kit::test]
 fn hide_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let workspace = daemon.workspace();
-    let (mut phone, _dir) = with_the_model(cx, &daemon, &FakeEngine::new(SCRIPT));
+    let hub = TestHub::new();
+    let (workspace, mut phone, _dir) = on_a_hub(cx, &hub, &FakeEngine::new(SCRIPT));
     phone.open_chat(&workspace);
 
     phone.tap(id(mobile::MICROPHONE));
@@ -82,10 +89,8 @@ fn hide_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn cancel_keeps_nothing_of_what_was_said(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let workspace = daemon.workspace();
-    let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = with_the_model(cx, &daemon, &engine);
+    let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
+    let (workspace, mut phone, _dir) = on_a_hub(cx, &hub, &engine);
     phone.open_chat(&workspace);
     phone.tap(id(mobile::MICROPHONE));
     phone.tap(id(mobile::TURN_ON));
@@ -103,11 +108,10 @@ fn cancel_keeps_nothing_of_what_was_said(cx: &mut TestAppContext) {
 
 fn ready_in_a_chat<'a>(
     cx: &'a mut TestAppContext,
-    daemon: &TestDaemon,
+    hub: &TestHub,
     engine: &FakeEngine,
 ) -> (Phone<'a>, tempfile::TempDir) {
-    let workspace = daemon.workspace();
-    let (mut phone, dir) = with_the_model(cx, daemon, engine);
+    let (workspace, mut phone, dir) = on_a_hub(cx, hub, engine);
     phone.open_chat(&workspace);
     phone.tap(id(mobile::MICROPHONE));
     phone.tap(id(mobile::TURN_ON));
@@ -117,9 +121,8 @@ fn ready_in_a_chat<'a>(
 
 #[gpui_kit::test]
 fn another_chat_in_the_composers_place_ends_the_recording(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = ready_in_a_chat(cx, &daemon, &engine);
+    let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
+    let (mut phone, _dir) = ready_in_a_chat(cx, &hub, &engine);
     let first = phone.chat_shown().unwrap();
     phone.tap(id(mobile::MICROPHONE));
     phone.wait("it to dictate", |phone| phone.has(id(dictation_ui::STOP)));
@@ -136,9 +139,8 @@ fn another_chat_in_the_composers_place_ends_the_recording(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn finishing_with_nothing_said_says_so_until_it_dictates_again(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let engine = FakeEngine::new(SCRIPT);
-    let (mut phone, _dir) = ready_in_a_chat(cx, &daemon, &engine);
+    let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
+    let (mut phone, _dir) = ready_in_a_chat(cx, &hub, &engine);
     phone.tap(id(mobile::MICROPHONE));
     phone.wait("it to dictate", |phone| phone.has(id(dictation_ui::STOP)));
 

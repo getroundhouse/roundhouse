@@ -60,13 +60,7 @@ fn busy_hub(stage: Stage) -> Busy {
     asked.write_all(b"GET /user HTTP/1.1\r\nauthorization: Bearer held\r\n\r\n").unwrap();
     waiting::thread::until(WAIT, "GitHub to be asked", || !stand_in.asked().is_empty());
 
-    let gate = hub.gate();
-    hub.queue_turn(move |mut turn| {
-        let gate = gate.clone();
-        async move {
-            turn.wait(&gate).await;
-        }
-    });
+    hub.hold_turn();
     if matches!(stage, Stage::ChatGreeting) {
         // Titled already, so no title is made from the prompt, which would start the worker too.
         client.workspace_rename(&workspace, "elm").unwrap();

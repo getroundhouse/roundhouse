@@ -1,5 +1,11 @@
 use std::future::Future;
 
+use protocol::capability::Control;
+use protocol::capability::approvals::{Asks, Decision, Request};
+use protocol::capability::calls::Call;
+use protocol::fixtures::events::typed_call;
+use protocol::model::{ApprovalId, ToolUseId, WorkspaceId};
+use protocol::worker::{AgentControl, WorkerRequest};
 use test_worker::{AgentGate, AgentTurn, ScriptedAgents};
 
 use crate::harness::TestHub;
@@ -46,4 +52,53 @@ impl TestHub {
     pub fn gate(&self) -> AgentGate {
         AgentGate::new()
     }
+
+    /// Holds the next turn until the gate this returns opens, as an agent at work does, and has it end saying nothing.
+    pub fn hold_turn(&self) -> AgentGate {
+        self.hold_turn_saying(None)
+    }
+
+    /// Holds the next turn as [`hold_turn`](Self::hold_turn) does, and has it say `text` once the gate opens, which adds
+    /// a reply to the transcript. A turn stopped first says nothing.
+    pub fn hold_turn_then_say(&self, text: &'static str) -> AgentGate {
+        self.hold_turn_saying(Some(text))
+    }
+
+    fn hold_turn_saying(&self, says: Option<&'static str>) -> AgentGate {
+        let gate = self.gate();
+        let opens = gate.clone();
+        self.queue_turn(move |mut turn| {
+            let opens = opens.clone();
+            async move {
+                if turn.wait(&opens).await
+                    && let Some(says) = says
+                {
+                    turn.say(says);
+                }
+            }
+        });
+        gate
+    }
+
+    /// The decision the hub sent `workspace`'s agent for each answer the person gave, oldest first.
+    pub fn decisions_sent(&self, workspace: &WorkspaceId) -> Vec<Decision> {
+        let decision = |asked| match asked {
+            WorkerRequest::AgentControl(AgentControl { control: Control::Decide { decision, .. }, .. }) => {
+                Some(decision)
+            }
+            _ => None,
+        };
+        self.worker(workspace).asked().into_iter().filter_map(decision).collect()
+    }
+}
+
+/// Makes `call` and asks the person `asks` about it, returning the call's ID and their decision, or `None` for the
+/// decision if the turn is stopped first.
+pub async fn ask_about_call(turn: &mut AgentTurn, call: Call, asks: Asks) -> (ToolUseId, Option<Decision>) {
+    let id = ToolUseId::from(turn.next_id("toolu"));
+    turn.event(typed_call(&turn.next_id("msg"), id.as_str(), call));
+    let request = Request { asks, suggested: Vec::new(), always: false, why: None };
+    let approval = ApprovalId::from(turn.next_id("approval"));
+    let decision = turn.ask_approval(approval, Some(id.clone()), None, request).await;
+    (id, decision)
 }
