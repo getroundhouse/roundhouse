@@ -3,7 +3,7 @@
 
 use gpui_kit::{AnyElement, App, IntoElement, Pixels, RenderOnce, SharedString, Window, px};
 
-use crate::{BadgeKind, ChipKind, ChipSize, ControlSize, KeyKind, PillKind, Reach};
+use crate::{BadgeKind, BarSize, ChipKind, ChipSize, ControlSize, KeyKind, PillKind, Reach, TopBar};
 
 type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
 
@@ -93,5 +93,15 @@ pub fn grown_key(kind: KeyKind, binding: impl Into<SharedString>) -> Undecided {
     Undecided::new(move |window, cx| {
         let height = by_reach(px(19.0), crate::keys::HEIGHT, window);
         key.drawn(height, window, cx)
+    })
+}
+
+/// A handheld's top bar 44 points tall with its line, as every other bar is, so its row and the squares it holds are
+/// 43.
+pub fn top_bar_with_its_line(bar: TopBar) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let row = by_reach(px(43.0), BarSize::Regular.height(window), window);
+        let square = (Reach::of(window) == Reach::Handheld).then_some(row);
+        bar.drawn(row, square, window, cx)
     })
 }

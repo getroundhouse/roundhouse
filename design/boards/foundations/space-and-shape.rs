@@ -62,6 +62,29 @@ fn f2_as_desk(_: Reach) -> Part {
     frame("key", look::key(KeyKind::Capped, "cmd-k"))
 }
 
+// F7's top bar, as an iPhone draws a chat's, across a phone's width, 402 points, as the iPhone's gallery has it.
+fn f7_45(_: Reach) -> Part {
+    stack().width(402).of([frame(
+        "bar-45",
+        look::top_bar("Show PR state in the sidebar")
+            .under("sidebar-pr-state")
+            .start(look::icon_button("back", ButtonKind::Borderless, ControlSize::Large, Lucide::ChevronLeft))
+            .end(look::icon_button("more", ButtonKind::Borderless, ControlSize::Large, Lucide::Ellipsis)),
+    )])
+}
+
+fn f7_44(_: Reach) -> Part {
+    stack().width(402).of([frame(
+        "bar-44",
+        look::on_boards::top_bar_with_its_line(
+            look::top_bar("Show PR state in the sidebar")
+                .under("sidebar-pr-state")
+                .start(look::icon_button("back", ButtonKind::Borderless, ControlSize::Large, Lucide::ChevronLeft))
+                .end(look::icon_button("more", ButtonKind::Borderless, ControlSize::Large, Lucide::Ellipsis)),
+        ),
+    )])
+}
+
 // The values below, each drawn at a desk's sizes and at a handheld's.
 fn control_values(_: Reach) -> Part {
     frame("control-values", values::controls())
@@ -154,12 +177,14 @@ pub fn space_and_shape() -> Board {
             recommend("f5-name", "The block doesn't move, and every corner the app rounds then has a name."),
         ]),
         question("F7", "Is a handheld's top bar 44 or 45 points tall?").options(Arrange::Across).of([
-            says("A regular bar is 44 points on a handheld, counting the line under it. The top bar is 44 points without its line and 45 with it, so that the large squares it holds, 44 points tall, fit. The options aren't drawn at their true size yet, and the sizes here are from #3279."),
+            says("A regular bar is 44 points on a handheld, counting the line under it. The top bar is 44 points without its line and 45 with it, so that the large squares it holds, 44 points tall, fit. Each option is a chat's top bar on an iPhone, at its true size. A is the app as it is, and B is built as it would be, for boards only. The sizes are from #3279."),
             option("f7-45", "45 points with its line, as built").of([
+                each([Reach::Handheld]).draws(f7_45),
                 described("A 44-point row, as tall as a large square, with its line under it."),
                 cost("Nothing changes. The top bar is then the one bar measured without its line."),
             ]),
             option("f7-44", "44 points with its line, like every bar").of([
+                each([Reach::Handheld]).draws(f7_44),
                 described("A 43-point row and its line, holding squares of 43 points."),
                 cost("Every bar is measured the same way. The squares are a point smaller than a large control, and every iPhone picture with a top bar changes by a point."),
             ]),

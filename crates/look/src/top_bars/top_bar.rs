@@ -105,6 +105,18 @@ impl TopBar {
 
 impl RenderOnce for TopBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let row = BarSize::Regular.height(window);
+        self.drawn(row, None, window, cx)
+    }
+}
+
+impl TopBar {
+    /// Its row drawn `row` tall, which in the app is a regular bar's height, and each of its buttons a square `square`
+    /// wide if it's given one, rather than at the button's size. They're given rather than read here, so that
+    /// `on_boards` can draw an option that isn't decided at other sizes.
+    pub(crate) fn drawn(self, row: Pixels, square: Option<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
+        let start = squared(self.start, square, window, cx);
+        let end = squared(self.end, square, window, cx);
         let colors = colors(cx);
         let line = |kind: Type| div().typeset(kind, window).line_height(relative(LINE)).truncate();
         let names = v_flex()
@@ -147,11 +159,11 @@ impl RenderOnce for TopBar {
         };
         let row = h_flex()
             .w_full()
-            .h(BarSize::Regular.height(window))
+            .h(row)
             .px(END)
-            .child(side().children(self.start))
+            .child(side().children(start))
             .child(title)
-            .child(side().justify_end().children(self.end));
+            .child(side().justify_end().children(end));
         let drawn =
             div().flex_none().w_full().pt(self.clear).bg(colors.pane).text_color(colors.text).line_under(cx).child(row);
         match self.id {
@@ -159,4 +171,15 @@ impl RenderOnce for TopBar {
             None => drawn.into_any_element(),
         }
     }
+}
+
+/// Each button at its size, or a square `square` wide.
+fn squared(buttons: Vec<Button>, square: Option<Pixels>, window: &Window, cx: &App) -> Vec<AnyElement> {
+    buttons
+        .into_iter()
+        .map(|button| match square {
+            Some(side) => button.drawn(window, cx).size(side).into_any_element(),
+            None => button.into_any_element(),
+        })
+        .collect()
 }

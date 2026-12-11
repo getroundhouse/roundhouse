@@ -205,7 +205,7 @@ impl Button {
         MenuButton { trigger, anchor, build: Rc::new(build), on_open_change: None }
     }
 
-    pub(super) fn drawn(self, window: &Window, cx: &App) -> KitButton {
+    pub(crate) fn drawn(self, window: &Window, cx: &App) -> KitButton {
         let pressable = !self.off && !self.waiting;
         let colors = colors(cx);
         let words = self.kind.words(colors);
