@@ -1,92 +1,98 @@
-// The gallery's sheet of chips, `docs/spec/screens/chip-kinds.png`, as a board. Drawn with `--only chip-kinds`, it
-// matches that picture pixel for pixel, which a test holds it to. Its widths and heights are the gallery sheet's.
+// The chips' board: every kind of chip, each in every state it has, at each size, at a desk and on a handheld.
+// Each list is `look`'s, drawn with `each`, so a kind, a size or a state added there is on the board at once, and its
+// pictures are missing until they're accepted.
 
 use board::prelude::*;
 
-// A row of the sheet: what it shows, then `sample`.
-fn row(name: &str, sample: Part) -> Part {
-    across()
-        .height(44)
-        .edge(Color::edge())
-        .sides(Sides::Bottom)
-        .of([text(name).width(110).flex(Flex::None).typeset(Type::Detail).ink(Color::text_muted()), stack().width(360).of([sample])])
+// A kind's chip at `size`, naming something made up. An issue's and a pull request's have no state here, so their marks
+// are muted, as before it's known.
+fn of_kind(kind: ChipKind, size: ChipSize, _: Reach) -> Part {
+    match kind {
+        ChipKind::File => kind_named(kind, size, "crates/protocol/src/model.rs"),
+        ChipKind::Folder => kind_named(kind, size, "crates/protocol/"),
+        ChipKind::Subagent => kind_named(kind, size, "Explore"),
+        ChipKind::Server => kind_named(kind, size, "github"),
+        ChipKind::Site => kind_named(kind, size, "docs.rs"),
+        ChipKind::Proposal => kind_named(kind, size, "Holding a train"),
+        ChipKind::Issue => kind_named(kind, size, "#1021"),
+        ChipKind::PullRequest => kind_named(kind, size, "#1158"),
+    }
 }
 
-// A chip, or a kind's chips in each state, held as the gallery holds what it finds the place of.
-fn placed(chips: Part) -> Part {
-    across().of([across().align(Align::Stretch).of([chips])])
+fn kind_named(kind: ChipKind, size: ChipSize, names: &str) -> Part {
+    alone(frame("chip", look::chip(kind, size, names)))
 }
 
-// A kind's chip in one state, among the others.
-fn in_state(chip: Part) -> Part {
-    across().align(Align::Stretch).of([chip])
+fn issue(state: IssueState, size: ChipSize, _: Reach) -> Part {
+    alone(frame("issue", look::chip(ChipKind::Issue, size, "#1021").state(state)))
+}
+
+fn pull_request(state: PullRequestState, size: ChipSize, _: Reach) -> Part {
+    alone(frame("pull-request", look::chip(ChipKind::PullRequest, size, "#1158").state(state)))
+}
+
+fn files(_: Reach) -> Part {
+    across().align(Align::Start).gap(Space::XXLarge).of([
+        file(
+            "Its lines",
+            frame("lines", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").lines(12, Some(40))),
+        ),
+        file(
+            "What changed",
+            frame("changed", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").changed(12, 3)),
+        ),
+        file("Deleted", frame("deleted", look::chip(ChipKind::File, ChipSize::Regular, "src/legacy.rs").gone(true))),
+    ])
+}
+
+fn titled(size: ChipSize, _: Reach) -> Part {
+    alone(frame("titled", look::chip(ChipKind::Issue, size, "#1021").state(IssueState::Open).title("Decide how a row says it")))
+}
+
+fn among_words(_: Reach) -> Part {
+    across().gap(Space::XSmall).typeset(Type::Body).of([
+        words("Writing into"),
+        frame(
+            "among-words",
+            look::chip(ChipKind::Issue, ChipSize::Small, "#1021").state(IssueState::Open).title("Decide how a row says it"),
+        ),
+        words("is left."),
+    ])
+}
+
+// A chip at its own width, rather than stretched across its column.
+fn alone(chip: Part) -> Part {
+    across().of([chip])
+}
+
+// A file's chip saying more of it, over what it says.
+fn file(label: &str, chip: Part) -> Part {
+    stack().gap(Space::XSmall).of([alone(chip), text(label).typeset(Type::Detail).ink(Color::text_muted())])
 }
 
 pub fn chip_kinds() -> Board {
-    board("Chips, as the gallery draws them").status(Status::Ready).of([
-        says("Every kind of chip, each in every state it has, as the app draws it."),
-        section("The sheet").of([
-            says("The gallery's sheet of chips, at its true size."),
-            stack().id("chip-kinds").width(542).height(648).fill(Color::pane()).ink(Color::text()).pad(Space::Large).of([
-                row("File", placed(frame("file", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs")))),
-                row("Folder", placed(frame("folder", look::chip(ChipKind::Folder, ChipSize::Regular, "crates/protocol/")))),
-                row("Subagent", placed(frame("subagent", look::chip(ChipKind::Subagent, ChipSize::Regular, "Explore")))),
-                row("Server", placed(frame("server", look::chip(ChipKind::Server, ChipSize::Regular, "github")))),
-                row("Site", placed(frame("site", look::chip(ChipKind::Site, ChipSize::Regular, "docs.rs")))),
-                row("Proposal", placed(frame("proposal", look::chip(ChipKind::Proposal, ChipSize::Regular, "Holding a train")))),
-                row(
-                    "Issue",
-                    placed(across().gap(Space::XSmall).of([
-                        in_state(frame("issue-open", look::chip(ChipKind::Issue, ChipSize::Regular, "#1021").state(IssueState::Open))),
-                        in_state(frame("issue-done", look::chip(ChipKind::Issue, ChipSize::Regular, "#1022").state(IssueState::Done))),
-                        in_state(frame("issue-not-planned", look::chip(ChipKind::Issue, ChipSize::Regular, "#1023").state(IssueState::NotPlanned))),
-                    ])),
-                ),
-                row(
-                    "PullRequest",
-                    placed(across().gap(Space::XSmall).of([
-                        in_state(frame("pr-open", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1021").state(PullRequestState::Open))),
-                        in_state(frame("pr-draft", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1022").state(PullRequestState::Draft))),
-                        in_state(frame("pr-queued", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1023").state(PullRequestState::Queued))),
-                        in_state(frame("pr-merged", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1024").state(PullRequestState::Merged))),
-                        in_state(frame("pr-closed", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1025").state(PullRequestState::Closed))),
-                    ])),
-                ),
-                row(
-                    "Its lines",
-                    across().of([frame("file-lines", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").lines(12, Some(40)))]),
-                ),
-                row(
-                    "What changed",
-                    across().of([frame("file-changed", look::chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").changed(12, 3))]),
-                ),
-                row("Deleted", across().of([frame("file-gone", look::chip(ChipKind::File, ChipSize::Regular, "src/legacy.rs").gone(true))])),
-                row(
-                    "Not known yet",
-                    across().gap(Space::XSmall).of([
-                        frame("issue-unknown", look::chip(ChipKind::Issue, ChipSize::Regular, "#1021")),
-                        frame("pr-unknown", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1158")),
-                    ]),
-                ),
-                row(
-                    "Regular",
-                    across().align(Align::Stretch).of([frame(
-                        "regular",
-                        look::chip(ChipKind::Issue, ChipSize::Regular, "#1021").state(IssueState::Open).title("Decide how a row says it"),
-                    )]),
-                ),
-                row(
-                    "Small",
-                    across().gap(Space::XSmall).typeset(Type::Body).of([
-                        words("Writing into"),
-                        across().align(Align::Stretch).of([frame(
-                            "small",
-                            look::chip(ChipKind::Issue, ChipSize::Small, "#1021").state(IssueState::Open).title("Decide how a row says it"),
-                        )]),
-                        words("is left."),
-                    ]),
-                ),
-            ]),
+    board("Chips").status(Status::Ready).of([
+        says("Every kind of chip, each in every state it has and at each size, at a desk's sizes and a handheld's. A chip changes only with the reach it's drawn at, so these are every way it's drawn."),
+        section("Every kind").id("kinds").of([
+            says("Each kind's mark, then what it shows of what it names. An issue's and a pull request's mark is muted here, as it is until their state is known."),
+            each(ChipKind::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(of_kind),
+        ]),
+        section("An issue's states").id("issues").of([
+            says("GitHub's mark for each state, in the colour of the pull request's state it's most like."),
+            each(IssueState::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(issue),
+        ]),
+        section("A pull request's states").id("pull-requests").of([
+            says("GitHub's mark for each state, in the colour the sidebar's fan gives that work."),
+            each(PullRequestState::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(pull_request),
+        ]),
+        section("What a file's chip says").id("files").of([
+            says("Its lines and what changed are on a regular chip only, since code's type doesn't come as small as a small chip's words."),
+            each(Reach::ALL).draws(files),
+        ]),
+        section("A title").id("titles").of([
+            says("An issue's or a pull request's title follows its number, muted. Among a paragraph's words a chip is small, so it's shorter than their line."),
+            each(ChipSize::ALL).down(Reach::ALL).draws(titled),
+            each(Reach::ALL).draws(among_words),
         ]),
     ])
 }
