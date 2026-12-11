@@ -11,7 +11,9 @@ use super::parts::{head, note_box, rail, section};
 use super::pins::Pins;
 use super::question::{option_alone, question};
 use crate::id::Id;
-use crate::model::{Address, Board, Build, Decided, Element, Node, Part, Question, Scope, Step, find, scopes_around};
+use crate::model::{
+    Address, Board, Build, Decided, Element, Node, Part, Question, Scope, Status, Step, find, scopes_around,
+};
 use crate::outline::Checked;
 
 /// What's drawn, which the window is measured by.
@@ -61,7 +63,7 @@ impl BoardView {
         }
         let column = holding(v_flex().gap(Space::XXLarge), column).into_any_element();
         let mut row = vec![(None, column)];
-        if !has_rail(&board.parts) {
+        if !has_rail(&board.parts) && !settled(board) {
             row.push((Some(Address(vec![Step::Rail])), rail(board, None, &colors, window)));
         }
         let row = holding(h_flex().items_start().gap(Space::XXLarge), row).into_any_element();
@@ -108,6 +110,7 @@ impl BoardView {
             Part::Section(each) => section(each, at, &self.pins, window, cx),
             Part::Question(each) => question(each, at, &self.pins, window, cx),
             Part::Note(note) => note_box(note, at, &colors, window),
+            Part::Rail(_) if settled(board) => return None,
             Part::Rail(each) => rail(board, Some(each), &colors, window),
             Part::Arranged(arranged) => {
                 let parts = arranged
@@ -167,6 +170,12 @@ fn at_a_point(part: &Part) -> bool {
         Part::Arranged(arranged) => arranged.frame.sizing.at.is_some(),
         Part::Decided(_) => false,
     }
+}
+
+/// Whether the board is ready with nothing open or logged, so it has no rail. What was decided is on the board, and its
+/// issue keeps the record.
+fn settled(board: &Board) -> bool {
+    board.status == Status::Ready && questions(board).is_empty() && decisions(board).is_empty()
 }
 
 fn has_rail(parts: &[Part]) -> bool {

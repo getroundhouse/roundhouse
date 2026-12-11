@@ -105,6 +105,24 @@ fn a_board_that_doesnt_say_is_one_column_however_many_options_it_has() {
     assert!(image.height() > image.width(), "{} by {}", image.width(), image.height());
 }
 
+fn settled() -> Board {
+    board("T").status(Status::Ready).of([section("S").of([text("As it was decided")])])
+}
+
+fn being_designed() -> Board {
+    board("T").of([section("S").of([text("As it's proposed")])])
+}
+
+fn has_a_rail(outline: &str) -> bool {
+    outline.lines().any(|line| line.trim_start().starts_with("rail "))
+}
+
+#[test]
+fn a_ready_board_with_nothing_open_or_logged_has_no_rail() {
+    assert!(!has_a_rail(&outlined(settled, None)), "{}", outlined(settled, None));
+    assert!(has_a_rail(&outlined(being_designed, None)), "{}", outlined(being_designed, None));
+}
+
 fn every_kind_of_text() -> Board {
     let kinds = [Type::PageTitle, Type::Heading, Type::Body, Type::Detail, Type::Code, Type::Key, Type::KeyHeld];
     board("T").of([

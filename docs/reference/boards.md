@@ -38,7 +38,7 @@ pub fn chip_kinds() -> Board {
 | `rail()` | Where To decide and Decided go. A board without one has the rail at its top right |
 | `stack()`, `across()`, `grid(n)`, `panel()` | Written straight in the board, a column, a row or a grid of sections and questions |
 
-The rail is drawn from the board's questions and decisions, so it can't disagree with them. A question that's decided is taken off the board and leaves a `decided`.
+The rail is drawn from the board's questions and decisions, so it can't disagree with them. A question that's decided is taken off the board and leaves a `decided`. A ready board has no rail while nothing on it is open or logged, since its log is removed as it's marked ready.
 
 ## What a part shows
 
@@ -122,7 +122,7 @@ A board's file isn't held to the 400 lines other Rust files are.
 
 ## Reading a board
 
-A board's picture is often thousands of points tall, and a picture over 2,000 pixels on a side is shrunk before an agent sees it. So read a board a part at a time, each part by its ID, never by cropping a picture. All but `check` need a Mac, and a checkout that has fetched the screens' images with `git lfs pull`.
+A board's picture isn't committed. It's drawn from the file whenever it's looked at, and is often thousands of points tall. A picture over 2,000 pixels on a side is shrunk before an agent sees it. So read a board a part at a time, each part by its ID, never by cropping a picture. All but `check` need a Mac, and a checkout that has fetched the screens' images with `git lfs pull`.
 
 ```sh
 cargo run -p boards -- check AREA/NAME                   # What's wrong with it, without drawing it

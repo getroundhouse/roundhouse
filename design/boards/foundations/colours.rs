@@ -1,8 +1,7 @@
 // The Colours foundation board: the principles, how each colour is derived, and every colour as the app draws it. No
-// colour value is written here outside the Decided entries. The greys, and what each text colour, tint and wash is set
-// to, every role and every strength are drawn from `look` as the board is drawn. The colours are shown in use with
-// gallery screens and real components. The crop boxes and the Decided entries are written by hand, and no test checks
-// them.
+// colour value is written here. The greys, and what each text colour, tint and wash is set to, every role and every
+// strength are drawn from `look` as the board is drawn. Two principles are shown with gallery screens and real
+// components. The crop boxes are written by hand, and no test checks them.
 
 use board::prelude::*;
 
@@ -14,56 +13,20 @@ fn explained(headline: &str, why: &str) -> Part {
     ])
 }
 
+// A principle with a picture of it under it, for one that can't be seen in the values.
+fn shown(headline: &str, why: &str, picture: Part) -> Part {
+    stack().gap(Space::Medium).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
+        across().gap(Space::Large).align(Align::Start).of([
+            text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
+            text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
+        ]),
+        picture,
+    ])
+}
+
 pub fn colours() -> Board {
-    board("Colours").of([
+    board("Colours").status(Status::Ready).of([
         says("How Roundhouse uses colour: the principles, how each colour is derived, and every colour as this checkout draws it. There are no open questions."),
-        decided(
-            "2026-11-26, #2864",
-            "Tints come in seven fixed strengths, from XXSoft (6%) to XXStrong (75%). A new tint picks one of the seven.",
-        )
-        .name("C1 · Strengths"),
-        decided("2026-11-26, #2863", "Each Dark+ colour is a separate role. Plain code uses the normal text colour.").name("C2 · Code"),
-        decided("2026-11-26, #2862", "An open pull request uses the app's green, not GitHub's, so the app has a single green.").name("C3 · Greens"),
-        decided(
-            "2026-11-26, #2884",
-            "Removed row_hover, which nothing drew. Renamed menu_hover to inline_code, after what it's used for. Outline rows get the same hover wash as every other row.",
-        )
-        .name("C4 · Names"),
-        decided(
-            "2026-11-26, #2885",
-            "Roles that look the same but mean different things stay separate. Their shared colour is defined once, so they change together until one needs a different colour.",
-        )
-        .name("C5 · Shared colours"),
-        decided(
-            "2026-11-26, #2886",
-            "Coloured words, such as red error text and syntax colours, don't have to meet the contrast targets.",
-        )
-        .name("C6 · Coloured words"),
-        decided(
-            "2026-11-26, #2886",
-            "A row pressed by touch gets the same wash as a row pressed with the pointer: the text colour at 12%.",
-        )
-        .name("C7 · Press under touch"),
-        decided(
-            "2026-11-26, #2887",
-            "The main button is derived like text, at contrasts 97 (rest), 107 (hover) and 83 (pressed). The brand tints are copper blended toward the text colour, at contrasts 58 (link), 69 (link hover) and 72 (current tab).",
-        )
-        .name("C8 · Made colours"),
-        decided(
-            "2026-11-26, #2891",
-            "The dim behind a dialog is the shadow colour at XStrong. A scrollbar thumb is the text colour at Soft, and at Medium on hover. So every see-through colour uses one of the seven strengths.",
-        )
-        .name("C9 · See-through colours"),
-        decided(
-            "2026-11-26, #2891",
-            "A filled button gets lighter on hover and darker when pressed, like the main button. Hover adds the text colour at XXSoft, and pressed adds the pane colour at Soft.",
-        )
-        .name("C10 · Filled buttons"),
-        decided(
-            "2026-12-02, #3280",
-            "A label keeps the colour its maker gave it, adjusted to a lightness of 72 to 82% and a saturation of at most 75%, so it stays readable on the pane. It isn't a role, and look.md describes it next to file icons.",
-        )
-        .name("F6 · A label's colour"),
         section("Principles").id("approach").of([
             says("The principles every colour follows."),
             stack().of([
@@ -75,13 +38,24 @@ pub fn colours() -> Board {
                     "A calm, warm, dark field",
                     "The greys are near-black with a slight tint of the brand's copper, so the app reads as one calm surface with a few raised things on it. There's only a dark theme. A light theme would give the same roles a second set of values.",
                 ),
-                explained(
+                shown(
                     "Status colours only mean status",
-                    "Copper is the brand colour and never a status. File icons are coloured, but they only appear where a status never does. So a status colour can't be mistaken for anything else.",
+                    "Copper is the brand colour and never a status. File icons are coloured, but they only appear where a status never does. So a status colour can't be mistaken for anything else. Amber marks a card that needs you, and red marks where the agent stopped short.",
+                    screen("card-kinds").id("needs-and-stopped").cut(372, 150, 536, 340),
                 ),
-                explained(
+                shown(
                     "Familiar where people know it",
-                    "Diffs, code and pull requests use the colours people already know from review tools, the Dark+ theme and GitHub. The one exception is green, where the app has one green for everything.",
+                    "Diffs, code and pull requests use the colours people already know from review tools, the Dark+ theme and GitHub. The one exception is green, where the app has one green for everything, so an open pull request uses the app's green rather than GitHub's.",
+                    across().align(Align::Start).gap(Space::XLarge).of([
+                        screen("diff").id("diff").cut(0, 84, 598, 180),
+                        across().gap(Space::Small).of([
+                            frame("pr-open", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1021").state(PullRequestState::Open)),
+                            frame("pr-merged", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1024").state(PullRequestState::Merged)),
+                            frame("pr-closed", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1025").state(PullRequestState::Closed)),
+                            frame("pr-draft", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1022").state(PullRequestState::Draft)),
+                            frame("pr-queued", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1023").state(PullRequestState::Queued)),
+                        ]),
+                    ]),
                 ),
                 explained(
                     "Steps, not one-offs",
@@ -122,31 +96,6 @@ pub fn colours() -> Board {
                 .align(Align::Start)
                 .gap(Space::XXLarge)
                 .of([frame("roles", values::colours()), frame("strengths", values::strengths())]),
-        ]),
-        section("In use").id("use").of([
-            says("The colours in one window and on one iPhone screen, then the two principles that are easiest to judge up close."),
-            part("At a desk").id("desk").of([
-                says("The pane, the sidebar, and inset things like the composer and the code block. The prompt bubble is the copper wash, and the current tab's line is pale copper. The pull request bar at the top right is the app's green."),
-                screen("cache-expiring").id("window").window(),
-            ]),
-            part("On an iPhone").id("iphone").of([says("The same roles on an iPhone."), screen("phone/chat").id("phone-chat")]),
-            part("Status colours only mean status").id("status").of([
-                says("Amber marks a card that needs you, and red marks where the agent stopped short. Neither colour is used for anything else."),
-                screen("card-kinds").id("needs-and-stopped").cut(372, 150, 536, 340),
-            ]),
-            part("Familiar where people know it").id("familiar").of([
-                says("Diffs use the green and red that review tools use. A pull request's state uses GitHub's colours. Open is the exception: it uses the app's green, so the app has a single green."),
-                across().align(Align::Start).gap(Space::XLarge).of([
-                    screen("diff").id("diff").cut(0, 84, 598, 180),
-                    across().gap(Space::Small).of([
-                        frame("pr-open", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1021").state(PullRequestState::Open)),
-                        frame("pr-merged", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1024").state(PullRequestState::Merged)),
-                        frame("pr-closed", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1025").state(PullRequestState::Closed)),
-                        frame("pr-draft", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1022").state(PullRequestState::Draft)),
-                        frame("pr-queued", look::chip(ChipKind::PullRequest, ChipSize::Regular, "#1023").state(PullRequestState::Queued)),
-                    ]),
-                ]),
-            ]),
         ]),
     ])
 }
