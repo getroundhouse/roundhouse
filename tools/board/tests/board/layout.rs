@@ -118,7 +118,7 @@ fn has_a_rail(outline: &str) -> bool {
 }
 
 #[test]
-fn a_ready_board_with_nothing_open_or_logged_has_no_rail() {
+fn a_ready_board_with_nothing_open_has_no_rail() {
     assert!(!has_a_rail(&outlined(settled, None)), "{}", outlined(settled, None));
     assert!(has_a_rail(&outlined(being_designed, None)), "{}", outlined(being_designed, None));
 }

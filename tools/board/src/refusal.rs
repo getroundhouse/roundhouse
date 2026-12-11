@@ -99,6 +99,8 @@ pub enum Problem {
     },
     /// A board with more than one rail.
     TwoRails,
+    /// An entry of the Decided log on a ready board, whose issue keeps the record instead.
+    DecidedOnAReadyBoard,
     /// A grid of no columns.
     NoColumns,
     /// A component given what it can't be drawn with, such as lines on a small chip, as `look` says it.
@@ -193,6 +195,11 @@ impl fmt::Display for Problem {
                 write!(f, "`.{method}(…)` doesn't go on `{part}(…)`. It goes on {}", listed(goes_on))
             }
             Problem::TwoRails => write!(f, "a board has one rail, and this is a second"),
+            Problem::DecidedOnAReadyBoard => write!(
+                f,
+                "a ready board has no Decided log, since its issue keeps the record. Copy this entry to the issue, \
+                 and take it off the board"
+            ),
             Problem::NoColumns => write!(f, "a grid has at least one column"),
             Problem::CantDraw { component, why } => write!(f, "this {component} can't be drawn: {why}"),
             Problem::Code(code) => code.fmt(f),

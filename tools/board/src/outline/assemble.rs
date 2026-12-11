@@ -8,7 +8,7 @@ use super::parts::Board;
 use crate::id::Id;
 use crate::model::{
     self, About, Arranged, BoxKind, Choice, For, Group, Node, Note, Question, Rail, Recommend, Said, Screen, Section,
-    check, purpose,
+    Status, check, purpose,
 };
 use crate::refusal::{Place, Problem, Refusal};
 use crate::screens::Screens;
@@ -53,7 +53,8 @@ impl Board {
     }
 
     fn assembled(self) -> (model::Board, Assembly) {
-        let mut assembly = Assembly { refused: self.refused, places: HashMap::new() };
+        let ready = self.status == Status::Ready;
+        let mut assembly = Assembly { refused: self.refused, places: HashMap::new(), ready };
         let mut says: Option<Said> = None;
         let mut parts = Vec::new();
         for (index, part) in self.parts.into_iter().enumerate() {
@@ -70,6 +71,8 @@ struct Assembly {
     refused: Vec<Refusal>,
     /// Where each ID was given, so a refusal of the board as a whole says where to look.
     places: HashMap<Id, Place>,
+    /// Whether the board is ready, which keeps no Decided log.
+    ready: bool,
 }
 
 impl Assembly {
@@ -112,7 +115,12 @@ impl Assembly {
                 self.placed(id.as_ref(), at);
                 Some(model::Part::Note(Note { id, on: on?, words, at: point, written: at }))
             }
-            What::Decided(decided) => Some(model::Part::Decided(decided)),
+            What::Decided(decided) => {
+                if self.ready {
+                    self.refused.push(Refusal { at, problem: Problem::DecidedOnAReadyBoard });
+                }
+                Some(model::Part::Decided(decided))
+            }
             What::Rail(sizing) => Some(model::Part::Rail(Rail { sizing, written: at })),
             What::Box { boxed, children } if !matches!(boxed.kind, BoxKind::Each { .. }) => {
                 self.placed(boxed.id.as_ref(), at);
