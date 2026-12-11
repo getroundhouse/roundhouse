@@ -1,14 +1,14 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use browser::testing::listing;
 use browser::{Browser, Builds, Platform, Source, StartError, Updated, Version};
 use fetching::serving::{NOWHERE, Reply, serve};
-use process::testing::{Example, install_program, is_running, write_program};
+use process::testing::{install_program, is_running, write_program};
 use serde_json::Value;
 
-static STAND_IN: Example = Example::new("chrome_standin");
+const STAND_IN: &str = env!("CARGO_BIN_FILE_CHROME_STANDIN_chrome_standin");
 
 const OLDER: &str = "158.0.8127.107";
 const NEWER: &str = "159.0.8200.12";
@@ -44,7 +44,7 @@ impl Hub {
     /// A build whose program is the stand-in, which writes beside itself what it's asked.
     fn with_stand_in(&self, version: &str) -> Record {
         let program = self.program(version);
-        install_program(&STAND_IN.path(), &program).unwrap();
+        install_program(Path::new(STAND_IN), &program).unwrap();
         Record(program.with_file_name("standin-record.jsonl"))
     }
 

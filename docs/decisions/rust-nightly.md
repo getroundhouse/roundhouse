@@ -1,18 +1,18 @@
-# Rust is a dated nightly, for its unstable build features, and the code stays stable Rust
+# Rust is a dated nightly, using nightly features where they provide a clear, significant benefit
 
-**Status:** Decided, with weekly bumps. Shipping from the nightly and refusing `#![feature]` are *Unconfirmed*.
+**Status:** Decided, with weekly bumps. Shipping from the nightly is *Unconfirmed*.
 **First recorded:** 2026-12-08.
 
-`rust-toolchain.toml` pins a nightly by its date, such as `nightly-2026-12-05`, and every build uses it, releases among them. The nightly is for Cargo's and rustc's unstable build settings, which `.cargo/config.toml` turns on one at a time. Each comes with a measurement, as `docs/standards/toolchain.md` says.
+`rust-toolchain.toml` pins a nightly by its date, such as `nightly-2026-12-05`, and every build uses it, releases among them. Nightly features are adopted when they provide a clear and significant benefit, rather than for minor convenience. Each Cargo or rustc setting goes into `.cargo/config.toml` with a measurement, as `docs/standards/toolchain.md` says.
 
-The code doesn't use the nightly's language or library features. The `unstable_features` lint refuses `#![feature]`, so going back to stable changes no code, unless the code calls a function stabilized after that stable release.
+The `unstable_features` lint still denies `#![feature]` by default, so language or library features stay an explicit choice rather than creeping in. Returning to stable removes the unstable settings from `.cargo/config.toml` and `rustfmt.toml` and replaces any manifest or code features that relied on nightly.
 
 What the nightly makes possible here, from earlier measurements:
 
 - **Feature unification.** `cargo test -p agents`, `cargo test` and `cargo test --workspace` build 22 crates with different features, such as `serde` and `syn`. Unified, the commands in a checkout share one build of each crate. Every partial build then builds more, though: plain `cargo test` 19 more packages, and a release its members' `testing` features.
 - **The parallel frontend,** which runs rustc's analysis on several threads: 2 unless told, and 8 as `.cargo/config.toml` tells it. On an M4 Max, 8 threads against stable's one checked the workspace's own crates 1.6 times as fast, and built the backend's tests cold 1.23 times as fast. A one-file change rebuilt no faster incrementally, but without incremental builds, as on CI's Linux runners, the desktop app's UI tests rebuilt 1.3 times as fast.
-- **Cranelift for debug builds,** which compiles faster than LLVM. Building every test from nothing took 59% less CPU, with three crates left on LLVM. But on macOS a panic aborts, which fails each test that catches one and would stop the hub, and the UI tests took three times the CPU. [Unwinding on macOS](https://github.com/rust-lang/rustc_codegen_cranelift/issues/1567) isn't built yet.
 - **Checksum freshness,** which tells what changed from file contents, so a fresh checkout over a restored `target/` rebuilds only what changed.
+- **Artifact dependencies (`bindeps`),** which let test `[dev-dependencies]` declare stand-in binaries (`artifact = "bin"`) directly in `Cargo.toml`. Cargo builds every needed stand-in before tests start, eliminating runtime `cargo build` calls inside tests that stalled parallel test runs.
 
 ## Chosen over
 

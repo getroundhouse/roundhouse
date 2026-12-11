@@ -1,15 +1,23 @@
 [package]
 name = "session-starter"
-description = "Stands in for the daemon in its role that starts a program in a new session, for tests whose own program, or whose daemon, lacks it, as the example session_starter."
+description = "Stands in for the daemon in its role that starts a program in a new session, for tests whose own program, or whose daemon, lacks it."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
-# product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
-[dev-dependencies]
-process = { workspace = true, features = ["testing"] }
+[[bin]]
+name = "session_starter"
+path = "src/main.rs"
+required-features = ["testing"]
+
+# Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
+# skips stand-ins and stays as it ships.
+[features]
+testing = ["dep:process", "process/testing"]
+
+[dependencies]
+process = { workspace = true, optional = true }
 
 [lints]
 workspace = true

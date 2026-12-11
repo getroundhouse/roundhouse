@@ -30,6 +30,7 @@ libc.workspace = true
 # For putting a stand-in for the daemon in a bundle, sealed as a Mac wants one.
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
+session-starter = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 waiting.workspace = true
 

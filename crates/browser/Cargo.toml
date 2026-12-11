@@ -26,6 +26,7 @@ zip.workspace = true
 [dev-dependencies]
 # For its tests in `tests/`.
 browser = { workspace = true, features = ["testing"] }
+chrome-standin = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 tempfile.workspace = true

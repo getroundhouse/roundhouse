@@ -9,12 +9,12 @@ use tokio::time::timeout;
 
 use super::{Worker, agent_start, config, hello, reply, start_worker};
 
-static PROGRAM: process::testing::Example = process::testing::Example::new("login_standin");
+const PROGRAM: &str = env!("CARGO_BIN_FILE_LOGIN_STANDIN_login_standin");
 
 /// Uses the adapter's native stand-in, which answers the login controls before taking prompts.
 fn cli(dir: &Path) -> PathBuf {
     let binary = dir.join(format!("login-cli{}", std::env::consts::EXE_SUFFIX));
-    process::testing::install_program(&PROGRAM.path(), &binary).unwrap();
+    process::testing::install_program(Path::new(PROGRAM), &binary).unwrap();
     std::fs::write(dir.join("login-script.json"), r#"{"mode":"record-login"}"#).unwrap();
     binary
 }

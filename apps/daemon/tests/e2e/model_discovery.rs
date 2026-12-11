@@ -7,8 +7,8 @@ use crate::support::{Stack, git, known, wait_until};
 
 #[test]
 fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
-    let program = process::testing::Example::new("native_standin").path();
-    let mut stack = Stack::start_with(vec![(agents::ENV_CODEX_BIN, program.to_string_lossy().into_owned())]);
+    let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
+    let mut stack = Stack::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
     stack.make_through_an_adapter();
     let client = stack.client();
     let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();

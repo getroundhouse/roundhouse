@@ -1,37 +1,27 @@
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::path::Path;
 
 use super::Stack;
 
 pub(super) fn fake_agent() -> &'static Path {
-    static FAKE: OnceLock<PathBuf> = OnceLock::new();
-    FAKE.get_or_init(|| example("fake_claude"))
+    Path::new(env!("CARGO_BIN_FILE_FAKE_CLAUDE_fake_claude"))
 }
 
 pub(crate) fn daemon() -> &'static Path {
-    static DAEMON: OnceLock<PathBuf> = OnceLock::new();
-    DAEMON.get_or_init(|| example("daemon_for_tests"))
+    Path::new(env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_daemon_for_tests"))
 }
 
 /// Only Unix had a worker that listened on a socket.
 #[cfg(unix)]
 pub(crate) fn earlier_worker() -> &'static Path {
-    static EARLIER: OnceLock<PathBuf> = OnceLock::new();
-    EARLIER.get_or_init(|| example("earlier_worker"))
+    Path::new(env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_earlier_worker"))
 }
 
 pub(crate) fn misbehaving_worker() -> &'static Path {
-    static MISBEHAVING: OnceLock<PathBuf> = OnceLock::new();
-    MISBEHAVING.get_or_init(|| example("misbehaving_worker"))
+    Path::new(env!("CARGO_BIN_FILE_MISBEHAVING_WORKER_misbehaving_worker"))
 }
 
 fn recording_adapter() -> &'static Path {
-    static ADAPTER: OnceLock<PathBuf> = OnceLock::new();
-    ADAPTER.get_or_init(|| example("recording_adapter"))
-}
-
-fn example(name: &'static str) -> PathBuf {
-    process::testing::Example::new(name).path()
+    Path::new(env!("CARGO_BIN_FILE_RECORDING_ADAPTER_recording_adapter"))
 }
 
 impl Stack {

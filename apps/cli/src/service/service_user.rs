@@ -86,11 +86,11 @@ pub(crate) fn is_administrator() -> bool {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use process::testing::Example;
+    use std::path::Path;
 
     use super::*;
 
-    static PRINTER: Example = Example::new("environment_printer");
+    const PRINTER: &str = env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer");
 
     /// The test's own environment holds what Cargo gives every test. It stands for the administrator's environment.
     #[test]
@@ -99,7 +99,7 @@ mod tests {
         let user = ServiceUser::of_this_test(home.path());
         assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
 
-        let mut command = user.command(&PRINTER.path());
+        let mut command = user.command(Path::new(PRINTER));
         let output = command.arg(process::PRINTS_ENVIRONMENT).output().unwrap();
 
         let mut given = process::printed_environment(&output.stdout).unwrap();

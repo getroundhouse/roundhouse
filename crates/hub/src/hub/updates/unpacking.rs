@@ -236,11 +236,12 @@ mod tests {
     #[test]
     fn a_bundle_out_of_an_archive_the_system_s_tar_packed_is_whole_and_still_sealed() {
         use std::os::unix::fs::PermissionsExt as _;
+        use std::path::Path;
         use std::process::Command;
-        static BINARY: process::testing::Example = process::testing::Example::new("environment_printer");
+        let binary = Path::new(env!("CARGO_BIN_FILE_ENVIRONMENT_PRINTER_environment_printer"));
         let dir = tempfile::tempdir().unwrap();
         let release = dir.path().join("release");
-        let shipped = Shipped::Bundle.install(&BINARY.path(), &release).unwrap();
+        let shipped = Shipped::Bundle.install(binary, &release).unwrap();
         std::fs::write(release.join(cli_file()), "the command line").unwrap();
         let archive = dir.path().join("archive");
         let mut tar = Command::new("tar");

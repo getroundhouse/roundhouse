@@ -27,7 +27,7 @@ use tokio::time::timeout;
 use worker::{Config, CredentialHelper, Deleter, serve};
 
 /// The daemon in the role that starts a terminal's shell, which these tests' own program, where the worker runs, lacks.
-static PTY_STARTER: process::testing::Example = process::testing::Example::new("session_starter");
+const PTY_STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
 
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
@@ -192,7 +192,7 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
         deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
         // Never run here, since nothing these start asks git for a credential.
         credential_helper: CredentialHelper::new("/bin/false", ["--"]),
-        pty_starter: PTY_STARTER.path(),
+        pty_starter: PathBuf::from(PTY_STARTER),
         machine: process::testing::git_environment().given(),
         refused: None,
         timers: worker::Timers::DEFAULT,
@@ -317,7 +317,7 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
 }
 
 /// Calls `get_pull_request` as the Claude CLI does, offering tasks. The fake agent's
-/// `tools/stand-ins/fake-claude/examples/fake_claude/mcp.rs` writes the same, so a change goes in both.
+/// `tools/stand-ins/fake-claude/src/mcp.rs` writes the same, so a change goes in both.
 async fn call_tool(port: u16, token: &str) -> String {
     let meta = r#"{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/tasks":{}}},"claudecode/toolUseId":"toolu_1"}"#;
     let body = format!(

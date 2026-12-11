@@ -44,7 +44,9 @@ security-framework.workspace = true
 block2.workspace = true
 
 [dev-dependencies]
+daemon-for-tests = { workspace = true, features = ["testing"] }
 dictation = { workspace = true, features = ["testing"] }
+fake-claude = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 models.workspace = true
 client-core = { workspace = true, features = ["testing"] }

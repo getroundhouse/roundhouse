@@ -6,7 +6,7 @@ use std::process::{Child, Stdio};
 
 use process::testing::WholeEnvironment;
 
-use super::{Stack, TIMEOUT, binaries};
+use super::{Stack, TIMEOUT, daemon_for_tests};
 
 pub(crate) struct HubAhead {
     hub: Child,
@@ -17,7 +17,7 @@ impl Stack {
     /// Workers get the hub's own `PATH`, as `environment` sets it, since it has no login shell to ask.
     pub(crate) fn start_hub_ahead(&self, environment: &WholeEnvironment) -> HubAhead {
         let hub = environment
-            .command(binaries().join("daemon_for_tests"))
+            .command(daemon_for_tests())
             .args(["hub", "--on-demand"])
             .env(protocol::paths::ENV_HOME, &self.hub.paths.data_dir)
             .env(protocol::paths::ENV_WORKSPACES, &self.hub.paths.workspaces_root)

@@ -11,8 +11,9 @@ LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast"
 [registry]
 global-min-publish-age = "3 days"
 
-# So a file written back unchanged, as switching branches does, rebuilds nothing. Build scripts still go by times.
 [unstable]
+bindeps = true
+# Build scripts still go by times.
 checksum-freshness = true
 
 [build]
