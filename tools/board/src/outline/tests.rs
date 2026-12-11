@@ -1,5 +1,5 @@
 use crate::id::Id;
-use crate::model::{BoxKind, Length, Node, Part as Built};
+use crate::model::{BoxKind, Length, Node, Part as Built, options_as_columns};
 use crate::outline::Part;
 use crate::prelude::{
     Board, ChipKind, ChipSize, Color, Combination, Input, IssueState, KeyKind, Reach, RowSize, Space, Type, across,
@@ -336,6 +336,59 @@ fn each_goes_where_what_a_part_shows_goes_and_holds_only_what_its_helper_makes()
                     `across`, `grid`, `panel`, `holder`"
                     .to_string()
             ),
+        ]
+    );
+}
+
+fn short(_: Reach) -> Part {
+    text("A")
+}
+
+fn tall(_: Reach) -> Part {
+    stack().of([text("B"), text("B")])
+}
+
+fn keyed(_: Input) -> Part {
+    text("C")
+}
+
+/// A board asking which of two options, holding `a` and `b`.
+fn asking(a: Part, b: Part) -> Board {
+    board("Q").of([question("q1", "Which").of([
+        option("a", "One").of([a, cost("Little")]),
+        option("b", "Two").of([b, cost("More")]),
+        recommend("a", "Because."),
+    ])])
+}
+
+/// What the question's options are drawn as columns for, where its options hold `a` and `b`.
+fn columns_for(a: Part, b: Part) -> Option<Vec<String>> {
+    let built = asking(a, b).built(&no_screens()).unwrap();
+    let Built::Question(question) = &built.parts[0] else { unreachable!() };
+    options_as_columns(question)
+}
+
+#[test]
+fn a_questions_options_are_a_grids_columns_where_each_shows_one_each_of_the_same_list() {
+    let across = columns_for(each(Reach::ALL).draws(short), each(Reach::ALL).draws(tall));
+    assert_eq!(across, Some(vec!["desk".to_string(), "handheld".to_string()]));
+
+    let more = columns_for(each(Reach::ALL).draws(short), stack().of([each(Reach::ALL).draws(tall), text("And")]));
+    let one = columns_for(each(Reach::ALL).draws(short), text("B"));
+    let none = columns_for(text("A"), text("B"));
+    assert_eq!([more, one, none], [None, None, None]);
+}
+
+#[test]
+fn options_that_each_show_each_for_different_values_are_refused() {
+    let found = refused(asking(each(Reach::ALL).draws(short), each([Input::Pointer, Input::Touch]).draws(keyed)));
+
+    let said: Vec<String> = found.iter().map(|refusal| refusal.problem.to_string()).collect();
+    assert_eq!(
+        said,
+        [
+            "option b shows `each` for `pointer`, `touch`, where the first option shows it for `desk`, `handheld`. Options \
+          that each show `each` are a grid's columns, so they show it for the same values"
         ]
     );
 }

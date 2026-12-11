@@ -39,6 +39,30 @@ fn for_each_state() -> Board {
     board("S").of([section("Issues").of([each(Reach::ALL).down([Input::Pointer]).again(IssueState::ALL).draws(issue)])])
 }
 
+fn in_body(_: Reach) -> Part {
+    stack().of([
+        text("Run the tests").typeset(Type::Body),
+        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "a.rs")),
+    ])
+}
+
+fn in_detail(_: Reach) -> Part {
+    text("2 minutes ago").id("time").typeset(Type::Detail)
+}
+
+fn asked() -> Part {
+    question("Q1", "Which").of([
+        says("Each option at each reach."),
+        option("body", "Body").of([each(Reach::ALL).draws(in_body), cost("Taller.")]),
+        option("detail", "Detail").of([each(Reach::ALL).draws(in_detail), cost("Smaller.")]),
+        recommend("detail", "Because."),
+    ])
+}
+
+fn asked_at_each_reach() -> Board {
+    board("Q").of([asked(), note("handheld.chip", "On a handheld.")])
+}
+
 fn for_each_input() -> Board {
     board("I").of([section("Keys").of([each([Input::Pointer, Input::Touch]).draws(key)])])
 }
@@ -163,4 +187,33 @@ fn a_third_list_draws_the_grid_again_under_the_last_for_each_of_its_values() {
         assert_eq!(next[0], first[0], "at the same left, in {said}");
         assert!(next[1] > first[1] + first[3], "under the last, in {said}");
     }
+}
+
+#[test]
+fn a_questions_options_that_each_show_each_are_columns_with_a_row_for_each_value() {
+    let said = board::outlined(&checked(asked_at_each_reach), None).unwrap();
+
+    let [body, detail] = ["#body ", "#detail "].map(|option| placed(&said, option));
+    let [[body_desk, body_handheld], [detail_desk, detail_handheld]] = [0, 1].map(|option| {
+        ["desk", "handheld"].map(|reach| {
+            let copies: Vec<&str> = said.lines().filter(|line| line.contains(&format!("for {reach}  "))).collect();
+            placed(copies[option], "for")
+        })
+    });
+
+    assert_eq!([body_desk[1], body_handheld[1]], [detail_desk[1], detail_handheld[1]], "a row shares a top, in {said}");
+    assert!(body_desk[3] > detail_desk[3], "though one option's copy is taller, in {said}");
+    assert!(body_handheld[1] >= body_desk[1] + body_desk[3], "a reach's row under the last, in {said}");
+    assert!(detail[0] > body[0] + body[2] - 1.0, "the options side by side, in {said}");
+    let held = |option: [f32; 4], copy: [f32; 4]| option[1] < copy[1] && option[1] + option[3] > copy[1] + copy[3];
+    assert!(held(body, body_desk) && held(body, body_handheld), "an option measured as its column, in {said}");
+}
+
+#[test]
+fn a_note_on_what_an_option_drawn_as_a_column_shows_is_beside_the_question() {
+    let said = board::outlined(&checked(asked_at_each_reach), None).unwrap();
+
+    let [detail, note] = ["#detail ", "note on handheld.chip"].map(|named| placed(&said, named));
+
+    assert!(note[0] >= detail[0] + detail[2], "beside the options, in {said}");
 }

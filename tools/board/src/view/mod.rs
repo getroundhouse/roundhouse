@@ -7,6 +7,7 @@ mod measured;
 mod nodes;
 mod parts;
 mod pins;
+mod question;
 mod screens;
 
 pub(crate) use board::{BoardView, DRAWN};
