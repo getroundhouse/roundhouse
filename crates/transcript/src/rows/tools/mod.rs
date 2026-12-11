@@ -17,6 +17,7 @@ mod notebook;
 mod numbered;
 mod other;
 mod patch;
+mod preview;
 pub(super) mod proposal;
 mod search;
 mod to_subagents;
@@ -24,6 +25,7 @@ pub(super) mod typed;
 mod web;
 
 pub(crate) use change_asked::ChangeAsked;
+pub use preview::{EditPreview, edit_preview};
 
 use super::line;
 

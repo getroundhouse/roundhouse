@@ -1,4 +1,8 @@
-use gpui_kit::{Entity, ListOffset, TestAppContext, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    Context, Entity, InteractiveElement as _, IntoElement, ListOffset, ParentElement as _, Render, Styled as _,
+    TestAppContext, TestSupportExt as _, VisualTestContext, Window, div, px,
+};
 
 use super::Document;
 use super::changes::{Change, changed};
@@ -300,4 +304,39 @@ mod tables {
             }
         }
     }
+}
+
+/// A block as a board draws it, alone, with no document round it.
+struct Alone;
+
+impl Render for Alone {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let block = super::removed_block("removed", "- **The sidebar shows every pull request.** Only an open one.");
+        div().w(px(560.0)).child(div().id("block").child(block).test_support())
+    }
+}
+
+#[gpui_kit::test]
+fn a_changed_block_drawn_alone_is_whole_in_its_first_frame(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        look::apply(look::Combination::COMPUTER, cx);
+    });
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        look::Combination::give_the_apps_to(window, cx);
+        Alone
+    });
+    let tall = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            window.find("block").bounds().size.height
+        })
+    };
+
+    let first = tall(cx);
+    cx.run_until_parked();
+    let then = tall(cx);
+
+    assert_eq!(first, then, "nothing it waited for changed it after its first frame");
+    assert!(first > px(40.0), "a line of its text, and the room round it, are {first:?} tall");
 }

@@ -22,6 +22,7 @@ mod linked_images;
 mod list;
 mod log_block;
 mod model_names;
+pub mod on_boards;
 mod parser_panics;
 mod proposal;
 mod questions;
@@ -40,7 +41,7 @@ mod videos;
 
 pub use attachments::{bitmap_format, file_card};
 pub use client_core::calls::agent::shown_kind;
-pub use document::Document;
+pub use document::{ChangedBlock, Document, added_block, removed_block};
 pub use file_links::{FileLink, FileLinks};
 pub use linked_images::drawings;
 pub use list::{Place, TranscriptList};
@@ -49,8 +50,8 @@ pub use questions::QuestionPanel;
 pub use read_aloud::{ReadAloud, TurnToRead};
 pub use rows::compaction::ICON as COMPACTION_ICON;
 pub use rows::{
-    ABOVE_THE_COMPOSER, CallLine, ProposalResponseLine, around_column, call_line, in_column, proposal_response_line,
-    subagent_standing,
+    ABOVE_THE_COMPOSER, CallLine, EditPreview, ProposalResponseLine, around_column, call_line, edit_preview, in_column,
+    proposal_response_line, subagent_standing,
 };
 pub use selection::{KEY_CONTEXT, Way};
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};

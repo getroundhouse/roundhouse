@@ -4,14 +4,14 @@ use std::time::Instant;
 
 use client_core::Hub;
 use gpui_kit::base::text::editor_host::TableCellAt;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, ElementId, FocusHandle, Focusable, HighlightStyle, Hsla, IntoElement,
+    AnyElement, App, AppContext as _, Context, ElementId, FocusHandle, Focusable, HighlightStyle, IntoElement,
     ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, Render, SharedString, StrikethroughStyle,
     StyleRefinement, Styled, Task, Window, div, list, px,
 };
 use protocol::model::WorkspaceId;
 
+use super::block::{ChangedBlock, color, tinted};
 use super::changes::{Change, changed};
 use super::tables::{Mark, TableMarks};
 use crate::linked_images::{LinkedImages, ReadFrom};
@@ -196,7 +196,11 @@ impl Document {
         };
         let text = self.texts.drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, draws));
         let kept_next = shown.blocks.get(ix + 1).is_some_and(|(_, next)| unmarked(next));
-        let column = in_column(marked(text, change, kept_next, cx));
+        let column = match change {
+            Change::Removed => in_column(ChangedBlock::of_drawn(Mark::Removed, text, kept_next)),
+            Change::Added => in_column(ChangedBlock::of_drawn(Mark::Added, text, kept_next)),
+            Change::Kept | Change::Table(_) => in_column(text),
+        };
         let column = if ix == 0 { column.pt(look::Space::XLarge) } else { column };
         let last = ix + 1 == shown.blocks.len();
         if last { column.pb(look::Space::XLarge) } else { column }.into_any_element()
@@ -260,40 +264,6 @@ impl Scroller for Blocks {
             self.0.scroll_to_reveal_item(block);
         }
         !shows
-    }
-}
-
-/// Marks a block that was removed or added, with a paragraph's gap below if `kept_next`, a block that didn't change, is
-/// after it. Others are drawn as they are.
-fn marked(text: AnyElement, change: &Change, kept_next: bool, cx: &App) -> AnyElement {
-    let mark = match change {
-        Change::Kept | Change::Table(_) => return text,
-        Change::Removed => Mark::Removed,
-        Change::Added => Mark::Added,
-    };
-    let colors = look::colors(cx);
-    let block = div()
-        .w_full()
-        .my(px(2.0))
-        .pl(look::Space::Medium)
-        .pr(look::Space::Small)
-        .py(look::Space::XSmall)
-        .border_l(look::QUOTE_RULE)
-        .border_color(color(mark, colors))
-        .rounded_r(px(4.0))
-        .when(kept_next, |block| block.mb(look::Space::Medium));
-    tinted(block, mark, colors).child(text).into_any_element()
-}
-
-fn tinted<E: Styled>(element: E, mark: Mark, colors: &look::Colors) -> E {
-    let element = element.bg(look::Strength::Soft.of(color(mark, colors)));
-    if mark == Mark::Removed { element.text_color(colors.text_muted).line_through() } else { element }
-}
-
-fn color(mark: Mark, colors: &look::Colors) -> Hsla {
-    match mark {
-        Mark::Removed => colors.removed,
-        Mark::Added => colors.added,
     }
 }
 
