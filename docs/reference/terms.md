@@ -142,7 +142,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 
 | Term | Meaning | In code |
 |---|---|---|
-| Design system | What every screen is built from: its foundations, and the components built on them. `docs/spec/look.md` has the foundations and `docs/spec/components.md` the components. A rule about one place in the app isn't the design system's, even when it's about how it looks | `look` |
+| Design system | What every screen is built from: its foundations, and the components built on them. `docs/spec/look.md` has the foundations and `docs/spec/components.md` the components in `look`. Those of one area, such as a call's line, are in that area's crate, as `docs/standards/area-components.md` says. A rule about one place in the app isn't the design system's, even when it's about how it looks | `look`, and each area's crate |
 | Design, the | What the product looks like and what a person does with it, set out on boards before it's built, in foundations, components, patterns and screens. `docs/standards/design.md` has how it's made and used. The gallery is what was built from it | `design/boards` |
 | Board | A design set out to be decided from, as a Rust file in `design/boards` that the app's own engine draws: sections, open questions with their options, and notes, showing real components and the gallery's screens, with what's being designed built in `on_boards`. `docs/reference/boards.md` has how one is written and read | `tools/board`, `design/boards` |
 | Ready | Of a part of the design: settled by the owner, so it can be built | None |

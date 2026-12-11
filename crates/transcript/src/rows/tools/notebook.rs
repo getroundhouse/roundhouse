@@ -8,7 +8,7 @@ use gpui_kit::{AnyElement, App, Window};
 use protocol::capability::calls::call::{CellEdit, NotebookEdit};
 
 use super::files::{chip, shown_file, shown_lines, whole};
-use super::line::Line;
+use super::line::call_line;
 use super::{Answer, Toggle, line, marks};
 use crate::calls::lines::Section;
 use crate::item_key::ItemKey;
@@ -21,8 +21,9 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let line =
-        Line::new(IconName::NotebookPen, typed::notebook_title(edit)).part(chip(&edit.path)).copies(edit.path.clone());
+    let line = call_line(toggle.line_id(), IconName::NotebookPen, typed::notebook_title(edit))
+        .chip(chip(&edit.path))
+        .copies(edit.path.clone());
     let sections = Rc::new(source(edit));
     let opened =
         || (!sections.is_empty()).then(|| shown_file(toggle, &edit.path, &marks::marked(&sections), window, cx));

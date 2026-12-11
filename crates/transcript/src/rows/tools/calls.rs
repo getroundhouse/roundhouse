@@ -1,11 +1,11 @@
 use client_core::calls::{Command, Only, ReadFile, Recorded, ToolCall, count};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
+use gpui_kit::{AnyElement, App, ElementId, IntoElement, ParentElement, Window};
 use protocol::model::Seq;
 
 use super::super::around::{Answer, BlockAround};
-use super::super::line::{Line, Part};
+use super::super::line::call_line;
 use super::super::shown::Gather;
 use super::super::{InRow, Shared, line};
 use super::{
@@ -27,6 +27,11 @@ pub(in super::super) struct Toggle<'a> {
 }
 
 impl<'a> Toggle<'a> {
+    /// The ID of the call's line, which `line::drawn` draws.
+    pub(in super::super) fn line_id(&self) -> ElementId {
+        self.key.element("call")
+    }
+
     /// For the block `drawing` is around.
     pub(in super::super) fn of(
         drawing: &'a BlockAround,
@@ -56,7 +61,7 @@ pub(in super::super) fn call(
     let (answer, input) = (reply.result(), recorded.input());
     // Drawn from its proposal's record, which says it's the call that made it, whatever the tool's called.
     if let Some(made) = &drawing.proposal {
-        return proposal::draw(made, toggle, window, cx);
+        return proposal::draw(made, toggle);
     }
     match ToolCall::read(recorded) {
         ToolCall::Command(command) => match only(&command, answer) {
@@ -130,7 +135,7 @@ pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, window: &Window
     let (text, images) = (answer.text_beside_images(), answer.images());
     let lines = text.map_or(0, |text| text.lines().count());
     let size = amount(lines, images.len()).unwrap_or_else(|| count(0, "line", "lines"));
-    let line = Line::new(IconName::CornerDownRight, "Output").part(Part::Note(size.into())).shows_output(true);
+    let line = call_line(toggle.line_id(), IconName::CornerDownRight, "Output").note(size).shows_output(true);
     let opened = || {
         let color = look::colors(cx).text_muted;
         let shown = block::frame(cx)

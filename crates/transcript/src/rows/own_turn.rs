@@ -5,14 +5,13 @@ use client_core::tasks::Says;
 use client_core::tool_servers::ToolServerNames;
 use client_core::waits::{watched, why_it_ended};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, Window};
+use gpui_kit::{AnyElement, App, ElementId, IntoElement as _, ParentElement as _, Styled as _};
 use protocol::event::{EndedTask, SessionEvent, TaskKind, TaskOutcome};
 
 use super::around::Around;
-use super::line::{Line, Part};
+use super::line::{CallLine, call_line};
 use super::tools::{agent, command, typed};
 use super::{Shared, empty, row};
-use crate::find::Marks;
 use crate::item_key::ItemKey;
 use crate::task_lines::TaskGroup;
 
@@ -22,7 +21,6 @@ pub(super) fn lines(
     tasks: &[EndedTask],
     around: &Around,
     shared: &Shared,
-    window: &Window,
     cx: &App,
 ) -> AnyElement {
     if tasks.is_empty() {
@@ -30,7 +28,8 @@ pub(super) fn lines(
     }
     let at = look::day_and_time(event.ts_ms, cx);
     let lines = tasks.iter().enumerate().map(|(ix, ended)| {
-        let (line, label) = line(ended, &around.tool_servers, at.as_deref());
+        let line =
+            line(ended, &around.tool_servers, at.as_deref(), ItemKey::Event(event.seq, ix).element("ended-task"));
         let task = &ended.task;
         let open = agent::Opens::task(task).map(|opens| {
             let id = ItemKey::Event(event.seq, ix).element("ended-task-open");
@@ -40,24 +39,25 @@ pub(super) fn lines(
             Some(open) => line.action(open),
             None => line,
         };
-        line.still(ItemKey::Event(event.seq, ix).element("ended-task"), label, &shared.line_text, window, cx)
+        line.placed_with(&shared.line_text)
     });
     // Spaced as a message of only calls is, since they read as calls' lines.
     row().pb(look::Space::Small).children(lines).into_any_element()
 }
 
-pub(super) fn line(ended: &EndedTask, names: &ToolServerNames, at: Option<&str>) -> (Line, String) {
+/// It doesn't open, since what the task did is in its own tab.
+pub(super) fn line(ended: &EndedTask, names: &ToolServerNames, at: Option<&str>, id: ElementId) -> CallLine {
     let (icon, says, how) = words(ended, names);
     let note = at.map_or_else(|| how.to_string(), |at| format!("{how} \u{b7} {at}"));
     let line = match &says {
-        Says::For(what) => Line::new(icon, what.clone()),
-        Says::Runs(command) => Line::new(icon, UNDESCRIBED)
+        Says::For(what) => call_line(id, icon, what.clone()),
+        Says::Runs(command) => call_line(id, icon, UNDESCRIBED)
             .copies(ended.task.command.as_deref().unwrap_or(command).trim().to_string())
-            .part(Part::Pill(command.clone().into(), Marks::default())),
+            .pill(command.clone()),
     };
     let title = says.into_words();
     let label = at.map_or_else(|| format!("{title}, {how}"), |at| format!("{title}, {how}, {at}"));
-    (line.part(Part::Note(note.into())), label)
+    line.note(note).opens(false).accessibility_label(label)
 }
 
 /// A wait's come from the hub's record of it, since the agent's word for what a wait is for is its tool's name, and for

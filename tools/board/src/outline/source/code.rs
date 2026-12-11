@@ -89,8 +89,8 @@ impl fmt::Display for Code {
             }
             Code::Kit(name) => write!(
                 f,
-                "a board names nothing in `{name}` itself. Use the board's parts and `look`'s components, which \
-                 `use board::prelude::*;` brings in"
+                "a board names nothing in `{name}` itself. Use the board's parts and the components of `look` and \
+                 `transcript`, which `use board::prelude::*;` brings in"
             ),
             Code::Other(what) => write!(
                 f,

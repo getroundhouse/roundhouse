@@ -6,7 +6,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, IntoElement, Window};
 use serde_json::Value;
 
-use super::line::Line;
+use super::line::call_line;
 use super::{Answer, Toggle, line, other};
 use crate::find::Part as Text;
 use crate::item_key::ItemKey;
@@ -20,7 +20,7 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let line = Line::new(IconName::Globe, said(browser, answer)).found(toggle).shows_output(true);
+    let line = call_line(toggle.line_id(), IconName::Globe, said(browser, answer)).found(toggle).shows_output(true);
     let opened = || Some(other::opened(input, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }

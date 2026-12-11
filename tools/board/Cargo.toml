@@ -19,6 +19,8 @@ proc-macro2 = { workspace = true, features = ["span-locations"] }
 strsim.workspace = true
 syn.workspace = true
 thiserror.workspace = true
+# The transcript's components, such as a call's line, which a board draws as the transcript does.
+transcript.workspace = true
 
 # Sets text as a Mac does, so a board's picture is the app's.
 [target.'cfg(target_os = "macos")'.dependencies]

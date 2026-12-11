@@ -2,6 +2,7 @@
 
 use client_core::calls::Command;
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
@@ -9,7 +10,7 @@ use gpui_kit::{
 use look::{RightClickMenu as _, Typeset as _};
 
 use super::highlight::spans;
-use super::line::{Line, Part};
+use super::line::call_line;
 use super::{Answer, Outcome, Toggle, block, line};
 use crate::find::{self, Part as Text};
 use crate::folds::Fold;
@@ -30,12 +31,11 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let summary = (!toggle.open).then(|| {
-        let summary = command.summary();
-        Part::Pill(summary.to_string().into(), toggle.marks(Text::Summary, summary))
-    });
-    let line =
-        Line::new(ICON, command.title()).part(summary).shows_output(true).copies(command.command.trim().to_string());
+    let summary = command.summary();
+    let line = call_line(toggle.line_id(), ICON, command.title())
+        .when(!toggle.open, |line| line.marked_pill(summary.to_string(), toggle.marks(Text::Summary, summary)))
+        .shows_output(true)
+        .copies(command.command.trim().to_string());
     let line = if command.described().is_some() { line.found(toggle) } else { line };
     let opened = || Some(opened(command, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)

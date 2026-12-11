@@ -9,7 +9,7 @@ use look::Typeset as _;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::call::GenerateImage;
 
-use super::line::{Line, Part};
+use super::line::call_line;
 use super::{Answer, Toggle, block, line};
 use crate::find::{self, Part as Text};
 use crate::folds::Fold;
@@ -26,10 +26,9 @@ pub(super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let asked = asked(made, answer);
-    let summary = asked.map(|asked| Part::Summary(first_line(asked).to_string().into()));
     let images = answer.map_or_default(Answer::images);
-    let line = Line::new(IconName::ImagePlus, TITLE)
-        .part(summary)
+    let line = call_line(toggle.line_id(), IconName::ImagePlus, TITLE)
+        .when_some(asked, |line, asked| line.summary(first_line(asked).to_string()))
         .copies(asked.unwrap_or(TITLE).to_string())
         .opens(asked.is_some() || !images.is_empty());
     let opened = || {

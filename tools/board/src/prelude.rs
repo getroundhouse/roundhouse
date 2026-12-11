@@ -1,5 +1,5 @@
 //! Everything a board names, so its file starts `use board::prelude::*;` and names nothing else: the board's parts,
-//! `look` for its components, and the tokens each part takes.
+//! `look` and `transcript` for their components, and the tokens each part takes.
 
 pub use gpui_kit::assets::IconName as Lucide;
 // A board names `look` for its components, such as `look::chip(…)`.
@@ -9,6 +9,8 @@ pub use look::{
     Corner, CountKind, DialogWidth, IconSize, Input, IssueState, KeyKind, PillKind, PullRequestState, Reach, RowSize,
     Signal, Size, Space, Strength, Type, Work,
 };
+// And `transcript` for the transcript's, such as `transcript::call_line(…)`.
+pub use transcript;
 
 // A board names `values` for a foundation's values drawn from `look`, such as `values::greys()`.
 pub use crate::model::{Align, Arrange, Flex, Justify, Length, Sides, Status};
