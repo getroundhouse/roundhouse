@@ -8,17 +8,21 @@ fn button(_: Reach) -> Part {
     frame("add", look::button("add", ButtonKind::Outlined, ControlSize::Regular, "Add").icon(Lucide::Plus))
 }
 
-// A command and the key that does it, which shows only with a pointer.
+// The new workspace dialog's Create button, with the key that presses it after its words, which shows only with a
+// pointer.
+fn create() -> Part {
+    frame(
+        "create",
+        look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").after(look::key(KeyKind::Plain, "enter")),
+    )
+}
+
 fn command(_: Reach, _: Input) -> Part {
-    across()
-        .gap(Space::Small)
-        .of([text("New workspace").typeset(Type::Body).ink(Color::text()), frame("key", look::key(KeyKind::Capped, "cmd-n"))])
+    create()
 }
 
 fn command_on(_: Combination) -> Part {
-    across()
-        .gap(Space::Small)
-        .of([text("New workspace").typeset(Type::Body).ink(Color::text()), frame("key", look::key(KeyKind::Capped, "cmd-n"))])
+    create()
 }
 
 fn pull_request(state: PullRequestState, _: Combination) -> Part {
@@ -38,7 +42,7 @@ pub fn dimensions() -> Board {
             each(Reach::ALL).draws(button),
         ]),
         section("Two lists").id("two").of([
-            says("Two lists are columns and rows. The columns' names are along the top and the rows' down the left, and each cell is the same part for its column and its row, at the cell's top left. A command and its key, at each reach, for a pointer and for touch. Touch shows no key."),
+            says("Two lists are columns and rows. The columns' names are along the top and the rows' down the left, and each cell is the same part for its column and its row, at the cell's top left. A button and the key that presses it, as the new workspace dialog's Create button has, at each reach, for a pointer and for touch. Touch shows no key."),
             each(Reach::ALL).down([Input::Pointer, Input::Touch]).draws(command),
         ]),
         section("Only real devices").id("real").of([
