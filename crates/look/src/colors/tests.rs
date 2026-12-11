@@ -125,7 +125,7 @@ fn every_role_that_is_a_grey_is_under_its_stop_of_the_ramp_and_no_other() {
     let greys = colors.greys();
 
     assert_eq!(greys.len(), usize::from(DARK.greys.stops));
-    assert_eq!(greys[0].roles, ["pane"], "the pane is the darkest");
+    assert_eq!(greys[0].roles, ["pane", "dialog"], "the pane is the darkest, and a dialog is its colour");
     for grey in &greys {
         for name in &grey.roles {
             let role = colors.roles().into_iter().find(|role| role.name == *name).unwrap();

@@ -44,7 +44,7 @@ fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
         assert_eq!(theme.muted, colors.inset);
         assert_eq!(theme.border, colors.edge);
         assert_eq!(theme.warning, colors.warning);
-        assert_eq!(theme.popover, colors.raised);
+        assert_eq!(theme.popover, colors.over);
         // The kit takes the list's wash and the selection as hexes, which hold their strength to the nearest byte.
         assert_eq!(hex(theme.list_hover), hex(UNDER_POINTER.of(colors.text)));
         assert_eq!(hex(theme.selection), hex(colors.selection()));

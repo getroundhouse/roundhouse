@@ -165,7 +165,7 @@ What needs more than a few words, such as a path, goes on a hover card, not a to
 
 ## Cards
 
-`docs/spec/components.md` has a card's kinds and widths, how its parts are spaced and what its heading holds, and `crates/look/src/cards` the code. A card's kind says its surface, edge, shadow and heading's colour, so none is drawn on `look::raised`, which is for what opens over the rest and isn't a card, such as the find bar.
+`docs/spec/components.md` has a card's kinds and widths, how its parts are spaced and what its heading holds, and `crates/look/src/cards` the code. A card's kind says its surface, edge, shadow and heading's colour, so none is drawn on `look::over`, which is for what opens over the rest and isn't a card, such as the find bar.
 
 | To | Call |
 |---|---|

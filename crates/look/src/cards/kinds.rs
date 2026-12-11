@@ -26,7 +26,8 @@ const LINE_ON_A_WASH: Strength = Strength::Medium;
 impl CardKind {
     pub(super) fn surface(self, colors: &Colors) -> Hsla {
         match self {
-            CardKind::Over | CardKind::InPlace => colors.raised,
+            CardKind::Over => colors.over,
+            CardKind::InPlace => colors.raised,
             CardKind::Chat => colors.inset,
             CardKind::NeedsYou => WASH.of(colors.needs_you),
             CardKind::Stopped => WASH.of(colors.stopped),

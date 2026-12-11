@@ -117,8 +117,8 @@ pub(in super::super) fn surface_drawn(reach: &Range<Pixels>) -> reorder::Drawn {
 }
 
 pub(in super::super) fn surface(cx: &App) -> AnyElement {
-    let raised = look::raised(cx).absolute().top_0().bottom_0().left(-AROUND.size()).right(-AROUND.size());
-    div().id("dragged-project").size_full().child(raised).test_support().into_any_element()
+    let lifted = look::over(cx).absolute().top_0().bottom_0().left(-AROUND.size()).right(-AROUND.size());
+    div().id("dragged-project").size_full().child(lifted).test_support().into_any_element()
 }
 
 impl Kept {

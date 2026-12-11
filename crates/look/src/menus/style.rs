@@ -4,7 +4,7 @@ use gpui_kit::component::{Side, Size};
 use crate::colors::Colors;
 use crate::control_sizes::ControlSize;
 use crate::dimensions::Reach;
-use crate::raised::shadow;
+use crate::over::shadow;
 use crate::shape::{Corner, EDGE};
 use crate::space::Space;
 use crate::theme::UNDER_POINTER;

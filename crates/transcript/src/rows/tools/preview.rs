@@ -51,7 +51,7 @@ impl RenderOnce for EditPreview {
         let rows =
             (sections.iter()).flat_map(|section| numbered::rows(&self.language, section, &none, None, window, cx));
         let lines = div().id("edit-preview-lines").children(rows.collect::<Vec<_>>()).test_support();
-        let preview = look::raised(cx)
+        let preview = look::over(cx)
             .region(Region::EditPreview)
             .w(px(WIDTH))
             .max_h(px(HEIGHT))

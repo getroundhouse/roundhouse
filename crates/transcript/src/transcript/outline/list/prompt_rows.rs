@@ -101,7 +101,7 @@ pub(in super::super) fn draw(
     // to fit inside it, rather than the card growing to the list's whole height.
     .flex_1()
     .min_h_0();
-    look::raised(cx)
+    look::over(cx)
         .flex()
         .flex_col()
         .id("outline-list")

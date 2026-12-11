@@ -228,7 +228,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Dialogs
 
-- **Every dialog is laid out the same,** as the owner decided, from pictures of four: raised, with a card's corners and the one thin edge, 24px in from its edge all round. Its title is a heading, with what it says under it in muted text, then what's in it, such as a field, 16px under, and its answers along its foot, at its end, with the one that confirms last. Anything else at its foot, such as a link to read more, is at the foot's start. It has no close button, since its answers, Escape and a click outside it close it. *Unconfirmed:* 4px between its title and what it says, and 16px between what's in it and its foot.
+- **Every dialog is laid out the same,** as the owner decided, from pictures of four: on the pane's colour, with a card's corners and the one thin edge, 24px in from its edge all round. Its title is a heading, with what it says under it in muted text, then what's in it, such as a field, 16px under, and its answers along its foot, at its end, with the one that confirms last. Anything else at its foot, such as a link to read more, is at the foot's start. It has no close button, since its answers, Escape and a click outside it close it. *Unconfirmed:* 4px between its title and what it says, and 16px between what's in it and its foot.
 
   **Renaming a workspace: a field, Cancel and Rename.** *Unconfirmed.*
 
@@ -259,7 +259,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Sheets
 
-- **In a compact layout, a sheet comes up from the bottom of the screen, for a task or for what a card over the rest says in a wider one.** It comes up over what it dims, where a thumb reaches it. It holds what a dialog holds, such as a comment on a line, or what a hover card says, such as a chat's usage. Only a compact layout has one, as the owner decided, as Apple's own rule for an iPhone is. A menu stays a menu, as Menus says. A sheet is raised and as wide as the screen, with a card's corners at its top and the one thin edge over it. It's as tall as what it holds, up to the screen, past which what it holds scrolls. `look::sheet` draws one.
+- **In a compact layout, a sheet comes up from the bottom of the screen, for a task or for what a card over the rest says in a wider one.** It comes up over what it dims, where a thumb reaches it. It holds what a dialog holds, such as a comment on a line, or what a hover card says, such as a chat's usage. Only a compact layout has one, as the owner decided, as Apple's own rule for an iPhone is. A menu stays a menu, as Menus says. A sheet is filled as what opens over the rest is, and as wide as the screen, with a card's corners at its top and the one thin edge over it. It's as tall as what it holds, up to the screen, past which what it holds scrolls. `look::sheet` draws one.
 - **A short bar at its top says it can be put away, and a tap on what it dims puts it away,** as a phone's own sheets do. The bar is 36 by 5 points, in the colour of a control's edge. What's under a sheet can't be pressed until it's gone. *Unconfirmed.*
 - **A sheet dims what's behind it as a dialog does,** and how it comes up and goes is designed with a handheld's screens, as the owner decided.
 - **Its title is body text, emphasised, in its middle, with a line under it,** and a sheet whose rows say enough has none. *Unconfirmed.*
@@ -270,7 +270,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ![A handheld's sheet](screens/phone/sheet.png)
 
-- **An action sheet asks before what removes something, on a handheld,** as iPhone apps do, such as Archive chosen from a menu. What's asked is in its middle, in a detail's text, emphasised, over the choices. The one that removes is first and in the error's colour. Each choice is a large row with its words in the middle. Cancel is apart under them, emphasised. Where putting the sheet away leaves something instead, Cancel says what, such as Wait for Wi-Fi. A tap on what it dims cancels too. It's raised, along the screen's bottom, clear of the home indicator. `look::action_sheet` draws one. *Unconfirmed.*
+- **An action sheet asks before what removes something, on a handheld,** as iPhone apps do, such as Archive chosen from a menu. What's asked is in its middle, in a detail's text, emphasised, over the choices. The one that removes is first and in the error's colour. Each choice is a large row with its words in the middle. Cancel is apart under them, emphasised. Where putting the sheet away leaves something instead, Cancel says what, such as Wait for Wi-Fi. A tap on what it dims cancels too. It's filled as a sheet is, along the screen's bottom, clear of the home indicator. `look::action_sheet` draws one. *Unconfirmed.*
 
   **Archiving, asked first, over the list it was chosen from.** *Unconfirmed.*
 
@@ -279,7 +279,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 ## Tooltips
 
 - **A tooltip says a few words about what the pointer rests on,** as the owner decided, such as what a button does, and the key that does the same, if there's one, at its end. What needs more than a line or two, such as a path, what went wrong or how something works, goes on a hover card, which follows its own rules, so a tooltip stays something read at a glance.
-- **A tooltip is raised, with a control's corners, the one thin edge and the one shadow, in a detail's text.** What's in it is 8px in from its edge at each end and 4px at the top and bottom. It wraps past 320px, so a sentence that slips in stays readable. Its key is written as text, in muted text, 12px after its words, as the owner decided.
+- **A tooltip is filled as a menu is, with a control's corners, the one thin edge and the one shadow, in a detail's text.** What's in it is 8px in from its edge at each end and 4px at the top and bottom. It wraps past 320px, so a sentence that slips in stays readable. Its key is written as text, in muted text, 12px after its words, as the owner decided.
 - **A tooltip on a row, a tab or a line opens just under and right of the pointer.**
 - **Every tooltip is `look`'s,** as the owner decided, so none is drawn in the kit's own look.
 - **Only a pointer shows tooltips.** Under touch nothing takes their place, as Apple asks, and what one says is its control's label for VoiceOver, as the owner decided.
@@ -294,7 +294,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Cards
 
-- **A card holds a few parts about one thing, apart from what's around it, and is drawn by where it sits,** as the owner decided, from pictures. So how a card looks says where it is. One that opens over the rest, such as a hover card, the workspace's card or a turn's, is raised with the one edge and the one shadow. One in place, such as the update card, the checkout's card or a panel in Settings, is raised with the edge and no shadow, since it covers nothing. One in the chat, such as a plan or a failed request, is a fill with no edge, since the chat's other boxes are fills too. A call's block is drawn the same way. `look::CardKind` holds the kinds.
+- **A card holds a few parts about one thing, apart from what's around it, and is drawn by where it sits,** as the owner decided, from pictures. So how a card looks says where it is. One that opens over the rest, such as a hover card, the workspace's card or a turn's, is filled as a menu is, with the one edge and the one shadow. One in place, such as the update card, the checkout's card or a panel in Settings, is raised with the edge and no shadow, since it covers nothing. One in the chat, such as a plan or a failed request, is a fill with no edge, since the chat's other boxes are fills too. A call's block is drawn the same way. `look::CardKind` holds the kinds.
 - **A card in the chat that needs you, or where the agent stopped short, is washed in its colour, with its heading in it,** as the owner chose, from six pictures. It's amber for a plan waiting to be approved and red for a failed request, as the Colours board says. It has no edge. The icon and words of the heading are at full strength, where the colour reads as itself rather than mixed into the pane. One of the chat's cards with nothing to say in a colour, such as the compaction's summary or a plan once it's answered, has a call's block's fill. *Unconfirmed:* the wash at 9%, a chat's card with no colour in a call's block's fill, and `Waiting for you` at a plan's heading's end.
 - **A card is 12px in from its edge, with its parts 12px apart, and what's in one part 4px apart,** such as a heading and what's said under it, as the owner decided. So the parts read as apart as the card is from what's around it. A rule between two parts is as far from each. A form set in place, such as a panel in Settings, is laid out as a dialog is, as the owner decided. It's 24px in, with 16px between its parts.
 - **A card's heading is in body text and stronger.** At its start is the icon that stands for what the card is, such as a failed request's, muted unless the card is in a colour. After the icon comes what's said of it, such as a badge of how many times. What's said faint is at the heading's end, such as when a limit resets. Then comes a control, such as a faint ⋯ that opens a menu, centred on the heading's line without making it taller. *Unconfirmed.*
@@ -304,7 +304,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 | Name | For |
 |---|---|
-| `Over` | What opens over what's there, raised, with the one edge and the shadow, such as a hover card, the workspace's card, the context's or a turn's |
+| `Over` | What opens over what's there, filled as a menu is, with the one edge and the shadow, such as a hover card, the workspace's card, the context's or a turn's |
 | `InPlace` | What sits where it is, outside the chat, raised, with the one edge and no shadow, such as the update card, the checkout's card or a panel in Settings |
 | `Chat` | What's set in the chat's column, in a call's block's fill, with no edge, such as the compaction's summary or a plan once it's answered |
 | `NeedsYou` | In the chat, waiting on you, washed in amber, with its heading in amber, such as a plan to approve |

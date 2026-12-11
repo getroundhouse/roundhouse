@@ -20,6 +20,10 @@ pub fn colours() -> Board {
                     "The greys are near-black with a slight tint of the brand's copper, so the app reads as one calm surface with a few raised things on it. There's only a dark theme. A light theme would give the same roles a second set of values.",
                 ),
                 explained(
+                    "Lighter than what it's on",
+                    "What's set into a surface, or opens over it, is lighter than it and never darker: the composer on the pane, a menu over a chat, a list in a dialog. A dialog is the pane's colour, so the same holds inside it. What opens over the rest is a darker grey than what's raised where it sits, since a large area of a light warm grey reads as brown.",
+                ),
+                explained(
                     "Status colours only mean status",
                     "Copper is the brand colour and never a status. File icons are coloured, but they only appear where a status never does. So a status colour can't be mistaken for anything else. Amber marks a card that needs you, and red marks where the agent stopped short.",
                 )

@@ -83,7 +83,7 @@ fn surfaces(c: &Colors) -> Vec<(&'static str, String)> {
         ("accent.background", hex(c.inline_code)),
         ("accent.foreground", hex(c.text)),
         ("overlay", hex(c.dim())),
-        ("popover.background", hex(c.raised)),
+        ("popover.background", hex(c.over)),
         ("popover.foreground", hex(c.text)),
         ("sidebar.background", hex(c.sidebar)),
         ("sidebar.foreground", hex(c.text)),
