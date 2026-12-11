@@ -7061,18 +7061,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
-name = "kit-sync"
-version = "0.1.0"
-dependencies = [
- "memchr",
- "ring",
- "serde",
- "tempfile",
- "thiserror 2.0.21",
- "toml 1.2.3+spec-1.1.0",
-]
-
-[[package]]
 name = "konst"
 version = "0.2.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10628,11 +10616,11 @@ dependencies = [
 name = "policy"
 version = "0.1.0"
 dependencies = [
- "kit-sync",
  "memchr",
  "proc-macro2",
  "ring",
  "serde_json",
+ "third-party-sync",
  "toml 1.2.3+spec-1.1.0",
 ]
 
@@ -13734,6 +13722,18 @@ dependencies = [
  "look",
  "protocol",
  "terminal-state",
+]
+
+[[package]]
+name = "third-party-sync"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "ring",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

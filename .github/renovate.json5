@@ -79,7 +79,7 @@
     },
     {
       description: [
-        'tools/kit-sync moves gpui-kit to the version of our copy of it, and gpui_platform_apple to the GPUI the kit',
+        'tools/third-party-sync moves gpui-kit to the version of our copy of it, and gpui_platform_apple to the GPUI the kit',
         'pins, which may not be its newest. gpui_platform_ios has to be on that GPUI too, and moves when its copy in',
         'third_party/ is replaced with that release. So Renovate leaves all three alone in Cargo.toml.',
       ],
@@ -105,7 +105,7 @@
     },
     {
       description: [
-        'docs/decisions/gpui-kit-copy.md: the app builds its own copy of gpui-kit, which tools/kit-sync brings to a release,',
+        'docs/decisions/gpui-kit-copy.md: the app builds its own copy of gpui-kit, which tools/third-party-sync brings to a release,',
         'merged with our changes. The newest release is taken at least once a week, as third_party/README.md says, so',
         'its PR opens on the schedule, for a person to finish.',
       ],
@@ -113,7 +113,7 @@
         'longbridge/gpui-kit',
       ],
       prBodyNotes: [
-        '> [!WARNING]\n> This changes only `RELEASE`. Set `COMMIT` in `tools/kit-sync/src/pin.rs` to the commit the new tag points at, run `cargo run -p kit-sync`, and settle any conflicts, as `third_party/README.md` says, then run the full checks and the gallery, before merging. The policy test fails until the copy is on the release the tool pins.',
+        '> [!WARNING]\n> This changes only `GPUI_KIT_RELEASE`. Set `GPUI_KIT_COMMIT` in `tools/third-party-sync/src/pin.rs` to the commit the new tag points at, run `cargo run -p third-party-sync -- gpui-kit`, and settle any conflicts, as `third_party/README.md` says, then run the full checks and the gallery, before merging. The policy test fails until the copy is on the release the tool pins.',
       ],
     },
     {
@@ -479,7 +479,7 @@
       customType: 'regex',
       description: [
         'A version in Rust with a `// renovate:` comment on the line above it, such as',
-        "`// renovate: datasource=github-tags depName=longbridge/gpui-kit` over the line that sets kit-sync's `RELEASE`.",
+        "`// renovate: datasource=github-tags depName=longbridge/gpui-kit` over the line that sets third-party-sync's `GPUI_KIT_RELEASE`.",
       ],
       managerFilePatterns: [
         '**/*.rs',

@@ -53,7 +53,7 @@ members = [
     "crates/libvpx-build",
     "tools/policy",
     "tools/guide",
-    "tools/kit-sync",
+    "tools/third-party-sync",
     "tools/update-steps",
     "tools/mac-tests",
     "tools/dictation-eval",
@@ -116,7 +116,7 @@ default-members = [
     "crates/libvpx-build",
     "tools/policy",
     "tools/guide",
-    "tools/kit-sync",
+    "tools/third-party-sync",
     "tools/update-steps",
     "tools/mac-tests",
     "tools/dictation-eval",
@@ -200,7 +200,7 @@ desktop = { path = "apps/desktop" }
 mobile-ios = { path = "apps/mobile-ios" }
 board = { path = "tools/board" }
 board-files = { path = "tools/board-files" }
-kit-sync = { path = "tools/kit-sync" }
+third-party-sync = { path = "tools/third-party-sync" }
 chrome-standin = { path = "tools/stand-ins/chrome-standin", artifact = "bin" }
 daemon-for-tests = { path = "tools/stand-ins/daemon-for-tests", artifact = "bin" }
 environment-printer = { path = "tools/stand-ins/environment-printer", artifact = "bin" }
@@ -229,8 +229,8 @@ iroh = { version = "1.6.0", default-features = false, features = ["tls-aws-lc-rs
 iroh-relay = { version = "1.6.0", default-features = false }
 flume = "0.12.0"
 flate2 = "1.1.11"
-# Our copy, as `third_party/README.md` says. It pins exact GPUI snapshots, so `tools/kit-sync` moves this version
-# with the copy.
+# Our copy, as `third_party/README.md` says. It pins exact GPUI snapshots, so `tools/third-party-sync` moves this
+# version with the copy.
 gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.13.0", features = [
     "tree-sitter",
     "tree-sitter-astro",
@@ -268,7 +268,7 @@ gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.13.0
     "tree-sitter-yaml",
     "tree-sitter-zig",
 ] }
-# The version gpui-kit's GPUI is on, which `tools/kit-sync` moves with it.
+# The version gpui-kit's GPUI is on, which `tools/third-party-sync` moves with it.
 gpui_platform_apple = { version = "=0.3.0", features = ["font-kit"] }
 # On the version gpui_platform_apple is. `[patch.crates-io]` puts our copy in its place.
 gpui_platform_ios = { version = "=0.3.0", features = ["runtime_shaders"] }
