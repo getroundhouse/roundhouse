@@ -1,7 +1,7 @@
 use client_ui::plan_mode;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Textarea;
-use gpui_kit::component::{ThemeStyled as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled as _,
@@ -61,7 +61,6 @@ impl ChatView {
             .border(EDGE)
             .border_color(edge)
             .bg(surface)
-            .when(focused, |field| field.focus_ring_style(window, cx))
             .when(planning, |field| field.child(plan_mode::texture(Corner::Control, cx)))
             .child(
                 // In the body's lines, and with one line as tall as the button beside it, so they line up.

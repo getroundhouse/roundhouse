@@ -1,5 +1,5 @@
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{Icon, IconName, ThemeStyled as _, h_flex};
+use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, Entity, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
@@ -104,7 +104,6 @@ impl RenderOnce for Field {
                     .border(EDGE)
                     .border_color(if focused { colors.brand } else { colors.control_edge })
                     .bg(Strength::Strong.of(colors.control_edge))
-                    .when(focused, |field| field.focus_ring_style(window, cx))
             })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 to_focus.update(cx, |input, cx| input.focus(window, cx));
