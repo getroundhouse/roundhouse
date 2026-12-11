@@ -73,8 +73,9 @@ impl Sheet {
 /// The picture as GPUI takes one, with its pixels as blue, green, red and alpha, though the image crate's type for them
 /// says red first.
 pub(super) fn picture(mut image: RgbaImage) -> Arc<RenderImage> {
-    for pixel in image.pixels_mut() {
-        pixel.0.swap(0, 2);
+    let raw: &mut [u8] = image.as_mut();
+    for pixel in raw.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![Frame::new(image)]))
 }

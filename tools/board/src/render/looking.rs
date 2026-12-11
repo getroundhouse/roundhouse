@@ -2,7 +2,7 @@
 //! whole board shrunk with its sections and questions marked, and parts side by side.
 
 use gpui_kit::{Bounds, HeadlessAppContext, Pixels, point, px, size};
-use image::{RgbaImage, imageops};
+use image::{DynamicImage, RgbaImage};
 
 use super::drawing::{PIECE, Rendered, SCALE, address, in_pieces, lay_out, whole};
 use super::error::RenderError;
@@ -107,10 +107,10 @@ fn fitted(cx: &mut HeadlessAppContext, parts: Vec<Part>) -> Result<(RgbaImage, f
     let (across, down) = (fitting(cx, &parts, false)?, fitting(cx, &parts, true)?);
     let (scale, down) = if down > across { (down, true) } else { (across, false) };
     if scale < 1.0 {
-        return Ok((sheet(&parts, scale, down, true).drawn(cx)?, scale));
+        return Ok((drawn_sheet(parts, scale, down).drawn(cx)?, scale));
     }
     // Nothing is shrunk, so each picture is drawn from its pixels as they are.
-    let shown = sheet(&parts, 1.0, down, false).shown.into_iter().zip(parts);
+    let shown = measured_sheet(&parts, 1.0, down).shown.into_iter().zip(parts);
     let shown = shown.map(|(shown, part)| Shown { picture: Some(picture(part.image)), ..shown }).collect();
     Ok((Sheet { shown, down }.drawn(cx)?, 1.0))
 }
@@ -120,7 +120,7 @@ fn fitting(cx: &mut HeadlessAppContext, parts: &[Part], down: bool) -> Result<f3
     let most = f32::from(READ_WHOLE);
     let mut scale = 1.0;
     for _ in 0..FITTINGS {
-        let measured = sheet(parts, scale, down, false).measured(cx)?;
+        let measured = measured_sheet(parts, scale, down).measured(cx)?;
         let longest = f32::from(measured.width.max(measured.height)) * SCALE;
         if longest <= most {
             break;
@@ -130,20 +130,42 @@ fn fitting(cx: &mut HeadlessAppContext, parts: &[Part], down: bool) -> Result<f3
     Ok(scale)
 }
 
-/// The parts' sheet with each at `scale` of its true size, with its pictures only when it's `drawn`, since shrinking
-/// one takes a while and a sheet that's only measured needs none.
-fn sheet(parts: &[Part], scale: f32, down: bool, drawn: bool) -> Sheet {
-    let shown = parts.iter().map(|part| {
-        let (width, height) = shrunk(part.image.dimensions(), scale);
-        let scaled = |bounds: Bounds<Pixels>| bounds.map(|value| value * scale);
-        Shown {
-            label: part.label.clone(),
-            picture: drawn.then(|| picture(imageops::thumbnail(&part.image, width, height))),
-            size: size(points(width), points(height)),
-            marks: part.marks.iter().map(|mark| Mark { bounds: scaled(mark.bounds), ..mark.clone() }).collect(),
-        }
-    });
-    Sheet { shown: shown.collect(), down }
+/// The parts' sheet with empty rooms at `scale` of each picture's true size, for measuring without shrinking pictures.
+fn measured_sheet(parts: &[Part], scale: f32, down: bool) -> Sheet {
+    let shown = parts
+        .iter()
+        .map(|part| {
+            let (width, height) = shrunk(part.image.dimensions(), scale);
+            let scaled = |bounds: Bounds<Pixels>| bounds.map(|value| value * scale);
+            Shown {
+                label: part.label.clone(),
+                picture: None,
+                size: size(points(width), points(height)),
+                marks: part.marks.iter().map(|mark| Mark { bounds: scaled(mark.bounds), ..mark.clone() }).collect(),
+            }
+        })
+        .collect();
+    Sheet { shown, down }
+}
+
+/// The parts' sheet with each picture shrunk to `scale` of its true size. Uses `DynamicImage::thumbnail_exact` so
+/// resizing runs inside `image` (compiled optimized in dev builds) instead of monomorphizing unoptimized here.
+fn drawn_sheet(parts: Vec<Part>, scale: f32, down: bool) -> Sheet {
+    let shown = parts
+        .into_iter()
+        .map(|part| {
+            let (width, height) = shrunk(part.image.dimensions(), scale);
+            let resized = DynamicImage::ImageRgba8(part.image).thumbnail_exact(width, height).into_rgba8();
+            let scaled = |bounds: Bounds<Pixels>| bounds.map(|value| value * scale);
+            Shown {
+                label: part.label,
+                picture: Some(picture(resized)),
+                size: size(points(width), points(height)),
+                marks: part.marks.into_iter().map(|mark| Mark { bounds: scaled(mark.bounds), ..mark }).collect(),
+            }
+        })
+        .collect();
+    Sheet { shown, down }
 }
 
 /// A picture's size in pixels at `scale` of its true size, taken down to whole points, so it's drawn a pixel of it to
