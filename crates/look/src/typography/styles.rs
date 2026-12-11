@@ -4,8 +4,8 @@ use gpui_kit::{
     UnderlineStyle, Window, phi, px, rems,
 };
 
+use crate::dimensions::Reach;
 use crate::named::named;
-use crate::traits::Reach;
 
 /// The kit's theme is given it, and the window measures the kinds that are in rems by it.
 pub(crate) const REM: Pixels = px(16.0);

@@ -14,9 +14,9 @@ use super::kinds::filled_states;
 use super::sizing::{Shape, Width};
 use crate::ControlSize;
 use crate::colors::colors;
+use crate::dimensions::Input;
 use crate::hand::Hand;
 use crate::shape::{Corner, Shaped as _};
-use crate::traits::Input;
 use crate::work::Work;
 
 pub fn button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, words: impl Into<SharedString>) -> Button {

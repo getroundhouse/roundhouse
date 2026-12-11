@@ -14,7 +14,7 @@ use super::style::{AROUND, CORNER, ROW, ROW_CORNER};
 use super::{Menu, RightClickMenu as _, menu, menu_row};
 use crate::control_sizes::ControlSize;
 use crate::controls::ButtonKind;
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 use crate::{Combination, DrawnFor as _, Input};
 
 #[test]

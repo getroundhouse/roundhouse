@@ -6,8 +6,8 @@ use super::top_bar::LINE;
 use crate::Combination;
 use crate::control_sizes::ControlSize;
 use crate::controls::{ButtonKind, icon_button};
+use crate::dimensions::Reach;
 use crate::heights::BarSize;
-use crate::traits::Reach;
 use crate::typography::{Type, rem};
 
 #[test]

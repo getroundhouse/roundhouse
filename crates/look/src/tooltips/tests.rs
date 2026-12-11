@@ -1,7 +1,7 @@
 use super::style::{CORNER, WIDEST};
 use crate::colors::Colors;
+use crate::dimensions::Reach;
 use crate::shape::Corner;
-use crate::traits::Reach;
 use crate::typography::{Type, rem};
 
 #[test]

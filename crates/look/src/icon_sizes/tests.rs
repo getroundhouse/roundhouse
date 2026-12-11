@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 
 use super::{IconSize, IconSizing as _};
-use crate::traits::Reach;
+use crate::dimensions::Reach;
 use crate::typography::{Type, rem};
 use crate::{Combination, ControlSize, spec_table};
 

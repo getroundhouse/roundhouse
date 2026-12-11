@@ -1,9 +1,9 @@
 use gpui_kit::{Pixels, Window, px};
 
+use crate::dimensions::Reach;
 use crate::icon_sizes::IconSize;
 use crate::named::named;
 use crate::space::Space;
-use crate::traits::Reach;
 use crate::typography::Type;
 
 named! {
