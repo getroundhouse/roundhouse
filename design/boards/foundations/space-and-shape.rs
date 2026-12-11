@@ -1,8 +1,8 @@
 // The Space and shape foundation board: the open questions, the principles, and every step of space, corner and size
 // as the app draws it. Sizes are drawn from `look` as the board is drawn, at a desk's sizes and a handheld's, and
-// they're shown in use with gallery screens. Three things
-// are written by hand, and no test checks them: the open questions, whose sizes are copied from their issues, the
-// Decided entries, and the box one screen is cut to.
+// they're shown in use with gallery screens. An option that changes a size is built in `look::on_boards`. Three things
+// are written by hand, and no test checks them: the open questions' words, whose sizes are copied from their issues,
+// the Decided entries, and the box one screen is cut to.
 
 use board::prelude::*;
 
@@ -17,6 +17,49 @@ fn principle(headline: &str, why: &str) -> Part {
 // What an option is, in words. Each option is drawn in the question's issue, at a handheld's sizes.
 fn described(what: &str) -> Part {
     text(what).width(320).typeset(Type::Body).ink(Color::text_muted())
+}
+
+// F1's components as the app draws them, the same at a desk and on a handheld.
+fn f1_as_desk(_: Reach) -> Part {
+    stack().gap(Space::Medium).align(Align::Start).of([
+        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "notice")),
+        frame("pill", look::pill(PillKind::Plain, "rg notice")),
+        frame("small-chip", look::chip(ChipKind::File, ChipSize::Small, "hub")),
+        frame("badge", look::badge(BadgeKind::Plain, "Ready")),
+    ])
+}
+
+fn f1_small_control(_: Reach) -> Part {
+    reuse(
+        "small-control",
+        stack().gap(Space::Medium).align(Align::Start).of([
+            frame("chip", look::on_boards::chip_as_small_control(ChipKind::File, ChipSize::Regular, "notice")),
+            frame("pill", look::on_boards::pill_as_small_control(PillKind::Plain, "rg notice")),
+            frame("small-chip", look::on_boards::chip_as_small_control(ChipKind::File, ChipSize::Small, "hub")),
+            frame("badge", look::on_boards::taller_badge(BadgeKind::Plain, "Ready")),
+        ]),
+    )
+}
+
+fn f1_with_text(_: Reach) -> Part {
+    reuse(
+        "with-text",
+        stack().gap(Space::Medium).align(Align::Start).of([
+            frame("chip", look::on_boards::chip_with_text(ChipKind::File, ChipSize::Regular, "notice")),
+            frame("pill", look::on_boards::pill_with_text(PillKind::Plain, "rg notice")),
+            frame("small-chip", look::on_boards::chip_with_text(ChipKind::File, ChipSize::Small, "hub")),
+            frame("badge", look::on_boards::taller_badge(BadgeKind::Plain, "Ready")),
+        ]),
+    )
+}
+
+// F2's key, on a handheld with a pointer, since a key shows only with one.
+fn f2_grow(_: Reach) -> Part {
+    frame("grown-key", look::on_boards::grown_key(KeyKind::Capped, "cmd-k"))
+}
+
+fn f2_as_desk(_: Reach) -> Part {
+    frame("key", look::key(KeyKind::Capped, "cmd-k"))
 }
 
 // The values below, each drawn at a desk's sizes and at a handheld's.
@@ -60,30 +103,30 @@ pub fn space_and_shape() -> Board {
             "This spacing is set by the text, like line spacing: paragraphs are 0.75 of a rem apart, and list items a quarter of their text size. A reply keeps its proportions at any text size, as the kit's own spacing does on a handheld.",
         )
         .name("S6 · Spacing between a reply's paragraphs and a list's items"),
-        question("F1", "How tall are chips, pills, badges and labels on a handheld?").options(Arrange::Across).of([
-            says("A chip and a pill are 24px tall, a small chip 20px, and a badge and a label 18px, at a desk and on a handheld. Their text is larger on a handheld, so it has no room. No option changes a desk's sizes. The options aren't drawn at their true size yet, and the sizes here are from #3276."),
-            option("f1-as-desk", "The same as at a desk").of([
-                described("24, 24, 20 and 18px, at a desk and on a handheld."),
+        question("F1", "How tall are chips, pills, badges and labels on a handheld?").of([
+            says("A chip and a pill are 24px tall, a small chip 20px, and a badge and a label 18px, at a desk and on a handheld. Their text is larger on a handheld, so it has no room. No option changes a desk's sizes, so each is drawn on a handheld: a chip, a pill, a small chip and a badge. A is the app as it is, and B and C are built as they would be, for boards only. The sizes are from #3276."),
+            option("f1-as-desk", "As at a desk: 24, 24, 20 and 18px").of([
+                each([Reach::Handheld]).draws(f1_as_desk),
                 cost("Nothing changes. A chip's 17px text has no room above or below it, and a badge's 15px text is taller than the badge."),
             ]),
-            option("f1-small-control", "A chip and a pill as tall as a small control").of([
-                described("A chip and a pill are 32px, which is a small control's height on a handheld. A small chip is 24px, and a badge and a label are 22px."),
+            option("f1-small-control", "As a small control: 32, 32, 24 and 22px").of([
+                each([Reach::Handheld]).draws(f1_small_control),
                 cost("Every iPhone picture with one of them changes. They haven't been counted."),
             ]),
-            option("f1-with-text", "Each taller by as much as its text").of([
-                described("A chip is 29px, a pill 28px, a small chip 24px, and a badge and a label 22px."),
+            option("f1-with-text", "Taller with their text: 29, 28, 24 and 22px").of([
+                each([Reach::Handheld]).draws(f1_with_text),
                 cost("A chip and a pill are both 24px today, and would differ. Nothing else uses any of these sizes, so each is a new value."),
             ]),
             recommend("f1-small-control", "The spec says a chip is as tall as a small control. This keeps that true on a handheld."),
         ]),
-        question("F2", "Does a component's fixed size grow on a handheld?").options(Arrange::Across).of([
-            says("Some components have a size that isn't a foundation: a key is 16px, the cache mark 11px, a toggle 36 by 20px and the copy button 24px. Each is the same at a desk and on a handheld today. The options aren't drawn at their true size yet, and the sizes here are from #3277. F1 asks the same about chips, so the two are best answered together."),
-            option("f2-grow", "Grow with the text they hold or sit beside").of([
-                described("A key is 19px, the cache mark 14px, a toggle 44 by 24px, and the copy button 32px, which is a small control."),
-                cost("Each size needs a second value for a handheld. Every iPhone picture with a key, a toggle, the cache mark or a copy button changes."),
+        question("F2", "Does a component's fixed size grow on a handheld?").of([
+            says("Some components have a size that isn't a foundation: a key is 16px, the cache mark 11px, a toggle 36 by 20px and the copy button 24px. Each is the same at a desk and on a handheld today. Each option is drawn with a key on a handheld with a pointer, such as an iPad with a keyboard, since a key shows only with a pointer. A is built as it would be, for boards only, and B is the app as it is. Only the key is drawn so far. The sizes are from #3277, and F1 asks the same about chips, so the two are best answered together."),
+            option("f2-grow", "Grow with their text").of([
+                each([Reach::Handheld]).draws(f2_grow),
+                cost("A key is 19px, the cache mark 14px, a toggle 44 by 24px, and the copy button 32px, which is a small control. Each size needs a second value for a handheld, and every iPhone picture with a key, a toggle, the cache mark or a copy button changes."),
             ]),
-            option("f2-as-desk", "The same as at a desk").of([
-                described("A key is 16px, the cache mark 11px, a toggle 36 by 20px and the copy button 24px."),
+            option("f2-as-desk", "As at a desk").of([
+                each([Reach::Handheld]).draws(f2_as_desk),
                 cost("Nothing changes, and each size has one value. A key's 12px text nearly fills it. The copy button is smaller than every other button on a handheld, and smaller than the 44-point area a tap needs."),
             ]),
             recommend("f2-grow", "Each component keeps its proportion to its text, as a chip would in F1."),

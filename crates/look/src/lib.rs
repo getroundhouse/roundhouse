@@ -41,6 +41,7 @@ mod menus;
 pub mod motion;
 mod moving;
 mod named;
+pub mod on_boards;
 mod pills;
 mod pixels;
 mod plan;
