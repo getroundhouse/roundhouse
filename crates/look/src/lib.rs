@@ -94,7 +94,7 @@ pub use dialogs::{
     Dialog, DialogWidth, PlainDialog, close_dialog, close_every_dialog, dialog, dialog_open, open_dialog,
     open_plain_dialog, plain_dialog,
 };
-pub use dimensions::{Around, Combination, DrawnFor, Input, Reach};
+pub use dimensions::{Around, Combination, DrawnFor, Input, Reach, Width};
 pub use empty_states::{Empty, EmptyKind, NothingToShow, empty, nothing_to_show};
 pub use fields::{Field, FieldKind, field};
 pub use file_icons::{FILE_ICON, file_icon, file_icon_asset, folder_icon};

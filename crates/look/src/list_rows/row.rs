@@ -11,6 +11,7 @@ use gpui_kit::{
 };
 
 use crate::colors::colors;
+use crate::dimensions::Width;
 use crate::hand::Hand as _;
 use crate::heights::RowSize;
 use crate::icon_sizes::{IconSize, IconSizing as _};
@@ -101,7 +102,8 @@ impl ListRow {
         self
     }
 
-    /// What it holds before the chevron takes the room that's left.
+    /// It opens another screen, so a compact layout has a chevron at its end, after what it holds. A wider one
+    /// shows what it opens beside the list, and has none.
     pub fn opens(mut self) -> Self {
         self.end = End::Chevron;
         self
@@ -219,7 +221,7 @@ impl RenderOnce for ListRow {
             .when_some(self.on_let_go, |row, on_let_go| row.on_mouse_up(MouseButton::Left, on_let_go))
             .when_some(self.on_let_go_outside, |row, on_let_go| row.on_mouse_up_out(MouseButton::Left, on_let_go))
             .children(self.children)
-            .when(self.end == End::Chevron, |row| {
+            .when(self.end == End::Chevron && Width::of(window) == Width::Compact, |row| {
                 let chevron =
                     Icon::new(IconName::ChevronRight).sized(IconSize::Regular, window).text_color(colors.text_faint);
                 row.child(div().flex_none().ml_auto().child(chevron))
