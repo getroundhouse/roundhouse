@@ -1,6 +1,6 @@
 use gpui_kit::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 
 use super::BadgeKind;
@@ -34,12 +34,20 @@ impl Badge {
 
 impl RenderOnce for Badge {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.drawn(HEIGHT, window, cx)
+    }
+}
+
+impl Badge {
+    /// Drawn `height` tall, which in the app is [`HEIGHT`]. It's given rather than read here, so that `on_boards` can
+    /// draw an option that isn't decided at another height.
+    pub(crate) fn drawn(self, height: Pixels, window: &mut Window, cx: &mut App) -> AnyElement {
         let (words, fill) = self.kind.colors(colors(cx));
         let drawn = div()
             .flex()
             .flex_none()
             .items_center()
-            .h(HEIGHT)
+            .h(height)
             .px(Space::Small)
             .corners(Corner::Control)
             .bg(fill)

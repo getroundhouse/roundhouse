@@ -2,8 +2,8 @@ use gpui_kit::component::h_flex;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
-    div, px,
+    AnyElement, App, IntoElement, Keystroke, OperatingSystem, ParentElement as _, Pixels, RenderOnce, SharedString,
+    Styled as _, Window, div, px,
 };
 
 use super::KeyKind;
@@ -14,6 +14,9 @@ use crate::{Corner, EDGE, Input, Shaped as _, Space, Type, Typeset as _, colors}
 pub fn key(kind: KeyKind, binding: impl Into<SharedString>) -> Key {
     Key { kind, binding: binding.into() }
 }
+
+/// A capped key's height.
+pub(crate) const HEIGHT: Pixels = px(16.0);
 
 /// In the order the kit writes them on a Mac.
 const HELD: [char; 4] = ['⌃', '⌥', '⇧', '⌘'];
@@ -47,6 +50,14 @@ impl Key {
 
 impl RenderOnce for Key {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.drawn(HEIGHT, window, cx)
+    }
+}
+
+impl Key {
+    /// Drawn `height` tall if it's capped, which in the app is [`HEIGHT`]. It's given rather than read here, so that
+    /// `on_boards` can draw an option that isn't decided at another height.
+    pub(crate) fn drawn(self, height: Pixels, window: &mut Window, cx: &mut App) -> AnyElement {
         if Input::of(window) == Input::Touch {
             // Out of the layout, so whatever it's beside leaves no gap for it either.
             return div().hidden().into_any_element();
@@ -63,7 +74,7 @@ impl RenderOnce for Key {
                     .map(|(ix, part)| div().when(ix < pressed, |held| held.typeset(Type::KeyHeld, window)).child(part));
                 h_flex()
                     .flex_none()
-                    .h(px(16.0))
+                    .h(height)
                     .px(Space::XSmall)
                     .gap(Space::XSmall)
                     .corners(Corner::InlineControl)

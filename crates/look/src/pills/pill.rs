@@ -1,4 +1,6 @@
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, Pixels, RenderOnce, Styled as _, Window, div, px};
+use gpui_kit::{
+    AnyElement, App, Div, IntoElement, ParentElement as _, Pixels, RenderOnce, Styled as _, Window, div, px,
+};
 
 use super::PillKind;
 use crate::colors::colors;
@@ -23,12 +25,20 @@ pub struct Pill {
 
 impl RenderOnce for Pill {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.drawn(HEIGHT, window, cx)
+    }
+}
+
+impl Pill {
+    /// Drawn `height` tall, which in the app is [`HEIGHT`]. It's given rather than read here, so that `on_boards` can
+    /// draw an option that isn't decided at another height.
+    pub(crate) fn drawn(self, height: Pixels, window: &mut Window, cx: &mut App) -> Div {
         let (words, fill) = self.kind.colors(colors(cx));
         div()
             .flex()
             .items_center()
             .min_w_0()
-            .h(HEIGHT)
+            .h(height)
             .px(Space::Small)
             .corners(Corner::Control)
             .bg(fill)
