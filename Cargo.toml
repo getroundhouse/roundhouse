@@ -51,6 +51,7 @@ members = [
     "crates/image-view",
     "crates/video",
     "crates/computer",
+    "crates/computer-helper",
     "crates/kept-recordings",
     "crates/hint-words",
     "crates/libvpx-build",
@@ -72,6 +73,7 @@ members = [
     "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
     "tools/stand-ins/chrome-standin",
+    "tools/stand-ins/computer-helper-standin",
     "tools/stand-ins/session-starter",
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
@@ -117,6 +119,7 @@ default-members = [
     "crates/written-counts",
     "crates/video",
     "crates/computer",
+    "crates/computer-helper",
     "crates/kept-recordings",
     "crates/hint-words",
     "crates/libvpx-build",
@@ -135,6 +138,7 @@ default-members = [
     "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
     "tools/stand-ins/chrome-standin",
+    "tools/stand-ins/computer-helper-standin",
     "tools/stand-ins/session-starter",
     "tools/stand-ins/recording-adapter",
     "tools/stand-ins/stand-in-hub",
@@ -204,6 +208,8 @@ terminal-view = { path = "crates/terminal-view" }
 code-view = { path = "crates/code-view" }
 image-view = { path = "crates/image-view" }
 video = { path = "crates/video" }
+computer = { path = "crates/computer" }
+computer-helper = { path = "crates/computer-helper" }
 libvpx-build = { path = "crates/libvpx-build" }
 desktop = { path = "apps/desktop" }
 mobile-ios = { path = "apps/mobile-ios" }
@@ -211,6 +217,7 @@ board = { path = "tools/board" }
 board-files = { path = "tools/board-files" }
 third-party-sync = { path = "tools/third-party-sync" }
 chrome-standin = { path = "tools/stand-ins/chrome-standin", artifact = "bin" }
+computer-helper-standin = { path = "tools/stand-ins/computer-helper-standin", artifact = "bin" }
 daemon-for-tests = { path = "tools/stand-ins/daemon-for-tests", artifact = "bin" }
 environment-printer = { path = "tools/stand-ins/environment-printer", artifact = "bin" }
 fake-claude = { path = "tools/stand-ins/fake-claude", artifact = "bin" }

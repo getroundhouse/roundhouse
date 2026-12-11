@@ -2,12 +2,11 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Duration;
 
-use process::Environment;
+use process::{Environment, GroupGuard};
 use protocol::model::AgentLogin;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::process::start;
-use crate::stdio::GroupGuard;
 use crate::{AgentError, CallFailed};
 
 pub(super) struct OneOff<'a> {

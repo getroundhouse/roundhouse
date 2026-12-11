@@ -2,6 +2,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
+use process::GroupGuard;
 use protocol::attachment::NewAttachment;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
@@ -17,7 +18,6 @@ use super::description::TITLE_MODEL;
 use super::files::ConversationFiles;
 use super::launch::Purpose;
 use super::{claims, control, running};
-use crate::stdio::GroupGuard;
 use crate::title::{NAMING, read_title};
 use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTitle, acp};
 

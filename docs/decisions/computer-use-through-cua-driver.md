@@ -1,6 +1,6 @@
 # Agents use apps through Cua Driver's library, in a helper for each chat, from a copy in the repo
 
-**Status:** Decided. Partly built: the copy, and the `computer` crate that runs the driver.
+**Status:** Decided. Partly built: the copy, and the helper, as [computer-use-helper.md](computer-use-helper.md) says.
 **First recorded:** 2026-12-11, in #3600.
 
 An agent uses an app on the person's computer, such as a 3D printer's slicer, through Cua Driver. The driver reads what a window shows through the system's accessibility API, and clicks and types in a window without bringing it in front. It's taken as a library, not as Cua's program, and runs on a Mac and on Windows, on the computer the hub is on.

@@ -1,0 +1,21 @@
+[package]
+name = "computer-helper"
+description = "A chat's helper itself, which the daemon runs in a separate mode for a worker: it uses apps through our copy of Cua Driver, with on a Mac a separate display for their windows. It uses apps only on a Mac and on Windows."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+computer.workspace = true
+tokio.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+cua-driver-contract.workspace = true
+cua-driver-sdk.workspace = true
+process.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
