@@ -8,6 +8,7 @@ use gpui_kit::{AppContext as _, ElementId};
 use local_hub::Daemon;
 use local_hub::service::launchd::launch_daemon;
 use local_hub::service::{Definition, Manager, Service};
+use protocol::client::admin::HubStatus;
 use protocol::paths::Paths;
 
 use super::{TestDaemon, Ui, click};
@@ -66,17 +67,12 @@ impl Ui<'_> {
         self.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     }
 
-    /// It asks with `local_hub::connect_local`, never `daemon.client()`, which would start that hub itself if it asked
-    /// before the app had noticed the old one go.
+    /// Ask on the window's connection. A separate probe can reach the new hub while the window still shows the
+    /// old connection as ready.
     pub(crate) fn wait_for_new_hub(&mut self, daemon: &TestDaemon, pid: u32) {
         self.wait_saying(
             "a new hub",
-            |ui| {
-                matches!(ui.view().linking(), Linking::Ready)
-                    && ui.view().hub().caught_up()
-                    && local_hub::connect_local(&daemon.hub.paths, "test")
-                        .is_ok_and(|c| c.hub_status().is_ok_and(|s| s.pid != pid))
-            },
+            |ui| ui.view().is_connected() && ui.view().hub().call(HubStatus).is_ok_and(|status| status.pid != pid),
             |ui| {
                 let linking = match ui.view().linking() {
                     Linking::Connecting => "Connecting".to_owned(),

@@ -122,6 +122,12 @@ pub(super) fn current(value: ChangeSummary) -> Observed<ChangeSummary> {
     Observed::Current { value }
 }
 
+/// A current summary becomes an earlier read when the window disconnects. Start with an earlier read to test the
+/// retry on reconnect in isolation, since a changed summary can trigger another retry after the first one fails.
+pub(super) fn as_of(value: ChangeSummary) -> Observed<ChangeSummary> {
+    Observed::AsOf { value, as_of_ms: 1 }
+}
+
 pub(super) fn listing(ui: &Ui<'_>) -> Option<Listing> {
     let review = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.review.clone()))?;
     ui.cx.read_entity(&review, |r, _| r.listing().cloned())

@@ -13,7 +13,7 @@ use protocol::model::{
 use test_hub::WorkerReads;
 
 use super::world::{
-    BASE, VERSION, current, drawn_line, every_file, file, listing, page_with, pages_of, patch_of, reading_a_txt,
+    BASE, VERSION, as_of, current, drawn_line, every_file, file, listing, page_with, pages_of, patch_of, reading_a_txt,
     summarized, tracked, versioned,
 };
 use crate::support::{Diff, Ui};
@@ -55,7 +55,7 @@ fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx
 
     hub.observe(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
-        changes: Observed::AsOf { value: moved, as_of_ms: 1 },
+        changes: as_of(moved),
         rev: Rev::default(),
     });
     ui.wait("the summary as of a read", |ui| {
@@ -78,12 +78,12 @@ fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     let workspace = ui.view().selected().cloned().unwrap();
     ui.open_diff_of(&diff, "a.txt");
     let before = read.lock().len();
-    let as_of = ChangeSummary::listing_at_most(CommitId::from(BASE), versioned(every_file(), VERSION), 2);
+    let summary = ChangeSummary::listing_at_most(CommitId::from(BASE), versioned(every_file(), VERSION), 2);
 
     hub.update_workspace(&workspace, |w| w.status = WorkspaceStatus::Archiving);
     hub.observe(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
-        changes: Observed::AsOf { value: as_of, as_of_ms: 1 },
+        changes: as_of(summary),
         rev: Rev::default(),
     });
     ui.wait("the workspace archiving and its summary as of a read", |ui| {
@@ -116,7 +116,7 @@ fn listed(ui: &Ui<'_>, path: &str) -> bool {
 fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connection(cx: &mut TestAppContext) {
     let reads = WorkerReads::default();
     let read = reads.diffs_read.clone();
-    let (_hub, mut ui, diff, asked) = summarized(cx, (every_file(), 2), reads, current);
+    let (_hub, mut ui, diff, asked) = summarized(cx, (every_file(), 2), reads, as_of);
     ui.wait("its row", |ui| ui.has("file-a.txt"));
 
     ui.click("file-a.txt");
@@ -125,8 +125,31 @@ fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connec
         ui.cx.read_entity(&diff.file, desktop::file_diff::FileDiff::says_instead) == Some(COULDNT)
     });
     assert_eq!((read.lock().len(), asked.count("workspace_diff")), (1, 0), "refused, and nothing else read");
+    let before = ui.view().hub().round();
+
     crate::catching_up::connect_again(&mut ui);
-    ui.wait("the file's diff asked for again", |_| read.lock().len() == 2);
+
+    ui.wait_saying(
+        "the worker to refuse the file's diff on the new connection",
+        |ui| {
+            ui.view().hub().round() != before
+                && read.lock().len() >= 2
+                && ui.cx.read_entity(&diff.review, |r, _| r.diffed() == Diffed::Failed)
+        },
+        |ui| {
+            let view = ui.view();
+            let state = ui.cx.read_entity(&diff.review, |r, _| format!("{:?}", r.diffed()));
+            format!(
+                "round {:?}, caught up {}, diff {state}, requests {}, worker reads {:?}, error {:?}",
+                view.hub().round(),
+                view.hub().caught_up(),
+                asked.count("workspace_file_diff"),
+                *read.lock(),
+                view.error
+            )
+        },
+    );
+    assert_eq!((read.lock().len(), asked.count("workspace_diff")), (2, 0), "only the file, retried once");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -246,7 +269,7 @@ fn the_file_tab_draws_what_one_file_s_diff_says_of_the_file(cx: &mut TestAppCont
     assert_eq!(not_utf8.map(|row| (row.added, row.removed)), Some((1, 0)), "{NOT_UTF8}'s row keeps its lines");
 
     let workspace_id = ui.view().selected().cloned().unwrap();
-    let changes = current(ChangeSummary::new(CommitId::from(BASE), files));
+    let changes = as_of(ChangeSummary::new(CommitId::from(BASE), files));
     hub.observe(Observation::WorkspaceChanges { workspace_id, changes, rev: Rev::default() });
     ui.wait("unreadable.txt read again with the next summary", |_| reads_of("unreadable.txt") == 2);
     see(&mut ui, &diff, "unreadable.txt", Shows::Says(COULDNT));
