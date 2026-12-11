@@ -21,6 +21,6 @@ These rules say how the hub and clients deal with each kind of agent through its
 
 ## The worker's tools
 
-- **A tool call reaches only the workspace of the worker that served it.** The hub knows which workspace each worker belongs to, and replies to an ask only for that workspace's sessions. A tool reaches more only if it's given more.
+- **A tool call reaches only the project of the worker that served it.** The hub knows which project each worker's workspace is in, and replies to an ask only for that project's workspaces and chats. A project's tool servers keep to the same line, so an agent in one project can't read what another's tools returned, or send its chats text they'd act on.
 - **A tool's result is written for the agent, in full, separately from what the app shows.** An agent reads the result as text and misreads what a person wouldn't. For example, an agent reads a pull request that's in the merge queue as merged.
 - **The instructions every agent gets don't depend on which of the worker's tools the agent has.** The system prompt states only what's true with or without the tools, because the Claude CLI keeps a chat's first system prompt until the chat is compacted, and an agent's tools are set at every launch. The system prompt and the instructions each of the worker's servers gives describe its tools as a group, so adding a tool changes neither.
