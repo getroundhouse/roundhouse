@@ -14,6 +14,8 @@ mod parts;
 pub mod source;
 
 #[cfg(test)]
+mod each_tests;
+#[cfg(test)]
 mod tests;
 
 pub use checked::Checked;

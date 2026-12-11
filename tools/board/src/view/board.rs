@@ -172,10 +172,10 @@ fn at_a_point(part: &Part) -> bool {
     }
 }
 
-/// Whether the board is ready with nothing open or logged, so it has no rail. What was decided is on the board, and its
-/// issue keeps the record.
+/// Whether the board is ready with nothing open, so it has no rail. A ready board keeps no Decided log, so there's
+/// nothing else for its rail to list.
 fn settled(board: &Board) -> bool {
-    board.status == Status::Ready && questions(board).is_empty() && decisions(board).is_empty()
+    board.status == Status::Ready && questions(board).is_empty()
 }
 
 fn has_rail(parts: &[Part]) -> bool {

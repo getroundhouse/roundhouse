@@ -38,7 +38,7 @@ pub fn chip_kinds() -> Board {
 | `rail()` | Where To decide and Decided go. A board without one has the rail at its top right |
 | `stack()`, `across()`, `grid(n)`, `panel()` | Written straight in the board, a column, a row or a grid of sections and questions |
 
-The rail is drawn from the board's questions and decisions, so it can't disagree with them. A question that's decided is taken off the board and leaves a `decided`. A ready board has no rail while nothing on it is open or logged, since its log is removed as it's marked ready.
+The rail is drawn from the board's questions and decisions, so it can't disagree with them. A question that's decided is taken off the board and leaves a `decided`. A ready board can't have a `decided`, since its log is removed as it's marked ready and the issue keeps the record. It has no rail while nothing on it is open.
 
 ## What a part shows
 
