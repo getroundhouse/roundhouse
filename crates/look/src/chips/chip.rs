@@ -14,6 +14,7 @@ use crate::icon_sizes::IconSizing as _;
 use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
+use crate::{Signal, Work};
 
 /// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
 /// crowded its mark and its name, and less than the next.
@@ -31,6 +32,8 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         gone: false,
         state: None,
         title: None,
+        signal: None,
+        shrinks: false,
     }
 }
 
@@ -46,6 +49,12 @@ pub struct Chip {
     gone: bool,
     state: Option<GithubState>,
     title: Option<SharedString>,
+    /// The mark the sidebar and a chat's tab show, so `on_boards` can draw a workspace's chip and a chat's, which
+    /// aren't built yet.
+    signal: Option<(Signal, Work)>,
+    /// Whether it gives way in a line too narrow for it, cutting off its name, as `on_boards` draws an option that
+    /// isn't decided.
+    shrinks: bool,
 }
 
 const TITLE_WIDTH: Pixels = px(240.0);
@@ -145,11 +154,26 @@ impl Chip {
         Icon::new(name).flex_none().sized(self.size.mark(), window).text_color(color).into_any_element()
     }
 
+    /// Giving way in a line too narrow for it, as `on_boards` draws an option that isn't decided.
+    pub(crate) fn shrinking(mut self) -> Self {
+        self.shrinks = true;
+        self
+    }
+
+    /// Given the mark the sidebar and a chat's tab show, as `on_boards` draws a workspace's chip and a chat's.
+    pub(crate) fn signalled(mut self, signal: Signal, work: Work) -> Self {
+        self.signal = Some((signal, work));
+        self
+    }
+
     fn mark(&self, window: &Window, cx: &App) -> AnyElement {
         let muted = colors(cx).text_muted;
         let mark = self.size.mark();
         let icon =
             |name: IconName| Icon::new(name).flex_none().sized(mark, window).text_color(muted).into_any_element();
+        if let Some((signal, work)) = self.signal {
+            return crate::mark(signal, work, crate::Size::Inline, cx).into_any_element();
+        }
         match self.kind {
             ChipKind::File => file_icon_at(&self.names, mark, window, cx),
             ChipKind::Folder => folder_icon(false, window, cx).sized(mark, window).into_any_element(),
@@ -200,6 +224,7 @@ impl RenderOnce for Chip {
         });
         h_flex()
             .flex_none()
+            .when(self.shrinks, |chip| chip.flex_shrink(1.0))
             .min_w_0()
             .h(height)
             .gap(INSIDE)

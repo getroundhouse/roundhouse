@@ -13,9 +13,14 @@ use gpui_kit::{
 use look::{LineText, RightClickMenu as _, Tooltipped as _};
 
 use super::frame::{frame, glyph, lead, opening, still_icon};
+use super::two_rows::WhenCompact;
 use crate::calls::lines::Counts;
 use crate::find::{self, Marks, Part as Text};
 use crate::rows::tools::Toggle;
+
+/// How readily a summary shrinks, against 1 for the rest of a line, so it's cut off first, and a chip that gives way,
+/// or code, only once it's gone.
+const SUMMARY_GIVES_WAY: f32 = 1000.0;
 
 /// More than a line has room for, so a long first line isn't copied to be cut off.
 pub(in crate::rows) const START_CHARS: usize = 160;
@@ -39,6 +44,7 @@ pub fn call_line(id: impl Into<ElementId>, icon: IconName, title: impl Into<Shar
         copies: None,
         label: None,
         line_text: None,
+        when_compact: WhenCompact::OneRow,
     }
 }
 
@@ -49,7 +55,7 @@ pub struct CallLine {
     icon: IconName,
     title: SharedString,
     title_marks: Marks,
-    parts: Vec<Part>,
+    pub(super) parts: Vec<Part>,
     preview: Option<Preview>,
     /// Whether the line shows its call's output itself, so a failure's whole text isn't added under it.
     pub(super) shows_output: bool,
@@ -58,13 +64,14 @@ pub struct CallLine {
     open: bool,
     on_toggle: Option<OnToggle>,
     /// It always shows, so the way it offers is seen before the pointer finds it.
-    action: Option<AnyElement>,
+    pub(super) action: Option<AnyElement>,
     /// Under touch, when it isn't the title.
     copies: Option<SharedString>,
     /// What an assistive app calls one that doesn't open, when it isn't its title and its notes.
     label: Option<SharedString>,
     /// The transcript's, which places every line's text, made once as the transcript is drawn.
     line_text: Option<LineText>,
+    when_compact: WhenCompact,
 }
 
 type OnToggle = Rc<dyn Fn(&mut App)>;
@@ -73,7 +80,7 @@ type OnToggle = Rc<dyn Fn(&mut App)>;
 /// scrolled.
 pub(in crate::rows) type Preview = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
-enum Part {
+pub(super) enum Part {
     Pill(SharedString, Marks),
     Chip(look::Chip),
     Badge(look::Badge),
@@ -174,6 +181,11 @@ impl CallLine {
         self.part(Part::Pill(words.into(), marks))
     }
 
+    pub(crate) fn in_two_rows_when_compact(mut self) -> Self {
+        self.when_compact = WhenCompact::TwoRows;
+        self
+    }
+
     fn part(mut self, part: Part) -> Self {
         self.parts.push(part);
         self
@@ -203,11 +215,15 @@ impl CallLine {
         lead: impl IntoElement,
         title: impl IntoElement,
         line_text: &LineText,
+        window: &Window,
         cx: &App,
     ) -> Stateful<Div> {
+        if self.when_compact == WhenCompact::TwoRows && look::Width::of(window) == look::Width::Compact {
+            return self.fill_two_rows(frame, lead, title, line_text, window, cx);
+        }
         let title = div().flex_none().max_w(relative(0.7)).overflow_hidden().text_ellipsis().child(title);
         let title = line_text.body.set(title);
-        let parts = self.parts.into_iter().map(|part| part.render(line_text, cx));
+        let parts = runs(self.parts, line_text, cx);
         let frame = frame.child(lead);
         match self.action {
             None => frame.child(title).children(parts),
@@ -242,13 +258,49 @@ impl RenderOnce for CallLine {
             let frame = frame(window).id(self.id.clone()).role(Role::Label).aria_label(label);
             (frame, still_icon(self.icon, window, cx))
         };
-        self.fill(frame, lead, title, &line_text, cx).test_support().copied_by_a_long_press(copies, window)
+        self.fill(frame, lead, title, &line_text, window, cx).test_support().copied_by_a_long_press(copies, window)
     }
 }
 
+/// Each part, with words beside words a word's space apart rather than a part's, so they read as one sentence.
+pub(super) fn runs(parts: Vec<Part>, line_text: &LineText, cx: &App) -> Vec<AnyElement> {
+    grouped(parts).into_iter().map(|run| together(run, line_text, cx)).collect()
+}
+
+/// The parts, with words beside words in one run.
+pub(super) fn grouped(parts: Vec<Part>) -> Vec<Vec<Part>> {
+    let mut runs: Vec<Vec<Part>> = Vec::new();
+    for part in parts {
+        match runs.last_mut() {
+            Some(run) if part.is_words() && run.last().is_some_and(Part::is_words) => run.push(part),
+            _ => runs.push(vec![part]),
+        }
+    }
+    runs
+}
+
+/// A part on its own, or words beside each other, which give way as a summary among them does.
+pub(super) fn together(mut run: Vec<Part>, line_text: &LineText, cx: &App) -> AnyElement {
+    if run.len() == 1 {
+        return run.remove(0).render(line_text, cx);
+    }
+    let gives_way = run.iter().any(|part| matches!(part, Part::Summary(_)));
+    h_flex()
+        .gap(look::Space::XSmall)
+        .min_w_0()
+        .map(|words| if gives_way { words.flex_shrink(SUMMARY_GIVES_WAY) } else { words.flex_none() })
+        .children(run.into_iter().map(|part| part.render(line_text, cx)))
+        .into_any_element()
+}
+
 impl Part {
+    /// Words, which read on into words beside them.
+    fn is_words(&self) -> bool {
+        matches!(self, Part::Note(_) | Part::Summary(_))
+    }
+
     /// Code, a note, a summary and counts go on the title's baseline. A pill and a chip are shapes, so they're centred.
-    fn render(self, line_text: &LineText, cx: &App) -> AnyElement {
+    pub(super) fn render(self, line_text: &LineText, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         match self {
             Part::Pill(text, marks) => {
@@ -265,7 +317,15 @@ impl Part {
             }
             Part::Summary(text) => line_text
                 .body
-                .set(div().min_w_0().overflow_hidden().text_ellipsis().text_color(colors.text_faint).child(text))
+                .set(
+                    div()
+                        .flex_shrink(SUMMARY_GIVES_WAY)
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .text_color(colors.text_faint)
+                        .child(text),
+                )
                 .into_any_element(),
             Part::Counts(Counts { added, removed }) => {
                 look::lines_changed(look::LinesKind::Plain, added, removed).placed(&line_text.code).into_any_element()

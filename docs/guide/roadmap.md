@@ -23,6 +23,7 @@ These are part of the design, and the app is built to take them. None is built.
 - **Codex and Antigravity logins managed by the hub,** rather than their worker machine’s native sign-ins.
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.
 - **Computer use,** agents working in the apps on your computer.
+- **Agents working together,** agents starting workspaces and chats, following them, and sending them prompts.
 
 ## Smaller things that aren't built
 
