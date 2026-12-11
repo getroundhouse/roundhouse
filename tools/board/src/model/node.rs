@@ -9,7 +9,8 @@ use crate::id::Id;
 use crate::refusal::Place;
 
 /// What's in a section, an option or a box: a real component, a screen, or what lays out and explains the board, which
-/// is called a draft here. A draft's ID is `None` unless it's given one, since only what a note is pinned to needs one.
+/// is called a layout part here. A layout part's ID is `None` unless it's given one, since only what a note is pinned
+/// to needs one.
 #[derive(Clone, Debug)]
 pub(crate) enum Node {
     /// A paragraph of what the board says, such as what a section shows.
@@ -130,7 +131,7 @@ pub(crate) struct Cut {
     pub height: u16,
 }
 
-/// A draft's box, which holds others.
+/// A layout box, which holds others.
 #[derive(Clone, Debug)]
 pub(crate) struct Boxed {
     pub id: Option<Id>,
@@ -199,7 +200,7 @@ pub(crate) struct TextStyle {
     pub emphasis: bool,
 }
 
-/// A draft's text.
+/// Text the board sets itself.
 #[derive(Clone, Debug)]
 pub(crate) struct Text {
     pub id: Option<Id>,
@@ -218,7 +219,7 @@ pub(crate) struct Icon {
     pub ink: Option<Color>,
 }
 
-/// A draft's shape, in a colour.
+/// A shape the board draws itself, in a colour.
 #[derive(Clone, Debug)]
 pub(crate) struct Shape {
     pub id: Option<Id>,

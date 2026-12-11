@@ -1,5 +1,5 @@
-//! Draws a board with the app's own engine: its parts from `look`'s values, its drafts from the tokens they name, its
-//! components with `look`'s builders, and its screens from the gallery's approved pictures.
+//! Draws a board with the app's own engine: its parts from `look`'s values, its layout parts from the tokens they name,
+//! its components with `look`'s builders, and its screens from the gallery's approved pictures.
 
 mod board;
 mod each;

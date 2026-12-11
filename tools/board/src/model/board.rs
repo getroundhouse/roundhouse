@@ -118,7 +118,7 @@ pub(crate) struct Rail {
     pub written: Place,
 }
 
-/// A column, a row or a grid of the board's parts, set out as a draft's box sets out what it holds.
+/// A column, a row or a grid of the board's parts, set out as a layout box sets out what it holds.
 #[derive(Clone, Debug)]
 pub(crate) struct Arranged {
     /// How it lays them out and looks, holding nothing itself: its parts are `parts`.
