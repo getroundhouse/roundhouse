@@ -1,6 +1,7 @@
 use cua_driver_contract::WindowInfo;
+use tracing::warn;
 
-use crate::driver::{Driver, Error, Frame, Window};
+use crate::driver::{Driver, Frame, Window};
 
 /// The chat's display, in pixels, which its screenshots are taken in one to one. As large as the browser's window.
 const DISPLAY: (u32, u32) = (1440, 900);
@@ -25,7 +26,8 @@ impl Screen {
     }
 
     /// Moves each of the app's windows that isn't on the chat's display onto it, at its top left and no larger than it.
-    pub(crate) async fn hold(&self, driver: &Driver, pid: u32, windows: &mut [WindowInfo]) -> Result<(), Error> {
+    /// One that won't move, such as one whose size is fixed while it opens, stays where the app put it.
+    pub(crate) async fn hold(&self, driver: &Driver, pid: u32, windows: &mut [WindowInfo]) {
         let display = self.0;
         for window in windows {
             let bounds = &window.bounds;
@@ -39,10 +41,19 @@ impl Screen {
                 width: frame.width.min(display.width),
                 height: frame.height.min(display.height),
             };
-            driver.move_window(Window { pid, id: window.window_id }, onto).await?;
-            window.bounds.width = onto.width;
-            window.bounds.height = onto.height;
+            match driver.move_window(Window { pid, id: window.window_id }, onto).await {
+                Ok(()) => {
+                    window.bounds.width = onto.width;
+                    window.bounds.height = onto.height;
+                }
+                Err(e) => warn!(
+                    name: "computer.window_not_moved",
+                    pid,
+                    window = window.window_id,
+                    error = %e,
+                    "Couldn't move a window onto the chat's display"
+                ),
+            }
         }
-        Ok(())
     }
 }

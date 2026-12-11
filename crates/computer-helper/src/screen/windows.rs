@@ -2,7 +2,7 @@ use std::future::ready;
 
 use cua_driver_contract::WindowInfo;
 
-use crate::driver::{Driver, Error};
+use crate::driver::Driver;
 
 /// The person's desktop, where the apps a chat opens put their windows, since Cua makes a separate display for a chat
 /// only on a Mac.
@@ -19,12 +19,7 @@ impl Screen {
         clippy::unused_self,
         reason = "it takes the place of a Mac's, which moves windows onto the chat's display"
     )]
-    pub(crate) fn hold(
-        &self,
-        _driver: &Driver,
-        _pid: u32,
-        _windows: &mut [WindowInfo],
-    ) -> impl Future<Output = Result<(), Error>> {
-        ready(Ok(()))
+    pub(crate) fn hold(&self, _driver: &Driver, _pid: u32, _windows: &mut [WindowInfo]) -> impl Future<Output = ()> {
+        ready(())
     }
 }

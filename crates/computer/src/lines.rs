@@ -20,8 +20,9 @@ pub enum Started {
     },
 }
 
-/// Each line the worker writes after [`Started::Ready`], one at a time, each once the one before is answered.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+/// Each line the worker writes after [`Started::Ready`], one at a time, each once the one before is answered. None
+/// brings a window in front of what the person is using.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Action {
     /// Opens a new instance of the app called `app`, or at a path to its bundle, with `files` open in it, and lists its
@@ -43,14 +44,30 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         find: Option<String>,
     },
-    /// Types `text` where the window has its keyboard's focus, or in `into` once it's clicked, without bringing the
-    /// window in front of what the person is using.
+    /// Clicks an element or a point.
+    Click { window: WindowId, at: Spot },
+    /// Types `text` where the window has its keyboard's focus, or in `into` once it's clicked.
     Type {
         window: WindowId,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         into: Option<Element>,
     },
+    /// Presses a key, such as `return`, or a key with modifiers, joined by `+`, such as `cmd+s`.
+    PressKey { window: WindowId, key: String },
+    /// Sets an element's value, such as a field's text, a slider's position, or which item a pop-up menu shows.
+    SetValue { window: WindowId, element: Element, value: String },
+    /// Scrolls what's under the element, or under the middle of the window.
+    Scroll {
+        window: WindowId,
+        direction: ScrollDirection,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<Element>,
+    },
+    /// Chooses an item in the app's menus by the titles leading to it, such as `["File", "Save As…"]`.
+    ChooseMenuItem { window: WindowId, path: Vec<String> },
+    /// A picture of the window, whose pixels a [`Spot::Point`] is in.
+    Screenshot { window: WindowId },
 }
 
 /// The system's number for a window, as [`Action::Windows`] lists it.
@@ -63,11 +80,36 @@ pub struct WindowId(pub u64);
 #[serde(transparent)]
 pub struct Element(pub u64);
 
+/// Where to click: an element, or a point in the window's last [`Action::Screenshot`], in its pixels from the top left.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Spot {
+    Element(Element),
+    Point { x: f64, y: f64 },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+/// A PNG image in base64, as an agent is given one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct Png(pub String);
+
 /// Each line the helper writes after [`Started`], for the action before it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
     /// What the agent is given.
     pub text: String,
+    /// What the agent is shown, only for [`Action::Screenshot`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Png>,
     /// What it did, in one short sentence a chat shows as the step's line, such as "Opened TextEdit". Only the helper
     /// knows what an element's number named.
     pub summary: String,
@@ -77,8 +119,12 @@ pub struct Answer {
 }
 
 impl Answer {
+    pub fn done(summary: impl Into<String>, text: impl Into<String>) -> Self {
+        Self { text: text.into(), image: None, summary: summary.into(), failed: false }
+    }
+
     pub fn failed(summary: impl Into<String>, why: impl Into<String>) -> Self {
-        Self { text: why.into(), summary: summary.into(), failed: true }
+        Self { text: why.into(), image: None, summary: summary.into(), failed: true }
     }
 }
 
@@ -108,11 +154,11 @@ mod tests {
     /// Each end reads what the other writes, so this only pins what a person reads in a log.
     #[test]
     fn an_action_is_named_by_its_tag() {
-        let action = Action::Type { window: WindowId(19665), text: "Hi".to_owned(), into: Some(Element(12)) };
+        let action = Action::Click { window: WindowId(19665), at: Spot::Element(Element(12)) };
 
         let line = serde_json::to_string(&action).unwrap();
 
-        assert_eq!(line, r#"{"action":"type","window":19665,"text":"Hi","into":12}"#);
+        assert_eq!(line, r#"{"action":"click","window":19665,"at":{"element":12}}"#);
         assert_eq!(serde_json::from_str::<Action>(&line).unwrap(), action);
     }
 }
