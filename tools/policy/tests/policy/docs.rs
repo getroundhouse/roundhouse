@@ -21,9 +21,9 @@ const LIMITS: &[(&str, usize)] = &[
 const OVER: &[(&str, usize)] =
     &[("docs/standards/components.md", 4_500), ("docs/standards/gpui.md", 3_000), ("docs/standards/reviews.md", 3_100)];
 
-/// The design system's files in `docs/spec/`, which are tables that `look`'s tests read. They have no limit until the
-/// design's process says what they become.
-const NO_LIMIT: &[&str] = &["docs/spec/look.md", "docs/spec/components.md"];
+/// The design system's file in `docs/spec/`, whose tables `look`'s tests read. It has no limit until the design's
+/// process says what it becomes.
+const NO_LIMIT: &[&str] = &["docs/spec/components.md"];
 
 /// What to do about a doc past its limit, said where the limit fails, since shortening sentences is the nearest way to
 /// pass and leaves the doc saying as much, less clearly.
@@ -37,8 +37,7 @@ const SLACK: usize = 300;
 const MAX_CELL_WORDS: usize = 60;
 
 /// As (path, how many). The number only comes down.
-const LONG_CELLS: &[(&str, usize)] =
-    &[("docs/reference/claude-cli.md", 67), ("docs/reference/codex-cli.md", 7), ("docs/spec/look.md", 10)];
+const LONG_CELLS: &[(&str, usize)] = &[("docs/reference/claude-cli.md", 67), ("docs/reference/codex-cli.md", 7)];
 
 const FOLDERS: &[&str] = &["docs/standards", "docs/principles", "docs/decisions", "docs/reference", "docs/spec"];
 

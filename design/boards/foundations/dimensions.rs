@@ -54,7 +54,7 @@ pub fn dimensions() -> Board {
                 ),
                 explained(
                     "One design system for every client",
-                    "A system for each client would keep the brand twice and let it drift, and build a button twice. The colours, the status mark, the icons, the app icon and motion are shared exactly.",
+                    "A system for each client would keep the brand twice and let it drift, and build a button twice. The colours, the status mark, which is the app's own motif, the icons, the app icon and motion are shared exactly.",
                 ),
                 explained(
                     "Drawn for a combination, not a device",
@@ -98,7 +98,7 @@ pub fn dimensions() -> Board {
             stack().of([
                 explained(
                     "A component responds as its input asks",
-                    "A component means the same on every client. Only a pointer shows the key that presses a button, and a tooltip, since nothing rests on a touch screen. Under touch, a button shows that it's pressed rather than that something is over it.",
+                    "A component means the same on every client. Only a pointer shows the key that presses a button, and a tooltip, since nothing rests on a touch screen.",
                 )
                 .of([each([Input::Pointer, Input::Touch]).draws(pressed_by)]),
                 explained(
@@ -106,8 +106,12 @@ pub fn dimensions() -> Board {
                     "Under touch, what shows while the pointer rests on something opens on a tap, and what a right-click offers opens on a long press, as an iPhone's own apps do.",
                 ),
                 explained(
-                    "Not built: a tap over 44 points",
-                    "A button should take a tap over at least 44 points whatever size it's drawn, as iOS asks. Until it does, what's tapped most on a handheld is drawn at 44 points.",
+                    "The pointer says what a thing is",
+                    "It's a hand over anything that can be pressed, even when a press wouldn't change anything just then, and an arrow over what's greyed out or waiting, and over what only shows something while the pointer rests on it. It's an open hand over what can be dragged, closed while it's dragged, and an I-beam over text that can be typed in or selected.",
+                ),
+                explained(
+                    "Not built: a tap over 44 points, and a press",
+                    "Under touch, a button should take a tap over at least 44 points whatever size it's drawn, as iOS asks, and show that it's pressed rather than that something is over it. Until it does, what's tapped most on a handheld is drawn at 44 points.",
                 ),
             ]),
         ]),
@@ -136,6 +140,10 @@ pub fn dimensions() -> Board {
                     "A row that opens another screen has one, since in a wider layout what it opens shows beside the list.",
                 )
                 .of([each(Width::ALL).draws(settings_row)]),
+                explained(
+                    "A sidebar lists, and the pane is for reading",
+                    "A sidebar is too narrow for anything read at length, such as a plan, a table or options compared side by side, and widening it takes room from the chat. So such things open in a tab in the pane, never in a sidebar.",
+                ),
                 explained(
                     "A change of width keeps what's open",
                     "The same workspace, chat and panel stay open in the new layout, scrolled where they were, as when a foldable opens.",

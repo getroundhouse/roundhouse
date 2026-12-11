@@ -40,6 +40,27 @@ pub fn motion() -> Board {
                 )
                 .of([screen("mark-states").id("marks")]),
                 explained(
+                    "What follows a pointer goes by the pointer",
+                    "A list scrolling on under a drag, or anything else that follows a pointer or a finger, moves with it rather than by a time.",
+                ),
+                explained(
+                    "What goes lets the pointer through",
+                    "A menu, a tooltip or a dialog that's going no longer catches the pointer, since the eye has already moved on to what it did.",
+                ),
+                explained(
+                    "What opens at the pointer fades in where it opens",
+                    "A right-click menu, or a tooltip on a row, has nothing else to come from, and the pointer already shows where it came from.",
+                ),
+                explained(
+                    "What a click opens in the chat is open at once",
+                    "A call's block or a thought opens without growing, and the line clicked stays where it is, since a row that grew would lay the whole chat out again on every frame.",
+                ),
+                explained(
+                    "The same at both reaches",
+                    "A handheld's own motion, such as a sheet coming up from the bottom, is designed with its screens.",
+                ),
+                explained("Each time is named for what it's for", "So two motions that take the same time today can change apart."),
+                explained(
                     "Reduce Motion is respected",
                     "With Reduce Motion on, things that slide or scroll jump to where they're going, and the mark, the ring and the robot hold still. Fades still fade, because a fade moves nothing across the screen.",
                 ),
@@ -58,7 +79,7 @@ pub fn motion() -> Board {
             stack().of([
                 not_built(
                     "A menu, a hover card, the outline's list and a tooltip fade in from what opened them, and fade out in place.",
-                    "Each shows and goes at once. Building it is #2957.",
+                    "Each shows and goes at once, except a button's tooltip, which the kit fades. Building it is #2957.",
                 ),
                 not_built(
                     "A dialog fades in while settling down, and fades out in place, with its dim.",

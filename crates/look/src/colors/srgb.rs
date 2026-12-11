@@ -2,8 +2,7 @@ use gpui_kit::Hsla;
 
 use super::palette::hsla;
 
-/// Every colour the palette makes ends as one, so each is exactly a colour the kit can draw and the spec's table can
-/// write.
+/// Every colour the palette makes ends as one, so each is exactly a colour the kit can draw, and can be written in hex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Srgb(pub(super) [u8; 3]);
 

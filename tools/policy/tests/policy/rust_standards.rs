@@ -180,7 +180,7 @@ fn a_reach_is_found_in_code_but_not_in_a_string_or_a_comment() {
     assert_eq!(reaches(r#"include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../x.rs"));"#), [Reach::IncludesSource]);
     for fine in [
         r#"include!(concat!(env!("OUT_DIR"), "/file_icons.rs"));"#,
-        r#"const SPEC: &str = include_str!("../../docs/spec/look.md");"#,
+        r#"const SPEC: &str = include_str!("../../docs/spec/components.md");"#,
         r##"const CODE: &str = r#"#[path = "c.rs"] mod c; include!("d.rs");"#;"##,
         "/// Nothing names a module's file with `#[path]`.
 fn f() {}",

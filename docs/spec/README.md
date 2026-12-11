@@ -4,7 +4,6 @@ This folder holds only what the design system and galleries still read here, unt
 
 | Path | What it holds |
 |---|---|
-| `look.md` | The design system's foundations, whose tables `look`'s tests read |
 | `components.md` | The design system's components, whose tables `look`'s tests read |
 | `screens/` | Approved gallery images for desktop and iPhone (`screens/phone/`), kept in Git LFS |
 

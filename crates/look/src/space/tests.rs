@@ -1,15 +1,6 @@
 use gpui_kit::{DefiniteLength, Length, Styled as _, div};
 
 use super::Space;
-use crate::spec_table;
-
-#[test]
-fn the_specs_table_has_every_step_of_space_in_order_as_the_app_has_it() {
-    let table: Vec<[String; 2]> = spec_table::rows("**Every step of space, by its name.**");
-
-    let stepped: Vec<[String; 2]> = Space::ALL.iter().map(|space| space.written()).collect();
-    assert_eq!(table, stepped, "docs/spec/look.md's table of spaces, against crates/look/src/space/steps.rs");
-}
 
 #[test]
 fn every_step_is_on_the_grid_and_more_room_than_the_one_before_it() {

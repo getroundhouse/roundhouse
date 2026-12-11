@@ -40,12 +40,16 @@ pub fn space_and_shape() -> Board {
                 ),
                 explained(
                     "Corners match what they're on",
-                    "Controls have a control's corners and cards have a card's. A row inside a card has a smaller corner that fits inside the card's.",
+                    "Controls have a control's corners and cards have a card's. A row inside a card has a smaller corner that fits inside the card's. Each corner is named for what it's on, so two that are the same today can change apart.",
                 )
                 .of([screen("card-kinds").id("cards").cut(372, 150, 536, 340)]),
                 explained(
+                    "Edges are drawn inside",
+                    "An edge is drawn inside what it's around, so the room inside starts inside it. A line that stands for an edge on one side only, such as a quote's rule, the line under the tab that's showing or the bar beside a changed line, is twice an edge's width.",
+                ),
+                explained(
                     "Sizes match where something sits",
-                    "Controls, bars, rows and icons each come in a few sizes for the kind of place they're in, so the same kind of place looks the same everywhere.",
+                    "Controls, bars, rows and icons each come in a few sizes for the kind of place they're in, so the same kind of place looks the same everywhere. An icon that stands for what a row, a tab, a bar, a card or a call's line is, at its start, is large, as big as a status mark beside text.",
                 ),
                 explained(
                     "Larger for touch",

@@ -195,7 +195,7 @@
 }
 
 /* Something to tell an agent, drawn as a slice of a chat: the pane, with a card's corners, and in it the prompt as the app
-   draws one sent, on the right, in look.md's `prompt`, with a control's corners. The steps after it fade into the pane's
+   draws one sent, on the right, in `look`'s `prompt`, with a control's corners. The steps after it fade into the pane's
    bottom edge, as a chat that goes on past what's shown. */
 .guide-doc .chat {
   margin: 0 0 18px;

@@ -10,6 +10,11 @@ fn sample(label: &str, shown: Part) -> Part {
     stack().width(280).gap(Space::XSmall).of([shown, text(label).typeset(Type::Detail).ink(Color::text_muted())])
 }
 
+// Markdown's headings, inline code and the room the text sets, at the sizes of the reach they're drawn at.
+fn markdown(_: Reach) -> Part {
+    frame("markdown", values::markdown())
+}
+
 // Every kind of text, then code at each line spacing, drawn at a desk's sizes and at a handheld's.
 fn every_kind(_: Reach) -> Part {
     stack().gap(Space::XXLarge).of([frame("kinds", values::kinds_of_text()), frame("code-lines", values::code_lines())])
@@ -40,6 +45,19 @@ pub fn r#type() -> Board {
                     "Every kind of text has a name",
                     "Text is set by a named kind that says what it's for, so a size means the same thing everywhere. Two kinds can be the same size today, like details and code, and still change separately later.",
                 ),
+                explained(
+                    "A rem for each reach",
+                    "At a desk a rem is the web's, so the kit's spacing comes out as the web's does. On a handheld a rem makes the kit's own text body text's size, so the kit's spacing in rems grows with its text.",
+                ),
+                explained(
+                    "Body text on a handheld has its own lines",
+                    "Every screen shares them. They're between the lines iOS gives body text and the golden ratio's, so a reply reads as a phone's own text does.",
+                ),
+                explained(
+                    "Markdown's sizes are shares of the text",
+                    "A reply's headings and inline code are sized as shares of the text they're in, so they keep their places at any size. Headings stand out by weight, at semibold. The room between paragraphs and between a list's items is set by the text too.",
+                )
+                .of([each(Reach::ALL).draws(markdown)]),
                 explained(
                     "One baseline per line",
                     "Text of different sizes or fonts on one line shares a baseline, like the words of a sentence. Icons stay centred, and so does text on a shape such as a button.",

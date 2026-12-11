@@ -23,7 +23,7 @@ The parts come in this order. The last four start with their label in bold, writ
 4. **A picture of what changes on screen.** Link a screen from the gallery at the PR's commit, so the link keeps working after the branch is deleted: `https://github.com/getroundhouse/roundhouse/blob/<commit>/docs/spec/screens/<screen>.png?raw=true`. Attach a screenshot of the app for anything the gallery can't show. Either way, the alt text says what the picture shows.
 5. **Needs the owner:** which owner docs, or files that enforce a standard, change, and what each change is, and each product choice for the owner to confirm, so the owner can approve without hunting through the diff. List what's marked *Unconfirmed*, and say which changes the owner already agreed to in conversation. This part is there exactly when the PR has the `needs/owner` label.
 6. **Checked:** what was run, and what it showed:
-   - the full checks from `docs/standards/merging.md`, or that the PR changes only Markdown outside `docs/spec/look.md` and `docs/spec/components.md`, or the marketing site, and needs none;
+   - the full checks from `docs/standards/merging.md`, or that the PR changes only Markdown outside `docs/spec/components.md`, or the marketing site, and needs none;
    - for a change to a user-facing concept or workflow, which pages of `docs/guide/` changed with it, or that none needed updating, since no test fails when a guide page goes stale;
    - each test that changed, and what it now covers, and for each new test, what it covers and why no test there already could take it as a case, as "Writing tests" in `docs/standards/testing.md` asks;
    - what was broken on purpose, and which test failed;

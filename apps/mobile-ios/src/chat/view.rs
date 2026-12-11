@@ -21,8 +21,7 @@ use crate::chrome;
 use crate::hub_link::Ready;
 
 /// Set here, since the transcript takes them from what it's drawn in, which would give the golden ratio of the
-/// handheld's rem rather than of body text. *Not built:* the transcript taking its sizes from the foundations, as
-/// `docs/spec/look.md` says.
+/// handheld's rem rather than of body text. *Not built:* the transcript taking its sizes from the foundations.
 pub(super) fn prose_lines(window: &Window) -> Pixels {
     look::Type::Body.default_lines(window)
 }

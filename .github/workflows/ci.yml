@@ -67,7 +67,7 @@ jobs:
             const isDocOrSite = (p) => p.endsWith('.md') || under(p, 'site') || under(p, 'tools/site');
             const isCheckedDocOrSite = (p) =>
               under(p, 'site/oauth') || under(p, 'site/hub') ||
-              p === 'docs/spec/look.md' || p === 'docs/spec/components.md';
+              p === 'docs/spec/components.md';
             const isMacPushCacheFile = (p) =>
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
@@ -133,7 +133,7 @@ jobs:
                     p === 'Cargo.toml' || p === 'Cargo.lock' || p === 'rust-toolchain.toml' ||
                     p === '.cargo/config.toml' || p === '.github/workflows/ci.yml' ||
                     p === '.github/install-linux-packages.sh');
-                  // look's tests read look.md and components.md.
+                  // look's tests read components.md.
                   out.run = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
                   // On push to main, macos still refreshes only on dependency, toolchain or CI changes so normal
                   // landings don't compete for the Mac Studio's two VM slots.

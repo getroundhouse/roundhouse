@@ -8,7 +8,6 @@ use super::palette::DARK;
 use super::ramp::{Lightness, Stop};
 use super::srgb::Srgb;
 use super::{Color, Colors, Strength, hsla};
-use crate::spec_table;
 use crate::theme::hex;
 
 proptest! {
@@ -151,34 +150,6 @@ fn a_role_says_which_way_it_is_made() {
     assert_eq!(ways("prompt"), [false, false, true]);
     assert_eq!(ways("pane"), [false, false, false], "a grey");
     assert_eq!(ways("brand"), [false, false, false], "a fixed colour");
-}
-
-#[test]
-fn the_specs_table_has_every_colour_in_its_group_in_order_as_the_app_draws_it() {
-    let mut group = String::new();
-    let mut table = Vec::new();
-    // A group's row has its title in bold, and the colours under it are in it.
-    for [name, value] in spec_table::rows("**Every colour, by its name.**") {
-        match name.strip_prefix("**").and_then(|rest| rest.strip_suffix("**")) {
-            Some(title) => title.clone_into(&mut group),
-            None => table.push((group.clone(), name, value)),
-        }
-    }
-
-    let drawn: Vec<(String, String, String)> = Colors::dark()
-        .roles()
-        .into_iter()
-        .map(|role| (role.group.to_string(), role.name.to_string(), role.hex()))
-        .collect();
-    assert_eq!(table, drawn, "docs/spec/look.md's table of colours, against crates/look/src/colors/mod.rs");
-}
-
-#[test]
-fn the_specs_table_has_every_strength_in_order_as_the_app_has_it() {
-    let table: Vec<[String; 2]> = spec_table::rows("**Every strength, by its name.**");
-
-    let stepped: Vec<[String; 2]> = Strength::ALL.iter().map(|strength| strength.written()).collect();
-    assert_eq!(table, stepped, "docs/spec/look.md's table of strengths, against crates/look/src/colors/strength.rs");
 }
 
 #[test]
