@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use kit_sync::{Git, Pin};
 use ring::digest::{SHA256, digest};
 use serde_json::Value;
+use third_party_sync::{Git, Pin};
 
 use super::workspace::{built_by, built_by_any, metadata};
 
@@ -241,7 +241,11 @@ fn locked(name: &str) -> Vec<String> {
 fn gpui_platform_apple_is_the_kit_s_gpui() {
     let gpui = locked("gpui");
     assert_eq!(gpui.len(), 1, "the app builds one GPUI: {gpui:?}");
-    assert_eq!(locked("gpui_platform_apple"), gpui, "run `cargo run -p kit-sync`, which moves gpui_platform_apple");
+    assert_eq!(
+        locked("gpui_platform_apple"),
+        gpui,
+        "run `cargo run -p third-party-sync`, which moves gpui_platform_apple"
+    );
 }
 
 /// A copy whose version no longer matches what's asked for only has Cargo warn that the patch went unused, and the
@@ -280,15 +284,17 @@ fn every_copied_crate_is_the_one_the_app_builds() {
     }
 }
 
-/// The copy has only the patches in `third_party/gpui-kit/patches` on top, so neither an unfinished sync nor an
-/// unrecorded change to the copy can merge.
+/// Each copy has only the patches in its `patches` folder on top, so neither an unfinished sync nor an unrecorded
+/// change to a copy can merge.
 #[test]
-fn the_kit_s_copy_is_on_the_release_its_tool_pins() {
+fn each_copy_is_on_the_release_its_tool_pins() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let git = Git::new(std::env::vars_os());
 
-    if let Err(error) = kit_sync::verify(&git, root, &Pin::ours()) {
-        panic!("{error}");
+    for pin in Pin::ours() {
+        if let Err(error) = third_party_sync::verify(&git, root, &pin) {
+            panic!("{}: {error}", pin.folder());
+        }
     }
 }
 

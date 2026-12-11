@@ -4,79 +4,94 @@ Other projects' code that the apps build from a copy kept here, on one of the pr
 
 Renovate reads nothing in this folder, as `ignorePaths` in `.github/renovate.json5` has it. Each copy keeps upstream's manifests and workflows, so the versions in them are upstream's, and change only when the copy is brought to a new release. `Cargo.lock` still takes the newest crate each of those versions allows, in Renovate's pull request for the whole lockfile.
 
-## gpui-kit
+## Copies the tool keeps
 
-`gpui-kit/vendor/` is our copy of [Longbridge's gpui-kit](https://github.com/longbridge/gpui-kit), the component kit the desktop app is built on, at the release `gpui-kit/gpui-kit.toml` names, with our patches in `gpui-kit/patches/` applied on top. The app takes it as a path dependency, as `Cargo.toml` says.
+`tools/third-party-sync` makes gpui-kit's copy from upstream's repository, at the release its pin in `tools/third-party-sync/src/pin.rs` names, fetching only the files the pin keeps.
 
-The kit often has nearly what the app needs: a hook it keeps private, an option it doesn't have, a bug in what it draws. The change to it is often a few lines. With a copy, that change goes in the same pull request as the app code that needs it, and the app's tests, the gallery and the merge queue check the two together. Keeping each change in its own patch file beside the copy shows how each one moves when a new release comes in, and keeps each ready to offer upstream on its own. `docs/standards/gpui.md` says when a change belongs in the kit rather than the app.
+Another project's code often has nearly what the app needs, and the change to it is often a few lines. With a copy, that change goes in the same pull request as the app code that needs it, and the app's tests and the merge queue check the two together. Keeping each change in its own patch file beside the copy shows how each one moves when a new release comes in, and keeps each ready to offer upstream on its own.
 
-### What's here
+Each copy's folder, `third_party/<copy>/`, holds:
 
-`tools/kit-sync` makes `gpui-kit/vendor/` from upstream's repository, and keeps:
-
-- `crates/`: gpui-kit and the crates under it, `gpui-base`, `gpui-component`, its macros and `gpui-kit-assets`, each whole but for `gpui-base`'s examples and gpui-kit's `tests/rendering.rs`. Each reads a font from upstream's `crates/story-web`, under the SIL Open Font License, which `tools/policy` doesn't allow. Upstream leaves the examples out of the crate it publishes too, and runs the test, which needs a GPU, only when it's asked for by name, which our checks don't. gpui-kit's manifest loses that test's target, since Cargo refuses a manifest that names a file that isn't there.
-- `Cargo.toml`: upstream's workspace manifest, which these crates take their versions, dependencies and lints from, listing only the packages the copy keeps.
-- `.rustfmt.toml`: upstream's settings for rustfmt, which `cargo fmt --all` reads for these files, since they're nearer than ours.
-- `LICENSE-APACHE` and upstream's `README.md`.
-- The files elsewhere in upstream's repository that these crates' tests read, so they build here: `examples/fixtures/test.md` and `themes/aurora.json`. The tool refuses a release whose kept code reads a file the copy doesn't keep.
-
-Upstream's other crates, its examples outside these crates, its website and its lockfile aren't kept. Nor is GPUI: the kit pins an exact release of it, which Zed publishes as `gpui`. Our copy of that is in `gpui/`, as "GPUI's and Zed's crates" says.
-
-Beside `vendor/` in `gpui-kit/`:
-
+- `vendor/`: the copy, which the apps take as path dependencies, as `Cargo.toml` says.
 - `patches/`: one `<name>.patch` file for each of our changes on top of the release, from the root of upstream's repository and without the notice lines the copy carries.
-- `gpui-kit.toml`: the release, commit and base digest `vendor/` was made from, what it kept of them, and the order in which the patches in `patches/` apply, which the tool writes, and reads to check the copy and bring the next release in.
+- `<copy>.toml`: the release, commit and base digest `vendor/` was made from, what it kept of them, and the order in which the patches in `patches/` apply, which the tool writes, and reads to check the copy and bring the next release in.
 
-The code is under Apache-2.0. The icons in `crates/assets` are Lucide's, under ISC, but for those Lucide took from Feather, which are under MIT, and a few the kit made, as `crates/assets/README.md` says. `tools/policy` checks each.
+A pin keeps folders and files of upstream's whole, and the workspace manifest the kept crates take their versions, dependencies and lints from, which the tool cuts to list only the packages the copy keeps. An entry that starts with `!` is a folder or a file of a kept crate to leave out, whose members the workspace stops listing, whose targets the crate's manifest stops naming, and whose code isn't checked for files it reads. The tool refuses a kept crate outside the workspace manifest's folder, an entry to leave out that upstream no longer has, and a release whose kept code reads a file the copy doesn't keep.
 
-### Changing the kit
+### Changing a copy
 
 - **Write it as upstream would,** as `docs/standards/rust.md` says, so it can go upstream as it is.
-- **Change it in the same pull request as the app code that needs it,** or in a stack with the kit's change at the bottom, as `docs/standards/stacks.md` says of layers.
-- **Record it in its own patch,** after editing `third_party/gpui-kit/vendor/`, by running `cargo run -p kit-sync -- patch <name>`. That writes `third_party/gpui-kit/patches/<name>.patch` (adding `<name>` to `gpui-kit.toml`, or updating it in place when it's already listed, and refreshing any patches after it) and puts `Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.` in a comment at the top of each `.rs` and `.toml` file that differs from upstream, as Apache-2.0 asks of a changed file. `cargo run -p kit-sync -- drop <name>` takes a patch out of the copy and deletes its file. A file that can't hold a comment, such as a JSON theme, is named in its entry under "Our changes" instead.
-- **List it under "Our changes",** with its patch file, the files it changes, and why, and file the issue that tracks offering it upstream, labelled `needs/upstream`, unless its why says it isn't for upstream.
-- **Leave no warnings.** Our builds show the compiler's warnings in the kit, but our `-D warnings` and clippy don't reach it. Upstream's own clippy and tests do, which CI's `kit` job runs on `gpui-kit`, `gpui-base` and `gpui-component` for a pull request that changes the copy, and which fail on a warning. Run them before pushing, in the copy's workspace:
-
-  ```sh
-  cargo clippy --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit -p gpui-kit -p gpui-base -p gpui-component --all-targets --features test-support -- -D warnings
-  cargo test --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit -p gpui-kit -p gpui-base -p gpui-component --features test-support
-  ```
-
-  The tests need `test-support`, which upstream's whole workspace turns on for them and the copy's doesn't. They build GPUI and the kit's dependencies a second time, with upstream's settings, under `target/`, where `cargo clean` reaches them, and resolve a `Cargo.lock` in the copy, which git ignores. CI copies ours there first, so the kit is checked on the versions the app ships, and `cp Cargo.lock third_party/gpui-kit/vendor/` does the same here. What that leaves to resolve, CI takes however new, as `docs/standards/rust.md` says, so before a release is three days old, run them with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` too.
-
-  Cargo also warns about upstream's manifests: the workspace's names crates the copy doesn't keep or use, in its dependencies and its profiles, and a `publish` no kept crate inherits, `gpui-kit-assets` has no `[lints]`, and `gpui-component` names two dependencies it doesn't use. Leave those to upstream, since each change to a manifest is one more to merge at every release. The warnings to clear are those in the code a change touches.
+- **Change it in the same pull request as the app code that needs it,** or in a stack with the copy's change at the bottom, as `docs/standards/stacks.md` says of layers.
+- **Record it in its own patch,** after editing `third_party/<copy>/vendor/`, by running `cargo run -p third-party-sync -- <copy> patch <name>`. That writes `third_party/<copy>/patches/<name>.patch` (adding `<name>` to `<copy>.toml`, or updating it in place when it's already listed, and refreshing any patches after it) and puts a notice, such as `Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.`, in a comment at the top of each `.rs` and `.toml` file that differs from upstream, as Apache-2.0 asks of a changed file. `cargo run -p third-party-sync -- <copy> drop <name>` takes a patch out of the copy and deletes its file. A file that can't hold a comment, such as a JSON theme, is named in its entry under "Our changes" instead.
+- **List it under the copy's "Our changes",** with its patch file, the files it changes, and why, and file the issue that tracks offering it upstream, labelled `needs/upstream`, unless its why says it isn't for upstream.
+- **Leave no warnings in the code it touches.** Our builds show the compiler's warnings in a copy, but our `-D warnings` and clippy don't reach it.
 
 ### Offering a change upstream
 
-Upstream asks for a pull request that does one thing, as its `CONTRIBUTING.md` says, so we offer one pull request per change, from a fork of upstream's repository on GitHub.
+We offer one pull request per change, from a fork of upstream's repository on GitHub. Each change we'd offer has an issue labelled `needs/upstream`, which says where it stands, as `docs/standards/issues.md` says, so this list doesn't. None is offered yet, since there's no fork. Once there is, these steps offer one:
 
-Each change we'd offer has an issue labelled `needs/upstream`, which says where it stands, as `docs/standards/issues.md` says, so this list doesn't. None is offered yet, since there's no fork. Once there is, these steps offer one:
+1. Apply its patch file in `third_party/<copy>/patches/<name>.patch` to a branch from upstream's default branch in a clone of the fork, with `git apply -3`, and run upstream's checks there.
+2. Open the pull request from the fork, as upstream's `CONTRIBUTING.md` asks, and add its link to the change's issue.
 
-1. Apply its patch file in `third_party/gpui-kit/patches/<name>.patch` to a branch from upstream's `main` in a clone of the fork, with `git apply -3`, and run upstream's checks there.
-2. Open the pull request from the fork. One that adds, changes or removes anything public lists it under a `## Public API` heading, as upstream's `CONTRIBUTING.md` asks. Add its link to the change's issue.
-
-Once a release has the change, taking that release drops its patch file and removes the notice line from any file no other patch changes, its entry here goes with it, and its issue closes.
+Once a release has the change, taking that release drops its patch file and removes the notice line from any file no other patch changes, its entry under "Our changes" goes with it, and its issue closes.
 
 ### Taking a new release
 
-The newest release is taken at least once a week, since upstream tags about one a week, so each brings little to merge. Each is taken in a separate pull request, since it can change the kit's API and how the app looks.
+Each release is taken in a separate pull request.
 
-1. Set `RELEASE` and `COMMIT` in `tools/kit-sync/src/pin.rs` to the release's tag and the commit the tag points at.
-2. Run `cargo run -p kit-sync`. It cherry-picks each patch in `gpui-kit.toml` onto the release, rewrites each file in `third_party/gpui-kit/patches/` against it (dropping any whose change is now upstream), stamps the notice lines on the copy, and moves `gpui-kit` and `gpui_platform_apple` in `Cargo.toml` to the versions the copy has. Where a patch conflicts with the release, git marks the conflict in `third_party/gpui-kit/vendor/`, and the tool names the patch and its files. Settle them there, then run `cargo run -p kit-sync` again, which refuses while a mark is left, writes that patch, and applies any patches after it.
-3. Run `cargo check`, which moves `Cargo.lock`, with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` while the release's GPUI is under three days old, then the full checks and the gallery, as `docs/standards/merging.md` says.
+1. Set the release and the commit its tag points at in the copy's pin, in `tools/third-party-sync/src/pin.rs`.
+2. Run `cargo run -p third-party-sync -- <copy>`. It cherry-picks each patch in `<copy>.toml` onto the release, rewrites each file in `patches/` against it (dropping any whose change is now upstream), stamps the notice lines on the copy, and moves any versions in `Cargo.toml` the pin moves with it. Where a patch conflicts with the release, git marks the conflict in `vendor/`, and the tool names the patch and its files. Settle them there, then run the same command again, which refuses while a mark is left, writes that patch, and applies any patches after it.
+3. Run `cargo check`, which moves `Cargo.lock`, then the checks the copy's section names.
 
-When a release adds a crate under gpui-kit, or drops one, `KEPT` in `tools/kit-sync/src/pin.rs` changes with it, and so does `VENDORED` in `tools/policy` if the crate has its own license file. An entry of `KEPT` that starts with `!` is a folder or a file of a kept crate to leave out, as `gpui-base`'s examples are, whose members the workspace stops listing, whose targets the crate's manifest stops naming, and whose code isn't checked for files it reads. The tool refuses one that upstream no longer has.
+When a release adds a crate the copy needs, or drops one, what the pin keeps changes with it, and so does `VENDORED` in `tools/policy` if the crate has its own license file.
 
-While a sync waits for a patch's conflicts to be settled, `third_party/gpui-kit/settling/` holds the patches as they were on the release it's moving from, since those before the conflict are on the new release by then, and those after it are brought from commits of the old patches each on all those before it. The tool deletes it once nothing is left to settle.
+While a sync waits for a patch's conflicts to be settled, `third_party/<copy>/settling/` holds the patches as they were on the release it's moving from, since those before the conflict are on the new release by then, and those after it are brought from commits of the old patches each on all those before it. The tool deletes it once nothing is left to settle.
 
-Renovate opens a pull request for each new release, on its weekly schedule. It changes only `RELEASE`, and the policy test checks offline that `vendor/` is on the release the tool pins, with only the patches in `patches/` on top and no conflict left to settle, so neither an unfinished sync nor an unrecorded change to the copy can merge.
+Renovate opens a pull request for each new release, on its weekly schedule. It changes only the pin's release, and the policy test checks offline that each copy is on the release its pin names, with only the patches in `patches/` on top and no conflict left to settle, so neither an unfinished sync nor an unrecorded change to a copy can merge.
+
+## gpui-kit
+
+`gpui-kit/vendor/` is our copy of [Longbridge's gpui-kit](https://github.com/longbridge/gpui-kit), the component kit the desktop app is built on. The kit often has nearly what the app needs: a hook it keeps private, an option it doesn't have, a bug in what it draws. `docs/standards/gpui.md` says when a change belongs in the kit rather than the app. Its pin is `GPUI_KIT_RELEASE`, `GPUI_KIT_COMMIT` and `GPUI_KIT_KEPT`.
+
+### What's here
+
+The copy keeps:
+
+- `crates/`: gpui-kit and the crates under it, `gpui-base`, `gpui-component`, its macros and `gpui-kit-assets`, each whole but for `gpui-base`'s examples and gpui-kit's `tests/rendering.rs`. Each reads a font from upstream's `crates/story-web`, under the SIL Open Font License, which `tools/policy` doesn't allow. Upstream leaves the examples out of the crate it publishes too, and runs the test, which needs a GPU, only when it's asked for by name, which our checks don't. gpui-kit's manifest loses that test's target, since Cargo refuses a manifest that names a file that isn't there.
+- `Cargo.toml`: upstream's workspace manifest.
+- `.rustfmt.toml`: upstream's settings for rustfmt, which `cargo fmt --all` reads for these files, since they're nearer than ours.
+- `LICENSE-APACHE` and upstream's `README.md`.
+- The files elsewhere in upstream's repository that these crates' tests read, so they build here: `examples/fixtures/test.md` and `themes/aurora.json`.
+
+Upstream's other crates, its examples outside these crates, its website and its lockfile aren't kept. Nor is GPUI: the kit pins an exact release of it, which Zed publishes as `gpui`. Our copy of that is in `gpui/`, as "GPUI's and Zed's crates" says.
+
+The code is under Apache-2.0. The icons in `crates/assets` are Lucide's, under ISC, but for those Lucide took from Feather, which are under MIT, and a few the kit made, as `crates/assets/README.md` says. `tools/policy` checks each.
+
+### Checking a change
+
+Upstream's own clippy and tests reach the kit, which CI's `kit` job runs on `gpui-kit`, `gpui-base` and `gpui-component` for a pull request that changes the copy, and which fail on a warning. Run them before pushing, in the copy's workspace:
+
+```sh
+cargo clippy --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit -p gpui-kit -p gpui-base -p gpui-component --all-targets --features test-support -- -D warnings
+cargo test --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit -p gpui-kit -p gpui-base -p gpui-component --features test-support
+```
+
+The tests need `test-support`, which upstream's whole workspace turns on for them and the copy's doesn't. They build GPUI and the kit's dependencies a second time, with upstream's settings, under `target/`, where `cargo clean` reaches them, and resolve a `Cargo.lock` in the copy, which git ignores. CI copies ours there first, so the kit is checked on the versions the app ships, and `cp Cargo.lock third_party/gpui-kit/vendor/` does the same here. What that leaves to resolve, CI takes however new, as `docs/standards/rust.md` says, so before a release is three days old, run them with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` too.
+
+Cargo also warns about upstream's manifests: the workspace's names crates the copy doesn't keep or use, in its dependencies and its profiles, and a `publish` no kept crate inherits, `gpui-kit-assets` has no `[lints]`, and `gpui-component` names two dependencies it doesn't use. Leave those to upstream, since each change to a manifest is one more to merge at every release.
+
+Upstream asks for a pull request that does one thing, as its `CONTRIBUTING.md` says, and one that adds, changes or removes anything public lists it under a `## Public API` heading.
+
+### Taking a new release
+
+The newest release is taken at least once a week, since upstream tags about one a week, so each brings little to merge, and it can change the kit's API and how the app looks. The sync moves `gpui-kit` and `gpui_platform_apple` in `Cargo.toml` to the versions the copy has. Run `cargo check` with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` while the release's GPUI is under three days old, then the full checks and the gallery, as `docs/standards/merging.md` says.
 
 ### Our changes
 
 | Patch | Change | Files | Why |
 |---|---|---|---|
-| — | The workspace lists only the packages the copy keeps | `Cargo.toml` | Cargo looks for every member, and the copy keeps few of upstream's. `tools/kit-sync` makes this change itself. It isn't for upstream, which builds them all |
-| — | gpui-kit's manifest doesn't name the `rendering` test | `crates/kit/Cargo.toml` | The copy leaves the test out, as "What's here" says, and Cargo refuses a manifest that names a file that isn't there. `tools/kit-sync` makes this change itself. It isn't for upstream, which keeps the test |
+| — | The workspace lists only the packages the copy keeps | `Cargo.toml` | Cargo looks for every member, and the copy keeps few of upstream's. `tools/third-party-sync` makes this change itself. It isn't for upstream, which builds them all |
+| — | gpui-kit's manifest doesn't name the `rendering` test | `crates/kit/Cargo.toml` | The copy leaves the test out, as "What's here" says, and Cargo refuses a manifest that names a file that isn't there. `tools/third-party-sync` makes this change itself. It isn't for upstream, which keeps the test |
 | `code-block-actions.patch` | `RenderContext::with_code_block_actions`, and `CODE_BLOCK_GROUP`, the hover group a code block with actions is | `crates/base/src/text/editor_host.rs`, `crates/base/src/text/mod.rs`, `crates/base/src/text/node.rs`, `crates/base/src/text/text_view.rs`, `crates/base/tests/text_host.rs` | The transcript draws its texts through the editor host, which had no way to give a code block the actions the kit's text view gives it, so a code block couldn't have a button that copies it. The group lets that button show only while its block is hovered |
 | `strong-style.patch` | `TextViewStyle::with_strong` and `strong` | `crates/base/src/text/style.rs`, `crates/base/src/text/node.rs` | Strong emphasis was hardcoded to bold. A style per text view lets thinking keep regular weight while replies keep bold, without changing the document's marks |
 | `ghost-and-outline-button-tokens.patch` | Theme tokens for a ghost button's hover, active and selected backgrounds, and an outline button's background, hover and active ones, each falling back to what the button worked out before | `crates/component/src/button/button.rs`, `crates/component/src/theme/schema.rs`, `crates/component/src/theme/theme_color.rs` | The button worked these out from other colours, such as `accent` at half its strength, so a theme couldn't name them. The app's theme names every colour it draws with, as `docs/spec/look.md` says |
@@ -134,7 +149,7 @@ Four crates the apps build from crates.io are kept here as copies, each at the r
 - `gpui_platform_apple/`, GPUI's Metal renderer and its text system for Apple's systems, which both apps build.
 - `zed-font-kit/`, Zed's fork of Servo's font-kit, which that text system finds and loads fonts with.
 
-They're copied whole, but for what `gpui/` leaves out, and changed in place, rather than patched as the kit is, since their changes are few and each goes once a release has it. Each is marked `Changed for Roundhouse` where it's made, with why, and each we'd offer upstream has an issue labelled `needs/upstream`, as the kit's do. Taking a new release, as `tools/kit-sync` moves GPUI with the kit, means replacing each GPUI copy with the release's crate, making again each change it doesn't have yet, and moving `gpui_platform_ios` in `Cargo.toml` to the release, which the tool doesn't. The policy test fails while the app builds a release rather than a copy, which is what Cargo does, with only a warning, when the two versions differ.
+They're copied whole, but for what `gpui/` leaves out, and changed in place, rather than patched as the kit is, since their changes are few and each goes once a release has it. Each is marked `Changed for Roundhouse` where it's made, with why, and each we'd offer upstream has an issue labelled `needs/upstream`, as the kit's do. Taking a new release, as `tools/third-party-sync` moves GPUI with the kit, means replacing each GPUI copy with the release's crate, making again each change it doesn't have yet, and moving `gpui_platform_ios` in `Cargo.toml` to the release, which the tool doesn't. The policy test fails while the app builds a release rather than a copy, which is what Cargo does, with only a warning, when the two versions differ.
 
 ### Our changes
 
