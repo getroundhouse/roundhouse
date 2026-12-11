@@ -93,7 +93,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Toggles
 
-- **A setting that's on or off is a toggle, flipped where it's shown,** such as Settings' Keep computer awake. On is the main action's light fill under a knob in the pane's colour. Off is a dark track under a knob in the muted text's colour, so an off toggle still reads as one, as the owner decided. Its track is 36 by 20px at a desk and 44 by 24px on a handheld, larger by as much as the text beside it is. One that's greyed out can't be flipped, and still shows whether it's on, under the kit's barred circle rather than the arrow. `look::Toggle` is it. *Unconfirmed:* the knob in the pane's colour while it's on, and the barred circle.
+- **A setting that's on or off is a toggle, flipped where it's shown,** such as Settings' Keep computer awake. On is the main action's light fill under a knob in the pane's colour. Off is a dark track under a knob in the muted text's colour, so an off toggle still reads as one, as the owner decided. Its track is 36 by 20px at a desk and 44 by 24px on a handheld, larger by as much as the text beside it is. One that's greyed out can't be flipped, and still shows whether it's on, under the arrow, as anything greyed out is, as the owner decided. `look::Toggle` is it. *Unconfirmed:* the knob in the pane's colour while it's on.
 
   **A toggle on, off, and each greyed out.** *Unconfirmed.*
 

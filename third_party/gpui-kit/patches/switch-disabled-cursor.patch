@@ -1,0 +1,17 @@
+diff --git a/crates/component/src/switch.rs b/crates/component/src/switch.rs
+index 01a7675..bc31140 100644
+--- a/crates/component/src/switch.rs
++++ b/crates/component/src/switch.rs
+@@ -246,11 +246,7 @@ impl RenderOnce for Switch {
+             BaseSwitch::new(self.id.clone())
+                 .checked(checked)
+                 .disabled(self.disabled)
+-                .styles(|styles| {
+-                    styles.disabled(|style| {
+-                        style.text_color(disabled_label_color).cursor_not_allowed()
+-                    })
+-                })
++                .styles(|styles| styles.disabled(|style| style.text_color(disabled_label_color)))
+                 .when_some(accessibility_label, |this, label| {
+                     this.accessibility_label(label)
+                 })
