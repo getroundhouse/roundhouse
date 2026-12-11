@@ -1,49 +1,49 @@
 {
   "look::ChipKind": {
     "File": {
-      "x": 334,
+      "x": 252,
       "y": 51,
       "width": 186,
       "height": 48
     },
     "Folder": {
-      "x": 392,
+      "x": 252,
       "y": 139,
       "width": 180,
       "height": 48
     },
     "Issue": {
-      "x": 356,
+      "x": 252,
       "y": 579,
       "width": 474,
       "height": 48
     },
     "Proposal": {
-      "x": 392,
+      "x": 252,
       "y": 491,
       "width": 262,
       "height": 48
     },
     "PullRequest": {
-      "x": 268,
+      "x": 252,
       "y": 667,
       "width": 798,
       "height": 48
     },
     "Server": {
-      "x": 430,
+      "x": 252,
       "y": 315,
       "width": 156,
       "height": 48
     },
     "Site": {
-      "x": 374,
+      "x": 252,
       "y": 403,
       "width": 168,
       "height": 48
     },
     "Subagent": {
-      "x": 348,
+      "x": 252,
       "y": 227,
       "width": 170,
       "height": 48
@@ -65,19 +65,19 @@
   },
   "look::IssueState": {
     "Done": {
-      "x": 514,
+      "x": 410,
       "y": 579,
       "width": 154,
       "height": 48
     },
     "NotPlanned": {
-      "x": 676,
+      "x": 572,
       "y": 579,
       "width": 154,
       "height": 48
     },
     "Open": {
-      "x": 356,
+      "x": 252,
       "y": 579,
       "width": 150,
       "height": 48
@@ -85,31 +85,31 @@
   },
   "look::PullRequestState": {
     "Closed": {
-      "x": 912,
+      "x": 896,
       "y": 667,
       "width": 154,
       "height": 48
     },
     "Draft": {
-      "x": 426,
+      "x": 410,
       "y": 667,
       "width": 154,
       "height": 48
     },
     "Merged": {
-      "x": 750,
+      "x": 734,
       "y": 667,
       "width": 154,
       "height": 48
     },
     "Open": {
-      "x": 268,
+      "x": 252,
       "y": 667,
       "width": 150,
       "height": 48
     },
     "Queued": {
-      "x": 588,
+      "x": 572,
       "y": 667,
       "width": 154,
       "height": 48

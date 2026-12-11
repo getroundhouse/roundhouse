@@ -23,7 +23,7 @@ pub(crate) const COUNTS: &str = "count-kinds";
 const NAME_WIDTH: f32 = 110.0;
 const SAMPLE_WIDTH: f32 = 360.0;
 /// How far the chips' sheet's samples reach past [`SAMPLE_WIDTH`], for a pull request's chip in each state.
-const PULL_REQUESTS_PAST: f32 = 60.0;
+const PULL_REQUESTS_PAST: f32 = 40.0;
 const ROW: f32 = 44.0;
 const MARGIN: f32 = 16.0;
 
@@ -40,7 +40,12 @@ fn row(name: String, sample: AnyElement, window: &Window, cx: &App) -> AnyElemen
         .into_any_element()
 }
 
-/// The sample's place is found by `kind` and `name`.
+/// The sample, whose place is found by `kind` and `name`.
+fn placed(kind: &str, name: &str, sample: impl IntoElement) -> AnyElement {
+    div().id(places::id(kind, name)).flex().child(sample).test_support().into_any_element()
+}
+
+/// The sample after `words`, whose place is found by `kind` and `name`.
 fn in_a_line(
     kind: &str,
     name: &str,
@@ -54,7 +59,7 @@ fn in_a_line(
         .gap(look::Space::Small)
         .typeset(Type::Body, window)
         .child(div().flex_none().text_color(colors.text_muted).child(words))
-        .child(div().id(places::id(kind, name)).flex().child(sample).test_support())
+        .child(placed(kind, name, sample))
         .into_any_element()
 }
 
@@ -108,15 +113,14 @@ impl Render for Chips {
             .iter()
             .map(|&kind| {
                 let [name] = kind.written();
-                let (words, names) = match kind {
-                    ChipKind::File => ("Read", "crates/protocol/src/model.rs"),
-                    ChipKind::Folder => ("Searched", "crates/protocol/"),
-                    ChipKind::Subagent => ("Asked", "Explore"),
-                    ChipKind::Server => ("Create issue", "github"),
-                    ChipKind::Site => ("Fetched", "docs.rs"),
-                    ChipKind::Proposal => ("Proposed", "Holding a train"),
-                    ChipKind::Issue => ("Closes", ""),
-                    ChipKind::PullRequest => ("", ""),
+                let names = match kind {
+                    ChipKind::File => "crates/protocol/src/model.rs",
+                    ChipKind::Folder => "crates/protocol/",
+                    ChipKind::Subagent => "Explore",
+                    ChipKind::Server => "github",
+                    ChipKind::Site => "docs.rs",
+                    ChipKind::Proposal => "Holding a train",
+                    ChipKind::Issue | ChipKind::PullRequest => "",
                 };
                 let chip = match kind {
                     ChipKind::Issue => in_each_state(
@@ -131,24 +135,19 @@ impl Render for Chips {
                     ),
                     _ => look::chip(kind, look::ChipSize::Regular, names).into_any_element(),
                 };
-                let sample = in_a_line("look::ChipKind", &name, words, chip, window, cx);
-                row(name, sample, window, cx)
+                let sample = h_flex().child(placed("look::ChipKind", &name, chip));
+                row(name, sample.into_any_element(), window, cx)
             })
             .collect();
         let file = || look::chip(ChipKind::File, look::ChipSize::Regular, "crates/protocol/src/model.rs");
         let files = [
-            ("Its lines", "Read", file().lines(12, Some(40))),
-            ("What changed", "Edit", file().changed(12, 3)),
-            ("Deleted", "Delete", look::chip(ChipKind::File, look::ChipSize::Regular, "src/legacy.rs").gone(true)),
+            ("Its lines", file().lines(12, Some(40))),
+            ("What changed", file().changed(12, 3)),
+            ("Deleted", look::chip(ChipKind::File, look::ChipSize::Regular, "src/legacy.rs").gone(true)),
         ];
-        rows.extend(files.map(|(name, words, chip)| {
-            let line = h_flex()
-                .gap(look::Space::Small)
-                .typeset(Type::Body, window)
-                .child(div().flex_none().text_color(colors.text_muted).child(words))
-                .child(chip);
-            row(name.to_string(), line.into_any_element(), window, cx)
-        }));
+        rows.extend(
+            files.map(|(name, chip)| row(name.to_string(), h_flex().child(chip).into_any_element(), window, cx)),
+        );
         let unknown = h_flex()
             .gap(look::Space::XSmall)
             .child(look::chip(ChipKind::Issue, look::ChipSize::Regular, "#1021"))
