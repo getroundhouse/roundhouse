@@ -526,17 +526,8 @@ The mark has three layers, and each is about one thing, so several facts can sho
 
 ## The app icon
 
-The brand on a tile, caught working: the fan in copper with the agent's white light partway across it, as a working mark draws it. The tile is warm and dark, and fades from `#211d1b` at the top to the pane's colour, `#140f0c`, with the thin edge colour around it.
+Its design is on the Brand board. How its drawings become the files each system uses:
 
-![The app icon, at 1024 pixels](../../apps/desktop/icons/working.iconset/icon_512x512@2x.png)
-
-- **The light sits just right of the middle** of the inner row, with the outer row trailing as far behind as a four-row mark's, at every size. It's held still, so it doesn't say an agent is running. It's the fan as it looks at work, and says what the app is for: many jobs, one being worked on.
-- **The fan at rest is a second style,** [without the light](../../apps/desktop/icons/idle.iconset/icon_512x512@2x.png), drawn and checked the same way.
-
-- **Each size has its own drawing,** rather than one drawing scaled, because macOS shows each size's own drawing, and a big fan scaled down blurs into a smudge.
-- **Smaller drawings have fewer rows,** so the dots stay big enough to see: four at 256 pixels, which the Dock shrinks to under half its size, three at 128 and 64, and two below that. Only the largest drawings, where there are pixels for it, have nine rows of fine dots.
-- **Every size follows the status mark's rule,** so there's one geometry in the app and its icon: four more dots a row, the same distance apart along every row, with a dot on the middle line of each. The 16-pixel drawing is the one exception, with one dot fewer in every row and a gap on the middle line instead, since its one-pixel dots can't sit on the line between two pixels.
-- **Below 128 pixels it's drawn on whole pixels,** where the fan's own shape would blur. The rule's dots are moved onto whole pixels as squares, far enough apart that each keeps a pixel clear around it. They're mirrored across the line between the tile's two middle pixels, so the fan sits in the middle. Where a ring would be too small to see, the turntable is only its hub. *Unconfirmed.*
 - **macOS mostly uses the smallest drawing with at least the pixels it needs,** and shrinks it to fit, so on a Retina display each drawing covers the sizes up to half its pixels in points. The Dock is the exception: at about 55 points it uses the 256-pixel drawing.
 
 | Pixels | Used on a Retina display | Dots in each row, inside out | Drawn |
@@ -550,4 +541,4 @@ The brand on a tile, caught working: the fan in copper with the agent's white li
 
 - **It's an `.icns`,** because it keeps a drawing for each size. `look::app_icon` draws each style at every size, and the gallery checks each against its file in the style's iconset in `apps/desktop/icons/`. `tools/package/package.sh` packs the app's iconset, `working.iconset`, into the `.icns` with `iconutil`.
 - **On Windows it's an `.ico`, which the program carries as well as the installer,** so the app's windows and their taskbar button show it too. It holds the drawings for 16, 32, 64, 128 and 256 pixels, since an `.ico` holds none larger. `tools/package/ico.py` makes it from `working.iconset` as `apps/desktop/icons/AppIcon.ico`, which is checked in, so building needs no Python, and a test fails once it no longer matches the drawings. *Unconfirmed.*
-- **The item in a Mac's menu bar shows the sidebar's mark in one ink, 26px wide and 16 tall, as a template image,** which the menu bar colours as it does its own icons. The owner decided this on 2026-11-30, so that it's as tall as the icons beside it. It's in black, with no light, and its turntable is as strong as its dots, since one ink has no quieter shade. `look::template_mark` draws it, and the gallery checks it against its files in `apps/desktop/icons/menu-bar/`, one for a display with one pixel to a point and one for two.
+- **The item in a Mac's menu bar is drawn by `look::template_mark`,** and the gallery checks it against its files in `apps/desktop/icons/menu-bar/`, one for a display with one pixel to a point and one for two.

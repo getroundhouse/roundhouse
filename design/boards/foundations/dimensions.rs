@@ -54,7 +54,7 @@ pub fn dimensions() -> Board {
                 ),
                 explained(
                     "One design system for every client",
-                    "A system for each client would keep the brand twice and let it drift, and build a button twice. The colours, the status mark, which is the app's own motif, the icons, the app icon and motion are shared exactly.",
+                    "A system for each client would keep the brand twice and let it drift, and build a button twice. The colours, the status mark, the icons, the app icon and motion are shared exactly.",
                 ),
                 explained(
                     "Drawn for a combination, not a device",

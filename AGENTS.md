@@ -1,6 +1,6 @@
 # Roundhouse
 
-An open source app for running many coding agents in parallel, each in its own workspace. Roundhouse is a working name.
+An open source app for running many coding agents in parallel, each in its own workspace.
 
 This file holds what every session needs. `README.md` says what the product is, and `docs/README.md` lists every doc.
 

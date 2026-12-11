@@ -24,7 +24,7 @@ Give each task a workspace: its own git worktree, branch and chats, with an agen
 
 **It's early.** It runs on a Mac with Apple silicon, with first previews for Windows and Linux, and it runs Claude, Codex and Antigravity through their installed CLIs. The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents and cloud providers are designed for and not built. An app for iPhone and iPad, built from source, pairs with hubs and works in their workspaces' chats. [Where it stands](#where-it-stands) has the rest.
 
-Roundhouse is a working name, after the round building where a railway services its locomotives, each in its own stall around one turntable. Rail is the theme for naming, and the mark beside every workspace is a roundhouse seen from above.
+Roundhouse is named after the round building where a railway services its locomotives, each in its own stall around one turntable. Rail is the theme for naming, and the mark beside every workspace is a roundhouse seen from above.
 
 ## Why this exists
 
