@@ -200,6 +200,8 @@ pub(super) fn whole_pixels(points: f32) -> u32 {
 pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessAppContext, Laid), RenderError> {
     let made = board.board();
     let alone = only.map(|id| address(&made, id)).transpose()?;
+    // Code is coloured as the app colours it once this is loaded, which the app does as it starts.
+    look::preload_highlighting();
     // A part for another reach or input is drawn for it where it's drawn, with `each`.
     let mut cx = headless::app(look::Combination::COMPUTER, &text_system()?, Icons);
     let shown = images(&made, board.screens(), alone.as_ref())?;

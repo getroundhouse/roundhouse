@@ -39,6 +39,7 @@ use text::{from_blocks, reply, written};
 pub(crate) use tools::ChangeAsked;
 pub(crate) use tools::agent::Opens;
 pub use tools::proposal::{ResponseLine as ProposalResponseLine, response_line as proposal_response_line};
+pub use tools::{EditPreview, edit_preview};
 
 mod rendering;
 pub(crate) use rendering::{Item, RULE_ICON, Shared, list_row_of, render_row};

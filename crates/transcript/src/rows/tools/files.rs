@@ -3,26 +3,18 @@ use std::rc::Rc;
 use client_core::calls::{EditFile, ReadFile, WriteFile, count, files};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
-};
-use look::{InRegion as _, Region, Typeset as _, language};
+use gpui_kit::{AnyElement, App, AppContext as _, Context, ElementId, IntoElement, ParentElement, Render, Window};
+use look::language;
 
 use super::line::{CallLine, Preview, call_line};
+use super::preview::EditPreview;
 use super::{Answer, Toggle, amount, block, line, marks, numbered};
 use crate::calls::diff;
 use crate::calls::lines::{Counts, Mark, NumberedLine, Section};
-use crate::find::{Marks, Part as Text};
+use crate::find::Part as Text;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
-use crate::scroll_area::holding_wide;
-
-const PREVIEW_WIDTH: f32 = 560.0;
-/// A dozen lines and half of the next, so a preview never covers much of the transcript, and a longer diff shows that
-/// it scrolls.
-const PREVIEW_HEIGHT: f32 = 260.0;
 
 pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let read = Read::of(answer);
@@ -198,38 +190,18 @@ pub(super) fn whole(content: &str) -> Section {
 }
 
 fn preview(language: &str, sections: Rc<Vec<Section>>) -> Preview {
-    let language: SharedString = language.to_string().into();
+    let preview = EditPreview::of(language, sections);
     Rc::new(move |_, cx: &mut App| {
-        let (language, sections) = (language.clone(), sections.clone());
-        cx.new(|_| DiffPreview { language, sections: marks::marked(&sections) }).into()
+        let preview = preview.clone();
+        cx.new(|_| Shown(preview)).into()
     })
 }
 
-struct DiffPreview {
-    language: SharedString,
-    sections: Rc<Vec<Section>>,
-}
+/// The preview as the line shows it while the pointer rests on it, which takes a view.
+struct Shown(EditPreview);
 
-impl Render for DiffPreview {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // It isn't in the transcript, so it has nothing to find in.
-        let none = Marks::default();
-        let rows =
-            self.sections.iter().flat_map(|section| numbered::rows(&self.language, section, &none, None, window, cx));
-        let lines = div().id("edit-preview-lines").children(rows.collect::<Vec<_>>()).test_support();
-        let preview = look::raised(cx)
-            .region(Region::EditPreview)
-            .w(px(PREVIEW_WIDTH))
-            .max_h(px(PREVIEW_HEIGHT))
-            .py(look::Space::XSmall)
-            // The wheel scrolls the diff and not the transcript under it, which would carry the line away from it.
-            .occlude()
-            .typeset_code(window, cx)
-            // It has nothing to hand the wheel on to, so GPUI scrolls it, holding a gesture to the way it started until
-            // it turns far enough. That's GPUI's `restrict_scroll_to_axis`, which the kit's `lock_scroll_axis` calls,
-            // since the kit gives that only to an element that isn't also marked for tests, as a region is.
-            .overflow_scroll()
-            .restrict_scroll_to_axis();
-        holding_wide(preview, lines)
+impl Render for Shown {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.clone()
     }
 }

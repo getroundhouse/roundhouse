@@ -65,7 +65,9 @@ impl ChangeAsked {
             }
             let language = language(&file.path);
             rows.extend(
-                file.sections.iter().flat_map(|section| numbered::rows(language, section, &none, None, window, cx)),
+                file.sections
+                    .iter()
+                    .flat_map(|section| numbered::rows(language, section, &none, None, numbered::BAR, window, cx)),
             );
         }
         rows

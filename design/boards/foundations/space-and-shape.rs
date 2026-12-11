@@ -1,8 +1,8 @@
 // The Space and shape foundation board: the open questions, the principles, and every step of space, corner and size
 // as the app draws it. Sizes are drawn from `look` as the board is drawn, at a desk's sizes and a handheld's, and
-// they're shown in use with gallery screens. An option that changes a size is built in `look::on_boards`. Three things
-// are written by hand, and no test checks them: the open questions' words, whose sizes are copied from their issues,
-// the Decided entries, and the box one screen is cut to.
+// they're shown in use with gallery screens. An option that changes a size is built in the `on_boards` of `look` or
+// `transcript`. Three things are written by hand, and no test checks them: the open questions' words, whose sizes are
+// copied from their issues, the Decided entries, and the box one screen is cut to.
 
 use board::prelude::*;
 
@@ -85,6 +85,68 @@ fn f7_44(_: Reach) -> Part {
     )])
 }
 
+// F5's blocks as a rendered diff draws them today: a list's item that was removed, then as it was added.
+fn f5_blocks() -> Part {
+    stack().width(560).fill(Color::pane()).ink(Color::text()).of([
+        frame(
+            "removed",
+            transcript::removed_block(
+                "removed",
+                "- **The sidebar shows every workspace's pull request.** Only a workspace that's open knows its pull request.",
+            ),
+        ),
+        frame(
+            "added",
+            transcript::added_block(
+                "added",
+                "- **The sidebar shows every workspace's pull request,** as the hub last saw it, whether or not the workspace is open.",
+            ),
+        ),
+    ])
+}
+
+// F5's blocks as B would draw them.
+fn f5_blocks_as_a_control() -> Part {
+    stack().width(560).fill(Color::pane()).ink(Color::text()).of([
+        frame(
+            "removed",
+            transcript::on_boards::block_as_a_control(transcript::removed_block(
+                "removed",
+                "- **The sidebar shows every workspace's pull request.** Only a workspace that's open knows its pull request.",
+            )),
+        ),
+        frame(
+            "added",
+            transcript::on_boards::block_as_a_control(transcript::added_block(
+                "added",
+                "- **The sidebar shows every workspace's pull request,** as the hub last saw it, whether or not the workspace is open.",
+            )),
+        ),
+    ])
+}
+
+// F5's edit, as its line's preview shows it today.
+fn f5_preview(id: &str) -> Part {
+    frame(
+        id,
+        transcript::edit_preview("crates/signals/src/signal.rs").edit(
+            "            Self::Stop => Self::Stop,\n        }\n    }\n\n    /// What the signal shows",
+            "            Self::Stop => Self::Stop,\n        }\n    }\n\n    /// Whether a train may pass the signal without stopping.\n    pub fn may_pass(self) -> bool {\n        !matches!(self, Self::Stop)\n    }\n\n    /// What the signal shows",
+        ),
+    )
+}
+
+// F5's edit, with a quote's rule as its changed lines' bar, as A and B would draw it.
+fn f5_preview_with_a_rule(id: &str) -> Part {
+    frame(
+        id,
+        transcript::on_boards::preview_with_a_quotes_rule(transcript::edit_preview("crates/signals/src/signal.rs").edit(
+            "            Self::Stop => Self::Stop,\n        }\n    }\n\n    /// What the signal shows",
+            "            Self::Stop => Self::Stop,\n        }\n    }\n\n    /// Whether a train may pass the signal without stopping.\n    pub fn may_pass(self) -> bool {\n        !matches!(self, Self::Stop)\n    }\n\n    /// What the signal shows",
+        )),
+    )
+}
+
 // The values below, each drawn at a desk's sizes and at a handheld's.
 fn control_values(_: Reach) -> Part {
     frame("control-values", values::controls())
@@ -155,22 +217,22 @@ pub fn space_and_shape() -> Board {
             recommend("f2-grow", "Each component keeps its proportion to its text, as a chip would in F1."),
         ]),
         question("F5", "What corner and padding does a changed block have?").options(Arrange::Across).of([
-            says("A block that changed is tinted where a Markdown file's diff is shown rendered, with a quote's 2px rule at its left. Its right corners are rounded 4px, and it has 2px above and below. Neither has a name, and 2px isn't a step of space. An edit's preview marks its changed lines with a 3px bar. Each option shows the right end of a removed and an added block, then the bar beside an edit's changed lines."),
+            says("A block that changed is tinted where a Markdown file's diff is shown rendered, with a quote's 2px rule at its left. Its right corners are rounded 4px, and it has 2px above and below. Neither has a name, and 2px isn't a step of space. An edit's preview marks its changed lines with a 3px bar. Each option shows a removed and an added block, then an edit's preview, drawn by the app's code: C as it is, and A and B as they would be built, for boards only."),
             option("f5-name", "Name what's there").of([
-                screen("diff-rendered").id("f5-name-block").cut(300, 166, 290, 150),
-                screen("tool-edit-preview").id("f5-name-bar").built("named").cut(438, 95, 290, 140),
+                reuse("f5-name-blocks", f5_blocks()),
+                f5_preview_with_a_rule("f5-name-preview"),
                 described("A new corner for a changed block, 4px. The 2px above and below get a name too, as a length of the rendered diff. The preview's bar becomes a quote's rule, 2px."),
                 cost("The preview's bar is 1px narrower, so the desktop pictures with an edit's preview change."),
             ]),
             option("f5-control", "A control's corner and a step of space").of([
-                screen("diff-rendered").id("f5-control-block").built("control").cut(300, 166, 290, 150),
-                screen("tool-edit-preview").id("f5-control-bar").built("control").cut(438, 95, 290, 140),
+                reuse("f5-control-blocks", f5_blocks_as_a_control()),
+                f5_preview_with_a_rule("f5-control-preview"),
                 described("A control's corner, 6px, with XSmall, 4px, above and below. The preview's bar is 2px."),
                 cost("Nothing new is named. The block reads as a control, and blocks sit further apart. The gallery's picture of a rendered diff changes, and so do those with an edit's preview."),
             ]),
             option("f5-later", "Leave it until the proposal's screen is designed").of([
-                screen("diff-rendered").id("f5-later-block").cut(300, 166, 290, 150),
-                screen("tool-edit-preview").id("f5-later-bar").cut(438, 95, 290, 140),
+                reuse("f5-later-blocks", f5_blocks()),
+                f5_preview("f5-later-preview"),
                 described("The block and the bar stay as they are today."),
                 cost("Nothing changes now. The corner stays without a name, and the two bars stay different widths."),
             ]),

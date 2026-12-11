@@ -12,7 +12,8 @@ type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
 pub struct Undecided(Build);
 
 impl Undecided {
-    fn new(build: impl FnOnce(&mut Window, &mut App) -> AnyElement + 'static) -> Undecided {
+    /// So another crate's `on_boards` builds its pieces the same way.
+    pub fn new(build: impl FnOnce(&mut Window, &mut App) -> AnyElement + 'static) -> Undecided {
         Undecided(Box::new(build))
     }
 }
