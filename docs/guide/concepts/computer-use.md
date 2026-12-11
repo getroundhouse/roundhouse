@@ -1,0 +1,53 @@
+---
+published: false
+---
+
+# Computer use
+
+Computer use takes agents out of the terminal and into the apps on your computer. An agent can open an app, see its windows, and click, type and use its controls. An agent that builds an app can run it and try it out, and any agent can use another app its work needs.
+
+## Turn it on
+
+Turn on **Computer use** in [Settings](../reference/settings.md).
+
+> [!NOTE]
+> On a Mac, computer use needs the Accessibility and Screen Recording permissions. See [Permissions](../reference/settings.md#permissions).
+
+## Ask an agent to use an app
+
+Say which app, and what to do in it:
+
+```prompt
+Build the app, open it, and click through each tab to check that nothing crashes.
+---
+Opened Tides
+Clicked Forecast in Tides
+```
+
+The chat shows each step as the agent takes it, and opening a step shows what it was given and what came back, with a picture of the window where the agent took a screenshot. To look at an app yourself, choose **Show** on the last step in it, and its window comes to your screen. An iPhone or iPad has no Show.
+
+## Access controls
+
+The first time an agent wants an app in a chat, the chat asks you:
+
+- **Allow in this chat**, so the chat doesn't ask about that app again.
+- **Always allow in this project**, so no chat in the project asks about it.
+- **Deny**, and the agent carries on without it.
+
+Each project's settings list the apps it always allows, where you can remove one.
+
+## How it works
+
+- **Agents use it through an MCP server named `computer`,** which Roundhouse gives every agent while computer use is on.
+- **It reads apps through the system's accessibility framework,** Accessibility on a Mac and UI Automation on Windows, which lists each window's controls. It also takes pictures of windows, for what the list leaves out.
+- **On a Mac, each agent works on a separate screen,** which Roundhouse adds while the agent uses an app. The app's windows open there, so they don't cover yours, and the agent never moves your pointer or takes your keyboard.
+- **It sees only the apps you've allowed,** and nothing else on your screen.
+- **It uses an app as you would,** by clicking and typing, so say in your prompt where it should stop.
+- **Stop stops it,** and the apps it opened stay as it left them.
+
+## Limitations
+
+- **Mac and Windows only.**
+- **Only workspaces on your computer.** An agent uses the apps of the machine its workspace runs on, so a workspace on another machine's hub, or in a sandbox, can't use yours.
+- **On Windows there's no separate screen.** An agent's apps open on your desktop, and one can come in front of your window, so what you type goes to it.
+- **Some apps can be used by only one chat at a time,** such as one that has a single project open at once. A second chat waits until the first is done with it.

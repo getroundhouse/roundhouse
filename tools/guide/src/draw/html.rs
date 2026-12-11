@@ -52,6 +52,8 @@ impl Drawing<'_> {
             Node::Link(link) => self.link(link)?,
             Node::Image(image) => self.picture(image)?.1,
             Node::Table(table) => self.table(table)?,
+            // Only a page that isn't published has any, which it's read for.
+            Node::Yaml(_) => String::new(),
             Node::Html(_) => return Err(self.not_drawn(NotDrawn::Html)),
             Node::LinkReference(_) | Node::ImageReference(_) | Node::Definition(_) => {
                 return Err(self.not_drawn(NotDrawn::NamedApart));
@@ -65,7 +67,6 @@ impl Drawing<'_> {
             | Node::Math(_)
             | Node::InlineMath(_)
             | Node::Toml(_)
-            | Node::Yaml(_)
             | Node::MdxJsxFlowElement(_)
             | Node::MdxjsEsm(_)
             | Node::MdxTextExpression(_)
@@ -164,6 +165,9 @@ impl Drawing<'_> {
         let Some(page) = self.pages.get(to) else {
             return Err(Error::Missing { page: from.clone(), target: to.to_string() });
         };
+        if self.page.published && !page.published {
+            return Err(Error::NotPublished { page: from.clone(), target: to.clone() });
+        }
         let Some(fragment) = fragment else { return Ok(from.href(to)) };
         if !page.has_heading(fragment) {
             return Err(Error::NoHeading { page: from.clone(), target: to.clone(), fragment: fragment.to_string() });
@@ -220,9 +224,41 @@ fn holds_a_link(nodes: &[Node]) -> bool {
     nodes.iter().any(|node| matches!(node, Node::Link(_)) || node.children().is_some_and(|inside| holds_a_link(inside)))
 }
 
+/// A block tagged `prompt` is something to tell an agent, drawn as the app draws a prompt sent in a chat, in a slice of
+/// the chat's pane. GitHub shows it as a plain block of code.
 fn code_block(code: &Code) -> String {
+    if code.lang.as_deref() == Some("prompt") {
+        return chat(&code.value);
+    }
     let language = code.lang.as_deref().map_or_default(|lang| format!(" class=\"language-{}\"", escape(lang)));
     format!("<pre><code{language}>{}</code></pre>\n", escape(&code.value))
+}
+
+/// The icon of a step in an app, the kit's `app-window`, the only kind of step a page shows.
+const STEP_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" aria-hidden=\"true\" fill=\"none\" \
+                         stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" \
+                         stroke-linejoin=\"round\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><path \
+                         d=\"M10 4v4\"/><path d=\"M2 8h20\"/><path d=\"M6 4v4\"/></svg>";
+
+/// A prompt block's text, drawn as a slice of a chat: the prompt, then the steps the agent takes next, one to each line
+/// after a line of `---`.
+fn chat(block: &str) -> String {
+    let mut lines = block.lines();
+    let prompt = lines.by_ref().take_while(|line| *line != "---").collect::<Vec<_>>().join("\n");
+    let mut chat = format!("<div class=\"chat\">\n<div class=\"prompt\"><p>{}</p></div>\n", escape(&prompt));
+    let mut steps = lines.filter(|line| !line.trim().is_empty()).peekable();
+    if steps.peek().is_some() {
+        chat.push_str("<ul class=\"steps\">\n");
+        for step in steps {
+            chat.push_str("<li>");
+            chat.push_str(STEP_ICON);
+            chat.push_str(&escape(step));
+            chat.push_str("</li>\n");
+        }
+        chat.push_str("</ul>\n");
+    }
+    chat.push_str("</div>\n");
+    chat
 }
 
 /// Escapes `text` for HTML, between tags or in an attribute's quotes.

@@ -88,19 +88,28 @@ pub(in crate::rows) fn shown_denial(answer: Option<&Answer>, key: &ItemKey, gath
     }
 }
 
-/// Quiet, since it's what they chose.
 fn denial(denied: &Denied, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
+    let said = said(denied);
+    let words = said.map(|said| find::marked(said.to_string().into(), &toggle.marks(Text::Said, said), &[], None));
+    denied_line(said, words, window, cx)
+}
+
+/// Quiet, since it's what they chose: Denied, and what they `said` with it, which `words` draws.
+pub(crate) fn denied_line(
+    said: Option<&str>,
+    words: Option<impl IntoElement>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     let muted = colors.text_muted;
-    let said = said(denied);
     frame(window)
         .id("call-denied")
         .role(Role::Label)
         .aria_label(said.map_or_else(|| "Denied".to_string(), |said| format!("Denied: {said}")))
         .child(Icon::new(IconName::CircleX).flex_none().sized(ICON, window).text_color(colors.text_faint))
         .child(div().flex_none().text_color(muted).child("Denied"))
-        .when_some(said, |d, said| {
-            let words = find::marked(said.to_string().into(), &toggle.marks(Text::Said, said), &[], None);
+        .when_some(words, |d, words| {
             d.child(div().min_w_0().overflow_hidden().text_ellipsis().text_color(muted).child(words))
         })
         .test_support()

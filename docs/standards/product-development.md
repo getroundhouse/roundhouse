@@ -15,4 +15,4 @@ An agent does the work from the first step. The owner brings the idea, and revie
 5. **The design is agreed once the owner has reviewed it and no choice in it is open.** Nothing of the feature is wired into the app before then.
 6. **The feature is built from the design.** Its code moves out of `on_boards`, and is wired into the app. The owner approves the gallery's screens.
 
-**The guide page merges with the feature, and not before it.** Until then it's on the feature's branch, where the owner reads it, since the guide says only what the app does. It's changed to match what was built before it merges. *Unconfirmed*
+**The guide page merges with the feature's design, and isn't published until the feature merges.** `tools/guide/README.md` says how a page is kept off the site. Until then, the roadmap lists the feature as designed and not built. The feature's PR publishes the page, changed to match what was built.

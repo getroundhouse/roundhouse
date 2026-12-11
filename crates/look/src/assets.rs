@@ -9,6 +9,7 @@ gpui_kit::assets::icon_assets!(
     Icons,
     [
         Activity,
+        AppWindow,
         Archive,
         ArrowUpRight,
         AudioLines,

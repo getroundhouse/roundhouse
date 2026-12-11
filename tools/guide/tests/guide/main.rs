@@ -94,6 +94,24 @@ fn a_page_is_published_as_a_directory_and_linked_by_it() {
 }
 
 #[test]
+fn a_page_that_isnt_published_is_left_out_with_the_pictures_only_it_shows() {
+    let later = b"---\npublished: false\n---\n\n# Later\n\nIt follows [A](a.md), and shows ![a screen](../spec/screens/later.png).\n";
+    let fixture = Fixture::new(&[
+        ("docs/guide/README.md", CONTENTS.as_bytes()),
+        ("docs/guide/a.md", b"# A\n"),
+        ("docs/guide/b/c.md", b"# C\n"),
+        ("docs/guide/later.md", later),
+        ("docs/spec/screens/later.png", &png(4, 4)),
+    ]);
+
+    let built = fixture.build().unwrap();
+
+    assert_eq!(built, Built { pages: 3, pictures: 0 });
+    assert!(!fixture.out.join("later").exists());
+    assert!(!fixture.out.join("images").exists());
+}
+
+#[test]
 fn a_page_finds_the_sites_own_files_from_its_depth() {
     let fixture = Fixture::with_a("# A\n");
 
@@ -245,6 +263,37 @@ fn what_a_page_says_is_escaped_and_never_taken_for_a_place_in_the_template() {
     assert!(a.contains("<p>Use <code>&lt;br&gt;</code> &amp; &quot;quotes&quot; in {content}.</p>"), "{a}");
     assert!(a.contains("href=\"https://example.com/?a=1&amp;b=&quot;2&quot;\">a search</a>"), "{a}");
     assert!(a.contains("<pre><code class=\"language-sh\">echo &quot;&lt;hi&gt;&quot;</code></pre>"), "{a}");
+}
+
+#[test]
+fn a_block_tagged_prompt_is_drawn_as_a_sent_prompt_in_a_chat() {
+    let fixture = Fixture::with_a("# A\n\n```prompt\nOpen the app & try <each> tab.\nThen stop.\n```\n");
+
+    fixture.build().unwrap();
+
+    let a = fixture.page("a/index.html");
+    assert!(
+        a.contains(
+            "<div class=\"chat\">\n<div class=\"prompt\"><p>Open the app &amp; try &lt;each&gt; tab.\nThen \
+             stop.</p></div>\n</div>"
+        ),
+        "{a}"
+    );
+    assert!(!a.contains("<pre>"), "{a}");
+}
+
+#[test]
+fn lines_after_a_rule_in_a_prompt_are_the_steps_the_agent_takes() {
+    let fixture =
+        Fixture::with_a("# A\n\n```prompt\nTry each tab.\n---\nOpened <Tides>\n\nClicked Forecast & more\n```\n");
+
+    fixture.build().unwrap();
+
+    let a = fixture.page("a/index.html");
+    assert!(a.contains("<div class=\"prompt\"><p>Try each tab.</p></div>\n<ul class=\"steps\">\n<li><svg"), "{a}");
+    assert!(a.contains("</svg>Opened &lt;Tides&gt;</li>\n<li><svg"), "{a}");
+    assert!(a.contains("</svg>Clicked Forecast &amp; more</li>\n</ul>\n</div>"), "{a}");
+    assert_eq!(a.matches("<li><svg").count(), 2, "{a}");
 }
 
 #[test]
