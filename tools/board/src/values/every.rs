@@ -116,3 +116,9 @@ value!(
     shadow,
     super::shadow::drawn
 );
+value!(
+    /// The mark at work and at rest, and the app icon at every size, at rest and on an iPhone.
+    Marks,
+    marks,
+    super::marks::drawn
+);

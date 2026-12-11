@@ -12,6 +12,7 @@ mod icons;
 mod kinds_of_text;
 mod made_colours;
 mod markdown;
+mod marks;
 mod motions;
 mod shadow;
 mod spaces;
@@ -20,7 +21,7 @@ mod table;
 mod widths;
 
 pub use every::{
-    CodeLineSpacings, Colours, Controls, Corners, Greys, Heights, Icons, KindsOfText, MadeColours, Markdown, Motions,
-    Shadow, Spaces, Strengths, Widths, code_lines, colours, controls, corners, greys, heights, icons, kinds_of_text,
-    made_colours, markdown, motions, shadow, spaces, strengths, widths,
+    CodeLineSpacings, Colours, Controls, Corners, Greys, Heights, Icons, KindsOfText, MadeColours, Markdown, Marks,
+    Motions, Shadow, Spaces, Strengths, Widths, code_lines, colours, controls, corners, greys, heights, icons,
+    kinds_of_text, made_colours, markdown, marks, motions, shadow, spaces, strengths, widths,
 };

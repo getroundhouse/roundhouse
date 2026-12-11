@@ -48,7 +48,7 @@ Your repository's settings, scripts and variables work unchanged. See [Coming fr
 
 ## Where does the name come from?
 
-A roundhouse is the round building where a railway services its locomotives, each in its own stall around one turntable. The mark beside every workspace is one seen from above. Roundhouse is a working name.
+A roundhouse is the round building where a railway services its locomotives, each in its own stall around one turntable. The mark beside every workspace is one seen from above.
 
 ## Can I change it, or build it myself?
 
