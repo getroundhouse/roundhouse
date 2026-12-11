@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use gpui_kit::PlatformTextSystem;
 
@@ -9,7 +9,7 @@ use super::error::RenderError;
 #[cfg(target_os = "macos")]
 #[expect(clippy::unnecessary_wraps, reason = "it takes the place of the other platforms', which have none to give")]
 pub(super) fn text_system() -> Result<Arc<dyn PlatformTextSystem>, RenderError> {
-    static SYSTEM: OnceLock<Arc<dyn PlatformTextSystem>> = OnceLock::new();
+    static SYSTEM: std::sync::OnceLock<Arc<dyn PlatformTextSystem>> = std::sync::OnceLock::new();
     Ok(Arc::clone(SYSTEM.get_or_init(|| Arc::new(gpui_platform_apple::AppleTextSystem::new()))))
 }
 
