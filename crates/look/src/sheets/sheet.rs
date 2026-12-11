@@ -92,7 +92,7 @@ impl RenderOnce for Sheet {
             .w_full()
             .max_h_full()
             .pb(self.clear)
-            .bg(colors.raised)
+            .bg(colors.over)
             .corners_top(Corner::Card)
             .line_over(cx)
             .text_color(colors.text)

@@ -88,9 +88,13 @@ colors! {
         pane = Grey(PAGE),
         /// The sidebars.
         sidebar = Grey(Stop(1)),
+        /// A dialog, so what's in it is lighter than it, as what's on the pane is.
+        dialog = Grey(PAGE),
         /// What's set into a surface, such as the composer or a call's output.
-        inset = Grey(Stop(4)),
-        /// Anything raised over the pane, such as a card or a menu.
+        inset = Grey(Stop(2)),
+        /// What opens over the rest, such as a menu, a tooltip or a hover card.
+        over = Grey(Stop(3)),
+        /// What's raised where it sits, such as a pill or a file's header.
         raised = Grey(Stop(6)),
         /// Behind code within a line of text, which the kit draws as its accent.
         inline_code = Grey(Stop(7)),
@@ -112,7 +116,7 @@ colors! {
         edge = Grey(Stop(8)),
         /// The edge of something to use, such as the composer or a field.
         control_edge = Grey(Stop(10)),
-        /// Under what opens over the rest, at the strengths `look::raised` gives it.
+        /// Under what opens over the rest, at the strengths `look::over` gives it.
         shadow = 0x0000_00ff,
     }
     "Text" {

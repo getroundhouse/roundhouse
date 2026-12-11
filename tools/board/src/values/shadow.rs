@@ -5,5 +5,5 @@ const ROOM: f32 = 24.0;
 
 /// What `look` raises over the rest, with its one shadow.
 pub(super) fn drawn(_: &Window, cx: &App) -> Div {
-    div().p(px(ROOM)).child(look::raised(cx).w(px(200.0)).h(px(88.0)))
+    div().p(px(ROOM)).child(look::over(cx).w(px(200.0)).h(px(88.0)))
 }

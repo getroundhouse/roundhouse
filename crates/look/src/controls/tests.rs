@@ -211,12 +211,12 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
         cx.simulate_mouse_move(gpui_kit::point(px(50.0), px(50.0)), None, gpui_kit::Modifiers::default());
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
-        let raised = cx.update(|window, cx| {
+        let tooltip = cx.update(|window, cx| {
             window.draw(cx).clear(cx);
-            let raised: gpui_kit::Background = crate::colors::colors(cx).raised.into();
-            window.painted_quads().iter().any(|quad| quad.background == raised)
+            let over: gpui_kit::Background = crate::colors::colors(cx).over.into();
+            window.painted_quads().iter().any(|quad| quad.background == over)
         });
 
-        assert_eq!(raised, shown, "{input:?}");
+        assert_eq!(tooltip, shown, "{input:?}");
     }
 }

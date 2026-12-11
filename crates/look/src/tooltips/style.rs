@@ -6,7 +6,7 @@ use gpui_kit::{IntoElement as _, ParentElement as _, Pixels, Styled as _, div, p
 use crate::colors::Colors;
 use crate::dimensions::Reach;
 use crate::keys::{KeyKind, key};
-use crate::raised::shadow;
+use crate::over::shadow;
 use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::typography::{Type, typeset_at};
@@ -19,7 +19,7 @@ pub(super) const CORNER: Corner = Corner::Control;
 /// The kit holds one for the whole app, so its text is sized for the reach the app was given, not a window's.
 pub(crate) fn style(colors: &Colors, reach: Reach) -> TooltipStyle {
     let shaped = div()
-        .bg(colors.raised)
+        .bg(colors.over)
         .border_color(colors.edge)
         .text_color(colors.text)
         .shadow(shadow(colors))

@@ -9,7 +9,7 @@ use gpui_kit::{
 use super::{CardKind, CardWidth};
 use crate::colors::colors;
 use crate::icon_sizes::{IconSize, IconSizing as _};
-use crate::raised::shadow;
+use crate::over::shadow;
 use crate::region::Region;
 use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;

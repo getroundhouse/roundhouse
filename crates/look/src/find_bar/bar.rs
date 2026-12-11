@@ -12,7 +12,7 @@ use crate::colors::colors;
 use crate::control_sizes::ControlSize;
 use crate::controls::{ButtonKind, icon_button};
 use crate::fields::{FieldKind, field};
-use crate::raised::raised;
+use crate::over::over;
 use crate::region::{InRegion as _, Region};
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
@@ -115,7 +115,7 @@ impl RenderOnce for FindBar {
             .child(up)
             .child(down)
             .child(close);
-        let raised = raised(cx)
+        let surface = over(cx)
             .region(Region::FindBar)
             .on_action(move |_: &Escape, window, cx| {
                 if let Some(close) = &escapes {
@@ -124,6 +124,6 @@ impl RenderOnce for FindBar {
             })
             .child(bar);
         // A press on it goes to the bar, not what's under it, but the wheel still scrolls what's under it.
-        div().absolute().top(TOP).right(self.clear_right).block_mouse_except_scroll().child(raised)
+        div().absolute().top(TOP).right(self.clear_right).block_mouse_except_scroll().child(surface)
     }
 }

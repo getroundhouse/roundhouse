@@ -12,7 +12,7 @@ use crate::colors::colors;
 use crate::heights::RowSize;
 use crate::lines::Lined as _;
 use crate::list_rows::list_row;
-use crate::raised::raised;
+use crate::over::over;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
@@ -116,14 +116,14 @@ impl RenderOnce for ActionSheet {
                 .on_click(move |event, window, cx| on_click(event, window, cx));
             div().w_full().line_over(cx).child(row)
         });
-        let group = raised(cx).w_full().px(crate::ROWS_INSET).child(asked).children(choices);
+        let group = over(cx).w_full().px(crate::ROWS_INSET).child(asked).children(choices);
         let on_cancel = self.on_cancel;
         let cancel = list_row(CANCEL, RowSize::Large)
             .child(div().flex_1().text_center().emphasis().child(self.cancel_says))
             .when_some(on_cancel.clone(), |row, on_cancel| {
                 row.on_click(move |event, window, cx| on_cancel(event, window, cx))
             });
-        let cancel = raised(cx).w_full().px(crate::ROWS_INSET).child(cancel);
+        let cancel = over(cx).w_full().px(crate::ROWS_INSET).child(cancel);
         let sheet = v_flex()
             .id("action-sheet")
             .test_support()

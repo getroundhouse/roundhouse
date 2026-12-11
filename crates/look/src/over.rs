@@ -15,14 +15,15 @@ struct Layer {
     strength: f32,
 }
 
-/// Whoever fills it says how wide it is and how much room its content has.
-pub fn raised(cx: &App) -> Div {
+/// What opens over the rest and is neither a card nor a menu, such as the find bar, with its fill, edge, corners and
+/// shadow. Whoever fills it says how wide it is and how much room its content has.
+pub fn over(cx: &App) -> Div {
     let colors = colors(cx);
     div()
         .corners(Corner::Card)
         .border(EDGE)
         .border_color(colors.edge)
-        .bg(colors.raised)
+        .bg(colors.over)
         .text_color(colors.text)
         .shadow(shadow(colors))
 }
