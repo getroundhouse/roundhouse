@@ -49,7 +49,6 @@ A design is set out on boards. A board is a Rust file in `design/boards`, in a f
 - **What a part varies by is drawn from one line, with `each`,** as the owner decided. One list is columns, the part once for each value, as the Type board shows its kinds. Two are columns and rows, and a third draws the grid again for each of its values. With four, the board's author picks the cases worth showing. A list is a dimension's values, combinations, a question's options or a component's states.
 - **What's compared most closely is the columns, and what's compared least a third list,** so the closest comparisons sit side by side. The columns are named along the top and the rows down the left, and each copy is at its cell's top left. Combinations leave out a pairing no device has, such as a desk with touch. A question's options are its columns. *Unconfirmed*
 - **Content is made up,** as a fixture's is, since the repo is public.
-- **A board's picture isn't committed.** It's drawn from the file whenever it's looked at.
 
 ## Deciding
 
@@ -65,10 +64,10 @@ Only the owner marks a board ready, or agrees to changing one that is.
 
 - **An open question is on the board, with its options side by side at their true size.** It has an ID, two to four options, what each costs, and the one the agent recommends with its reasons. The board's rail lists the open questions under `To decide`. A question for later is on the issue.
 - **Where a part is only judged with what's around it, an option is shown in its whole window.** A crop is enough where the choice is simple and the part is plain without its surroundings.
-- **The owner decides there or in the chat.** The decision is applied, the question taken off the board, and the options not chosen deleted. It leaves a line in the board's `Decided` log: its ID and name, the choice and why, the date and its PR.
+- **The owner decides there or in the chat.** The decision is applied, the question taken off the board, and the options not chosen deleted. A principle or a note it gives is written on the board then, and the board's `Decided` log gets a line: its ID and name, the choice and why, the date and its PR.
 - **A board made for one question isn't kept once it's answered and built.** The feature's board shows what was chosen. *Unconfirmed*
-- **A foundation's board gives its principles and how its values are derived, then shows every value and the foundation in use.** The values are drawn from `look`. In use is one window, one iPhone screen and the few parts a principle points at.
-- **The issue tracks the work.** It names the questions, and its closing comment says what was decided, so that it's found from GitHub.
+- **A foundation's board gives its principles and how its values are derived, then shows every value.** The values are drawn from `look`. Its only other pictures are under a principle the values can't show.
+- **The issue tracks the work.** It names the questions, and its closing comment says what was decided, so that it's found from GitHub. So marking a board ready removes its `Decided` log.
 - **When the design contradicts itself, the guide or the code, don't pick a side.** Put it on the board.
 - **Pre-build product behaviour is settled in the issue or proposal beside the design,** and once built, user-facing changes update `docs/guide/` while tests hold the detail.
 

@@ -1,6 +1,7 @@
 // The Type foundation board: the principles, how a kind of text is built, and every kind as the app draws it. No size
-// is written here outside the Decided entries. Every kind is drawn from `look` as the board is drawn, at a desk's sizes
-// and a handheld's, and the kinds are shown in use with one window and one iPhone screen. The Decided entries are written by hand and no test checks them.
+// is written here. Every kind is drawn from `look` as the board is drawn, at a desk's sizes and a handheld's. Two
+// principles are shown with gallery screens. The boxes the screens are cut to are written by hand, and no test checks
+// them.
 
 use board::prelude::*;
 
@@ -9,6 +10,17 @@ fn principle(headline: &str, why: &str) -> Part {
     across().gap(Space::Large).align(Align::Start).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
         text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
         text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
+    ])
+}
+
+// A principle with a picture of it under it, for one that can't be seen in the values.
+fn shown(headline: &str, why: &str, picture: Part) -> Part {
+    stack().gap(Space::Medium).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([
+        across().gap(Space::Large).align(Align::Start).of([
+            text(headline).width(240).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
+            text(why).width(640).typeset(Type::Body).ink(Color::text_muted()),
+        ]),
+        picture,
     ])
 }
 
@@ -23,28 +35,8 @@ fn every_kind(_: Reach) -> Part {
 }
 
 pub fn r#type() -> Board {
-    board("Type").of([
+    board("Type").status(Status::Ready).of([
         says("How Roundhouse sets text: the principles, how a kind of text is built, and every kind as this checkout draws it. There are no open questions."),
-        decided(
-            "2026-11-26, #2895",
-            "On a handheld, code lines are 19px apart in the chat, which is iOS's spacing at code's 14px. They're 22px apart where code is read line by line, which keeps the desk's 3px difference.",
-        )
-        .name("T1 · Code's line spacing on a handheld"),
-        decided(
-            "2026-11-26, #2904",
-            "All body text on a handheld has lines 25px apart, set on the kind itself, like a key's. So the chat's prose, a tool call's line and every other screen share one spacing.",
-        )
-        .name("T2 · Body text's line spacing on a handheld"),
-        decided(
-            "2026-11-26, #2892",
-            "The place where text is used sets its line spacing, as a multiple of the text size and never in pixels, so it scales on a handheld. Where nothing sets it, lines are the golden ratio of the size apart.",
-        )
-        .name("T3 · Who sets line spacing"),
-        decided(
-            "2026-11-26, #2900",
-            "Markdown headings and inline code are sized as named multiples of the surrounding text: headings from 1.8 down to 13/15, and inline code at 0.875. A page title is still the largest kind the app has.",
-        )
-        .name("T5 · Markdown headings and inline code"),
         section("Principles").id("principles").of([
             says("The principles all text follows."),
             stack().of([
@@ -52,14 +44,16 @@ pub fn r#type() -> Board {
                     "The system font, small but readable",
                     "Body text is small enough to keep many agents in view and still easy to read. Secondary text is muted, at the same size or one size smaller.",
                 ),
-                principle(
+                shown(
                     "Medium for emphasis, never bold",
                     "The app's own emphasis, like a card's title, is medium weight. Emphasis someone wrote, like bold in a reply, is semibold. Nothing is bold, because bold is too loud in a dense layout.",
+                    screen("cache-expiring").id("semibold").cut(306, 276, 580, 146),
                 ),
                 principle("Letters as the font draws them", "macOS's font thickening is turned off, so a weight looks the same in every colour."),
-                principle(
+                shown(
                     "A name only changes when it needs you",
                     "In a list of similar things, like workspaces or chat tabs, a name's colour and weight change only for something that needs you, such as an unread reply. The selected item is shown by its background or underline. Names are read side by side, so any change to one reads as news.",
+                    screen("cache-expiring").id("sidebar").cut(0, 252, 290, 290),
                 ),
                 principle(
                     "Every kind of text has a name",
@@ -81,7 +75,7 @@ pub fn r#type() -> Board {
                 ]),
             ]),
             part("Three weights").id("weights").of([
-                says("Regular, medium for the app's own emphasis, and semibold for emphasis someone wrote. Semibold is in the reply under In use."),
+                says("Regular, medium for the app's own emphasis, and semibold for emphasis someone wrote."),
                 across().align(Align::Start).gap(Space::XLarge).of([
                     sample("Regular", text("The plan is ready").typeset(Type::Body).ink(Color::text())),
                     sample("Medium", text("The plan is ready").typeset(Type::Body).emphasis(true).ink(Color::text())),
@@ -94,17 +88,6 @@ pub fn r#type() -> Board {
         section("Every kind of text").id("values").of([
             says("Every kind by name with its font, size and weight, and code at both of its line spacings. Each is shown at a desk's sizes and at a handheld's."),
             each(Reach::ALL).draws(every_kind),
-        ]),
-        section("In use").id("use").of([
-            says("The kinds of text in one window and on one iPhone screen."),
-            part("At a desk").id("desk").of([
-                says("A reply has body text, semibold for the agent's bold, inline code, a code block and a muted detail line under the turn. In the sidebar, only the workspace that needs you has a brighter name."),
-                screen("cache-expiring").id("chat").window(),
-            ]),
-            part("On an iPhone").id("iphone").of([
-                says("Every kind is a little larger on a handheld, in sizes that start from the sizes iOS uses. The workspace that needs you has the only brighter, heavier name."),
-                screen("phone/workspaces").id("phone-workspaces"),
-            ]),
         ]),
     ])
 }
