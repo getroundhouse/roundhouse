@@ -8,7 +8,7 @@ use crate::files::{CopyPath, files_under, put};
 use crate::git::{Git, Settings};
 use crate::patches::{PatchName, check_patch_files, remove_patch, write_patch};
 use crate::record::Record;
-use crate::scratch::{CherryPick, apply_exact, cherry_pick, committed, diff_from, head, init, work_dir};
+use crate::scratch::{CherryPick, apply_exact, cherry_pick, commit_all, committed, diff_from, head, init, work_dir};
 use crate::upstream::fetch;
 use crate::verify::{Verified, verify_against_record};
 
@@ -57,6 +57,7 @@ pub fn drop_patch(git: &Git, root: &Path, name: &PatchName) -> Result<(), Error>
     let at =
         made.patches.iter().position(|existing| existing == name).ok_or_else(|| Error::NoSuchPatch(name.clone()))?;
     let Verified { work, repo, touched } = verify_against_record(git, root, &made)?;
+    commit_all(git, &repo, "Base")?;
     let base = work.path().join("base");
     fs::create_dir_all(&base).at(&base)?;
     put(&repo, &files_under(&repo)?, &base)?;

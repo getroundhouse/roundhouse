@@ -27,9 +27,8 @@ pub(crate) fn init(git: &Git, repo: &Path) -> Result<(), Error> {
     git.run(Settings::Isolated, repo, ["init", "-q", "-b", "base"]).map(|_| ())
 }
 
-/// Stripped of notice lines, as all that's on `repo`'s branch.
-pub(crate) fn committed(git: &Git, repo: &Path, source: &Path, files: &[CopyPath], message: &str) -> Result<(), Error> {
-    git.run(Settings::Isolated, repo, ["rm", "-rfq", "--ignore-unmatch", "."])?;
+/// Copies `files` from `source` into `repo` with notice lines stripped.
+pub(crate) fn stage_stripped(repo: &Path, source: &Path, files: &[CopyPath]) -> Result<(), Error> {
     put(source, files, repo)?;
     for path in files.iter().map(|path| path.under(repo)) {
         if fs::symlink_metadata(&path).at(&path)?.is_file()
@@ -38,9 +37,21 @@ pub(crate) fn committed(git: &Git, repo: &Path, source: &Path, files: &[CopyPath
             fs::write(&path, text).at(&path)?;
         }
     }
+    Ok(())
+}
+
+/// Commits the current working tree of `repo` as `message`.
+pub(crate) fn commit_all(git: &Git, repo: &Path, message: &str) -> Result<(), Error> {
     // Forced, since what upstream keeps in git is what's committed here, whatever its own ignore files say.
     git.run(Settings::Isolated, repo, ["add", "-A", "--force"])?;
     git.run(Settings::Isolated, repo, ["commit", "-q", "--allow-empty", "-m", message]).map(|_| ())
+}
+
+/// Stripped of notice lines, as all that's on `repo`'s branch.
+pub(crate) fn committed(git: &Git, repo: &Path, source: &Path, files: &[CopyPath], message: &str) -> Result<(), Error> {
+    git.run(Settings::Isolated, repo, ["rm", "-rfq", "--ignore-unmatch", "."])?;
+    stage_stripped(repo, source, files)?;
+    commit_all(git, repo, message)
 }
 
 pub(crate) fn head(git: &Git, repo: &Path) -> Result<String, Error> {
@@ -71,6 +82,52 @@ pub(crate) fn apply_exact(
     }
     if !reverse {
         git.run(Settings::Isolated, repo, ["commit", "-q", "--allow-empty", "-m", name.as_str()])?;
+    }
+    Ok(())
+}
+
+/// Reverses `patches` from last to first in one `git apply` call on the working tree (no index or commits), falling
+/// back one-by-one on failure to name the patch that drifted.
+pub(crate) fn reverse_all(
+    git: &Git,
+    repo: &Path,
+    copy: &Path,
+    touched: &[CopyPath],
+    root: &Path,
+    patches: &[PatchName],
+) -> Result<(), Error> {
+    if patches.is_empty() {
+        return Ok(());
+    }
+    let mut args: Vec<OsString> = ["apply", "--whitespace=nowarn", "-R"].map(OsString::from).into();
+    args.extend(patches.iter().rev().map(|name| name.path(root).into_os_string()));
+    if git.output(Settings::Isolated, repo, &args, None)?.status.success() {
+        return Ok(());
+    }
+    // The multi-patch call may have applied earlier patches before failing; reset cleanly and name the drifted patch.
+    for entry in fs::read_dir(repo).at(repo)? {
+        let entry = entry.at(repo)?;
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type().at(&path)?.is_dir() {
+            fs::remove_dir_all(&path).at(&path)?;
+        } else {
+            fs::remove_file(&path).at(&path)?;
+        }
+    }
+    stage_stripped(repo, copy, touched)?;
+    for name in patches.iter().rev() {
+        let args = [
+            OsString::from("apply"),
+            OsString::from("--whitespace=nowarn"),
+            OsString::from("-R"),
+            name.path(root).into_os_string(),
+        ];
+        if !git.output(Settings::Isolated, repo, &args, None)?.status.success() {
+            return Err(Error::PatchDrifted(name.clone()));
+        }
     }
     Ok(())
 }

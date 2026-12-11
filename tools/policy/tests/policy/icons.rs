@@ -35,7 +35,7 @@ fn kit_defaults(root: &Path) -> BTreeSet<String> {
 /// An icon is named as `IconName::Name`, or by another name it's imported as, such as `Lucide::Name`.
 fn named(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
     let mut files = Vec::new();
-    for dir in covered_crates(&workspace()) {
+    for dir in covered_crates(workspace()) {
         let source = dir.join("src");
         if source.is_dir() {
             add_rust_files(&source, &mut files);
@@ -44,17 +44,20 @@ fn named(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
     let mut named: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
-        let mut types = vec!["IconName".to_string()];
-        types.extend(text.match_indices("IconName as ").filter_map(|(at, found)| {
+        // Every alias comes from `IconName as <alias>` in the same file, so a file without `IconName` names none.
+        if !text.contains("IconName") {
+            continue;
+        }
+        let mut mentions = vec!["IconName::".to_string()];
+        mentions.extend(text.match_indices("IconName as ").filter_map(|(at, found)| {
             let alias: String =
                 text[at + found.len()..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            (!alias.is_empty()).then_some(alias)
+            (!alias.is_empty()).then(|| format!("{alias}::"))
         }));
         let path = file.strip_prefix(root).unwrap().display().to_string();
         for line in text.lines().filter(|line| !line.trim_start().starts_with("//")) {
-            for name in &types {
-                let mention = format!("{name}::");
-                for (at, _) in line.match_indices(&mention) {
+            for mention in &mentions {
+                for (at, _) in line.match_indices(mention.as_str()) {
                     // In a string, it's words rather than code.
                     if line[..at].matches('"').count() % 2 == 1 {
                         continue;
@@ -75,33 +78,28 @@ fn named(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
 }
 
 #[test]
-fn every_icon_the_code_names_is_embedded_where_its_window_loads_it() {
+fn every_icon_the_code_names_is_embedded_once_and_where_its_window_loads_it() {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let (kit, look) = (kit_defaults(root), listed(root, LOOK));
+    let app_lists: Vec<(&str, &str, BTreeSet<String>)> =
+        APPS.iter().map(|&(folder, list)| (folder, list, listed(root, list))).collect();
     let named = named(root);
     // Every app names a few, so finding none means the search went wrong.
     assert!(named.len() > 20, "found only {} icons named, so this isn't looking in the right place", named.len());
     let mut missing = Vec::new();
     for (icon, files) in &named {
         for file in files {
-            let app = APPS.iter().find(|(folder, _)| file.starts_with(folder));
-            let own = app.map_or_default(|(_, list)| listed(root, list));
-            if !kit.contains(icon) && !look.contains(icon) && !own.contains(icon) {
-                let place = app.map_or(LOOK, |(_, list)| list);
+            let app = app_lists.iter().find(|(folder, ..)| file.starts_with(folder));
+            let in_app = app.is_some_and(|(_, _, icons)| icons.contains(icon));
+            if !kit.contains(icon) && !look.contains(icon) && !in_app {
+                let place = app.map_or(LOOK, |(_, list, _)| list);
                 missing.push(format!("{icon}, named in {file}, belongs in {place}"));
             }
         }
     }
     assert!(missing.is_empty(), "icons nothing embeds, which draw as nothing:\n{}", missing.join("\n"));
-}
 
-#[test]
-fn each_icon_is_embedded_once_and_only_where_its_drawn() {
-    let metadata = workspace();
-    let root = Path::new(metadata["workspace_root"].as_str().unwrap());
-    let (kit, look) = (kit_defaults(root), listed(root, LOOK));
-    let named = named(root);
     let mut wrong = Vec::new();
     for icon in &look {
         if kit.contains(icon) {
@@ -112,12 +110,12 @@ fn each_icon_is_embedded_once_and_only_where_its_drawn() {
             wrong.push(format!("{icon} is in {LOOK}, and no crate every client shares names it"));
         }
     }
-    for (folder, list) in APPS {
-        for icon in listed(root, list) {
-            if kit.contains(&icon) || look.contains(&icon) {
+    for (folder, list, icons) in &app_lists {
+        for icon in icons {
+            if kit.contains(icon) || look.contains(icon) {
                 wrong.push(format!("{icon} is in {list}, and the kit or {LOOK} embeds it already"));
             }
-            if !named.get(&icon).is_some_and(|files| files.iter().any(|file| file.starts_with(folder))) {
+            if !named.get(icon).is_some_and(|files| files.iter().any(|file| file.starts_with(folder))) {
                 wrong.push(format!("{icon} is in {list}, and nothing in {folder} names it"));
             }
         }

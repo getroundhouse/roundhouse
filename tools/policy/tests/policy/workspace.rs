@@ -1,31 +1,18 @@
-use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
 use serde_json::Value;
 
-/// Read once for every test of a run, since Cargo holds the lock on its package cache while it works a graph out, so
-/// tests that each read one take turns. A test that needs only the workspace's own packages reads [`workspace`].
+/// Read once per process; only one test calls this so nextest processes never contend on Cargo's lock.
 pub(super) fn metadata() -> &'static Value {
     static READ: OnceLock<Value> = OnceLock::new();
-    READ.get_or_init(|| {
-        // nextest starts a process for each test, so the first to ask reads it and keeps it here for the rest.
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
-        let kept = dir.join("policy-metadata.json");
-        let mut read = None;
-        process::testing::once_per_run(dir, "policy-metadata", || {
-            let output = cargo_metadata(&[]);
-            std::fs::write(&kept, &output).unwrap();
-            read = Some(output);
-        });
-        let output = read.unwrap_or_else(|| std::fs::read(&kept).unwrap());
-        serde_json::from_slice(&output).unwrap()
-    })
+    READ.get_or_init(|| serde_json::from_slice(&cargo_metadata(&[])).unwrap())
 }
 
 /// Cargo reads these without working out the graph or taking its lock.
-pub(super) fn workspace() -> Value {
-    serde_json::from_slice(&cargo_metadata(&["--no-deps"])).unwrap()
+pub(super) fn workspace() -> &'static Value {
+    static READ: OnceLock<Value> = OnceLock::new();
+    READ.get_or_init(|| serde_json::from_slice(&cargo_metadata(&["--no-deps"])).unwrap())
 }
 
 pub(super) fn metadata_for(target: &str) -> Value {
@@ -39,10 +26,17 @@ fn cargo_metadata(and: &[&str]) -> Vec<u8> {
 /// The packages a build of `package` builds, given the features that build turns on, which [`metadata`] can't say,
 /// since it works out every package's features at once, tests and all.
 pub(super) fn built_by(package: &str) -> Vec<String> {
-    let output = cargo(
-        &["tree", "--package", package, "--edges", "normal"],
-        &["--target", "all", "--prefix", "none", "--format", "{p}"],
-    );
+    built_by_any(&[package])
+}
+
+/// The packages built by the normal-dependency union of `packages` in one `cargo tree` invocation.
+pub(super) fn built_by_any(packages: &[&str]) -> Vec<String> {
+    let mut args = vec!["tree", "--edges", "normal"];
+    for package in packages {
+        args.push("--package");
+        args.push(package);
+    }
+    let output = cargo(&args, &["--target", "all", "--prefix", "none", "--format", "{p}"]);
     let tree = String::from_utf8(output).unwrap();
     tree.lines().filter_map(|line| line.split_whitespace().next()).map(str::to_string).collect()
 }

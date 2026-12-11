@@ -7,12 +7,12 @@ use crate::copy::{COPY, marked_in, tracked};
 use crate::digest::tree_of_sources;
 use crate::error::Error;
 use crate::files::{CopyPath, files_under};
-use crate::git::{Git, Settings};
+use crate::git::Git;
 use crate::notice::wrong_notices;
 use crate::patches::{check_patch_files, touched_by_patches};
 use crate::pin::Pin;
 use crate::record::Record;
-use crate::scratch::{apply_exact, committed, init, work_dir};
+use crate::scratch::{init, reverse_all, stage_stripped, work_dir};
 
 /// Left at the unpatched release for the files our patches touch.
 pub(crate) struct Verified {
@@ -48,11 +48,8 @@ pub(crate) fn verify_against_record(git: &Git, root: &Path, made: &Record) -> Re
     let work = work_dir()?;
     let repo = work.path().join("verify");
     init(git, &repo)?;
-    committed(git, &repo, &copy, &ours_touched, "Touched")?;
-    for name in made.patches.iter().rev() {
-        apply_exact(git, &repo, name, &name.path(root), true)?;
-    }
-    git.run(Settings::Isolated, &repo, ["commit", "-q", "--allow-empty", "-m", "Base"])?;
+    stage_stripped(&repo, &copy, &ours_touched)?;
+    reverse_all(git, &repo, &copy, &ours_touched, root, &made.patches)?;
 
     let recovered = files_under(&repo)?;
     let mut sources: BTreeMap<&CopyPath, &Path> =

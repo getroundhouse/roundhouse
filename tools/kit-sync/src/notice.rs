@@ -10,11 +10,15 @@ pub const NOTICE: &str = "Changed in Roundhouse's copy of gpui-kit, as third_par
 
 /// `None` when it has none. A patch offered upstream has none.
 pub(crate) fn without_notices(text: &[u8]) -> Option<Vec<u8>> {
-    let noticed = |line: &[u8]| line.windows(NOTICE.len()).any(|words| words == NOTICE.as_bytes());
-    if !noticed(text) {
-        return None;
+    let finder = memchr::memmem::Finder::new(NOTICE.as_bytes());
+    finder.find(text)?;
+    let mut out = Vec::with_capacity(text.len());
+    for line in text.split_inclusive(|&byte| byte == b'\n') {
+        if finder.find(line).is_none() {
+            out.extend_from_slice(line);
+        }
     }
-    Some(text.split_inclusive(|byte| *byte == b'\n').filter(|line| !noticed(line)).flatten().copied().collect())
+    Some(out)
 }
 
 /// Puts the notice on each `.rs` and `.toml` file in `dir` that differs from `base`, and takes it off the rest.
@@ -50,12 +54,16 @@ pub(crate) fn wrong_notices(copy: &Path, files: &[CopyPath], base: &Path) -> Res
             continue;
         }
         let raw = fs::read(&file).at(&file)?;
-        let clean = without_notices(&raw).unwrap_or_else(|| raw.clone());
-        let ok = if changed_from_base(path, &clean, base)? {
+        let stripped = without_notices(&raw);
+        if stripped.is_none() && copy == base && path.as_str() != "Cargo.toml" {
+            continue;
+        }
+        let clean = stripped.as_deref().unwrap_or(&raw);
+        let ok = if changed_from_base(path, clean, base)? {
             let line = format!("{prefix}{NOTICE}\n");
-            raw.starts_with(line.as_bytes()) && &raw[line.len()..] == clean.as_slice()
+            raw.starts_with(line.as_bytes()) && &raw[line.len()..] == clean
         } else {
-            raw == clean
+            stripped.is_none()
         };
         if !ok {
             wrong.push(path.clone());

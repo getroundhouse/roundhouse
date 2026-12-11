@@ -58,7 +58,7 @@ fn every_file_stays_within_the_length_limit() {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut files = Vec::new();
-    for dir in covered_crates(&metadata) {
+    for dir in covered_crates(metadata) {
         add_rust_files(&dir, &mut files);
     }
     assert!(files.len() > 100, "found only {} files, so this isn't looking in the right place", files.len());
@@ -153,14 +153,18 @@ fn reaches_in_the_workspace() -> Vec<(String, Reach)> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut files = Vec::new();
-    for dir in covered_crates(&metadata) {
+    for dir in covered_crates(metadata) {
         add_rust_files(&dir, &mut files);
     }
     assert!(files.len() > 100, "found only {} files, so this isn't looking in the right place", files.len());
     let mut found = Vec::new();
     for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        if !text.contains("path") && !text.contains("include") {
+            continue;
+        }
         let path = file.strip_prefix(root).unwrap().display().to_string();
-        let code: TokenStream = std::fs::read_to_string(&file).unwrap().parse().unwrap();
+        let code: TokenStream = text.parse().unwrap();
         found.extend(reaches(code).into_iter().map(|reach| (path.clone(), reach)));
     }
     found
@@ -202,7 +206,7 @@ fn every_module_is_the_file_its_name_says() {
 #[test]
 fn every_crate_inherits_the_lints() {
     let metadata = workspace();
-    let crates = covered_crates(&metadata);
+    let crates = covered_crates(metadata);
     assert!(crates.len() > 10, "found only {} crates, so this isn't looking in the right place", crates.len());
     let missing: Vec<_> = crates
         .iter()

@@ -1,8 +1,8 @@
 use std::fs;
 
-use kit_sync::{CopyPath, Error, Read};
+use kit_sync::{CopyPath, Error, PatchName, Read};
 
-use crate::fixture::{LEFT_OUT, Stand, lines, write};
+use crate::fixture::{LEFT_OUT, Stand, lines, noticed_rs, write};
 
 #[test]
 fn a_tag_that_isnt_on_the_pinned_commit_is_refused() {
@@ -103,5 +103,13 @@ fn unpatched_changes_missing_patches_and_missing_notices_are_refused() {
     let Err(Error::UnlistedPatch(stray)) = stand.verify("v1", &stand.first) else { panic!("unlisted patch passed") };
     assert_eq!(stray, "stray.patch");
     fs::remove_file(stand.patches.join("stray.patch")).unwrap();
+
+    // When a later patch reverses cleanly and an earlier one drifts, verify names the earlier patch.
+    write(&stand.copy, &[("crates/kit/src/lib.rs", &lines(12, &[(4, "second")]))]);
+    stand.patch("second").unwrap();
+    write(&stand.copy, &[("crates/base/src/lib.rs", &noticed_rs(&lines(12, &[(2, "drifted")])))]);
+    let Err(Error::PatchDrifted(drifted)) = stand.verify("v1", &stand.first) else { panic!("drifted patch passed") };
+    assert_eq!(drifted, PatchName::parse("recorded").unwrap());
+    write(&stand.copy, &[("crates/base/src/lib.rs", &noticed_rs(&lines(12, &[(2, "recorded")])))]);
     stand.verify("v1", &stand.first).unwrap();
 }

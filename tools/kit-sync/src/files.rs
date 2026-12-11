@@ -107,7 +107,7 @@ pub(crate) fn marked(path: &Path) -> Result<bool, Error> {
         return Ok(false);
     }
     let text = fs::read(path).at(path)?;
-    Ok(text.starts_with(b"<<<<<<< ") || text.windows(9).any(|start| start == b"\n<<<<<<< "))
+    Ok(text.starts_with(b"<<<<<<< ") || memchr::memmem::find(&text, b"\n<<<<<<< ").is_some())
 }
 
 /// A link counts even when what it points to isn't there.

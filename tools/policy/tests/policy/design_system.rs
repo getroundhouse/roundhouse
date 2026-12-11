@@ -110,90 +110,77 @@ const KIT_BUTTON_ALLOWED: &[(&str, &str)] = &[
     ),
 ];
 
+const ALL_PARTS: &[KitPart] = &[
+    KIT_BUTTON,
+    KIT_KEY,
+    KIT_INPUT,
+    KIT_SWITCH,
+    KIT_MENU,
+    KIT_DIALOG,
+    KIT_OPEN_DIALOG,
+    SYSTEM_ALERT,
+    KIT_TOOLTIP,
+    KIT_RADIO,
+];
+
 /// Whether `line` names `path` in code, rather than in a string, such as a made-up file a test shows.
 fn names_in_code(line: &str, path: &str) -> bool {
     line.match_indices(path).any(|(at, _)| line[..at].matches('"').count().is_multiple_of(2))
 }
 
-fn using(part: &KitPart) -> BTreeSet<String> {
+/// Scans every workspace `.rs` file once across all `ALL_PARTS` so nextest doesn't read the whole tree eleven times.
+fn all_uses() -> Vec<BTreeSet<String>> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
     let mut files = Vec::new();
-    for dir in covered_crates(&metadata) {
+    for dir in covered_crates(metadata) {
         add_rust_files(&dir, &mut files);
     }
-    files
-        .iter()
-        .filter(|file| std::fs::read_to_string(file).unwrap().lines().any(|line| names_in_code(line, part.named)))
-        .map(|file| file.strip_prefix(root).unwrap().display().to_string())
-        .collect()
+    let mut found = vec![BTreeSet::new(); ALL_PARTS.len()];
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let mut relative: Option<String> = None;
+        for (part, uses) in ALL_PARTS.iter().zip(&mut found) {
+            if text.contains(part.named) && text.lines().any(|line| names_in_code(line, part.named)) {
+                let path =
+                    relative.get_or_insert_with(|| file.strip_prefix(root).unwrap().display().to_string()).clone();
+                uses.insert(path);
+            }
+        }
+    }
+    found
 }
 
 /// Each place `part`'s list names still has to use it.
-fn only_the_component_library_uses(part: &KitPart) {
-    let using = using(part);
+fn check_part(part: &KitPart, using: &BTreeSet<String>, violations: &mut Vec<String>) {
     // A part nothing may use but its component is found there, so finding none means the search went wrong.
-    assert!(
-        part.allowed.is_empty() || !using.is_empty(),
-        "found nothing using {}, so this isn't looking in the right place",
-        part.named
-    );
+    if !part.allowed.is_empty() && using.is_empty() {
+        violations.push(format!("found nothing using {}, so this isn't looking in the right place", part.named));
+    }
     let allowed = |path: &str, (place, _): &(&str, &str)| match place.strip_suffix('/') {
         Some(folder) => path.starts_with(&format!("{folder}/")),
         None => path == *place,
     };
     let unexplained: Vec<_> =
         using.iter().filter(|path| !part.allowed.iter().any(|entry| allowed(path, entry))).collect();
-    assert!(unexplained.is_empty(), "these use the kit's {}, so use `{}`: {unexplained:?}", part.named, part.instead);
+    if !unexplained.is_empty() {
+        violations.push(format!("these use the kit's {}, so use `{}`: {unexplained:?}", part.named, part.instead));
+    }
     let stale: Vec<_> = part.allowed.iter().filter(|entry| !using.iter().any(|path| allowed(path, entry))).collect();
-    assert!(stale.is_empty(), "these don't use the kit's {} now, so take them off its list: {stale:?}", part.named);
+    if !stale.is_empty() {
+        violations.push(format!("these don't use the kit's {} now, so take them off its list: {stale:?}", part.named));
+    }
 }
 
 #[test]
-fn only_the_component_library_uses_the_kits_button() {
-    assert!(using(&KIT_BUTTON).len() > 2, "found too few, so this isn't looking in the right place");
-    only_the_component_library_uses(&KIT_BUTTON);
-}
-
-#[test]
-fn only_the_component_library_uses_the_kits_key() {
-    only_the_component_library_uses(&KIT_KEY);
-}
-
-#[test]
-fn only_the_component_library_uses_the_kits_input() {
-    only_the_component_library_uses(&KIT_INPUT);
-}
-
-#[test]
-fn only_the_component_library_uses_the_kits_switch() {
-    only_the_component_library_uses(&KIT_SWITCH);
-}
-
-#[test]
-fn only_the_component_library_fills_the_kits_menu() {
-    only_the_component_library_uses(&KIT_MENU);
-}
-
-#[test]
-fn only_the_component_library_uses_the_kits_dialog() {
-    only_the_component_library_uses(&KIT_DIALOG);
-    only_the_component_library_uses(&KIT_OPEN_DIALOG);
-}
-
-#[test]
-fn nothing_asks_or_tells_in_the_systems_alert() {
-    only_the_component_library_uses(&SYSTEM_ALERT);
-}
-
-#[test]
-fn only_the_component_library_uses_the_kits_tooltip() {
-    only_the_component_library_uses(&KIT_TOOLTIP);
-}
-
-#[test]
-fn nothing_uses_the_kits_radio() {
-    only_the_component_library_uses(&KIT_RADIO);
+fn only_the_component_library_uses_the_kits_parts() {
+    let uses = all_uses();
+    assert!(uses[0].len() > 2, "found too few button uses, so this isn't looking in the right place");
+    let mut violations = Vec::new();
+    for (part, using) in ALL_PARTS.iter().zip(&uses) {
+        check_part(part, using, &mut violations);
+    }
+    assert!(violations.is_empty(), "{}", violations.join("\n"));
 }
 
 #[test]
