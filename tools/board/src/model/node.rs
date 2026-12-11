@@ -153,8 +153,9 @@ pub(crate) enum BoxKind {
     Panel,
     /// In rows of this many columns, each as wide as the widest of them.
     Grid(u16),
-    /// Across, each at its top, as `each` lays out what it draws for each value.
-    Each,
+    /// What `each` draws: `columns` copies to a row, `rows` rows to a grid, and a grid for each value of a third
+    /// list, each copy at its top left.
+    Each { columns: u16, rows: u16 },
 }
 
 impl BoxKind {
@@ -165,7 +166,7 @@ impl BoxKind {
             BoxKind::Across => "across",
             BoxKind::Panel => "panel",
             BoxKind::Grid(_) => "grid",
-            BoxKind::Each => "each",
+            BoxKind::Each { .. } => "each",
         }
     }
 }

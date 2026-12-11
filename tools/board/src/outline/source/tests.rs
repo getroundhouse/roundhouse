@@ -102,8 +102,8 @@ fn a_helper_takes_parameters_and_makes_a_part_with_no_control_flow() {
 
     let given_to_each = format!(
         "{}
-fn a() -> Part {{
-    each(Reach::ALL, a)
+fn a(_: Reach) -> Part {{
+    each(Reach::ALL).draws(a)
 }}
 ",
         board_with("    board(\"S\")")

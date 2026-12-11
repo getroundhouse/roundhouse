@@ -1,4 +1,5 @@
-//! What `each` draws for one of the values it's given: a dimension's, such as a handheld's reach, or a combination.
+//! What `each` draws for one value of each list it's given: a dimension's, such as a handheld's reach, a combination,
+//! or a state.
 
 use std::fmt;
 use std::rc::Rc;
@@ -10,13 +11,23 @@ use super::Board;
 use super::node::Node;
 use super::walk::{Address, Element, elements};
 
-/// A copy of what `each` holds, drawn for one value, under the value's name.
+/// A copy of what `each` draws, made for one value of each of its lists.
 #[derive(Clone, Debug)]
 pub(crate) struct For {
-    /// The value's name, such as `handheld`, which labels the copy and is before each ID in it.
-    pub name: String,
-    pub scope: Scope,
+    /// The values' names, the column's first, then the row's and the grid's, such as `handheld`, which label the
+    /// copy's column, row and grid, and are before each ID in it.
+    pub names: Vec<String>,
+    /// What it's drawn for, the outermost first: a reach, an input or both for each value that's a dimension's or a
+    /// combination, and nothing for a state.
+    pub scopes: Vec<Scope>,
     pub content: Vec<Node>,
+}
+
+impl For {
+    /// As the outline names it, such as `handheld.touch`.
+    pub(crate) fn called(&self) -> String {
+        self.names.join(".")
+    }
 }
 
 /// Draws what's built inside it for a value, as [`DrawnFor::around`] does. What's built reads the value as it's built,
@@ -50,13 +61,14 @@ impl fmt::Debug for Scope {
     }
 }
 
-/// The scope of each copy that holds what's at `address`, the outermost first.
+/// The scopes of each copy that holds what's at `address`, the outermost first.
 pub(crate) fn scopes_around(board: &Board, address: &Address) -> Vec<Scope> {
     elements(board)
         .into_iter()
         .filter_map(|walked| {
             let Element::Node(Node::For(each)) = walked.element else { return None };
-            walked.address.holds(address).then(|| each.scope.clone())
+            walked.address.holds(address).then(|| each.scopes.clone())
         })
+        .flatten()
         .collect()
 }

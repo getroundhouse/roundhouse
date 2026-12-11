@@ -1,15 +1,16 @@
 use gpui_kit::component::Icon as KitIcon;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled, Window, div, px};
-use look::{Colors, IconSizing as _, Shaped, Space, Type, Typeset as _};
+use gpui_kit::{AnyElement, App, Div, IntoElement as _, SharedString, Styled, Window, div, px};
+use look::{Colors, IconSizing as _, Shaped, Type, Typeset as _};
 
+use super::each::grids;
 use super::measured::holding;
 use super::parts::note_box;
 use super::pins::Pins;
 use super::screens::screen;
 use crate::model::{
-    Address, Align, BoxKind, Boxed, Flex, For, Justify, Length, Node, Said, Shape, ShapeKind, Sides, Sizing, Step,
-    TextStyle,
+    Address, Align, BoxKind, Boxed, Build, Flex, Justify, Length, Node, Said, Scope, Shape, ShapeKind, Sides, Sizing,
+    Step, TextStyle,
 };
 
 /// The widest a sentence the board says runs, unless it's given a width.
@@ -41,7 +42,10 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
         Node::Group(group) => super::parts::group(group, address, pins, window, cx),
         Node::Screen(each) => screen(each, window, cx),
         Node::Box(boxed) => {
-            let children = nodes(&boxed.children, address, pins, window, cx);
+            let mut children = nodes(&boxed.children, address, pins, window, cx);
+            if let BoxKind::Each { columns, rows } = boxed.kind {
+                children = grids(&boxed.children, children, (columns, rows), boxed.layout.gap, &colors, window);
+            }
             holding(frame(boxed, window, cx), children).into_any_element()
         }
         Node::Text(text) => {
@@ -64,23 +68,16 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
                 nodes(&component.children, address, pins, window, cx).into_iter().map(|(_, drawn)| drawn).collect();
             component.draw.drawn(children)
         }
-        Node::For(each) => drawn_for(each, address, pins, &colors, window),
+        Node::For(each) => {
+            let (content, at, pins) = (each.content.clone(), address.clone(), pins.clone());
+            let build: Build = Box::new(move |window, cx| {
+                holding(div().flex().flex_col().items_start(), nodes(&content, &at, &pins, window, cx))
+                    .into_any_element()
+            });
+            Scope::all_around(each.scopes.clone(), build)(window, cx)
+        }
         Node::Note(written) => note_box(written, address, &colors, window),
     }
-}
-
-/// Under the value's name, set as the board sets it, what `each` holds, built and drawn for the value.
-fn drawn_for(each: &For, address: &Address, pins: &Pins, colors: &Colors, window: &Window) -> AnyElement {
-    let (content, at, pins) = (each.content.clone(), address.clone(), pins.clone());
-    let held = each.scope.around(Box::new(move |window, cx| {
-        holding(div().flex().flex_col().items_start(), nodes(&content, &at, &pins, window, cx)).into_any_element()
-    }));
-    let mut name = each.name.clone();
-    if let Some(first) = name.get_mut(..1) {
-        first.make_ascii_uppercase();
-    }
-    let label = div().typeset(Type::Detail, window).text_color(colors.text_muted).child(name);
-    div().flex().flex_col().items_start().gap(Space::Small).child(label).child(held).into_any_element()
 }
 
 /// A sentence the board says, in `Body` and `text_muted`, wrapped at its width or `widest`.
@@ -107,7 +104,8 @@ pub(super) fn frame(boxed: &Boxed, window: &Window, cx: &App) -> Div {
         BoxKind::Across => div().flex().flex_row().items_center(),
         BoxKind::Stack | BoxKind::Panel => div().flex().flex_col(),
         BoxKind::Grid(columns) => div().grid().grid_cols_max_content(columns).items_start(),
-        BoxKind::Each => div().flex().flex_row().items_start(),
+        // Its grids, one under another, each laid out as `grids` lays it out.
+        BoxKind::Each { .. } => div().flex().flex_col().items_start(),
     };
     let drawn = match layout.align {
         Some(Align::Start) => drawn.items_start(),

@@ -52,7 +52,7 @@ fn label(walked: &Walked<'_>) -> String {
             Node::Mark(mark) => (format!("mark {:?}", mark.signal), None),
             Node::Words(words) => ("words".into(), Some(words)),
             Node::Component(component) => (component.name.into(), None),
-            Node::For(each) => (format!("for {}", each.name), None),
+            Node::For(each) => (format!("for {}", each.called()), None),
             Node::Note(written) => of_note(written),
         },
     };

@@ -47,7 +47,7 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 - **`.cut(x, y, width, height)` shows only that box of a screen,** in points from its top left. A crop is enough where the choice is simple and the part is plain without its surroundings, and it keeps a question near the top of the board.
 - **`.ring(x, y, width, height)` draws a ring round a box of what's shown,** to say where to look in a whole window. A screen takes several.
 - **`frame("id", values::greys())` is a foundation's values,** drawn from what `look` holds as the board is drawn. `tools/board/src/values` has each one: the colours, the greys, what each made colour is set to, the strengths, the spaces, the corners, the kinds of text, code's line spacings, the controls, the heights, the icons and the motions. A value that isn't there yet is added there, not drawn as a gallery sheet for the board to show.
-- **`each(Reach::ALL, controls)` draws what a helper makes once for each value, side by side, each under the value's name,** so a size is seen at a desk's sizes and a handheld's from one line. `controls` is a helper beside the board's function, `fn controls() -> Part`, which `each` calls again for each value, with the value's name before each ID in what it makes, as `reuse` puts one, so `frame("controls", …)` is `desk.controls` and `handheld.controls`. The values are one dimension's, such as `Reach::ALL` or `[Input::Pointer, Input::Touch]`, or combinations, such as `[Combination::COMPUTER, Combination::PHONE]`. Each copy is drawn for its value: its sizes, its rem, and how a component responds to its input. What the kit sizes from its theme, which it holds once for the app, is a computer's in every copy: a code field's text, a menu, a tooltip and a dialog.
+- **`each(Reach::ALL).draws(controls)` draws what a helper makes once for each value of a list,** or for each pairing of two or three lists' values, as "A part for each value" below says.
 - **`frame("id", look::button(…))` is a real component in a real state,** drawn by `look`'s builder. `holder("id", look::list_row(…)).of([…])` is one that holds parts.
 
 **An option that isn't built is shown one of two ways,** as the case needs:
@@ -71,6 +71,24 @@ A box takes `.gap`, `.pad`, `.pad_x`, `.pad_y`, `.align`, `.justify`, `.fill`, `
 
 **What a part shows takes an ID,** so a note is pinned to it and the commands below find it. A question, an option, a `frame` and a `holder` take it as their first argument. A section, a part, a screen, a draft and a note take it with `.id("…")`. A sentence, a decision and the rail take none. `reuse("euston", row(…))` puts `euston.` before each ID a helper makes, so a helper is called twice.
 
+## A part for each value
+
+`each(Reach::ALL).draws(controls)` draws what the helper `controls` makes once for each value, side by side, each under the value's name. So a size is seen at a desk's sizes and at a handheld's from one line. `.down(list)` before `.draws` adds a row for each value of a second list, named at its left. `.again(list)` after that draws the grid again for each value of a third list, under the value's name. There's no fourth, and with four lists the board draws the cases worth showing.
+
+```rust
+fn key(_: Reach, _: Input) -> Part {
+    frame("key", look::key(KeyKind::Capped, "cmd-k"))
+}
+
+// In the board's function:
+each(Reach::ALL).down([Input::Pointer, Input::Touch]).draws(key)
+```
+
+- **A list is a dimension's values, combinations, or a component's states.** `Reach::ALL` and `[Input::Pointer, Input::Touch]` are dimensions' values, and `[Combination::COMPUTER, Combination::PHONE]` is two combinations. `IssueState::ALL` is a component's states. `tools/board/src/outline/each.rs` names the states a board can list, and a state that isn't there yet is added there.
+- **The helper is beside the board's function and takes one value of each list,** the column's, then the row's, then the grid's. `each` calls it again for each copy, so a state reaches the component, as `.state(state)` does for a chip. A dimension's value or a combination is `_` where the helper doesn't use it, since the copy is drawn for it whatever the helper does. That's its sizes, its rem, and how a component responds to its input.
+- **Each ID the helper makes has its values' names before it,** as `reuse` puts one, so `frame("key", …)` is `desk.pointer.key`, `handheld.touch.key` and so on.
+- **What the kit sizes from its theme is a computer's in every copy,** since the app holds one theme. That's a code field's text, a menu, a tooltip and a dialog.
+
 ## Pictures the gallery draws when it's asked
 
 A screen's window, and a screen from a build, aren't approved pictures and aren't in the repo. The gallery draws them into `.context/gallery` when it's asked, by the screens' names:
@@ -89,7 +107,7 @@ ROUNDHOUSE_BUILT=red ROUNDHOUSE_WINDOWS=settings-dictation-failed cargo test -p 
 
 `cargo run -p boards -- check AREA/NAME` refuses a board that breaks one, each as `file:line:column`, and so do the tests of `boards`, on any machine.
 
-- **A file holds `use` lines, the board's function and helpers.** A helper takes parameters and returns a `Part`, and none calls itself.
+- **A file holds `use` lines, the board's function and helpers.** A helper takes parameters, each a plain name or `_`, and returns a `Part`, and none calls itself.
 - **A function's body is one expression** of calls, method calls, arrays, paths and literals. So there's no `let`, closure, `if`, `match`, loop or macro.
 - **A size or a colour is a token,** such as `Space::Small` or `Color::text_muted()`. A width, a height, a place, a cut, a ring and a grid's columns are the only numbers.
 - **A part goes only where it's held,** and takes only its methods. Each ID is on one element, and a note's ID is some element's.

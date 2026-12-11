@@ -18,7 +18,7 @@ fn sample(label: &str, shown: Part) -> Part {
 }
 
 // Every kind of text, then code at each line spacing, drawn at a desk's sizes and at a handheld's.
-fn every_kind() -> Part {
+fn every_kind(_: Reach) -> Part {
     stack().gap(Space::XXLarge).of([frame("kinds", values::kinds_of_text()), frame("code-lines", values::code_lines())])
 }
 
@@ -93,7 +93,7 @@ pub fn r#type() -> Board {
         ]),
         section("Every kind of text").id("values").of([
             says("Every kind by name with its font, size and weight, and code at both of its line spacings. Each is shown at a desk's sizes and at a handheld's."),
-            each(Reach::ALL, every_kind),
+            each(Reach::ALL).draws(every_kind),
         ]),
         section("In use").id("use").of([
             says("The kinds of text in one window and on one iPhone screen."),

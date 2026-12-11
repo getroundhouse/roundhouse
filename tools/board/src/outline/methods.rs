@@ -43,7 +43,7 @@ impl Part {
     #[must_use]
     pub fn of<const N: usize>(mut self, parts: [Part; N]) -> Self {
         // What `each` holds is what its helper makes.
-        if matches!(&self.what, What::Box { boxed, .. } if boxed.kind == BoxKind::Each) {
+        if matches!(&self.what, What::Box { boxed, .. } if matches!(boxed.kind, BoxKind::Each { .. })) {
             return self.not_for("of", HOLDERS);
         }
         let Some(held) = self.what.held() else { return self.not_for("of", HOLDERS) };

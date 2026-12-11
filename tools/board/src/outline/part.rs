@@ -82,10 +82,10 @@ pub(super) enum What {
         holds: bool,
         children: Vec<Part>,
     },
-    /// What `each` holds, made for one of its values, which `name` is.
+    /// What `each` draws, made for one value of each of its lists, which `names` are.
     For {
-        name: String,
-        scope: Scope,
+        names: Vec<String>,
+        scopes: Vec<Scope>,
         children: Vec<Part>,
     },
 }
