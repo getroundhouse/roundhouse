@@ -1,8 +1,8 @@
-// The Space and shape foundation board: the open questions, the principles, and every step of space, corner and size
-// as the app draws it. Sizes are drawn from `look` as the board is drawn, at a desk's sizes and a handheld's, and
-// they're shown in use with gallery screens. Three things
-// are written by hand, and no test checks them: the open questions, whose sizes are copied from their issues, the
-// Decided entries, and the box one screen is cut to.
+// The Space and shape foundation board: the open questions, the principles, and every step of space, corner and size as
+// the app draws it. Sizes are drawn from `look` as the board is drawn, at a desk's sizes and a handheld's, and they're
+// shown in use with gallery screens. Three things are written by hand, and no test checks them: the open questions,
+// whose sizes are copied from their issues and whose drafts copy the kit's components, the Decided entries, and the box
+// one screen is cut to.
 
 use board::prelude::*;
 
@@ -14,9 +14,141 @@ fn principle(headline: &str, why: &str) -> Part {
     ])
 }
 
-// What an option is, in words. Each option is drawn in the question's issue, at a handheld's sizes.
+// What an option is, in words.
 fn described(what: &str) -> Part {
     text(what).width(320).typeset(Type::Body).ink(Color::text_muted())
+}
+
+// Words of a reply, which F1's and F2's components are set among.
+fn words_of(words: &str) -> Part {
+    text(words).typeset(Type::Body).ink(Color::text())
+}
+
+// F1's components in a reply, each as tall as the option says.
+fn in_a_reply(chip: Part, pill: Part, small_chip: Part, badge: Part) -> Part {
+    stack().gap(Space::Medium).of([
+        across().align(Align::Center).gap(Space::Small).of([words_of("Read 3 lines in"), chip]),
+        across().align(Align::Center).gap(Space::Small).of([words_of("Ran"), pill]),
+        across().align(Align::Center).gap(Space::Small).of([words_of("It's in"), small_chip, words_of("now.")]),
+        across().align(Align::Center).gap(Space::Small).of([badge, words_of("Fix the sidebar's rows")]),
+    ])
+}
+
+// A chip drafted as the kit draws one, but `height` points tall.
+fn chip_at(height: u16) -> Part {
+    across()
+        .height(height)
+        .gap(Space::XSmall)
+        .pad_x(Space::Small)
+        .align(Align::Center)
+        .corner(Corner::Control)
+        .edge(Color::control_edge())
+        .fill(Color::raised())
+        .of([
+            icon(Lucide::File).size(IconSize::Regular).ink(Color::text_muted()),
+            text("notice").typeset(Type::Body).ink(Color::text()),
+        ])
+}
+
+fn small_chip_at(height: u16) -> Part {
+    across()
+        .height(height)
+        .gap(Space::XSmall)
+        .pad_x(Space::Small)
+        .align(Align::Center)
+        .corner(Corner::Control)
+        .edge(Color::control_edge())
+        .fill(Color::raised())
+        .of([icon(Lucide::File).size(IconSize::Small).ink(Color::text_muted()), text("hub").typeset(Type::Detail).ink(Color::text())])
+}
+
+fn pill_at(height: u16) -> Part {
+    across()
+        .height(height)
+        .pad_x(Space::Small)
+        .align(Align::Center)
+        .corner(Corner::Control)
+        .fill(Color::raised())
+        .of([text("rg notice").typeset(Type::Code).ink(Color::text_muted())])
+}
+
+fn badge_at(height: u16) -> Part {
+    across()
+        .height(height)
+        .pad_x(Space::Small)
+        .align(Align::Center)
+        .corner(Corner::Control)
+        .fill(Color::text())
+        .strength(Strength::XSoft)
+        .of([text("Ready").typeset(Type::Detail).emphasis(true).ink(Color::text_muted())])
+}
+
+fn f1_as_desk(_: Reach) -> Part {
+    in_a_reply(
+        frame("f1-chip", look::chip(ChipKind::File, ChipSize::Regular, "notice")),
+        frame("f1-pill", look::pill(PillKind::Plain, "rg notice")),
+        frame("f1-small-chip", look::chip(ChipKind::File, ChipSize::Small, "hub")),
+        frame("f1-badge", look::badge(BadgeKind::Plain, "Ready")),
+    )
+}
+
+fn f1_small_control(_: Reach) -> Part {
+    in_a_reply(chip_at(32), pill_at(32), small_chip_at(24), badge_at(22))
+}
+
+fn f1_with_text(_: Reach) -> Part {
+    in_a_reply(chip_at(29), pill_at(28), small_chip_at(24), badge_at(22))
+}
+
+// A key drafted as the kit draws one, but `height` points tall.
+fn key_at(height: u16) -> Part {
+    across()
+        .height(height)
+        .gap(Space::XSmall)
+        .pad_x(Space::XSmall)
+        .align(Align::Center)
+        .corner(Corner::InlineControl)
+        .edge(Color::control_edge())
+        .fill(Color::raised())
+        .of([text("⌘").typeset(Type::KeyHeld).ink(Color::text_muted()), text("K").typeset(Type::Key).ink(Color::text_muted())])
+}
+
+fn f2_grow(_: Reach) -> Part {
+    across().align(Align::Center).gap(Space::Small).of([words_of("Search"), key_at(19)])
+}
+
+fn f2_as_desk(_: Reach) -> Part {
+    across()
+        .align(Align::Center)
+        .gap(Space::Small)
+        .of([words_of("Search"), frame("f2-key", look::key(KeyKind::Capped, "cmd-k"))])
+}
+
+// As wide as a phone held upright, so the title is in the bar's middle.
+fn f7_as_built(_: Combination) -> Part {
+    stack().width(390).of([frame(
+        "f7-bar",
+        look::top_bar("Show PR state in the sidebar").start(look::icon_button("back", ButtonKind::Borderless, ControlSize::Large, Lucide::ChevronLeft)),
+    )])
+}
+
+// A top bar drafted as the kit draws one, but with a 43-point row and squares, and its line under them.
+fn f7_like_every_bar(_: Combination) -> Part {
+    stack()
+        .width(390)
+        .fill(Color::pane())
+        .edge(Color::edge())
+        .sides(Sides::Bottom)
+        .of([across().height(43).pad_x(Space::XSmall).align(Align::Center).of([
+            across().flex(Flex::Grow).of([across()
+                .width(43)
+                .height(43)
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .of([icon(Lucide::ChevronLeft).size(IconSize::Large)])]),
+            text("Show PR state in the sidebar").typeset(Type::Body).emphasis(true).ink(Color::text()),
+            across().flex(Flex::Grow),
+        ])])
 }
 
 // The values below, each drawn at a desk's sizes and at a handheld's.
@@ -60,30 +192,30 @@ pub fn space_and_shape() -> Board {
             "This spacing is set by the text, like line spacing: paragraphs are 0.75 of a rem apart, and list items a quarter of their text size. A reply keeps its proportions at any text size, as the kit's own spacing does on a handheld.",
         )
         .name("S6 · Spacing between a reply's paragraphs and a list's items"),
-        question("F1", "How tall are chips, pills, badges and labels on a handheld?").options(Arrange::Across).of([
-            says("A chip and a pill are 24px tall, a small chip 20px, and a badge and a label 18px, at a desk and on a handheld. Their text is larger on a handheld, so it has no room. No option changes a desk's sizes. The options aren't drawn at their true size yet, and the sizes here are from #3276."),
-            option("f1-as-desk", "The same as at a desk").of([
-                described("24, 24, 20 and 18px, at a desk and on a handheld."),
+        question("F1", "How tall are chips, pills, badges and labels on a handheld?").of([
+            says("A chip and a pill are 24px tall, a small chip 20px, and a badge and a label 18px, at a desk and on a handheld. Their text is larger on a handheld, so it has no room. No option changes a desk's sizes, so each is drawn on a handheld, and each title gives a chip's height, a pill's, a small chip's, and a badge's and a label's. A is the kit as it is, and B and C are drafts. A label is as tall as a badge in each, so it isn't drawn."),
+            option("f1-as-desk", "As at a desk: 24, 24, 20, 18px").of([
+                each([Reach::Handheld]).draws(f1_as_desk),
                 cost("Nothing changes. A chip's 17px text has no room above or below it, and a badge's 15px text is taller than the badge."),
             ]),
-            option("f1-small-control", "A chip and a pill as tall as a small control").of([
-                described("A chip and a pill are 32px, which is a small control's height on a handheld. A small chip is 24px, and a badge and a label are 22px."),
+            option("f1-small-control", "As a small control: 32, 32, 24, 22px").of([
+                each([Reach::Handheld]).draws(f1_small_control),
                 cost("Every iPhone picture with one of them changes. They haven't been counted."),
             ]),
-            option("f1-with-text", "Each taller by as much as its text").of([
-                described("A chip is 29px, a pill 28px, a small chip 24px, and a badge and a label 22px."),
+            option("f1-with-text", "Taller with their text: 29, 28, 24, 22px").of([
+                each([Reach::Handheld]).draws(f1_with_text),
                 cost("A chip and a pill are both 24px today, and would differ. Nothing else uses any of these sizes, so each is a new value."),
             ]),
             recommend("f1-small-control", "The spec says a chip is as tall as a small control. This keeps that true on a handheld."),
         ]),
-        question("F2", "Does a component's fixed size grow on a handheld?").options(Arrange::Across).of([
-            says("Some components have a size that isn't a foundation: a key is 16px, the cache mark 11px, a toggle 36 by 20px and the copy button 24px. Each is the same at a desk and on a handheld today. The options aren't drawn at their true size yet, and the sizes here are from #3277. F1 asks the same about chips, so the two are best answered together."),
-            option("f2-grow", "Grow with the text they hold or sit beside").of([
-                described("A key is 19px, the cache mark 14px, a toggle 44 by 24px, and the copy button 32px, which is a small control."),
-                cost("Each size needs a second value for a handheld. Every iPhone picture with a key, a toggle, the cache mark or a copy button changes."),
+        question("F2", "Does a component's fixed size grow on a handheld?").of([
+            says("Some components have a size that isn't a foundation: a key is 16px, the cache mark 11px, a toggle 36 by 20px and the copy button 24px. Each is the same at a desk and on a handheld today. Each option is drawn with a key on a handheld with a pointer, such as an iPad with a keyboard, since a key shows only with a pointer. A is a draft, and B is the kit as it is. Only the key is drawn. The sizes are from #3277, and F1 asks the same about chips, so the two are best answered together."),
+            option("f2-grow", "Grow with their text").of([
+                each([Reach::Handheld]).draws(f2_grow),
+                cost("A key is 19px, the cache mark 14px, a toggle 44 by 24px, and the copy button 32px, which is a small control. Each size needs a second value for a handheld, and every iPhone picture with a key, a toggle, the cache mark or a copy button changes."),
             ]),
-            option("f2-as-desk", "The same as at a desk").of([
-                described("A key is 16px, the cache mark 11px, a toggle 36 by 20px and the copy button 24px."),
+            option("f2-as-desk", "As at a desk").of([
+                each([Reach::Handheld]).draws(f2_as_desk),
                 cost("Nothing changes, and each size has one value. A key's 12px text nearly fills it. The copy button is smaller than every other button on a handheld, and smaller than the 44-point area a tap needs."),
             ]),
             recommend("f2-grow", "Each component keeps its proportion to its text, as a chip would in F1."),
@@ -110,14 +242,14 @@ pub fn space_and_shape() -> Board {
             ]),
             recommend("f5-name", "The block doesn't move, and every corner the app rounds then has a name."),
         ]),
-        question("F7", "Is a handheld's top bar 44 or 45 points tall?").options(Arrange::Across).of([
-            says("A regular bar is 44 points on a handheld, counting the line under it. The top bar is 44 points without its line and 45 with it, so that the large squares it holds, 44 points tall, fit. The options aren't drawn at their true size yet, and the sizes here are from #3279."),
+        question("F7", "Is a handheld's top bar 44 or 45 points tall?").of([
+            says("A regular bar is 44 points on a handheld, counting the line under it. The top bar is 44 points without its line and 45 with it, so that the large squares it holds, 44 points tall, fit. A is the kit as it is, and B is a draft. The sizes are from #3279."),
             option("f7-45", "45 points with its line, as built").of([
-                described("A 44-point row, as tall as a large square, with its line under it."),
+                each([Combination::PHONE]).draws(f7_as_built),
                 cost("Nothing changes. The top bar is then the one bar measured without its line."),
             ]),
             option("f7-44", "44 points with its line, like every bar").of([
-                described("A 43-point row and its line, holding squares of 43 points."),
+                each([Combination::PHONE]).draws(f7_like_every_bar),
                 cost("Every bar is measured the same way. The squares are a point smaller than a large control, and every iPhone picture with a top bar changes by a point."),
             ]),
             recommend("f7-45", "Nothing changes, and the squares stay as tall as a large control."),
