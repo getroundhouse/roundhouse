@@ -66,4 +66,5 @@ patches = [
     "footnotes-in-place",
     "candlestick-test-ignored",
     "clipboard-icon-size",
+    "switch-disabled-cursor",
 ]
