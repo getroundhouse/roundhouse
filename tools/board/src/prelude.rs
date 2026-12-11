@@ -1,13 +1,15 @@
 //! Everything a board names, so its file starts `use board::prelude::*;` and names nothing else: the board's parts,
 //! `look` and `transcript` for their components, and the tokens each part takes.
 
+// So a component that holds others, such as a list row, is given words or a component with `.child(…)`.
+pub use gpui_kit::ParentElement as _;
 pub use gpui_kit::assets::IconName as Lucide;
 // A board names `look` for its components, such as `look::chip(…)`.
 pub use look;
 pub use look::{
     BadgeKind, BannerKind, ButtonKind, CardKind, CardWidth, ChipKind, ChipSize, Color, Combination, ControlSize,
     Corner, CountKind, DialogWidth, IconSize, Input, IssueState, KeyKind, PillKind, PullRequestState, Reach, RowSize,
-    Signal, Size, Space, Strength, Type, Work,
+    Signal, Size, Space, Strength, Type, Width, Work,
 };
 // And `transcript` for the transcript's, such as `transcript::call_line(…)`.
 pub use transcript;
