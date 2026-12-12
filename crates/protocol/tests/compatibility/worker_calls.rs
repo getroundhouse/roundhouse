@@ -99,6 +99,10 @@ fn every_request_about_the_workspace_keeps_its_form() {
         WorkerRequest::ArchiveScript(worker::ArchiveScript { source: checkout(), path: "/w".into(), env: vec![] }),
         r#"{"method":"archive_script","source":{"kind":"checkout","path":"/r"},"path":"/w","env":[]}"#,
     );
+}
+
+#[test]
+fn the_request_that_prepares_a_base_image_keeps_its_form_with_a_script_and_without() {
     let preparing = |script: Option<&str>| {
         let script = script.map(str::to_string);
         WorkerRequest::PrepareBaseImage(worker::PrepareBaseImage {
