@@ -1,6 +1,6 @@
 # A provider is published apart from the hub, and a hub runs the newest one it can speak to
 
-**Status:** Decided, built in part: `tools/publish` writes the list, and `crates/update-feed` reads it. No release packages a provider, and no hub reads the list.
+**Status:** Decided, built in part: a Linux release publishes and lists the microsandbox provider with `tools/publish`, and `crates/update-feed` reads the list. A Mac's publishes none, and no hub reads it.
 **First recorded:** 2026-12-12, in #3754.
 
 Each release publishes its build's providers as separate archives, beside the hub's, for each platform a provider runs on. A platform's providers are listed in `providers.<channel>.json`, beside its feed and signed with the feed's key. The list names each provider, the release it was built from, the one version of the provider protocol it speaks, and its archive, with its size and checksums. It keeps the newest of each provider for each version of the provider protocol.

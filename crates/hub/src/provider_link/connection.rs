@@ -124,7 +124,7 @@ impl AdapterProvider {
             _ = shut.wait_for(|shut| *shut) => return Err(shutting_down()),
         };
         let outcome = answer?.ok_or_else(|| failed(exited()))?;
-        let HelloReply { protocol_version, adapter, build, capabilities, environment } = match outcome {
+        let HelloReply { protocol_version, provider: called, build, capabilities, environment } = match outcome {
             ProviderOutcome::Response(response) => HelloReply::read(response).map_err(|other| unexpected(&other))?,
             // Not with the adapter's own code, which would read as the answer to whatever needed the hello.
             ProviderOutcome::Error(e) => return Err(failed(io::Error::other(e.message))),
@@ -134,7 +134,7 @@ impl AdapterProvider {
             let chose = format!("the adapter chose protocol {protocol_version}, and this hub speaks {speaks}");
             return Err(failed(io::Error::other(chose)));
         }
-        info!(name: "provider.said_hello", provider = self.name, adapter, build, "A provider's adapter said hello");
+        info!(name: "provider.said_hello", provider = self.name, called, build, "A provider's adapter said hello");
         *self.capabilities.lock() = capabilities;
         *self.environment.lock() = environment;
         *current = Some(connection.clone());

@@ -24,7 +24,9 @@ impl Request for Hello {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct HelloReply {
     pub protocol_version: u32,
-    pub adapter: String,
+    /// What the provider calls itself. One built before the hub that runs it says it as `adapter`.
+    #[serde(alias = "adapter")]
+    pub provider: String,
     pub build: String,
     pub capabilities: Capabilities,
     /// Omitted for separate ephemeral compute on machines workspaces may share, the safe default for an adapter that

@@ -85,6 +85,27 @@ hub_archive_name() {
   echo "$PACK_ID-$VERSION-$1-hub.tar.gz"
 }
 
+# As `Work::archive_name` in `tools/publish` names the archive of the provider `name` on `channel`.
+provider_archive_name() {
+  echo "$PACK_ID-$VERSION-$1-provider-$2.tar.gz"
+}
+
+# The names of the providers `tools/build.sh --providers` built into a directory.
+built_providers() {
+  [ -f "$1/providers.json" ] || die "$1 has no providers.json, which \`tools/build.sh --providers\` writes"
+  jq -r '.[].name' "$1/providers.json"
+}
+
+# A provider's archive, which holds its program and nothing else.
+provider_archive() {
+  local program=$1 archive=$2 held name
+  name="$(basename "$program")"
+  tar -czf "$archive" -C "$(dirname "$program")" "$name"
+  held="$(tar -tvzf "$archive")"
+  [ "$(wc -l <<< "$held")" -eq 1 ] || die "$(basename "$archive") holds more than the provider: $held"
+  grep -qE "^-rwxr-xr-x .* $name\$" <<< "$held" || die "$(basename "$archive") doesn't hold $name, executable"
+}
+
 # Linux's. A Mac's holds the daemon in a bundle, and package.sh makes it.
 hub_archive() {
   local bins=$1 archive=$2 held bin

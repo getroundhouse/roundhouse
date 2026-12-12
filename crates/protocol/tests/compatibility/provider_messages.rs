@@ -174,6 +174,7 @@ fn the_provider_hellos_keep_their_form() {
         b"{\"id\":1,\"request\":{\"method\":\"hello\",\"protocol_version\":2,\"oldest_protocol_version\":1,\"hub_id\":\"h\",\"build\":\"b\"}}\n"
     );
 
+    // As one built before the hub that runs it says its name.
     let reply: ProviderFrame = frame::decode(
         br#"{"frame":"reply","id":1,"response":{"result":"hello","protocol_version":1,"adapter":"local","build":"b","capabilities":{"targets":["aarch64-apple-darwin"],"features":["filesystem_survives_stop"]}}}"#,
     )
@@ -183,6 +184,7 @@ fn the_provider_hellos_keep_their_form() {
         outcome:
             ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
                 protocol_version,
+                provider,
                 capabilities,
                 environment,
                 ..
@@ -193,6 +195,7 @@ fn the_provider_hellos_keep_their_form() {
         panic!("{reply:?}");
     };
     assert_eq!(protocol_version, 1);
+    assert_eq!(provider, "local");
     assert_eq!(capabilities.targets, ["aarch64-apple-darwin".into()]);
     assert!(capabilities.has(Feature::FilesystemSurvivesStop) && !capabilities.has(Feature::BaseImages));
     assert_eq!(environment, WorkerEnvironment::default(), "omitted environment defaults to separate ephemeral compute");
@@ -202,7 +205,7 @@ fn the_provider_hellos_keep_their_form() {
 fn an_adapters_hello_is_written_as_a_hub_reads_it() {
     let hello = ProviderResponse::Hello(HelloReply {
         protocol_version: 1,
-        adapter: "local".into(),
+        provider: "local".into(),
         build: "b".into(),
         capabilities: Capabilities {
             targets: vec!["aarch64-apple-darwin".into()],
@@ -213,32 +216,32 @@ fn an_adapters_hello_is_written_as_a_hub_reads_it() {
 
     keeps_its_form(
         &reply(hello),
-        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"adapter":"local","build":"b","capabilities":{"targets":["aarch64-apple-darwin"],"features":["filesystem_survives_stop"]}}}"#,
+        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"provider":"local","build":"b","capabilities":{"targets":["aarch64-apple-darwin"],"features":["filesystem_survives_stop"]}}}"#,
     );
 
     let on_hub = ProviderResponse::Hello(HelloReply {
         protocol_version: 1,
-        adapter: "local".into(),
+        provider: "local".into(),
         build: "b".into(),
         capabilities: Capabilities::default(),
         environment: WorkerEnvironment::HUB_MACHINE,
     });
     keeps_its_form(
         &reply(on_hub),
-        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"adapter":"local","build":"b","capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"hub","clones":"persistent"}}}"#,
+        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"provider":"local","build":"b","capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"hub","clones":"persistent"}}}"#,
     );
 
     // Machines that workspaces may share aren't sent, so such an environment keeps the form it had before the field.
     let per_workspace = ProviderResponse::Hello(HelloReply {
         protocol_version: 1,
-        adapter: "sandboxes".into(),
+        provider: "sandboxes".into(),
         build: "b".into(),
         capabilities: Capabilities::default(),
         environment: WorkerEnvironment { machines: WorkerMachines::PerWorkspace, ..WorkerEnvironment::default() },
     });
     keeps_its_form(
         &reply(per_workspace),
-        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"adapter":"sandboxes","build":"b","capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"separate","clones":"ephemeral","machines":"per_workspace"}}}"#,
+        r#"{"frame":"reply","id":7,"response":{"result":"hello","protocol_version":1,"provider":"sandboxes","build":"b","capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"separate","clones":"ephemeral","machines":"per_workspace"}}}"#,
     );
 }
 

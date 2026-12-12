@@ -6,13 +6,21 @@
 #                                       library that pauses what's playing while dictating goes beside them
 #   tools/build.sh --package DIR        The same, stamped as a package, with the version people download, and
 #                                       DIR/worker-versions.json, which the release workflow says of it in the feed
-#   tools/build.sh --allow-dirty ...    Either, with uncommitted changes in the build
+#   tools/build.sh --providers DIR      Build the providers a release publishes, stamped as a package, put
+#                                       them in DIR, and print the build, with DIR/providers.json, which the workflow
+#                                       lists them by. Apart from the binaries, so a release builds both at once
+#   tools/build.sh --allow-dirty ...    Any of them, with uncommitted changes in the build
 #
 # `crates/protocol/src/build.rs` says what the stamp is for.
 
 BINARIES=(roundhouse-desktop roundhoused roundhouse)
 # The library `/usr/bin/perl` loads to pause what's playing while dictating, which the app looks for beside its binary.
 NOW_PLAYING=libroundhouse_now_playing.dylib
+# The providers a release publishes apart from the hub, by the names they're listed under, where each runs.
+# The one named N is the package N-adapter, and its program is roundhouse-N. *Unconfirmed:* that a Mac's release
+# publishes microsandbox's, which runs there too.
+PROVIDERS=()
+[ "$(uname -s)" != Linux ] || PROVIDERS=(microsandbox)
 # On Windows this runs in Git's bash.
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) EXE=.exe ;;
@@ -91,28 +99,59 @@ build_release() {
   fi
 }
 
+# Builds the providers, stamped as the binaries are, puts each program in `dest`, and writes what each says it is to
+# `dest/providers.json`, which is `[]` where none runs.
+build_providers() {
+  local dest=$1 target name said packages=()
+  : "${BUILD:?stamp comes first}" "${NUMBER:?stamp comes first}"
+  mkdir -p "$dest"
+  for name in ${PROVIDERS[@]+"${PROVIDERS[@]}"}; do
+    packages+=(-p "$name-adapter")
+  done
+  if [ ${#packages[@]} -gt 0 ]; then
+    # To stderr, since whatever calls this prints only the build.
+    (cd "$ROOT" && ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
+      cargo build --release --locked "${packages[@]}" --bins) >&2
+    target="$(target_dir)${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}"
+  fi
+  for name in ${PROVIDERS[@]+"${PROVIDERS[@]}"}; do
+    cp "$target/release/roundhouse-$name$EXE" "$dest/roundhouse-$name$EXE"
+    said="$("$dest/roundhouse-$name$EXE" describe)"
+    [ "$(jq -r .name <<< "$said")" = "$name" ] || {
+      echo "error: roundhouse-$name says it's \"$said\", not the provider named $name" >&2
+      exit 1
+    }
+    echo "$said"
+  done | jq -cs . > "$dest/providers.json"
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -euo pipefail
-  allow_dirty=no kind=install
+  allow_dirty=no kind=install builds=binaries
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --allow-dirty) allow_dirty=yes ;;
       --package) kind=package ;;
+      --providers) kind=package builds=providers ;;
       *) echo "error: unknown option $1. See the top of this script" >&2; exit 1 ;;
     esac
     shift
   done
   [ $# -eq 1 ] || {
-    echo "error: tools/build.sh [--allow-dirty] [--package] DIR. See the top of this script" >&2
+    echo "error: tools/build.sh [--allow-dirty] [--package | --providers] DIR. See the top of this script" >&2
     exit 1
   }
   stamp "$allow_dirty" "$kind"
   # Cargo writes to stderr, so the build is all that's printed.
-  build_release "$1"
-  # Asked here, on the platform it was built for, since Windows and Linux releases are packaged on another runner.
-  # *Unconfirmed:* that the daemon says it through a hidden command.
-  if [ "$kind" = package ]; then
-    "$1/roundhoused$EXE" worker-versions >"$1/worker-versions.json"
+  if [ "$builds" = providers ]; then
+    build_providers "$1"
+  else
+    build_release "$1"
+    # Asked here, on the platform it was built for, since Windows and Linux releases are packaged on another runner.
+    # *Unconfirmed:* that the daemon says it through a hidden command.
+    if [ "$kind" = package ]; then
+      "$1/roundhoused$EXE" worker-versions >"$1/worker-versions.json"
+    fi
   fi
   echo "$BUILD"
 fi

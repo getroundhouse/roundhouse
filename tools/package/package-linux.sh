@@ -2,11 +2,14 @@
 # Packages the binaries `tools/build.sh --package` built on Linux as Roundhouse's AppImage and update package, with
 # Velopack's `vpk`, and the hub's archive. The AppImage holds ONNX Runtime beside the app, from
 # `tools/onnxruntime-fetch.sh`. Runs on Linux, and needs `curl`, `jq`, `unzip`, `readelf`, the .NET SDK 8, 9 or 10,
-# which runs `vpk`, and Ubuntu's `squashfs-tools`.
+# which runs `vpk`, and Ubuntu's `squashfs-tools`. It also makes an archive of each provider
+# `tools/build.sh --providers` built, which needs only `jq` and `readelf`.
 #
 #   tools/package/package-linux.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
 #   tools/package/package-linux.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
 #   tools/package/package-linux.sh --prebuilt DIR --out DIR    Write to DIR rather than target/package-linux-ARCH
+#   tools/package/package-linux.sh --providers DIR             Make the archive of each provider in DIR, with the
+#                                                              binaries' package or without it
 #   tools/package/package-linux.sh --print-version             Print the version this commit packages as, and stop
 #
 # Writes `releases/`. The default directory's `releases/` starts empty. Another directory's keeps what's there, and a
@@ -45,16 +48,22 @@ check_runs() {
     || die "$what needs glibc $needs, and may need no newer than $GLIBC, Ubuntu 22.04's"
 }
 
+# Copies a program the build made into `to`, once it's this build and runs where the release does.
+stage_program() {
+  local prebuilt=$1 bin=$2 to=$3
+  [ -f "$prebuilt/$bin" ] || die "$prebuilt has no $bin"
+  grep -qaF "$BUILD" "$prebuilt/$bin" || die "$bin in $prebuilt isn't build $BUILD"
+  check_runs "$prebuilt/$bin" "$bin in $prebuilt"
+  cp "$prebuilt/$bin" "$to/$bin"
+  # An artifact's download loses it.
+  chmod 755 "$to/$bin"
+}
+
 stage() {
   local staging=$1 prebuilt=$2 bin
   mkdir "$staging/bins"
   for bin in "${BINARIES[@]}"; do
-    [ -f "$prebuilt/$bin" ] || die "$prebuilt has no $bin"
-    grep -qaF "$BUILD" "$prebuilt/$bin" || die "$bin in $prebuilt isn't build $BUILD"
-    check_runs "$prebuilt/$bin" "$bin in $prebuilt"
-    cp "$prebuilt/$bin" "$staging/bins/$bin"
-    # An artifact's download loses it.
-    chmod 755 "$staging/bins/$bin"
+    stage_program "$prebuilt" "$bin" "$staging/bins"
   done
   stage_onnxruntime "$staging/bins" "$RUNTIME" libonnxruntime.so
   check_runs "$staging/bins/libonnxruntime.so" "ONNX Runtime for $RUNTIME"
@@ -111,12 +120,31 @@ package() {
   echo "  $out/releases/$(hub_archive_name "$CHANNEL")"
 }
 
-out="" prebuilt="" ARCH=amd64
+# The archive of each provider in `built`, once it's this build and runs where the release does.
+package_providers() {
+  local out=$1 built=$2 name names
+  VERSION="$(version)"
+  stamp no package
+  mkdir -p "$out/releases"
+  # Not local, as `package`'s isn't, whose staging this leaves to the trap too.
+  provider_staging="$(mktemp -d)"
+  trap 'rm -rf "${staging:-}" "$provider_staging"' EXIT
+  names="$(built_providers "$built")"
+  echo "Packaged $VERSION's providers for Linux on $ARCH, build $BUILD:"
+  for name in $names; do
+    stage_program "$built" "roundhouse-$name" "$provider_staging"
+    provider_archive "$provider_staging/roundhouse-$name" "$out/releases/$(provider_archive_name "$CHANNEL" "$name")"
+    echo "  $out/releases/$(provider_archive_name "$CHANNEL" "$name")"
+  done
+}
+
+out="" prebuilt="" providers="" ARCH=amd64
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) ARCH="${2:?--arch needs amd64 or arm64}"; shift ;;
     --out) out="${2:?--out needs a directory}"; shift ;;
     --prebuilt) prebuilt="$(cd "${2:?--prebuilt needs a directory}" && pwd)"; shift ;;
+    --providers) providers="$(cd "${2:?--providers needs a directory}" && pwd)"; shift ;;
     --print-version) version; exit ;;
     *) die "unknown option $1. See the top of this script" ;;
   esac
@@ -130,10 +158,13 @@ case "$ARCH" in
   *) die "--arch is amd64 or arm64, not $ARCH" ;;
 esac
 FEED="releases.$CHANNEL.json"
-[ -n "$prebuilt" ] || die "--prebuilt DIR is needed, with the binaries \`tools/build.sh --package DIR\` built on Linux"
+[ -n "$prebuilt$providers" ] || die "--prebuilt DIR is needed, with the binaries \`tools/build.sh --package DIR\` built \
+on Linux, or --providers DIR, with the providers \`tools/build.sh --providers DIR\` built"
 if [ -z "$out" ]; then
   out="$(target_dir)/package-linux-$ARCH"
   rm -rf "$out/releases"
 fi
 mkdir -p "$out"
-package "$(cd "$out" && pwd)" "$prebuilt"
+out="$(cd "$out" && pwd)"
+[ -z "$prebuilt" ] || package "$out" "$prebuilt"
+[ -z "$providers" ] || package_providers "$out" "$providers"
