@@ -6,12 +6,13 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div, px,
 };
-use look::{Colors, Corner, Space, Type, Typeset as _};
+use look::{Colors, Corner, Space};
 
+use super::canvas::{Canvas, OnCanvas as _};
 use super::each::label;
 use super::measured::{holding, holding_spans};
 use super::nodes::{SAYS_WIDTH, node, nodes, placed, said, sized, wrapped};
-use super::parts::{listed, with_notes, words};
+use super::parts::{listed, set, with_notes};
 use super::pins::Pins;
 use crate::model::{Address, Arrange, Board, Choice, Node, Question, Said, Step, options_as_columns};
 
@@ -34,7 +35,7 @@ pub(super) fn question(
     let recommendation = question.recommend.as_ref().map(|recommend| {
         let index = question.options.iter().position(|choice| choice.id == recommend.option).unwrap_or_default();
         v_flex()
-            .child(words(&format!("Recommended: {}", letter(index)), Type::Body, colors.text, window).emphasis())
+            .child(set(&format!("Recommended: {}", letter(index)), Canvas::Headline, colors.text, window))
             .child(said(&recommend.why, SAYS_WIDTH, &address.then(Step::Recommend), &colors, window))
     });
     let mut held = nodes(&question.content, address, pins, window, cx);
@@ -46,7 +47,7 @@ pub(super) fn question(
         .p(Space::XLarge)
         .gap(Space::XLarge)
         .bg(colors.pane)
-        .child(words(&listed(question), Type::PageTitle, colors.text, window))
+        .child(set(&listed(question), Canvas::Section, colors.text, window))
         .when_some(question.says.as_ref(), |drawn, says| {
             drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window))
         })
@@ -193,12 +194,12 @@ fn option(
 fn name(choice: &Choice, letter: char, recommended: bool, colors: &Colors, window: &Window) -> Div {
     h_flex()
         .gap(Space::Small)
-        .child(words(&format!("{letter} · {}", choice.title), Type::Body, colors.text, window).emphasis())
-        .when(recommended, |line| line.child(words("Recommended", Type::Detail, colors.current, window)))
+        .child(set(&format!("{letter} · {}", choice.title), Canvas::Headline, colors.text, window))
+        .when(recommended, |line| line.child(set("Recommended", Canvas::Label, colors.current, window)))
 }
 
 fn cost_line(cost: &Said, widest: f32, address: &Address, colors: &Colors, window: &Window) -> Div {
     let words = SharedString::from(cost.words.clone()).into_any_element();
-    let drawn = wrapped(div(), cost, widest).typeset(Type::Detail, window).text_color(colors.text_muted);
+    let drawn = wrapped(div(), cost, widest).canvas(Canvas::Label, window).text_color(colors.text_muted);
     holding(drawn, vec![(Some(address.then(Step::Cost).then(Step::Words)), words)])
 }

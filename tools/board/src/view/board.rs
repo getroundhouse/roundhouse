@@ -5,6 +5,7 @@ use gpui_kit::{
 };
 use look::{Colors, DrawnFor as _, Space};
 
+use super::canvas::{MARGIN, SECTION_GAP};
 use super::measured::holding;
 use super::nodes::{frame, node};
 use super::parts::{head, note_box, rail, section};
@@ -61,7 +62,7 @@ impl BoardView {
             let Some(drawn) = self.part(board, each, &address, window, cx) else { continue };
             if at_a_point(each) { over.push((Some(address), drawn)) } else { column.push((Some(address), drawn)) }
         }
-        let column = holding(v_flex().gap(Space::XXLarge), column).into_any_element();
+        let column = holding(v_flex().gap(px(SECTION_GAP)), column).into_any_element();
         let mut row = vec![(None, column)];
         if !has_rail(&board.parts) && !settled(board) {
             row.push((Some(Address(vec![Step::Rail])), rail(board, None, &colors, window)));
@@ -75,7 +76,7 @@ impl BoardView {
     /// On `pane`, with what's placed at a point and the notes' lines over it.
     fn ground(&self, drawn: Vec<(Option<Address>, AnyElement)>, colors: &Colors) -> AnyElement {
         let extent = self.pins.placed.as_ref().map(|placed| placed.extent);
-        let ground = v_flex().relative().items_start().p(Space::XXLarge).bg(colors.pane).text_color(colors.text);
+        let ground = v_flex().relative().items_start().p(px(MARGIN)).bg(colors.pane).text_color(colors.text);
         let ground = match extent {
             Some(extent) => ground.min_w(extent.width).min_h(extent.height),
             None => ground,

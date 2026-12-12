@@ -36,7 +36,7 @@ pub fn chip_kinds() -> Board {
 |---|---|
 | `board("Title")` | The board. `.status(Status::…)` is `Exploring` unless it says. It holds a `says` first, then the parts below |
 | `says("…")` | One sentence of what the board, a section, a part or a question is for, first in what holds it |
-| `section("Title")` | A part of the board under a heading and a rule |
+| `section("Title")` | A part of the board under a rule, with its heading and what it says in a column at its left. Sections are one under another, never side by side |
 | `part("Title")` | A part of a section, under a smaller heading |
 | `question("Q1", "Title")` | An open question, drawn as a small board. It holds a `says`, what the options are judged against, two to four options and one `recommend` |
 | `option("id", "Title")` | One of a question's options. It holds what shows it and one `cost("…")`, which says what choosing it costs |
@@ -44,7 +44,7 @@ pub fn chip_kinds() -> Board {
 | `decided("when", "…")` | An entry of the rail's Decided log. `.name("…")` says what was decided |
 | `note("id", "…")` | A note pinned to the element with that ID, with a line to it. Written straight in the board, it's drawn beside what holds that element. Anywhere else, it's drawn where it's written |
 | `rail()` | Where To decide and Decided go. A board without one has the rail at its top right |
-| `stack()`, `across()`, `grid(n)`, `panel()` | Written straight in the board, a column, a row or a grid of sections and questions |
+| `stack()`, `across()`, `grid(n)`, `panel()` | Written straight in the board, a column, a row or a grid of sections and questions. Sections are never side by side, so a row, or a grid of more than one column, has them in one of its parts at most |
 
 The rail is drawn from the board's questions and decisions, so it can't disagree with them. A question that's decided is taken off the board and leaves a `decided`. A ready board can't have a `decided`, since its log is removed as it's marked ready and the issue keeps the record. It has no rail while nothing on it is open.
 
@@ -65,15 +65,15 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 - **A board names each piece of `on_boards` by its path,** as `frame("id", look::on_boards::name(…))`. The policy tests refuse a piece no board names this way, and a use of `on_boards` anywhere but a board. So once a question is answered and taken off its board, the option chosen moves out of `on_boards`, and the others are deleted.
 - **A screen from a build** is a gallery screen drawn with an option's change. Make the change in the checkout, have the gallery draw the screen under a name, and undo the change. `screen("settings-dictation-failed").built("red")` is then that screen as the build draws it, and takes `.window()`, `.cut(…)` and `.ring(…)` as any screen does. Its caption says "Built as red". A screen the change adds can be shown too. Its change is kept nowhere, so building it in `on_boards` instead is *Not built*.
 
-**What lays out and explains the board,** such as a heading, a sentence, a box round what it shows or a grid's labels, is never drawn to look like a piece of the app. It's made of these, every value a token:
+**What lays out and explains the board,** such as a heading, a sentence, a box round what it shows or a grid's labels, is never drawn to look like a piece of the app. The board sets its headings, sentences, rules and labels in sizes larger than the app's, which `tools/board` holds, since a board is read zoomed out. What it shows of the app keeps `look`'s. It's made of these, every value a token:
 
 | Part | What it is |
 |---|---|
 | `stack()`, `across()`, `grid(n)` | A column, a row, and rows of `n` columns |
 | `panel()` | A surface, such as a card's, laid out as a stack |
-| `text("…")` | Words set as `.typeset(Type::…)`, `.ink(Color::…)` and `.emphasis(true)` say |
+| `text("…")` | Words set as `.typeset(Type::…)`, `.ink(Color::…)` and `.emphasis(true)` say. Words that explain the board rather than stand for the app's, such as a label under a picture, take one of the board's sizes with `.canvas(Canvas::…)` instead |
 | `words("…")` | Words set as what they're in sets them |
-| `explained("…", "…")` | A headline with its explanation beside it, over a line, such as a principle and its reason. `.of([…])` puts a picture of it under it |
+| `explained("…", "…")` | A headline with its explanation beside it, over a line, such as a principle and its reason. `.of([…])` gives it a picture, where the explanation would start and level with the headline, with the headline over the explanation. Rules in a `stack()` or a `grid(n)` are one list, with every headline, explanation and picture at the same edges |
 | `icon(Lucide::…)` | Any of Lucide's icons. `.size(IconSize::…)` and `.ink(…)` |
 | `shape(Shape::…, Color::…)` | A `Rule`, a `Circle` or a `Square` |
 | `mark(Signal::…)` | A workspace's or a chat's mark, held still. `.work(Work::…)` and `.size(Size::…)` |

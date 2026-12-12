@@ -4,8 +4,9 @@
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, Div, IntoElement as _, ParentElement as _, Styled, Window, div};
-use look::{Colors, Space, Type, Typeset as _};
+use look::{Colors, Space};
 
+use super::canvas::{Canvas, OnCanvas as _};
 use super::measured::holding;
 use crate::model::{Address, Node};
 
@@ -59,7 +60,7 @@ pub(super) fn grids(
                     .flex()
                     .flex_col()
                     .items_start()
-                    .child(said(name).typeset(Type::Body, window).text_color(colors.text).emphasis().mb(Space::Small))
+                    .child(said(name).canvas(Canvas::Headline, window).text_color(colors.text).mb(Space::Small))
                     .child(laid),
                 None => laid,
             };
@@ -88,7 +89,7 @@ fn names(copy: &Node) -> &[String] {
 
 /// A column's or a row's label, by the name of its value.
 pub(super) fn label(name: &str, colors: &Colors, window: &Window) -> Div {
-    said(name).typeset(Type::Detail, window).text_color(colors.text_muted)
+    said(name).canvas(Canvas::Label, window).text_color(colors.text_muted)
 }
 
 /// A value's name as words, such as `Not planned` for `not-planned`.

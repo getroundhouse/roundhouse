@@ -3,8 +3,9 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px};
-use look::{Colors, Corner, Space, Type, Typeset as _};
+use look::{Colors, Corner, Space};
 
+use super::canvas::{Canvas, OnCanvas as _};
 use super::measured::holding;
 use super::nodes::{SAYS_WIDTH, nodes, placed, said, sized, wrapped};
 use super::pins::Pins;
@@ -14,7 +15,9 @@ const STATUS_HEIGHT: f32 = 20.0;
 /// A note's widest, unless it's given a width.
 pub(super) const NOTE_WIDTH: f32 = 240.0;
 /// The rail's, unless it's given a width.
-const RAIL_WIDTH: f32 = 320.0;
+const RAIL_WIDTH: f32 = 400.0;
+/// A section's name and what it says, in the column before what it holds, when sections are set out that way.
+const GUTTER: f32 = 400.0;
 
 pub(super) fn status(status: Status, colors: &Colors, window: &Window) -> AnyElement {
     let (words, ink) = match status {
@@ -27,7 +30,7 @@ pub(super) fn status(status: Status, colors: &Colors, window: &Window) -> AnyEle
         .px(Space::Small)
         .bg(colors.raised)
         .rounded(Corner::InlineControl.radius())
-        .typeset(Type::Detail, window)
+        .canvas(Canvas::Label, window)
         .text_color(ink)
         .child(words)
         .into_any_element()
@@ -40,9 +43,9 @@ pub(super) fn head(board: &Board, address: &Address, colors: &Colors, window: &W
         .self_start()
         .items_start()
         .child(status(board.status, colors, window))
-        .child(words(&board.title, Type::PageTitle, colors.text, window).mt(Space::Small))
+        .child(set(&board.title, Canvas::Title, colors.text, window).mt(Space::Medium))
         .when_some(board.says.as_ref(), |head, says| {
-            head.child(said(says, SAYS_WIDTH, &address.then(Step::Says), colors, window).mt(Space::XSmall))
+            head.child(said(says, SAYS_WIDTH, &address.then(Step::Says), colors, window).mt(Space::Small))
         })
         .into_any_element()
 }
@@ -55,15 +58,21 @@ pub(super) fn section(
     cx: &mut App,
 ) -> AnyElement {
     let colors = look::colors(cx).clone();
-    let content = holding(v_flex().gap(Space::XLarge), nodes(&section.content, address, pins, window, cx));
+    // As wide as the section, so a list of rules in it spans to the board's right edge, where its rule ends.
+    let content = holding(
+        v_flex().flex_grow_1().items_start().gap(Space::XXLarge),
+        nodes(&section.content, address, pins, window, cx),
+    );
     let shows = with_notes(content.into_any_element(), address, pins, window, cx);
-    let drawn = v_flex()
-        .child(div().w_full().h(look::EDGE).bg(colors.edge))
-        .child(words(&section.title, Type::Heading, colors.text, window).mt(Space::Medium))
+    let heading = v_flex()
+        .child(set(&section.title, Canvas::Section, colors.text, window))
         .when_some(section.says.as_ref(), |drawn, says| {
-            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window).mt(Space::XSmall))
-        })
-        .child(div().mt(Space::Medium).child(shows));
+            drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window).mt(Space::Small))
+        });
+    // Its name and what it says in a column before what it holds, so the names run down the board's left edge.
+    let heading = heading.flex_none().w(px(GUTTER)).pr(Space::XXLarge);
+    let rule = div().w_full().h(look::EDGE).bg(colors.edge);
+    let drawn = v_flex().child(rule).child(h_flex().items_start().pt(Space::XLarge).child(heading).child(shows));
     placed(sized(drawn, section.sizing), section.sizing).into_any_element()
 }
 
@@ -72,7 +81,7 @@ pub(super) fn group(group: &Group, address: &Address, pins: &Pins, window: &mut 
     let content =
         holding(v_flex().mt(Space::Small).gap(Space::XLarge), nodes(&group.content, address, pins, window, cx));
     let drawn = v_flex()
-        .child(words(&group.title, Type::Body, colors.text, window).emphasis())
+        .child(set(&group.title, Canvas::Part, colors.text, window).mb(Space::XSmall))
         .when_some(group.says.as_ref(), |drawn, says| {
             drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window))
         })
@@ -106,8 +115,8 @@ pub(super) fn with_notes(shows: AnyElement, holder: &Address, pins: &Pins, windo
         None => column,
     };
     let column = holding(column, drawn).into_any_element();
-    holding(h_flex().items_start().gap(Space::XLarge), vec![(None, shows), (Some(holder.then(Step::Notes)), column)])
-        .into_any_element()
+    let row = h_flex().flex_grow_1().items_start().gap(Space::XLarge);
+    holding(row, vec![(None, shows), (Some(holder.then(Step::Notes)), column)]).into_any_element()
 }
 
 fn note_width(note: &Note) -> gpui_kit::Pixels {
@@ -121,7 +130,7 @@ pub(super) fn note_box(note: &Note, address: &Address, colors: &Colors, window: 
         .p(Space::Small)
         .bg(colors.raised)
         .rounded(Corner::Control.radius())
-        .typeset(Type::Detail, window)
+        .canvas(Canvas::Label, window)
         .text_color(colors.text);
     let sizing = Sizing { at: note.at, ..Sizing::default() };
     placed(holding(drawn, vec![(Some(address.then(Step::Words)), words)]), sizing).into_any_element()
@@ -133,25 +142,25 @@ pub(super) fn rail(board: &Board, rail: Option<&Rail>, colors: &Colors, window: 
     let decisions = super::board::decisions(board);
     let to_decide = v_flex()
         .gap(Space::Small)
-        .child(words("To decide", Type::Heading, colors.text, window))
+        .child(set("To decide", Canvas::Part, colors.text, window))
         .when(questions.is_empty(), |drawn| {
-            drawn.child(words("Nothing is open.", Type::Body, colors.text_muted, window))
+            drawn.child(set("Nothing is open.", Canvas::Prose, colors.text_muted, window))
         })
-        .children(questions.iter().map(|question| words(&listed(question), Type::Body, colors.text, window)));
+        .children(questions.iter().map(|question| set(&listed(question), Canvas::Prose, colors.text, window)));
     let decided = v_flex()
         .gap(Space::Medium)
-        .child(words("Decided", Type::Heading, colors.text, window))
+        .child(set("Decided", Canvas::Part, colors.text, window))
         .when(decisions.is_empty(), |drawn| {
-            drawn.child(words("Nothing has been decided here yet.", Type::Body, colors.text_muted, window))
+            drawn.child(set("Nothing has been decided here yet.", Canvas::Prose, colors.text_muted, window))
         })
         .children(decisions.iter().map(|decided| {
             v_flex()
                 .gap(Space::XSmall)
                 .when_some(decided.name.as_ref(), |entry, name| {
-                    entry.child(words(name, Type::Body, colors.text, window).emphasis())
+                    entry.child(set(name, Canvas::Headline, colors.text, window))
                 })
-                .child(words(&decided.words, Type::Body, colors.text, window))
-                .child(words(&decided.when, Type::Detail, colors.text_faint, window))
+                .child(set(&decided.words, Canvas::Prose, colors.text, window))
+                .child(set(&decided.when, Canvas::Label, colors.text_faint, window))
         }));
     let sizing = rail.map_or_else(Sizing::default, |rail| rail.sizing);
     let drawn = v_flex()
@@ -173,6 +182,7 @@ pub(super) fn listed(question: &Question) -> String {
     format!("{} · {}", question.id, question.title)
 }
 
-pub(super) fn words(words: &str, kind: Type, ink: gpui_kit::Hsla, window: &Window) -> Div {
-    div().typeset(kind, window).text_color(ink).child(SharedString::from(words.to_string()))
+/// Words in one of the board's kinds of text.
+pub(super) fn set(words: &str, kind: Canvas, ink: gpui_kit::Hsla, window: &Window) -> Div {
+    div().canvas(kind, window).text_color(ink).child(SharedString::from(words.to_string()))
 }

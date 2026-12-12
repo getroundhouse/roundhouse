@@ -507,21 +507,19 @@ pub fn agents_working_together() -> Board {
             reply_with_links(776),
             each([Combination::PHONE]).down([Width::Compact]).draws(reply_with_links_on_a_phone),
         ]),
-        across().align(Align::Start).gap(Space::XXLarge).of([
-            section("Receiving direction").id("receiving").of([
-                says("A chat whose prompts, or answers to its questions, come from another chat's agent, drawn by the transcript's and look's code."),
-                across().align(Align::Start).gap(Space::XXLarge).of([
-                    part("Prompts from another chat").of([
-                        says("Its brief, and a later prompt, as O3 decided, among the agent's replies and a prompt you sent."),
-                        prompts_with_who_inside_outlined(776),
-                    ]),
-                    part("Its question and proposal, answered by another chat").of([says("The lines they leave once another chat's agent has answered them, as O6 decided."), answered_by_words(776)]),
+        section("Receiving direction").id("receiving").of([
+            says("A chat whose prompts, or answers to its questions, come from another chat's agent, drawn by the transcript's and look's code."),
+            across().align(Align::Start).gap(Space::XXLarge).of([
+                part("Prompts from another chat").of([
+                    says("Its brief, and a later prompt, as O3 decided, among the agent's replies and a prompt you sent."),
+                    prompts_with_who_inside_outlined(776),
                 ]),
+                part("Its question and proposal, answered by another chat").of([says("The lines they leave once another chat's agent has answered them, as O6 decided."), answered_by_words(776)]),
             ]),
-            section("In the queue").id("queue").of([
-                says("An agent that sends a chat a prompt steers it or queues it, as you choose with Enter or Cmd-Enter. What the hub tells a chat is sent at once, as a proposal's answer is, so it steers the agent at its next chance. It's kept in the queue first, so a restart of the hub doesn't lose it, and waits there only while the queue is held, as after you stop the chat. It's drawn held, as after you stop the chat, which is when the hub's line waits there, with each as it shows while it waits: another chat's with From, its chip and its text, and the hub's as its line. You can remove either or send it now, as you can any queued prompt, but only yours can be changed."),
-                screen("queue-held").built("from-chats"),
-            ]),
+        ]),
+        section("In the queue").id("queue").of([
+            says("An agent that sends a chat a prompt steers it or queues it, as you choose with Enter or Cmd-Enter. What the hub tells a chat is sent at once, as a proposal's answer is, so it steers the agent at its next chance. It's kept in the queue first, so a restart of the hub doesn't lose it, and waits there only while the queue is held, as after you stop the chat. It's drawn held, as after you stop the chat, which is when the hub's line waits there, with each as it shows while it waits: another chat's with From, its chip and its text, and the hub's as its line. You can remove either or send it now, as you can any queued prompt, but only yours can be changed."),
+            screen("queue-held").built("from-chats"),
         ]),
         section("On a phone").id("phone").of([
             says("What's decided, drawn by the same code for a phone in a compact layout, in the column the transcript has there, with a line's Open only its arrow and a chip that gives way, as O7 decided, and what follows what a line names on the rows under it, as O8 decided."),

@@ -125,13 +125,18 @@ impl Assembly {
             What::Box { boxed, children } if !matches!(boxed.kind, BoxKind::Each { .. }) => {
                 self.placed(boxed.id.as_ref(), at);
                 let name = boxed.kind.name();
-                let parts = children
+                let parts: Vec<model::Part> = children
                     .into_iter()
                     .filter_map(|child| {
                         let (what, at) = self.taken(child);
                         self.part(what, at, name, IN_AN_ARRANGEMENT)
                     })
                     .collect();
+                let side_by_side = matches!(boxed.kind, BoxKind::Across)
+                    || matches!(boxed.kind, BoxKind::Grid(columns) if columns > 1);
+                if side_by_side && parts.iter().filter(|part| holds_a_section(part)).count() > 1 {
+                    self.refused.push(Refusal { at, problem: Problem::SectionsSideBySide { within: name } });
+                }
                 Some(model::Part::Arranged(Arranged { frame: boxed, parts }))
             }
             other => {
@@ -248,5 +253,14 @@ impl Assembly {
             }
         }
         Choice { id, title, content, cost, sizing }
+    }
+}
+
+/// Whether a part is a section, or an arrangement with one in it.
+fn holds_a_section(part: &model::Part) -> bool {
+    match part {
+        model::Part::Section(_) => true,
+        model::Part::Arranged(arranged) => arranged.parts.iter().any(holds_a_section),
+        model::Part::Question(_) | model::Part::Note(_) | model::Part::Decided(_) | model::Part::Rail(_) => false,
     }
 }

@@ -17,7 +17,7 @@ pub(crate) fn laid_out() -> Board {
     board("Search in the sidebar").of([
         says("Where search lives in the sidebar, and what it finds."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            stack().gap(Space::XXLarge).width(560).of([
+            stack().gap(Space::XXLarge).width(1000).of([
                 section("Now").id("now").of([
                     says("The sidebar as built. Search's row does nothing when pressed."),
                     across().gap(Space::Large).align(Align::Start).of([
