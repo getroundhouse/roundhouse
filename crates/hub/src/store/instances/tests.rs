@@ -119,18 +119,45 @@ fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroye
     let (project, provider) = ("r".into(), "incus".into());
 
     store.base_image_building(&"old".into(), &project, &provider).unwrap();
-    let while_building = store.current_base_image(&project, &provider).unwrap();
+    let current = |provider: &str| store.current_base_image(&project, &provider.into()).unwrap().map(|image| image.id);
+    let while_building = current("incus");
     store.base_image_built(&"old".into(), &"abc123".into()).unwrap();
     store.base_image_building(&"new".into(), &project, &provider).unwrap();
-    let with_another_building = store.current_base_image(&project, &provider).unwrap();
-    let elsewhere = store.current_base_image(&project, &"ec2".into()).unwrap();
+    let with_another_building = current("incus");
+    let elsewhere = current("ec2");
     let unfinished: Vec<_> = store.take_unfinished_instances().unwrap().into_iter().map(|i| i.id.to_string()).collect();
     store.instance_destroyed(&"old".into()).unwrap();
-    let once_destroyed = store.current_base_image(&project, &provider).unwrap();
+    let once_destroyed = current("incus");
 
     assert_eq!(while_building, None, "one being built is no workspace's to copy");
     assert_eq!(with_another_building, Some("old".into()), "the newest that was built");
     assert_eq!(elsewhere, None, "an image is one provider's");
     assert_eq!(unfinished, ["new"], "the build an earlier hub left, and not the image it built");
     assert_eq!(once_destroyed, None);
+}
+
+#[test]
+fn a_project_s_base_images_past_keeping_on_a_provider_are_all_but_its_newest_two_that_were_built() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let (project, provider) = ("r".into(), "incus".into());
+    let built = |id: &str, provider: &str, commit: &str| {
+        store.base_image_building(&id.into(), &project, &provider.into()).unwrap();
+        store.base_image_built(&id.into(), &commit.into()).unwrap();
+    };
+
+    built("first", "incus", "aaa");
+    built("second", "incus", "bbb");
+    let with_two = store.base_images_past_keeping(&project, &provider).unwrap();
+    built("elsewhere", "ec2", "bbb");
+    built("third", "incus", "ccc");
+    built("fourth", "incus", "ccc");
+    store.base_image_building(&"fifth".into(), &project, &provider).unwrap();
+
+    let current = store.current_base_image(&project, &provider).unwrap().unwrap();
+    assert_eq!((current.id.as_str(), current.commit.as_str()), ("fourth", "ccc"), "the newest that was built");
+    assert!(with_two.is_empty(), "the one a workspace is a copy of, and the one before it, are kept: {with_two:?}");
+    let past = store.base_images_past_keeping(&project, &provider).unwrap();
+    let past: Vec<String> = past.iter().map(ToString::to_string).collect();
+    assert_eq!(past, ["second", "first"], "and not another provider's, or one being built");
 }

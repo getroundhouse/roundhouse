@@ -1,11 +1,26 @@
-use protocol::client::ErrorCode;
-use protocol::model::{ProviderName, RepoUrl, WorkspaceStatus};
-use protocol::worker::{BaseImagePrepared, PrepareBaseImage, RepoSource, WorkerRequest, WorkerResponse};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
-use crate::hub::stand_in_workers::hub_keeping_base_images;
+use protocol::client::ErrorCode;
+use protocol::model::{Branch, Branches, CommitId, Head, InstanceId, ProviderName, RepoUrl, WorkspaceStatus};
+use protocol::worker::{
+    BaseImagePrepared, PrepareBaseImage, PrepareWorkspace, RepoSource, WorkerRequest, WorkerResponse, WorkspaceReady,
+};
+
+use super::Ages;
+use super::renewing::due;
+use crate::hub::Hub;
+use crate::hub::stand_in_workers::{TIMEOUT, hub_keeping_base_images};
+use crate::store::BaseImage;
 
 fn remote_url() -> RepoUrl {
     RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap()
+}
+
+/// The image a new workspace of the project is a copy of.
+fn current(hub: &Hub, provider: &ProviderName) -> Option<InstanceId> {
+    hub.store.current_base_image(&"r".into(), provider).unwrap().map(|image| image.id)
 }
 
 fn prepared(request: &WorkerRequest) -> Option<PrepareBaseImage> {
@@ -16,7 +31,7 @@ fn prepared(request: &WorkerRequest) -> Option<PrepareBaseImage> {
 #[tokio::test]
 async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_of_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
     let url = remote_url();
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap();
 
@@ -35,13 +50,13 @@ async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_
     let [preparing] = preparing.as_slice() else { panic!("one machine was to be set up: {preparing:?}") };
     let source = RepoSource::Clone { url: url.as_str().to_owned() };
     assert_eq!((preparing.repo_name.as_str(), &preparing.source, &preparing.script), ("repo", &source, &None));
-    assert_eq!(hub.store.current_base_image(&"r".into(), &first.provider).unwrap().as_ref(), Some(image));
+    assert_eq!(current(&hub, &first.provider).as_ref(), Some(image));
 }
 
 #[tokio::test]
 async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the_image_s_machine_goes() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), |request| {
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |request| {
         let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
         prepared(request).map(|_| Ok(WorkerResponse::BaseImagePrepared(failed)))
     });
@@ -56,13 +71,13 @@ async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the
     assert!(asked.base_images_made().is_empty(), "a machine whose script failed was kept as an image");
     let after = hub.store.recorded_instances().unwrap();
     assert_eq!(after, before, "the image's machine and the workspace's are both gone");
-    assert_eq!(hub.store.current_base_image(&"r".into(), &ProviderName::from(ProviderName::LOCAL)).unwrap(), None);
+    assert_eq!(current(&hub, &ProviderName::from(ProviderName::LOCAL)), None);
 }
 
 #[tokio::test]
 async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_too() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     hub.workspace_archive(made.id.clone(), false).await.unwrap();
@@ -74,4 +89,127 @@ async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_
     let [image] = images.as_slice() else { panic!("one image was to be made, and these were: {images:?}") };
     let copy = (made.instance_id.clone(), Some(image.clone()));
     assert_eq!(asked.instances_made(), [(image.clone(), None), copy.clone(), copy], "made again from the same image");
+}
+
+/// Waits for the build of another image, which a workspace's making started, to end.
+async fn built(hub: &Hub, provider: &ProviderName) {
+    let gate = hub.base_image_gates.of(&"r".into(), provider);
+    waiting::task::until(TIMEOUT, "the build of another image to end", || gate.try_lock().is_ok()).await;
+}
+
+/// Whether a build is under way. Read as a workspace is made, it says whether making it started one.
+fn building(hub: &Hub, provider: &ProviderName) -> bool {
+    hub.base_image_gates.of(&"r".into(), provider).try_lock().is_err()
+}
+
+#[test]
+fn an_image_is_due_another_a_day_old_where_the_default_branch_moved_and_a_week_old_whatever_changed() {
+    const HOUR: i64 = 3_600_000;
+    let image = BaseImage { id: "image".into(), commit: "aaa".into(), built_at_ms: 0 };
+    let (same, moved) = (CommitId::from("aaa"), CommitId::from("bbb"));
+    let due_at = |hours: i64, tip: Option<&CommitId>, failed_at: Option<i64>| {
+        due(&image, tip, failed_at.map(|at| at * HOUR), hours * HOUR, Ages::DEFAULT)
+    };
+
+    assert!(!due_at(23, Some(&moved), None), "under a day old");
+    assert!(due_at(24, Some(&moved), None), "a day old, and the default branch has moved");
+    assert!(!due_at(6 * 24, Some(&same), None), "the default branch is where it was");
+    assert!(!due_at(6 * 24, None, None), "nobody says where the default branch is");
+    assert!(due_at(7 * 24, Some(&same), None), "a week old");
+    assert!(!due_at(8 * 24, None, Some(7 * 24 + 1)), "a build of another failed within the day");
+    assert!(due_at(8 * 24 + 1, None, Some(7 * 24 + 1)), "a day after that build failed");
+}
+
+#[tokio::test]
+async fn a_workspace_made_from_an_old_image_has_another_built_apart_and_its_project_keeps_the_newest_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let any_is_old = Ages { old: Duration::ZERO, ..Ages::DEFAULT };
+    let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_old, |_| None);
+    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+
+    let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    built(&hub, &first.provider).await;
+    let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
+    built(&hub, &first.provider).await;
+
+    let images = asked.base_images_made();
+    let [oldest, before, newest] = images.as_slice() else { panic!("three were to be built: {images:?}") };
+    let expected = [
+        (oldest.clone(), None),
+        (first.instance_id.clone(), Some(oldest.clone())),
+        (before.clone(), None),
+        (second.instance_id.clone(), Some(before.clone())),
+        (newest.clone(), None),
+    ];
+    assert_eq!(asked.instances_made(), expected, "each workspace a copy of the newest there was as it was made");
+    assert_eq!(current(&hub, &first.provider).as_ref(), Some(newest));
+    assert!(hub.store.recorded_instance(oldest).unwrap().is_none(), "the oldest of three is destroyed");
+    assert!(hub.store.recorded_instance(before).unwrap().is_some(), "the one before the newest is kept");
+    assert_eq!(asked.instances_destroyed(), 1);
+}
+
+#[tokio::test]
+async fn an_image_that_can_t_be_built_again_leaves_the_one_there_is_and_isn_t_tried_for_the_next_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let any_is_old = Ages { old: Duration::ZERO, ..Ages::DEFAULT };
+    let builds = Arc::new(AtomicUsize::new(0));
+    let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_old, move |request| {
+        let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
+        // Every build but the project's first fails.
+        let later = prepared(request).is_some() && builds.fetch_add(1, Ordering::SeqCst) > 0;
+        later.then_some(Ok(WorkerResponse::BaseImagePrepared(failed)))
+    });
+    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+
+    let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    built(&hub, &first.provider).await;
+    let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
+    let tried_again = building(&hub, &first.provider);
+
+    let images = asked.base_images_made();
+    let [image] = images.as_slice() else { panic!("only the first was to be kept as an image: {images:?}") };
+    assert_eq!(current(&hub, &first.provider).as_ref(), Some(image));
+    let made = asked.instances_made();
+    assert_eq!(made.len(), 4, "the image, a workspace, the build that failed, and a workspace: {made:?}");
+    assert_eq!(made[3], (second.instance_id.clone(), Some(image.clone())), "a copy of the image the project has");
+    assert_eq!(asked.instances_destroyed(), 1, "the machine of the build that failed goes");
+    assert!(!tried_again, "a build that failed is tried again for the next workspace made");
+}
+
+/// What a worker says of a workspace it made, on a branch at `tip`.
+fn ready_at(prepare: &PrepareWorkspace, tip: &str) -> WorkerResponse {
+    let on = Branch { name: prepare.branch.clone(), tip: tip.into(), upstream: None };
+    WorkerResponse::WorkspaceReady(WorkspaceReady {
+        path: format!("/ws/{}", prepare.workspace_name),
+        branch: prepare.branch.clone(),
+        base_ref: "origin/main".into(),
+        warnings: Vec::new(),
+        branches: Some(Branches { head: Head::Branch { name: prepare.branch.clone() }, had: vec![on] }),
+    })
+}
+
+#[tokio::test]
+async fn a_workspace_that_starts_past_the_commit_of_a_day_old_image_has_another_built_and_one_at_it_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let any_is_a_day_old = Ages { behind: Duration::ZERO, ..Ages::DEFAULT };
+    let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_a_day_old, |request| {
+        if prepared(request).is_some() {
+            let at = BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: "aaa".into() };
+            return Some(Ok(WorkerResponse::BaseImagePrepared(at)));
+        }
+        let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };
+        // The default branch moves on once `birch` is made.
+        Some(Ok(ready_at(prepare, if prepare.workspace_name == "birch" { "aaa" } else { "bbb" })))
+    });
+    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+
+    let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let for_one_at_it = building(&hub, &first.provider);
+    hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
+    let for_one_past_it = building(&hub, &first.provider);
+    built(&hub, &first.provider).await;
+
+    assert!(!for_one_at_it, "an image at the default branch's newest commit was built again");
+    assert!(for_one_past_it, "an image the default branch has moved on from wasn't built again");
+    assert_eq!(asked.base_images_made().len(), 2);
 }
