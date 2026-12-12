@@ -1,6 +1,6 @@
 // The Dimensions foundation board: how each client is designed for its device, the three dimensions what's drawn
-// varies by, what each decides, and the combinations that are real. Each dimension and where each width starts are
-// drawn from `look` as the board is drawn. The gallery's screens show what isn't built.
+// varies by, what each decides, and what each app starts with. Each dimension and where each width starts are drawn
+// from `look` as the board is drawn. The gallery's screens show what isn't built.
 
 use board::prelude::*;
 
@@ -40,7 +40,7 @@ fn settings_row(_: Width) -> Part {
 
 pub fn dimensions() -> Board {
     board("Dimensions").status(Status::ReadyForReview).of([
-        says("How Roundhouse is designed for each device: the three dimensions what's drawn varies by, what each decides, and the combinations of them that are real."),
+        says("How Roundhouse is designed for each device: the three dimensions what's drawn varies by, what each decides, and what each app starts with."),
         section("Principles").id("principles").of([
             says("The principles every client is designed by."),
             stack().of([
@@ -155,13 +155,19 @@ pub fn dimensions() -> Board {
                 .of([screen("phone/ipad-workspaces").id("ipad")]),
             ]),
         ]),
-        section("Combinations").id("combinations").of([
-            says("The few combinations that are real have names, each for a kind of device rather than a product."),
-            stack().of([explained(
-                "A computer and a phone",
-                "A computer is a desk with a pointer: the desktop app, on a Mac, Windows or Linux. A phone is a handheld with touch: the iPhone app. Neither names a width, which is the window's. A tablet gets a name once one is real.",
-            )
-            .of([each([Combination::COMPUTER, Combination::PHONE]).draws(drawn_on)])]),
+        section("What each app starts with").id("combinations").of([
+            says("Each app starts with a reach and an input, and takes its width from its window."),
+            stack().of([
+                explained(
+                    "The desktop app and the iPhone app",
+                    "The desktop app starts as a computer, at a desk with a pointer, on a Mac, Windows or Linux. The iPhone app starts as a phone, at a handheld with touch.",
+                )
+                .of([each([Combination::COMPUTER, Combination::PHONE]).draws(drawn_on)]),
+                explained(
+                    "An app may leave a feature out",
+                    "An app leaves out a feature that doesn't make sense there, or isn't built there yet, and a board doesn't draw it for that app.",
+                ),
+            ]),
         ]),
         section("Not a dimension yet").id("not-yet").of([
             says("What would be a dimension if the app had it."),
