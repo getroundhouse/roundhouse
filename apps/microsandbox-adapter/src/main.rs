@@ -1,5 +1,9 @@
 //! The adapter of the microsandbox provider, as `docs/decisions/microsandbox-adapter.md` says.
 
+// Proving that making a sandbox from a base image is `Send` recurses through microsandbox's futures, deeper than the
+// default 128 allows.
+#![recursion_limit = "256"]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
