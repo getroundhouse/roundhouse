@@ -71,6 +71,9 @@ use std::{
 use uuid::Uuid;
 
 pub(crate) mod a11y;
+// Changed for Roundhouse: optional timings for one window without the always-on profiler.
+mod frame_history;
+pub use frame_history::FrameSample;
 mod native_view;
 mod prompts;
 
@@ -1609,6 +1612,8 @@ pub struct Window {
     pub(crate) input_rate_tracker: Rc<RefCell<InputRateTracker>>,
     #[cfg(feature = "profiler")]
     pub(crate) window_profiler: profiler::WindowProfiler,
+    // Changed for Roundhouse: only time draws, submissions and input while observing.
+    frame_history: Option<Box<frame_history::FrameHistory>>,
     last_input_modality: InputModality,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
@@ -2811,6 +2816,7 @@ impl Window {
             input_rate_tracker,
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
+            frame_history: None,
             last_input_modality: InputModality::Mouse,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
@@ -4263,6 +4269,9 @@ impl Window {
         let frame_dirty = self.invalidator.take_frame_dirty();
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_draw();
+        if let Some(history) = &mut self.frame_history {
+            history.begin(self.invalidator.update_count());
+        }
 
         // Set up the per-App arena for element allocation during this draw.
         // This ensures that multiple test Apps have isolated arenas.
@@ -4431,6 +4440,9 @@ impl Window {
                 .end_draw(frame_dirty.dirty_at, frame_dirty.invalidations);
             self.debug_frame_overlay.record_frame(draw_duration);
         }
+        if let Some(history) = &mut self.frame_history {
+            history.drawn();
+        }
 
         // Exit the scope to obtain the arena-clear token this draw owes; the
         // scope's teardown itself happens in `ElementArenaScope::drop`.
@@ -4463,7 +4475,14 @@ impl Window {
         let _foreground_turn = profiler::journal::foreground_turn();
         #[cfg(feature = "profiler")]
         let present_start = Instant::now();
+        let submit = self.frame_history.as_ref().map(|_| Instant::now());
         self.platform_window.draw(&self.rendered_frame.scene);
+        if let (Some(history), Some(start)) = (&mut self.frame_history, submit) {
+            history.submitted(
+                start,
+                self.invalidator.is_dirty() || !self.next_frame_callbacks.borrow().is_empty(),
+            );
+        }
         #[cfg(feature = "profiler")]
         self.window_profiler.record_present(
             present_start,
@@ -4558,10 +4577,16 @@ impl Window {
         let scale_factor = self.scale_factor();
         #[cfg(feature = "profiler")]
         let request_layout_start = Instant::now();
+        if let Some(history) = &mut self.frame_history {
+            history.layout();
+        }
         let mut root_element = self.root.as_ref().unwrap().clone().into_any_element();
         let root_layout_id = root_element.request_layout(self, cx);
         #[cfg(feature = "profiler")]
         let prepaint_start = Instant::now();
+        if let Some(history) = &mut self.frame_history {
+            history.prepaint();
+        }
         self.layout_engine
             .as_mut()
             .unwrap()
@@ -4601,6 +4626,9 @@ impl Window {
         // Now actually paint the elements.
         #[cfg(feature = "profiler")]
         let paint_start = Instant::now();
+        if let Some(history) = &mut self.frame_history {
+            history.paint();
+        }
         self.invalidator.set_phase(DrawPhase::Paint);
         root_element.paint(self, cx);
 
@@ -4623,6 +4651,9 @@ impl Window {
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         self.paint_inspector_hitbox(cx);
+        if let Some(history) = &mut self.frame_history {
+            history.painted();
+        }
 
         #[cfg(feature = "profiler")]
         self.window_profiler
@@ -6715,6 +6746,8 @@ impl Window {
     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
+        let measured_input = self.frame_history.as_ref()
+            .map(|_| (Instant::now(), matches!(event, PlatformInput::Scroll(_))));
         let update_count_before = self.invalidator.update_count();
         // Track input modality for focus-visible styling and hover suppression.
         // Hover is suppressed during keyboard modality so that keyboard navigation
@@ -6876,6 +6909,9 @@ impl Window {
         let caused_invalidation = self.invalidator.update_count() > update_count_before;
         if caused_invalidation {
             self.input_rate_tracker.borrow_mut().record_input();
+            if let (Some(history), Some((start, scrolled))) = (&mut self.frame_history, measured_input) {
+                history.input(start, scrolled);
+            }
         }
         #[cfg(feature = "profiler")]
         self.window_profiler.end_input(caused_invalidation);

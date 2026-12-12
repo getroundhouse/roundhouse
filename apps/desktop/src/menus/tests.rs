@@ -68,7 +68,7 @@ fn off_the_mac_the_menus_are_arranged_as_windows_arranges_them() {
         let menus = arranged(system);
 
         let names: Vec<&str> = menus.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["File", "Edit", "View", "Help"], "{system:?}");
+        assert_eq!(names, ["File", "Edit", "View", "Developer", "Help"], "{system:?}");
         let file = [
             "New Workspace",
             "New Chat",
@@ -102,7 +102,7 @@ fn off_the_mac_the_menus_are_arranged_as_windows_arranges_them() {
             ],
             "with nothing for macOS to add"
         );
-        assert_eq!(menus[3].1, ["Check for Updates…", "-", "About Roundhouse"], "{system:?}");
+        assert_eq!(menus[4].1, ["Check for Updates…", "-", "About Roundhouse"], "{system:?}");
     }
 }
 
@@ -111,7 +111,7 @@ fn a_mac_has_its_app_menu_and_its_window_menu() {
     let menus = arranged(System::Mac);
 
     let names: Vec<&str> = menus.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Roundhouse", "File", "Edit", "View", "Window"]);
+    assert_eq!(names, ["Roundhouse", "File", "Edit", "View", "Developer", "Window"]);
     let app_menu = [
         "About Roundhouse",
         "Check for Updates…",
@@ -152,7 +152,7 @@ fn a_mac_has_its_app_menu_and_its_window_menu() {
         "-",
     ];
     assert_eq!(menus[3].1, view, "for Enter Full Screen");
-    assert_eq!(menus[4].1, ["-", "Minimize", "Zoom"]);
+    assert_eq!(menus[5].1, ["-", "Minimize", "Zoom"]);
 }
 
 #[test]

@@ -8,7 +8,7 @@ use look::Typeset as _;
 use protocol::client::{HubStart, HubStatus};
 
 use super::restarts::restart_note;
-use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, title_bar, window_buttons};
+use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, performance, title_bar, window_buttons};
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::{self, AtTheTop, Side};
@@ -22,7 +22,7 @@ impl Render for AppView {
         if window.focused(cx).is_none() {
             self.focus_what_shows(window, cx);
         }
-        self.keep_menus_current(cx);
+        self.keep_menus_current(window, cx);
         self.keep_dialog_current(cx);
         self.place_sidebars(window, cx);
         let arranged = crate::sidebar::arrange(self, window, cx);
@@ -41,7 +41,8 @@ impl Render for AppView {
                 .root(div(), window, cx)
                 .child(crate::settings::page(&self.settings_focus, width, back, hub, chosen))
                 .children(corner::menus(self, window, cx))
-                .children(window_buttons::of_windows(window, cx));
+                .children(window_buttons::of_windows(window, cx))
+                .children(performance::panel(window, cx));
         }
         let main = self.beside_the_sidebar(home, window, cx);
         // Built only while some of it shows.
@@ -64,6 +65,7 @@ impl Render for AppView {
             .children(corner::menus(self, window, cx))
             .child(corner::corner(window, cx))
             .children(window_buttons::of_windows(window, cx))
+            .children(performance::panel(window, cx))
     }
 }
 
@@ -158,6 +160,7 @@ impl AppView {
             .bg(background)
             .text_color(foreground)
             .typeset(look::Type::Body, window)
+            .on_action(cx.listener(performance::toggle))
             .on_action(cx.listener(|t, _: &OpenSettings, window, cx| t.open_settings(window, cx)))
             .on_action(cx.listener(|t, _: &CloseSettings, window, cx| t.close_settings(window, cx)))
             // F10 opens the menus wherever the app draws them.

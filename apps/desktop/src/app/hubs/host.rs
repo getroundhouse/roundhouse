@@ -94,7 +94,7 @@ impl Hubs {
             view.present_pending(window, cx);
             view.focus_what_shows(window, cx);
             view.menus_say = None;
-            view.keep_menus_current(cx);
+            view.keep_menus_current(window, cx);
             quitting::ask_first(window, cx);
         });
         cx.notify();

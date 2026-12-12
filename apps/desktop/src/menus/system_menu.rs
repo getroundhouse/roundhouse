@@ -6,7 +6,8 @@ use crate::workspace_pane::Showing;
 use crate::{
     About, AddRepository, ArchiveWorkspace, CheckForUpdates, CloseChat, Find, FindNext, FindPrevious, GoBack,
     GoForward, Hide, HideOthers, MarkWorkspace, Minimize, NewChat, NewTerminal, NewWorkspace, NextChat, NextWorkspace,
-    OpenSettings, PreviousChat, PreviousWorkspace, Quit, SaveFile, ShowAll, ToggleDiff, ToggleSidebar, Zoom,
+    OpenSettings, PreviousChat, PreviousWorkspace, Quit, SaveFile, ShowAll, ToggleDiff, TogglePerformanceStats,
+    ToggleSidebar, Zoom,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,7 @@ impl System {
 pub(crate) struct Says {
     pub(crate) sidebar_open: bool,
     pub(crate) diff_open: bool,
+    pub(crate) performance_stats: bool,
     /// What ⌘W closes, rather than the chat behind it when it's a tab.
     pub(crate) showing: Showing,
     /// `None` while there's nothing to mark, when the item is greyed out.
@@ -64,10 +66,14 @@ pub(crate) fn show(says: Says, cx: &mut App) {
 
 /// Elsewhere there's no app menu: its Settings… and Quit end File, and About and Check for Updates… are in Help.
 pub(super) fn menus(system: System, says: Says) -> Vec<Menu> {
+    let stats = if says.performance_stats { "Hide Performance Stats" } else { "Show Performance Stats" };
+    let developer = Menu::new("Developer").items([MenuItem::action(stats, TogglePerformanceStats)]);
     match system {
-        System::Mac => vec![app_menu(), file_menu(system, says), edit_menu(), view_menu(system, says), window_menu()],
+        System::Mac => {
+            vec![app_menu(), file_menu(system, says), edit_menu(), view_menu(system, says), developer, window_menu()]
+        }
         System::Windows | System::Linux => {
-            vec![file_menu(system, says), edit_menu(), view_menu(system, says), help_menu()]
+            vec![file_menu(system, says), edit_menu(), view_menu(system, says), developer, help_menu()]
         }
     }
 }
