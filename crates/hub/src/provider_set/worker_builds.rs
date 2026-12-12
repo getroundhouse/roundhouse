@@ -15,7 +15,7 @@ pub(super) struct WorkerEntry {
     path: PathBuf,
 }
 
-/// One whose file can't be read is left out, and says why, so an adapter that needs it says the hub has no worker for
+/// One whose file can't be read is left out, and says why, so a provider that needs it says the hub has no worker for
 /// its target rather than get a path that isn't there.
 pub(super) fn with_checksums(entries: Vec<WorkerEntry>) -> Vec<WorkerBinary> {
     let mut builds = Vec::new();

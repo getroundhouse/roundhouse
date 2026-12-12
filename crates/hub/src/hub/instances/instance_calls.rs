@@ -13,7 +13,7 @@ use crate::store::{RecordedInstance, Store};
 use crate::worker_dial::Endpoint;
 
 impl Hub {
-    /// Run once the hub is serving, so a slow adapter can't keep clients waiting. An instance it can't destroy stays
+    /// Run once the hub is serving, so a slow provider can't keep clients waiting. An instance it can't destroy stays
     /// recorded for the next start.
     pub(crate) async fn settle_providers(self: Arc<Self>, unfinished: Vec<RecordedInstance>) {
         self.providers.say_hello().await;

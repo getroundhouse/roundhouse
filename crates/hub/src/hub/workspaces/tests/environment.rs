@@ -139,7 +139,7 @@ async fn creation_refuses_unusable_environments_before_recording_a_workspace_or_
     }
 }
 
-/// An adapter that doesn't say is taken to have separate machines whose clones go with their instances, which is the
+/// A provider that doesn't say is taken to have separate machines whose clones go with their instances, which is the
 /// second case. `NamesGitHas` carries the folder too, since which directories take a name follows where the worktree
 /// goes.
 #[tokio::test]

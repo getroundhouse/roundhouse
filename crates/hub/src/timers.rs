@@ -19,10 +19,10 @@ pub struct Timers {
     pub shutdown_grace: Duration,
     pub hello_within: Duration,
     /// The provider protocol's `HELLO_ANSWERED_WITHIN`.
-    pub adapter_hello_within: Duration,
+    pub provider_hello_within: Duration,
     /// How long the hub waits as it starts for a provider to list its instances, and for a worker an earlier hub left
     /// to dial. A slow provider has its sessions interrupted, and a worker that hasn't dialed isn't ended: its
-    /// workspace is disconnected until it dials. For an adapter, the provider protocol's
+    /// workspace is disconnected until it dials. For a provider, the provider protocol's
     /// `ANSWERED_AS_THE_HUB_STARTS_WITHIN`.
     pub before_serving: Duration,
     /// How often the hub looks at a workspace whose worker is another build.
@@ -64,7 +64,7 @@ impl Timers {
         shutdown_grace: Duration::from_secs(15),
         // A worker on this machine answers in milliseconds. Hitting this means something is wrong with it.
         hello_within: Duration::from_secs(10),
-        adapter_hello_within: protocol::provider::HELLO_ANSWERED_WITHIN,
+        provider_hello_within: protocol::provider::HELLO_ANSWERED_WITHIN,
         // The local provider answers in milliseconds, so this is reached by a provider that's stuck, or slow enough
         // that waiting for it would keep every client waiting.
         before_serving: protocol::provider::ANSWERED_AS_THE_HUB_STARTS_WITHIN,
@@ -152,7 +152,7 @@ mod tests {
                 picks_up_within,
                 shutdown_grace,
                 hello_within,
-                adapter_hello_within,
+                provider_hello_within,
                 before_serving,
                 look_every,
                 read_pace,
@@ -169,7 +169,7 @@ mod tests {
                 picks_up_within,
                 shutdown_grace,
                 hello_within,
-                adapter_hello_within,
+                provider_hello_within,
                 before_serving,
                 look_every,
                 read_pace,

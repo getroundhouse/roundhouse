@@ -16,13 +16,13 @@ use super::worker_builds::{WorkerEntry, with_checksums};
 use crate::error::JsonProblem;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_link;
-use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider, Program};
+use crate::provider_link::{PROGRAM_GRACE, Program, ProgramProvider, ProviderCommand};
 use crate::published_providers::PublishedProviders;
 use crate::published_workers::PublishedWorkers;
 
 pub(crate) struct ProviderSet {
     pub(super) by_name: HashMap<ProviderName, Arc<dyn Provider>>,
-    pub(super) adapters: Vec<Arc<AdapterProvider>>,
+    pub(super) programs: Vec<Arc<ProgramProvider>>,
     pub(super) default: Result<ProviderName, String>,
     pub(super) left_to_machine: BTreeSet<ProviderName>,
     pub(super) workers: WorkerBuilds,
@@ -63,15 +63,15 @@ fn sets_up_github() -> bool {
 impl Entry {
     /// The provider it names, whose program starts when first needed. `None` for an entry that names both a published
     /// provider and a program, or neither.
-    fn made(&self, making: &Making<'_>) -> Option<AdapterProvider> {
+    fn made(&self, making: &Making<'_>) -> Option<ProgramProvider> {
         let program = match (&self.provider, &self.program) {
             (Some(name), None) => Program::Published { name: name.clone(), providers: Arc::clone(making.providers) },
             (None, Some(path)) => Program::At(path.clone()),
             (Some(_), Some(_)) | (None, None) => return None,
         };
-        let open = provider_link::process(AdapterCommand { program, args: self.args.clone() }, making.machine.clone());
+        let open = provider_link::process(ProviderCommand { program, args: self.args.clone() }, making.machine.clone());
         let (name, hub_id, workers) = (self.name.to_string(), making.hub_id.clone(), Arc::clone(making.workers));
-        Some(AdapterProvider::new(name, hub_id, making.build, making.adapter_hello_within, open, workers))
+        Some(ProgramProvider::new(name, hub_id, making.build, making.provider_hello_within, open, workers))
     }
 }
 
@@ -79,7 +79,7 @@ impl Entry {
 pub(crate) struct Making<'a> {
     pub hub_id: &'a HubId,
     pub build: Build,
-    pub adapter_hello_within: Duration,
+    pub provider_hello_within: Duration,
     pub machine: &'a MachineEnvironment,
     pub workers: &'a Arc<PublishedWorkers>,
     pub providers: &'a Arc<PublishedProviders>,
@@ -98,7 +98,7 @@ impl ProviderSet {
         }
         Self {
             by_name,
-            adapters: Vec::new(),
+            programs: Vec::new(),
             default: Ok(default),
             left_to_machine: BTreeSet::new(),
             workers: WorkerBuilds::default(),
@@ -175,7 +175,7 @@ impl ProviderSet {
                 );
                 continue;
             }
-            let Some(adapter) = entry.made(making) else {
+            let Some(provider) = entry.made(making) else {
                 error!(
                     name: "provider.names_no_program",
                     provider = %entry.name,
@@ -186,7 +186,7 @@ impl ProviderSet {
             if !entry.set_up_github {
                 set.left_to_machine.insert(entry.name.clone());
             }
-            set.add(entry.name, Arc::new(adapter));
+            set.add(entry.name, Arc::new(provider));
         }
         if let Some(default) = parsed.default {
             if !set.by_name.contains_key(&default) {
@@ -202,18 +202,18 @@ impl ProviderSet {
         set
     }
 
-    pub(crate) fn add(&mut self, name: ProviderName, adapter: Arc<AdapterProvider>) {
-        self.by_name.insert(name, adapter.clone());
-        self.adapters.push(adapter);
+    pub(crate) fn add(&mut self, name: ProviderName, provider: Arc<ProgramProvider>) {
+        self.by_name.insert(name, provider.clone());
+        self.programs.push(provider);
     }
 
-    /// The kinds of machine the adapters make. Each says which in its hello, so this has every adapter say one. An
-    /// adapter that doesn't answer counts for what it last said, which is nothing if it never has, since it can
+    /// The kinds of machine the providers make. Each says which in its hello, so this has every provider say one. A
+    /// provider that doesn't answer counts for what it last said, which is nothing if it never has, since it can
     /// start no machine either.
     pub(crate) async fn machine_targets(&self) -> Vec<WorkerTarget> {
         self.say_hello().await;
         let mut targets = Vec::new();
-        for target in self.adapters.iter().flat_map(|adapter| adapter.capabilities().targets) {
+        for target in self.programs.iter().flat_map(|provider| provider.capabilities().targets) {
             if !targets.contains(&target) {
                 targets.push(target);
             }
@@ -221,18 +221,18 @@ impl ProviderSet {
         targets
     }
 
-    /// Says hello to every adapter, so a problem with one is logged before anything needs it.
+    /// Says hello to every provider, so a problem with one is logged before anything needs it.
     pub(crate) async fn say_hello(&self) {
         let mut hellos = JoinSet::new();
-        for adapter in &self.adapters {
-            let adapter = adapter.clone();
+        for provider in &self.programs {
+            let provider = provider.clone();
             hellos.spawn(async move {
-                if let Err(e) = adapter.say_hello().await {
+                if let Err(e) = provider.say_hello().await {
                     warn!(
                         name: "provider.no_hello",
-                        provider = adapter.name(),
+                        provider = provider.name(),
                         error = error_chain(&e),
-                        "A provider's adapter didn't say hello"
+                        "A provider's program didn't say hello"
                     );
                 }
             });
@@ -242,9 +242,9 @@ impl ProviderSet {
 
     pub(crate) async fn shut_down(&self) {
         let mut ending = JoinSet::new();
-        for adapter in &self.adapters {
-            let adapter = adapter.clone();
-            ending.spawn(async move { adapter.shut_down(ADAPTER_GRACE).await });
+        for provider in &self.programs {
+            let provider = provider.clone();
+            ending.spawn(async move { provider.shut_down(PROGRAM_GRACE).await });
         }
         ending.join_all().await;
     }

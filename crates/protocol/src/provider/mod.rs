@@ -1,5 +1,5 @@
-//! What a hub says to a provider's adapter, over the adapter's stdin and stdout. Requests are safe to repeat, so the
-//! hub can ask again if the adapter restarts before answering. They can overlap, and each reply names the one it
+//! What a hub says to a provider's program, over the program's stdin and stdout. Requests are safe to repeat, so the
+//! hub can ask again if the program restarts before answering. They can overlap, and each reply names the one it
 //! answers.
 
 mod hello;

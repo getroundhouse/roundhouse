@@ -46,8 +46,8 @@ impl fmt::Debug for TicketSecret {
     }
 }
 
-/// One word that a command line, an environment variable or a file holds as it is: its JSON, in unpadded base64url. An
-/// adapter only passes it on, so it can't depend on what's in it.
+/// One word that a command line, an environment variable or a file holds as it is: its JSON, in unpadded base64url. A
+/// provider only passes it on, so it can't depend on what's in it.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct WorkerTicket(String);

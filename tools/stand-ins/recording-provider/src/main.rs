@@ -1,4 +1,4 @@
-//! Stands in for the adapter of a provider other than the local one, which a test can't otherwise get, serving the
+//! Stands in for a provider other than the local one, which a test can't otherwise get, serving the
 //! local provider over the provider protocol. It writes what it made and started to files, since the local provider
 //! has no tools to show either in.
 
@@ -27,7 +27,7 @@ struct Args {
     #[arg(long)]
     instances: PathBuf,
     /// The folder where workers make worktrees: the hub's folder, or with `--per-workspace` a separate folder that
-    /// only the adapter's workers use.
+    /// only the provider's workers use.
     #[arg(long)]
     workspaces_root: PathBuf,
     /// The hub's folder where workers keep their clones.

@@ -30,7 +30,7 @@ pub enum ErrorCode {
     /// What it needs isn't there, such as GitHub's CLI or what's left of its hourly limit, so asking again won't help.
     Unavailable,
     Internal,
-    /// The hub, worker or provider adapter doesn't know the request, or can't read it, because it's older than
+    /// The hub, worker or provider doesn't know the request, or can't read it, because it's older than
     /// whoever asked. The caller hides, disables or does without whatever needed it.
     Unsupported,
     #[serde(other)]

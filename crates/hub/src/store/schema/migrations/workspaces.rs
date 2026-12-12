@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::store::{ByColumn, Columns, OneValue, StoreError, columns};
 
 /// Where each workspace's repository came from and its worker's environment, as JSON, kept off the client's record,
-/// so later operations never ask the provider's adapter again or flip a workspace between a checkout and a clone.
+/// so later operations never ask the provider's program again or flip a workspace between a checkout and a clone.
 /// Every workspace created before was made from its repository's checkout on the hub's machine.
 pub(super) const PLACEMENT: &str = r#"
     ALTER TABLE workspaces ADD COLUMN repo_source TEXT;

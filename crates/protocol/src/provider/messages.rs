@@ -15,13 +15,14 @@ use crate::model::InstanceId;
 /// Apart from the client and worker protocols', so a break in one doesn't break the other.
 pub const PROVIDER_PROTOCOL_VERSION: u32 = 1;
 
-/// How long an adapter has to answer the hub's hello, which it can do at once, since it needn't reach its provider to.
+/// How long a provider has to answer the hub's hello, which it can do at once, since it needn't reach where its
+/// instances are to.
 pub const HELLO_ANSWERED_WITHIN: Duration = Duration::from_secs(10);
-/// Far longer than a request should take, even a cloud's VM starting, so an adapter that lost one can't keep the hub
+/// Far longer than a request should take, even a cloud's VM starting, so a provider that lost one can't keep the hub
 /// waiting forever.
 pub const ANSWERED_WITHIN: Duration = Duration::from_mins(10);
-/// How long an adapter has to answer as the hub starts: for `list`, its start and hello included, and for a worker an
-/// earlier hub left to dial again. The hub interrupts a slower adapter's sessions, so one slow provider doesn't keep
+/// How long a provider has to answer as the hub starts: for `list`, its start and hello included, and for a worker an
+/// earlier hub left to dial again. The hub interrupts a slower provider's sessions, so one slow provider doesn't keep
 /// every client waiting.
 pub const ANSWERED_AS_THE_HUB_STARTS_WITHIN: Duration = Duration::from_secs(5);
 
@@ -62,7 +63,7 @@ pub enum ProviderRequest {
     OpenPreflight(super::OpenPreflight),
     MakeBaseImage(MakeBaseImage),
     WorkerState(WorkerState),
-    /// A request from a newer hub, which the adapter refuses with `Unsupported`.
+    /// A request from a newer hub, which the provider refuses with `Unsupported`.
     #[serde(other)]
     Unknown,
 }
@@ -89,13 +90,13 @@ pub enum ProviderFrame {
     Event { event: ProviderEvent },
 }
 
-/// An adapter's answer, in the form every protocol's replies take. An adapter refuses with `VersionMismatch` for a
+/// A provider's answer, in the form every protocol's replies take. A provider refuses with `VersionMismatch` for a
 /// hello naming no version it speaks, or a request before hello, `Conflict` for another hub's hello, or a request the
 /// instance's state refuses, `NotFound` for an instance that isn't there, `Unavailable` when the provider has no room,
 /// such as no spot instances, `Unsupported` for what it doesn't do or can't read, and `Worker` for the rest.
 pub type ProviderOutcome = Outcome<ProviderResponse>;
 
-/// What an adapter tells its hub without being asked, so the hub needn't find out when a worker's stream breaks.
+/// What a provider tells its hub without being asked, so the hub needn't find out when a worker's stream breaks.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProviderEvent {

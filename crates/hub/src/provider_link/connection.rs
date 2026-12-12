@@ -25,10 +25,10 @@ use crate::frames::FrameReader;
 use crate::published_workers::PublishedWorkers;
 use crate::versions;
 
-/// How long an adapter gets to exit once its stdin closes.
-pub(crate) const ADAPTER_GRACE: Duration = Duration::from_secs(5);
+/// How long a provider's program gets to exit once its stdin closes.
+pub(crate) const PROGRAM_GRACE: Duration = Duration::from_secs(5);
 
-pub(crate) struct AdapterProvider {
+pub(crate) struct ProgramProvider {
     pub(super) name: String,
     pub(super) hub_id: HubId,
     pub(super) build: Build,
@@ -37,14 +37,14 @@ pub(crate) struct AdapterProvider {
     pub(super) capabilities: Mutex<Capabilities>,
     pub(super) environment: Mutex<WorkerEnvironment>,
     pub(super) connection: AsyncMutex<Option<Arc<Connection>>>,
-    /// Set once the hub is shutting down, which gives up on a hello in flight and starts no more adapters.
+    /// Set once the hub is shutting down, which gives up on a hello in flight and starts no more programs.
     pub(super) shut: watch::Sender<bool>,
-    /// Shared by every adapter, so a record is read once for the hub.
+    /// Shared by every provider, so a record is read once for the hub.
     pub(super) published: Arc<PublishedWorkers>,
 }
 
-impl AdapterProvider {
-    /// Its adapter starts when it's first asked something, or told to say hello.
+impl ProgramProvider {
+    /// Its program starts when it's first asked something, or told to say hello.
     pub(crate) fn new(
         name: String,
         hub_id: HubId,
@@ -67,7 +67,7 @@ impl AdapterProvider {
         }
     }
 
-    /// Connects to the adapter, so a problem with it is found before anything needs it.
+    /// Connects to the provider, so a problem with it is found before anything needs it.
     pub(crate) async fn say_hello(&self) -> Result<(), ProviderError> {
         self.connection().await.map(drop)
     }
@@ -87,7 +87,7 @@ impl AdapterProvider {
             return Ok(connection.clone());
         }
         let mut shut = self.shut.subscribe();
-        let shutting_down = || ProviderError::io(format!("starting provider {}'s adapter", self.name), shut_down());
+        let shutting_down = || ProviderError::io(format!("starting provider {}'s program", self.name), shut_down());
         if *shut.borrow() {
             return Err(shutting_down());
         }
@@ -95,7 +95,7 @@ impl AdapterProvider {
             opened = (self.open)() => opened,
             _ = shut.wait_for(|shut| *shut) => return Err(shutting_down()),
         };
-        let opened = opened.map_err(|e| ProviderError::io(format!("starting provider {}'s adapter", self.name), e))?;
+        let opened = opened.map_err(|e| ProviderError::io(format!("starting provider {}'s program", self.name), e))?;
         let connection = Connection::start(opened);
         let hello = Hello {
             protocol_version: versions::PROVIDERS.newest,
@@ -113,15 +113,15 @@ impl AdapterProvider {
         let outcome = answer?.ok_or_else(|| failed(exited()))?;
         let HelloReply { protocol_version, provider: called, build, capabilities, environment } = match outcome {
             ProviderOutcome::Response(response) => HelloReply::read(response).map_err(|other| unexpected(&other))?,
-            // Not with the adapter's own code, which would read as the answer to whatever needed the hello.
+            // Not with the provider's own code, which would read as the answer to whatever needed the hello.
             ProviderOutcome::Error(e) => return Err(failed(io::Error::other(e.message))),
         };
         if !versions::PROVIDERS.speaks(protocol_version) {
             let speaks = versions::PROVIDERS;
-            let chose = format!("the adapter chose protocol {protocol_version}, and this hub speaks {speaks}");
+            let chose = format!("the provider chose protocol {protocol_version}, and this hub speaks {speaks}");
             return Err(failed(io::Error::other(chose)));
         }
-        info!(name: "provider.said_hello", provider = self.name, called, build, "A provider's adapter said hello");
+        info!(name: "provider.said_hello", provider = self.name, called, build, "A provider's program said hello");
         *self.capabilities.lock() = capabilities;
         *self.environment.lock() = environment;
         *current = Some(connection.clone());
@@ -142,12 +142,12 @@ impl AdapterProvider {
                 Some(ProviderOutcome::Response(response)) => {
                     return R::Reply::read(response).map_err(|other| unexpected(&other));
                 }
-                Some(ProviderOutcome::Error(e)) => return Err(ProviderError::Adapter(e)),
+                Some(ProviderOutcome::Error(e)) => return Err(ProviderError::Answered(e)),
                 None if !asked_again => {
                     warn!(
                         name: "provider.exited_unanswered",
                         provider = self.name,
-                        "A provider's adapter exited before answering, so asking a new one"
+                        "A provider's program exited before answering, so asking a new one"
                     );
                     asked_again = true;
                 }
@@ -158,7 +158,7 @@ impl AdapterProvider {
 }
 
 fn exited() -> io::Error {
-    io::Error::new(io::ErrorKind::BrokenPipe, "its adapter exited")
+    io::Error::new(io::ErrorKind::BrokenPipe, "its program exited")
 }
 
 fn shut_down() -> io::Error {
@@ -166,11 +166,11 @@ fn shut_down() -> io::Error {
 }
 
 fn timed_out() -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, "its adapter didn't answer")
+    io::Error::new(io::ErrorKind::TimedOut, "its program didn't answer")
 }
 
 fn unexpected(response: &ProviderResponse) -> ProviderError {
-    ProviderError::io("a provider's adapter", io::Error::other(format!("unexpected answer {response:?}")))
+    ProviderError::io("a provider's program", io::Error::other(format!("unexpected answer {response:?}")))
 }
 
 pub(super) struct Connection {
@@ -190,7 +190,7 @@ impl Connection {
             tokio::spawn(async move {
                 exited.await;
                 if let Some(connection) = connection.upgrade().filter(|c| c.calls.is_open()) {
-                    warn!(name: "provider.exited", "A provider's adapter exited");
+                    warn!(name: "provider.exited", "A provider's program exited");
                     connection.calls.end();
                 }
             });
@@ -198,12 +198,12 @@ impl Connection {
         connection
     }
 
-    /// `None` if the adapter has gone without answering.
+    /// `None` if the provider has gone without answering.
     pub(super) async fn call(&self, request: &ProviderRequest) -> Result<Option<ProviderOutcome>, ProviderError> {
         let replied = match self.calls.send(|id| ProviderCall { id, request: request.clone() }).await {
             Ok(replied) => replied,
             Err(NotSent::Closed) => return Ok(None),
-            Err(e @ NotSent::Encoding(_)) => return Err(ProviderError::io("asking an adapter", io::Error::other(e))),
+            Err(e @ NotSent::Encoding(_)) => return Err(ProviderError::io("asking a provider", io::Error::other(e))),
         };
         Ok(replied.await.ok())
     }
@@ -221,7 +221,7 @@ impl Drop for Connection {
     fn drop(&mut self) {
         let Some(process) = self.process.get_mut().take() else { return };
         match tokio::runtime::Handle::try_current() {
-            Ok(runtime) => drop(runtime.spawn(async move { process.end(ADAPTER_GRACE).await })),
+            Ok(runtime) => drop(runtime.spawn(async move { process.end(PROGRAM_GRACE).await })),
             Err(_) => process.kill(),
         }
     }
@@ -236,24 +236,24 @@ async fn read_frames(connection: Weak<Connection>, reader: Box<dyn AsyncRead + S
             Ok(Some(line)) => line,
             Ok(None) => break,
             Err(e) => {
-                warn!(name: "provider.unread", error = error_chain(&e), "Couldn't read from a provider's adapter");
+                warn!(name: "provider.unread", error = error_chain(&e), "Couldn't read from a provider's program");
                 break;
             }
         };
         match frame::decode::<ProviderFrame>(line) {
             Ok(ProviderFrame::Reply { id, outcome }) => connection.calls.reply(id, outcome),
             Ok(ProviderFrame::Event { event }) => heard(&event),
-            // A reply from a newer adapter ends its call rather than leaving it to wait until the connection closes.
+            // A reply from a newer provider ends its call rather than leaving it to wait until the connection closes.
             Err(e) => {
                 if let Some(id) = frame::reply_id(line) {
-                    let message = format!("a reply from the provider's adapter this hub can't read: {e}");
+                    let message = format!("a reply from the provider's program this hub can't read: {e}");
                     connection.calls.reply(id, ProviderOutcome::Error(ApiError::new(ErrorCode::Worker, message)));
                 } else {
                     warn!(
                         name: "provider.frame_unread",
                         kind = ?e.classify(),
                         column = e.column(),
-                        "Ignoring a frame from a provider's adapter that didn't parse"
+                        "Ignoring a frame from a provider's program that didn't parse"
                     );
                 }
             }
@@ -278,7 +278,7 @@ fn heard(event: &ProviderEvent) {
 }
 
 #[async_trait]
-impl Provider for AdapterProvider {
+impl Provider for ProgramProvider {
     fn name(&self) -> &str {
         &self.name
     }
@@ -293,7 +293,7 @@ impl Provider for AdapterProvider {
     }
 
     fn starts_or_stops_within(&self) -> Duration {
-        // Each request to the adapter has as long, which is meant for a cloud's VM starting, since an adapter doesn't
+        // Each request to the provider has as long, which is meant for a cloud's VM starting, since a provider doesn't
         // say how long it takes. A start, up to its worker running, is two of them, a start and a connect.
         ANSWERED_WITHIN.saturating_mul(2)
     }
@@ -313,7 +313,7 @@ impl Provider for AdapterProvider {
         workers: &WorkerBuilds,
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
-        // The hub gives every adapter's start a ticket, and only the local provider's goes without.
+        // The hub gives every start a ticket but the local provider's, and this is never that one.
         let ticket = ticket.cloned().ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
         // Its targets come with its hello, which a start can be the first to need.
         self.say_hello().await?;

@@ -19,7 +19,7 @@ use tracing::Instrument as _;
 
 use super::{Hub, HubDirs};
 use crate::github_logins::Connect;
-use crate::provider_link::AdapterProvider;
+use crate::provider_link::ProgramProvider;
 use crate::provider_set::ProviderSet;
 use crate::session::{CarriedOver, Item, LiveSession, Starting};
 use crate::store::Store;
@@ -186,10 +186,10 @@ fn dialing_in_memory(mut hub: Hub, dial: crate::worker_dial::InMemoryDial) -> Hu
     hub
 }
 
-/// As `hub_in`, with `adapter` as the provider `elsewhere`.
-pub(crate) fn hub_with_adapter(dir: &Path, adapter: Arc<AdapterProvider>) -> Hub {
+/// As `hub_in`, with `provider` as the provider `elsewhere`.
+pub(crate) fn hub_with_provider(dir: &Path, provider: Arc<ProgramProvider>) -> Hub {
     let mut hub = hub_provided_by(dir, local(dir), vec![described()]);
-    hub.providers.add("elsewhere".into(), adapter);
+    hub.providers.add("elsewhere".into(), provider);
     hub
 }
 

@@ -219,7 +219,7 @@ impl Provider for InMemoryProvider {
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
         if self.asked.fail_environment.load(Ordering::SeqCst) {
-            return Err(ProviderError::io("environment", std::io::Error::other("adapter unavailable")));
+            return Err(ProviderError::io("environment", std::io::Error::other("provider unavailable")));
         }
         Ok(self.environment)
     }

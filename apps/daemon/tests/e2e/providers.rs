@@ -14,14 +14,14 @@ use crate::support::{TestDaemon, assistant_text, git, is_alive, read_all, starte
 /// Its limit for the hello here is far longer than the test waits for the hub to serve, so a hub that waited for the
 /// hello first fails, however fast or slow the machine.
 #[test]
-fn a_hub_serves_while_a_providers_adapter_has_yet_to_say_hello() {
-    let patient = Timers { adapter_hello_within: Duration::from_mins(10), ..Timers::FOR_TESTS };
+fn a_hub_serves_while_a_providers_program_has_yet_to_say_hello() {
+    let patient = Timers { provider_hello_within: Duration::from_mins(10), ..Timers::FOR_TESTS };
     let mut daemon = TestDaemon::start_with(vec![patient.env()]);
     daemon.kill_hub();
     // Reads what it's asked and never answers, until its stdin closes.
-    let adapter = daemon.path("silent-adapter");
-    process::testing::write_program(&adapter, "#!/bin/sh\nwhile read -r line; do :; done\n").unwrap();
-    let file = serde_json::json!({"default": "silent", "providers": [{"name": "silent", "program": adapter}]});
+    let provider = daemon.path("silent-provider");
+    process::testing::write_program(&provider, "#!/bin/sh\nwhile read -r line; do :; done\n").unwrap();
+    let file = serde_json::json!({"default": "silent", "providers": [{"name": "silent", "program": provider}]});
     std::fs::write(daemon.path("home/providers.json"), file.to_string()).unwrap();
 
     daemon.start_hub();
@@ -49,7 +49,7 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    daemon.make_through_separate_adapter();
+    daemon.make_through_separate_provider();
     std::fs::remove_dir_all(daemon.repo()).unwrap();
 
     let client = daemon.client();
@@ -91,7 +91,7 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
 
     repositories.set("R_project", "example/renamed");
     repositories.serve_at("R_project", &format!("file://{}", renamed.display()));
-    daemon.make_through_separate_adapter();
+    daemon.make_through_separate_provider();
     std::fs::remove_dir_all(daemon.repo()).unwrap();
     let client = daemon.client();
     wait_until("the hub to read the repository's new name", || {
@@ -123,7 +123,7 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
     let served = daemon.path("served.git");
     git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), served.to_str().unwrap()]);
     repositories.serve_at("R_project", &format!("file://{}", served.display()));
-    daemon.make_through_separate_adapter();
+    daemon.make_through_separate_provider();
     let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
 
@@ -152,11 +152,11 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    daemon.make_through_ephemeral_adapter();
+    daemon.make_through_ephemeral_provider();
     let client = daemon.client();
     let ws = client.workspace_create(&repo.id, Some("ephemeral-one".into()), None, None).unwrap();
     let wt = std::path::PathBuf::from(ws.path.as_deref().unwrap());
-    assert_eq!(wt, daemon.path("adapter-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
+    assert_eq!(wt, daemon.path("provider-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
     std::fs::write(wt.join("unpushed.txt"), "kept in hub bundle\n").unwrap();
     git(&wt, &["add", "unpushed.txt"]);
     git(&wt, &["commit", "-qm", "unpushed work"]);
@@ -164,7 +164,7 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
 
     let archived = client.workspace_archive(&ws.id, false).unwrap();
     assert_eq!(archived.status, WorkspaceStatus::Archived);
-    assert!(!daemon.path("adapter-clones").exists(), "ephemeral destroy wiped the adapter's clones directory");
+    assert!(!daemon.path("provider-clones").exists(), "ephemeral destroy wiped the provider's clones directory");
     let meta_path = daemon.path(&format!("home/bundles/{}.json", ws.id));
     let bundle_path = daemon.path(&format!("home/bundles/{}.bundle", ws.id));
     assert!(meta_path.exists(), "hub stored the archived metadata");
@@ -179,17 +179,17 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     assert_eq!(std::fs::read_to_string(restored_wt.join("unpushed.txt")).unwrap(), "kept in hub bundle\n");
 }
 
-/// The provider protocol's `Start` asks for them, so an adapter can put the hub's own build of the worker on another
+/// The provider protocol's `Start` asks for them, so a provider can put the hub's own build of the worker on another
 /// machine.
 #[test]
-fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
+fn a_hub_gives_a_provider_the_worker_builds_its_providers_file_names() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let worker = daemon.path("linux-roundhoused");
     std::fs::write(&worker, "a linux worker").unwrap();
 
-    daemon.make_through_an_adapter_given(
+    daemon.make_through_a_provider_given(
         &serde_json::json!([{"target": "aarch64-unknown-linux-gnu", "path": worker.to_str().unwrap()}]),
     );
     let client = daemon.client();
@@ -204,9 +204,9 @@ fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
 }
 
 #[test]
-fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_on() {
+fn a_providers_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_on() {
     let mut daemon = TestDaemon::start();
-    daemon.make_through_an_adapter();
+    daemon.make_through_a_provider();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
     assert_eq!(workspace.provider.as_str(), "recording");
@@ -231,9 +231,9 @@ fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
 }
 
 #[test]
-fn a_ticket_an_adapter_was_given_admits_no_second_worker() {
+fn a_ticket_a_provider_was_given_admits_no_second_worker() {
     let mut daemon = TestDaemon::start();
-    daemon.make_through_an_adapter();
+    daemon.make_through_a_provider();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     let (_, ticket) = daemon.tickets_given().pop().unwrap();
@@ -257,12 +257,12 @@ fn a_ticket_an_adapter_was_given_admits_no_second_worker() {
 }
 
 #[test]
-fn an_adapters_worker_that_dials_is_sent_the_hubs_tool_servers() {
+fn a_providers_worker_that_dials_is_sent_the_hubs_tool_servers() {
     use crate::tool_servers::{CALL, KEY, Took, add, stand_in};
 
     let (url, heard) = stand_in();
     let mut daemon = TestDaemon::start();
-    daemon.make_through_an_adapter();
+    daemon.make_through_a_provider();
     let client = daemon.client();
     add(&client, url);
     let (workspace, chat) = daemon.workspace(&client);

@@ -91,10 +91,10 @@ impl Drop for Hub {
 impl TestDaemon {
     /// Read from the record the worker makes once it holds its instance, so it needs neither `ps` nor a Unix.
     pub(crate) fn worker_pid(&self) -> u32 {
-        let adapters = std::fs::read_dir(self.path("adapter-instances")).into_iter().flatten();
+        let providers = std::fs::read_dir(self.path("provider-instances")).into_iter().flatten();
         let local = std::fs::read_dir(self.paths().instances_dir).into_iter().flatten();
         let running: Vec<u32> = local
-            .chain(adapters)
+            .chain(providers)
             .flatten()
             .filter_map(|instance| {
                 process::ProcessRecord::read(&instance.path().join(protocol::paths::WORKER_RECORD_FILE))
@@ -106,11 +106,11 @@ impl TestDaemon {
         running[0]
     }
 
-    /// Prints the workers' logs and the recording adapter's, since a worker that couldn't answer its hub may only say
+    /// Prints the workers' logs and the recording provider's, since a worker that couldn't answer its hub may only say
     /// why there.
     fn print_worker_logs(&self) {
         const KEPT: usize = 2000;
-        let dirs = [self.paths().worker_logs_dir, self.path("adapter-instances")];
+        let dirs = [self.paths().worker_logs_dir, self.path("provider-instances")];
         let logs = dirs.iter().flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten()).flatten();
         for log in logs.filter(|log| log.path().extension().is_some_and(|extension| extension == "log")) {
             let Ok(written) = std::fs::read(log.path()) else { continue };
@@ -158,9 +158,9 @@ impl TestDaemon {
     }
 
     fn kill_what_hubs_left_running(&self) {
-        let adapters = std::fs::read_dir(self.path("adapter-instances")).into_iter().flatten();
+        let providers = std::fs::read_dir(self.path("provider-instances")).into_iter().flatten();
         let local = std::fs::read_dir(self.paths().instances_dir).into_iter().flatten();
-        for instance in local.chain(adapters).flatten() {
+        for instance in local.chain(providers).flatten() {
             let agents = std::fs::read_dir(instance.path().join("agents")).into_iter().flatten().flatten();
             let worker = instance.path().join(protocol::paths::WORKER_RECORD_FILE);
             for record in std::iter::once(worker).chain(agents.map(|agent| agent.path())) {

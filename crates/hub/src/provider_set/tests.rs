@@ -8,7 +8,7 @@ use providers::{Capabilities, ProviderError, WorkerBinary};
 use super::*;
 use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
-use crate::provider_link::tests::{adapter_making, adapter_that_cant_start};
+use crate::provider_link::tests::{provider_making, provider_that_cant_start};
 use crate::published_providers::PublishedProviders;
 use crate::published_providers::tests::nowhere;
 use crate::published_workers::PublishedWorkers;
@@ -27,12 +27,12 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
     }))
 }
 
-fn adapter(dir: &Path, name: &str) -> PathBuf {
-    adapter_with(dir, name, Capabilities::default())
+fn stand_in(dir: &Path, name: &str) -> PathBuf {
+    stand_in_with(dir, name, Capabilities::default())
 }
 
 /// A program that says hello with `capabilities`, and answers nothing after.
-fn adapter_with(dir: &Path, name: &str, capabilities: Capabilities) -> PathBuf {
+fn stand_in_with(dir: &Path, name: &str, capabilities: Capabilities) -> PathBuf {
     let hello = ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION,
         provider: name.into(),
@@ -63,7 +63,7 @@ fn load(dir: &Path, file: &Path, providers: &Arc<PublishedProviders>) -> Provide
     let making = Making {
         hub_id: &"h".into(),
         build: Build::UNSTAMPED,
-        adapter_hello_within: Timers::DEFAULT.adapter_hello_within,
+        provider_hello_within: Timers::DEFAULT.provider_hello_within,
         machine: &MachineEnvironment::only(&[]),
         workers: &Arc::new(PublishedWorkers::none()),
         providers,
@@ -89,7 +89,7 @@ async fn without_a_file_there_is_only_the_local_provider() {
 #[tokio::test]
 async fn only_the_local_provider_and_one_whose_entry_says_so_are_left_to_their_machines() {
     let dir = tempfile::tempdir().unwrap();
-    let program = adapter(dir.path(), "vm");
+    let program = stand_in(dir.path(), "vm");
     let file = serde_json::json!({"providers": [
         {"name": "vms", "program": program},
         {"name": "keyed", "program": program, "set_up_github": false},
@@ -106,18 +106,18 @@ async fn only_the_local_provider_and_one_whose_entry_says_so_are_left_to_their_m
 #[tokio::test]
 async fn new_workspaces_go_to_the_provider_the_file_makes_the_default() {
     let dir = tempfile::tempdir().unwrap();
-    let program = adapter(dir.path(), "vm");
+    let program = stand_in(dir.path(), "vm");
     let file = serde_json::json!({"default": "vms", "providers": [{"name": "vms", "program": program}]});
     let set = loaded(dir.path(), Some(file.to_string()));
     assert_eq!(default_name(&set).unwrap(), "vms", "named as the file names it");
     assert!(set.get(&"local".into()).is_some(), "the local provider is still there for workspaces made on it");
     set.say_hello().await;
-    assert_eq!(set.adapters[0].name(), "vms");
+    assert_eq!(set.programs[0].name(), "vms");
     set.shut_down().await;
 }
 
 #[tokio::test]
-async fn a_provider_whose_adapter_wont_start_is_kept_and_fails_until_it_does() {
+async fn a_provider_whose_program_wont_start_is_kept_and_fails_until_it_does() {
     let dir = tempfile::tempdir().unwrap();
     let file =
         serde_json::json!({"default": "vms", "providers": [{"name": "vms", "program": dir.path().join("none")}]});
@@ -135,7 +135,7 @@ async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches()
     use crate::published_providers::tests::{Publishing, kept_in, stand_in};
 
     let dir = tempfile::tempdir().unwrap();
-    let at = adapter_with(dir.path(), "vm", Capabilities { targets: vec![ARM.into()], features: Vec::new() });
+    let at = stand_in_with(dir.path(), "vm", Capabilities { targets: vec![ARM.into()], features: Vec::new() });
     let runs = format!("exec '{}'", at.display());
     let published = Publishing::new().provider("vm", "0.1.5", PROVIDER_PROTOCOL_VERSION, &stand_in("vm", &runs));
     let (server, released) = published.serve();
@@ -163,7 +163,7 @@ async fn an_entry_that_names_both_a_published_provider_and_a_program_or_neither_
 
     assert!(set.get(&"both".into()).is_none());
     assert!(set.get(&"neither".into()).is_none());
-    assert!(set.adapters.is_empty());
+    assert!(set.programs.is_empty());
     assert!(default_name(&set).is_err(), "new workspaces go nowhere, since their provider isn't set up");
 }
 
@@ -184,7 +184,7 @@ async fn a_default_that_isnt_set_up_leaves_no_provider_for_new_workspaces() {
     assert_eq!(default_name(&set).unwrap_err().code, ErrorCode::Unavailable);
 }
 
-/// The checksums let an adapter tell whether an instance holds the worker already. One the hub can't read is left out.
+/// The checksums let a provider tell whether an instance holds the worker already. One the hub can't read is left out.
 #[tokio::test]
 async fn the_file_names_the_worker_builds_for_other_machines_with_their_checksums() {
     let dir = tempfile::tempdir().unwrap();
@@ -208,12 +208,12 @@ async fn the_file_names_the_worker_builds_for_other_machines_with_their_checksum
 
 /// None has said hello when it's asked, as when a hub looks for an update as it starts.
 #[tokio::test]
-async fn the_machines_its_adapters_make_are_asked_of_each_and_one_that_cant_start_counts_for_none() {
+async fn the_machines_its_providers_make_are_asked_of_each_and_one_that_cant_start_counts_for_none() {
     let dir = tempfile::tempdir().unwrap();
     let mut set = ProviderSet::only(local(dir.path()));
-    set.add("arm".into(), adapter_making("arm", vec![ARM.into()]));
-    set.add("broken".into(), adapter_that_cant_start("broken"));
-    set.add("both".into(), adapter_making("both", vec![ARM.into(), AMD.into()]));
+    set.add("arm".into(), provider_making("arm", vec![ARM.into()]));
+    set.add("broken".into(), provider_that_cant_start("broken"));
+    set.add("both".into(), provider_making("both", vec![ARM.into(), AMD.into()]));
 
     assert_eq!(set.machine_targets().await, [ARM.into(), AMD.into()]);
 }

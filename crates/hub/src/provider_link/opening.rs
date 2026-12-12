@@ -1,4 +1,4 @@
-//! How a provider's adapter is started: which program it is, and what the hub holds of it once it runs.
+//! How a provider's program is started: which program it is, and what the hub holds of it once it runs.
 
 use std::io;
 use std::pin::Pin;
@@ -12,12 +12,12 @@ use crate::machine_environment::MachineEnvironment;
 use crate::published_providers::PublishedProviders;
 
 #[derive(Clone)]
-pub(crate) struct AdapterCommand {
+pub(crate) struct ProviderCommand {
     pub program: Program,
     pub args: Vec<String>,
 }
 
-/// Which program is a provider's adapter.
+/// Which program a provider's is.
 #[derive(Clone)]
 pub(crate) enum Program {
     /// The one at a path its entry names, which whoever set the hub up keeps current.
@@ -38,7 +38,7 @@ impl Program {
     }
 }
 
-/// An adapter in a test has no process.
+/// A provider in a test has no process.
 pub(crate) struct Opened {
     pub reader: Box<dyn AsyncRead + Send + Unpin>,
     pub writer: Box<dyn AsyncWrite + Send + Unpin>,
@@ -52,7 +52,7 @@ pub(crate) type Open = Box<dyn Fn() -> Opening + Send + Sync>;
 pub(crate) type Opening = Pin<Box<dyn Future<Output = io::Result<Opened>> + Send>>;
 
 /// What it writes to stderr goes to the hub's stderr.
-pub(crate) fn process(command: AdapterCommand, machine: MachineEnvironment) -> Open {
+pub(crate) fn process(command: ProviderCommand, machine: MachineEnvironment) -> Open {
     Box::new(move || {
         let (command, machine) = (command.clone(), machine.clone());
         Box::pin(async move {

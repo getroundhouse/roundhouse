@@ -15,8 +15,8 @@ use super::UpdateFeed;
 use super::looking::Source;
 use super::release_archive::{TAKEN_HERE, archive};
 use crate::hub::stand_in_workers::TIMEOUT;
-use crate::hub::tests::{hub_in, hub_in_again, hub_with_adapter};
-use crate::provider_link::tests::adapter_making;
+use crate::hub::tests::{hub_in, hub_in_again, hub_with_provider};
+use crate::provider_link::tests::provider_making;
 use crate::published_workers::tests::ARM;
 use crate::versions::WORKERS;
 
@@ -114,11 +114,11 @@ async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
     assert_eq!(offered(&hub).await, newest, "the newest with an archive");
 }
 
-/// The adapter has said nothing when the hub first looks, as when a hub starts, so the look is what asks it.
+/// The provider has said nothing when the hub first looks, as when a hub starts, so the look is what asks it.
 #[tokio::test]
-async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_adapters_machines() {
+async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_providers_machines() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = hub_with_adapter(dir.path(), adapter_making("elsewhere", vec![ARM.into()]));
+    let hub = hub_with_provider(dir.path(), provider_making("elsewhere", vec![ARM.into()]));
     let releases = [release("0.1.9", true), release("0.1.10", true)];
 
     hub.look_for_update(&on(served_published(&releases, &["0.1.9"]), "0.1.8", dir.path()), Duration::ZERO).await;

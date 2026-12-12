@@ -10,7 +10,7 @@ A login is a token that the agent's own CLI makes to last, such as the one `clau
 ## Chosen over
 
 - **The login on each worker's machine.** An instance that comes and goes has none to keep. A chat still runs under its machine's own login while its kind of agent has no default account.
-- **A login held by a provider adapter, or kept in a base image.** The hub hands the login to the worker with each launch, so neither holds one.
+- **A login held by a provider, or kept in a base image.** The hub hands the login to the worker with each launch, so neither holds one.
 - **The hub signing the person in.** The person signs in with the CLI itself, and the hub never signs anyone in.
 
 ## What it costs

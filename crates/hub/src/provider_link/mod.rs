@@ -1,4 +1,4 @@
-//! Every request is safe to repeat, so one whose adapter exits before answering is asked again once, of a new one.
+//! Every request is safe to repeat, so one whose provider exits before answering is asked again once, of a new one.
 
 #[cfg(test)]
 use std::io;
@@ -26,7 +26,7 @@ pub(crate) mod tests;
 mod connection;
 mod opening;
 
-pub(crate) use connection::{ADAPTER_GRACE, AdapterProvider};
-pub(crate) use opening::{AdapterCommand, Program, process};
+pub(crate) use connection::{PROGRAM_GRACE, ProgramProvider};
 #[cfg(test)]
 pub(crate) use opening::{Open, Opened};
+pub(crate) use opening::{Program, ProviderCommand, process};

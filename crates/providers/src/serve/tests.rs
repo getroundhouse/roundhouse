@@ -103,8 +103,8 @@ impl Hub {
 }
 
 fn serving(provider: Arc<Fake>) -> Hub {
-    let (hub_end, adapter_end) = tokio::io::duplex(64 * 1024);
-    let (reader, writer) = tokio::io::split(adapter_end);
+    let (hub_end, provider_end) = tokio::io::duplex(64 * 1024);
+    let (reader, writer) = tokio::io::split(provider_end);
     let made: Arc<dyn Provider> = provider;
     tokio::spawn(async move { serve(Box::new(move |_| Ok(made)), "test", reader, writer).await });
     let (reader, writer) = tokio::io::split(hub_end);
@@ -112,7 +112,7 @@ fn serving(provider: Arc<Fake>) -> Hub {
 }
 
 #[tokio::test]
-async fn hello_names_the_adapter_and_what_it_can_do() {
+async fn hello_names_the_provider_and_what_it_can_do() {
     let mut hub = serving(Arc::default());
     let reply = hub.hello("h").await;
     assert_eq!(
@@ -138,7 +138,7 @@ async fn nothing_is_answered_before_hello() {
 }
 
 #[tokio::test]
-async fn a_hub_that_speaks_none_of_the_adapters_versions_is_refused() {
+async fn a_hub_that_speaks_none_of_the_providers_versions_is_refused() {
     let mut hub = serving(Arc::default());
     hub.send(json!({"id": 0, "request": {"method": "hello", "protocol_version": 3, "oldest_protocol_version": 2,
         "hub_id": "h", "build": "test"}}))
@@ -171,7 +171,7 @@ async fn answers_carry_the_providers_errors_and_refuse_what_a_newer_hub_asks() {
 }
 
 #[tokio::test]
-async fn an_adapter_says_whether_a_worker_is_gone_or_that_it_cant() {
+async fn a_provider_says_whether_a_worker_is_gone_or_that_it_cant() {
     let mut hub = serving(Arc::default());
     hub.hello("h").await;
     hub.send(json!({"id": 1, "request": {"method": "worker_state", "instance_id": "i"}})).await;
@@ -200,8 +200,8 @@ async fn a_slow_request_doesnt_hold_up_the_rest() {
 
 #[tokio::test]
 async fn it_returns_when_the_hub_goes() {
-    let (hub_end, adapter_end) = tokio::io::duplex(1024);
-    let (reader, writer) = tokio::io::split(adapter_end);
+    let (hub_end, provider_end) = tokio::io::duplex(1024);
+    let (reader, writer) = tokio::io::split(provider_end);
     let serving = tokio::spawn(async move {
         let made: Arc<dyn Provider> = Arc::new(Fake::default());
         serve(Box::new(move |_| Ok(made)), "test", reader, writer).await

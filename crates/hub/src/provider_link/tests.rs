@@ -13,16 +13,16 @@ use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
 use crate::published_workers::PublishedWorkers;
 
-const HELLO_WITHIN: Duration = Timers::DEFAULT.adapter_hello_within;
+const HELLO_WITHIN: Duration = Timers::DEFAULT.provider_hello_within;
 
-pub(super) fn opening<F, Fut>(opens: Arc<AtomicUsize>, adapter: F) -> Open
+pub(super) fn opening<F, Fut>(opens: Arc<AtomicUsize>, serves: F) -> Open
 where
     F: Fn(usize, DuplexStream) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
     Box::new(move || {
-        let (hub_end, adapter_end) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(adapter(opens.fetch_add(1, Ordering::SeqCst), adapter_end));
+        let (hub_end, provider_end) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(serves(opens.fetch_add(1, Ordering::SeqCst), provider_end));
         let (reader, writer) = tokio::io::split(hub_end);
         let opened = Opened { reader: Box::new(reader), writer: Box::new(writer), process: None };
         Box::pin(async move { io::Result::Ok(opened) })
@@ -53,7 +53,7 @@ fn serving_local(dir: &Path) -> Open {
     })
 }
 
-/// Exits on reading a request it has `None` for. Once the answers are used up it stays, as an adapter does until its
+/// Exits on reading a request it has `None` for. Once the answers are used up it stays, as a provider does until its
 /// stdin closes.
 pub(super) async fn scripted(
     stdio: DuplexStream,
@@ -77,7 +77,7 @@ fn hello() -> ProviderOutcome {
     hello_of_machines(Vec::new())
 }
 
-/// An adapter whose machines are `targets`.
+/// A provider whose machines are `targets`.
 pub(super) fn hello_of_machines(targets: Vec<protocol::model::WorkerTarget>) -> ProviderOutcome {
     ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION,
@@ -92,43 +92,43 @@ pub(super) fn ok() -> ProviderOutcome {
     ProviderOutcome::Response(ProviderResponse::Ok)
 }
 
-async fn started(open: Open) -> AdapterProvider {
-    let provider = adapter("elsewhere", HELLO_WITHIN, open);
+async fn started(open: Open) -> ProgramProvider {
+    let provider = linked("elsewhere", HELLO_WITHIN, open);
     provider.say_hello().await.unwrap();
     provider
 }
 
 /// One whose hub reads nothing a release published.
-fn adapter(name: &str, hello_within: Duration, open: Open) -> AdapterProvider {
+fn linked(name: &str, hello_within: Duration, open: Open) -> ProgramProvider {
     let published = Arc::new(PublishedWorkers::none());
-    AdapterProvider::new(name.into(), "h".into(), Build::UNSTAMPED, hello_within, open, published)
+    ProgramProvider::new(name.into(), "h".into(), Build::UNSTAMPED, hello_within, open, published)
 }
 
 /// One that has said nothing yet, whose machines are `targets`.
-pub(crate) fn adapter_making(name: &str, targets: Vec<protocol::model::WorkerTarget>) -> Arc<AdapterProvider> {
+pub(crate) fn provider_making(name: &str, targets: Vec<protocol::model::WorkerTarget>) -> Arc<ProgramProvider> {
     let open = opening(Arc::default(), move |_, stdio| {
         scripted(stdio, vec![Some(hello_of_machines(targets.clone()))], Arc::default())
     });
-    Arc::new(adapter(name, HELLO_WITHIN, open))
+    Arc::new(linked(name, HELLO_WITHIN, open))
 }
 
-pub(crate) fn adapter_that_cant_start(name: &str) -> Arc<AdapterProvider> {
+pub(crate) fn provider_that_cant_start(name: &str) -> Arc<ProgramProvider> {
     let open: Open = Box::new(|| Box::pin(async { Err::<Opened, _>(io::Error::other("no such program")) }));
-    Arc::new(adapter(name, HELLO_WITHIN, open))
+    Arc::new(linked(name, HELLO_WITHIN, open))
 }
 
 #[tokio::test]
-async fn it_answers_what_the_adapters_provider_answers() {
+async fn it_answers_what_its_programs_provider_answers() {
     let dir = tempfile::tempdir().unwrap();
-    let provider = adapter("elsewhere", HELLO_WITHIN, serving_local(dir.path()));
+    let provider = linked("elsewhere", HELLO_WITHIN, serving_local(dir.path()));
     let id = InstanceId::from("i");
     assert_eq!(provider.name(), "elsewhere");
     assert_eq!(
         provider.environment().await.unwrap(),
         providers::WorkerEnvironment::HUB_MACHINE,
-        "says hello first and returns what the adapter declared"
+        "says hello first and returns what the provider declared"
     );
-    assert!(provider.capabilities().has(Feature::FilesystemSurvivesStop), "as the adapter's hello said");
+    assert!(provider.capabilities().has(Feature::FilesystemSurvivesStop), "as the provider's hello said");
 
     provider.create(&id, None, None).await.unwrap();
     provider.start(&id, &WorkerBuilds::default(), Some(&a_ticket())).await.unwrap();
@@ -141,8 +141,8 @@ async fn it_answers_what_the_adapters_provider_answers() {
     provider.end_worker(&id).await.unwrap();
     provider.destroy(&id).await.unwrap();
 
-    let Err(ProviderError::Adapter(e)) = provider.make_base_image(&id).await else { panic!("local makes none") };
-    assert_eq!(e.code, ErrorCode::Unsupported, "the adapter's code comes through: {e:?}");
+    let Err(ProviderError::Answered(e)) = provider.make_base_image(&id).await else { panic!("local makes none") };
+    assert_eq!(e.code, ErrorCode::Unsupported, "the provider's code comes through: {e:?}");
 }
 
 #[tokio::test]
@@ -162,7 +162,7 @@ async fn the_provider_opens_preflight_for_a_launch_before_any_instance_exists() 
 }
 
 #[tokio::test]
-async fn a_request_whose_adapter_exits_before_answering_is_asked_again_of_a_new_one() {
+async fn a_request_whose_provider_exits_before_answering_is_asked_again_of_a_new_one() {
     let opens = Arc::new(AtomicUsize::new(0));
     let asked: Arc<Mutex<Vec<Value>>> = Arc::default();
     let heard = asked.clone();
@@ -182,7 +182,7 @@ async fn a_request_whose_adapter_exits_before_answering_is_asked_again_of_a_new_
 }
 
 #[tokio::test]
-async fn it_gives_up_on_an_adapter_that_exits_again() {
+async fn it_gives_up_on_a_provider_that_exits_again() {
     let opens = Arc::new(AtomicUsize::new(0));
     let open = opening(opens.clone(), |_, stdio| scripted(stdio, vec![Some(hello()), None], Arc::default()));
     let provider = started(open).await;
@@ -191,19 +191,19 @@ async fn it_gives_up_on_an_adapter_that_exits_again() {
         panic!("it can't answer")
     };
     assert_eq!(source.kind(), io::ErrorKind::BrokenPipe);
-    assert_eq!(opens.load(Ordering::SeqCst), 2, "the first adapter, and one it was asked again of");
+    assert_eq!(opens.load(Ordering::SeqCst), 2, "the first provider, and one it was asked again of");
 }
 
 /// It runs on tokio's paused clock. The limit isn't the product's, so a hello that went by another moves the clock
 /// elsewhere.
 #[tokio::test(start_paused = true)]
-async fn an_adapter_that_doesnt_say_hello_within_its_limit_isnt_used() {
+async fn a_provider_that_doesnt_say_hello_within_its_limit_isnt_used() {
     let open = opening(Arc::default(), |_, stdio| async move {
         let _held = stdio;
         std::future::pending::<()>().await;
     });
     let within = Duration::from_secs(3);
-    let provider = adapter("silent", within, open);
+    let provider = linked("silent", within, open);
     let asked = tokio::time::Instant::now();
 
     let said = tokio::time::timeout(Duration::from_secs(60), provider.say_hello()).await.expect("no time limit");
@@ -214,10 +214,10 @@ async fn an_adapter_that_doesnt_say_hello_within_its_limit_isnt_used() {
 }
 
 #[tokio::test]
-async fn a_hello_that_the_adapter_refuses_fails_whatever_needed_it_as_io() {
+async fn a_hello_that_the_provider_refuses_fails_whatever_needed_it_as_io() {
     let refused = ProviderOutcome::Error(ApiError::new(ErrorCode::Conflict, "serving hub g"));
     let open = opening(Arc::default(), move |_, stdio| scripted(stdio, vec![Some(refused.clone())], Arc::default()));
-    let provider = adapter("taken", HELLO_WITHIN, open);
+    let provider = linked("taken", HELLO_WITHIN, open);
 
     let stopped = provider.end_worker(&"i".into()).await;
 
@@ -226,7 +226,7 @@ async fn a_hello_that_the_adapter_refuses_fails_whatever_needed_it_as_io() {
 }
 
 #[tokio::test]
-async fn an_adapter_that_chose_another_version_is_not_used() {
+async fn a_provider_that_chose_another_version_is_not_used() {
     let chose_another = ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION + 1,
         provider: "scripted".into(),
@@ -236,7 +236,7 @@ async fn an_adapter_that_chose_another_version_is_not_used() {
     }));
     let open =
         opening(Arc::default(), move |_, stdio| scripted(stdio, vec![Some(chose_another.clone())], Arc::default()));
-    let provider = adapter("elsewhere", HELLO_WITHIN, open);
+    let provider = linked("elsewhere", HELLO_WITHIN, open);
 
     let said = provider.say_hello().await;
 
@@ -249,7 +249,7 @@ async fn a_reply_of_another_kind_than_its_request_names_fails_it() {
     let open = opening(Arc::default(), move |_, stdio| scripted(stdio, answers.clone(), Arc::default()));
     let provider = started(open).await;
     let greeted = opening(Arc::default(), |_, stdio| scripted(stdio, vec![Some(ok())], Arc::default()));
-    let greeted = adapter("elsewhere", HELLO_WITHIN, greeted);
+    let greeted = linked("elsewhere", HELLO_WITHIN, greeted);
 
     let listed = provider.list().await;
     let stopped = provider.end_worker(&"i".into()).await;
@@ -261,7 +261,7 @@ async fn a_reply_of_another_kind_than_its_request_names_fails_it() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_request_an_adapter_never_answers_is_given_up_on() {
+async fn a_request_a_provider_never_answers_is_given_up_on() {
     let open = opening(Arc::default(), |_, stdio| scripted(stdio, vec![Some(hello())], Arc::default()));
     let provider = started(open).await;
     let asked = tokio::time::Instant::now();
@@ -283,7 +283,7 @@ fn script(dir: &Path, then: &str) -> Open {
     let pid = dir.join("pid");
     let script = format!("echo $$ > {}; read -r hello; printf '%s' '{reply}'; {then}", pid.display());
     process(
-        AdapterCommand { program: Program::At("/bin/sh".into()), args: vec!["-c".into(), script] },
+        ProviderCommand { program: Program::At("/bin/sh".into()), args: vec!["-c".into(), script] },
         MachineEnvironment::only(&[]),
     )
 }
@@ -293,25 +293,25 @@ fn pid(dir: &Path) -> u32 {
 }
 
 #[tokio::test]
-async fn shutting_down_waits_for_an_adapter_that_exits_once_its_stdin_closes() {
+async fn shutting_down_waits_for_a_provider_that_exits_once_its_stdin_closes() {
     let dir = tempfile::tempdir().unwrap();
     let finished = dir.path().join("finished");
     let provider = started(script(dir.path(), &format!("cat > /dev/null; : > {}", finished.display()))).await;
 
-    // A grace far longer than the test waits, so one that waits it out rather than for the adapter to exit fails.
+    // A grace far longer than the test waits, so one that waits it out rather than for the provider to exit fails.
     let shut = tokio::time::timeout(Duration::from_secs(10), provider.shut_down(Duration::from_mins(10))).await;
 
-    shut.expect("shutting down waited out its grace for an adapter that had exited");
+    shut.expect("shutting down waited out its grace for a provider that had exited");
     assert!(finished.exists(), "it should have finished by itself");
     assert!(!process::testing::is_running(pid(dir.path())));
 }
 
 #[tokio::test]
-async fn shutting_down_ends_an_adapter_that_ignores_its_stdin_closing() {
+async fn shutting_down_ends_a_provider_that_ignores_its_stdin_closing() {
     let dir = tempfile::tempdir().unwrap();
     let provider = started(script(dir.path(), "while :; do sleep 0.05; done")).await;
     let pid = pid(dir.path());
-    assert!(process::testing::is_running(pid), "the adapter is running");
+    assert!(process::testing::is_running(pid), "the provider is running");
 
     provider.shut_down(Duration::from_millis(100)).await;
 
@@ -319,7 +319,7 @@ async fn shutting_down_ends_an_adapter_that_ignores_its_stdin_closing() {
 }
 
 #[tokio::test]
-async fn an_adapter_that_exits_leaving_its_stdout_open_isnt_waited_for() {
+async fn a_provider_that_exits_leaving_its_stdout_open_isnt_waited_for() {
     let dir = tempfile::tempdir().unwrap();
     let helpers = dir.path().join("helpers");
     // Exits on the request after hello, leaving something it started holding its stdout, in its process group.
@@ -337,19 +337,19 @@ async fn an_adapter_that_exits_leaving_its_stdout_open_isnt_waited_for() {
 
 /// It runs on tokio's paused clock, which a shut down that waited for the hello's time limit would move to it.
 #[tokio::test(start_paused = true)]
-async fn shutting_down_gives_up_on_a_hello_in_flight_and_starts_no_more_adapters() {
+async fn shutting_down_gives_up_on_a_hello_in_flight_and_starts_no_more_programs() {
     let opens = Arc::new(AtomicUsize::new(0));
     let open = opening(opens.clone(), |_, stdio| scripted(stdio, vec![], Arc::default()));
-    let provider = Arc::new(adapter("slow", HELLO_WITHIN, open));
+    let provider = Arc::new(linked("slow", HELLO_WITHIN, open));
     let hello = tokio::spawn({
         let provider = provider.clone();
         async move { provider.say_hello().await }
     });
     let opened = || opens.load(Ordering::SeqCst) > 0;
-    waiting::task::until(Duration::from_secs(10), "the adapter was never started for the hello", opened).await;
+    waiting::task::until(Duration::from_secs(10), "the provider was never started for the hello", opened).await;
     let asked = tokio::time::Instant::now();
 
-    provider.shut_down(ADAPTER_GRACE).await;
+    provider.shut_down(PROGRAM_GRACE).await;
 
     assert_eq!(asked.elapsed(), Duration::ZERO, "it waited for the hello");
     let Err(ProviderError::Io { source, .. }) = hello.await.unwrap() else { panic!("it said hello") };
@@ -358,7 +358,7 @@ async fn shutting_down_gives_up_on_a_hello_in_flight_and_starts_no_more_adapters
     assert_eq!(opens.load(Ordering::SeqCst), 1, "nothing started it again");
 }
 
-/// The reply is one a newer adapter could send after a rollback.
+/// The reply is one a newer provider could send after a rollback.
 #[tokio::test(start_paused = true)]
 async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_waiting() {
     let open = opening(Arc::default(), |_, stdio| async move {
@@ -378,7 +378,7 @@ async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_wai
 
     let started = provider.start(&"i".into(), &WorkerBuilds::default(), Some(&a_ticket())).await;
 
-    let Err(ProviderError::Adapter(e)) = started else { panic!("{started:?}") };
+    let Err(ProviderError::Answered(e)) = started else { panic!("{started:?}") };
     assert_eq!(e.code, ErrorCode::Worker, "{e:?}");
     assert!(asked.elapsed() < ANSWERED_WITHIN, "it waited for the time limit");
 }

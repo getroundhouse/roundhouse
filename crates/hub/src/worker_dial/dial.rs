@@ -58,7 +58,7 @@ impl EndpointPorts {
     pub const PRODUCT: Self = Self { loopback: LOOPBACK_PORTS, relayed: LOOPBACK_PORTS };
 
     /// Ports no other hub of the run is given, since a test's hub could otherwise take the port another's kept while it
-    /// restarts, and an adapter's worker, with no address file and no relay in a test, would never find that hub again.
+    /// restarts, and a provider's worker, with no address file and no relay in a test, would never find that hub again.
     /// Two each, so one taken by something outside the run leaves the other. `None` past the last port.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]

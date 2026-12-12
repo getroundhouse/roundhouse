@@ -18,7 +18,7 @@ use tracing::warn;
 
 use crate::{Provider, ProviderError};
 
-/// Called once the hub's hello has said which hub it is, since an adapter works only with that hub's instances.
+/// Called once the hub's hello has said which hub it is, since a provider works only with that hub's instances.
 pub type MakeProvider = Box<dyn FnOnce(&Hello) -> Result<Arc<dyn Provider>, ProviderError> + Send>;
 
 /// Replies still being worked out when the hub closes `reader` are dropped, since the next hub asks again.
@@ -64,9 +64,9 @@ where
                 let refused = ApiError::new(ErrorCode::VersionMismatch, "the first request must be hello");
                 let _ = frames.send(reply(ProviderOutcome::Error(refused))).await;
             }
-            // A newer hub's, so it's refused as one this adapter doesn't do, rather than leaving the hub waiting.
+            // A newer hub's, so it's refused as one this provider doesn't do, rather than leaving the hub waiting.
             (Err(e), Some(_)) => {
-                let refused = ApiError::unsupported_request("this adapter", build, Some(&e));
+                let refused = ApiError::unsupported_request("this provider", build, Some(&e));
                 let _ = frames.send(reply(ProviderOutcome::Error(refused))).await;
             }
             (Ok(request), Some((_, provider))) => answer_on_a_task(provider.clone(), request, id, frames.clone()),
@@ -76,7 +76,7 @@ where
     Ok(())
 }
 
-/// Half a minute short of how long the hub waits, so the hub hears why, rather than only that the adapter took too
+/// Half a minute short of how long the hub waits, so the hub hears why, rather than only that the provider took too
 /// long.
 const GIVES_UP_AFTER: Duration = Duration::from_secs(ANSWERED_WITHIN.as_secs() - 30);
 
@@ -97,7 +97,7 @@ fn answer_on_a_task(
             Ok(Ok(Err(e))) => ProviderOutcome::Error(e.to_api_error()),
             Ok(Err(_)) => ProviderOutcome::Error(ApiError::new(
                 ErrorCode::Worker,
-                format!("the provider didn't finish within {GIVES_UP_AFTER:?}, so the adapter gave up on it"),
+                format!("the provider didn't finish within {GIVES_UP_AFTER:?}, so the request was given up on"),
             )),
             Err(e) => ProviderOutcome::Error(ApiError::new(ErrorCode::Internal, format!("answering: {e}"))),
         };
@@ -152,12 +152,12 @@ fn hello(
     let theirs = Versions::from_hello(hub.protocol_version, Some(hub.oldest_protocol_version));
     let ours = Versions::only(PROVIDER_PROTOCOL_VERSION);
     let Some(chosen) = ours.newest_shared(theirs) else {
-        let message = format!("this adapter speaks {ours} of the provider protocol, and the hub {theirs}");
+        let message = format!("this provider speaks {ours} of the provider protocol, and the hub {theirs}");
         return Err(ApiError::new(ErrorCode::VersionMismatch, message));
     };
     if let Some((serving_id, provider)) = serving {
         if *serving_id != hub.hub_id {
-            return Err(ApiError::new(ErrorCode::Conflict, format!("this adapter is serving hub {serving_id}")));
+            return Err(ApiError::new(ErrorCode::Conflict, format!("this provider is serving hub {serving_id}")));
         }
         return Ok((provider.clone(), chosen));
     }
