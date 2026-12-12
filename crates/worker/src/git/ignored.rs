@@ -23,7 +23,7 @@ pub(crate) async fn which_ignored(
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    let mut asking = command(given, worktree, &["check-ignore", "-z", "--stdin"]);
+    let mut asking = command(given, worktree, &["check-ignore", "-z", "--stdin"]).await;
     asking.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = asking.spawn().map_err(|e| git_error(format!("could not run git check-ignore: {e}")))?;
     let mut stdin = child.stdin.take();

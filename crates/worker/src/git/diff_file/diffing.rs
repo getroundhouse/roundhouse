@@ -58,7 +58,8 @@ async fn body(
         }
         Patch::Untracked(file) => ([DIFF, &["--no-index", "--", NOTHING, file]].concat(), true),
     };
-    let page = patch_page(command(given, worktree, &args), asked.first_line, MOST_PATCH_PAGE_BYTES, compared).await?;
+    let diff = command(given, worktree, &args).await;
+    let page = patch_page(diff, asked.first_line, MOST_PATCH_PAGE_BYTES, compared).await?;
     Ok((FileDiffBody::Patch { patch: page.patch, next_line: page.next_line }, deleted))
 }
 

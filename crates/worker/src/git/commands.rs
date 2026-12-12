@@ -33,7 +33,7 @@ pub(super) struct GitOutput {
 }
 
 pub(super) async fn run(given: &Environment, cwd: &Path, args: &[&str]) -> Result<std::process::Output, ApiError> {
-    let output = command(given, cwd, args).output().await;
+    let output = command(given, cwd, args).await.output().await;
     output.map_err(|e| git_error(format!("could not run git in {}: {e}", cwd.display())))
 }
 
@@ -44,8 +44,8 @@ pub(super) async fn run(given: &Environment, cwd: &Path, args: &[&str]) -> Resul
 /// them.
 const GIT_FIRST: &[&str] = &["-c", "diff.lfs.binary=true", "-c", "core.longpaths=true"];
 
-pub(super) fn command(given: &Environment, cwd: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(given.resolve("git"));
+pub(super) async fn command(given: &Environment, cwd: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(super::program::find(given).await);
     command
         .args(GIT_FIRST)
         .args(args)

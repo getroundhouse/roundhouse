@@ -142,6 +142,7 @@ impl Worker {
         // worker's, which is serving it.
         if config.refused.is_none() {
             git_environment.remove();
+            git::start_lookup(git_environment.current());
         }
         let state = Arc::new(State {
             agents: Mutex::new(HashMap::new()),

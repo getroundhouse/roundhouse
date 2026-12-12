@@ -117,8 +117,8 @@ async fn stream(
     mut each: impl FnMut(&[u8]) -> ControlFlow<()>,
 ) -> Result<Streamed, ApiError> {
     let failed = |e: std::io::Error| git_error(format!("couldn't read {object}: {e}"));
-    let mut git =
-        command(given, worktree, args).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(failed)?;
+    let mut read = command(given, worktree, args).await;
+    let mut git = read.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(failed)?;
     let Some(mut stdout) = git.stdout.take() else {
         return Err(git_error(format!("couldn't read {object}: git's output wasn't piped")));
     };
