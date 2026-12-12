@@ -3,7 +3,8 @@ use image::{DynamicImage, Frame, Rgba, RgbaImage};
 use proptest::prelude::{ProptestConfig as Config, prop_assert, proptest};
 use proptest::test_runner::RngSeed;
 
-use super::drawing::edge;
+use super::drawing::{Picture, edge};
+use super::size::PixelSize;
 use super::tiled::{TILE, Tile, Tiled};
 
 /// Each pixel's colour is made from where it is, so one in the wrong place shows.
@@ -63,34 +64,39 @@ fn a_level_is_drawn_once_it_has_a_pixel_for_each_of_the_screens() {
     assert_eq!(drawn(10.0), Some(250), "the smallest kept");
 }
 
-/// What comparing two images reads is what was decoded, whatever the tiles it was cut into.
-#[test]
-fn the_pixels_read_back_are_the_images_own_with_red_and_blue_swapped_as_gpui_draws_them() {
-    let (width, height) = (TILE + 7, TILE + 3);
-    let mut expected = image(width, height);
-    for pixel in expected.pixels_mut() {
-        pixel.0.swap(0, 2);
+fn read_back(tiles: Tiled, width: u32, height: u32) -> RgbaImage {
+    let mut read = RgbaImage::new(width, height);
+    let picture = Picture::Tiles(tiles);
+    for origin in PixelSize::new(width, height).tiles() {
+        let (left, top) = origin.position();
+        image::imageops::replace(&mut read, &picture.tile(origin).unwrap(), left.into(), top.into());
     }
-
-    let read = tiled(width, height).pixels().unwrap();
-    assert_eq!(read.dimensions(), expected.dimensions());
-    assert_eq!(read.enumerate_pixels().zip(expected.pixels()).find(|((_, _, read), was)| read != was), None);
+    read
 }
 
-/// A picture GPUI holds is in its order of channels already, so cutting it swaps none of them.
+/// What comparing two images reads is what was decoded, whatever the tiles it was cut into.
 #[test]
-fn a_picture_gpui_already_holds_is_cut_with_each_colour_where_it_was() {
+fn the_pixels_read_back_are_the_images_own_across_partial_tiles() {
+    let (width, height) = (TILE + 7, TILE + 3);
+    let expected = image(width, height);
+    let read = read_back(tiled(width, height), width, height);
+    assert!(read == expected);
+}
+
+#[test]
+fn a_picture_gpui_already_holds_reads_the_same_whole_or_cut() {
     let (width, height) = (TILE + 7, 300);
-    let mut held = image(width, height);
+    let expected = image(width, height);
+    let mut held = expected.clone();
     for pixel in held.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    let picture = RenderImage::new(vec![Frame::new(held.clone())]);
+    let picture = RenderImage::new(vec![Frame::new(held)]);
+    let cut = Tiled::cut_drawn(&picture).unwrap();
+    let whole = Tiled::whole(picture.into());
 
-    let read = Tiled::cut_drawn(&picture).unwrap().pixels().unwrap();
-
-    assert_eq!(read.dimensions(), held.dimensions());
-    assert_eq!(read.enumerate_pixels().zip(held.pixels()).find(|((_, _, read), was)| read != was), None);
+    assert!(read_back(cut, width, height) == expected);
+    assert!(read_back(whole, width, height) == expected);
 }
 
 #[test]

@@ -5,10 +5,9 @@ use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, Corners, Div, IntoElement, ParentElement as _, Pixels, Styled, Window,
     canvas, checkerboard, div, point, px, size,
 };
-use image::RgbaImage;
 use look::pixels;
 
-use super::frames::{first_frame, frame_now};
+use super::frames::frame_now;
 use super::size::{PixelSize, fit};
 use super::svg::{Drawing, Ground};
 use super::tiled::{Level, Tile, Tiled};
@@ -44,14 +43,6 @@ impl Picture {
                 Self::Drawing(drawing) => drawing.paint(bounds, window, cx),
             },
         )
-    }
-
-    /// In GPUI's channel order. Redrawing at the declared size keeps a comparison independent of the screen.
-    pub fn pixels(&self) -> Option<RgbaImage> {
-        match self {
-            Self::Tiles(tiles) => tiles.pixels(),
-            Self::Drawing(drawing) => first_frame(drawing.at_own_size()?.as_ref()),
-        }
     }
 
     pub fn is(&self, other: &Self) -> bool {

@@ -5,8 +5,6 @@ use gpui_kit::Hsla;
 use image::{Rgba, RgbaImage};
 use image_view::{PixelSize, Tiled};
 
-use crate::file_image::FileImage;
-
 /// How near in pixels changes are joined into one place, so a word's letters are one place rather than one for each
 /// letter.
 pub(super) const CELL: u32 = 16;
@@ -39,22 +37,6 @@ pub(crate) struct Place {
 }
 
 impl Difference {
-    /// Takes a while for big images, so it's for a background thread. `None` if either's pixels can't be had.
-    pub(crate) fn between(before: &FileImage, after: &FileImage, colour: Rgba<u8>) -> Option<Difference> {
-        let (before, after) = (before.pixels()?, after.pixels()?);
-        let changes = Changes::between(&before, &after);
-        let sizes = [before.dimensions(), after.dimensions()].map(|(width, height)| PixelSize::new(width, height));
-        let picture = changes.picture(&before, &after, colour);
-        Some(Difference {
-            picture: Tiled::cut(picture.into()),
-            size: PixelSize::new(changes.width, changes.height),
-            changed: changes.count(),
-            places: changes.places(),
-            uncovered: uncovered(sizes),
-            drawn: RefCell::new(None),
-        })
-    }
-
     /// `apart` is how far apart places need to be for their outlines not to meet at the scale they're drawn at.
     pub(crate) fn places_drawn(&self, apart: u32) -> Arc<[Place]> {
         let mut drawn = self.drawn.borrow_mut();

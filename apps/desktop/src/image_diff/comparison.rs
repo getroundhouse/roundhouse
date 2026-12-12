@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use client_core::ClientError;
 use difference::Difference;
@@ -98,7 +99,12 @@ impl ImageDiff {
             }
         });
         // Comparing waits until it's drawn, so a workspace that isn't shown doesn't.
-        let choosing = cx.observe_global::<Chosen<Comparison>>(|_, cx| cx.notify());
+        let choosing = cx.observe_global::<Chosen<Comparison>>(|t, cx| {
+            if comparison(cx) != Comparison::Difference {
+                t.comparing = None;
+            }
+            cx.notify();
+        });
         let releasing = cx.on_release(|t, cx| {
             t.forget_difference(cx);
             t.before.set(Side::Absent, cx);
@@ -208,7 +214,15 @@ impl ImageDiff {
         }
         let (before, after, colour) = (before.clone(), after.clone(), difference::colour(look::colors(cx).modified));
         let task = cx.spawn(async move |this, cx| {
-            let difference = cx.background_spawn(async move { Difference::between(&before, &after, colour) }).await;
+            // Dropping the task can't interrupt a synchronous render. The worker checks between tiles.
+            let active = Arc::new(());
+            let wanted = Arc::downgrade(&active);
+            let difference = cx
+                .background_spawn(
+                    async move { Difference::between(&before, &after, colour, || wanted.strong_count() > 0) },
+                )
+                .await;
+            drop(active);
             let _ = this.update(cx, |t, cx| {
                 t.forget_difference(cx);
                 t.compared = Some(Compared { of: pair, difference: difference.map(Rc::new) });

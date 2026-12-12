@@ -6,6 +6,7 @@
 mod tests;
 
 mod pixels;
+mod stream;
 #[cfg(test)]
 pub(crate) use pixels::Place;
 #[cfg(test)]
