@@ -1,8 +1,12 @@
-use protocol::event::{EventBody, NoticeLevel};
+use protocol::event::{EventBody, FailureKind, NoticeLevel, RequestFailure};
+use protocol::model::SubagentId;
+use protocol::tail::Retrying;
 use serde_json::Value;
 
 use super::running::Shared;
+use super::state::Work;
 use super::subagents::Scope;
+use crate::AgentOutput;
 
 pub(super) async fn warning(shared: &Shared, params: &Value, scope: &Scope, raw: String) {
     let body = match params["message"].as_str() {
@@ -13,10 +17,135 @@ pub(super) async fn warning(shared: &Shared, params: &Value, scope: &Scope, raw:
 }
 
 pub(super) async fn error(shared: &Shared, params: &Value, scope: &Scope, raw: String) {
-    let message = params["error"]["message"].as_str().unwrap_or("Codex's request failed");
-    shared.run.event(notice(NoticeLevel::Error, message.into(), scope), Some(raw)).await;
+    let error = &params["error"];
+    let message = error["message"].as_str().unwrap_or("Codex's request failed");
+    let retry = {
+        let mut state = shared.state.lock();
+        let turn = match &scope.parent {
+            None => state.turn.as_ref(),
+            Some(id) => state.subagents.runs.get(id).filter(|run| !run.ended).and_then(|run| run.turn.as_ref()),
+        };
+        let current = turn.is_some_and(|id| Some(id.0.as_str()) == params["turnId"].as_str());
+        if params["willRetry"] == true {
+            // The live retry line belongs to the active root turn. A child's reconnect can't speak for it.
+            if !current || scope.parent.is_some() {
+                return;
+            }
+            let retry = retrying(message, &error["codexErrorInfo"], state.retries);
+            state.retries = retry.attempt;
+            Some(retry)
+        } else if current && params["willRetry"] == false {
+            // Codex repeats this error in turn/completed. Keep it in case only the notification says why.
+            state.work(scope.parent.as_ref()).pending_error = TurnError::read(error);
+            return;
+        } else {
+            None
+        }
+    };
+    if let Some(retry) = retry {
+        shared.run.emit(AgentOutput::Retrying(retry)).await;
+    } else {
+        shared.run.event(notice(NoticeLevel::Error, message.into(), scope), Some(raw)).await;
+    }
 }
 
 fn notice(level: NoticeLevel, message: String, scope: &Scope) -> EventBody {
     EventBody::Notice { level, message, subagent: scope.parent.clone() }
+}
+
+/// Only the message has the count, as in "Reconnecting... 2/5". Without it, count the retries since the last reply.
+fn retrying(message: &str, info: &Value, previous: u32) -> Retrying {
+    let counts = message.split_whitespace().next_back().and_then(|word| word.split_once('/'));
+    let counts = counts.and_then(|(attempt, of)| Some((attempt.parse::<u32>().ok()?, of.parse::<u32>().ok()?)));
+    let (attempt, of) = match counts {
+        Some((attempt, of)) if attempt > 0 && attempt <= of => (attempt, Some(of)),
+        _ => (previous.saturating_add(1), None),
+    };
+    Retrying { run: None, attempt, of, status: connection(info).and_then(status), delay_ms: None }
+}
+
+fn connection(info: &Value) -> Option<&Value> {
+    [
+        "httpConnectionFailed",
+        "responseStreamConnectionFailed",
+        "responseStreamDisconnected",
+        "responseTooManyFailedAttempts",
+    ]
+    .into_iter()
+    .find_map(|name| info.get(name))
+}
+
+fn status(details: &Value) -> Option<u16> {
+    u16::try_from(details["httpStatusCode"].as_u64()?).ok()
+}
+
+pub(super) enum TurnError {
+    Request(RequestFailure),
+    Other(String),
+}
+
+impl TurnError {
+    fn read(error: &Value) -> Option<Self> {
+        let message = error["message"].as_str().filter(|text| !text.trim().is_empty())?;
+        let info = &error["codexErrorInfo"];
+        let (message, kind) = if let Some(kind) = request_kind(info) {
+            (message.to_owned(), kind)
+        } else if info == "other"
+            && let Some(reason) = refusal(message)
+        {
+            (reason, FailureKind::Refused)
+        } else {
+            return Some(Self::Other(message.to_owned()));
+        };
+        Some(Self::Request(RequestFailure { message, kind, resets_at_ms: None }))
+    }
+
+    pub(super) fn take(work: &mut Work, turn: &Value) -> Option<Self> {
+        let notified = work.pending_error.take();
+        if turn["status"] != "failed" {
+            return None;
+        }
+        Self::read(&turn["error"]).or(notified)
+    }
+
+    pub(super) fn event(self, subagent: Option<SubagentId>) -> EventBody {
+        match self {
+            Self::Request(failure) => EventBody::RequestFailed { subagent, failure, again: None },
+            Self::Other(message) => EventBody::Notice { level: NoticeLevel::Error, message, subagent },
+        }
+    }
+}
+
+/// For an HTTP 400 Codex can put the provider's whole JSON response in the message.
+fn refusal(message: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(message).ok()?;
+    let error = &body["error"];
+    if error["type"] != "invalid_request_error" {
+        return None;
+    }
+    error["message"].as_str().filter(|text| !text.trim().is_empty()).map(str::to_owned)
+}
+
+/// Only errors of a request to the model get a Retry card. A sandbox or thread error belongs to the turn.
+fn request_kind(info: &Value) -> Option<FailureKind> {
+    let kind = match info.as_str() {
+        Some("usageLimitExceeded" | "rateLimitExceeded" | "sessionBudgetExceeded") => FailureKind::Limit,
+        Some("apiKeySpendLimitExceeded" | "projectSpendLimitExceeded" | "organizationSpendLimitExceeded") => {
+            FailureKind::Account
+        }
+        Some("unauthorized") => FailureKind::SignIn,
+        Some("serverOverloaded" | "flexUnavailable" | "policyCapacityUnavailable") => FailureKind::Overloaded,
+        Some("internalServerError") => FailureKind::ServerError,
+        Some("badRequest" | "modelNotFound" | "contextWindowExceeded") => FailureKind::Refused,
+        None => match status(connection(info)?) {
+            Some(401) => FailureKind::SignIn,
+            Some(429) => FailureKind::Limit,
+            Some(503) => FailureKind::Overloaded,
+            Some(500..=599) => FailureKind::ServerError,
+            Some(400..=499) => FailureKind::Refused,
+            _ => FailureKind::Unknown,
+        },
+        _ => return None,
+    };
+    Some(kind)
 }

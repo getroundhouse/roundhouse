@@ -1,0 +1,128 @@
+use protocol::event::{EventBody, FailureKind, RequestFailure, TurnOutcome};
+use protocol::model::RunId;
+use protocol::tail::{Retrying, Tail};
+use serde_json::{Value, json};
+
+use super::script::{bodies, message, play, turn};
+use crate::AgentOutput;
+use crate::codex::claims::claims;
+
+fn error(retry: bool, problem: &Value) -> Value {
+    json!({"method":"error","params":{"threadId":"thread","turnId":"root-turn","willRetry":retry,"error":problem}})
+}
+
+fn reconnecting(message: &str) -> Value {
+    error(true, &json!({"message":message,"codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":503}}}))
+}
+
+fn failed(problem: &Value) -> Value {
+    let mut end = turn("thread", "root-turn", "failed");
+    end["params"]["turn"]["error"] = problem.clone();
+    end
+}
+
+#[tokio::test]
+async fn reconnecting_lasts_only_until_codex_writes_again_and_leaves_no_error() {
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        reconnecting("Reconnecting... 1/3"),
+        reconnecting("Reconnecting... 2/3"),
+        message("thread", "root-turn", "Back online"),
+        reconnecting("Connection interrupted"),
+        reconnecting("Reconnecting... 0/0"),
+        turn("thread", "root-turn", "completed"),
+    ])
+    .await;
+
+    let mut tail = Tail::default();
+    let run = RunId::new(1);
+    let mut tries = Vec::new();
+    for out in &output {
+        if let AgentOutput::Retrying(retry) = out {
+            tail.retrying(run, *retry);
+            tries.push(*retry);
+        }
+        if let AgentOutput::Event { body, .. } = out {
+            tail.on_agent_event(run, body);
+            if matches!(body, EventBody::Assistant { .. } | EventBody::TurnEnded { .. }) {
+                assert_eq!(tail.retrying, None);
+            }
+        }
+    }
+    let retry = |attempt, of| Retrying { run: None, attempt, of, status: Some(503), delay_ms: None };
+    assert_eq!(tries, [retry(1, Some(3)), retry(2, Some(3)), retry(1, None), retry(2, None)]);
+    assert!(claims().output.retries.is_some());
+    assert!(matches!(outcomes(&output).as_slice(),
+        [EventBody::TurnEnded { outcome: TurnOutcome::Success, errors, request_failed: false, .. }] if errors.is_empty()
+    ));
+}
+
+fn outcomes(output: &[AgentOutput]) -> Vec<&EventBody> {
+    bodies(output)
+        .into_iter()
+        .filter(|event| {
+            matches!(event, EventBody::RequestFailed { .. } | EventBody::TurnEnded { .. } | EventBody::Notice { .. })
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
+    let problem = |info: Value| json!({"message":"Please try later.","codexErrorInfo":info});
+    let server = problem(json!("internalServerError"));
+    let limit = problem(json!("usageLimitExceeded"));
+    let stream = problem(json!({"httpConnectionFailed":{"httpStatusCode":503}}));
+    let throttled = problem(json!({"responseTooManyFailedAttempts":{"httpStatusCode":429}}));
+    let refusal = json!({"codexErrorInfo":"other",
+        "message":json!({"error":{"type":"invalid_request_error","message":"Please try later."}}).to_string()});
+    for (notification, end, kind) in [
+        (Some(&server), failed(&server), FailureKind::ServerError),
+        (None, failed(&stream), FailureKind::Overloaded),
+        (Some(&limit), failed(&Value::Null), FailureKind::Limit),
+        (Some(&throttled), failed(&throttled), FailureKind::Limit),
+        (Some(&refusal), failed(&refusal), FailureKind::Refused),
+    ] {
+        let mut actions = vec![turn("thread", "root-turn", "inProgress")];
+        if kind == FailureKind::ServerError {
+            actions.push(reconnecting("Reconnecting... 1/1"));
+        }
+        if let Some(notified) = notification {
+            actions.push(error(false, notified));
+        }
+        actions.push(end);
+        let output = play(actions).await;
+        let events = outcomes(&output);
+        let [
+            EventBody::RequestFailed { subagent: None, failure, again: None },
+            EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: true, .. },
+        ] = events.as_slice()
+        else {
+            panic!("{events:?}");
+        };
+        assert!(errors.is_empty());
+        assert_eq!(*failure, RequestFailure { message: "Please try later.".into(), kind, resets_at_ms: None });
+    }
+}
+
+#[tokio::test]
+async fn a_sandbox_failure_has_one_explanation_and_a_late_retry_cannot_belong_to_the_next_turn() {
+    let problem = json!({"message":"Can't start sandbox","codexErrorInfo":"sandboxError"});
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        error(false, &problem),
+        failed(&problem),
+        turn("thread", "next", "inProgress"),
+        reconnecting("Reconnecting... 1/2"),
+        turn("thread", "next", "interrupted"),
+    ])
+    .await;
+    assert!(!output.iter().any(|out| matches!(out, AgentOutput::Retrying(_))));
+    let events = outcomes(&output);
+    assert!(
+        matches!(events.as_slice(), [
+        EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: false, .. },
+        EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, request_failed: false, .. },
+    ] if errors == &["Can't start sandbox"]),
+        "{events:?}"
+    );
+}

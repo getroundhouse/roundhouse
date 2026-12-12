@@ -5,6 +5,7 @@ use protocol::tail::{DeltaChange, StreamDelta};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
+use super::notices::TurnError;
 use super::running::Shared;
 use super::state::{Ended, ThreadId, TurnId};
 use super::{approvals, control, items, notices, subagents, tasks, tool_servers, turn_reports, usage};
@@ -114,6 +115,7 @@ async fn dispatch(
                 let mut state = shared.state.lock();
                 state.turn = Some(id.clone());
                 state.reply = None;
+                state.retries = 0;
                 state.plan = None;
                 // The turn Codex compacts in, which takes the compaction asked for, as the person's message takes a
                 // prompt.
@@ -136,6 +138,9 @@ async fn dispatch(
             }
         }
         "item/started" | "item/completed" => {
+            if scope.parent.is_none() && (method == "item/started" || params["item"]["type"] == "agentMessage") {
+                shared.state.lock().retries = 0;
+            }
             items::Reader { shared, scope }.item(&params["item"], method == "item/completed", raw).await?;
         }
         "item/agentMessage/delta" | "item/plan/delta" | "item/reasoning/summaryTextDelta" => {
@@ -164,6 +169,9 @@ async fn dispatch(
 async fn delta(shared: &Shared, method: &str, params: &Value, scope: &subagents::Scope) {
     let Some(id) = params["itemId"].as_str() else { return };
     let Some(text) = params["delta"].as_str() else { return };
+    if scope.parent.is_none() {
+        shared.state.lock().retries = 0;
+    }
     let change = if method.starts_with("item/reasoning/") {
         DeltaChange::Thinking { index: 0, text: text.into() }
     } else {
@@ -187,12 +195,12 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         Some("interrupted") => TurnOutcome::Cancelled,
         _ => TurnOutcome::Error,
     };
-    let error = turn["error"]["message"].as_str().map(str::to_owned);
-    let (plan, left_running) = {
+    let (plan, left_running, error) = {
         let mut state = shared.state.lock();
         if state.turn.as_ref() != Some(&id) {
             return Ok(());
         }
+        let error = TurnError::take(state.work(None), turn);
         state.turn = None;
         state.last_ended = Some(id.clone());
         if state.cancelling {
@@ -203,7 +211,7 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
             shared.turn_done.send_replace(Some(id));
             return Ok(());
         }
-        (state.take_plan(), state.work(None).leave_running())
+        (state.take_plan(), state.work(None).leave_running(), error)
     };
     // Publish before the turn ends so the hub goes straight to background work, even for a turn ending in a plan.
     if left_running {
@@ -223,7 +231,7 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
 }
 
 /// A cancelled turn has no reply, since what it last said was cut off.
-pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Option<String>, raw: Option<String>) {
+pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Option<TurnError>, raw: Option<String>) {
     let (reply, compacted) = {
         let mut state = shared.state.lock();
         (state.reply.take(), state.compaction.take_if(|asked| asked.turn.is_some()))
@@ -231,10 +239,18 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
     // Codex compacts in a new turn, whose end is drawn as the compaction's. One that went wrong is drawn, to say
     // what went wrong.
     let only_compacted = outcome == TurnOutcome::Success && compacted.is_some_and(|asked| asked.answered);
+    let (errors, request_failed) = match error {
+        Some(error @ TurnError::Request(_)) => {
+            shared.run.event(error.event(None), None).await;
+            (Vec::new(), true)
+        }
+        Some(TurnError::Other(message)) => (vec![message], false),
+        None => (Vec::new(), false),
+    };
     let end = EventBody::TurnEnded {
         outcome,
         result: reply.filter(|_| outcome != TurnOutcome::Cancelled),
-        errors: error.into_iter().collect(),
+        errors,
         duration_ms: None,
         cost_usd: None,
         num_turns: None,
@@ -242,7 +258,7 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
         models: Vec::new(),
         tokens: None,
         only_compacted,
-        request_failed: false,
+        request_failed,
     };
     shared.run.event(end, raw).await;
     control::report_state(shared).await;

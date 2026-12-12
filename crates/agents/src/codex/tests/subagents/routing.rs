@@ -64,6 +64,10 @@ async fn nested_agents_and_foreign_threads_cannot_change_the_root_turn() {
         activity("child", "child-turn", "nested", "nested-spawn", "started", true),
         turn("nested", "nested-turn", "inProgress"),
         message("nested", "nested-turn", "Nested reply"),
+        json!({"method":"error","params":{"threadId":"nested","turnId":"nested-turn","willRetry":true,
+            "error":{"message":"Reconnecting... 1/1"}}}),
+        json!({"method":"error","params":{"threadId":"nested","turnId":"nested-turn","willRetry":false,
+            "error":{"message":"Please sign in.","codexErrorInfo":"unauthorized"}}}),
         turn("nested", "nested-turn", "failed"),
         turn("foreign", "foreign-turn", "inProgress"),
         message("foreign", "foreign-turn", "Unassociated reply"),
@@ -78,6 +82,16 @@ async fn nested_agents_and_foreign_threads_cannot_change_the_root_turn() {
     assert!(events.iter().any(|body| matches!(body,EventBody::Assistant {subagent:Some(parent),blocks,..} if parent.as_str()=="child" && blocks.iter().any(|b| matches!(b,ContentBlock::Call{id,..} if id.as_str()=="nested-spawn")))));
     assert!(events.iter().any(|body| matches!(body,EventBody::Assistant {subagent:Some(parent),blocks,..} if parent.as_str()=="nested" && blocks.iter().any(|b| matches!(b,ContentBlock::Text{text,..} if text=="Nested reply")))));
     assert!(events.iter().any(|body| matches!(body,EventBody::SubagentEnded {subagent,outcome:TaskOutcome::Failed,..} if subagent.as_str()=="nested")));
+    assert!(!output.iter().any(|out| matches!(out, AgentOutput::Retrying(_))));
+    assert!(!events.iter().any(|event| matches!(event, EventBody::Notice { .. })));
+    let failures: Vec<_> = events
+        .iter()
+        .filter_map(|event| {
+            let EventBody::RequestFailed { subagent, failure, .. } = event else { return None };
+            Some((subagent.as_ref().map(SubagentId::as_str), failure.message.as_str()))
+        })
+        .collect();
+    assert_eq!(failures, [(Some("nested"), "Please sign in.")]);
     assert_eq!(events.iter().filter(|body| matches!(body, EventBody::TurnEnded { .. })).count(), 1);
     assert!(
         events.iter().any(|body| matches!(body,EventBody::TurnEnded {result:Some(result),..} if result=="Root reply"))
