@@ -67,6 +67,18 @@ A new workspace is a copy of the newest image that finished building, and never 
 
 An image that fails to build changes nothing. New workspaces go on starting from the last one that built, and the project's settings show the log of the one that failed. If it's the project's first, no workspace starts there until one builds, and a workspace that was waiting shows the log and says so.
 
+## From the command line
+
+`roundhouse repo machines` shows and sets the same settings for one provider, and takes each script from a file:
+
+```sh
+roundhouse repo machines roundhouse --provider studio
+roundhouse repo machines roundhouse --provider studio --cpus 16 --memory-gib 10 --image-script image.sh
+roundhouse repo machines roundhouse --provider studio --rebuild
+```
+
+The first prints the project's settings on that provider, and how its newest image stands. The second saves a size and an image script, which builds a new image. The third builds one as things are.
+
 ## A repository with a committed setup script
 
 If the repository commits a `.conductor/settings.toml`, its setup and archive scripts run on every provider where you've set none.
