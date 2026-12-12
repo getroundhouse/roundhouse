@@ -9,7 +9,7 @@ mod undecided;
 mod well;
 
 pub use brand::{Lockup, lockup};
-pub use chips::{ProposalStands, chip_with_signal, proposal_chip, small_chip_with_signal};
+pub use chips::{ProposalStands, proposal_chip};
 pub use rows::{Pictured, Slot, checkbox, doing_row, owned_by, row_failed, row_of, row_warned};
 pub use select::select;
 pub use undecided::Undecided;

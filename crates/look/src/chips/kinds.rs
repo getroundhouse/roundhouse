@@ -19,6 +19,8 @@ named! {
         Issue,
         /// A pull request on GitHub, by its number.
         PullRequest,
+        /// A workspace or a chat, by its title, with the mark the sidebar and a chat's tab show.
+        WorkspaceOrChat,
     }
 }
 

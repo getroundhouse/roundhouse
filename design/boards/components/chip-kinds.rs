@@ -5,7 +5,7 @@
 use board::prelude::*;
 
 // A kind's chip at `size`, naming something made up. An issue's and a pull request's have no state here, so their marks
-// are muted, as before it's known.
+// are muted, as before it's known, and a workspace's or a chat's is an idle one's.
 fn of_kind(kind: ChipKind, size: ChipSize, _: Reach) -> Part {
     match kind {
         ChipKind::File => kind_named(kind, size, "crates/protocol/src/model.rs"),
@@ -16,6 +16,7 @@ fn of_kind(kind: ChipKind, size: ChipSize, _: Reach) -> Part {
         ChipKind::Proposal => kind_named(kind, size, "Holding a train"),
         ChipKind::Issue => kind_named(kind, size, "#1021"),
         ChipKind::PullRequest => kind_named(kind, size, "#1158"),
+        ChipKind::WorkspaceOrChat => kind_named(kind, size, "Move the parsers"),
     }
 }
 

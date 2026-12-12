@@ -3,18 +3,7 @@
 use gpui_kit::{Hsla, SharedString, rgb};
 
 use crate::colors::Colors;
-use crate::{Chip, ChipKind, ChipSize, Signal, Work};
-
-/// A workspace's chip or a chat's, with the mark the sidebar and a chat's tab show, as O2 and O4 on the board for
-/// agents working together chose.
-pub fn chip_with_signal(signal: Signal, work: Work, title: impl Into<SharedString>) -> Chip {
-    crate::chip(ChipKind::Subagent, ChipSize::Regular, title).signalled(signal, work)
-}
-
-/// A workspace's chip or a chat's among a reply's words, with the mark the sidebar and a chat's tab show.
-pub fn small_chip_with_signal(signal: Signal, work: Work, title: impl Into<SharedString>) -> Chip {
-    crate::chip(ChipKind::Subagent, ChipSize::Small, title).signalled(signal, work)
-}
+use crate::{Chip, ChipKind, ChipSize};
 
 /// A blue no status takes yet, as strong as the green and the red, while a proposal waits for your answer. A draft
 /// until a proposal's chip is built, when it joins the palette.

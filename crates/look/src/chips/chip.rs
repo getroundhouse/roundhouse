@@ -33,7 +33,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         gone: false,
         state: None,
         title: None,
-        signal: None,
+        doing: None,
         tint: None,
         gives_way: false,
     }
@@ -51,9 +51,8 @@ pub struct Chip {
     gone: bool,
     state: Option<GithubState>,
     title: Option<SharedString>,
-    /// The mark the sidebar and a chat's tab show, so `on_boards` can draw a workspace's chip and a chat's, which
-    /// aren't built yet.
-    signal: Option<(Signal, Work)>,
+    /// What a workspace's or a chat's agents are doing, and its pull request's work.
+    doing: Option<(Signal, Work)>,
     /// The colour a proposal's icon takes for where it stands, so `on_boards` can draw it.
     tint: Option<Ink>,
     gives_way: bool,
@@ -115,7 +114,8 @@ impl Chip {
             | ChipKind::Site
             | ChipKind::Proposal
             | ChipKind::Issue
-            | ChipKind::PullRequest => self.names.clone(),
+            | ChipKind::PullRequest
+            | ChipKind::WorkspaceOrChat => self.names.clone(),
         }
     }
 
@@ -136,6 +136,9 @@ impl Chip {
                 "a small chip has no lines or what changed, since code's type doesn't come as small as its words"
                     .to_string(),
             );
+        }
+        if self.doing.is_some() && self.kind != ChipKind::WorkspaceOrChat {
+            return Some(format!("{:?}'s chip given what a workspace or a chat is doing", self.kind));
         }
         let fits = matches!(
             (self.kind, self.state),
@@ -165,9 +168,11 @@ impl Chip {
         self
     }
 
-    /// Given the mark the sidebar and a chat's tab show, as `on_boards` draws a workspace's chip and a chat's.
-    pub(crate) fn signalled(mut self, signal: Signal, work: Work) -> Self {
-        self.signal = Some((signal, work));
+    /// What a workspace's or a chat's agents are doing, and its pull request's work, which its mark shows as the
+    /// sidebar's and a chat's tab's do. A chat's work is [`Work::NoPr`], since a pull request is its workspace's.
+    /// Without it, the mark is an idle one's.
+    pub fn doing(mut self, signal: Signal, work: Work) -> Self {
+        self.doing = Some((signal, work));
         self
     }
 
@@ -181,9 +186,6 @@ impl Chip {
         let mark = self.size.mark();
         let tinted = |name: IconName, color| Icon::new(name).flex_none().sized(mark, window).text_color(color);
         let icon = |name: IconName| tinted(name, colors(cx).text_muted).into_any_element();
-        if let Some((signal, work)) = self.signal {
-            return crate::mark(signal, work, crate::Size::Inline, cx).into_any_element();
-        }
         match self.kind {
             ChipKind::File => file_icon_at(&self.names, mark, window, cx),
             ChipKind::Folder => folder_icon(false, window, cx).sized(mark, window).into_any_element(),
@@ -196,6 +198,10 @@ impl Chip {
             },
             ChipKind::Issue => self.state_mark(IssueState::Open.icon(), window, cx),
             ChipKind::PullRequest => self.state_mark(PullRequestState::Open.icon(), window, cx),
+            ChipKind::WorkspaceOrChat => {
+                let (signal, work) = self.doing.unwrap_or((Signal::Idle, Work::NoPr));
+                crate::mark(signal, work, crate::Size::Inline, cx).into_any_element()
+            }
         }
     }
 }
