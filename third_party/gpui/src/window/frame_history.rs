@@ -12,6 +12,9 @@ pub struct FrameSample {
     pub interval: Option<Duration>,
     /// Whether the previous frame had already asked for another.
     pub continuous: bool,
+    /// From the first invalidation or frame callback to the start of drawing.
+    /// Includes waiting for the next refresh when the window changed between ticks.
+    pub main_wait: Option<Duration>,
     /// Time spent drawing the scene, including the three passes below.
     pub draw: Duration,
     /// Building elements and requesting layout.
@@ -38,6 +41,7 @@ pub(super) struct FrameHistory {
     updates: usize,
     input: Option<Instant>,
     scrolled: bool,
+    pub(super) requested_at: Option<Instant>,
     drawing: Option<Instant>,
     pass: Instant,
     current: FrameSample,
@@ -47,6 +51,11 @@ impl Window {
     /// Keeps new frames for this long. Zero stops measurement and frees the history.
     /// Measuring never requests a frame.
     pub fn set_frame_history(&mut self, limit: Duration) {
+        if !cfg!(feature = "profiler") {
+            let mut inner = self.invalidator.inner.borrow_mut();
+            inner.time_frames = !limit.is_zero();
+            inner.frame_dirty = Default::default();
+        }
         self.frame_history = (!limit.is_zero()).then(|| {
             Box::new(FrameHistory {
                 samples: VecDeque::new(),
@@ -56,6 +65,7 @@ impl Window {
                 updates: self.invalidator.update_count(),
                 input: None,
                 scrolled: false,
+                requested_at: None,
                 drawing: None,
                 pass: Instant::now(),
                 current: FrameSample::default(),
@@ -75,8 +85,11 @@ impl FrameHistory {
         self.scrolled |= scrolled;
     }
 
-    pub(super) fn begin(&mut self, updates: usize) {
-        self.drawing = Some(Instant::now());
+    pub(super) fn begin(&mut self, updates: usize, dirty_at: Option<Instant>) {
+        let now = Instant::now();
+        self.drawing = Some(now);
+        let first = self.requested_at.take().into_iter().chain(dirty_at).min();
+        self.current.main_wait = first.map(|t| now.saturating_duration_since(t));
         self.current.invalidations = updates.wrapping_sub(self.updates);
         self.updates = updates;
     }
