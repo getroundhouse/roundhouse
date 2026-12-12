@@ -1,177 +1,146 @@
-// The Dimensions foundation board: how each client is designed for its device, the three dimensions what's drawn
-// varies by, what each decides, and the combinations that are real. Each dimension and where each width starts are
-// drawn from `look` as the board is drawn. The gallery's screens show what isn't built.
+// The Dimensions foundation board: the principles every client is designed by, then reach, input and width, each
+// shown at its values with a line on what it decides. Each dimension's values and where each width starts are drawn
+// from `look` as the board is drawn. Two gallery screens, cut by hand, show what needs room at each width.
 
 use board::prelude::*;
 
-// The same button and line of text, at the sizes of the reach they're drawn at.
+// Body text, a button and a row, at the sizes of the reach they're drawn at.
 fn sized(_: Reach) -> Part {
-    stack().gap(Space::Small).align(Align::Start).of([
+    stack().gap(Space::Medium).align(Align::Start).of([
         text("What do you want to work on?").typeset(Type::Body).ink(Color::text()),
         frame("add", look::button("add", ButtonKind::Outlined, ControlSize::Regular, "Add").icon(Lucide::Plus)),
+        frame("row", look::list_row("row", RowSize::Regular).child("Settings")),
     ])
 }
 
 // The new workspace dialog's Create button, with the key that presses it after its words, which shows only with a
 // pointer.
-fn create() -> Part {
+fn pressed_by(_: Input) -> Part {
     frame(
         "create",
         look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").after(look::key(KeyKind::Plain, "enter")),
     )
 }
 
-fn pressed_by(_: Input) -> Part {
-    create()
-}
-
-fn drawn_on(_: Combination) -> Part {
-    create()
-}
-
 fn widths(_: Reach) -> Part {
     frame("widths", values::widths())
 }
 
-// A row that opens another screen, which has a chevron only in a compact layout.
-fn settings_row(_: Width) -> Part {
-    stack().width(240).of([frame("row", look::list_row("row", RowSize::Regular).opens().child("Settings"))])
+// The pointer's shape over something, drawn by an icon of that shape, since the system draws the pointer itself.
+fn pointer(shape: Lucide, over: &str) -> Part {
+    stack()
+        .width(112)
+        .gap(Space::Small)
+        .align(Align::Center)
+        .of([icon(shape).size(IconSize::Large).ink(Color::text()), text(over).canvas(Canvas::Label).ink(Color::text_muted())])
+}
+
+// New workspace, which needs room: a whole screen in a compact layout, and a dialog over the chat in a regular or wide
+// one.
+fn needs_room(width: Width) -> Part {
+    match width {
+        Width::Compact => screen("phone/new-workspace").id("compact").cut(0, 40, 402, 190),
+        Width::Regular | Width::Wide => screen("new-workspace").id("wide").cut(297, 84, 724, 256),
+    }
 }
 
 pub fn dimensions() -> Board {
     board("Dimensions").status(Status::ReadyForReview).of([
-        says("How Roundhouse is designed for each device: the three dimensions what's drawn varies by, what each decides, and the combinations of them that are real."),
-        section("Principles").id("principles").of([
-            says("The principles every client is designed by."),
-            stack().of([
-                explained(
-                    "Each client is designed for its device",
-                    "A phone isn't the desktop made smaller, and a tablet isn't a phone made bigger. The same records, behaviour, chat and look make them one product.",
-                ),
-                explained(
-                    "Not one scale factor",
-                    "A phone is held closer, touched rather than pointed at, and has room for one thing at a time. The desktop scaled up for it would have hover where nothing hovers, and three panes where one fits.",
-                ),
-                explained(
-                    "One design system for every client",
-                    "A system for each client would keep the brand twice and let it drift, and build a button twice. The colours, the status mark, the icons, the app icon and motion are shared exactly.",
-                ),
-                explained(
-                    "Drawn for a combination, not a device",
-                    "A combination is one value of each dimension. One device can be several shapes: a foldable opens, a tablet has a trackpad attached, and a desktop window is made narrow.",
-                ),
-                explained(
-                    "Each dimension decides one thing",
-                    "Reach decides the sizes, input how a component responds, and width the layout. Each value comes in with the first client that uses it.",
-                ),
-                explained(
-                    "A component is shared unless a dimension decides it",
-                    "So a tablet with a trackpad, or a desktop window made narrow, gets what fits it rather than what its device usually has.",
-                ),
-                explained(
-                    "Screens are never shared",
-                    "Each client lays out its own screens for what it's used for there. The transcript is the one view every client shares, since a chat is the same everywhere.",
-                ),
-                explained("A state isn't a dimension", "Pressed or failed is a state of a component or a screen, drawn in every combination."),
-            ]),
-        ]),
+        says("How Roundhouse fits each device: the principles every client is designed by, then the three dimensions a design changes by."),
+        section("Principles").id("principles").of([grid(2).gap(Space::XXLarge).of([
+            explained(
+                "Each client is designed for its device",
+                "A phone isn't the desktop made smaller. The clients are one product because they share their records, behaviour, chat and look.",
+            ),
+            explained(
+                "Not one scale factor",
+                "A phone is held closer, touched, and has room for one thing at a time. The desktop scaled down would hover where nothing hovers, with three panes where one fits.",
+            ),
+            explained(
+                "One design system for every client",
+                "The colours, the status mark, the icons, the app icon and motion are shared exactly, so the brand doesn't drift and no button is built twice.",
+            ),
+            explained(
+                "Designed for the dimensions, not a device",
+                "What's drawn is designed for a reach, an input and a width, since one device can be several: a foldable opens, a tablet gets a trackpad, and a desktop window is made narrow.",
+            ),
+            explained(
+                "Each dimension decides one thing",
+                "Reach decides the sizes, input how a component responds, and width the layout. A value is added when the first client needs it.",
+            ),
+            explained(
+                "A component is shared unless a dimension decides it",
+                "So a tablet with a trackpad, or a narrow desktop window, gets what fits it, not what its device usually has.",
+            ),
+            explained(
+                "Screens are never shared",
+                "Each client lays out its screens for how it's used. The transcript is the one view they all share, since a chat is the same everywhere.",
+            ),
+            explained("A state isn't a dimension", "Pressed or failed is a state, and it's drawn at every reach, input and width."),
+            explained(
+                "An app may leave a feature out",
+                "One that doesn't make sense there, or isn't built there yet. A board doesn't draw it for that app.",
+            ),
+        ])]),
         section("Reach").id("reach").of([
-            says("A desk or a handheld, which decides the foundations' values and is the device's, so it doesn't change while the app runs."),
-            stack().of([
-                explained(
-                    "A value for each reach, chosen for the device",
-                    "Every kind of text and size of control, bar, row and icon has a desk's value and a handheld's. A handheld's start from the platform's own guidance, such as 17-point body text and 44-point bars and rows, and are settled by eye on a device. Space, colour and corners are the same at both.",
-                )
-                .of([each(Reach::ALL).draws(sized)]),
-                explained(
-                    "A size takes its reach from where it's drawn",
-                    "So part of a window can be drawn at another reach than the window's, as this board draws a handheld's sizes beside a desk's.",
-                ),
-                explained(
-                    "A handheld's bar across the top goes by reach",
-                    "Every screen on a phone or a tablet has one, at any width, and a desk never does.",
-                ),
-            ]),
+            says("Desk or handheld. It decides every size, and never changes while the app runs. The desktop app is at a desk, and the iPhone app at a handheld."),
+            stack().of([explained(
+                "Every size has a value for each reach",
+                "Text, controls, bars, rows and icons. Space, colour and corners are the same at both.",
+            )
+            .of([each(Reach::ALL).draws(sized)])]),
         ]),
         section("Input").id("input").of([
-            says("A pointer or touch, which decides how a component responds and can change while the app runs, as a trackpad is attached to a tablet."),
+            says("Pointer or touch. It decides how a component responds, and can change while the app runs. The desktop app starts with a pointer, and the iPhone app with touch."),
             stack().of([
                 explained(
                     "A component responds as its input asks",
-                    "A component means the same on every client. Only a pointer shows the key that presses a button, and a tooltip, since nothing rests on a touch screen.",
+                    "It means the same everywhere. With a pointer, a button shows the key that presses it, and a tooltip shows, since nothing rests on a touch screen.",
                 )
                 .of([each([Input::Pointer, Input::Touch]).draws(pressed_by)]),
+                explained("The pointer says what a thing is", "A hand even over a button that would do nothing just then.").of([across().gap(Space::Large).align(Align::Start).of([
+                    pointer(Lucide::Pointer, "Can be pressed"),
+                    pointer(Lucide::MousePointer2, "Greyed out, waiting, or shows on rest"),
+                    pointer(Lucide::Hand, "Can be dragged"),
+                    pointer(Lucide::HandGrab, "Being dragged"),
+                    pointer(Lucide::TextCursor, "Text"),
+                ])]),
                 explained(
                     "A tap and a long press stand in for the pointer",
-                    "Under touch, what shows while the pointer rests on something opens on a tap, and what a right-click offers opens on a long press, as an iPhone's own apps do.",
+                    "A tap opens what a resting pointer would show, and a long press what a right-click offers.",
                 ),
                 explained(
-                    "The pointer says what a thing is",
-                    "It's a hand over anything that can be pressed, even when a press wouldn't change anything just then, and an arrow over what's greyed out or waiting, and over what only shows something while the pointer rests on it. It's an open hand over what can be dragged, closed while it's dragged, and an I-beam over text that can be typed in or selected.",
-                ),
-                explained(
-                    "Not built: a tap over 44 points, and a press",
-                    "Under touch, a button should take a tap over at least 44 points whatever size it's drawn, as iOS asks, and show that it's pressed rather than that something is over it. Until it does, what's tapped most on a handheld is drawn at 44 points.",
+                    "Not built: a tap over 44 points",
+                    "A button should take a tap anywhere in 44 points, whatever size it's drawn, and show that it's pressed. Until it does, what's tapped most on a handheld is drawn 44 points high.",
                 ),
             ]),
         ]),
         section("Width").id("width").of([
-            says("Compact, regular or wide, which decides the layout and changes while the app runs, as a foldable opens, a tablet shares its screen or a window is resized."),
+            says("Compact for a phone, regular for a tablet, and wide for the desktop's three panes. It decides the layout, and changes as a window is resized or a foldable opens."),
             stack().of([
-                explained(
-                    "A layout is designed for a width, not a device",
-                    "Compact serves a phone and a closed foldable, regular a tablet and an open foldable, and wide the desktop's sidebar, chat and changes. A client lays itself out again as its width changes.",
-                ),
-                explained(
-                    "A width starts at a number of rems",
-                    "Rems rather than points, so a layout has room for as many words at every reach. A handheld's text is bigger, so it gets a narrower layout than a desk at the same size.",
-                )
-                .of([each(Reach::ALL).draws(widths)]),
+                explained("A width starts at a number of rems", "So a handheld's bigger text gets a narrower layout on the same screen.").of([each(Reach::ALL).draws(widths)]),
                 explained(
                     "What needs room goes by width",
-                    "A regular or wide layout opens a dialog where a compact one opens a sheet, or the whole screen for a task of several steps. Tabs become a menu under the screen's title.",
+                    "Compact opens a whole screen or a sheet where a wider layout opens a dialog, and its tabs become a menu.",
                 )
-                .of([across()
-                    .gap(Space::XXLarge)
-                    .align(Align::Start)
-                    .of([screen("phone/new-workspace").id("compact"), screen("new-workspace").id("wide")])]),
-                explained(
-                    "Only a compact layout's rows have a chevron",
-                    "A row that opens another screen has one, since in a wider layout what it opens shows beside the list.",
-                )
-                .of([each(Width::ALL).draws(settings_row)]),
+                .of([each([Width::Compact, Width::Wide]).draws(needs_room)]),
+                explained("A change of width keeps what's open", "The same workspace, chat and panel stay open, scrolled where they were."),
                 explained(
                     "A sidebar lists, and the pane is for reading",
-                    "A sidebar is too narrow for anything read at length, such as a plan, a table or options compared side by side, and widening it takes room from the chat. So such things open in a tab in the pane, never in a sidebar.",
-                ),
-                explained(
-                    "A change of width keeps what's open",
-                    "The same workspace, chat and panel stay open in the new layout, scrolled where they were, as when a foldable opens.",
+                    "A plan, a table or options side by side open in a tab in the pane, never in a sidebar.",
                 ),
                 explained(
                     "Not built: a layout for every width",
-                    "The desktop app lays out its wide layout and the iPhone app its compact one, whatever their width. So a desktop window made narrow keeps three panes, and an iPad, which is regular, lays out a phone's screens with no chevrons.",
-                )
-                .of([screen("phone/ipad-workspaces").id("ipad")]),
-            ]),
-        ]),
-        section("Combinations").id("combinations").of([
-            says("The few combinations that are real have names, each for a kind of device rather than a product."),
-            stack().of([explained(
-                "A computer and a phone",
-                "A computer is a desk with a pointer: the desktop app, on a Mac, Windows or Linux. A phone is a handheld with touch: the iPhone app. Neither names a width, which is the window's. A tablet gets a name once one is real.",
-            )
-            .of([each([Combination::COMPUTER, Combination::PHONE]).draws(drawn_on)])]),
-        ]),
-        section("Not a dimension yet").id("not-yet").of([
-            says("What would be a dimension if the app had it."),
-            stack().of([
-                explained("A theme", "A light theme would give every colour a second value, as reach gives every size one. The app is dark only."),
-                explained(
-                    "A person's own text size",
-                    "The app sets its text at its own sizes, whatever size a person has asked their device for. #3643 asks whether it should follow theirs.",
+                    "The desktop app always lays out its wide layout, and the iPhone app its compact one, even on an iPad.",
                 ),
             ]),
         ]),
+        section("Not a dimension yet").id("not-yet").of([stack().of([
+            explained("A theme", "A light theme would give every colour a second value. The app is dark only."),
+            explained(
+                "A person's own text size",
+                "The app doesn't follow the size a person asks their device for. #3643 asks whether it should.",
+            ),
+        ])]),
     ])
 }

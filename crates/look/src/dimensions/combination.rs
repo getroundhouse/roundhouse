@@ -2,8 +2,8 @@ use gpui_kit::{App, Global, Window};
 
 use super::{DrawnFor, Input, Reach};
 
-/// What's drawn is drawn in a combination, which is one value of each dimension. A window is given one as it opens, and
-/// part of it can be drawn in another, with [`DrawnFor::around`].
+/// What's drawn is drawn in a combination, which is a reach and an input. A window is given one as it opens, and part
+/// of it can be drawn in another, with [`DrawnFor::around`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Combination {
     pub reach: Reach,
@@ -16,7 +16,7 @@ impl Combination {
     /// A handheld's reach, with touch: the iPhone app.
     pub const PHONE: Combination = Combination { reach: Reach::Handheld, input: Input::Touch };
 
-    /// What it's called, for one of the few that are real, such as where a board shows what's drawn for it.
+    /// What it's called, for one an app starts with, such as where a board shows what's drawn for it.
     pub const fn name(self) -> Option<&'static str> {
         match self {
             Combination::COMPUTER => Some("computer"),
