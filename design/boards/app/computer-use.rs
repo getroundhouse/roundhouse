@@ -1,18 +1,8 @@
-// Computer use: agents working in the apps on your computer, as `docs/guide/concepts/computer-use.md` says. This board
-// holds what a chat shows of it: where it sits, its steps, the question that allows an app and what follows it, a step
-// that failed and a chat waiting for an app. Settings' parts join it once a board can draw them. What isn't built yet
-// is in `transcript::on_boards`.
-
+// Computer use: agents working in the apps on the computer a workspace runs on, as
+// `docs/guide/concepts/computer-use.md` says. This board holds what a chat shows of it: where it sits, its steps, the
+// question that allows an app and what follows it, a step that failed and a chat waiting for an app. Settings' parts
+// join it once a board can draw them. What isn't built yet is in `transcript::on_boards`.
 use board::prelude::*;
-
-// One place in the app the feature adds to: its name, what it adds there, and the gallery's window of it as it is.
-fn place(name: &str, adds: &str, window: Part) -> Part {
-    stack().gap(Space::Medium).of([
-        text(name).typeset(Type::PageTitle).ink(Color::text()),
-        text(adds).width(860).typeset(Type::Body).ink(Color::text_muted()),
-        window,
-    ])
-}
 
 // A turn's steps in an app, at the chat's width. The last has Show, except in a compact layout, where the room goes to
 // the words.
@@ -70,12 +60,12 @@ fn refused(_: Reach) -> Part {
         .of([frame("refused", transcript::on_boards::refused_step("Open Tides", "Use the simulator instead"))])
 }
 
-// A step that couldn't be taken, since Roundhouse doesn't have a permission it needs.
+// A step that couldn't be taken, since Roundhouse is missing permissions it needs.
 fn failed(_: Reach) -> Part {
-    stack().width(560).pad_x(Space::Small).of([frame(
-        "failed",
-        transcript::on_boards::failed_step("Couldn't open Tides", "Error", "Roundhouse doesn't have Accessibility"),
-    )])
+    stack()
+        .width(560)
+        .pad_x(Space::Small)
+        .of([frame("failed", transcript::on_boards::failed_step("Couldn't open Tides", "Error", "Roundhouse is missing permissions"))])
 }
 
 // A chat waiting for an app another chat is using, before its first step in it.
@@ -87,58 +77,32 @@ fn waiting(_: Reach) -> Part {
 }
 
 pub fn computer_use() -> Board {
-    board("Computer use").of([
-        says("What a chat shows while an agent works in the apps on your computer: its steps, the question that lets it use an app and what follows it, a step that failed, and a chat waiting for an app. Settings' parts join the board once a board can draw them."),
-        decided(
-            "2026-12-10",
-            "In its words, such as Clicked Forecast in Tides, since it reads as a sentence, as the browser's steps do, and as the guide's example steps read.",
-        )
-        .name("C1 · How a step names its app"),
-        decided(
-            "2026-12-10",
-            "On the last step in each app, since each Show brings the same window, as it is now rather than as the step left it.",
-        )
-        .name("C2 · Where Show is"),
-        decided(
-            "2026-12-10",
-            "Deny, the word every question that asks to use a tool already uses, so the answers read the same everywhere. The guide's page says Deny too.",
-        )
-        .name("C3 · What the answer that refuses says"),
-        decided("2026-12-11", "A compact layout has none, to give a step's words more room.").name("Show in a compact layout"),
-        decided(
-            "2026-12-10",
-            "What it was given and what came back, as a browser step does, with a picture only where the agent took a screenshot. No step takes a picture it wasn't asked for.",
-        )
-        .name("What a step opens to"),
-        decided(
-            "2026-12-10",
-            "Nothing. The panel goes and the steps go on, as after any tool's use you allow. The project's settings list the apps it always allows.",
-        )
-        .name("C4 · What the chat says once an app is allowed"),
+    board("Computer use").status(Status::Ready).of([
+        says("What a chat shows while an agent works in the apps on the computer its workspace runs on: its steps, the question that lets it use an app and what follows it, a step that failed, and a chat waiting for an app. Settings' parts join the board once a board can draw them."),
         section("Where it sits").id("where").of([
             says("Computer use adds to two places a chat already has, each shown as the gallery draws it today."),
-            stack().gap(Space::XXLarge).of([
-                place(
+            stack().of([
+                explained(
                     "A turn's steps",
                     "Each step in an app is a line in the turn, as each step in the browser is. It opens to what it was given and what came back, with a picture where the agent took a screenshot.",
-                    screen("tool-browser-opened").window().ring(596, 79, 866, 517),
-                ),
-                place(
+                )
+                .of([screen("tool-browser-opened").window().cut(561, 80, 944, 780)]),
+                explained(
                     "The question in the composer's place",
                     "The first time an agent wants an app in a chat, the chat asks, in the panel that asks to use a tool.",
-                    screen("approval-mcp").window().ring(585, 408, 896, 436),
-                ),
+                )
+                .of([screen("approval-mcp").window().cut(561, 80, 944, 780)]),
             ]),
         ]),
         section("A turn's steps").id("steps").of([
-            says("Each step names its app in its words, and the last step in each app has Show, which brings the app's window to your screen. A compact layout, such as the iPhone app's, has no Show, to give the words more room."),
+            says("Each step names its app in its words, and the last step in each app has Show, which brings the app's window to your screen. A compact layout, such as the iPhone app's, has no Show, to give the words more room, and nor does a workspace on another computer, whose window is on another screen."),
             across()
                 .gap(Space::XXLarge)
                 .align(Align::Start)
                 .of([each([Reach::Desk]).down([Width::Wide]).draws(steps), each([Reach::Handheld]).down([Width::Compact]).draws(steps)]),
         ]),
         section("A step being taken").id("being-taken").of([
-            says("Until it's taken, a step says what it's doing, and the working line is under it, as for any call. It has Show, as the last step in its app, except in a compact layout."),
+            says("Until it's taken, a step says what it's doing, and the working line is under it, as for any call. It has Show, as the last step in its app, except in a compact layout or for a workspace on another computer."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 each([Reach::Desk]).down([Width::Wide]).draws(being_taken),
                 each([Reach::Handheld]).down([Width::Compact]).draws(being_taken),
@@ -156,7 +120,7 @@ pub fn computer_use() -> Board {
             each(Reach::ALL).draws(refused),
         ]),
         section("A step that failed").id("failed").of([
-            says("A step that couldn't be taken has the red line any failed call has, saying why. Here, Roundhouse doesn't have the Accessibility permission, which Settings' Permissions page turns on."),
+            says("A step that couldn't be taken has the red line any failed call has, saying why. Here, Roundhouse is missing permissions on the computer the workspace runs on, which the agent can help with."),
             each(Reach::ALL).draws(failed),
         ]),
         section("An app another chat is using").id("waiting").of([
