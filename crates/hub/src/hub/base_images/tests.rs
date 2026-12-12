@@ -1,5 +1,5 @@
 use protocol::client::ErrorCode;
-use protocol::model::{ProviderName, RepoUrl};
+use protocol::model::{ProviderName, RepoUrl, WorkspaceStatus};
 use protocol::worker::{BaseImagePrepared, PrepareBaseImage, RepoSource, WorkerRequest, WorkerResponse};
 
 use crate::hub::stand_in_workers::hub_keeping_base_images;
@@ -57,4 +57,21 @@ async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the
     let after = hub.store.recorded_instances().unwrap();
     assert_eq!(after, before, "the image's machine and the workspace's are both gone");
     assert_eq!(hub.store.current_base_image(&"r".into(), &ProviderName::from(ProviderName::LOCAL)).unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_keeping_base_images(dir.path(), |_| None);
+    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    hub.workspace_archive(made.id.clone(), false).await.unwrap();
+
+    let restored = hub.workspace_restore(made.id.clone()).await.unwrap();
+
+    assert_eq!(restored.status, WorkspaceStatus::Ready);
+    let images = asked.base_images_made();
+    let [image] = images.as_slice() else { panic!("one image was to be made, and these were: {images:?}") };
+    let copy = (made.instance_id.clone(), Some(image.clone()));
+    assert_eq!(asked.instances_made(), [(image.clone(), None), copy.clone(), copy], "made again from the same image");
 }
