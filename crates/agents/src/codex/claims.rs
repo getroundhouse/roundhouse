@@ -1,4 +1,6 @@
-use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, settings, setup, turns};
+use protocol::capability::{
+    Capabilities, Claimed, approvals, background, context, conversation, settings, setup, turns,
+};
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
@@ -14,6 +16,8 @@ pub(super) fn claims() -> Capabilities {
     claims.output.stream_thinking = Some(Claimed {});
     claims.output.todos = Some(Claimed {});
     claims.background.subagents = Some(Claimed {});
+    claims.background.background_commands =
+        Some(background::BackgroundCommands { hears: background::Hears::WhenItLooks });
     claims.context.usage = Some(Claimed {});
     claims.context.auto_compaction = Some(Claimed {});
     // `thread/compact/start` takes nothing to keep.

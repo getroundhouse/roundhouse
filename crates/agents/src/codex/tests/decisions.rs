@@ -12,7 +12,7 @@ fn every_decision_the_hub_passes_on_reaches_codex() {
     let request = |asks| approval_request("asked", asks).request;
     let chosen = protocol::capability::asking::Question { typed: TypedAnswer::No, ..question("Which?", &["A"], false) };
     let asked: [(NativeRequest, Request); 4] = [
-        (NativeRequest::Command(json!(1)), request(to_run("ls"))),
+        (NativeRequest::Command { id: json!(1), call: "list".into() }, request(to_run("ls"))),
         (NativeRequest::File(json!(2)), request(to_run("ls"))),
         (
             NativeRequest::Questions { id: json!(3), keys: vec!["which".into(), "why".into()] },

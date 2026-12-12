@@ -31,7 +31,9 @@ When a request fails the same way again before anything else happens, as when th
 
 What the agent's CLI says itself, such as `Set model to opus (claude-opus-5-5)`, is its own muted line, so it isn't taken for the agent's words.
 
-An agent that reports background work can end a turn with it still going, such as a test run the agent said it would come back to. When that finishes, the agent picks up again by itself, in a new turn, which starts with a line for each task that ended, saying how. If the new turn's request fails before it does anything, as on a usage limit, those lines are in the failure's card instead.
+An agent can end a turn with work still going, such as a test run. The chat lists [what's running in the background](chats/what-a-chat-shows.md#work-in-the-background). When a Codex command finishes, the chat keeps its result. Send a prompt if you want Codex to act on it.
+
+When an agent picks up again by itself, the new turn starts with a line for each task that ended, saying how. If the new turn's request fails before it does anything, as on a usage limit, those lines are in the failure's card instead.
 
 ## The composer
 

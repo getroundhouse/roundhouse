@@ -2,7 +2,7 @@
 
 How `codex app-server` behaves on the wire, for an adapter that drives it. Codex calls a conversation a **thread**, and a request to its model can be one of several within a **turn**.
 
-The observations here are from Codex 0.169.0 on an Apple silicon Mac running macOS 27.2. Scripted trials used a local stand-in for the Responses API. Real-model trials used `gpt-6-luna`, at `low` effort, under the machine's own ChatGPT sign-in. A row says when only the scripted model was used. Generated schemas describe fields; they don't establish notification order or what a running process does.
+Unless a section names another version, the observations here are from Codex 0.169.0 on an Apple silicon Mac running macOS 27.2. Scripted trials used a local stand-in for the Responses API. Real-model trials used `gpt-6-luna`, at `low` effort, under the machine's ChatGPT sign-in. A row says when only the scripted model was used. Generated schemas describe fields. They don't establish notification order or what a running process does.
 
 ## Driving it
 
@@ -283,9 +283,19 @@ Codex builds the environment of each command it runs by `shell_environment_polic
 
 Codex's source applies a non-empty `include_only` after `set`, so a person's `include_only` can still drop them. That wasn't tried.
 
+## Commands across turns
+
+These observations are from Codex 0.177.1 on macOS, with the scripted model, separate home directories and `experimentalApi` enabled. The probes used the app server directly unless they say they went through the adapter.
+
+- **A command can finish after a successful turn.** The model let `exec_command` yield a session and answered without waiting on it. After `turn/completed`, `thread/backgroundTerminals/list` listed the command by the same `itemId` as its start. Its `item/completed` came later, with the output and exit code. The next list was empty. In a separate trial through the adapter, a command that exited with code 7 also reported that code after the turn succeeded.
+- **A command that needs approval can start with a null `processId`.** The terminal list was empty while the request was open. After approval, the turn ended with the command running. No second start arrived. The terminal list gave its process ID alongside the original item ID, which also identified the eventual result.
+- **One command can be stopped between turns.** With two commands listed on the same thread, `thread/backgroundTerminals/terminate` took the first command's `processId` and returned `terminated: true`. Only the second shell was still running and listed. The first command's completion came later with status `failed` and exit code 137. The second command printed its last line and exited with the scripted code 7.
+- **The completion reached the client without starting a turn.** In a trial with exit code 7, no turn or model request followed in the 30 seconds after the command ended. A new prompt started a turn. Calling `write_stdin` with empty input and the original session ID returned the remaining output and exit code, even though the command had left the terminal list.
+- **The output deltas can omit the start.** A command printed three lines with a pause between each. The model waited on the yielded session. Only the second and third lines came as `item/commandExecution/outputDelta`. The completed item's `aggregatedOutput` held all three.
+
 ## What isn't established
 
-These observations don't qualify Windows or Linux process behavior, a CLI version other than 0.169.0, every tool or every failure path. They don't establish how to recover an unanswered request across process death, handle MCP tasks, fork or rewind, interpret all usage fields, or obtain and refresh a subscription login for remote workers. The account's limits being reported on a real turn isn't evidence that a hub can share its credentials.
+These observations cover only the versions and cases named here. They don't establish Windows or Linux process behavior, how to recover an unanswered request across process death, handle MCP tasks, fork or rewind, interpret all usage fields, or obtain and refresh a subscription login for remote workers. A real turn reporting the account's limits doesn't establish that a hub can share its credentials.
 
 For the local path, `model/list` offered GPT-6.1 Sol and Terra, GPT-6 Astra, Sol and Luna, and GPT-5.6 Sol, Terra and Luna. All offered Low through Max; all except the two Luna models also offered Ultra. GPT-6.1 Sol was the native default, at Low. A later probe with 0.169.0 returned a different default. After initialization, the adapter reads every page of `model/list` using `nextCursor`. Each visible entry names the model sent at launch in `model`, its label in `displayName`, the initial choice in `isDefault`, and the effort IDs in `supportedReasoningEfforts[].reasoningEffort` and `defaultReasoningEffort`. This lookup needs no thread or turn. `account/read` with `refreshToken: false` identified a ChatGPT login, and the CLI used that login for the real trials. No credential was read or copied by the probe.
 

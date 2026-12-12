@@ -1,6 +1,6 @@
 use protocol::capability::calls::call::{Runs, StartSubagent};
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::event::{AgentTask, ContentBlock, EventBody, TaskKind, TaskOutcome};
+use protocol::event::{ContentBlock, EventBody, TaskOutcome};
 use protocol::model::{SubagentId, ToolUseId};
 use serde_json::Value;
 
@@ -8,9 +8,9 @@ use super::native::{Activity, Kind};
 use super::routing::Scope;
 use super::tracking::Run;
 use crate::AgentError;
-use crate::codex::control;
 use crate::codex::running::Shared;
 use crate::codex::state::{ThreadId, TurnId};
+use crate::codex::{control, tasks};
 
 pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity: Activity, raw: String) {
     match activity.kind {
@@ -102,7 +102,7 @@ async fn started(shared: &Shared, subagent: SubagentId, call: ToolUseId, details
             None,
         )
         .await;
-    tasks(shared).await;
+    tasks::changed(shared).await;
 }
 
 /// Only its first end answers its call, which the chat draws it in. A follow-up's report goes to its record.
@@ -117,7 +117,9 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
         }
         run.ended = true;
         let answers = !std::mem::replace(&mut run.answered, true);
-        (run.call.clone(), run.parent.clone(), run.reply.take(), answers)
+        let ended = (run.call.clone(), run.parent.clone(), run.reply.take(), answers);
+        state.work(Some(subagent)).leave_running();
+        ended
     };
     control::settle(shared, Some(subagent)).await;
     let outcome = match turn["status"].as_str() {
@@ -157,31 +159,5 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
             )
             .await;
     }
-    tasks(shared).await;
-}
-
-pub(in crate::codex) async fn tasks(shared: &Shared) {
-    let (mut tasks, idle) = {
-        let state = shared.state.lock();
-        let runs = &state.subagents.runs;
-        let at_work = |subagent: &SubagentId| runs.get(subagent).is_some_and(|run| !run.ended);
-        let tasks: Vec<_> = runs
-            .iter()
-            .filter(|(_, run)| !run.ended)
-            .map(|(subagent, run)| AgentTask {
-                description: run.details.description.clone(),
-                call: Some(run.call.clone()),
-                subagent: Some(subagent.clone()),
-                part_of: run.parent.clone().filter(at_work),
-                ..AgentTask::new(run.call.to_string(), TaskKind::Subagent)
-            })
-            .collect();
-        let idle = state.turn.is_none();
-        (tasks, idle)
-    };
-    tasks.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
-    shared.run.event(EventBody::AgentTasks { tasks, stopped: Vec::new() }, None).await;
-    if idle {
-        control::report_state(shared).await;
-    }
+    tasks::changed(shared).await;
 }

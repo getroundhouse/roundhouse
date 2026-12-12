@@ -7,7 +7,7 @@ use tokio::sync::mpsc;
 
 use super::running::Shared;
 use super::state::{Ended, ThreadId, TurnId};
-use super::{approvals, control, items, notices, subagents, tool_servers, turn_reports, usage};
+use super::{approvals, control, items, notices, subagents, tasks, tool_servers, turn_reports, usage};
 use crate::{AgentError, AgentOutput};
 
 pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, String)>) {
@@ -188,7 +188,7 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         _ => TurnOutcome::Error,
     };
     let error = turn["error"]["message"].as_str().map(str::to_owned);
-    let plan = {
+    let (plan, left_running) = {
         let mut state = shared.state.lock();
         if state.turn.as_ref() != Some(&id) {
             return Ok(());
@@ -203,8 +203,12 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
             shared.turn_done.send_replace(Some(id));
             return Ok(());
         }
-        state.take_plan()
+        (state.take_plan(), state.work(None).leave_running())
     };
+    // Publish before the turn ends so the hub goes straight to background work, even for a turn ending in a plan.
+    if left_running {
+        tasks::publish(shared).await;
+    }
     if outcome == TurnOutcome::Success
         && let Some(plan) = plan
     {

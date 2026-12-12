@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use protocol::capability::calls::call::StartSubagent;
+use protocol::event::{AgentTask, TaskKind};
 use protocol::model::{SubagentId, ToolUseId};
 
 use crate::codex::state::{ThreadId, TurnId};
@@ -9,6 +10,22 @@ use crate::codex::state::{ThreadId, TurnId};
 #[derive(Default)]
 pub(in crate::codex) struct Subagents {
     pub(in crate::codex) runs: HashMap<SubagentId, Run>,
+}
+
+impl Subagents {
+    pub(in crate::codex) fn at_work(&self, subagent: &SubagentId) -> bool {
+        self.runs.get(subagent).is_some_and(|run| !run.ended)
+    }
+
+    pub(in crate::codex) fn tasks(&self) -> impl Iterator<Item = AgentTask> {
+        self.runs.iter().filter(|(_, run)| !run.ended).map(|(subagent, run)| AgentTask {
+            description: run.details.description.clone(),
+            call: Some(run.call.clone()),
+            subagent: Some(subagent.clone()),
+            part_of: run.parent.clone().filter(|parent| self.at_work(parent)),
+            ..AgentTask::new(run.call.to_string(), TaskKind::Subagent)
+        })
+    }
 }
 
 impl ThreadId {

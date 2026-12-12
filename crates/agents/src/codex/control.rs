@@ -242,9 +242,12 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
         let mut state = shared.state.lock();
         let untaken_compaction =
             parent.is_none().then(|| state.compaction.take_if(|asked| asked.turn.is_none())).flatten();
-        // A subagent's commands can finish after its turn, so their calls are kept until they complete.
+        // Commands left running are already apart from this turn's calls. A subagent can send other late results.
         let calls = if parent.is_none() {
-            state.work.remove(&None).into_iter().flat_map(|work| work.calls.into_keys()).collect::<Vec<_>>()
+            let work = state.work(None);
+            work.searches.clear();
+            work.terminals.clear();
+            work.calls.drain().map(|(id, _)| id).collect::<Vec<_>>()
         } else {
             Vec::new()
         };

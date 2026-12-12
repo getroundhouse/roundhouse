@@ -1,6 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use protocol::capability::approvals::{ApprovalMode, Request};
+use protocol::capability::calls::Call;
 use protocol::model::{ApprovalId, Seq, SubagentId, ToolUseId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,14 +25,39 @@ pub(super) struct Waiting {
 
 #[derive(Default)]
 pub(super) struct Work {
-    /// Codex's terminal session IDs, not OS PIDs.
-    pub(super) terminals: HashMap<ToolUseId, String>,
-    pub(super) calls: HashMap<ToolUseId, protocol::capability::calls::Call>,
+    pub(super) terminals: HashMap<ToolUseId, Terminal>,
+    pub(super) calls: HashMap<ToolUseId, Call>,
     pub(super) searches: HashMap<ToolUseId, String>,
+    /// Left by earlier turns, so cancelling this turn must leave them alone.
+    pub(super) background: HashMap<ToolUseId, String>,
+}
+
+/// Codex's terminal session ID, distinct from the shell's OS PID.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct ProcessId(pub(super) String);
+
+pub(super) enum Terminal {
+    Started(ProcessId),
+    /// The command started with a request for approval. Codex gives its process ID only in the terminal list.
+    Approved,
+}
+
+impl Work {
+    /// Even a short command has a process ID. Only one still open when its turn ends went on in the background.
+    pub(super) fn leave_running(&mut self) -> bool {
+        let before = self.background.len();
+        for (id, _) in self.terminals.drain() {
+            if let Some(Call::Command(command)) = self.calls.remove(&id) {
+                self.background.insert(id, command.command);
+            }
+        }
+        self.background.len() != before
+    }
 }
 
 pub(super) enum NativeRequest {
-    Command(Value),
+    Command { id: Value, call: ToolUseId },
     File(Value),
     Questions { id: Value, keys: Vec<String> },
     Plan,
@@ -40,7 +66,7 @@ pub(super) enum NativeRequest {
 impl NativeRequest {
     pub(super) fn id(&self) -> Option<&Value> {
         match self {
-            Self::Command(id) | Self::File(id) | Self::Questions { id, .. } => Some(id),
+            Self::Command { id, .. } | Self::File(id) | Self::Questions { id, .. } => Some(id),
             Self::Plan => None,
         }
     }
