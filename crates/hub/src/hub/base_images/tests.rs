@@ -157,7 +157,7 @@ async fn an_image_that_can_t_be_built_again_leaves_the_one_there_is_and_isn_t_tr
         let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
         // Every build but the project's first fails.
         let later = prepared(request).is_some() && builds.fetch_add(1, Ordering::SeqCst) > 0;
-        later.then(|| Ok(WorkerResponse::BaseImagePrepared(failed)))
+        later.then_some(Ok(WorkerResponse::BaseImagePrepared(failed)))
     });
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
 
@@ -192,16 +192,14 @@ fn ready_at(prepare: &PrepareWorkspace, tip: &str) -> WorkerResponse {
 async fn a_workspace_that_starts_past_the_commit_of_a_day_old_image_has_another_built_and_one_at_it_has_none() {
     let dir = tempfile::tempdir().unwrap();
     let any_is_a_day_old = Ages { behind: Duration::ZERO, ..Ages::DEFAULT };
-    let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_a_day_old, |request| match request {
-        WorkerRequest::PrepareBaseImage(_) => {
+    let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_a_day_old, |request| {
+        if prepared(request).is_some() {
             let at = BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: "aaa".into() };
-            Some(Ok(WorkerResponse::BaseImagePrepared(at)))
+            return Some(Ok(WorkerResponse::BaseImagePrepared(at)));
         }
+        let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };
         // The default branch moves on once `birch` is made.
-        WorkerRequest::PrepareWorkspace(prepare) => {
-            Some(Ok(ready_at(prepare, if prepare.workspace_name == "birch" { "aaa" } else { "bbb" })))
-        }
-        _ => None,
+        Some(Ok(ready_at(prepare, if prepare.workspace_name == "birch" { "aaa" } else { "bbb" })))
     });
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
 
