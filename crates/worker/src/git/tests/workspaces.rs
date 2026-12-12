@@ -226,7 +226,7 @@ async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");
     let dir = tempfile::tempdir().unwrap();
     let repo = new_repo(dir.path());
-    let git = command(&given(), &repo, &[]);
+    let git = command(&given(), &repo, &[]).await;
     let told: Vec<&OsStr> =
         git.as_std().get_envs().filter(|(_, value)| value.is_some()).map(|(name, _)| name).collect();
 
