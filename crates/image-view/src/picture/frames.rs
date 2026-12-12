@@ -4,9 +4,17 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{App, RenderImage, Window};
+use image::RgbaImage;
 
 /// When the first picture that plays was drawn, by GPUI's clock, which every one counts its frames from.
 static STARTED: OnceLock<Instant> = OnceLock::new();
+
+/// A copy of the first frame in GPUI's channel order.
+pub(super) fn first_frame(picture: &RenderImage) -> Option<RgbaImage> {
+    let drawn = picture.size(0);
+    let (width, height) = (u32::try_from(drawn.width.0).ok()?, u32::try_from(drawn.height.0).ok()?);
+    RgbaImage::from_raw(width, height, picture.as_bytes(0)?.to_vec())
+}
 
 /// The frame of `picture` to draw now. A still has the one, and so has every picture under Reduce Motion. It asks for
 /// the next frame only while the window is in front, so a window behind draws nothing.

@@ -7,7 +7,7 @@ use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::Hand as _;
@@ -15,10 +15,10 @@ use parking_lot::Mutex;
 use protocol::event::LinkedImage;
 
 use super::super::LinkedImages;
-use super::super::loading::Waiter;
+use super::super::loading::{Ready, Waiter};
 use super::diagrams::DIAGRAM;
-use crate::images_that_open::{self, Decoded, Picture};
-use crate::videos::{VideoPlayer, expand};
+use crate::images_that_open::{self, Picture};
+use crate::videos::expand;
 
 /// The names the kit knows each kind of node by.
 pub(super) const ALONE: &str = "linked-image-alone";
@@ -169,11 +169,11 @@ struct Lookup<W> {
 impl<W: Waiter> Lookup<W> {
     pub(super) fn alone(&self, node: &MarkdownNode, cx: &mut App) -> AnyElement {
         let drawn = node.data::<Pointed>().and_then(|image| {
-            let ready = self.ready(image, cx)?;
-            Some(match self.player(image) {
+            let Ready { picture, player } = self.ready(image, cx)?;
+            Some(match player {
                 // In a row, as an image is, so it's no taller than its own shape.
                 Some(player) => h_flex().id(image.element()).w_full().child(player).test_support().into_any_element(),
-                None => images_that_open::whole(div().id(image.element()), ready),
+                None => images_that_open::whole(div().id(image.element()), picture),
             })
         });
         // Nothing while it loads, or if it can't be shown, as the kit draws one.
@@ -182,23 +182,21 @@ impl<W: Waiter> Lookup<W> {
 
     /// A video among words is its still, which a click opens over the window, to play there.
     pub(super) fn among_words(&self, image: &Pointed, height: Pixels, cx: &mut App) -> AnyElement {
-        let Some(ready) = self.ready(image, cx) else { return div().size(height).into_any_element() };
-        let ready = Picture::from(ready);
+        let Some(Ready { picture, player }) = self.ready(image, cx) else {
+            return div().size(height).into_any_element();
+        };
+        let ready = Picture::from(picture);
         let (shape, drawn) = (ready.size.shape(), images_that_open::drawn(&ready.image));
         let frame = div().id(image.element());
-        let frame = match self.player(image) {
+        let frame = match player {
             Some(player) => frame.hand().on_click(move |_: &ClickEvent, window, cx| expand(player.clone(), window, cx)),
             None => images_that_open::opening(frame, ready),
         };
-        frame.w(height * shape).h(height).child(drawn.size_full()).test_support().into_any_element()
-    }
-
-    fn player(&self, image: &Pointed) -> Option<Entity<VideoPlayer>> {
-        self.linked.player(&image.address, &self.kept)
+        frame.w(height * shape).h(height).child(drawn).test_support().into_any_element()
     }
 
     /// Starts it loading the first time it's asked for.
-    pub(super) fn ready(&self, image: &Pointed, cx: &mut App) -> Option<Picture<Decoded>> {
+    fn ready(&self, image: &Pointed, cx: &mut App) -> Option<Ready> {
         self.linked.ready(&image.address, &self.kept, self.waiter, cx)
     }
 }

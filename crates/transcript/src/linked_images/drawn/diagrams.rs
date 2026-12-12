@@ -74,9 +74,9 @@ impl<W: Waiter> LinkedImages<W> {
     pub(super) fn diagram(&self, node: &MarkdownNode, waiter: W, window: &mut Window, cx: &mut App) -> AnyElement {
         let Some(diagram) = node.data::<Diagram>() else { return div().into_any_element() };
         let source = Source::Diagram(diagram.text.clone(), Palette::of(cx));
-        match self.drawn(&source, waiter, cx) {
+        match self.lookup(&source, waiter, cx, |ready| ready.picture.clone()) {
             Some(Ok(picture)) => images_that_open::whole(div().id(diagram.element()), picture),
-            Some(Err(_)) => as_code(diagram, self.not_drawn(&source), window, cx),
+            Some(Err(why)) => as_code(diagram, &why, window, cx),
             None => div().into_any_element(),
         }
     }
@@ -84,7 +84,7 @@ impl<W: Waiter> LinkedImages<W> {
 
 /// Why it isn't drawn goes under it, on the line a failed call has, so a mistake isn't taken for code the agent meant
 /// to show.
-fn as_code(diagram: &Diagram, why: Option<NotDrawn>, window: &mut Window, cx: &mut App) -> AnyElement {
+fn as_code(diagram: &Diagram, why: &NotDrawn, window: &mut Window, cx: &mut App) -> AnyElement {
     let mut code = CodeBlock::from_code(diagram.text.clone(), Some(diagrams::LANGUAGE));
     if let Some(leaf) = *diagram.leaf.lock() {
         code = code.with_leaf_key(leaf);
@@ -92,7 +92,7 @@ fn as_code(diagram: &Diagram, why: Option<NotDrawn>, window: &mut Window, cx: &m
     let block = BlockNode::CodeBlock(code);
     let at = FlowPosition::at(&[&block], 0, true);
     let drawn = block.render_with_id("code", at, &crate::texts::code_context(window, cx), window, cx);
-    let said = why.map_or_else(String::new, |why| why.said());
+    let said = why.said();
     let label = if said.is_empty() { NOT_DRAWN.to_string() } else { format!("{NOT_DRAWN}: {said}") };
     let why = failed_line(NOT_DRAWN, &said, window, cx).id(NOT_DRAWN_LINE).role(Role::Label).aria_label(label);
     let why = why.mt(Space::XSmall).test_support();

@@ -5,7 +5,6 @@
 //! These are kept apart from the pictures a prompt carries because the kit asks for an image from any thread, by its
 //! address, so what answers has to be shared across threads.
 
-pub mod drawings;
 mod drawn;
 
 #[cfg(test)]
@@ -14,6 +13,5 @@ pub(crate) use drawn::{diagram_leaf, may_take, to_read};
 
 mod loading;
 mod sources;
-pub(crate) use drawings::system_fonts;
 pub(crate) use loading::{LinkedImages, Waiter};
 pub(crate) use sources::ReadFrom;

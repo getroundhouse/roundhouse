@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_kit::{App, RenderImage, Window};
 use image::{DynamicImage, Frame, RgbaImage, imageops};
 
+use super::frames::first_frame;
+
 /// The side of the texture every one of GPUI's renderers starts with, so a tile fits whatever the GPU's limit is.
 pub(super) const TILE: u32 = 1024;
 /// The longest side a level is halved from, so the smallest level is as small as an image is likely to be drawn.
@@ -55,15 +57,12 @@ impl Tiled {
     /// One GPUI already holds decoded, such as one drawn in a reply, cut as [`Self::cut`] cuts an image. `None` if it
     /// has no picture. Takes a while for a big one, so it's for a background thread.
     pub fn cut_drawn(picture: &RenderImage) -> Option<Tiled> {
-        let drawn = picture.size(0);
-        let (width, height) = (u32::try_from(drawn.width.0).ok()?, u32::try_from(drawn.height.0).ok()?);
-        let mut pixels = RgbaImage::from_raw(width, height, picture.as_bytes(0)?.to_vec())?;
+        let mut pixels = first_frame(picture)?;
         swap_red_and_blue(&mut pixels);
         Some(Tiled::cut(pixels.into()))
     }
 
-    /// One that's drawn whole, as it is: one the renderer made, such as an SVG's, or one that fits what GPUI draws as
-    /// one picture. One with several frames plays.
+    /// One that fits in a single texture. One with several frames plays.
     pub fn whole(picture: Arc<RenderImage>) -> Tiled {
         let drawn = picture.size(0);
         let (width, height) = (u32::try_from(drawn.width.0), u32::try_from(drawn.height.0));
@@ -79,9 +78,7 @@ impl Tiled {
         let level = self.0.first()?;
         let mut pixels = RgbaImage::new(level.width, level.height);
         for tile in &level.tiles {
-            let size = tile.picture.size(0);
-            let (width, height) = (u32::try_from(size.width.0).ok()?, u32::try_from(size.height.0).ok()?);
-            let part = RgbaImage::from_raw(width, height, tile.picture.as_bytes(0)?.to_vec())?;
+            let part = first_frame(&tile.picture)?;
             imageops::replace(&mut pixels, &part, tile.left.into(), tile.top.into());
         }
         Some(pixels)

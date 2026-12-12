@@ -5,18 +5,19 @@
 
 use std::sync::{Arc, LazyLock};
 
-use image_view::PixelSize;
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
+use super::size::PixelSize;
+
 /// An SVG as GPUI draws it, with the size it says it is, in pixels, which GPUI keeps to itself.
-pub struct SafeSvg {
-    pub svg: Vec<u8>,
-    pub size: PixelSize,
+pub(super) struct SafeSvg {
+    pub(super) svg: Vec<u8>,
+    pub(super) size: PixelSize,
 }
 
 /// `None` if they aren't one, or it has no size. Slow, since its text is laid out with the machine's fonts, so it's for
 /// another thread.
-pub fn safe(bytes: &[u8]) -> Option<SafeSvg> {
+pub(super) fn safe(bytes: &[u8]) -> Option<SafeSvg> {
     let resolver = ImageHrefResolver {
         resolve_data: ImageHrefResolver::default_data_resolver(),
         // Anything but a `data:` address, such as a path, isn't read.
@@ -33,7 +34,7 @@ pub fn safe(bytes: &[u8]) -> Option<SafeSvg> {
 }
 
 /// The system's fonts, which a drawing's words are laid out with, as GPUI lays them out.
-pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
+pub fn system_fonts() -> Arc<fontdb::Database> {
     static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
         let mut fonts = fontdb::Database::new();
         fonts.load_system_fonts();
@@ -44,10 +45,7 @@ pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
 
 #[cfg(test)]
 mod tests {
-    use image_view::PixelSize;
-    use protocol::attachment::AttachmentBytes;
-
-    use super::safe;
+    use super::{PixelSize, safe};
 
     #[test]
     fn a_drawing_shows_no_file_it_names_by_its_path() {
@@ -55,7 +53,7 @@ mod tests {
         let elsewhere = dir.path().join("elsewhere.png");
         // A red pixel, as a PNG.
         let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
-        std::fs::write(&elsewhere, AttachmentBytes::from_base64(pixel).unwrap().into_vec()).unwrap();
+        image::RgbaImage::new(1, 1).save(&elsewhere).unwrap();
         let held = format!("data:image/png;base64,{pixel}");
         let drawing = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30">

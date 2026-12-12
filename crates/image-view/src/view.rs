@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use crate::keys::{KEY_CONTEXT, ZoomIn, ZoomOut, ZoomToActualSize, ZoomToFit};
-use crate::picture::{PixelSize, Tiled, edged, on_checkerboard};
+use crate::picture::{Picture, PixelSize, edged};
 use crate::zoom::{Laid, Ratio, Step, Zoom};
 
 /// The room the image moves in, which hears the wheel.
@@ -32,7 +32,7 @@ pub struct ImageView {
 }
 
 struct Shown {
-    picture: Tiled,
+    picture: Picture,
     size: PixelSize,
 }
 
@@ -43,7 +43,7 @@ impl ImageView {
     }
 
     /// Keeps the zoom and the part that shows, so an image read again shows what changed where it was being looked at.
-    pub fn show(&mut self, picture: Tiled, size: PixelSize, cx: &mut Context<Self>) {
+    pub fn show(&mut self, picture: Picture, size: PixelSize, cx: &mut Context<Self>) {
         self.shown = Some(Shown { picture, size });
         cx.notify();
     }
@@ -164,7 +164,7 @@ impl ImageView {
                 // On a whole pixel of the screen, so an image at its own pixels has each on one of the screen's.
                 let on_a_pixel = |at: Pixels| px((f32::from(at) * scale_factor).round() / scale_factor);
                 let origin = point(on_a_pixel(origin.x), on_a_pixel(origin.y));
-                let image = edged(on_checkerboard(picture, its_size, laid.scale(zoom), cx), cx);
+                let image = edged(picture.framed(its_size, laid.scale(zoom), cx), cx);
                 let shown = div().id(IMAGE_ID).child(image).test_support();
                 let (mut shown, as_big_as_it_is) = (shown.into_any_element(), AvailableSpace::MinContent);
                 window.with_content_mask(Some(ContentMask { bounds: room }), |window| {
