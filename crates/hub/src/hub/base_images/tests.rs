@@ -21,7 +21,7 @@ async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap();
 
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
-    let second = hub.workspace_create("r".into(), Some("alder".into()), None, None).await.unwrap();
+    let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
 
     let images = asked.base_images_made();
     let [image] = images.as_slice() else { panic!("one image was to be made, and these were: {images:?}") };
