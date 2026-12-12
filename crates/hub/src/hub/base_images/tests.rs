@@ -8,11 +8,11 @@ use protocol::worker::{
     BaseImagePrepared, PrepareBaseImage, PrepareWorkspace, RepoSource, WorkerRequest, WorkerResponse, WorkspaceReady,
 };
 
+use super::Ages;
 use super::renewing::due;
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{TIMEOUT, hub_keeping_base_images};
 use crate::store::BaseImage;
-use crate::timers::Timers;
 
 fn remote_url() -> RepoUrl {
     RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap()
@@ -31,7 +31,7 @@ fn prepared(request: &WorkerRequest) -> Option<PrepareBaseImage> {
 #[tokio::test]
 async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_of_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Timers::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
     let url = remote_url();
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap();
 
@@ -56,7 +56,7 @@ async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_
 #[tokio::test]
 async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the_image_s_machine_goes() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Timers::DEFAULT, |request| {
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |request| {
         let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
         prepared(request).map(|_| Ok(WorkerResponse::BaseImagePrepared(failed)))
     });
@@ -77,7 +77,7 @@ async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the
 #[tokio::test]
 async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_too() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_keeping_base_images(dir.path(), Timers::DEFAULT, |_| None);
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     hub.workspace_archive(made.id.clone(), false).await.unwrap();
@@ -108,7 +108,7 @@ fn an_image_is_due_another_a_day_old_where_the_default_branch_moved_and_a_week_o
     let image = BaseImage { id: "image".into(), commit: "aaa".into(), built_at_ms: 0 };
     let (same, moved) = (CommitId::from("aaa"), CommitId::from("bbb"));
     let due_at = |hours: i64, tip: Option<&CommitId>, failed_at: Option<i64>| {
-        due(&image, tip, failed_at.map(|at| at * HOUR), hours * HOUR, &Timers::DEFAULT)
+        due(&image, tip, failed_at.map(|at| at * HOUR), hours * HOUR, Ages::DEFAULT)
     };
 
     assert!(!due_at(23, Some(&moved), None), "under a day old");
@@ -123,7 +123,7 @@ fn an_image_is_due_another_a_day_old_where_the_default_branch_moved_and_a_week_o
 #[tokio::test]
 async fn a_workspace_made_from_an_old_image_has_another_built_apart_and_its_project_keeps_the_newest_two() {
     let dir = tempfile::tempdir().unwrap();
-    let any_is_old = Timers { base_image_old_after: Duration::ZERO, ..Timers::DEFAULT };
+    let any_is_old = Ages { old: Duration::ZERO, ..Ages::DEFAULT };
     let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_old, |_| None);
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
 
@@ -151,7 +151,7 @@ async fn a_workspace_made_from_an_old_image_has_another_built_apart_and_its_proj
 #[tokio::test]
 async fn an_image_that_can_t_be_built_again_leaves_the_one_there_is_and_isn_t_tried_for_the_next_workspace() {
     let dir = tempfile::tempdir().unwrap();
-    let any_is_old = Timers { base_image_old_after: Duration::ZERO, ..Timers::DEFAULT };
+    let any_is_old = Ages { old: Duration::ZERO, ..Ages::DEFAULT };
     let builds = Arc::new(AtomicUsize::new(0));
     let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_old, move |request| {
         let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
@@ -191,7 +191,7 @@ fn ready_at(prepare: &PrepareWorkspace, tip: &str) -> WorkerResponse {
 #[tokio::test]
 async fn a_workspace_that_starts_past_the_commit_of_a_day_old_image_has_another_built_and_one_at_it_has_none() {
     let dir = tempfile::tempdir().unwrap();
-    let any_is_a_day_old = Timers { base_image_behind_after: Duration::ZERO, ..Timers::DEFAULT };
+    let any_is_a_day_old = Ages { behind: Duration::ZERO, ..Ages::DEFAULT };
     let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_a_day_old, |request| match request {
         WorkerRequest::PrepareBaseImage(_) => {
             let at = BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: "aaa".into() };

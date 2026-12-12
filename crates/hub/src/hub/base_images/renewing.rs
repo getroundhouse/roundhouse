@@ -10,7 +10,27 @@ use tracing::warn;
 
 use super::super::Hub;
 use crate::store::BaseImage;
-use crate::timers::Timers;
+
+/// How old a project's base image is, by the hub's clock, before a workspace made from it has another built.
+#[derive(Clone, Copy, Debug)]
+pub(in super::super) struct Ages {
+    /// Where the project's default branch has moved since. A build of another that failed isn't tried again sooner
+    /// than this either.
+    pub(in super::super) behind: Duration,
+    /// Whatever has changed.
+    pub(in super::super) old: Duration,
+}
+
+impl Ages {
+    pub(in super::super) const DEFAULT: Self = Self {
+        // Each workspace fetches as it starts, so an older image costs it only what it builds again. A day keeps that
+        // small without a build for every commit. *Unconfirmed.*
+        behind: Duration::from_hours(24),
+        // So what an image holds besides the project, such as the agents' command lines, stays current. The owner
+        // chose a week.
+        old: Duration::from_hours(7 * 24),
+    };
+}
 
 /// Whether another image is to be built in place of `image`: one that's old, whatever has changed, and one less old
 /// where the project's default branch has moved on from the commit it was built at. `default_tip` is that branch's
@@ -21,15 +41,15 @@ pub(super) fn due(
     default_tip: Option<&CommitId>,
     failed_at_ms: Option<i64>,
     now_ms: i64,
-    timers: &Timers,
+    ages: Ages,
 ) -> bool {
     let since = |then_ms: i64| Duration::from_millis(u64::try_from(now_ms.saturating_sub(then_ms)).unwrap_or(0));
-    if failed_at_ms.is_some_and(|failed| since(failed) < timers.base_image_behind_after) {
+    if failed_at_ms.is_some_and(|failed| since(failed) < ages.behind) {
         return false;
     }
     let age = since(image.built_at_ms);
     let behind = default_tip.is_some_and(|tip| *tip != image.commit);
-    age >= timers.base_image_old_after || (behind && age >= timers.base_image_behind_after)
+    age >= ages.old || (behind && age >= ages.behind)
 }
 
 impl Hub {
@@ -60,7 +80,7 @@ impl Hub {
                 return;
             }
         };
-        if !due(&image, default_tip, *building, self.now_ms(), &self.timers) {
+        if !due(&image, default_tip, *building, self.now_ms(), self.base_image_ages) {
             return;
         }
         let (hub, project, provider_name) = (Arc::clone(self), project.clone(), provider_name.clone());

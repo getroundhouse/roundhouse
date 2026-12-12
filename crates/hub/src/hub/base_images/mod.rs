@@ -7,6 +7,7 @@ mod gates;
 mod renewing;
 
 pub(super) use gates::Gates;
+pub(super) use renewing::Ages;
 
 #[cfg(test)]
 mod tests;
