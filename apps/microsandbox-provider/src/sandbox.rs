@@ -17,8 +17,8 @@ pub(crate) async fn status(sandbox: &Sandbox) -> Result<SandboxStatus, ProviderE
     sandbox.status().await.map_err(|e| failed("reading the sandbox's state", &e))
 }
 
-/// The sandbox, running. One that isn't running is started detached, so its VM outlives the adapter. Left stopped, the
-/// library would start it at the first command run in it, as a run that ends with the adapter.
+/// The sandbox, running. One that isn't running is started detached, so its VM outlives the provider. Left stopped, the
+/// library would start it at the first command run in it, as a run that ends with the provider.
 #[expect(clippy::disallowed_methods, reason = "the pace between looks at a sandbox that's on its way up or down")]
 pub(crate) async fn running(sandbox: Sandbox) -> Result<Sandbox, ProviderError> {
     loop {
@@ -112,7 +112,7 @@ pub(crate) async fn forwarded_port(sandbox: &Sandbox) -> Result<u16, ProviderErr
     });
     forwarded.map(|port| port.host_port).ok_or_else(|| {
         let why = format!(
-            "no UDP port is forwarded to the worker's port {}, so it was made by an older adapter",
+            "no UDP port is forwarded to the worker's port {}, so it was made by an older provider",
             guest::WORKER_PORT
         );
         ProviderError::io("starting the worker", io::Error::other(why))

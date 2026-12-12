@@ -132,7 +132,7 @@ pub enum AccountSource {
     Unknown,
 }
 
-/// A worker keeps it only while the agent or the call it came with runs. A provider's adapter that carries a worker's
+/// A worker keeps it only while the agent or the call it came with runs. A provider that carries a worker's
 /// stream passes it on unread.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentLogin {

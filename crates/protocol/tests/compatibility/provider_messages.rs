@@ -1,4 +1,4 @@
-//! Spelled out, since an adapter can be written in any language against what goes over the wire, and can be older or
+//! Spelled out, since a provider can be written in any language against what goes over the wire, and can be older or
 //! newer than its hub.
 
 use protocol::client::{ApiError, ErrorCode};
@@ -16,8 +16,8 @@ fn call(request: ProviderRequest) -> ProviderCall {
     ProviderCall { id: 7, request }
 }
 
-/// A hub from before hubs sent any leaves `published_workers` out, as the start among every request does, and an
-/// adapter from before reads a start that has it as one with no worker for its target.
+/// A hub from before hubs sent any leaves `published_workers` out, as the start among every request does, and a
+/// provider from before reads a start that has it as one with no worker for its target.
 #[test]
 fn a_start_that_names_a_published_worker_keeps_its_form() {
     keeps_its_form(
@@ -139,7 +139,7 @@ fn every_worker_state_keeps_its_form() {
     for (state, name) in [(WorkerLiveness::Running, "running"), (WorkerLiveness::Gone, "gone")] {
         keeps_its_form(&state, &format!("\"{name}\""));
     }
-    // One a newer adapter says reads as none the hub can act on.
+    // One a newer provider says reads as none the hub can act on.
     let newer: WorkerLiveness = frame::decode(b"\"asleep\"").unwrap();
     assert_eq!(newer, WorkerLiveness::Unknown);
 }
@@ -157,7 +157,7 @@ fn every_instance_state_keeps_its_form() {
     }
 }
 
-/// Spelled out, because a hub and an adapter that differ by a break find a version they share through these.
+/// Spelled out, because a hub and a provider that differ by a break find a version they share through these.
 #[test]
 fn the_provider_hellos_keep_their_form() {
     let hello = ProviderCall {
@@ -202,7 +202,7 @@ fn the_provider_hellos_keep_their_form() {
 }
 
 #[test]
-fn an_adapters_hello_is_written_as_a_hub_reads_it() {
+fn a_providers_hello_is_written_as_a_hub_reads_it() {
     let hello = ProviderResponse::Hello(HelloReply {
         protocol_version: 1,
         provider: "local".into(),
@@ -253,7 +253,7 @@ fn a_list_reads_with_fields_it_doesnt_know() {
 }
 
 #[test]
-fn what_an_adapter_leaves_out_it_doesnt_have() {
+fn what_a_provider_leaves_out_it_doesnt_have() {
     let capabilities: Capabilities = frame::decode(b"{}").unwrap();
     let instance: Instance = frame::decode(br#"{"instance_id":"i","state":"running"}"#).unwrap();
 
@@ -271,9 +271,9 @@ fn a_provider_request_from_a_newer_hub_still_decodes_with_its_id() {
 }
 
 #[test]
-fn an_event_state_or_feature_from_a_newer_adapter_reads_as_unknown() {
+fn an_event_state_or_feature_from_a_newer_provider_reads_as_unknown() {
     let event: ProviderFrame =
-        frame::decode(br#"{"frame":"event","event":{"kind":"from_a_newer_adapter","instance_id":"i"}}"#).unwrap();
+        frame::decode(br#"{"frame":"event","event":{"kind":"from_a_newer_provider","instance_id":"i"}}"#).unwrap();
     let state: InstanceState = frame::decode(br#""hibernating""#).unwrap();
     let capabilities: Capabilities = frame::decode(br#"{"features":["teleports"]}"#).unwrap();
     let environment: WorkerEnvironment =
@@ -306,7 +306,7 @@ fn a_create_leaves_out_what_it_doesnt_set() {
 }
 
 #[test]
-fn a_preflight_answers_with_a_command_and_an_adapter_refuses_with_an_api_error() {
+fn a_preflight_answers_with_a_command_and_a_provider_refuses_with_an_api_error() {
     let command: ProviderFrame = frame::decode(
         br#"{"frame":"reply","id":5,"response":{"result":"command","program":"incus","args":["exec","i"],"env":[["A","b"]]}}"#,
     )

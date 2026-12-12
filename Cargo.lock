@@ -3054,7 +3054,7 @@ dependencies = [
  "process",
  "protocol",
  "providers",
- "recording-adapter",
+ "recording-provider",
  "serde_json",
  "tempfile",
  "tokio",
@@ -8454,23 +8454,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "microsandbox-adapter"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "clap",
- "fetching",
- "logging",
- "microsandbox",
- "process",
- "protocol",
- "providers",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "microsandbox-agent-client"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8660,6 +8643,23 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "microsandbox-provider"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "clap",
+ "fetching",
+ "logging",
+ "microsandbox",
+ "process",
+ "protocol",
+ "providers",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -12167,7 +12167,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "03251193000f4bd3b042892be858ee50e8b3719f2b08e5833ac4353724632430"
 
 [[package]]
-name = "recording-adapter"
+name = "recording-provider"
 version = "0.1.0"
 dependencies = [
  "async-trait",

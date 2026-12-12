@@ -5,7 +5,7 @@
 
 A worker's connection is how it talks to its hub, not proof that it's alive. When a hub restarts, a hub crashes or the network drops, the workspace is *disconnected* until its worker dials back, and then it carries on. The hub ends a worker only on proof that it's gone, or when the person says so, and never because it has gone quiet. A disconnected workspace counts as at work, so nothing replaces its worker. These still end a worker at once: a goodbye, meaning the worker closing its connection with a reason, the person stopping or archiving the workspace, and a connected worker that doesn't answer a call within its limit.
 
-A provider can say that a worker is gone, with an optional request, `WorkerState`, whose answer is running, gone or unknown. Only gone, which a provider says when it's sure that no worker runs there, lets the hub end what's left and start afresh by itself. An adapter that can't tell answers `Unsupported`, which the hub takes as unknown.
+A provider can say that a worker is gone, with an optional request, `WorkerState`, whose answer is running, gone or unknown. Only gone, which a provider says when it's sure that no worker runs there, lets the hub end what's left and start afresh by itself. A provider that can't tell answers `Unsupported`, which the hub takes as unknown.
 
 A worker that has gone ten minutes without a hub stops its agents and terminals, then stays up. It holds what no hub has confirmed and keeps dialing, until an outer limit, such as a day, when it exits.
 

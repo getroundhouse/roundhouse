@@ -5,8 +5,8 @@ use rusqlite::OptionalExtension;
 
 use super::super::{At, Column, Columns, Store, StoreError, columns, json_at, lock};
 
-/// Settled when a workspace is created, so later operations never ask the provider's adapter again or flip between a
-/// checkout and a clone if the repository or adapter changes.
+/// Settled when a workspace is created, so later operations never ask the provider's program again or flip between a
+/// checkout and a clone if the repository or provider changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspacePlacement {
     pub source: RepoSource,

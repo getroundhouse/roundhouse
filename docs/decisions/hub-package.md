@@ -25,4 +25,4 @@ The hub updates only when a client says. It reads the feed itself and tells its 
 - **A paired device can restart the hub, by updating it,** as it can otherwise, as every listed client can.
 - **Installing needs an administrator once,** to register the service. Updating needs none.
 - **The service manager logs each update as a failure,** which systemd counts toward its start limit.
-- **Agents outlive an update only where workers outlive their hub,** which is the local provider's, on a Mac and Linux. A provider's adapter is the hub's child, so it restarts with the hub, and its workers stop their agents when they lose the hub. On Linux, the service sets `KillMode=process`, since systemd otherwise stops every process the service started.
+- **Agents outlive an update only where workers outlive their hub,** which is the local provider's, on a Mac and Linux. A provider's program is the hub's child, so it restarts with the hub, and its workers stop their agents when they lose the hub. On Linux, the service sets `KillMode=process`, since systemd otherwise stops every process the service started.

@@ -21,11 +21,11 @@ A map for finding your way before reading code: the parts and what connects them
  ┌─────────────────────────────────────┐  ┌────────────────────────────┐
  │ Hub on your machine                 │  │ Hub on your own server     │
  │ owns workspaces, sessions and their │  │ same code and API, and its │
- │ event logs, in SQLite               │  │ own adapters (not built)   │
+ │ event logs, in SQLite               │  │ own providers (not built)  │
  └────────┬────────────────────────────┘  └────────────────────────────┘
           │  provider protocol: JSON lines over stdio
           ▼
- PROVIDER ADAPTERS, children of the hub, which make and end instances
+ PROVIDERS, children of the hub, which make and end instances
  ┌──────────────────┐ ┌───────────────┐ ┌───────────────┐ ┌──────────┐
  │ local (inside    │ │ Incus         │ │ EC2           │ │ your own │
  │ the hub for now) │ │ (not built)   │ │ (not built)   │ │          │
@@ -40,7 +40,7 @@ A map for finding your way before reading code: the parts and what connects them
           └───────────────────┼─────────────────┘
                               ▼
  WORKERS  ──▶ worker protocol: JSON lines over a QUIC stream the worker dials the hub on,
-              with its ticket, through iroh, so no adapter sits in a worker's stream. The
+              with its ticket, through iroh, so no provider sits in a worker's stream. The
               local provider's workers dial an endpoint only on loopback
  ┌──────────────────────────────────────────────────────────────────────┐
  │ `roundhoused worker`, one per workspace                              │
@@ -112,7 +112,7 @@ apps/
   cli/             `roundhouse`, the command-line client
   desktop/         `roundhouse-desktop`, the desktop app
   mobile-ios/      `roundhouse-ios`, the iPhone app
-  microsandbox-adapter/  `roundhouse-microsandbox`, the adapter of the provider that runs each workspace in a microVM
+  microsandbox-provider/  `roundhouse-microsandbox`, the provider that runs each workspace in a microVM
 design/boards/     `boards`, which holds a design's boards, each a Rust file in a folder for its area of the spec, and draws one
 tools/             Checks, builds and packaging, as `docs/reference/commands.md` lists
   board/           A board's parts, the Rust one is written in, the check that refuses one, and its renderer, which `boards` runs

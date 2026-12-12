@@ -110,7 +110,7 @@ impl Hub {
     }
 
     /// Finishes this workspace's own `Creating` or `Destroying` instance directly, so local moves never wait on remote
-    /// adapters.
+    /// providers.
     pub(super) async fn settle_ephemeral_move(
         self: &Arc<Self>,
         workspace: &Workspace,

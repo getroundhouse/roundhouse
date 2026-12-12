@@ -1,4 +1,4 @@
-//! An adapter's worker in a test has no relay to keep, so it notices a dead hub within 3 s, which the next hub's
+//! A provider's worker in a test has no relay to keep, so it notices a dead hub within 3 s, which the next hub's
 //! `before_serving` here is far shorter than.
 
 #![cfg(test)]
@@ -13,10 +13,10 @@ use crate::support::{
     Gate, TestDaemon, assistant_text, is_alive, read_all, started_pid, wait_for_turn_end, wait_until,
 };
 
-fn through_an_adapter() -> TestDaemon {
+fn through_a_provider() -> TestDaemon {
     let quick = Timers { before_serving: Duration::from_millis(100), ..Timers::FOR_TESTS };
     let mut daemon = TestDaemon::start_with(vec![quick.env()]);
-    daemon.make_through_an_adapter();
+    daemon.make_through_a_provider();
     daemon
 }
 
@@ -27,7 +27,7 @@ fn disconnected_workspaces_logged(daemon: &TestDaemon) -> usize {
 
 #[test]
 fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
-    let mut daemon = through_an_adapter();
+    let mut daemon = through_a_provider();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
@@ -56,7 +56,7 @@ fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
 /// Starting a worker would end the agent that's at work there.
 #[test]
 fn a_prompt_sent_before_the_worker_dials_goes_to_its_agent_once_it_has() {
-    let mut daemon = through_an_adapter();
+    let mut daemon = through_a_provider();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:first", None).unwrap();
@@ -80,7 +80,7 @@ fn a_prompt_sent_before_the_worker_dials_goes_to_its_agent_once_it_has() {
 /// A stop says nothing carries on with a worker, so it ends one the hub has no connection to, through its provider.
 #[test]
 fn stopping_the_hub_ends_a_worker_that_never_dialed_it() {
-    let mut daemon = through_an_adapter();
+    let mut daemon = through_a_provider();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:first", None).unwrap();

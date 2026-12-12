@@ -91,11 +91,11 @@ async fn only_a_worker_whose_recorded_environment_shares_the_hubs_filesystem_is_
     // Named `recording` (not `local`), yet placed on the hub's filesystem: is asked.
     let on_hub = Workspace { provider: "recording".into(), ..protocol::fixtures::workspace("rec") };
     hub.store.insert_workspace(&on_hub, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-    let (local_adapter, asked_adapter) = worker_reading(Some(roundhouse()));
+    let (local_provider, asked_provider) = worker_reading(Some(roundhouse()));
 
-    Arc::clone(&hub).read_repo_urls(on_hub.id.clone(), local_adapter).await;
+    Arc::clone(&hub).read_repo_urls(on_hub.id.clone(), local_provider).await;
 
-    assert_eq!(*asked_adapter.lock(), ["/repo"]);
+    assert_eq!(*asked_provider.lock(), ["/repo"]);
     assert_eq!(to_read(&hub), [] as [String; 0]);
 }
 

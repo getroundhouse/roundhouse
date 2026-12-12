@@ -115,7 +115,7 @@ impl Hub {
             let listed = match self.provider(name) {
                 Ok(provider) => match tokio::time::timeout(within, provider.workers_running()).await {
                     Ok(Ok(listed)) => Ok(listed),
-                    // As every adapter answers, since the hub knows their workers by their dialing it.
+                    // As every provider answers, since the hub knows their workers by their dialing it.
                     Ok(Err(ProviderError::Unsupported(_))) => Ok(Vec::new()),
                     Ok(Err(e)) => Err(provider_failed(&e)),
                     Err(_) => Err(ApiError::new(ErrorCode::Worker, format!("no answer within {within:?}"))),

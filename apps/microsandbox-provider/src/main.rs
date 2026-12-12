@@ -1,4 +1,4 @@
-//! The adapter of the microsandbox provider, as `docs/decisions/microsandbox-adapter.md` says.
+//! The microsandbox provider, as `docs/decisions/microsandbox-provider.md` says.
 
 // Proving that making a sandbox from a base image is `Send` recurses through microsandbox's futures, deeper than the
 // default 128 allows.
@@ -46,7 +46,7 @@ enum Command {
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    // The hub keeps what an adapter writes to stderr in its log. So the adapter writes a line of JSON for each event,
+    // The hub keeps what a provider writes to stderr in its log. So the provider writes a line of JSON for each event,
     // as the hub does.
     let directives = std::env::var(protocol::paths::ENV_LOG).ok();
     let log = logging::Log::new(logging::Levels::new(directives.as_deref())).json_to(std::io::stderr).start();

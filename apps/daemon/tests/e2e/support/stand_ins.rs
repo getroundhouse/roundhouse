@@ -20,40 +20,40 @@ pub(crate) fn misbehaving_worker() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_MISBEHAVING_WORKER_misbehaving_worker"))
 }
 
-fn recording_adapter() -> &'static Path {
-    Path::new(env!("CARGO_BIN_FILE_RECORDING_ADAPTER_recording_adapter"))
+fn recording_provider() -> &'static Path {
+    Path::new(env!("CARGO_BIN_FILE_RECORDING_PROVIDER_recording_provider"))
 }
 
 impl TestDaemon {
     /// Starts the hub again, since it reads its providers as it starts.
-    pub(crate) fn make_through_an_adapter(&mut self) {
-        self.write_adapter("workspaces", "home/clones", &[], &serde_json::json!([]));
+    pub(crate) fn make_through_a_provider(&mut self) {
+        self.write_provider("workspaces", "home/clones", &[], &serde_json::json!([]));
     }
 
     /// `workers` are the builds of the worker for other machines.
-    pub(crate) fn make_through_an_adapter_given(&mut self, workers: &serde_json::Value) {
-        self.write_adapter("workspaces", "home/clones", &[], workers);
+    pub(crate) fn make_through_a_provider_given(&mut self, workers: &serde_json::Value) {
+        self.write_provider("workspaces", "home/clones", &[], workers);
     }
 
     /// Its clones are kept apart from the hub's own `home/clones`, so a test shows it never reads the hub's disk.
-    pub(crate) fn make_through_separate_adapter(&mut self) {
-        self.write_adapter("workspaces", "adapter-clones", &["--separate"], &serde_json::json!([]));
+    pub(crate) fn make_through_separate_provider(&mut self) {
+        self.write_provider("workspaces", "provider-clones", &["--separate"], &serde_json::json!([]));
     }
 
     /// It says each workspace has its own machine, so its worktrees are kept apart from the hub's worktrees too.
-    pub(crate) fn make_through_ephemeral_adapter(&mut self) {
+    pub(crate) fn make_through_ephemeral_provider(&mut self) {
         let ephemeral = ["--separate", "--ephemeral", "--per-workspace"];
-        self.write_adapter("adapter-workspaces", "adapter-clones", &ephemeral, &serde_json::json!([]));
+        self.write_provider("provider-workspaces", "provider-clones", &ephemeral, &serde_json::json!([]));
     }
 
-    fn write_adapter(&mut self, workspaces: &str, clones: &str, extra: &[&str], workers: &serde_json::Value) {
+    fn write_provider(&mut self, workspaces: &str, clones: &str, extra: &[&str], workers: &serde_json::Value) {
         self.kill_hub();
         let path = |name: &str| self.path(name).to_str().unwrap().to_string();
         let mut args = vec![
             "--worker".into(),
             daemon().to_str().unwrap().into(),
             "--instances".into(),
-            path("adapter-instances"),
+            path("provider-instances"),
             "--workspaces-root".into(),
             path(workspaces),
             "--clones".into(),
@@ -64,8 +64,8 @@ impl TestDaemon {
             path("tickets-given"),
         ];
         args.extend(extra.iter().map(|flag| (*flag).to_string()));
-        let adapter = serde_json::json!({"name": "recording", "program": recording_adapter(), "args": args});
-        let file = serde_json::json!({"default": "recording", "providers": [adapter], "workers": workers});
+        let provider = serde_json::json!({"name": "recording", "program": recording_provider(), "args": args});
+        let file = serde_json::json!({"default": "recording", "providers": [provider], "workers": workers});
         std::fs::write(self.path("home/providers.json"), file.to_string()).unwrap();
         self.start_hub();
     }

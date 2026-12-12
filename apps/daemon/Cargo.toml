@@ -48,7 +48,7 @@ local-hub = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
 misbehaving-worker = { workspace = true, features = ["testing"] }
 native-standin = { workspace = true, features = ["testing"] }
-recording-adapter = { workspace = true, features = ["testing"] }
+recording-provider = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 flume.workspace = true
 libc.workspace = true

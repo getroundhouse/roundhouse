@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::{ProviderRequest, ProviderResponse, Reply, Request};
 use crate::model::{HubId, WorkerTarget};
 
-/// Always first. Names the versions the hub speaks, newest and oldest, and the hub whose instances the adapter works
+/// Always first. Names the versions the hub speaks, newest and oldest, and the hub whose instances the provider works
 /// with from then on. The same hub's hello again gets the same answer, and another hub's is refused.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Hello {
@@ -29,7 +29,7 @@ pub struct HelloReply {
     pub provider: String,
     pub build: String,
     pub capabilities: Capabilities,
-    /// Omitted for separate ephemeral compute on machines workspaces may share, the safe default for an adapter that
+    /// Omitted for separate ephemeral compute on machines workspaces may share, the safe default for a provider that
     /// doesn't say.
     #[serde(default, skip_serializing_if = "WorkerEnvironment::is_default")]
     pub environment: WorkerEnvironment,
@@ -89,7 +89,7 @@ pub enum ClonePersistence {
 #[serde(rename_all = "snake_case")]
 pub enum WorkerMachines {
     /// Several workspaces may be on one machine, so each workspace's worktree needs a folder of the workspace's name.
-    /// The safe default for an adapter that doesn't say.
+    /// The safe default for a provider that doesn't say.
     #[default]
     Shared,
     /// Each workspace has a machine to itself, such as a VM or a sandbox, so no other workspace's files are there.
@@ -116,7 +116,7 @@ impl Reply for HelloReply {
 pub struct Capabilities {
     #[serde(default)]
     pub targets: Vec<WorkerTarget>,
-    /// Whatever an older adapter leaves out, it can't do.
+    /// Whatever an older provider leaves out, it can't do.
     #[serde(default)]
     pub features: Vec<Feature>,
 }

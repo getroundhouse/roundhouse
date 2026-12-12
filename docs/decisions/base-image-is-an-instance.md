@@ -3,7 +3,7 @@
 **Status:** Decided, built in part: the hub builds one with no script, and another once it's old.
 **First recorded:** 2026-11-11, when the provider protocol was settled. Written down in #2002.
 
-A base image is an ordinary instance that has been set up and then turned into something other instances are copied from. The hub creates a plain instance and has its worker clone the project's repository and run the project's image script, with a log, the way a setup script runs. The hub keeps that script for the project on that provider, and sends it. The hub then asks the provider's adapter to make the instance a base image, with `make_base_image`. The adapter ends what runs there, copies the disk and removes the machine, so the hub never stops one. For Incus that's a snapshot, and for EC2 it's `CreateImage`. A base image can't start again.
+A base image is an ordinary instance that has been set up and then turned into something other instances are copied from. The hub creates a plain instance and has its worker clone the project's repository and run the project's image script, with a log, the way a setup script runs. The hub keeps that script for the project on that provider, and sends it. The hub then asks the provider to make the instance a base image, with `make_base_image`. The provider ends what runs there, copies the disk and removes the machine, so the hub never stops one. For Incus that's a snapshot, and for EC2 it's `CreateImage`. A base image can't start again.
 
 No workspace on such a provider starts before its project has a base image. Roundhouse needs things on a machine whether or not a project has a script, so a project with none still gets one, which holds its clone.
 
@@ -13,7 +13,7 @@ The hub builds a project's first image as its first workspace on a provider is m
 
 ## Chosen over
 
-- **Base images as another kind of thing in the provider protocol,** which an adapter builds from a script, lists and deletes. The adapter would have to run the script, keep its log and hold the credentials it needs. Built through a worker, all three go through the worker protocol, which already carries them for setup scripts, and an adapter only makes, copies and removes VMs. The protocol also keeps no list of images, since the hub's records say which exist.
+- **Base images as another kind of thing in the provider protocol,** which a provider builds from a script, lists and deletes. The provider would have to run the script, keep its log and hold the credentials it needs. Built through a worker, all three go through the worker protocol, which already carries them for setup scripts, and a provider only makes, copies and removes VMs. The protocol also keeps no list of images, since the hub's records say which exist.
 
 ## What it costs
 

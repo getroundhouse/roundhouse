@@ -65,7 +65,7 @@ enum Role {
         checkout: PathBuf,
     },
     /// Ends the worker whose state directory is `state_dir`, and what it left there, giving them a few seconds to stop
-    /// by themselves, or none with `--now`. Run by a provider's adapter on the worker's machine.
+    /// by themselves, or none with `--now`. Run by a provider's program on the worker's machine.
     #[command(hide = true)]
     EndWorker {
         #[arg(long)]

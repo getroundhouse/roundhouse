@@ -26,7 +26,7 @@ impl Request for Create {
 
 /// Does nothing to one that's running, whatever runs there. First puts in place the one of `workers` built for the
 /// instance's target, so a worker always runs its hub's build: a file is copied in, and a published one the instance
-/// fetches. A worker it starts dials the hub with `ticket`, so the adapter is never in its stream, and one already
+/// fetches. A worker it starts dials the hub with `ticket`, so the provider is never in its stream, and one already
 /// running uses the ticket it was given.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Start {
@@ -109,7 +109,7 @@ impl Reply for Instances {
     }
 }
 
-/// Asked by a hub that has just started, of a worker an earlier hub left that hasn't dialed it. Optional: an adapter
+/// Asked by a hub that has just started, of a worker an earlier hub left that hasn't dialed it. Optional: a provider
 /// that can't say answers `Unsupported`, which the hub takes as [`WorkerLiveness::Unknown`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkerState {

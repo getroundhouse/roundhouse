@@ -12,7 +12,7 @@ pub enum ProviderError {
     #[error("{what}")]
     Io { what: String, source: io::Error },
     #[error("{}", .0.message)]
-    Adapter(ApiError),
+    Answered(ApiError),
 }
 
 impl ProviderError {
@@ -25,7 +25,7 @@ impl ProviderError {
             Self::NotFound(_) => ErrorCode::NotFound,
             Self::Unsupported(_) => ErrorCode::Unsupported,
             Self::Io { .. } => ErrorCode::Worker,
-            Self::Adapter(e) => return e.clone(),
+            Self::Answered(e) => return e.clone(),
         };
         ApiError::new(code, error_chain(self))
     }

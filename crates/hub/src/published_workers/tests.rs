@@ -59,7 +59,7 @@ async fn a_release_s_hub_reads_once_what_was_published_for_each_target_it_holds_
 }
 
 #[tokio::test]
-async fn nothing_is_read_for_a_build_that_isnt_a_release_or_an_adapter_with_no_linux_machines() {
+async fn nothing_is_read_for_a_build_that_isnt_a_release_or_a_provider_with_no_linux_machines() {
     let nowhere = ReleasedHubs { base: NOWHERE.to_owned(), key: UpdateFeedKey([0; 32]) };
     let release = PublishedWorkers::of_release(nowhere, VERSION);
 

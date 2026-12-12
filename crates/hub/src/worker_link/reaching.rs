@@ -137,12 +137,12 @@ pub(crate) async fn dial_unless_gone(
                 Ok(Ok(state)) => {
                     debug!(name: "worker.state", %instance_id, ?state, "A worker that isn't connected isn't gone");
                 }
-                // An adapter that can't say, which is most of them.
+                // A provider that can't say, which is most of them.
                 Ok(Err(ProviderError::Unsupported(_))) => {
                     hub.disconnected.asked(instance_id, Asked::CannotSay);
                     break;
                 }
-                Ok(Err(ProviderError::Adapter(e))) if e.code == ErrorCode::Unsupported => {
+                Ok(Err(ProviderError::Answered(e))) if e.code == ErrorCode::Unsupported => {
                     hub.disconnected.asked(instance_id, Asked::CannotSay);
                     break;
                 }

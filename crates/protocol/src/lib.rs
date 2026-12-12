@@ -1,10 +1,10 @@
 //! No IO and no async runtime, so everything can depend on this crate.
 //!
 //! The wire format is newline-delimited JSON over any byte stream: the iroh stream a client or a worker dials its hub
-//! on, and stdio between hub and provider adapter.
+//! on, and stdio between hub and provider.
 //! Each of these protocols has a version, and both sides say hello first and use the newest version they both speak, as
 //! [`versions`] works out. Fields, enum variants and requests can all be added without a version bump, because unknown
-//! fields are ignored, unknown variants decode as `Unknown`, and a hub, a worker or a provider adapter answers a
+//! fields are ignored, unknown variants decode as `Unknown`, and a hub, a worker or a provider answers a
 //! request it doesn't know, or can't read, with [`client::ErrorCode::Unsupported`]. A bump means a real break. A stream
 //! opened for [`preflight`] carries a single question and answer, with no hello, and its own version.
 

@@ -17,7 +17,7 @@ BINARIES=(roundhouse-desktop roundhoused roundhouse)
 # The library `/usr/bin/perl` loads to pause what's playing while dictating, which the app looks for beside its binary.
 NOW_PLAYING=libroundhouse_now_playing.dylib
 # The providers a release publishes apart from the hub, by the names they're listed under, where each runs.
-# The one named N is the package N-adapter, and its program is roundhouse-N. *Unconfirmed:* that a Mac's release
+# The one named N is the package N-provider, and its program is roundhouse-N. *Unconfirmed:* that a Mac's release
 # publishes microsandbox's, which runs there too.
 PROVIDERS=()
 [ "$(uname -s)" != Linux ] || PROVIDERS=(microsandbox)
@@ -106,7 +106,7 @@ build_providers() {
   : "${BUILD:?stamp comes first}" "${NUMBER:?stamp comes first}"
   mkdir -p "$dest"
   for name in ${PROVIDERS[@]+"${PROVIDERS[@]}"}; do
-    packages+=(-p "$name-adapter")
+    packages+=(-p "$name-provider")
   done
   if [ ${#packages[@]} -gt 0 ]; then
     # To stderr, since whatever calls this prints only the build.

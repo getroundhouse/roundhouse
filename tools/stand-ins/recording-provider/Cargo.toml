@@ -1,13 +1,13 @@
 [package]
-name = "recording-adapter"
-description = "Stands in for the adapter of a provider other than the local one in tests."
+name = "recording-provider"
+description = "Stands in for a provider other than the local one in tests."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "recording_adapter"
+name = "recording_provider"
 path = "src/main.rs"
 required-features = ["testing"]
 

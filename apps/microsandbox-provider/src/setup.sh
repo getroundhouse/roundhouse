@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sets a stock image up for a workspace, as the adapter makes its sandbox: the tools a worker needs, the user its
+# Sets a stock image up for a workspace, as the provider makes its sandbox: the tools a worker needs, the user its
 # agents run as, and the agents' command lines. Run as root, and safe to run again on a sandbox it set up before.
 set -eu
 export DEBIAN_FRONTEND=noninteractive

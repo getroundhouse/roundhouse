@@ -17,7 +17,7 @@ pub(crate) enum Cause {
 #[derive(Clone, Copy)]
 pub(crate) enum Asked {
     Said,
-    /// The adapter can't say whether the worker is running, as most can't, so it isn't asked again.
+    /// The provider can't say whether the worker is running, as most can't, so it isn't asked again.
     CannotSay,
 }
 
@@ -31,7 +31,7 @@ pub(crate) enum NextAsk {
 /// A worker that has just died can still read as running for a moment, since the system lets go of its claim only as
 /// the last of its threads exits.
 const ASK_AT_LEAST_EVERY: Duration = Duration::from_millis(250);
-/// Each ask costs a request to an adapter that can be asked.
+/// Each ask costs a request to a provider that can be asked.
 const ASK_AT_MOST_EVERY: Duration = Duration::from_secs(30);
 
 struct Entry {

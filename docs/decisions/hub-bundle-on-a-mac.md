@@ -14,7 +14,7 @@ This adds to [the hub's archive](hub-package.md), where a Mac's holds the bundle
 - **One fixed path for a service's hub,** since macOS's answer for a path held for another build put there. Each update would put its build in a second place, and workers would need a rule for which they run from.
 - **A bundle only for a service's hub.** A bundle's program doesn't verify once it's lifted out of its bundle, so the app would carry the daemon twice.
 - **Putting the bundle together where it's used,** from the plain daemon. macOS refused a bundle put round the released daemon, and one signed with a Developer ID and not notarized. So only a release can make it.
-- **Starting each provider's adapter as a program macOS asks about by itself,** which takes a call Apple doesn't document.
+- **Starting each provider's program as a program macOS asks about by itself,** which takes a call Apple doesn't document.
 - **Leaving it,** and saying in the guide to answer the prompt after each update.
 
 ## What it costs

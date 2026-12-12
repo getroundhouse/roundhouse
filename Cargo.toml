@@ -24,7 +24,7 @@ members = [
     "apps/cli",
     "apps/desktop",
     "apps/mobile-ios",
-    "apps/microsandbox-adapter",
+    "apps/microsandbox-provider",
     "crates/transcript",
     "crates/client-ui",
     "crates/look",
@@ -76,10 +76,10 @@ members = [
     "tools/stand-ins/chrome-standin",
     "tools/stand-ins/computer-helper-standin",
     "tools/stand-ins/session-starter",
-    "tools/stand-ins/recording-adapter",
+    "tools/stand-ins/recording-provider",
     "tools/stand-ins/stand-in-hub",
 ]
-# Everything that builds without GPUI, but the microsandbox adapter, which brings a hundred more crates, so
+# Everything that builds without GPUI, but the microsandbox provider, which brings a hundred more crates, so
 # `cargo test` stays fast and works on a Linux server.
 default-members = [
     "crates/process",
@@ -142,7 +142,7 @@ default-members = [
     "tools/stand-ins/chrome-standin",
     "tools/stand-ins/computer-helper-standin",
     "tools/stand-ins/session-starter",
-    "tools/stand-ins/recording-adapter",
+    "tools/stand-ins/recording-provider",
     "tools/stand-ins/stand-in-hub",
 ]
 # The copies in `third_party/` keep upstream's manifests and lints.
@@ -226,7 +226,7 @@ fake-claude = { path = "tools/stand-ins/fake-claude", artifact = "bin" }
 login-standin = { path = "tools/stand-ins/login-standin", artifact = "bin" }
 misbehaving-worker = { path = "tools/stand-ins/misbehaving-worker", artifact = "bin" }
 native-standin = { path = "tools/stand-ins/native-standin", artifact = "bin" }
-recording-adapter = { path = "tools/stand-ins/recording-adapter", artifact = "bin" }
+recording-provider = { path = "tools/stand-ins/recording-provider", artifact = "bin" }
 session-starter = { path = "tools/stand-ins/session-starter", artifact = "bin" }
 stand-in-hub = { path = "tools/stand-ins/stand-in-hub", artifact = "bin" }
 

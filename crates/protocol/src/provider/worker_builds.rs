@@ -30,25 +30,25 @@ pub enum WorkerBuild<'a> {
     Published(&'a PublishedWorker),
 }
 
-/// A worker that's a file on the hub's machine, for an adapter that can write a file into its instances.
+/// A worker that's a file on the hub's machine, for a provider that can write a file into its instances.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WorkerBinary {
     pub target: WorkerTarget,
     pub path: String,
-    /// Of the file, in hex, so the adapter can tell whether an instance already holds it.
+    /// Of the file, in hex, so the provider can tell whether an instance already holds it.
     pub sha256: String,
 }
 
 /// A worker inside the archive of the hub that the hub's release published for `target`. An instance fetches the
-/// archive itself, so its adapter needs no way to write a file into it, and the hub needs no copy. For Linux, the
+/// archive itself, so its provider needs no way to write a file into it, and the hub needs no copy. For Linux, the
 /// archive is a gzipped tar with the worker, `roundhoused`, at its top.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PublishedWorker {
     pub target: WorkerTarget,
-    /// Of the archive, whole, so an adapter works out no part of it.
+    /// Of the archive, whole, so a provider works out no part of it.
     pub url: String,
     /// Of the archive, not of the worker in it. An instance checks what it fetched against this before anything reads
-    /// that, and an adapter tells whether an instance already holds the worker by asking the worker its build.
+    /// that, and a provider tells whether an instance already holds the worker by asking the worker its build.
     pub sha256: Sha256,
 }
 

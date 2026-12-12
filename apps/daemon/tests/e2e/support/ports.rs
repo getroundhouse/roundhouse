@@ -10,7 +10,7 @@ pub(super) fn off_the_internet(environment: &mut WholeEnvironment) {
 }
 
 /// Ports no other test daemon is given, of this run or another at once, since a hub of another test could take the one
-/// a hub kept while it restarts, and an adapter's worker, with no relay or address file, would never find that hub
+/// a hub kept while it restarts, and a provider's worker, with no relay or address file, would never find that hub
 /// again. Each block is held by a lock on a file, which the system lets go of however the run ends.
 fn endpoint_ports() -> u16 {
     const PORTS: std::ops::Range<u16> = 10_000..20_000;

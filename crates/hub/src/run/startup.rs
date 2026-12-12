@@ -173,7 +173,7 @@ fn load_providers(
     let making = Making {
         hub_id: &hub_id,
         build,
-        adapter_hello_within: timers.adapter_hello_within,
+        provider_hello_within: timers.provider_hello_within,
         machine,
         workers: &Arc::new(PublishedWorkers::of_build(released_hubs, build)),
         providers: &Arc::new(fetched),
@@ -210,7 +210,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let left_at_work = LeftAtWork::read(&store).map_err(HubError::Recover)?;
     let settings = store.hub_settings().map_err(HubError::OpenDatabase)?;
 
-    // Before anything the hub starts, a provider's adapter or a worker it carries on with, so none waits on a slow
+    // Before anything the hub starts, a provider's program or a worker it carries on with, so none waits on a slow
     // profile within its own time limit.
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), &worker_exe, path.as_deref()).await;
     let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers, released_hubs)?;
