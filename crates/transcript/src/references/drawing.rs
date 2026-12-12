@@ -95,7 +95,7 @@ fn chip<W: Waiter>(
 }
 
 /// `None` for a kind or a state this version doesn't know, which is drawn as it was written.
-pub(super) fn kind_and_state(reference: &ReferenceSaid) -> Option<(ChipKind, GithubState)> {
+pub(crate) fn kind_and_state(reference: &ReferenceSaid) -> Option<(ChipKind, GithubState)> {
     use protocol::model::IssueState as Issue;
     match reference {
         ReferenceSaid::Issue(issue) => {
@@ -108,16 +108,20 @@ pub(super) fn kind_and_state(reference: &ReferenceSaid) -> Option<(ChipKind, Git
             Some((ChipKind::Issue, state.into()))
         }
         ReferenceSaid::PullRequest(pull_request) => {
-            let state = match pull_request.summary.phase() {
-                Phase::Open => PullRequestState::Open,
-                Phase::Draft => PullRequestState::Draft,
-                Phase::Queued(_) => PullRequestState::Queued,
-                Phase::Merged => PullRequestState::Merged,
-                Phase::Closed => PullRequestState::Closed,
-                Phase::Unknown => return None,
-            };
-            Some((ChipKind::PullRequest, state.into()))
+            Some((ChipKind::PullRequest, pull_request_state(pull_request.summary.phase())?.into()))
         }
         ReferenceSaid::Missing | ReferenceSaid::Unknown => None,
     }
+}
+
+/// `None` for a phase this version doesn't know.
+pub(crate) fn pull_request_state(phase: Phase) -> Option<PullRequestState> {
+    Some(match phase {
+        Phase::Open => PullRequestState::Open,
+        Phase::Draft => PullRequestState::Draft,
+        Phase::Queued(_) => PullRequestState::Queued,
+        Phase::Merged => PullRequestState::Merged,
+        Phase::Closed => PullRequestState::Closed,
+        Phase::Unknown => return None,
+    })
 }

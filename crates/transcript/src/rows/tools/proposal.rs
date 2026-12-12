@@ -8,19 +8,15 @@
 use client_core::calls::count;
 use client_core::session_log::PromptState;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    TestSupportExt as _, Window, div,
-};
-use look::Typeset as _;
+use gpui_kit::{AnyElement, App, ElementId, IntoElement as _, Window};
 use protocol::model::{
     Proposal, ProposalId, ResponseSummary, RevisionNumber, RevisionStanding, RevisionSummary, Seq, chosen_in_words,
 };
 
+use super::super::Shared;
 use super::super::around::Answers;
-use super::super::{Shared, row};
 use super::Toggle;
-use super::line::{call_line, open_button};
+use super::line::{call_line, hubs_prompt, open_button};
 use crate::transcript::{Did, ProposalCall};
 use crate::{PROPOSAL_ICON, TranscriptEvent};
 
@@ -79,17 +75,8 @@ pub(in super::super) fn answered(
     // Its own ID, since the proposal's line has one too.
     let line = line.action(open(&answers.id, ElementId::Name(format!("open-response/{seq}").into()), shared));
     let line = line.opens(false).accessibility_label(label).placed_with(&shared.line_text);
-    let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line);
-    let never_got = (state == PromptState::Dropped).then(|| {
-        div()
-            .id(ElementId::Name(format!("answer-never-got/{seq}").into()))
-            .typeset(look::Type::Detail, window)
-            .text_color(look::colors(cx).text_faint)
-            .child(NEVER_GOT)
-            .test_support()
-    });
-    // On its own row, spaced as a row of calls is, so it reads as one of them.
-    row().pb(look::Space::Small).child(line).children(never_got).into_any_element()
+    let never_got = (ElementId::Name(format!("answer-never-got/{seq}").into()), NEVER_GOT);
+    hubs_prompt(line, state, never_got, window, cx).into_any_element()
 }
 
 /// The newest says the agent withdrew it, as the tab does, if it did. Otherwise a revision says what was said to it, or

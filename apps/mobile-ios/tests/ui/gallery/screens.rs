@@ -154,6 +154,16 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen { name: "subagent-line", hub: Hub::Holds(worlds::subagents), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "proposal-line", hub: Hub::Holds(worlds::proposing), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
+        name: "following-pull-request",
+        hub: Hub::Holds(worlds::following),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "followed-pull-request",
+        hub: Hub::Holds(worlds::followed),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
         name: "proposal",
         hub: Hub::Holds(worlds::proposing),
         steps: &[

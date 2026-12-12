@@ -2,7 +2,7 @@ use client_core::calls::Recorded;
 use client_core::session_log::{Position, Row, SessionLog};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::find::Needle;
-use protocol::model::Seq;
+use protocol::model::{PromptFrom, Seq};
 
 use super::super::around::{Around, BlockAround, Opening, blocks_of, drawn_in_row, drawn_with_its_call};
 use super::super::tools;
@@ -105,8 +105,11 @@ impl Gather<'_> {
 fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
     let seq = event.seq;
     match &event.body {
-        // One that answered a proposal is drawn as its line, which says nothing of what the prompt said.
-        EventBody::UserPrompt { client_msg_id, prompt, .. } if prompt.says_anything() && around.answers.is_none() => {
+        // One that answered a proposal, or told the agent of a follow, is drawn as a line, which says nothing of what
+        // the prompt said.
+        EventBody::UserPrompt { client_msg_id, prompt, from }
+            if prompt.says_anything() && around.answers.is_none() && !matches!(from, PromptFrom::Follow { .. }) =>
+        {
             gather.written(&ItemKey::prompt(seq, client_msg_id.as_ref()), Part::Prompt, &prompt.text);
         }
         EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {

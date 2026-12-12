@@ -46,6 +46,16 @@ fn a_session_has_its_open_follows() {
     assert_eq!((follow.number, follow.call, follow.until, follow.ended), (7, None, FollowUntil::Checks, None));
 }
 
+/// Closing the chat would stop either, so it asks first.
+#[test]
+fn a_chat_has_work_going_on_while_its_agent_works_or_it_follows_something() {
+    let following = Session { follows: vec![crate::fixtures::pull_request_wait("f")], ..session("idle") };
+
+    assert!(!session("idle").has_work_going_on());
+    assert!(session("running").has_work_going_on());
+    assert!(following.has_work_going_on(), "idle, with a follow");
+}
+
 #[test]
 fn each_status_is_in_the_groups_that_say_what_its_agent_is_doing() {
     use SessionStatus::{Background, Idle, Interrupted, Running, Unknown, WaitingApproval};

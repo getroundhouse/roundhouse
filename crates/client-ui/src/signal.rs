@@ -22,13 +22,15 @@ pub fn workspace_signal(workspace: &Workspace, chats: &[Session]) -> Signal {
 }
 
 /// The light sweeps only for the agent's own work: a turn, or a subagent left going. Anything else left going might
-/// end by itself or be held open, as an app is, and the agent doesn't say which, so it gets a quieter light.
+/// end by itself or be held open, as an app is, and the agent doesn't say which, so it gets a quieter light, as does
+/// work the hub does for it with no turn, such as a follow.
 pub fn chat_signal(session: &Session) -> Signal {
     match session.status {
         SessionStatus::Running => Signal::Working,
         SessionStatus::Interrupted => Signal::Failed,
         // Its turn failed, whatever it left going.
         SessionStatus::Idle | SessionStatus::Background if session.turn_failed() => Signal::Failed,
+        SessionStatus::Idle if session.has_work_going_on() => Signal::Background,
         SessionStatus::Background if session.background_tasks.iter().any(|task| task.kind == TaskKind::Subagent) => {
             Signal::Working
         }
@@ -105,8 +107,8 @@ mod tests {
     use look::{Sign, Signal, Work};
     use protocol::event::{AgentTask, TaskKind, TurnOutcome};
     use protocol::model::{
-        Local, MergeState, Observed, OwnSummary, PrState, PullRequestSaid, QueueState, Seq, Session, SessionStatus,
-        SetupStatus, Standing, Summary, Workspace,
+        Follow, Local, MergeState, Observed, OwnSummary, PrState, PullRequestSaid, QueueState, Seq, Session,
+        SessionStatus, SetupStatus, Standing, Summary, ToldBy, Workspace,
     };
 
     use super::{chat_signal as chat, recorded_work, sign, work};
@@ -174,12 +176,24 @@ mod tests {
 
     #[test]
     fn the_light_sweeps_only_for_the_agents_own_work() {
+        use SessionStatus::Idle;
         assert_eq!(chat(&session(SessionStatus::Running)), Signal::Working);
         assert_eq!(chat(&left_running(&[TaskKind::Command, TaskKind::Subagent])), Signal::Working);
         assert_eq!(chat(&left_running(&[TaskKind::Command])), Signal::Background);
         assert_eq!(chat(&left_running(&[TaskKind::Monitor])), Signal::Background);
         // To the person, a wait on the pull request is work in the background like any other.
         assert_eq!(chat(&left_running(&[TaskKind::Wait])), Signal::Background);
+        let follow = |told_by| Follow { told_by, ..protocol::fixtures::pull_request_wait("f") };
+        let following = Session { follows: vec![follow(ToldBy::Queue)], ..session(Idle) };
+        assert_eq!(chat(&following), Signal::Background, "a follow the hub tells through the queue");
+        let failed = Session { reply_outcome: Some(TurnOutcome::Error), ..following };
+        assert_eq!(chat(&failed), Signal::Failed, "its turn failed, whatever it follows");
+        let waiting = Session { follows: vec![follow(ToldBy::Task)], ..session(Idle) };
+        assert_eq!(
+            chat(&waiting),
+            Signal::Background,
+            "a wait the hub still keeps, whose task the agent no longer has"
+        );
     }
 
     #[test]

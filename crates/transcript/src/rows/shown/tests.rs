@@ -11,7 +11,7 @@ use protocol::fixtures::{
     approval_request, asking, command_output, decided, question, typed_call, typed_command, typed_denied, typed_result,
     typed_subagent,
 };
-use protocol::model::{RunCapabilities, RunId, Seq};
+use protocol::model::{FollowNews, RunCapabilities, RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
@@ -93,6 +93,17 @@ fn what_the_person_and_the_agent_wrote_is_found_whatever_its_case() {
     assert_eq!(count(&log, "parser", 2), 2, "in the words, not the Markdown around them");
     assert_eq!(count(&log, "parser", 3), 1, "thinking too, closed or not");
     assert_eq!(count(&log, "parser is", 2), 1, "however it's styled");
+}
+
+/// News of a follow is drawn as a line saying what happened, so what the hub told the agent isn't found.
+#[test]
+fn news_of_a_follow_isnt_found_by_what_the_hub_told_the_agent() {
+    let told = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Time ran out (link)."), from };
+    let news = PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } };
+    let taken = EventBody::PromptTaken { prompt: Seq::new(1) };
+    let found = |from| count(&log([event(Seq::new(1), told(from)), event(Seq::new(2), taken.clone())]), "ran out", 1);
+
+    assert_eq!((found(news), found(PromptFrom::Person)), (0, 1));
 }
 
 /// A prompt sent mid-turn is drawn where the agent took it, after the thought it was writing, and at the end of the

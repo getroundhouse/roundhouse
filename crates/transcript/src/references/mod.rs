@@ -13,7 +13,7 @@ mod reading;
 mod tests;
 
 pub(crate) use addresses::may_link;
-pub(crate) use drawing::drawing;
+pub(crate) use drawing::{drawing, kind_and_state, pull_request_state};
 pub(crate) use kept::References;
 #[cfg(test)]
 pub(crate) use reading::parsed_at;

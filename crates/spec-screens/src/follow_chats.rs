@@ -1,0 +1,101 @@
+//! A chat following #182 until its required checks pass, which the hub tells through the queue of what happens.
+
+use protocol::event::EventBody;
+use protocol::fixtures::events::{first_turn, replied, text, turn_ending_with, user_prompt};
+use protocol::model::{
+    Follow, FollowNews, FollowUntil, GithubRepositoryName, PullRequestNumber, PullRequestSelection, QueueState,
+    Reference, SessionId, ToldBy, WaitRead, WorkspaceId,
+};
+use protocol::prompt::{Prompt, PromptFrom};
+
+pub const ID: &str = "f1";
+pub const PULL_REQUEST: u64 = 182;
+const TITLE: &str = "Show PR state in the sidebar";
+
+fn number() -> PullRequestNumber {
+    PullRequestNumber::try_from(PULL_REQUEST).unwrap()
+}
+
+/// Open, having told the chat of the check that failed.
+pub fn follow(session: SessionId, workspace: WorkspaceId) -> Follow {
+    let mut follow = protocol::fixtures::pull_request_wait(ID);
+    let watch = follow.watch.as_mut().unwrap();
+    watch.requested = PullRequestSelection::from(number());
+    **watch = watch.recorded();
+    Follow {
+        session_id: session,
+        workspace_id: workspace,
+        number: PULL_REQUEST,
+        call: None,
+        until: FollowUntil::RequiredChecks,
+        told_by: ToldBy::Queue,
+        ..follow
+    }
+}
+
+/// What the hub last read of #182, as its new checks run: this many required ones passed, and still running.
+pub fn read(passed: usize, running: usize) -> WaitRead {
+    let mut opened = protocol::fixtures::checked(protocol::fixtures::pull_request(PULL_REQUEST), passed, 0, running);
+    opened.summary.said.about.title = TITLE.to_string();
+    WaitRead {
+        pull_requests: vec![opened],
+        observed_at_ms: 1,
+        read_error: None,
+        last_attempt_at_ms: 1,
+        affected: Vec::new(),
+    }
+}
+
+/// #182 as GitHub has it in `repository` now, open, or once `queued`, which its chips in the news show.
+pub fn on_github(repository: &GithubRepositoryName, queued: bool) -> Reference {
+    let mut pull_request = protocol::fixtures::pull_request(PULL_REQUEST);
+    pull_request.repository = repository.clone();
+    let said = &mut pull_request.summary.said;
+    said.about.title = TITLE.to_string();
+    said.about.url = format!("https://github.com/{repository}/pull/{PULL_REQUEST}");
+    if queued {
+        said.queue = Some(QueueState::AwaitingChecks);
+    }
+    Reference::PullRequest(pull_request)
+}
+
+/// The agent fixed the check that failed, and goes on following.
+pub fn following() -> Vec<EventBody> {
+    let opened = "I've opened #182, and I'm following it until its required checks pass.";
+    let mut events = first_turn(
+        user_prompt("Open a PR for this, and queue it once its required checks pass."),
+        [text("msg-1", opened), replied(opened, 38, 0.11)],
+    );
+    let failed = FollowNews::ChecksFailed { pull_request: number(), checks: vec!["lint".into()] };
+    let fixed = "The lint check failed on an unused import. I've removed it and pushed again.";
+    turn_ending_with(
+        &mut events,
+        told(1, failed, "#182's checks failed: lint (roundhouse://follow/f1)."),
+        [text("msg-2", fixed)],
+        replied(fixed, 52, 0.14),
+    );
+    events
+}
+
+/// Its required checks passed, which ended it, and the agent queued it.
+pub fn followed() -> Vec<EventBody> {
+    let mut events = following();
+    let passed = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![number()] };
+    let queued = "#182's required checks passed, so I've added it to the merge queue.";
+    turn_ending_with(
+        &mut events,
+        told(2, passed, "The required checks passed on #182, which ended roundhouse://follow/f1."),
+        [text("msg-3", queued)],
+        replied(queued, 9, 0.03),
+    );
+    events
+}
+
+/// The `count`th the follow told, as the hub tells it.
+fn told(count: u32, news: FollowNews, said: &str) -> EventBody {
+    EventBody::UserPrompt {
+        client_msg_id: Some(format!("follow:{ID}:{count}").into()),
+        prompt: Prompt::new(said),
+        from: PromptFrom::Follow { follow: ID.into(), news },
+    }
+}

@@ -3,6 +3,7 @@
 #![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
 
 pub mod chats;
+pub mod follow_chats;
 pub mod proposal_chats;
 pub mod question_chats;
 pub mod subagent_chats;

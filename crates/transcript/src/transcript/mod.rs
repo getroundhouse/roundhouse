@@ -14,7 +14,7 @@ mod shown;
 #[cfg(any(test, feature = "testing"))]
 mod testing;
 
-pub(crate) use record::{AtWork, IdleCache, OpenWait};
+pub(crate) use record::{AtWork, IdleCache, OpenFollow};
 
 mod view;
 pub(crate) use model::{Did, Model, ProposalCall, SubagentRecords};

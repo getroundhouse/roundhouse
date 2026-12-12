@@ -1,3 +1,4 @@
+use client_core::follows::{APART, NewsWords};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Escape, Textarea};
 use gpui_kit::component::{Icon, Sizable as _, Size, h_flex, v_flex};
@@ -7,7 +8,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, InRegion as _, Lined as _, Region, Shaped as _, Typeset as _};
-use protocol::model::{Proposal, QueuedCompaction, QueuedPrompt, RevisionNumber};
+use protocol::model::{FollowNews, Proposal, PullRequestNumber, QueuedCompaction, QueuedPrompt, RevisionNumber};
 use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
 
@@ -99,11 +100,14 @@ impl WorkspacePane {
             .p(look::Space::Small)
             .corners(look::Corner::Control)
             .hover(move |style| style.bg(lit))
-            .child(match &answers {
-                Some((proposal, revision)) => {
+            .child(match (&answers, &prompt.from) {
+                (Some((proposal, revision)), _) => {
                     answer_line(proposal.as_deref(), *revision, text, muted, window).into_any_element()
                 }
-                None => match &prompt.compaction {
+                (None, PromptFrom::Follow { news, .. }) if let Some(words) = client_core::follows::words(news) => {
+                    news_line(news, words, text, muted, window).into_any_element()
+                }
+                (None, _) => match &prompt.compaction {
                     Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
                     None => queued_line(prompt, text, muted, window).into_any_element(),
                 },
@@ -172,6 +176,30 @@ fn answer_line(
         .child(div().flex_none().text_color(text).child(verb))
         .children(title)
         .child(div().min_w_0().truncate().text_color(muted).child(said))
+}
+
+/// Says news of a follow as its line in the chat will once it's sent.
+fn news_line(news: &FollowNews, words: NewsWords, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
+    let NewsWords { title, pull_requests, checks, ended } = words;
+    let chip = |number: PullRequestNumber| {
+        look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, format!("#{}", number.get()))
+    };
+    let after = checks.or_else(|| ended.map(|ended| format!("{APART}{ended}")));
+    h_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(look::Space::Small)
+        .items_center()
+        .typeset(look::Type::Body, window)
+        .child(
+            Icon::new(transcript::follow_news_icon(news))
+                .sized(look::IconSize::Regular, window)
+                .flex_none()
+                .text_color(muted),
+        )
+        .child(div().flex_none().text_color(text).child(title))
+        .children(pull_requests.into_iter().map(chip))
+        .children(after.map(|after| div().min_w_0().truncate().text_color(muted).child(after)))
 }
 
 /// Drawn as a queued answer to a proposal is, with the mark the chat's compaction rule has.

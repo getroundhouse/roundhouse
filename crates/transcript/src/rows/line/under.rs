@@ -1,14 +1,15 @@
 //! What a turn draws under a call's line: what went wrong, a denial, and what the call opens to.
 
 use client_core::calls::{Failure, first_line};
+use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
+    AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div,
 };
-use look::IconSizing as _;
+use look::{IconSizing as _, Typeset as _};
 use protocol::event::Denied;
 
 use super::CallLine;
@@ -19,6 +20,28 @@ use crate::item_key::ItemKey;
 use crate::rows::around::{Answer, Outcome};
 use crate::rows::shown::Gather;
 use crate::rows::tools::{Toggle, block};
+
+/// The row of a prompt the hub wrote, such as an answer to a proposal or a follow's news: faint until the agent has it,
+/// in `state`, and saying `why` under it, known by `id`, when it never got it. On its own row, spaced as a row of calls
+/// is, so it reads as one of them.
+pub(in crate::rows) fn hubs_prompt(
+    line: CallLine,
+    state: PromptState,
+    (id, why): (ElementId, &'static str),
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line);
+    let never_got = (state == PromptState::Dropped).then(|| {
+        div()
+            .id(id)
+            .typeset(look::Type::Detail, window)
+            .text_color(look::colors(cx).text_faint)
+            .child(why)
+            .test_support()
+    });
+    crate::rows::row().pb(look::Space::Small).child(line).children(never_got)
+}
 
 /// `opened` is asked only while the call's open, after what went wrong is made, since a call nested in another's row
 /// has its texts placed in the order they're made.

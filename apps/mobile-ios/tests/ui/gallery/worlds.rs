@@ -2,10 +2,11 @@
 
 #![cfg(test)]
 
+use protocol::fixtures::observed;
 use protocol::model::{
     CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title, WorkspaceId, WorkspaceStatus,
 };
-use spec_screens::{chats, proposal_chats, question_chats, subagent_chats};
+use spec_screens::{chats, follow_chats, proposal_chats, question_chats, subagent_chats};
 use test_hub::TestHub;
 
 /// The fourth workspace made, which each screen about a chat opens.
@@ -108,6 +109,31 @@ pub(super) fn proposing() -> TestHub {
     let proposal = proposal_chats::proposal(&session, revisions.clone());
     hub.add_proposal_revisions(&proposal, &revisions);
     hub
+}
+
+/// Idle once the agent fixed the check the hub told it had failed, as #182's new checks run.
+pub(super) fn following() -> TestHub {
+    let (hub, focus) = workspaces();
+    let chat = hub.chat(&focus, SessionStatus::Idle, follow_chats::following());
+    on_github(&hub, &focus, false);
+    let follow = follow_chats::follow(chat.clone(), focus);
+    hub.add_wait(&follow);
+    hub.observe(observed::wait_read(chat, follow.id, follow_chats::read(5, 2)));
+    hub
+}
+
+/// #182's required checks passed, which ended the follow, and the agent queued it.
+pub(super) fn followed() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, follow_chats::followed());
+    on_github(&hub, &focus, true);
+    hub
+}
+
+/// Links `focus`'s repository to GitHub, where #182 is open, or queued.
+fn on_github(hub: &TestHub, focus: &WorkspaceId, queued: bool) {
+    let repo = hub.workspaces().into_iter().find(|workspace| workspace.id == *focus).unwrap().repo_id;
+    hub.add_reference(follow_chats::on_github(&hub.link_to_github(&repo), queued));
 }
 
 pub(super) fn several_chats() -> TestHub {

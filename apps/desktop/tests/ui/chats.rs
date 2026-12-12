@@ -5,7 +5,8 @@ use std::time::Duration;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::ClientRequest;
 use protocol::event::{EventBody, TaskKind};
-use protocol::model::{SessionId, SessionStatus, Title};
+use protocol::fixtures::pull_request_wait;
+use protocol::model::{Follow, SessionId, SessionStatus, Title, ToldBy};
 use test_hub::TestHub;
 use test_hub::events::{
     finished_turn, first_turn, in_background, monitor, printed, replied, said, task, text, user_prompt,
@@ -207,7 +208,15 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     let repo = hub.repo("signals");
     let workspace = hub.workspace(&repo, "ledger");
     let working = hub.chat(&workspace, SessionStatus::Running, Vec::new());
+    // Idle, but following a pull request, which closing it would stop.
     let showing = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let follow = Follow {
+        session_id: showing.clone(),
+        workspace_id: workspace.clone(),
+        told_by: ToldBy::Queue,
+        ..pull_request_wait("f")
+    };
+    hub.add_wait(&follow);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some() && ui.active_chat() == showing);
     let close = |chat: &SessionId| SharedString::from(format!("close-chat-{chat}"));
@@ -240,6 +249,13 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     });
     ui.wait("it to close", |ui| ui.open_chats() == [showing.clone()]);
     assert_eq!(ui.active_chat(), showing);
+
+    ui.close_from_tab(&showing);
+    ui.wait("the question for the chat that follows", |ui| ui.asked().is_some());
+    ui.click("close-chat-keep");
+    ui.frame();
+    assert_eq!(ui.open_chats(), std::slice::from_ref(&showing), "keeping leaves it open");
+    assert_eq!(asked.count("session_close"), 1, "only the chat that was working");
 }
 
 /// Its turn is over, and stopping a turn wouldn't reach that work.

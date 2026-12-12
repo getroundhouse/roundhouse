@@ -2,9 +2,9 @@
 
 use look::Region;
 use protocol::model::{
-    About, AddressForm, ChecksRollup, GithubRepositoryId, GithubRepositoryName, Issue, IssueNumber, IssueState,
-    IssueSummary, Linking, Observation, Observed, PrState, ProposalId, PullRequest, PullRequestLink, PullRequestLinked,
-    Read, Reference, ReferenceAsk, ReferenceLabel, RepoLink, RepoOrigin, Rev, Review, SessionStatus, Summary,
+    About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, PrState, ProposalId,
+    PullRequest, PullRequestLink, PullRequestLinked, Read, Reference, ReferenceAsk, ReferenceLabel, Review,
+    SessionStatus, Summary,
 };
 use spec_screens::chats;
 use test_hub::{NOW_MS, TestHub};
@@ -122,15 +122,7 @@ fn references() -> Vec<Reference> {
 /// Links each repository to GitHub, so a chip names one in the chat's repository by its number alone.
 fn on_github(hub: &TestHub) {
     for repo in hub.repos() {
-        let path = repo.origin.checkout().unwrap_or_default().to_string();
-        let said = protocol::fixtures::github_repository_said(&format!("example/{}", repo.name));
-        let id = GithubRepositoryId::from(format!("R_{}", repo.name));
-        hub.update_repo(&repo.id, |r| {
-            r.origin = RepoOrigin::Linked { path, url: said.https.clone() };
-            r.link = Linking::Linked { link: RepoLink::Github { id: id.clone(), by: AddressForm::Https } };
-        });
-        let said = Observed::AsOf { value: said, as_of_ms: NOW_MS };
-        hub.observe(Observation::GithubRepository { id, said, rev: Rev::new(1) });
+        hub.link_to_github(&repo.id);
     }
 }
 

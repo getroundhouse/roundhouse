@@ -8,6 +8,7 @@ pub mod calls;
 pub mod conversation;
 pub mod drawn;
 pub mod file_text;
+pub mod follows;
 pub mod hints;
 pub mod link;
 pub mod marking;

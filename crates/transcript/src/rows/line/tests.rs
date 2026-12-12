@@ -6,6 +6,8 @@ use gpui_kit::{
 use look::{Combination, DrawnFor as _, Width};
 
 use super::call_line;
+use super::parts::Part;
+use super::two_rows::rows_of;
 
 /// A proposal's line, with its chip, what it asks and Open, in a column as wide as a phone's chat, drawn for each
 /// width. Each line is found by its width's name.
@@ -112,4 +114,20 @@ fn a_title_alone_on_its_row_takes_the_row_and_one_with_something_after_it_leaves
             assert!(followed.size.width < most, "{}: followed, it leaves room: {followed:?}", width.name());
         }
     });
+}
+
+/// What a line names stays together on a compact line's first row, and a note set apart from it starts the next row,
+/// which needs no dot. On one row, it has its dot.
+#[test]
+fn a_compact_line_keeps_what_it_names_together_and_a_note_set_apart_starting_a_row_has_no_dot() {
+    let chip = |number: &str| Part::Chip(look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, number));
+    let stopped = || vec![chip("#6"), chip("#7"), Part::SetApart("by you".into())];
+
+    let (first, under) = rows_of(stopped());
+
+    assert!(matches!(first.as_slice(), [Part::Chip(_), Part::Chip(_)]), "both chips on the first row");
+    let under: Vec<Option<String>> = under.iter().map(Part::noted).collect();
+    assert_eq!(under, [Some("by you".to_string())]);
+    let one_row: Vec<Option<String>> = stopped().iter().map(Part::noted).collect();
+    assert_eq!(one_row.last(), Some(&Some("\u{b7}\u{a0}by you".to_string())));
 }

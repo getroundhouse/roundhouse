@@ -1,0 +1,129 @@
+//! A follow's line at the chat's end. One told by its task, which an older worker's wait tool started, is drawn as that
+//! wait was, since its agent hears of it as it did.
+
+use std::rc::Rc;
+
+use gpui_kit::component::h_flex;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyElement, App, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
+};
+use look::TaskRing;
+use protocol::model::{PullRequestNumber, ToldBy, WaitRead};
+
+use super::background::{Said, ring, wait_line};
+use super::{clipped, in_the_background};
+use crate::rows::Shared;
+use crate::rows::line::set_apart;
+use crate::transcript::OpenFollow;
+
+/// How readily where it stands shrinks, against 1 for its chips, so it's cut off before a chip gives way, as a call
+/// line's summary is.
+const STANDS_GIVES_WAY: f32 = 1000.0;
+
+/// What pointing at its line says.
+const FOLLOWS_UNTIL: &str = "Until it reaches what it follows until, telling the agent of each problem once";
+
+type OnStop = Rc<dyn Fn(&mut App)>;
+
+/// A follow's line, with the ring a monitor has, held still, since nothing runs for it here: "Following", what it
+/// follows by its chips, where it stands, and Stop. `key` is what tests find it by.
+pub fn follow_line(key: impl Into<SharedString>, stands: impl Into<SharedString>) -> FollowLine {
+    FollowLine { key: key.into(), chips: Vec::new(), stands: stands.into(), label: None, on_stop: None }
+}
+
+#[derive(IntoElement)]
+#[must_use]
+pub struct FollowLine {
+    key: SharedString,
+    chips: Vec<look::Chip>,
+    stands: SharedString,
+    label: Option<SharedString>,
+    on_stop: Option<OnStop>,
+}
+
+impl FollowLine {
+    /// It gives way once where it stands has.
+    pub fn chip(mut self, chip: look::Chip) -> Self {
+        self.chips.push(chip.gives_way());
+        self
+    }
+
+    /// What an assistive app calls it, when it isn't "Following" and where it stands.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// What Stop does. Without it, Stop does nothing.
+    pub fn on_stop(mut self, stop: impl Fn(&mut App) + 'static) -> Self {
+        self.on_stop = Some(Rc::new(stop));
+        self
+    }
+}
+
+impl RenderOnce for FollowLine {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self { key, chips, stands, label, on_stop } = self;
+        let label = label.map_or_else(|| format!("Following, {stands}"), String::from);
+        let words =
+            h_flex().min_w_0().gap(look::Space::Small).child(div().flex_none().child("Following")).children(chips);
+        // In a compact layout, where it stands starts the row under its chips, whole, rather than cut off for them.
+        let said = match (stands.is_empty(), look::Width::of(window)) {
+            (true, _) => Said { words, label, under: None },
+            (false, look::Width::Compact) => {
+                let stands = set_apart(&stands, true);
+                Said { words, label, under: Some(div().min_w_0().whitespace_normal().child(stands)) }
+            }
+            (false, look::Width::Regular | look::Width::Wide) => {
+                let stands = clipped(set_apart(&stands, false)).min_w_0().flex_shrink(STANDS_GIVES_WAY);
+                Said { words: words.child(stands), label, under: None }
+            }
+        };
+        let stop = look::button(
+            ElementId::Name(format!("follow-stop/{key}").into()),
+            look::ButtonKind::Outlined,
+            look::ControlSize::Small,
+            "Stop",
+        )
+        .tooltip("Stop following, and tell the agent")
+        .when_some(on_stop, |stop, on_stop| {
+            stop.on_click(move |_, _, cx| {
+                // The line under it would take the click too.
+                cx.stop_propagation();
+                on_stop(cx);
+            })
+        });
+        let ring = ring(TaskRing::Watching, cx);
+        in_the_background(("follow", &key), ring, said, FOLLOWS_UNTIL, Some(stop.into_any_element()), window, cx)
+    }
+}
+
+pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+    let OpenFollow { follow, read } = open;
+    match follow.told_by {
+        ToldBy::Task => wait_line(open, shared, window, cx).into_any_element(),
+        // One a newer hub tells some other way is drawn as one it follows through the queue, since neither has a task.
+        ToldBy::Queue | ToldBy::Unknown => {
+            let stands = client_core::follows::stands(follow, read.as_ref());
+            let followed = follow.followed();
+            let label = format!("Following {}, {stands}", PullRequestNumber::named(&followed));
+            let (this, id, told_by) = (shared.this.clone(), follow.id.clone(), follow.told_by);
+            let line =
+                follow_line(follow.id.as_str().to_string(), stands).accessibility_label(label).on_stop(move |cx| {
+                    let _ = this.update(cx, |t, cx| t.stop_following(id.clone(), told_by, cx));
+                });
+            followed.into_iter().fold(line, |line, number| line.chip(chip(number, read.as_ref()))).into_any_element()
+        }
+    }
+}
+
+/// Coloured as it stands on GitHub, once the follow has read it.
+fn chip(number: PullRequestNumber, read: Option<&WaitRead>) -> look::Chip {
+    let chip = look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, format!("#{}", number.get()));
+    let read = read.and_then(|read| read.pull_requests.iter().find(|pr| pr.number == number));
+    match read.and_then(|pr| crate::references::pull_request_state(pr.phase())) {
+        Some(state) => chip.state(state),
+        None => chip,
+    }
+}

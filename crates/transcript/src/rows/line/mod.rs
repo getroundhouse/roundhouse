@@ -5,11 +5,13 @@ mod tests;
 
 mod call_line;
 mod frame;
+mod parts;
 mod two_rows;
 mod under;
 
 pub use call_line::{CallLine, call_line, open_button};
 pub(super) use call_line::{Preview, START_CHARS, start_while_closed};
-pub(super) use frame::{ICON, SIZE, lead, opening, still_icon};
+pub(super) use frame::{ICON, SIZE, lead, on_two_rows, opening, still_icon};
+pub(super) use parts::set_apart;
 pub(crate) use under::{denied_line, failed_line};
-pub(super) use under::{drawn, shown_denial, shown_failure};
+pub(super) use under::{drawn, hubs_prompt, shown_denial, shown_failure};

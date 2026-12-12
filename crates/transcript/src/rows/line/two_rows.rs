@@ -1,17 +1,18 @@
 //! A call's line in a compact layout, which has a row for its title and what it names, and rows under it for what
 //! follows, so what follows is never cut off to make room for what it names.
 
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::h_flex;
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, Stateful, Styled, Window, div};
 use look::LineText;
 
-use super::call_line::{CallLine, Part, grouped, runs, together};
-use super::frame::SIZE;
+use super::call_line::CallLine;
+use super::frame::{SIZE, on_two_rows};
+use super::parts::{Part, grouped, runs, together};
 
 impl CallLine {
-    /// The title and what the line names on the first row, with the lead and the button, and cut off as on one row
-    /// where they don't fit. What follows is on the rows under it, each part whole unless it's wider than a row.
+    /// The title and what the line names, every shape of it together, on the first row, with the lead and the button,
+    /// and cut off as on one row where they don't fit. What follows is on the rows under it, each part whole unless
+    /// it's wider than a row.
     pub(super) fn fill_two_rows(
         self,
         frame: Stateful<Div>,
@@ -32,10 +33,9 @@ impl CallLine {
                 .child(element)
                 .into_any_element()
         };
-        let named = self.parts.iter().position(Part::is_shape).map_or(0, |at| at + 1);
-        let mut parts = self.parts;
+        let (parts, under) = rows_of(self.parts);
         let rest: Vec<AnyElement> =
-            grouped(parts.split_off(named)).into_iter().map(|run| on_a_row(on_rows(run, line_text, cx))).collect();
+            grouped(under).into_iter().map(|run| on_a_row(on_rows(run, line_text, cx))).collect();
         let title = super::call_line::title(title, !parts.is_empty(), line_text);
         let first = h_flex()
             .h(height)
@@ -44,35 +44,31 @@ impl CallLine {
             .gap(look::Space::Small)
             .child(title)
             .children(runs(parts, line_text, cx));
-        let following = (!rest.is_empty())
-            .then(|| div().flex().flex_row().flex_wrap().gap_x(look::Space::Small.size()).children(rest));
-        let body = v_flex().flex_1().min_w_0().child(first).children(following);
-        let first_row = || h_flex().h(height).flex_none();
-        frame
-            .h_auto()
-            .items_start()
-            .child(first_row().child(lead))
-            .child(body)
-            .when_some(self.action, |frame, action| frame.child(first_row().child(action)))
+        let following = (!rest.is_empty()).then(|| {
+            div().flex().flex_row().flex_wrap().gap_x(look::Space::Small.size()).children(rest).into_any_element()
+        });
+        on_two_rows(frame, lead, first, following, self.action.map(IntoElement::into_any_element), window)
     }
+}
+
+/// What goes on the first row, which is what the line names, every shape of it together, and what goes on the rows
+/// under it, the first of which starts its row.
+pub(super) fn rows_of(mut parts: Vec<Part>) -> (Vec<Part>, Vec<Part>) {
+    let named = (parts.iter().position(Part::is_shape))
+        .map_or(0, |at| at + parts[at..].iter().take_while(|part| part.is_shape()).count());
+    let mut under = parts.split_off(named).into_iter();
+    let under = under.next().map(Part::starting_a_row).into_iter().chain(under).collect();
+    (parts, under)
 }
 
 /// Notes, which are never cut off, go on to the next row where they don't fit on one. Anything else is as on one row.
 fn on_rows(run: Vec<Part>, line_text: &LineText, cx: &App) -> AnyElement {
-    let notes: Option<Vec<String>> =
-        run.iter().map(|part| if let Part::Note(text) = part { Some(text.to_string()) } else { None }).collect();
+    let notes: Option<Vec<String>> = run.iter().map(Part::noted).collect();
     match notes {
         Some(notes) => line_text
             .body
             .set(div().min_w_0().whitespace_normal().text_color(look::colors(cx).text_faint).child(notes.join(" ")))
             .into_any_element(),
         None => together(run, line_text, cx),
-    }
-}
-
-impl Part {
-    /// What a line names, set as a shape, rather than words about it.
-    fn is_shape(&self) -> bool {
-        matches!(self, Part::Pill(..) | Part::Chip(_) | Part::Badge(_))
     }
 }

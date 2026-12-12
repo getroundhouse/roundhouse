@@ -1,11 +1,11 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
-    CheckState, Follow, FollowUntil, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
-    QueuedCompaction, QueuedPrompt, SessionStatus, WaitRead,
+    CheckState, Follow, FollowUntil, OwnPullRequest, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
+    QueuedCompaction, QueuedPrompt, SessionStatus, WaitRead, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
-use spec_screens::chats;
+use spec_screens::{chats, follow_chats};
 use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub};
 
 use super::github::{ada, add_with_token};
@@ -45,9 +45,7 @@ pub(in crate::gallery) fn waiting_on_checks() -> TestHub {
     let hub = reading_github(pull_requests);
     let focus = sidebar(&hub);
     let chat = hub.chat(&focus, SessionStatus::Background, chats::waiting());
-    let mut opened = pull_requests::checked(pull_requests::open(), 7, 0, 2);
-    opened.pull_request.number = PullRequestNumber::try_from(182).unwrap();
-    opened.pull_request.summary.said.about.title = "Show PR state in the sidebar".to_string();
+    let opened = sidebar_pr_state(7, 2);
     let mut wait = protocol::fixtures::pull_request_wait("w1");
     wait.session_id = chat.clone();
     wait.workspace_id = focus.clone();
@@ -60,6 +58,45 @@ pub(in crate::gallery) fn waiting_on_checks() -> TestHub {
     hub.observe(observed::wait_read(chat, wait.id.clone(), read(vec![opened.pull_request.clone()])));
     hub.set_pull_request(&focus, Some(&opened));
     hub
+}
+
+/// Idle once the agent fixed the check the hub told it had failed, with the slower light, as #182's new checks run.
+pub(in crate::gallery) fn following_pull_request() -> TestHub {
+    let pull_requests = GithubPullRequests::default();
+    pull_requests.set(182, GithubPullRequestState::Open);
+    pull_requests.set_checks(182, 5, 0, 2);
+    let hub = reading_github(pull_requests);
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Idle, follow_chats::following());
+    on_github(&hub, &focus, false);
+    let follow = follow_chats::follow(chat.clone(), focus.clone());
+    hub.add_wait(&follow);
+    hub.observe(observed::wait_read(chat, follow.id, follow_chats::read(5, 2)));
+    hub.set_pull_request(&focus, Some(&sidebar_pr_state(5, 2)));
+    hub
+}
+
+/// The follow ended once #182's required checks passed, and the agent queued it, which its chips show.
+pub(in crate::gallery) fn followed_pull_request() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    hub.chat(&focus, SessionStatus::Idle, follow_chats::followed());
+    on_github(&hub, &focus, true);
+    hub
+}
+
+/// Links `focus`'s repository to GitHub, where #182 is open, or queued.
+fn on_github(hub: &TestHub, focus: &WorkspaceId, queued: bool) {
+    let repo = hub.workspaces().into_iter().find(|workspace| workspace.id == *focus).unwrap().repo_id;
+    hub.add_reference(follow_chats::on_github(&hub.link_to_github(&repo), queued));
+}
+
+/// #182, open, with this many required checks passed and still running.
+fn sidebar_pr_state(passed: usize, running: usize) -> OwnPullRequest {
+    let mut opened = pull_requests::checked(pull_requests::open(), passed, 0, running);
+    opened.pull_request.number = PullRequestNumber::try_from(182).unwrap();
+    opened.pull_request.summary.said.about.title = "Show PR state in the sidebar".to_string();
+    opened
 }
 
 pub(in crate::gallery) fn waiting_on_stacks() -> TestHub {

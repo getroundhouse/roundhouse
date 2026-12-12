@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::session_log::SessionLog;
+use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, Div, ElementId, Entity, InteractiveElement, IntoElement,
@@ -50,15 +51,16 @@ pub(super) struct Line {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
-    /// Counting from 1. Compactions aren't counted, nor are answers.
+    /// Counting from 1. Compactions aren't counted, nor is what the hub told the agent.
     Prompt {
         line: PromptLine,
         number: usize,
     },
-    /// The prompt the hub wrote to tell the agent the person's answer to a proposal, which the chat draws as the
-    /// proposal's line.
-    Answer {
+    /// A prompt the hub wrote to tell the agent the person's answer to a proposal, or news of a follow, which the chat
+    /// draws as a line with `icon`.
+    Told {
         line: PromptLine,
+        icon: IconName,
         said: String,
     },
     Compaction(CompactionLine),
@@ -81,7 +83,7 @@ impl Line {
     pub(super) fn prompt(&self) -> Option<&PromptLine> {
         match &self.kind {
             Kind::Prompt { line, .. } => Some(line),
-            Kind::Answer { .. } | Kind::Compaction(_) => None,
+            Kind::Told { .. } | Kind::Compaction(_) => None,
         }
     }
 }
@@ -105,12 +107,18 @@ impl Outline {
             if changed {
                 let mut number = 0;
                 let prompts = log.prompt_lines().map(|line| {
-                    let kind = if let PromptFrom::ProposalResponse { proposal, revision } = line.author() {
-                        let said = answered(proposals.get(proposal).map(Arc::as_ref), *revision);
-                        Kind::Answer { line: line.clone(), said }
-                    } else {
-                        number += 1;
-                        Kind::Prompt { line: line.clone(), number }
+                    let told = |icon, said| Kind::Told { line: line.clone(), icon, said };
+                    let kind = match line.author() {
+                        PromptFrom::ProposalResponse { proposal, revision } => {
+                            told(crate::PROPOSAL_ICON, answered(proposals.get(proposal).map(Arc::as_ref), *revision))
+                        }
+                        PromptFrom::Follow { news, .. } => {
+                            told(crate::follow_news_icon(news), crate::rows::follow_news_said(news, line.text()))
+                        }
+                        PromptFrom::Person | PromptFrom::Unknown => {
+                            number += 1;
+                            Kind::Prompt { line: line.clone(), number }
+                        }
                     };
                     Line { row: log.prompt_row(line), kind }
                 });
@@ -259,7 +267,7 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
         Kind::Compaction(compaction) => {
             ("outline-dot", crate::rows::compaction::who(compaction.by).to_string(), div().size(DOT))
         }
-        Kind::Answer { said, .. } => ("outline-dot", said.clone(), div().size(DOT)),
+        Kind::Told { said, .. } => ("outline-dot", said.clone(), div().size(DOT)),
     };
     div()
         .id(ElementId::Name(format!("{id}/{}", line.row).into()))

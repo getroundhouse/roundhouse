@@ -355,6 +355,10 @@ pub(super) fn prompted(from: &PromptFrom, text: &str, attachments: &[Attachment]
     let who = match from {
         PromptFrom::Person => "you",
         PromptFrom::ProposalResponse { .. } => "hub, with your response",
+        // In the app's words, which name what happened, rather than in what the hub told the agent.
+        PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
+            return format!("hub: {}{carried}", words.in_a_line());
+        }
         PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub",
     };
     format!("{who}: {text}{carried}")

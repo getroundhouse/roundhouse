@@ -12,9 +12,9 @@ use super::frame::{
 };
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
-    archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, planning, queue_held, queued,
-    queued_compaction, setup_failed, steered, streaming, titled, unread, unread_titled, waiting_on_checks,
-    waiting_on_stacks, with_lines, working_background,
+    archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, followed_pull_request,
+    following_pull_request, planning, queue_held, queued, queued_compaction, setup_failed, steered, streaming, titled,
+    unread, unread_titled, waiting_on_checks, waiting_on_stacks, with_lines, working_background,
 };
 use super::{long_chats, pictures};
 
@@ -95,6 +95,18 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS)],
     },
     Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "following-pull-request",
+        hub: Some(following_pull_request),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "followed-pull-request",
+        hub: Some(followed_pull_request),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
     Screen {
         name: "question",
         hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
