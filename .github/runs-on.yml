@@ -25,5 +25,6 @@ runners:
     image: ci-ubuntu26-arm64
     # gp3 needs 4,000 IOPS for 1,000 MiB/s.
     volume: 80gb:gp3:1000mbs:4000iops
-    spot: price-capacity-optimized
+    # Wait for Spot capacity rather than falling back to on-demand. Uses price-capacity-optimized.
+    spot: only
     extras: [s3-cache]
