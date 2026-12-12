@@ -102,10 +102,16 @@ value!(
     super::icons::drawn
 );
 value!(
-    /// Every duration of `look::motion` as a bar a pixel long for each millisecond, and the curve a change follows.
-    Motions,
-    motions,
-    super::motions::drawn
+    /// Every duration of `look::motion` as a bar a pixel long for each millisecond, with the wait and the pace.
+    Durations,
+    durations,
+    super::motions::durations
+);
+value!(
+    /// The one curve a change follows, as how far it's gone against the time passed.
+    Curve,
+    curve,
+    super::motions::curve
 );
 value!(
     /// Every `look::Width` as a band of rems from its narrowest, with where it starts in points at the reach it's
