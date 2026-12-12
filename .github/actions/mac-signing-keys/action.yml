@@ -1,4 +1,4 @@
-# The keys a Mac's release signs and notarizes with, in a keychain of their own, which the job removes as soon as it has
+# The keys a Mac's release signs and notarizes with, in a separate keychain, which the job removes as soon as it has
 # signed. release-macos sets them up twice, for the app and then for the providers, and removes them between, before
 # it runs a hub from the package and publishes.
 name: Mac signing keys
