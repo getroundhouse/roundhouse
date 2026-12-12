@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::super::instances::{InstanceStage, record_instance};
 use super::super::made::{Made, inserted, made_by};
+use super::super::started_by::{started_by_at, started_by_column};
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
 
 const FIRST_PORT_BASE: u16 = 55_000;
@@ -52,6 +53,7 @@ columns! {
     pub(in super::super) struct WorkspaceColumns {
         id, repo_id, name, branch, base_ref, path, status, provider, instance_id, created_at_ms, archived_at_ms, setup,
         port_base, title, title_source, pull_request_link, user_active_at_ms, comment_draft, pull_request_branch,
+        started_by,
     } then {
         rev,
     }
@@ -82,6 +84,7 @@ pub(in super::super) fn workspace_from_row(row: &Row) -> rusqlite::Result<Worksp
         provider: row.at::<String>(c.provider)?.into(),
         instance_id: row.at::<String>(c.instance_id)?.into(),
         created_at_ms: row.at(c.created_at_ms)?,
+        started_by: started_by_at(row, c.started_by)?,
         archived_at_ms: row.at(c.archived_at_ms)?,
         setup: json_at(row, c.setup)?.unwrap_or(SetupStatus::Unknown),
         port_base: row.at(c.port_base)?,
@@ -147,6 +150,7 @@ fn with_workspace_values<R>(
         user_active_at_ms: &workspace.user_active_at_ms,
         comment_draft: &workspace.comment_draft.as_ref().map(serde_json::to_string).transpose()?,
         pull_request_branch: &workspace.pull_request_branch.as_ref().map(BranchName::as_str),
+        started_by: &started_by_column(&workspace.started_by)?,
         client_request_id: &client_request_id.map(ClientRequestId::as_str),
         repo_source: &repo_source,
         worker_environment: &worker_env,

@@ -55,6 +55,7 @@ pub(crate) use schema::{
 mod seeding;
 mod sent;
 mod sessions;
+mod started_by;
 mod still_there;
 mod subagents;
 #[cfg(test)]
