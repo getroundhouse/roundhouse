@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use protocol::model::FollowEnded;
+use protocol::fixtures::pull_request_wait;
+use protocol::model::{CheckState, FollowEnded};
 
 use super::*;
 use crate::tools::pull_request::tests::{checked, open_pr, with};
@@ -70,4 +71,33 @@ fn a_wait_called_off_is_a_cancelled_task_with_no_result_that_says_who_called_it_
     assert_eq!(said(FollowEnd::Cancelled), "The wait was called off.");
     assert!(said(FollowEnd::CalledOffByPerson).contains("Don't start another unless they ask."));
     assert!(said(FollowEnd::Replaced).contains("replaced by the one started after it"));
+}
+
+#[test]
+fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instruction() {
+    let wait =
+        Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::CalledOffByPerson }), ..pull_request_wait("a") };
+
+    let task = task(&wait, None, POLL);
+
+    assert_eq!(task["status"], "cancelled");
+    assert!(task["statusMessage"].as_str().unwrap().contains("Don't start another"));
+    assert_eq!(task["result"]["structuredContent"]["outcome"], "cancelled");
+    assert_eq!(task["result"]["structuredContent"]["watch"]["snapshot"]["observed_at_ms"], 1);
+}
+
+#[test]
+fn required_check_success_does_not_claim_optional_checks_passed() {
+    let mut wait =
+        Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::ChecksPassed }), ..pull_request_wait("a") };
+    let row = &mut wait.watch.as_mut().unwrap().snapshot.pull_requests[0];
+    let check = &mut row.checks.as_mut().unwrap().said.checks[0];
+    (check.required, check.state) = (false, CheckState::Failed);
+
+    let task = task(&wait, None, POLL);
+
+    assert!(task["statusMessage"].as_str().unwrap().contains("required checks are satisfied"));
+    let text = task["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("required checks are satisfied"));
+    assert!(!text.contains("none failed"));
 }

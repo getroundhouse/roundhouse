@@ -42,17 +42,15 @@ While it's waiting on GitHub or on someone else, such as checks running or a rev
 
 ## Let the agent wait for you
 
-Claude starts a wait on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to wait on the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive.
+An agent starts a follow on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to follow the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive.
 
-Each wait has its own line and `Stop` button in the chat. A wait for checks counts the ones it waits for, such as `2 required checks running`, which can be fewer than the bar counts, since the bar counts every check. A wait for merging says what the bar would say of the pull request holding it, such as `Running checks in the queue`. You can have several at once. Stopping one leaves the others waiting; closing the chat or archiving the workspace stops them all.
+Each follow has its own line and `Stop` button in the chat. A follow for checks counts the ones it waits for, such as `2 required checks running`, which can be fewer than the bar counts, since the bar counts every check. A follow for merging says what the bar would say of the pull request holding it, such as `Running checks in the queue`. You can have several at once. Stopping one leaves the others following; closing the chat or archiving the workspace stops them all.
 
 ![Independent waits on a stack's required checks and another PR's merge, which is in the merge queue](../../spec/screens/waiting-on-stacks.png)
 
-The hub keeps the waits, and reads their pull requests from GitHub itself, as the default GitHub account in [Settings](../reference/settings.md#git), so they go on with the app closed, and through an update. Waits on the same account are read together, so many cost little of GitHub's hourly limit, and with the workspace's own pull request, so a wait on it and the bar always agree. Only repositories on github.com can be read, so not those on GitHub Enterprise Server or on a `ghe.com` host. You can ask for a time limit; without one, a wait continues until it reaches its condition or needs attention.
+The hub keeps the follows, and reads their pull requests from GitHub itself, as the default GitHub account in [Settings](../reference/settings.md#git), so they go on with the app closed, and through an update. Follows on the same account are read together, so many cost little of GitHub's hourly limit, and with the workspace's own pull request, so a follow of it and the bar always agree. Only repositories on github.com can be read, so not those on GitHub Enterprise Server or on a `ghe.com` host. You can ask for a time limit.
 
-If GitHub temporarily cannot be read, the wait keeps its last observation and says what failed. A changed dependency stack ends the wait so the agent can reconsider what to watch.
-
-Codex and Antigravity can use Roundhouse's tool to read a pull request's status; they do not offer these background waits.
+If GitHub temporarily cannot be read, the follow keeps its last observation and says what failed.
 
 ## Watch them all
 

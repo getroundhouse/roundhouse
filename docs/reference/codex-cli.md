@@ -181,7 +181,7 @@ A title uses its own ephemeral thread, an empty working directory, a title-only 
 
 ## Worker tools over MCP
 
-Codex 0.169.0 initializes an HTTP MCP server with protocol `2025-06-18`, then sends that version in `MCP-Protocol-Version`. It does not send the `2026-07-28` request metadata or method/name headers. A server that accepts only the newer protocol fails startup before its tools reach the model. The worker accepts both envelopes on the same authenticated endpoint, and the older one exposes `get_pull_request`, `get_diff_comments`, `propose`, `revise_proposal`, `withdraw_proposal` and `get_proposal` through the same hub asks. It doesn't expose waits, since that protocol has no tasks extension.
+Codex 0.169.0 initializes an HTTP MCP server with protocol `2025-06-18`, then sends that version in `MCP-Protocol-Version`. It does not send the `2026-07-28` request metadata or method/name headers. A server that accepts only the newer protocol fails startup before its tools reach the model. The worker accepts both envelopes on the same authenticated endpoint, and the older one exposes `get_pull_request`, `follow_pull_requests`, `stop_following`, `get_diff_comments`, `propose`, `revise_proposal`, `withdraw_proposal` and `get_proposal` through the same hub asks. Following answers at once, with no task, which that protocol has no extension for, and the hub tells what it follows through the chat's queue.
 
 Read from Codex's source, and not tried, except where a point says it was. The source is 0.169.0's `codex-rs/core/src/mcp_tool_call.rs` and `codex-rs/protocol/src/models/mcp_content.rs`, except where a point names another file and version:
 

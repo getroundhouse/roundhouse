@@ -67,7 +67,8 @@ pub fn started_in_background() -> Vec<EventBody> {
     events
 }
 
-/// Over, with the agent waiting in the background on its pull request's checks, to queue it once they pass.
+/// Over, with the agent waiting in the background on its pull request's checks, to queue it once they pass, with the
+/// wait an older worker started.
 pub fn waiting() -> Vec<EventBody> {
     let reply = "I've opened #182. I'm waiting on its checks in the background, and I'll add it to the merge queue once \
                  they pass.";

@@ -1,4 +1,6 @@
-use protocol::worker::{AskReply, DiffComments, PullRequestAnswer, WorkerAsk};
+use protocol::fixtures::pull_request_wait;
+use protocol::model::{Follow, FollowEnd, FollowEnded, ToldBy};
+use protocol::worker::{AskReply, DiffComments, FollowAnswer, PullRequestAnswer, StopFollow, WAITS_TOOL, WorkerAsk};
 use serde_json::{Value, json};
 
 use super::support::{answered, asks, code, headers, hub_answers};
@@ -14,7 +16,7 @@ pub(super) fn body(method: &str, params: &Value) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn initializes_without_modern_headers_and_offers_only_immediate_tools() {
+async fn initializes_without_modern_headers_and_offers_its_tools() {
     let (asks, _) = asks();
     let headers = Headers { version: Said::Nothing, method: Said::Nothing, name: Said::Nothing };
     let init = body("initialize", &json!({"protocolVersion":LEGACY,"capabilities":{}}));
@@ -26,9 +28,11 @@ async fn initializes_without_modern_headers_and_offers_only_immediate_tools() {
     assert_eq!(initialized["result"]["capabilities"], json!({"tools":{}}));
     assert_eq!(initialized["result"]["serverInfo"]["name"], "roundhouse");
     assert!(initialized["result"].get("resultType").is_none());
-    let mut tools = vec![pull_request::definition(), diff_comments::definition()];
-    tools.extend(proposals::definitions());
-    assert_eq!(listed["result"]["tools"], json!(tools));
+    let named =
+        listed["result"]["tools"].as_array().unwrap().iter().map(|tool| tool["name"].clone()).collect::<Vec<_>>();
+    let mut tools = vec![pull_request::NAME, follows::FOLLOW, follows::STOP, diff_comments::NAME];
+    tools.extend([proposals::PROPOSE, proposals::REVISE, proposals::WITHDRAW, proposals::GET]);
+    assert_eq!(named, tools);
     assert!(listed["result"].get("resultType").is_none());
 }
 
@@ -77,13 +81,42 @@ async fn a_legacy_client_reads_the_diffs_comments_through_the_same_hub_ask() {
     );
 }
 
+/// As Codex's CLI follows, with no task and no call named: the same ask as the current protocol's, answered at once.
 #[tokio::test]
-async fn a_legacy_client_cannot_start_or_manipulate_tasks() {
+async fn a_legacy_client_follows_and_stops_through_the_same_hub_asks() {
+    let (asks, mut sent) = asks();
+    let follow = body(
+        "tools/call",
+        &json!({"name":follows::FOLLOW,"arguments":{"pull_requests":[7],"until":"required_checks"}}),
+    );
+    let stop = body("tools/call", &json!({"name":follows::STOP,"arguments":{"follow":"roundhouse://follow/f1"}}));
+    let following = Follow { told_by: ToldBy::Queue, ..pull_request_wait("f1") };
+    let ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::Cancelled });
+    let stopped = Follow { ended, ..following.clone() };
+    let (headers, reply) = (said(), |follow| Ok(AskReply::Follow(FollowAnswer { follow, already: Vec::new() })));
+
+    let (followed, started) =
+        tokio::join!(answered(&asks, &headers, &follow), hub_answers(&asks, &mut sent, reply(following)));
+    let (unfollowed, stopping) =
+        tokio::join!(answered(&asks, &headers, &stop), hub_answers(&asks, &mut sent, reply(stopped)));
+
+    let WorkerAsk::StartFollow(started) = started else { panic!("asked {started:?}") };
+    assert_eq!(started.call, None, "Codex's CLI names no call");
+    assert_eq!(stopping, WorkerAsk::StopFollow(StopFollow { follow: "f1".into() }));
+    let (followed, unfollowed) = (followed.to_json(), unfollowed.to_json());
+    assert!(followed["result"].get("resultType").is_none());
+    let text = followed["result"]["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(text.starts_with("Following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
+    assert_eq!(unfollowed["result"]["content"][0]["text"], "Stopped following #7: roundhouse://follow/f1.");
+}
+
+#[tokio::test]
+async fn a_legacy_client_cannot_wait_or_manipulate_tasks() {
     let (asks, mut sent) = asks();
     for (method, params, expected) in [
         (
             "tools/call",
-            json!({"name":pull_requests::WAIT,"arguments":{"pull_requests":[7],"until":"merged"}}),
+            json!({"name":WAITS_TOOL,"arguments":{"pull_requests":[7],"until":"merged"}}),
             Code::InvalidParams,
         ),
         ("tasks/get", json!({"taskId":"w"}), Code::MethodNotFound),
