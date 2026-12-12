@@ -12,7 +12,7 @@ use super::frame::{
 };
 use super::steps::{Screen, Step, Target};
 use super::worlds::{
-    archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, followed_pull_request,
+    archiving, attachments, chat_tabs, chat_world, closed_chats, conversation, directed, followed_pull_request,
     following_pull_request, news_queued_during_an_approval, planning, queue_held, queued, queued_compaction,
     setup_failed, steered, streaming, titled, unread, unread_titled, waiting_on_checks, waiting_on_stacks, with_lines,
     working_background,
@@ -108,6 +108,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
+    Screen { name: "prompts-from-a-chat", hub: Some(directed), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "question",
         hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),

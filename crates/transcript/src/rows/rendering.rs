@@ -273,7 +273,8 @@ pub(super) fn render_event(
 }
 
 /// What the hub wrote to tell the agent the person's answer to a proposal, or news of a follow, is drawn as a line
-/// saying so, and anything else as what the person said, at `at`.
+/// saying so, and anything else as something said, at `at`: by another chat's agent with that chat's chip, and
+/// otherwise by the person.
 fn prompted(
     (seq, client_msg_id, prompt, from): (Seq, Option<&ClientMessageId>, &SentPrompt<Attachment>, &PromptFrom),
     around: &Around,
@@ -290,7 +291,7 @@ fn prompted(
     if let PromptFrom::Follow { news, .. } = from {
         return follow_news::line(seq, &key, (news, &prompt.text), around.prompt, shared, window, cx);
     }
-    let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at };
+    let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at, sent_by: around.sent_by.as_ref() };
     prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
 }
 

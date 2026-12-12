@@ -119,14 +119,14 @@ fn prompts_with_who_inside_outlined(width: u16) -> Part {
         width,
         frame(
             "brief",
-            transcript::on_boards::outlined_bubble_with_who_inside(
+            transcript::on_boards::from_a_chat(
                 look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr),
                 "Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else. Done means its tests pass and its pull request is open.",
             ),
         ),
         frame(
             "later",
-            transcript::on_boards::outlined_bubble_with_who_inside(
+            transcript::on_boards::from_a_chat(
                 look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr),
                 "The CLI moves in a separate workspace, so drop the alias once your tests pass.",
             ),

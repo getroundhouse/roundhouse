@@ -1,4 +1,5 @@
 use client_core::follows::{APART, NewsWords};
+use client_ui::LiveChip;
 use client_ui::references::{self, PullRequestChip};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Escape, Textarea};
@@ -113,6 +114,11 @@ impl WorkspacePane {
                         references::pull_request(number, name, &self.queue_references, ())
                     };
                     news_line(news, words, chip, text, muted, window).into_any_element()
+                }
+                (None, PromptFrom::Session { session })
+                    if let Some(chip) = LiveChip::of_chat(self.shown.all(), session) =>
+                {
+                    sent_line(prompt, &chip, text, muted, window).into_any_element()
                 }
                 (None, _) => match &prompt.compaction {
                     Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
@@ -244,6 +250,23 @@ fn editing_row(editing: &Editing, window: &Window, cx: &mut Context<WorkspacePan
         .child(div().flex_1().min_w_0().child(Textarea::new(&editing.input).with_size(Size::Medium).appearance(false)))
         .child(beside)
         .into_any_element()
+}
+
+/// Says a prompt another chat's agent wrote as its bubble in the chat will once it's sent: From, that chat's `chip`,
+/// which gives way to a long title as in the bubble, then its line. One whose chat this client doesn't hold is said as
+/// the person's.
+fn sent_line(prompt: &QueuedPrompt, chip: &LiveChip, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
+    let line = one_line(&prompt.prompt.text, usize::MAX);
+    h_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(look::Space::Small)
+        .items_center()
+        .typeset(look::Type::Body, window)
+        .child(div().flex_none().text_color(muted).child("From"))
+        .child(chip.chip(look::ChipSize::Regular).gives_way())
+        .when(!line.is_empty(), |row| row.child(div().min_w_0().text_color(text).truncate().child(line)))
+        .children(carried(prompt, muted, window))
 }
 
 /// Edit shows all of it. A prompt of only files has no line.

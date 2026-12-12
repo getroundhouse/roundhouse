@@ -4,6 +4,7 @@ use std::time::Duration;
 use client_core::prompt_cache::{cache_worth_telling, idle_cache};
 use client_core::records::{Snapshot, subagent_named};
 use client_core::tool_servers::ToolServerNames;
+use client_ui::LiveChip;
 use gpui_kit::{Context, SharedString, Task};
 use protocol::event::AgentTask;
 use protocol::model::{
@@ -126,7 +127,30 @@ impl Transcript {
         self.set_proposals(records.proposals(&id), cx);
         self.set_replies_heard(records.replies_heard(&id), cx);
         self.set_tool_servers(&records.tool_server_names(&id), cx);
+        self.set_senders(records, cx);
         self.references.records_changed(records, cx);
+    }
+
+    /// Keeps `records`, and measures again each prompt another chat's agent wrote whose chip that chat's record no
+    /// longer gives as drawn. Each is kept as it is now, so a row that isn't loaded is measured again only once.
+    fn set_senders(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
+        let changed: Vec<Seq> = {
+            let mut m = self.model.borrow_mut();
+            m.records = records.clone();
+            let mut drawn = m.senders_drawn.borrow_mut();
+            let mut changed = Vec::new();
+            for (seq, (session, chip)) in drawn.iter_mut() {
+                let now = LiveChip::of_chat(records, session);
+                if now != *chip {
+                    *chip = now;
+                    changed.push(*seq);
+                }
+            }
+            changed
+        };
+        for seq in changed {
+            self.remeasure(seq, cx);
+        }
     }
 
     /// Takes the tool servers' names if they changed, which only adding, renaming or removing one does, and the agent

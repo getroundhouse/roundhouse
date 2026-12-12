@@ -173,14 +173,14 @@ fn a_failed_request_that_repeats_the_one_before_says_how_many_times_in_a_row() {
 }
 
 #[test]
-fn a_prompt_says_whether_the_person_wrote_it_or_the_hub_did() {
+fn a_prompt_says_whether_the_person_wrote_it_another_chats_agent_did_or_the_hub_did() {
     let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
 
     assert_eq!(prompted(&PromptFrom::Person, "Fix it", &[]), "you: Fix it");
     assert_eq!(prompted(&answer, "I chose B", &[]), "hub, with your response: I chose B");
     assert_eq!(prompted(&PromptFrom::Unknown, "Go on", &[]), "hub: Go on", "one a newer hub wrote");
     let brief = PromptFrom::Session { session: "s-split".into() };
-    assert_eq!(prompted(&brief, "Move it", &[]), "hub: Move it", "one another chat's agent wrote");
+    assert_eq!(prompted(&brief, "Move it", &[]), "chat roundhouse://chat/s-split: Move it", "by the chat's link");
 }
 
 #[test]

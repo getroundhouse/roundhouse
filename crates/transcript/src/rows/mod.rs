@@ -37,7 +37,7 @@ pub(in crate::rows) use message::InRow;
 use message::render_block;
 use notices::exit_output;
 use plan_card::plan_card;
-pub(crate) use prompt::{bubble, narrowed, prompt_row};
+pub(crate) use prompt::{bubble, narrowed, outlined, prompt_row, sent_by};
 pub(crate) use shown::{Found, of_row as found_in_row, rows_drawing, rows_to_count};
 pub(crate) use tail::working_line_of;
 pub use tail::{FollowLine, follow_line};

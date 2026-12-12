@@ -10,10 +10,12 @@ use gpui_kit::{App, Bounds, ContentMask, IntoElement, Pixels, Styled, Window, ca
 use crate::mark::{self, MarkBox, Signal, Size, Tall};
 use crate::robot;
 use crate::task_ring::{self, TaskRing};
+use crate::work::Work;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Moving {
-    ChatMark(Signal),
+    /// A workspace's or a chat's mark, inline, as [`crate::mark`] draws it. A chat's work is [`Work::NoPr`].
+    Mark(Signal, Work),
     TaskRing(TaskRing),
     Robot,
 }
@@ -21,7 +23,7 @@ pub enum Moving {
 impl Moving {
     fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
         match self {
-            Moving::ChatMark(signal) => mark::paint_chat_mark(signal, bounds, window, cx),
+            Moving::Mark(signal, work) => mark::paint_mark(signal, work, bounds, window, cx),
             Moving::TaskRing(ring) => task_ring::paint_task_ring(ring, bounds, window, cx),
             Moving::Robot => robot::paint_robot(bounds, window, cx),
         }
@@ -29,7 +31,7 @@ impl Moving {
 
     fn sized<E: Styled + IntoElement + 'static>(self, room: E) -> MarkBox<E> {
         match self {
-            Moving::ChatMark(_) => MarkBox::new(room, Size::Inline, Tall::AsTheFan),
+            Moving::Mark(..) => MarkBox::new(room, Size::Inline, Tall::AsTheFan),
             Moving::TaskRing(_) | Moving::Robot => task_ring::sized(room),
         }
     }

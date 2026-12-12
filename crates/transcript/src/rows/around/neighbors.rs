@@ -4,6 +4,7 @@ use client_core::calls::Recorded;
 use client_core::session_log::{PromptAt, PromptState, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_core::{Approval, ToolUseAsked};
+use client_ui::LiveChip;
 use gpui_kit::SharedString;
 use protocol::capability::approvals::{ApprovalMode, Decision};
 use protocol::capability::asking::Question;
@@ -35,6 +36,8 @@ pub(in super::super) struct Around {
     pub(in super::super) prompt: PromptState,
     /// The prompt is drawn as the proposal's line, rather than as something the person said.
     pub(in super::super) answers: Option<Answers>,
+    /// For a prompt another chat's agent wrote, that chat's chip, while this client holds the chat.
+    pub(in super::super) sent_by: Option<LiveChip>,
     /// For a turn's end, which its card names, if the hub has said.
     pub(in super::super) agent: Option<SharedString>,
     /// For the newest turn's end. An older turn's say nothing of it, since only the newest can still be warm.
@@ -163,6 +166,7 @@ impl Around {
             carried: Vec::new(),
             prompt: PromptState::Taken,
             answers: None,
+            sent_by: None,
             agent: m.agent.clone(),
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
             mode_before: None,
@@ -181,15 +185,14 @@ impl Around {
         if let EventBody::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);
             around.prompt = log.prompt_state(seq);
-            around.answers = match from {
+            match from {
                 PromptFrom::ProposalResponse { proposal: id, revision } => {
                     let proposal = m.proposals_by_id.get(id).cloned();
-                    Some(Answers { id: id.clone(), revision: *revision, proposal })
+                    around.answers = Some(Answers { id: id.clone(), revision: *revision, proposal });
                 }
-                PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => {
-                    None
-                }
-            };
+                PromptFrom::Session { session } => around.sent_by = m.sender(seq, session),
+                PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Unknown => {}
+            }
         }
         if let EventBody::ApprovalRequested { approval_id, .. } = body {
             around.approval_open = log

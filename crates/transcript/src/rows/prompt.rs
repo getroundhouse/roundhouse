@@ -1,10 +1,11 @@
 use client_core::session_log::PromptState;
+use client_ui::LiveChip;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window,
-    div, relative,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, StatefulInteractiveElement as _, Styled,
+    TestSupportExt as _, Window, div, relative,
 };
 use look::{IconSizing as _, RightClickMenu as _, Shaped as _, Typeset as _};
 
@@ -28,6 +29,9 @@ pub(super) struct Prompt<'a> {
     pub(super) spoken: bool,
     pub(super) find: &'a FindLook,
     pub(super) at: TextAt,
+    /// The chip of the chat whose agent wrote it, when another chat's did and this client holds that chat. One whose
+    /// chat it doesn't hold is drawn as the person's.
+    pub(super) sent_by: Option<&'a LiveChip>,
 }
 
 /// `state` is `None` while it's being sent. It's faint until the agent has it, so one sent mid-turn reads as not yet
@@ -42,7 +46,7 @@ pub(super) fn prompt_bubble(
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let Prompt { text, spoken, find, at } = text;
+    let Prompt { text, spoken, find, at, sent_by: sender } = text;
     let typed = !text.trim().is_empty();
     let faint = state != Some(PromptState::Taken);
     let dropped = state == Some(PromptState::Dropped);
@@ -50,6 +54,12 @@ pub(super) fn prompt_bubble(
     let bubble = bubble(cx)
         .id(key.element("bubble"))
         .when(faint, |d| d.opacity(0.6))
+        .when_some(sender, |d, sender| {
+            let chip = sender.chip(look::ChipSize::Regular).marks_painted_by(&shared.moving);
+            let line =
+                sent_by(chip, window, cx).id(key.element("sent-by")).aria_label(format!("From {}", sender.name()));
+            outlined(d, cx).child(line.test_support())
+        })
         .children(attachments::view(carried, window, cx))
         .when(typed, |d| {
             // Drawn from the kit's blocks, and selected by the transcript, from when it's sent.
@@ -86,6 +96,20 @@ pub(crate) fn bubble(cx: &App) -> Div {
         .py(look::Space::Medium)
         .corners(look::Corner::Control)
         .bg(look::colors(cx).prompt)
+}
+
+/// What a prompt another chat's agent wrote is set in: a bubble with an edge and no fill, so it reads apart from the
+/// person's.
+pub(crate) fn outlined<E: Styled>(bubble: E, cx: &App) -> E {
+    bubble.bg(gpui_kit::transparent_black()).border(look::EDGE).border_color(look::colors(cx).control_edge)
+}
+
+/// A prompt another chat's agent wrote starts with this line, at the bubble's right: From, then `chip`, that chat's,
+/// which gives way in a bubble too narrow for its title.
+pub(crate) fn sent_by(chip: look::Chip, window: &Window, cx: &App) -> Div {
+    let from =
+        div().flex_none().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child("From");
+    h_flex().min_w_0().gap(look::Space::Small).items_center().justify_end().child(from).child(chip.gives_way())
 }
 
 /// No wider than most of the column.
