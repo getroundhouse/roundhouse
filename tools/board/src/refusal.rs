@@ -103,10 +103,6 @@ pub enum Problem {
     DecidedOnAReadyBoard,
     /// A grid of no columns.
     NoColumns,
-    /// Sections side by side, in an `across` or a grid of more than one column, though each has the board's width.
-    SectionsSideBySide {
-        within: &'static str,
-    },
     /// A component given what it can't be drawn with, such as lines on a small chip, as `look` says it.
     CantDraw {
         component: &'static str,
@@ -205,11 +201,6 @@ impl fmt::Display for Problem {
                  and take it off the board"
             ),
             Problem::NoColumns => write!(f, "a grid has at least one column"),
-            Problem::SectionsSideBySide { within } => write!(
-                f,
-                "`{within}(…)` sets sections side by side, and a section has the board's width, with its name in a \
-                 column at its left. Put them one under another"
-            ),
             Problem::CantDraw { component, why } => write!(f, "this {component} can't be drawn: {why}"),
             Problem::Code(code) => code.fmt(f),
         }

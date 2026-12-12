@@ -3,7 +3,7 @@ use crate::model::{Length, Node, Part as Built};
 use crate::outline::Part;
 use crate::prelude::{
     Board, Canvas, ChipKind, ChipSize, Color, KeyKind, RowSize, Space, Status, Type, across, board, cost, decided,
-    frame, grid, holder, look, note, option, question, recommend, reuse, says, screen, section, stack, text,
+    frame, holder, look, note, option, question, recommend, reuse, says, screen, section, stack, text,
 };
 use crate::refusal::{Problem, Refusal};
 use crate::screens::Screens;
@@ -138,29 +138,6 @@ fn a_ready_board_is_refused_for_an_entry_of_the_decided_log() {
 
     assert!(matches!(found.as_slice(), [Refusal { problem: Problem::DecidedOnAReadyBoard, .. }]), "{found:?}");
     assert!(logged(Status::ReadyForReview).built(&no_screens()).is_ok());
-}
-
-#[test]
-fn sections_side_by_side_are_refused_and_one_under_another_are_not() {
-    let two = || [section("A").of([text("a")]), section("B").of([text("b")])];
-    assert!(board("S").of([across().of([stack().of(two()), question_beside()])]).built(&no_screens()).is_ok());
-    assert!(board("S").of([grid(1).of(two())]).built(&no_screens()).is_ok());
-
-    let found = refused(board("S").of([across().of(two())]));
-    assert!(
-        matches!(found.as_slice(), [Refusal { problem: Problem::SectionsSideBySide { within: "across" }, .. }]),
-        "{found:?}"
-    );
-    let found = refused(board("S").of([grid(2).of([section("A").of([text("a")]), stack().of([section("B")])])]));
-    assert!(matches!(found.as_slice(), [Refusal { problem: Problem::SectionsSideBySide { within: "grid" }, .. }]));
-}
-
-fn question_beside() -> Part {
-    question("q1", "Q").of([
-        option("a", "A").of([text("a"), cost("None.")]),
-        option("b", "B").of([text("b"), cost("None.")]),
-        recommend("a", "Why."),
-    ])
 }
 
 #[test]

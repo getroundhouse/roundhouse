@@ -11,6 +11,8 @@ pub(crate) use crate::model::Canvas;
 pub(super) const MARGIN: f32 = 64.0;
 /// Between one section and the next.
 pub(super) const SECTION_GAP: f32 = 96.0;
+/// Between sections side by side, each named over what it holds.
+pub(super) const COLUMN_GAP: f32 = 2.0 * SECTION_GAP;
 /// The widest the board's sentences run, in its own text.
 pub(super) const MEASURE: f32 = 760.0;
 

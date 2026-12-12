@@ -29,6 +29,17 @@ pub(crate) enum Part {
     Arranged(Arranged),
 }
 
+impl Part {
+    /// Whether it's a section, or an arrangement with one in it.
+    pub(crate) fn holds_a_section(&self) -> bool {
+        match self {
+            Part::Section(_) => true,
+            Part::Arranged(arranged) => arranged.parts.iter().any(Part::holds_a_section),
+            Part::Question(_) | Part::Note(_) | Part::Decided(_) | Part::Rail(_) => false,
+        }
+    }
+}
+
 /// Words the board says, wrapped at a width, which the board sets unless the author does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Said {

@@ -248,3 +248,48 @@ fn a_board_bigger_than_the_largest_is_refused() {
 
     assert!(matches!(refused, Some(RenderError::TooBig { .. })), "{refused:?}");
 }
+
+fn sections_side_by_side() -> Board {
+    board("T").of([grid(2).of([
+        section("A").id("a").of([text("What A holds").id("held")]),
+        section("B").id("b").of([text("What B holds")]),
+    ])])
+}
+
+fn a_section_alone() -> Board {
+    board("T").of([section("A").id("a").of([text("What A holds").id("held")])])
+}
+
+/// Where the outline puts the element its line starts with, and how wide and tall it is, in points.
+fn boxed(outline: &str, start: &str) -> [f32; 4] {
+    let line = outline.lines().find(|line| line.trim_start().starts_with(start)).unwrap_or_else(|| panic!("{outline}"));
+    let numbers: Vec<f32> = line
+        .rsplit("  ")
+        .next()
+        .unwrap()
+        .split([',', '×'])
+        .map(str::trim)
+        .map(|number| number.parse().unwrap_or_else(|_| panic!("{line}")))
+        .collect();
+    numbers.try_into().unwrap_or_else(|_| panic!("{line}"))
+}
+
+#[test]
+fn a_section_beside_another_is_named_over_what_it_holds_and_one_alone_beside_it() {
+    let said = outlined(sections_side_by_side, None);
+    let ([a_x, a_y, a_width, _], [b_x, b_y, ..]) = (boxed(&said, "section #a"), boxed(&said, "section #b"));
+    let [held_x, held_y, ..] = boxed(&said, "text #held");
+
+    assert_eq!(held_x, a_x, "{said}");
+    assert!(held_y > a_y + 40.0, "{said}");
+    assert_eq!(b_y, a_y, "{said}");
+    assert_eq!(b_x - (a_x + a_width), 192.0, "{said}");
+    let drawn_alone = outlined(sections_side_by_side, Some("a"));
+    let ([a_x, ..], [held_x, ..]) = (boxed(&drawn_alone, "section #a"), boxed(&drawn_alone, "text #held"));
+    assert_eq!(held_x, a_x, "drawn alone as it's drawn on the board: {drawn_alone}");
+
+    let alone = outlined(a_section_alone, None);
+    let ([a_x, a_y, ..], [held_x, held_y, ..]) = (boxed(&alone, "section #a"), boxed(&alone, "text #held"));
+    assert_eq!(held_x - a_x, 400.0, "{alone}");
+    assert!(held_y - a_y < 40.0, "{alone}");
+}
