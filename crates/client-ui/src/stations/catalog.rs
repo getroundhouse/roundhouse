@@ -70,11 +70,11 @@ impl Station {
         self.code.bytes().filter_map(|letter| char::from_u32(0x1f1e6 + u32::from(letter - b'A'))).collect()
     }
 
-    pub(super) fn location(self) -> String {
+    pub(super) fn coordinates(self) -> (String, String) {
         let (lat, lon) = (self.latitude, self.longitude);
         let north = if lat < 0.0 { 'S' } else { 'N' };
         let east = if lon < 0.0 { 'W' } else { 'E' };
-        format!("{}   ·   {:.2}° {north}   {:.2}° {east}", self.country, lat.abs(), lon.abs())
+        (format!("{:.2}° {north}", lat.abs()), format!("{:.2}° {east}", lon.abs()))
     }
 }
 
@@ -120,6 +120,17 @@ mod tests {
             assert!((-90.0..=90.0).contains(&station.latitude));
             assert!((-180.0..=180.0).contains(&station.longitude));
         }
-        assert_eq!(Station::for_workspace("retiro").unwrap().location(), "Argentina   ·   34.59° S   58.37° W");
+    }
+
+    #[test]
+    fn the_map_labels_latitude_then_longitude_in_degrees_with_their_hemispheres() {
+        for (name, latitude, longitude) in [
+            ("sants-4", "41.38° N", "2.14° E"),
+            ("retiro", "34.59° S", "58.37° W"),
+            ("embarcadero", "37.79° N", "122.40° W"),
+        ] {
+            let station = Station::for_workspace(name).unwrap();
+            assert_eq!(station.coordinates(), (latitude.to_string(), longitude.to_string()), "{name}");
+        }
     }
 }

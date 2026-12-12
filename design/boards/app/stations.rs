@@ -19,15 +19,23 @@ pub fn stations() -> Board {
         section("Station details").id("open").of([
             says("Use Workspace details to go back. Press Escape or click outside to close."),
             says("Wikipedia sits beside the station name below the map, clear of the pointer that clicked the train. It opens the article in your browser."),
-            says("The flag sits beside the country name when the system can draw it. The name and coordinates always appear."),
+            says("The country stays below the station name, with its flag when the system can draw it."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("The zoom starts").of([frame("approach", client_ui::on_boards::station_view(StationView::Approach))]),
                 part("The pulse spreads from Sants").of([frame("arrival", client_ui::on_boards::station_view(StationView::Arrival))]),
                 part("After the zoom or with Reduce Motion").of([frame("station", client_ui::on_boards::station_view(StationView::Station))]),
             ]),
             part("Motion").width(1204).of([says(
-                "The map zooms in over SCROLL. Halfway through, a pulse spreads from the station across the country over SCROLL. Both ease out and play once. The rings then expand and soften every 2.4 seconds while the station card is open. The outer ring follows the inner one by 150 ms. The pin stays still. Going back or closing the card stops the pulse. Reduce Motion skips all of this.",
+                "The map zooms in over SCROLL. Halfway through, the crosshairs and coordinates fade in as the pulse spreads across the country over SCROLL. Both ease out and play once. The rings then expand and soften every 2.4 seconds while the station card is open. The outer ring follows the inner one by 150 ms. The pin stays still. Going back or closing the card stops the pulse. Reduce Motion shows the finished map at once.",
             )]),
+        ]),
+        section("Coordinates").id("coordinates").of([
+            says("The crosshairs meet at the center of the pin. Latitude sits in the horizontal line on the left and longitude in the vertical line at the bottom. The city name stays to the right."),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                part("Lines over land").width(380).of([screen("workspace-card-ogilvie").cut(16, 35, 380, 435)]),
+                part("South and west").width(380).of([screen("workspace-card-retiro").cut(16, 35, 380, 396)]),
+                part("Three digits of longitude").width(380).of([screen("workspace-card-embarcadero").cut(16, 35, 380, 396)]),
+            ]),
         ]),
     ])
 }

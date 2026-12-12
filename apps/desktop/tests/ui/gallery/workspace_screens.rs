@@ -85,6 +85,12 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select("retiro"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
     },
     Screen {
+        name: "workspace-card-embarcadero",
+        hub: Some(|| at_station(some_titled(), "embarcadero")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("embarcadero"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
         name: "workspace-card-no-path",
         hub: Some(without_path),
         frame: WORKSPACE_CARD,
