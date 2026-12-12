@@ -4,14 +4,15 @@ use std::time::Duration;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     App, AppContext as _, Context, Div, DragMoveEvent, Empty, Entity, FrameSample, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
-    div, px,
+    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _,
+    Window, div, px,
 };
 use look::{ButtonKind, ControlSize, Hand as _, Space, Type, Typeset as _};
 
 use super::super::{AppView, TOP_STRIP};
 use super::graph;
 use super::history::{Plot, SPAN, ms};
+use super::usage::{Sampler, Usage};
 use crate::TogglePerformanceStats;
 
 pub(in crate::app) fn toggle(
@@ -31,19 +32,38 @@ struct Position {
 }
 
 /// Pausing keeps the plot the person clicked, while the window still collects the frames to show on Resume.
-#[derive(Default)]
 struct Card {
     position: Position,
     paused: Option<(Rc<Plot>, usize)>,
+    usage: Usage,
+    _sampling: Task<()>,
+}
+
+impl Card {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let sampling = cx.spawn(async |this, cx| {
+            let mut sampler = Sampler::default();
+            loop {
+                let (usage, next) = cx.background_spawn(async move { (sampler.sample(), sampler) }).await;
+                sampler = next;
+                // The next ordinary draw picks up the reading. Notifying here would make an idle window draw.
+                if this.update(cx, |card, _| card.usage = usage).is_err() {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+            }
+        });
+        Self { position: Position::default(), paused: None, usage: Usage::default(), _sampling: sampling }
+    }
 }
 
 pub(in crate::app) fn panel(window: &mut Window, cx: &mut App) -> Option<impl IntoElement> {
     window.frame_history()?;
-    let state = window.use_state(cx, |_, _| Card::default());
+    let state = window.use_state(cx, |_, cx| Card::new(cx));
     let card = state.read(cx);
     let (plot, selected) = match &card.paused {
         Some((plot, index)) => (plot.clone(), Some(*index)),
-        None => (Rc::new(Plot::new(window.frame_history()?, window.refresh_interval(cx))), None),
+        None => (Rc::new(Plot::new(window.frame_history()?, window.refresh_interval(cx), card.usage)), None),
     };
     let frame = selected.and_then(|i| plot.columns[i].worst);
     let colors = look::colors(cx);
@@ -60,6 +80,7 @@ pub(in crate::app) fn panel(window: &mut Window, cx: &mut App) -> Option<impl In
         panel.top(TOP_STRIP.height(window) + Space::Small.size())
     };
     let budget = plot.budget;
+    let summary = summary(&plot, cx);
     let chart = graph::draw(plot, selected, {
         let state = state.clone();
         move |plot, index, cx| {
@@ -84,6 +105,7 @@ pub(in crate::app) fn panel(window: &mut Window, cx: &mut App) -> Option<impl In
             .whitespace_nowrap()
             .child(header)
             .child(chart)
+            .child(summary)
             .children(frame.map(|sample| details(sample, budget, window, cx)))
             .on_drag_move(move |event: &DragMoveEvent<MoveCard>, window, cx| {
                 let at = event.event.position;
@@ -94,6 +116,21 @@ pub(in crate::app) fn panel(window: &mut Window, cx: &mut App) -> Option<impl In
                 });
             }),
     )
+}
+
+fn summary(plot: &Plot, cx: &App) -> Div {
+    let colors = look::colors(cx);
+    let reading = |label, value: Option<String>| {
+        h_flex()
+            .gap(Space::XSmall)
+            .child(label)
+            .child(div().emphasis().text_color(colors.text).child(value.unwrap_or_else(|| "—".to_owned())))
+    };
+    h_flex()
+        .justify_between()
+        .child(reading("Missed", plot.missed_percent.map(|n| format!("{n:.1}%"))))
+        .child(reading("CPU", plot.usage.cpu_percent.map(|n| format!("{n:.0}%"))))
+        .child(reading("Memory", plot.usage.memory_bytes.map(|bytes| format!("{} MiB", bytes / 1_048_576))))
 }
 
 #[derive(Clone)]
@@ -171,6 +208,7 @@ fn details(frame: FrameSample, budget: Duration, window: &Window, cx: &App) -> D
             h_flex()
                 .child(metric("Draw", Some(frame.draw)))
                 .child(metric("Submit", Some(frame.submit)))
+                .child(metric("Main wait", frame.main_wait))
                 .child(metric("Input", frame.input)),
         )
         .child(
@@ -181,4 +219,31 @@ fn details(frame: FrameSample, budget: Duration, window: &Window, cx: &App) -> D
                 .child(format!("Paint {:.1}", ms(frame.paint)))
                 .child(format!("Updates {}", frame.invalidations)),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui_kit::test]
+    fn the_card_reads_memory_at_once_and_cpu_after_a_second_without_keeping_itself_alive(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let card = cx.new(Card::new);
+        let usage = |cx: &gpui_kit::TestAppContext| cx.read_entity(&card, |card, _| card.usage);
+        cx.run_until_parked();
+        assert!(usage(cx).memory_bytes.is_some_and(|bytes| bytes > 0));
+        assert_eq!(usage(cx).cpu_percent, None);
+        cx.executor().advance_clock(Duration::from_millis(999));
+        cx.run_until_parked();
+        assert_eq!(usage(cx).cpu_percent, None);
+        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.run_until_parked();
+        assert!(usage(cx).cpu_percent.is_some());
+
+        let weak = card.downgrade();
+        drop(card);
+        cx.run_until_parked();
+        assert!(weak.upgrade().is_none());
+    }
 }

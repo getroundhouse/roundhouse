@@ -3,5 +3,6 @@
 mod card;
 mod graph;
 mod history;
+mod usage;
 
 pub(super) use card::{panel, toggle};

@@ -138,17 +138,13 @@ struct WindowInvalidatorInner {
     pub draw_phase: DrawPhase,
     pub dirty_views: FxHashSet<EntityId>,
     pub update_count: usize,
-    #[cfg(feature = "profiler")]
-    pub frame_dirty: FrameDirtyAccumulator,
+    // Changed for Roundhouse: record the first redraw request only while timing frames.
+    time_frames: bool,
+    frame_dirty: FrameDirtyAccumulator,
     pub platform_waker: Option<Rc<dyn Fn()>>,
 }
 
-/// Per-frame invalidation bookkeeping, drained at draw time and emitted to the
-/// frame profiler. Tracks when the current frame first became dirty and how
-/// many invalidations were coalesced into it, whenever the profiler is
-/// compiled in. Retention of the resulting per-frame records is what
-/// `profiler::trace_enabled()` controls, not this measurement.
-#[cfg(feature = "profiler")]
+/// Per-frame invalidation bookkeeping, drained at draw time.
 #[derive(Default)]
 struct FrameDirtyAccumulator {
     dirty_at: Option<Instant>,
@@ -170,7 +166,7 @@ impl WindowInvalidator {
                 draw_phase: DrawPhase::None,
                 dirty_views: FxHashSet::default(),
                 update_count: 0,
-                #[cfg(feature = "profiler")]
+                time_frames: cfg!(feature = "profiler"),
                 frame_dirty: FrameDirtyAccumulator::default(),
                 platform_waker: None,
             })),
@@ -185,16 +181,17 @@ impl WindowInvalidator {
         // has finished, so `on_focus_in`/`on_focus_out` listeners still notify observers and
         // schedule a redraw instead of being silently dropped.
         if matches!(inner.draw_phase, DrawPhase::None | DrawPhase::Focus) {
-            #[cfg(feature = "profiler")]
-            let dirty_at = Self::record_frame_dirty(&mut inner);
+            if inner.time_frames {
+                Self::record_frame_dirty(&mut inner);
+            }
             let became_dirty = !inner.dirty;
             inner.dirty = true;
             let waker = became_dirty.then(|| inner.platform_waker.clone()).flatten();
             #[cfg(feature = "profiler")]
-            let window_id = inner.window_id;
+            let (window_id, dirty_at) = (inner.window_id, inner.frame_dirty.dirty_at);
             drop(inner);
             #[cfg(feature = "profiler")]
-            if became_dirty {
+            if became_dirty && let Some(dirty_at) = dirty_at {
                 profiler::journal::record_frame_pending(window_id, dirty_at);
             }
             cx.push_effect(Effect::Notify { emitter: entity });
@@ -218,8 +215,11 @@ impl WindowInvalidator {
         if dirty {
             inner.update_count += 1;
         }
+        if dirty && inner.time_frames {
+            Self::record_frame_dirty(&mut inner);
+        }
         #[cfg(feature = "profiler")]
-        let dirty_at = dirty.then(|| Self::record_frame_dirty(&mut inner));
+        let dirty_at = inner.frame_dirty.dirty_at;
         let waker = became_dirty.then(|| inner.platform_waker.clone()).flatten();
         #[cfg(feature = "profiler")]
         let window_id = inner.window_id;
@@ -261,14 +261,11 @@ impl WindowInvalidator {
         self.inner.borrow().update_count
     }
 
-    #[cfg(feature = "profiler")]
-    fn record_frame_dirty(inner: &mut WindowInvalidatorInner) -> Instant {
-        let dirty_at = *inner.frame_dirty.dirty_at.get_or_insert_with(Instant::now);
+    fn record_frame_dirty(inner: &mut WindowInvalidatorInner) {
+        inner.frame_dirty.dirty_at.get_or_insert_with(Instant::now);
         inner.frame_dirty.invalidations += 1;
-        dirty_at
     }
 
-    #[cfg(feature = "profiler")]
     fn take_frame_dirty(&self) -> FrameDirtyAccumulator {
         mem::take(&mut self.inner.borrow_mut().frame_dirty)
     }
@@ -2399,6 +2396,11 @@ impl Window {
                                     // atlas tile references after a GPU device recovery.
                                     window.refresh();
                                 }
+                                // Changed for Roundhouse: callbacks can hold up a draw
+                                // even before one of them invalidates the window.
+                                if let Some(history) = &mut window.frame_history {
+                                    history.requested_at = Some(request_frame_options.signal_at.unwrap_or(now));
+                                }
                                 let arena_clear_needed = window.draw(cx);
                                 window.advance_scene_animations(cx);
                                 window.present();
@@ -4265,12 +4267,15 @@ impl Window {
     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
         // Drain every draw in profiler builds so a previous frame's
         // first-invalidation timestamp can't be attributed to this one.
-        #[cfg(feature = "profiler")]
-        let frame_dirty = self.invalidator.take_frame_dirty();
+        let frame_dirty = if cfg!(feature = "profiler") || self.frame_history.is_some() {
+            self.invalidator.take_frame_dirty()
+        } else {
+            FrameDirtyAccumulator::default()
+        };
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_draw();
         if let Some(history) = &mut self.frame_history {
-            history.begin(self.invalidator.update_count());
+            history.begin(self.invalidator.update_count(), frame_dirty.dirty_at);
         }
 
         // Set up the per-App arena for element allocation during this draw.

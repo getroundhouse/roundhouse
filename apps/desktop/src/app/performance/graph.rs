@@ -8,17 +8,16 @@ use gpui_kit::{
 };
 use look::{Colors, Hand as _, Space};
 
-use super::history::{COLUMNS, Plot, ms};
+use super::history::{COLUMNS, Plot, late, ms};
 
 // Four intervals high. The separate track underneath marks input even for the first draw after a pause.
 const UNIT: Pixels = px(14.0);
 const SCROLL: Pixels = px(18.0);
 
 pub(super) fn ink(time: Duration, budget: Duration, colors: &Colors, normal: Hsla) -> Hsla {
-    let height = time.div_duration_f32(budget);
-    if height < 1.5 {
+    if !late(time, budget) {
         normal
-    } else if height < 2.5 {
+    } else if time.div_duration_f64(budget) < 2.5 {
         colors.warning
     } else {
         colors.error
