@@ -15,7 +15,7 @@ use super::observations::Keeper;
 use super::ready::ReadyWorkspace;
 use super::stopping::shutting_down;
 use crate::session::Item;
-use crate::worker_link::{Opening, STOP_GRACE, WorkerLink};
+use crate::worker_link::{Opening, STOP_GRACE, Serves, WorkerLink};
 use crate::{jobs, spans};
 
 impl Hub {
@@ -108,7 +108,7 @@ impl Hub {
         }
         jobs::step("starting the workspace's worker");
         let log = self.worker_log(&workspace.instance_id);
-        let (id, project) = (workspace.id.clone(), workspace.repo_id.clone());
+        let serves = Serves::Workspace { id: workspace.id.clone(), project: workspace.repo_id.clone() };
         let instance_id = workspace.instance_id.clone();
         // Its worker is on the instance from the moment it starts, and not in the map until it's opened, so a start
         // dropped between leaves the next one to clear the instance first, and so does one that failed, which may not
@@ -116,14 +116,14 @@ impl Hub {
         // since clearing it would end that worker.
         let was_cleared = std::mem::replace(cleared, false);
         let opened =
-            WorkerLink::open(self.clone(), provider, id, project, instance_id, log.as_deref(), Opening::Started).await;
+            WorkerLink::open(self.clone(), provider, serves, instance_id, log.as_deref(), Opening::Started).await;
         if opened.is_ok() || opened.as_ref().is_err_and(|e| e.code == ErrorCode::Conflict) {
             *cleared = was_cleared;
         }
         opened
     }
 
-    fn worker_log(&self, instance_id: &InstanceId) -> Option<PathBuf> {
+    pub(super) fn worker_log(&self, instance_id: &InstanceId) -> Option<PathBuf> {
         self.worker_logs_dir.as_deref().map(|dir| protocol::paths::worker_log(dir, instance_id))
     }
 
@@ -139,9 +139,9 @@ impl Hub {
         let gate = self.worker_gate(workspace_id);
         let mut cleared = gate.lock().await;
         let log = self.worker_log(&workspace.instance_id);
-        let (id, project, instance_id) = (workspace.id.clone(), workspace.repo_id, workspace.instance_id);
-        let opening =
-            WorkerLink::open(self.clone(), provider, id, project, instance_id, log.as_deref(), Opening::LeftRunning);
+        let serves = Serves::Workspace { id: workspace.id.clone(), project: workspace.repo_id };
+        let (hub, instance_id) = (self.clone(), workspace.instance_id);
+        let opening = WorkerLink::open(hub, provider, serves, instance_id, log.as_deref(), Opening::LeftRunning);
         let link = match opening.await {
             Ok(link) => link,
             // One that hasn't dialed, and isn't said to be gone, may be at work yet, so it's left, and waited for.

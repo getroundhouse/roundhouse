@@ -55,5 +55,7 @@ mod tests;
 
 mod connection;
 mod link_id;
+mod serves;
 pub(crate) use connection::{STOP_GRACE, WorkerLink};
 pub(crate) use link_id::WorkerLinkId;
+pub(crate) use serves::Serves;

@@ -22,6 +22,10 @@ use crate::store::tests::store_with_session;
 use crate::timers::Timers;
 use crate::worker_dial::Endpoints;
 
+fn a_workspace() -> Serves {
+    Serves::Workspace { id: "w".into(), project: "r".into() }
+}
+
 fn provider_running(dir: &Path, script: &str) -> Arc<dyn Provider> {
     let exe = dir.join("worker");
     process::testing::write_program(&exe, format!("#!/bin/sh\n{script}\n")).unwrap();
@@ -117,8 +121,7 @@ async fn a_worker_refused_its_instance_leaves_the_one_serving_it_running() {
     let opened = WorkerLink::open(
         hub,
         provider,
-        "w".into(),
-        "r".into(),
+        a_workspace(),
         instance_id,
         Some(&dir.path().join("logs/i.log")),
         Opening::Started,
@@ -143,7 +146,7 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
     let hub = hub_timed(dir.path(), &provider, Timers { hello_within: Duration::from_mins(10), ..Timers::DEFAULT });
 
     let log = dir.path().join("logs/i.log");
-    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), instance_id, Some(&log), Opening::Started);
+    let opening = WorkerLink::open(hub, provider, a_workspace(), instance_id, Some(&log), Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(10), opening).await.expect("it waited for the time limit");
 
     let Err(e) = opened else { panic!("the hello's reply was read") };
@@ -173,8 +176,7 @@ async fn a_worker_that_chose_another_version_is_not_used() {
     let opened = WorkerLink::open(
         hub,
         provider,
-        "w".into(),
-        "r".into(),
+        a_workspace(),
         instance_id,
         Some(&dir.path().join("logs/i.log")),
         Opening::Started,
@@ -215,8 +217,7 @@ async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_t
     let link = WorkerLink::open(
         hub.clone(),
         provider,
-        "w".into(),
-        "r".into(),
+        a_workspace(),
         "w".into(),
         Some(&dir.path().join("logs/i.log")),
         Opening::Started,
@@ -249,8 +250,7 @@ async fn an_ask_this_hub_cant_read_is_refused() {
     let link = WorkerLink::open(
         hub,
         provider,
-        "w".into(),
-        "r".into(),
+        a_workspace(),
         "w".into(),
         Some(&dir.path().join("logs/i.log")),
         Opening::Started,
@@ -304,7 +304,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
     hub.tool_server_add(docs).await.unwrap();
     let credential = hub.git_credential().borrow().for_workers();
     let log = dir.join("logs/i.log");
-    let opening = WorkerLink::open(hub, provider, "w".into(), "r".into(), "w".into(), Some(&log), Opening::Started);
+    let opening = WorkerLink::open(hub, provider, a_workspace(), "w".into(), Some(&log), Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(5), opening).await.expect("the link to open");
     (opened.unwrap(), credential)
 }

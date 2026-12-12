@@ -5,6 +5,7 @@ use parking_lot::Mutex;
 use protocol::capability::{context, settings, turns};
 use protocol::client::ApiError;
 use protocol::model::{CacheTtl, InstanceId, ProviderName, RepoUrl};
+use protocol::provider::ClonePersistence;
 use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit, WorkerRequest, WorkerResponse};
 use providers::{Provider, WorkerEnvironment, WorkerLiveness, WorkerReach};
 use test_worker::{
@@ -35,7 +36,18 @@ pub(in super::super) fn hub_with_environment(
     agents: Vec<protocol::model::AgentDescription>,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
-    stand_ins(environment, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, agents))
+    let set_up = |provider: InMemoryProvider| provider.with_environment(environment);
+    stand_ins(set_up, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, agents))
+}
+
+/// Its provider gives each workspace a machine, and keeps base images.
+pub(in super::super) fn hub_keeping_base_images(
+    dir: &Path,
+    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+) -> (Arc<Hub>, Arc<Asked>) {
+    let separate = WorkerEnvironment { clones: ClonePersistence::Persistent, ..WorkerEnvironment::default() };
+    let set_up = |provider: InMemoryProvider| provider.with_environment(separate).keeping_base_images();
+    stand_ins(set_up, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, vec![described()]))
 }
 
 /// As [`hub_whose_stand_ins_answer_first`], reading GitHub at `api` as ada, with its repository `r` example/project on
@@ -48,7 +60,8 @@ pub(in super::super) fn hub_with_stand_in_workers_reading(
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
     let made = |provider, dial| hub_reading_in_memory(dir, provider, dial, api.to_string(), again);
-    let (hub, asked) = stand_ins(WorkerEnvironment::HUB_MACHINE, first, made);
+    let set_up = |provider: InMemoryProvider| provider.with_environment(WorkerEnvironment::HUB_MACHINE);
+    let (hub, asked) = stand_ins(set_up, first, made);
     if !again {
         let address = RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
         read_and_linked(&hub, &address);
@@ -57,8 +70,9 @@ pub(in super::super) fn hub_with_stand_in_workers_reading(
     (hub, asked)
 }
 
+/// `set_up` says what the stand-ins' provider is like, and `made` makes the hub that has it.
 fn stand_ins(
-    environment: WorkerEnvironment,
+    set_up: impl FnOnce(InMemoryProvider) -> InMemoryProvider,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
     made: impl FnOnce(Arc<dyn Provider>, InMemoryDial) -> Hub,
 ) -> (Arc<Hub>, Arc<Asked>) {
@@ -80,8 +94,7 @@ fn stand_ins(
     let dial = in_memory_dial();
     let dial_for_provider = dial.clone();
     let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial_for_provider.arrive(instance_id, stream));
-    let provider = InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone())
-        .with_environment(environment);
+    let provider = set_up(InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone()));
     let asked = Arc::new(Asked { provider: provider.asked(), registry, requests });
     let hub = Arc::new(made(Arc::new(provider), dial));
     (hub, asked)
@@ -109,6 +122,14 @@ impl Asked {
 
     pub(in super::super) fn instances_destroyed(&self) -> usize {
         self.provider.instances_destroyed()
+    }
+
+    pub(in super::super) fn instances_made(&self) -> Vec<(InstanceId, Option<InstanceId>)> {
+        self.provider.instances_made()
+    }
+
+    pub(in super::super) fn base_images_made(&self) -> Vec<InstanceId> {
+        self.provider.base_images_made()
     }
 
     pub(in super::super) fn fail_environment_reads(&self) {
