@@ -84,7 +84,18 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 - For a baseline, launch without `MTL_HUD_ENABLED`. Hiding the graph with [`CAMetalLayer.developerHUDProperties`](https://developer.apple.com/documentation/xcode/customizing-metal-performance-hud) still costs something. In four pairs of runs scrolling a synthetic transcript in a debug build, both averaged 120 frames a second. With the graph hidden from launch, the app used about 5 MiB more memory and 0.09 ms more CPU time per frame on average.
 - [Metal's frame interval graph](https://developer.apple.com/documentation/xcode/understanding-metal-performance-hud-metrics) shows the gaps between frames reaching the display. Even a blinking caret can give a spike if nothing else needs drawing between blinks. The average covers 120 frames and can hide a hitch.
 - Keep a moving status mark in view so the window draws on every refresh. Compare the same chat sitting still and scrolling steadily for equal stretches of time. If both hitch, time how long the main thread waits for [`CAMetalLayer.nextDrawable()`](https://developer.apple.com/documentation/quartzcore/cametallayer/nextdrawable%28%29) to give it a surface to draw on. A second Metal window drawing just a solid colour can show whether the two waits end together.
-- If both windows hitch together, check when macOS asks ColorSync for display profiles. Run `/usr/bin/log show --last 1m --style compact --predicate 'process == "colorsync.displayservices" AND eventMessage CONTAINS "XPC_DISPLAY_INFO_REQUEST"'` after the run. On a Mac with three displays, each time a computer use test added or removed a virtual display, a request began repeating about every five seconds. The requests continued after the helpers exited. All 40 waits over 25 ms in a 20 s sample overlapped those requests.
+
+### When every window on a Mac hitches every five seconds
+
+Run `/usr/bin/log show --last 1m --style compact --predicate 'process == "colorsync.displayservices" AND (eventMessage CONTAINS "XPC_DISPLAY_INFO_REQUEST" OR eventMessage CONTAINS "sending display_profile_info")'`. Time each request to the reply on the same thread. Look for requests about 5.05 seconds apart.
+
+On macOS 27.2.1, adding or removing a display makes WindowServer ask ColorSync for the profiles of all the connected displays. WindowServer's `CAWSManager::restore_color_preferences` waits up to 50 ms on its main thread. On timeout it tries again five seconds later. Each change can start another series of retries. A reply in time ends that series, even with the same displays connected.
+
+ColorSync keeps a registration for each display it sees, including virtual displays that are gone. It reads the registry repeatedly for each connected display. To count registered displays, use `ColorSyncIterateDeviceProfiles`. Count distinct values of `kColorSyncDeviceID` where `kColorSyncDeviceClass` is `kColorSyncDisplayDeviceClass`. Counting files in `/Library/ColorSync/Profiles/Displays` can give a different answer.
+
+On a Mac with three displays and 171 registrations, adding and removing one virtual display took ColorSync 99 and 59 ms and started two more series of retries. Unregistering 136 offline test displays with `ColorSyncUnregisterDevice` left the files in place and stopped the retries. With the same screens connected, adding and removing the same display then took ColorSync 25 and 13 ms. Reconnecting both monitors brought a reply for all three displays in 16 ms, down from 60 ms.
+
+macOS identifies a virtual display by vendor, product and serial. It refuses a second display with the same identity while the first is connected. Once the first is gone, reusing its identity keeps the registration count down. It doesn't clear old registrations.
 
 ### Running measurements
 
