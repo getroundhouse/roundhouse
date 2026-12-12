@@ -240,6 +240,19 @@ pub(in crate::gallery) fn queued_compaction() -> TestHub {
     hub
 }
 
+/// The agent waits for the person to let it run the UI tests, while the news that #182's lint check failed waits in the
+/// queue for the agent's turn to end.
+pub(in crate::gallery) fn news_queued_during_an_approval() -> TestHub {
+    let hub = chat_world(SessionStatus::WaitingApproval, chats::approval());
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| session.queued = vec![follow_chats::queued(1)]);
+    // So the chip has where #182 stands on GitHub.
+    let roundhouse = hub.repos().into_iter().find(|repo| repo.name == "roundhouse").unwrap();
+    let repository = hub.link_to_github(&roundhouse.id);
+    hub.add_reference(follow_chats::on_github(&repository, false));
+    hub
+}
+
 pub(in crate::gallery) fn queue_held() -> TestHub {
     let hub = chat_world(SessionStatus::Idle, chats::stopped());
     let chat = hub.last_session_id().unwrap();

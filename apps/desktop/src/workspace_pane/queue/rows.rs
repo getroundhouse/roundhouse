@@ -1,4 +1,5 @@
 use client_core::follows::{APART, NewsWords};
+use client_ui::references::{self, PullRequestChip};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Escape, Textarea};
 use gpui_kit::component::{Icon, Sizable as _, Size, h_flex, v_flex};
@@ -30,6 +31,8 @@ impl WorkspacePane {
     /// The chat's queue: what's on its record, then what's been queued from here that the hub hasn't answered for yet.
     /// A held queue says so.
     pub(in crate::workspace_pane) fn queue_card(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // So what it shows of GitHub once it's drawn is what it draws, even when that's none.
+        self.queue_references.drawing(cx);
         let session = self.session()?;
         let pending = self.linked.queueing(session);
         if session.queued.is_empty() && pending.is_empty() {
@@ -105,7 +108,11 @@ impl WorkspacePane {
                     answer_line(proposal.as_deref(), *revision, text, muted, window).into_any_element()
                 }
                 (None, PromptFrom::Follow { news, .. }) if let Some(words) = client_core::follows::words(news) => {
-                    news_line(news, words, text, muted, window).into_any_element()
+                    let chip = |number: PullRequestNumber| {
+                        let name = format!("#{}/queued/{id}", number.get());
+                        references::pull_request(number, name, &self.queue_references, ())
+                    };
+                    news_line(news, words, chip, text, muted, window).into_any_element()
                 }
                 (None, _) => match &prompt.compaction {
                     Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
@@ -178,12 +185,16 @@ fn answer_line(
         .child(div().min_w_0().truncate().text_color(muted).child(said))
 }
 
-/// Says news of a follow as its line in the chat will once it's sent.
-fn news_line(news: &FollowNews, words: NewsWords, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
+/// Says news of a follow as its line in the chat will once it's sent, with each pull request's `chip`.
+fn news_line(
+    news: &FollowNews,
+    words: NewsWords,
+    chip: impl Fn(PullRequestNumber) -> PullRequestChip<()>,
+    text: Hsla,
+    muted: Hsla,
+    window: &Window,
+) -> impl IntoElement {
     let NewsWords { title, pull_requests, checks, ended } = words;
-    let chip = |number: PullRequestNumber| {
-        look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, format!("#{}", number.get()))
-    };
     let after = checks.or_else(|| ended.map(|ended| format!("{APART}{ended}")));
     h_flex()
         .flex_1()

@@ -14,7 +14,7 @@ mod snapshot;
 
 pub use of_session::subagent_named;
 pub use snapshot::{
-    AccountIdentity, Changes, GithubName, InWorkspace, ListOfModels, Snapshot, WorkerBuild, WorkspacePullRequest,
+    AccountIdentity, Changes, GithubName, InWorkspace, ListOfModels, Snapshot, Tie, WorkerBuild, WorkspacePullRequest,
 };
 
 mod cache;

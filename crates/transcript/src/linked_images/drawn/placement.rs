@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use client_ui::references::Waiter;
 use gpui_kit::component::h_flex;
 use gpui_kit::component::text::markdown_ast::{Delete, Emphasis, Image, Link, LinkReference, Node, Strong};
 use gpui_kit::component::text::{
@@ -15,7 +16,7 @@ use parking_lot::Mutex;
 use protocol::event::LinkedImage;
 
 use super::super::LinkedImages;
-use super::super::loading::{Ready, Waiter};
+use super::super::loading::Ready;
 use super::diagrams::DIAGRAM;
 use crate::images_that_open::{self, Picture};
 use crate::videos::expand;

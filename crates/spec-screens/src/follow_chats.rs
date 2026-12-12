@@ -4,7 +4,7 @@ use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 use protocol::model::{
     Follow, FollowNews, FollowUntil, GithubRepositoryName, PullRequestNumber, PullRequestSelection, QueueState,
-    Reference, SessionId, ToldBy, WaitRead, WorkspaceId,
+    QueuedPrompt, Reference, SessionId, ToldBy, WaitRead, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 
@@ -89,6 +89,17 @@ pub fn followed() -> Vec<EventBody> {
         replied(queued, 9, 0.03),
     );
     events
+}
+
+/// The `count`th it tells, that #182's lint check failed, waiting in the chat's queue.
+pub fn queued(count: u32) -> QueuedPrompt {
+    let failed = FollowNews::ChecksFailed { pull_request: number(), checks: vec!["lint".into()] };
+    QueuedPrompt {
+        client_msg_id: format!("follow:{ID}:{count}").into(),
+        prompt: Prompt::new(format!("#{PULL_REQUEST}'s checks failed: lint (roundhouse://follow/{ID}).")),
+        from: PromptFrom::Follow { follow: ID.into(), news: failed },
+        compaction: None,
+    }
 }
 
 /// The `count`th the follow told, as the hub tells it.

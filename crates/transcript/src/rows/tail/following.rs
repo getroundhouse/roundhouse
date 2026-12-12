@@ -3,18 +3,20 @@
 
 use std::rc::Rc;
 
+use client_ui::references::{self, PullRequestChip};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
 };
 use look::TaskRing;
-use protocol::model::{PullRequestNumber, ToldBy, WaitRead};
+use protocol::model::{PullRequestNumber, ToldBy};
 
 use super::background::{Said, ring, wait_line};
 use super::{clipped, in_the_background};
 use crate::rows::Shared;
 use crate::rows::line::set_apart;
+use crate::texts::Of;
 use crate::transcript::OpenFollow;
 
 /// How readily where it stands shrinks, against 1 for its chips, so it's cut off before a chip gives way, as a call
@@ -36,7 +38,7 @@ pub fn follow_line(key: impl Into<SharedString>, stands: impl Into<SharedString>
 #[must_use]
 pub struct FollowLine {
     key: SharedString,
-    chips: Vec<look::Chip>,
+    chips: Vec<AnyElement>,
     stands: SharedString,
     label: Option<SharedString>,
     on_stop: Option<OnStop>,
@@ -45,7 +47,13 @@ pub struct FollowLine {
 impl FollowLine {
     /// It gives way once where it stands has.
     pub fn chip(mut self, chip: look::Chip) -> Self {
-        self.chips.push(chip.gives_way());
+        self.chips.push(chip.gives_way().into_any_element());
+        self
+    }
+
+    /// A pull request it follows, as a reply's link to it is drawn, which gives way as a chip does.
+    pub(super) fn pull_request(mut self, chip: PullRequestChip<Of>) -> Self {
+        self.chips.push(chip.on_a_line().into_any_element());
         self
     }
 
@@ -113,17 +121,12 @@ pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App
                 follow_line(follow.id.as_str().to_string(), stands).accessibility_label(label).on_stop(move |cx| {
                     let _ = this.update(cx, |t, cx| t.stop_following(id.clone(), told_by, cx));
                 });
-            followed.into_iter().fold(line, |line, number| line.chip(chip(number, read.as_ref()))).into_any_element()
+            let key = follow.id.as_str();
+            let chip = |number: PullRequestNumber| {
+                let name = format!("#{}/follow/{key}", number.get());
+                references::pull_request(number, name, &shared.references, Of::Tail)
+            };
+            followed.into_iter().fold(line, |line, number| line.pull_request(chip(number))).into_any_element()
         }
-    }
-}
-
-/// Coloured as it stands on GitHub, once the follow has read it.
-fn chip(number: PullRequestNumber, read: Option<&WaitRead>) -> look::Chip {
-    let chip = look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, format!("#{}", number.get()));
-    let read = read.and_then(|read| read.pull_requests.iter().find(|pr| pr.number == number));
-    match read.and_then(|pr| crate::references::pull_request_state(pr.phase())) {
-        Some(state) => chip.state(state),
-        None => chip,
     }
 }

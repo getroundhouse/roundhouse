@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use client_core::{Hub, Round};
+use client_ui::references::Waiter;
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{
     App, AppContext as _, Entity, Image, ImageCacheError, ImageSource, RenderImage, SharedUri, SvgRenderer, WeakEntity,
@@ -30,10 +31,6 @@ impl<W> Clone for LinkedImages<W> {
         Self(self.0.clone())
     }
 }
-
-pub(crate) trait Waiter: Copy + PartialEq + Send + Sync + 'static {}
-
-impl<W: Copy + PartialEq + Send + Sync + 'static> Waiter for W {}
 
 struct Shared<W> {
     reads: ReadFrom,

@@ -13,5 +13,5 @@ pub(crate) use drawn::{diagram_leaf, may_take, to_read};
 
 mod loading;
 mod sources;
-pub(crate) use loading::{LinkedImages, Waiter};
+pub(crate) use loading::LinkedImages;
 pub(crate) use sources::ReadFrom;

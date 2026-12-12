@@ -46,7 +46,8 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Tells each transcript whether it's on screen, so what the app shows of GitHub is what's on screen.
+    /// Tells each transcript, and the chat's queue, whether it's on screen, so what the app shows of GitHub is what's
+    /// on screen.
     pub(super) fn transcripts_shown(&self, cx: &mut Context<Self>) {
         let (drawn, showing) = (self.drawn(), self.showing());
         for (id, chat) in &self.chats {
@@ -57,6 +58,11 @@ impl WorkspacePane {
         }
         if let Some(transcript) = self.subagents.transcript() {
             transcript.update(cx, |t, cx| t.set_shown(drawn && showing == Showing::Subagent, cx));
+        }
+        // The queue is drawn under the chat.
+        if self.queue_references.set_shown(drawn && showing == Showing::Chat) {
+            // What it draws next is what it shows.
+            cx.notify();
         }
     }
 

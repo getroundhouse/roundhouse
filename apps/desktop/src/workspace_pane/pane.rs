@@ -4,6 +4,7 @@ use attaching::{Composed, Waiting};
 use client_core::records::InWorkspace;
 use client_core::tool_servers::ReloadRequest;
 use client_core::{Drafts, Hub, RecordsFeed, Round};
+use client_ui::references::References;
 use conversation::Conversations;
 use file_tab::FileTab;
 use gpui_kit::component::input::TextareaState;
@@ -104,6 +105,8 @@ pub struct WorkspacePane {
     /// Oldest first. Each is made once the one before it is, so they open in the order they were asked for.
     pub(super) chats_asked_for: VecDeque<AgentKind>,
     pub(super) queue_edit: Option<queue::Editing>,
+    /// What's known of the pull requests the chat's queue names.
+    pub(super) queue_references: References<()>,
     pub(super) closed_menu: closed::Menu,
     pub(super) busy: Busy,
     pub(super) retitling: bool,
@@ -137,8 +140,7 @@ pub struct WorkspacePane {
 impl WorkspacePane {
     pub(crate) fn new(of_hub: OfHub, shown: InWorkspace, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let OfHub { linked, records, conversations, tool_sign_in } = of_hub;
-        let round = linked.round();
-        let keeper = linked.drafts();
+        let (round, keeper) = (linked.round(), linked.drafts());
         let (composer, on_enter) = composer::new_input(window, cx);
         let (about, on_event) = (Self::composer_about, Self::dictation_event);
         let place = dictation_ui::Place::Composer;
@@ -147,6 +149,7 @@ impl WorkspacePane {
         let on_settings = Self::follow_settings(cx);
         let on_dictation = crate::dictating::observe(cx, |_, cx| cx.notify());
         let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
+        let queue_references = queue::references(shown.workspace().id.clone(), &records, cx);
         let mut this = Self {
             linked,
             round,
@@ -161,6 +164,7 @@ impl WorkspacePane {
             creating_chat: false,
             chats_asked_for: VecDeque::new(),
             queue_edit: None,
+            queue_references,
             closed_menu: closed::Menu::Shut,
             busy: Busy::Free,
             retitling: false,
@@ -268,6 +272,7 @@ impl WorkspacePane {
         if let Some(view) = self.proposals.view() {
             view.update(cx, |view, cx| view.records_changed(&now, cx));
         }
+        self.queue_references.records_changed(&now, cx);
         if changes.workspace(&id) {
             self.tell_review_whether_readable(cx);
             self.file_tab_follows(cx);

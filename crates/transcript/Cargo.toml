@@ -14,6 +14,8 @@ testing = ["client-core/testing", "look/testing", "dictation-ui/testing"]
 [dependencies]
 protocol.workspace = true
 client-core.workspace = true
+# The chip an issue or a pull request is drawn as, and what's known of those a transcript draws.
+client-ui.workspace = true
 gpui-kit.workspace = true
 # Reads an attached image's size before it's drawn, so its row doesn't change height. GPUI already builds these.
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }

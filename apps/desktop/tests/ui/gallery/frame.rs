@@ -41,6 +41,8 @@ pub(crate) const DICTATION_CARD: Frame =
 pub(crate) const CONVERSATION_CARD: Frame =
     Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::ConversationCard)]);
 pub(crate) const QUEUE: Frame = Frame::Around(Part::Region(Region::Queue), &[Part::Region(Region::Composer)]);
+pub(crate) const QUEUE_OVER_A_QUESTION: Frame =
+    Frame::Around(Part::Region(Region::Queue), &[Part::Region(Region::Question)]);
 pub(crate) const CONTEXT: Frame = Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::ContextCard)]);
 pub(crate) const TOOL_SERVERS: Frame =
     Frame::Around(Part::Region(Region::Composer), &[Part::Region(Region::ToolServersCard)]);

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use protocol::model::{ReferenceAsk, ReferenceSaid};
 
-use crate::linked_images::Waiter;
+use super::Waiter;
 
 pub(super) struct Book<W> {
     known: HashMap<ReferenceAsk, Known<W>>,

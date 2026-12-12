@@ -1,4 +1,4 @@
-//! What every app draws of a hub's workspaces and chats, other than a chat's transcript, which is `transcript`'s.
+//! What every app draws of a hub's workspaces and chats. A chat's transcript is `transcript`'s, which uses this.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
@@ -12,6 +12,7 @@ mod model_lookup;
 mod model_picker;
 mod needs_updating;
 pub mod plan_mode;
+pub mod references;
 mod signal;
 mod status_box;
 mod workspace_menu;

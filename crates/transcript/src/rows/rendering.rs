@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use around::{Around, Closes, asks_questions, denied, drawn_in_row};
 use client_core::session_log::{Row, SessionLog};
+use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString, Stateful,
@@ -26,7 +27,6 @@ use super::{
 use crate::find::{FindLook, Marks};
 use crate::item_key::ItemKey;
 use crate::linked_images::LinkedImages;
-use crate::references::References;
 use crate::selection::Selection;
 use crate::texts::{Of, TextAt, Texts};
 use crate::transcript::{Model, Transcript};
@@ -288,7 +288,7 @@ fn prompted(
     }
     let key = ItemKey::prompt(seq, client_msg_id);
     if let PromptFrom::Follow { news, .. } = from {
-        return follow_news::line(seq, &key, news, &prompt.text, around.prompt, shared);
+        return follow_news::line(seq, &key, (news, &prompt.text), around.prompt, shared, window, cx);
     }
     let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at };
     prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
