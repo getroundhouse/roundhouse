@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use core_graphics::display::CGDisplayBounds;
@@ -14,6 +13,9 @@ use objc2::{msg_send, msg_send_id, sel};
 use objc2_foundation::{NSArray, NSPoint, NSSize, NSString};
 
 const MAX_DISPLAYS: usize = 8;
+const ONLINE_DISPLAY_LIMIT: u32 = 32;
+// "RH" keeps these profiles separate from other Cua drivers starting at 0x6001.
+const FIRST_SERIAL: u32 = 0x5248_0001;
 const MIN_EDGE: u32 = 640;
 const MAX_EDGE: u32 = 7680;
 const PIXELS_PER_INCH: f64 = 110.0;
@@ -41,19 +43,6 @@ pub struct DisplayInfo {
 }
 
 static DISPLAYS: Mutex<Option<HashMap<u32, Handle>>> = Mutex::new(None);
-// macOS identifies a display by vendor, product and serial, and refuses a
-// display whose serial another process's display has. So each process takes
-// serials from a separate block, chosen by its process ID, and never reuses
-// one while it runs. Zero means the block isn't chosen yet.
-static NEXT_SERIAL: AtomicU32 = AtomicU32::new(0);
-const FIRST_SERIAL: u32 = 0x6001;
-const SERIALS_PER_PROCESS: u32 = 0x1000;
-
-fn next_serial() -> u32 {
-    let first = FIRST_SERIAL + (std::process::id() & 0xFFFF) * SERIALS_PER_PROCESS;
-    let _ = NEXT_SERIAL.compare_exchange(0, first, Ordering::Relaxed, Ordering::Relaxed);
-    NEXT_SERIAL.fetch_add(1, Ordering::Relaxed)
-}
 
 pub fn validate_size(width: u32, height: u32) -> Result<(), String> {
     for (label, edge) in [("width", width), ("height", height)] {
@@ -84,9 +73,10 @@ pub fn list() -> Vec<DisplayInfo> {
         .map(|map| map.keys().copied().collect())
         .unwrap_or_default();
     ids.sort_unstable();
-    let mut online = [0u32; 32];
+    let mut online = [0u32; ONLINE_DISPLAY_LIMIT as usize];
     let mut count = 0u32;
-    let status = unsafe { CGGetOnlineDisplayList(32, online.as_mut_ptr(), &mut count) };
+    let status =
+        unsafe { CGGetOnlineDisplayList(ONLINE_DISPLAY_LIMIT, online.as_mut_ptr(), &mut count) };
     if status != 0 {
         return Vec::new();
     }
@@ -104,8 +94,7 @@ pub fn create(width: u32, height: u32, name: &str) -> Result<DisplayInfo, String
     if map.len() >= MAX_DISPLAYS {
         return Err(format!("at most {MAX_DISPLAYS} virtual displays"));
     }
-    let serial = next_serial();
-    let handle = unsafe { build(width, height, name, serial)? };
+    let handle = unsafe { build(width, height, name)? };
     let display_id: u32 = unsafe { msg_send![&*handle.0, displayID] };
     if display_id == 0 {
         return Err("CGVirtualDisplay returned display id 0".into());
@@ -184,7 +173,14 @@ fn classes() -> Result<Classes, String> {
     })
 }
 
-unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Handle, String> {
+// ColorSync keeps a registration for every vendor/product/serial it sees,
+// even after removal. Start at the same serial each time. Let macOS claim
+// it at creation so two processes can't both pick the same free serial.
+fn first_available<T>(create: impl FnMut(u32) -> Option<T>) -> Option<T> {
+    (FIRST_SERIAL..FIRST_SERIAL + ONLINE_DISPLAY_LIMIT).find_map(create)
+}
+
+unsafe fn build(width: u32, height: u32, name: &str) -> Result<Handle, String> {
     let Classes {
         descriptor: descriptor_class,
         settings: settings_class,
@@ -209,11 +205,12 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
     let _: () = msg_send![&*descriptor, setRedPrimary: NSPoint::new(0.6797, 0.3203)];
     let _: () = msg_send![&*descriptor, setVendorID: VENDOR_ID];
     let _: () = msg_send![&*descriptor, setProductID: PRODUCT_ID];
-    let _: () = msg_send![&*descriptor, setSerialNum: serial];
     let _: () = msg_send![&*descriptor, setQueue: queue];
 
-    let display: Option<Retained<AnyObject>> =
-        msg_send_id![msg_send_id![display_class, alloc], initWithDescriptor: &*descriptor];
+    let display: Option<Retained<AnyObject>> = first_available(|serial| {
+        let _: () = msg_send![&*descriptor, setSerialNum: serial];
+        msg_send_id![msg_send_id![display_class, alloc], initWithDescriptor: &*descriptor]
+    });
     let display = display.ok_or("CGVirtualDisplay initWithDescriptor failed")?;
 
     let settings: Retained<AnyObject> = msg_send_id![settings_class, new];
@@ -237,6 +234,28 @@ unsafe fn build(width: u32, height: u32, name: &str, serial: u32) -> Result<Hand
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_display_skips_busy_serials_and_reuses_released_ones() {
+        let first = first_available(Some).unwrap();
+        let second = first_available(|serial| (serial != first).then_some(serial)).unwrap();
+        assert_eq!(second, first + 1);
+        assert_eq!(
+            first_available(|serial| (serial != second).then_some(serial)),
+            Some(first)
+        );
+    }
+
+    #[test]
+    fn a_refusal_for_every_serial_stops_at_the_online_display_limit() {
+        let mut tried = Vec::new();
+        let display = first_available(|serial| {
+            tried.push(serial);
+            None::<()>
+        });
+        assert!(display.is_none());
+        assert_eq!(tried.len(), ONLINE_DISPLAY_LIMIT as usize);
+    }
 
     #[test]
     fn size_limits_reject_out_of_range_edges() {
