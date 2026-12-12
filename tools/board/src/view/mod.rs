@@ -2,6 +2,7 @@
 //! its components with `look`'s builders, and its screens from the gallery's approved pictures.
 
 mod board;
+mod canvas;
 mod each;
 mod measured;
 mod nodes;

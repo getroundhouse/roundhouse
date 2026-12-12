@@ -33,7 +33,7 @@ fn a_board_laid_out_by_its_author_draws_with_nothing_to_warn_of() {
     let rendered = rendered(laid_out, None).unwrap();
 
     assert_eq!(rendered.warnings, []);
-    assert!(rendered.image.width() > 2 * 560, "its two columns are side by side: {}", rendered.image.width());
+    assert!(rendered.image.width() > 2 * 1000, "its two columns are side by side: {}", rendered.image.width());
 }
 
 const VALUES: [&str; 12] = [
@@ -177,7 +177,7 @@ fn the_outline_gives_each_elements_box_and_sets_what_looks_wrong_under_it() {
         (lines[at], lines[at + 1])
     };
     // Each line is indented two spaces more than what holds it, and a warning two more than what it's about.
-    assert!(after("stack #target").0.starts_with("      stack #target  32, "), "{said}");
+    assert!(after("stack #target").0.starts_with("      stack #target  464, "), "{said}");
     assert_eq!(
         after("note on target").1,
         "    ! has a line that crosses stack #between. Write the note beside what it's pinned to",
@@ -185,8 +185,8 @@ fn the_outline_gives_each_elements_box_and_sets_what_looks_wrong_under_it() {
     );
     assert!(after("text #tall").1.starts_with("        ! has words that don't fit its box, and run "), "{said}");
     let alone = outlined(laid_out_badly, Some("row"));
-    assert!(alone.starts_with("across #row  32, ") && !alone.contains("#tall"), "{alone}");
-    assert!(alone.contains("\n  stack #between  80, "), "{alone}");
+    assert!(alone.starts_with("across #row  464, ") && !alone.contains("#tall"), "{alone}");
+    assert!(alone.contains("\n  stack #between  512, "), "{alone}");
 }
 
 #[test]
@@ -213,7 +213,8 @@ fn a_board_wider_than_a_piece_is_drawn_in_pieces_and_joined() {
 
     assert!(image.width() > 2 * 9000, "{}", image.width());
     let ground = *image.get_pixel(2, 2);
-    let x = image.width() - 2 * (32 + 20);
+    // Half the last box in from the board's margin.
+    let x = image.width() - 2 * (64 + 20);
     assert!((0..image.height()).any(|y| *image.get_pixel(x, y) != ground), "the last piece is drawn");
 }
 

@@ -19,6 +19,7 @@ pub use each::DrawnAt;
 pub(crate) use each::{Build, For, Scope, drawn_at, options_as_columns, scopes_around};
 pub use layout::{Align, Flex, IntoLength, Justify, Length, Sides};
 pub(crate) use layout::{At, Edge, Sizing};
+pub use node::Canvas;
 pub(crate) use node::{
     BoxKind, Boxed, Cut, Drawn, Group, Icon, Layout, Mark, Node, Screen, Shape, ShapeKind, Surface, Text, TextStyle,
     purpose,

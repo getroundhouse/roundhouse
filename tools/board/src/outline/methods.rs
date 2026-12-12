@@ -6,7 +6,7 @@ use look::{Color, Corner, Space, Strength, Type, Work};
 use super::layout::PartSize;
 use super::part::{Part, What, id_of};
 use crate::model::{
-    Align, Arrange, At, BoxKind, Boxed, Cut, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle,
+    Align, Arrange, At, BoxKind, Boxed, Canvas, Cut, Edge, Flex, IntoLength, Justify, Sides, Sizing, TextStyle,
 };
 use crate::refusal::Problem;
 
@@ -245,11 +245,12 @@ impl Part {
         self.sized("flex", |sizing| sizing.flex = Some(flex))
     }
 
-    /// The kind of text its words are set in, which passes to what it holds.
+    /// The kind of the app's text its words are set in, which passes to what it holds. Of this and `.canvas(…)`, the
+    /// later is the one it has.
     #[track_caller]
     #[must_use]
     pub fn typeset(self, kind: Type) -> Self {
-        self.styled("typeset", |style| style.kind = Some(kind))
+        self.styled("typeset", |style| (style.kind, style.canvas) = (Some(kind), None))
     }
 
     /// Its words at medium weight, or not, which passes to what it holds.
@@ -325,6 +326,15 @@ impl Part {
         };
         set(sizing);
         self
+    }
+
+    /// Its words in one of the board's kinds of text, larger than the app's, for words that explain the board, such as
+    /// a label under a picture, which passes to what it holds. Words that stand for the app's are `.typeset(…)`, and of
+    /// the two, the later is the one it has.
+    #[track_caller]
+    #[must_use]
+    pub fn canvas(self, kind: Canvas) -> Self {
+        self.styled("canvas", |style| (style.canvas, style.kind) = (Some(kind), None))
     }
 
     #[track_caller]

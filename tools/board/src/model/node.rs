@@ -157,6 +157,8 @@ pub(crate) enum BoxKind {
     /// What `each` draws: `columns` copies to a row, `rows` rows to a grid, and a grid for each value of a third
     /// list, each copy at its top left.
     Each { columns: u16, rows: u16 },
+    /// A rule: its headline, its explanation, then any pictures of it.
+    Rule,
 }
 
 impl BoxKind {
@@ -168,6 +170,7 @@ impl BoxKind {
             BoxKind::Panel => "panel",
             BoxKind::Grid(_) => "grid",
             BoxKind::Each { .. } => "each",
+            BoxKind::Rule => "explained",
         }
     }
 }
@@ -196,8 +199,29 @@ pub(crate) struct Surface {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct TextStyle {
     pub kind: Option<Type>,
+    /// One of the board's kinds of text, which only what lays out and explains a board is set in.
+    pub canvas: Option<Canvas>,
     pub ink: Option<Color>,
     pub emphasis: bool,
+}
+
+/// A kind of text the board sets its parts in, larger than the app's, since a board is read zoomed out. Words a board
+/// writes take one with `.canvas(…)`, such as a label under a picture. What a board shows of the app is set in `look`'s
+/// kinds, as the app sets it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Canvas {
+    /// The board's name.
+    Title,
+    /// A section's name.
+    Section,
+    /// A part's name, a question's, or the rail's headings.
+    Part,
+    /// What a principle or a rule says, over its explanation.
+    Headline,
+    /// What the board says, and a principle's or a rule's explanation.
+    Prose,
+    /// A value's name over its copy, and a screen's caption.
+    Label,
 }
 
 /// Text the board sets itself.

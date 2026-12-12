@@ -172,88 +172,86 @@ pub fn projects() -> Board {
             "A workspace's top bar names its repository before its branch, whether its project holds one repository or several.",
         )
         .name("Where a workspace says its repository"),
-        across().gap(Space::XXLarge).align(Align::Start).of([
-            section("What the dialog has to do").id("tests").of([
-                says("The flow below is judged against these."),
-                stack().gap(Space::Large).of([
-                    test(
-                        "1 · A project of one repository from GitHub takes no more steps than today.",
-                        "Today it's three presses: Add project, the repository, Add.",
-                    ),
-                    test(
-                        "2 · It doesn't ask for everything at once.",
-                        "Count the kinds of thing on screen as it opens and once one repository is added. A person can say what the dialog wants from them without reading all of it.",
-                    ),
-                    test(
-                        "3 · What the project will hold is in sight before it's added.",
-                        "Every repository chosen is listed, wherever it came from, and a search doesn't hide one.",
-                    ),
-                    test(
-                        "4 · The part that adds a repository is the part a project's settings use to add another later.",
-                        "It stands without the name field.",
-                    ),
-                    test("5 · It works on another machine's hub.", "There the app can't choose a folder, so only GitHub is offered."),
-                    test(
-                        "6 · Every state the dialog has today still has a place.",
-                        "No account, reading, nothing matches, GitHub couldn't be read, and the hub refused.",
-                    ),
-                ]),
+        section("What the dialog has to do").id("tests").of([
+            says("The flow below is judged against these."),
+            stack().gap(Space::Large).of([
+                test(
+                    "1 · A project of one repository from GitHub takes no more steps than today.",
+                    "Today it's three presses: Add project, the repository, Add.",
+                ),
+                test(
+                    "2 · It doesn't ask for everything at once.",
+                    "Count the kinds of thing on screen as it opens and once one repository is added. A person can say what the dialog wants from them without reading all of it.",
+                ),
+                test(
+                    "3 · What the project will hold is in sight before it's added.",
+                    "Every repository chosen is listed, wherever it came from, and a search doesn't hide one.",
+                ),
+                test(
+                    "4 · The part that adds a repository is the part a project's settings use to add another later.",
+                    "It stands without the name field.",
+                ),
+                test("5 · It works on another machine's hub.", "There the app can't choose a folder, so only GitHub is offered."),
+                test(
+                    "6 · Every state the dialog has today still has a place.",
+                    "No account, reading, nothing matches, GitHub couldn't be read, and the hub refused.",
+                ),
             ]),
-            section("Where a project is today").id("today").of([
-                says("Four places, each in its whole window as this checkout draws it, with the part that changes ringed."),
-                grid(2).gap(Space::XXLarge).of([
-                    place(
-                        "sidebar",
-                        "1 · The sidebar and the top bar",
-                        "The sidebar lists each project by its name, with its workspaces under it. The top bar names the workspace and its branch. A workspace in a multi-repo project says which repository it's in.",
-                        screen("project-collapsed").window().ring(8, 222, 272, 195).ring(300, 8, 330, 24),
-                    ),
-                    place(
-                        "add",
-                        "2 · Add project",
-                        "The dialog adds one repository, picked from GitHub or given by its address, or a folder. The project takes the repository's name.",
-                        screen("add-project").window().ring(405, 86, 510, 588),
-                    ),
-                    place(
-                        "new",
-                        "3 · New workspace",
-                        "The dialog asks which project the workspace is in. In a multi-repo project it also asks which of its repositories.",
-                        screen("new-workspace-projects").window().ring(306, 94, 152, 106),
-                    ),
-                    place(
-                        "settings",
-                        "4 · Settings",
-                        "Every page is the hub's or the person's. No page is a project's, so nothing lists a project's repositories, renames it or removes it.",
-                        screen("settings-mcp-none").window().ring(8, 83, 272, 342),
-                    ),
-                ]),
+        ]),
+        section("Where a project is today").id("today").of([
+            says("Four places, each in its whole window as this checkout draws it, with the part that changes ringed."),
+            grid(2).gap(Space::XXLarge).of([
+                place(
+                    "sidebar",
+                    "1 · The sidebar and the top bar",
+                    "The sidebar lists each project by its name, with its workspaces under it. The top bar names the workspace and its branch. A workspace in a multi-repo project says which repository it's in.",
+                    screen("project-collapsed").window().ring(8, 222, 272, 195).ring(300, 8, 330, 24),
+                ),
+                place(
+                    "add",
+                    "2 · Add project",
+                    "The dialog adds one repository, picked from GitHub or given by its address, or a folder. The project takes the repository's name.",
+                    screen("add-project").window().ring(405, 86, 510, 588),
+                ),
+                place(
+                    "new",
+                    "3 · New workspace",
+                    "The dialog asks which project the workspace is in. In a multi-repo project it also asks which of its repositories.",
+                    screen("new-workspace-projects").window().ring(306, 94, 152, 106),
+                ),
+                place(
+                    "settings",
+                    "4 · Settings",
+                    "Every page is the hub's or the person's. No page is a project's, so nothing lists a project's repositories, renames it or removes it.",
+                    screen("settings-mcp-none").window().ring(8, 83, 272, 342),
+                ),
             ]),
-            section("Pieces the design system lacks").id("pieces").of([
-                says("The flow below is built from these, with a label over the list and a quiet line under it. Each would be a component of the design system, and none is one yet."),
-                across().gap(Space::XXLarge).of([
-                    piece(
-                        "A checkbox",
-                        "Ticks a row into the project, and says whether a new repository is also made on GitHub.",
-                        across()
-                            .gap(Space::Large)
-                            .of([frame("unchecked", look::on_boards::checkbox(false)), frame("checked", look::on_boards::checkbox(true))]),
-                    ),
-                    piece(
-                        "A row of the project's list",
-                        "Its box, a picture, its name and GitHub's mark when it's linked to GitHub. A green folder is what Roundhouse makes, a plain one a folder used where it is, and an owner's picture a repository on GitHub. Once the project is being added the box is a spinner, then a tick. A row that couldn't be brought in gets its box back and a mark at its end, and says why in its tooltip. One that isn't on GitHub, where that limits it, has a quieter mark where GitHub's would be. One the project holds already has a tick and no box. The last has a box that's a cross under the pointer, for a row that can only be taken out.",
-                        rows(),
-                    ),
-                    piece(
-                        "A list set into the dialog",
-                        "One edge holds the search, the rows, and under a rule the places another repository comes from, so they read as one thing. The search has no box round it.",
-                        picking_well(),
-                    ),
-                    piece(
-                        "A choice of one from a few, under its label",
-                        "Whose account a new repository is made under on GitHub, and who can see it. The sidebar's hub switcher is a choice like this, drawn there by hand. A dialog has had none, so a choice in one has been a button with a menu.",
-                        frame("captioned", look::on_boards::captioned("Owner", look::on_boards::select("owner", Lucide::Github, "ada_northwind"), "")),
-                    ),
-                ]),
+        ]),
+        section("Pieces the design system lacks").id("pieces").of([
+            says("The flow below is built from these, with a label over the list and a quiet line under it. Each would be a component of the design system, and none is one yet."),
+            across().gap(Space::XXLarge).of([
+                piece(
+                    "A checkbox",
+                    "Ticks a row into the project, and says whether a new repository is also made on GitHub.",
+                    across()
+                        .gap(Space::Large)
+                        .of([frame("unchecked", look::on_boards::checkbox(false)), frame("checked", look::on_boards::checkbox(true))]),
+                ),
+                piece(
+                    "A row of the project's list",
+                    "Its box, a picture, its name and GitHub's mark when it's linked to GitHub. A green folder is what Roundhouse makes, a plain one a folder used where it is, and an owner's picture a repository on GitHub. Once the project is being added the box is a spinner, then a tick. A row that couldn't be brought in gets its box back and a mark at its end, and says why in its tooltip. One that isn't on GitHub, where that limits it, has a quieter mark where GitHub's would be. One the project holds already has a tick and no box. The last has a box that's a cross under the pointer, for a row that can only be taken out.",
+                    rows(),
+                ),
+                piece(
+                    "A list set into the dialog",
+                    "One edge holds the search, the rows, and under a rule the places another repository comes from, so they read as one thing. The search has no box round it.",
+                    picking_well(),
+                ),
+                piece(
+                    "A choice of one from a few, under its label",
+                    "Whose account a new repository is made under on GitHub, and who can see it. The sidebar's hub switcher is a choice like this, drawn there by hand. A dialog has had none, so a choice in one has been a button with a menu.",
+                    frame("captioned", look::on_boards::captioned("Owner", look::on_boards::select("owner", Lucide::Github, "ada_northwind"), "")),
+                ),
             ]),
         ]),
         section("Adding a project").id("flow").of([
@@ -478,64 +476,62 @@ pub fn projects() -> Board {
                 ),
             ]),
         ]),
-        across().gap(Space::XXLarge).align(Align::Start).of([
-            section("Where workspaces run").id("providers").of([
-                says("What's decided is at the top of the board: where a repository can run, when a clone is made, and whose the choice of a folder is. These steps draw what the dialog says of it on a hub with a provider besides its own machine. On a hub with only its own machine nothing here shows, and the dialog is as above."),
-                says("The owner proposed the warning on the row on 2026-12-12, so the line under the box says nothing of providers, and chose its words the same day. The mark sits where GitHub's would be, and the row's tooltip says why. The words name no provider and no kind of provider: they say what can use the repository, which is a workspace that runs directly on the hub's machine. A sandbox on that machine doesn't, and neither does another machine, so directly is the word that draws the line. This Mac stands for the hub's machine as Settings names it. The Providers page says the other side, since a provider can be set up after a project: that a provider clones each repository, and which ones it can't run. That's the providers work's to design, as #3747."),
-                grid(4).gap(Space::XXLarge).of([
-                    step(
-                        "unlinked",
-                        "A folder that isn't on GitHub",
-                        "Its row has a warning mark at its end. The line under the box says nothing of it.",
-                        screen("add-project").id("unlinked-dialog").built("s-both-unlinked").cut(425, 78, 472, 640),
-                    ),
-                    step(
-                        "unlinked-why",
-                        "The pointer over its row",
-                        "The tooltip says what it can't do, as a row that failed says why.",
-                        screen("add-project-settled-why-unlinked").id("unlinked-why-dialog").built("s-both-unlinked").cut(425, 78, 715, 640),
-                    ),
-                    step(
-                        "both-new-local",
-                        "A new repository, not on GitHub",
-                        "Its step says the same as the row will, before there's a row to say it.",
-                        screen("add-project-settled-new").id("both-new-local-dialog").built("s-new-local-both").cut(425, 78, 472, 250),
-                    ),
-                ]),
+        section("Where workspaces run").id("providers").of([
+            says("What's decided is at the top of the board: where a repository can run, when a clone is made, and whose the choice of a folder is. These steps draw what the dialog says of it on a hub with a provider besides its own machine. On a hub with only its own machine nothing here shows, and the dialog is as above."),
+            says("The owner proposed the warning on the row on 2026-12-12, so the line under the box says nothing of providers, and chose its words the same day. The mark sits where GitHub's would be, and the row's tooltip says why. The words name no provider and no kind of provider: they say what can use the repository, which is a workspace that runs directly on the hub's machine. A sandbox on that machine doesn't, and neither does another machine, so directly is the word that draws the line. This Mac stands for the hub's machine as Settings names it. The Providers page says the other side, since a provider can be set up after a project: that a provider clones each repository, and which ones it can't run. That's the providers work's to design, as #3747."),
+            grid(4).gap(Space::XXLarge).of([
+                step(
+                    "unlinked",
+                    "A folder that isn't on GitHub",
+                    "Its row has a warning mark at its end. The line under the box says nothing of it.",
+                    screen("add-project").id("unlinked-dialog").built("s-both-unlinked").cut(425, 78, 472, 640),
+                ),
+                step(
+                    "unlinked-why",
+                    "The pointer over its row",
+                    "The tooltip says what it can't do, as a row that failed says why.",
+                    screen("add-project-settled-why-unlinked").id("unlinked-why-dialog").built("s-both-unlinked").cut(425, 78, 715, 640),
+                ),
+                step(
+                    "both-new-local",
+                    "A new repository, not on GitHub",
+                    "Its step says the same as the row will, before there's a row to say it.",
+                    screen("add-project-settled-new").id("both-new-local-dialog").built("s-new-local-both").cut(425, 78, 472, 250),
+                ),
             ]),
-            section("A project of several repositories, in the rest of the app").id("several").of([
-                says("Northwind holds three repositories and signal-box one. Each place is its whole window. A project of one repository asks nothing more than it does today, and says one thing more: its top bar names the repository too."),
-                grid(2).gap(Space::XXLarge).of([
-                    place(
-                        "several-new",
-                        "Making a workspace",
-                        "Beside the project is the repository the workspace works in, which opens a menu of the project's repositories. It starts on the one chosen last. A project of one repository has no second choice.",
-                        screen("new-workspace-repository").built("p-multi").window().ring(411, 89, 156, 146),
-                    ),
-                    place(
-                        "several-says",
-                        "Where a workspace says its repository",
-                        "The top bar names the repository before the branch, in every project, one of a single repository too: the owner said on 2026-12-12 that it's good to know which repository a workspace is in, beside its branch. The sidebar's rows don't, since a row is named for its task and the project already groups them.",
-                        screen("conversation").built("p-multi").window().ring(386, 6, 304, 28),
-                    ),
-                    place(
-                        "several-settings",
-                        "A project's settings",
-                        "Settings lists each project under the person's own pages, which the owner called a fine start on 2026-12-11. On 2026-12-12 he kept the page to a project's name and its repositories, so other work adds what else a project has, such as its MCP servers (#3527). Manage repositories opens the box that adds them. Each row says where its repository is kept, which he called fine for now. A row has no menu yet: he wants one, with taking the repository out as its quick way, and it comes with removing (#3745).",
-                        screen("settings-project").built("p-multi").window(),
-                    ),
-                    place(
-                        "one-settings",
-                        "The settings of a project of one repository",
-                        "The same page, with one row under Repositories.",
-                        screen("settings-project-one").built("p-multi").window(),
-                    ),
-                ]),
+        ]),
+        section("A project of several repositories, in the rest of the app").id("several").of([
+            says("Northwind holds three repositories and signal-box one. Each place is its whole window. A project of one repository asks nothing more than it does today, and says one thing more: its top bar names the repository too."),
+            grid(2).gap(Space::XXLarge).of([
+                place(
+                    "several-new",
+                    "Making a workspace",
+                    "Beside the project is the repository the workspace works in, which opens a menu of the project's repositories. It starts on the one chosen last. A project of one repository has no second choice.",
+                    screen("new-workspace-repository").built("p-multi").window().ring(411, 89, 156, 146),
+                ),
+                place(
+                    "several-says",
+                    "Where a workspace says its repository",
+                    "The top bar names the repository before the branch, in every project, one of a single repository too: the owner said on 2026-12-12 that it's good to know which repository a workspace is in, beside its branch. The sidebar's rows don't, since a row is named for its task and the project already groups them.",
+                    screen("conversation").built("p-multi").window().ring(386, 6, 304, 28),
+                ),
+                place(
+                    "several-settings",
+                    "A project's settings",
+                    "Settings lists each project under the person's own pages, which the owner called a fine start on 2026-12-11. On 2026-12-12 he kept the page to a project's name and its repositories, so other work adds what else a project has, such as its MCP servers (#3527). Manage repositories opens the box that adds them. Each row says where its repository is kept, which he called fine for now. A row has no menu yet: he wants one, with taking the repository out as its quick way, and it comes with removing (#3745).",
+                    screen("settings-project").built("p-multi").window(),
+                ),
+                place(
+                    "one-settings",
+                    "The settings of a project of one repository",
+                    "The same page, with one row under Repositories.",
+                    screen("settings-project-one").built("p-multi").window(),
+                ),
             ]),
-            section("On an iPhone").id("phone").of([
-                says("Today, as the gallery draws it. The owner said on 2026-12-12 that the iPhone app leaves managing projects out for now, so it adds no project and has no page for one. It makes a workspace by choosing a project from a list. A project of several repositories would list them under its name, so it's still one tap. A board can't draw a build of the iPhone app yet, so that isn't shown here."),
-                across().gap(Space::XXLarge).of([screen("phone/new-workspace"), screen("phone/workspaces")]),
-            ]),
+        ]),
+        section("On an iPhone").id("phone").of([
+            says("Today, as the gallery draws it. The owner said on 2026-12-12 that the iPhone app leaves managing projects out for now, so it adds no project and has no page for one. It makes a workspace by choosing a project from a list. A project of several repositories would list them under its name, so it's still one tap. A board can't draw a build of the iPhone app yet, so that isn't shown here."),
+            across().gap(Space::XXLarge).of([screen("phone/new-workspace"), screen("phone/workspaces")]),
         ]),
     ])
 }

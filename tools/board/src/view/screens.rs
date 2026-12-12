@@ -7,8 +7,9 @@ use std::path::PathBuf;
 use gpui_kit::{
     AnyElement, App, Global, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div, img, px,
 };
-use look::{Corner, Space, Type, Typeset as _};
+use look::{Corner, Space};
 
+use super::canvas::{Canvas, OnCanvas as _};
 use crate::model::{Cut, Drawn, Screen};
 
 /// Each picture the board shows, by its screen's name and which of the gallery's pictures of it it is.
@@ -80,7 +81,7 @@ pub(super) fn screen(screen: &Screen, window: &Window, cx: &App) -> AnyElement {
         .child(picture)
         .child(
             div()
-                .typeset(Type::Detail, window)
+                .canvas(Canvas::Label, window)
                 .text_color(colors.text_muted)
                 .child(SharedString::from(caption(screen))),
         )

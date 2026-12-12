@@ -1,11 +1,11 @@
 //! The board's own parts, each a function named for what it is.
 
-use look::{Color, Space, Type};
+use look::Color;
 
-use super::layout::{across, stack, text};
+use super::layout::{boxed, text};
 use super::part::{Part, What, here, id_of};
 use crate::id::Id;
-use crate::model::{Align, Arrange, Decided, Drawn, Flex, Said, Sides, Sizing, Status};
+use crate::model::{Arrange, BoxKind, Canvas, Decided, Drawn, Said, Sizing, Status};
 use crate::refusal::{Place, Problem, Refusal};
 
 /// A board, which its file's function returns: `board("Workspace row").of([…])`. It holds a `says` first, then
@@ -49,21 +49,16 @@ pub fn section(title: impl Into<String>) -> Part {
     Part::new(What::Section { id: None, title: title.into(), children: Vec::new(), sizing: Sizing::default() })
 }
 
-/// How wide what's explained is, and its explanation beside it, so they line up down a board.
-const HEADLINE: u16 = 240;
-const EXPLANATION: u16 = 640;
-
-/// A headline explained beside it, such as a principle and its reason or how a value is derived, over a line.
-/// `.of([…])` puts a picture of it under it.
+/// A rule: a headline and its explanation, such as a principle and its reason or how a value is derived, in a row over
+/// a line. `.of([…])` gives it pictures, where its explanation would start and level with its headline, with the
+/// headline over the explanation in the headline's column. Rules in a `stack()` or a `grid(n)` are one list, their
+/// words and pictures at the same edges.
 #[track_caller]
 pub fn explained(headline: impl Into<String>, explanation: impl Into<String>) -> Part {
-    stack().gap(Space::Medium).pad_y(Space::Medium).edge(Color::edge()).sides(Sides::Bottom).of([across()
-        .gap(Space::Large)
-        .align(Align::Start)
-        .of([
-            text(headline).width(HEADLINE).flex(Flex::None).typeset(Type::Body).emphasis(true).ink(Color::text()),
-            text(explanation).width(EXPLANATION).typeset(Type::Body).ink(Color::text_muted()),
-        ])])
+    boxed(BoxKind::Rule).of([
+        text(headline).canvas(Canvas::Headline).ink(Color::text()),
+        text(explanation).canvas(Canvas::Prose).ink(Color::text_muted()),
+    ])
 }
 
 /// A part of a section, under its own heading.
