@@ -34,6 +34,14 @@ codex app-server generate-json-schema --experimental --out /tmp/codex-schema
 
 Generate it from the CLI being qualified: fields and defaults can change between versions. In this version, `thread/start.sandbox` is a string such as `danger-full-access`, while `turn/start.sandboxPolicy` is an object such as `{"type":"dangerFullAccess"}`.
 
+## Files in a prompt
+
+On Codex 0.177.1, `turn/start` and `turn/steer` each take an array of `UserInput` items in `input`. Neither schema, even with experimental fields, has a general file item. A `localImage` gives the model an image. A text item naming a file gives the model just those words. Adding a `mention` with the file's absolute path, relative path or file URI left the contents out too.
+
+Roundhouse puts a short text file in a separate `text` item before the question. Codex passed the contents to the scripted model once, including on a steer with only a file. The completed `userMessage` echoes the input, so the adapter leaves that raw line out of the log when a prompt can include a text file's contents.
+
+On an upgrade, check `UserInput` in the generated `v2/TurnStartParams.json` and `v2/TurnSteerParams.json`. To check what a new file item does, give it a file with a unique word and look for the word in the first model request, before any tool runs.
+
 ## A turn's output
 
 | What | Observed behavior | What an adapter needs to account for |

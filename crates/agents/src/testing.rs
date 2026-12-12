@@ -28,3 +28,20 @@ impl<T: AgentProcess + ?Sized> Asking for T {
         self.control(&Control::Compact { asked, keeping: keeping.map(str::to_string) }).await
     }
 }
+
+#[cfg(test)]
+pub(crate) fn attachment_file(
+    dir: &tempfile::TempDir,
+    name: &str,
+    media_type: protocol::attachment::MediaType,
+    bytes: &[u8],
+) -> AttachmentFile {
+    use protocol::attachment::Attachment;
+    use protocol::model::AttachmentId;
+
+    let path = dir.path().join(name);
+    std::fs::write(&path, bytes).unwrap();
+    let size_bytes = u64::try_from(bytes.len()).unwrap();
+    let attachment = Attachment { id: AttachmentId::from(name), name: name.to_string(), media_type, size_bytes };
+    AttachmentFile { attachment, path: path.to_string_lossy().into_owned() }
+}
