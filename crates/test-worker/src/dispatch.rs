@@ -135,6 +135,7 @@ fn sync_dispatch(
         }))),
         R::WorktreeThere(_) => Ok(W::WorktreeThere(WorktreeThereReply { there: true })),
         R::AddChildWorktree(_) => Err(ApiError::new(ErrorCode::Unsupported, "child worktree creation not scripted")),
+        R::PrepareBaseImage(_) => Err(ApiError::new(ErrorCode::Unsupported, "preparing a base image not scripted")),
         R::GitStatus(_) => Ok(W::GitStatus(GitStatus::default())),
         R::GitDiff(_) => Ok(W::GitDiff(worker.files.whole_diff())),
         R::SummarizeChanges(_) => Ok(W::ChangeSummary(worker.files.summarize_changes())),

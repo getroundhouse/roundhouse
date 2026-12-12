@@ -61,6 +61,7 @@ mod tool_servers;
 mod waits;
 mod worker;
 mod worker_calls;
+mod worker_replies;
 mod workspace_pull_requests;
 mod workspaces;
 mod worktree_folders;
