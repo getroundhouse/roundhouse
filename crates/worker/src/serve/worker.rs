@@ -20,7 +20,7 @@ use protocol::worker::{
     FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ReadRepoUrl, Received, ServeTools, SetupLog,
     SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest, WorkerResponse,
 };
-use scripts::{Setup, run_archive_script, run_setup, stop_setup_script};
+use scripts::{Setup, prepare_base_image, run_archive_script, run_setup, stop_setup_script};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
@@ -311,6 +311,7 @@ pub(super) async fn handle(
             Ok(WorkerResponse::SetupLog(SetupLogReply { text: setup::read_log_tail(&log, SETUP_LOG_TAIL_BYTES) }))
         }
         WorkerRequest::ArchiveScript(asked) => run_archive_script(state, &asked.source, &asked.path, &asked.env).await,
+        WorkerRequest::PrepareBaseImage(asked) => prepare_base_image(state, asked).await,
         WorkerRequest::AttachmentWrite(AttachmentWrite { path, name, data }) => {
             let written = tokio::task::spawn_blocking(move || {
                 crate::attachments::write(Path::new(&path), &name, data.as_slice())
