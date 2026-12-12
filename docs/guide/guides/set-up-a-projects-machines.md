@@ -61,12 +61,12 @@ Roundhouse builds a new image:
 - **When you save an image script,** or change the size.
 - **When you ask,** with **Rebuild** in the project's settings.
 - **When the project's first workspace on a provider is made,** if nothing has built one there yet.
-- **Once a day,** if the default branch has moved since the last one.
-- **Once a week,** whatever has changed, so the agents' command lines in it stay current.
+- **When you make a workspace from an image over a day old,** if the default branch has moved since it was built.
+- **When you make a workspace from an image over a week old,** whatever has changed, so the agents' command lines in it stay current.
 
-Nothing is built as you add a project, so you can choose its providers and set them up first.
+Nothing is built as you add a project, so you can choose its providers and set them up first. Nothing is built for a project while you make no workspaces in it, either.
 
-A new workspace is a copy of the newest image that finished building, and never waits for a newer one that's building. Until the project's first image has built there's none to copy, so a workspace made by then waits for it, and its chat shows the build's log.
+A new workspace is a copy of the newest image that finished building, and never waits for a newer one that's building. So the workspace that finds an image old still starts from it, and the next one starts from the new image. Until the project's first image has built there's none to copy, so a workspace made by then waits for it, and its chat shows the build's log.
 
 An image that fails to build changes nothing. New workspaces go on starting from the last one that built, and the project's settings show the log of the one that failed. If it's the project's first, no workspace starts there until one builds, and a workspace that was waiting shows the log and says so.
 
