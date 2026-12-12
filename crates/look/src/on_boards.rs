@@ -2,9 +2,11 @@
 //! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
 
 use gpui_kit::component::h_flex;
-use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div};
+use gpui_kit::{
+    AnyElement, App, Hsla, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div, rgb,
+};
 
-use crate::colors::colors;
+use crate::colors::{Colors, colors};
 use crate::mark::{Size, still};
 use crate::typography::{Type, Typeset as _};
 use crate::{Chip, ChipKind, ChipSize, Signal, Work};
@@ -32,6 +34,44 @@ impl RenderOnce for Undecided {
 /// agents working together chose.
 pub fn chip_with_signal(signal: Signal, work: Work, title: impl Into<SharedString>) -> Chip {
     crate::chip(ChipKind::Subagent, ChipSize::Regular, title).signalled(signal, work)
+}
+
+/// A workspace's chip or a chat's among a reply's words, with the mark the sidebar and a chat's tab show.
+pub fn small_chip_with_signal(signal: Signal, work: Work, title: impl Into<SharedString>) -> Chip {
+    crate::chip(ChipKind::Subagent, ChipSize::Small, title).signalled(signal, work)
+}
+
+/// A blue no status takes yet, as strong as the green and the red, while a proposal waits for your answer. A draft
+/// until a proposal's chip is built, when it joins the palette.
+const WAITING_BLUE: u32 = 0x60_a8fa;
+
+/// Where a proposal stands, as its chip among a reply's words shows it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProposalStands {
+    /// Waiting for your answer.
+    Waiting,
+    Answered,
+    Withdrawn,
+}
+
+fn blue(_: &Colors) -> Hsla {
+    rgb(WAITING_BLUE).into()
+}
+
+fn faint(colors: &Colors) -> Hsla {
+    colors.text_faint
+}
+
+/// A proposal's small chip among a reply's words, as O13 on the board for agents working together chose: its icon blue
+/// while it waits for you, as a call's proposal chip once answered, and faint with its name struck through once
+/// withdrawn.
+pub fn proposal_chip(stands: ProposalStands, title: impl Into<SharedString>) -> Chip {
+    let chip = crate::chip(ChipKind::Proposal, ChipSize::Small, title);
+    match stands {
+        ProposalStands::Waiting => chip.tinted(blue),
+        ProposalStands::Answered => chip,
+        ProposalStands::Withdrawn => chip.tinted(faint).gone(true),
+    }
 }
 
 /// The mark beside the name, as the site has them.

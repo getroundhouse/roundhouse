@@ -112,7 +112,7 @@ fn going(
         open_tab(id, opens, &tab_title(task, names), &shared.this).into_any_element()
     });
     let says = Says::of(task, names).unwrap_or_else(|| Says::For(group.one().to_string()));
-    in_the_background(("background", task.id.as_str()), mark, says, pointed_at, open, window, cx)
+    in_the_background(("background", task.id.as_str()), mark, said(says), pointed_at, open, window, cx)
 }
 
 /// The ring a monitor has, held still, since nothing runs for it here. Pointing at it says what ends it.
@@ -121,7 +121,7 @@ pub(super) fn wait_line(open: &OpenWait, shared: &Shared, window: &Window, cx: &
     let wait = &open.wait;
     let stop = stop_waiting(&wait.id, &shared.this);
     let mark = ring(TaskRing::Watching, cx);
-    in_the_background(("wait", wait.id.as_str()), mark, Says::For(text), pointed_at, Some(stop), window, cx)
+    in_the_background(("wait", wait.id.as_str()), mark, said(Says::For(text)), pointed_at, Some(stop), window, cx)
 }
 
 /// A wait with no reading says only what it waits on: any wait until the hub has read it, and one the singular tool
@@ -159,17 +159,9 @@ fn stop_waiting(wait: &WaitId, this: &WeakEntity<Transcript>) -> AnyElement {
     .into_any_element()
 }
 
-/// The button says what it does when pointed at, so the rest of the line says where it runs, and gives way to the
-/// button, which stays at the far end.
-fn in_the_background(
-    (kind, key): (&str, &str),
-    lead: AnyElement,
-    says: Says,
-    pointed_at: &'static str,
-    button: Option<AnyElement>,
-    window: &Window,
-    cx: &App,
-) -> Div {
+/// What a task's line says, and what an assistive app reads it as: the command as code where the agent didn't say what
+/// it's for.
+fn said(says: Says) -> (Div, String) {
     let words = match &says {
         Says::For(what) => clipped(what.clone()),
         Says::Runs(command) => div()
@@ -180,6 +172,20 @@ fn in_the_background(
             .child(div().flex_none().child(UNDESCRIBED))
             .child(look::pill(look::PillKind::Plain, command.clone())),
     };
+    (words, says.into_words())
+}
+
+/// The button says what it does when pointed at, so the rest of the line says where it runs, and gives way to the
+/// button, which stays at the far end.
+pub(crate) fn in_the_background(
+    (kind, key): (&str, &str),
+    lead: AnyElement,
+    (words, label): (Div, String),
+    pointed_at: &'static str,
+    button: Option<AnyElement>,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let described = div()
         .id(ElementId::Name(format!("{kind}-{key}").into()))
         .flex()
@@ -188,9 +194,7 @@ fn in_the_background(
         .items_center()
         .gap(look::Space::Small)
         .child(lead)
-        .child(
-            words.id(ElementId::Name(format!("{kind}-text/{key}").into())).aria_label(says.into_words()).test_support(),
-        )
+        .child(words.id(ElementId::Name(format!("{kind}-text/{key}").into())).aria_label(label).test_support())
         .says(pointed_at, window)
         .test_support();
     tail_line(window, cx).child(described).when_some(button, |line, button| line.child(div().flex_none().child(button)))

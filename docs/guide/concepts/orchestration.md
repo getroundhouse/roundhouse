@@ -31,11 +31,17 @@ Work that needs a separate checkout is always a workspace, so you can see its ch
 
 An agent doesn't keep checking on the agents it's waiting for. It follows their chats, for one turn or until it stops following, and hears when one finishes, needs an answer or fails, free to go on with other work meanwhile. With nothing left to do, it ends its turn, and the next thing it hears starts another.
 
+It follows pull requests the same way, until their required checks pass or they merge, as it chooses. It hears each thing that happens once, in its chat, such as a check that fails, a conflict or a review asking for changes, and the follow goes on past it. So an agent can fix a failed check, or leave it to you, and still hear when the checks pass.
+
+You can stop a follow yourself, in the chat that's following.
+
 Starting a chat doesn't follow it, so an agent chooses each time: it follows a workspace it hands work to, and leaves one it started for you to take over.
 
 ## Handling questions and proposals
 
 A chat that an agent started asks questions and makes proposals as any chat does, and waits for an answer. You choose who answers: you, in that chat, or an agent that follows it, such as the one that started it, which can answer itself or bring it to you. Say which in your prompt.
+
+Only you can approve a chat's plan, or let it run a command, reach the network or a file, or answer a tool server. When a chat waits for you like this, an agent that follows it is told so, and what for, so it can bring it to you.
 
 ## How it works
 
@@ -46,6 +52,7 @@ Agents have Roundhouse's tools, in its MCP server, `roundhouse`, which control R
 - list workspaces and chats, such as those working, those waiting on someone, or those it started;
 - read a chat's replies;
 - follow a chat, for one turn or until it stops following, to hear when it finishes, needs an answer or fails;
+- follow pull requests, until their required checks pass or they merge, to hear each check that fails, each conflict and each review asking for changes;
 - send a chat a prompt, which steers its agent or waits in its queue, as one of yours does;
 - answer a chat's question or proposal;
 - stop a chat's turn, close a chat, or archive a workspace.

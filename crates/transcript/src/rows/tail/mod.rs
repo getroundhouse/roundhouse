@@ -5,6 +5,7 @@
 mod background;
 
 mod ending;
-pub(crate) use ending::working_line_of;
+pub(crate) use background::in_the_background;
+use ending::tail_line;
 pub(super) use ending::{EndOfChat, Waiting, render_tail, waiting};
-use ending::{clipped, tail_line};
+pub(crate) use ending::{clipped, working_line_of};
