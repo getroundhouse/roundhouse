@@ -186,7 +186,9 @@ impl Around {
                     let proposal = m.proposals_by_id.get(id).cloned();
                     Some(Answers { id: id.clone(), revision: *revision, proposal })
                 }
-                PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Unknown => None,
+                PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => {
+                    None
+                }
             };
         }
         if let EventBody::ApprovalRequested { approval_id, .. } = body {

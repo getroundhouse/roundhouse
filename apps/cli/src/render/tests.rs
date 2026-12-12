@@ -179,6 +179,8 @@ fn a_prompt_says_whether_the_person_wrote_it_or_the_hub_did() {
     assert_eq!(prompted(&PromptFrom::Person, "Fix it", &[]), "you: Fix it");
     assert_eq!(prompted(&answer, "I chose B", &[]), "hub, with your response: I chose B");
     assert_eq!(prompted(&PromptFrom::Unknown, "Go on", &[]), "hub: Go on", "one a newer hub wrote");
+    let brief = PromptFrom::Session { session: "s-split".into() };
+    assert_eq!(prompted(&brief, "Move it", &[]), "hub: Move it", "one another chat's agent wrote");
 }
 
 #[test]

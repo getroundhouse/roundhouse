@@ -1,8 +1,10 @@
 #![cfg(test)]
+use protocol::capability::Control;
 use protocol::capability::conversation::Start;
+use protocol::capability::prompts::Extras;
 use protocol::event::{AgentRunState, ContentBlock, EventBody, TurnOutcome};
 use protocol::model::Seq;
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
 use super::harness::{Harness, msg_chunk, thought_chunk, update};
@@ -83,6 +85,26 @@ async fn idle_prompt_is_taken_on_write_before_any_model_output() {
     agent.stop().await;
 
     assert_eq!(seen, [Order::Taken(Seq::FIRST), Order::Running]);
+}
+
+#[tokio::test]
+async fn a_prompts_hidden_context_is_its_first_block_before_how_to_talk() {
+    let script = json!([{"on": "session/prompt", "at": 1, "actions": []}]);
+    let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
+    let agent = h.started().await;
+    let sender = PromptFrom::Session { session: "s-split".into() }.hidden_context().unwrap();
+    let (prompt, extras) =
+        (Prompt::new("Move the JSON parser"), Extras { context: Some(sender.clone()), ..Extras::default() });
+
+    agent.control(&Control::Prompt { seq: Seq::FIRST, prompt: prompt.said_out_loud(), extras }).await.unwrap();
+
+    let asked = h.request("session/prompt").await;
+    let told: Vec<&str> =
+        asked["params"]["prompt"].as_array().unwrap().iter().map(|block| block["text"].as_str().unwrap()).collect();
+    assert_eq!(told[0], sender);
+    assert!(told[1].starts_with("(Roundhouse: the person said this out loud"), "{told:?}");
+    assert_eq!(told[2..], ["Move the JSON parser"]);
+    agent.stop().await;
 }
 
 #[tokio::test]

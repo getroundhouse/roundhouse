@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 use prompt::user_message;
 use protocol::attachment::AttachmentFile;
 use protocol::capability::approvals::Decision;
+use protocol::capability::prompts::Extras;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{ApprovalId, Seq};
 use protocol::prompt::Prompt;
@@ -233,12 +234,13 @@ impl ClaudeProcess {
         &self,
         seq: Seq,
         prompt: &Prompt<AttachmentFile>,
+        extras: &Extras,
     ) -> Result<(), AgentError> {
         let message = if prompt.files.is_empty() {
-            user_message(prompt)
+            user_message(prompt, extras.context.as_deref())
         } else {
-            let prompt = prompt.clone();
-            match tokio::task::spawn_blocking(move || user_message(&prompt)).await {
+            let (prompt, context) = (prompt.clone(), extras.context.clone());
+            match tokio::task::spawn_blocking(move || user_message(&prompt, context.as_deref())).await {
                 Ok(message) => message,
                 Err(e) => std::panic::resume_unwind(e.into_panic()),
             }
@@ -255,7 +257,7 @@ impl ClaudeProcess {
     pub(in super::super) async fn ask_to_compact(&self, asked: Seq, keeping: Option<&str>) -> Result<(), AgentError> {
         let text = keeping.map_or_else(|| "/compact".to_string(), |keeping| format!("/compact {keeping}"));
         let asked_for = ToCompact { keeping: keeping.map(str::to_string) };
-        send(self, asked, user_message(&Prompt::new(text)), Some(asked_for)).await
+        send(self, asked, user_message(&Prompt::new(text), None), Some(asked_for)).await
     }
 
     /// Stops the turn, and drops the prompts queued for later turns.

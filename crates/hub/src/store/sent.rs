@@ -19,11 +19,11 @@ fn sent_by_the_person(body: &EventBody) -> bool {
 }
 
 /// Their prompt, or the hub telling the agent their answer to a proposal, which is their act too. News of a follow is
-/// the hub's, which moves nothing of when they were last active.
+/// the hub's, and a brief is another chat's agent's, neither of which moves anything of when they were last active.
 pub(super) fn queued_by_the_person(from: &PromptFrom) -> bool {
     match from {
         PromptFrom::Person | PromptFrom::ProposalResponse { .. } => true,
-        PromptFrom::Follow { .. } | PromptFrom::Unknown => false,
+        PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => false,
     }
 }
 

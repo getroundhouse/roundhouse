@@ -269,3 +269,25 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
         assert_eq!(from, told, "{news} reads, recorded");
     }
 }
+
+/// As the hub queues a brief another chat's agent wrote, records it as it's sent, and lists it among the chat's
+/// prompts.
+#[test]
+fn a_prompt_another_chat_sent_keeps_its_form() {
+    let sent_by = json!({"from": "session", "session": "s-split"});
+    let from = || PromptFrom::Session { session: "s-split".into() };
+    let text = "Move the JSON parser";
+
+    let queued = json!({"client_msg_id": "brief:f-1", "text": text, "from": sent_by});
+    keeps_its_json_form(
+        &queued,
+        &QueuedPrompt { client_msg_id: "brief:f-1".into(), prompt: Prompt::new(text), from: from(), compaction: None },
+    );
+    let recorded = json!({"type": "user_prompt", "client_msg_id": "brief:f-1", "text": text, "from": sent_by});
+    keeps_its_json_form(
+        &recorded,
+        &EventBody::UserPrompt { client_msg_id: Some("brief:f-1".into()), prompt: Prompt::new(text), from: from() },
+    );
+    let line = json!({"seq": 7, "place": 6, "text": text, "files": 0, "from": sent_by});
+    keeps_its_json_form(&line, &PromptLine::new(Seq::new(7), text, 0).placed(Place::new(6)).written_by(from()));
+}

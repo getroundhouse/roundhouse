@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use protocol::attachment::Attachment;
-use protocol::capability::Control;
 use protocol::capability::approvals::Decision;
+use protocol::capability::prompts::Extras;
+use protocol::capability::{Capabilities, Control};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::model::{ApprovalId, AttachmentId, ClientDevice, ClientMessageId, Seq, SetupStatus};
@@ -22,8 +23,14 @@ use super::delivery::Handed;
 use crate::hub::Hub;
 
 pub(super) enum Asking {
-    Prompt(Prompt<Attachment>),
-    Compact { keeping: Option<String> },
+    /// `from` says who wrote it, which the agent is told in its hidden context.
+    Prompt {
+        prompt: Prompt<Attachment>,
+        from: PromptFrom,
+    },
+    Compact {
+        keeping: Option<String>,
+    },
 }
 
 pub(super) enum Sent {
@@ -69,27 +76,30 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
 impl LiveSession {
     pub(super) async fn forward(&self, seq: Seq, asking: Asking) -> Result<(), ApiError> {
         match asking {
-            Asking::Prompt(prompt) => {
+            Asking::Prompt { prompt, from } => {
                 // Only now, after waiting on setup, since the worktree has to be ready for them.
                 let placed = self.hub()?.place_attachments(&self.id, &self.workspace_id, &prompt.files).await?;
                 let prompt = prompt.with_files(placed);
-                let extras = protocol::capability::prompts::Extras::default();
+                let extras = Extras { context: from.hidden_context(), ..Extras::default() };
                 self.send_prompt(Sendable { seq, prompt, extras }).await
             }
-            Asking::Compact { keeping } => match self.send_to_agent(Control::Compact { asked: seq, keeping }).await? {
-                Sent::Took => Ok(()),
-                Sent::AfterTheTurn => {
-                    Err(ApiError::new(ErrorCode::Worker, "the agent won't compact while its turn runs"))
+            Asking::Compact { keeping } => {
+                match self.send_to_agent(|_| Control::Compact { asked: seq, keeping: keeping.clone() }).await? {
+                    Sent::Took => Ok(()),
+                    Sent::AfterTheTurn => {
+                        Err(ApiError::new(ErrorCode::Worker, "the agent won't compact while its turn runs"))
+                    }
                 }
-            },
+            }
         }
     }
 
-    pub(super) async fn send_to_agent(&self, control: Control) -> Result<Sent, ApiError> {
+    /// `control` is made for the claims of the run it goes to, which may be a new one the second time.
+    pub(super) async fn send_to_agent(&self, control: impl Fn(&Capabilities) -> Control) -> Result<Sent, ApiError> {
         // Twice, because the agent can exit between checking on it and sending to it.
         for _ in 0..2 {
             let link = self.ensure_agent().await?;
-            match self.control_agent(&link, control.clone()).await? {
+            match self.control_as_claimed(&link, &control).await? {
                 Delivery::Delivered => return Ok(Sent::Took),
                 Delivery::AfterTheTurn => return Ok(Sent::AfterTheTurn),
                 Delivery::AgentNotRunning => {}
@@ -125,7 +135,7 @@ impl LiveSession {
         self.record_carrying(hub, client_msg_id, prompt, PromptFrom::Person, sent).await
     }
 
-    /// `None` for the prompt if it had been recorded already. Only the person's names an untitled chat. `sending`
+    /// `None` for the prompt if it had been recorded already. Only a written one names an untitled chat. `sending`
     /// decides what it does to conversation mode, and whether it goes as said out loud.
     pub(in super::super) async fn record_carrying(
         &self,
@@ -136,7 +146,7 @@ impl LiveSession {
         sending: Sending<'_>,
     ) -> Result<(Seq, Option<Prompt<Attachment>>), ApiError> {
         self.can_be_asked(hub).await?;
-        let person = from.is_person();
+        let written = from.is_written();
         let (event, duplicate, prompt) = {
             let _in_order = self.recording.lock().await;
             // Decided in order with what's recorded, which is all that turns the mode on or off.
@@ -153,7 +163,7 @@ impl LiveSession {
         if duplicate {
             return Ok((event.seq, None));
         }
-        if person {
+        if written {
             hub.title_from_prompt(&self.id, &self.workspace_id, &prompt).await;
         }
         Ok((event.seq, Some(prompt)))

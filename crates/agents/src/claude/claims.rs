@@ -6,6 +6,7 @@ pub(super) fn claims() -> Capabilities {
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Given });
     claims.prompts.images = Some(Claimed {});
     claims.prompts.steer = Some(Claimed {});
+    claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
     claims.output.thinking = Some(output::Thinking { default: output::ThinkingForm::Summary, others: Vec::new() });
     claims.output.stream_thinking = Some(Claimed {});

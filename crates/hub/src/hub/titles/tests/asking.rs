@@ -16,8 +16,9 @@ fn a_model_is_asked_about_every_prompt_in_order_under_what_to_make_of_them() {
 }
 
 #[test]
-fn a_model_is_asked_only_about_what_the_person_wrote() {
+fn a_model_is_asked_only_about_what_the_person_or_another_chat_wrote() {
     let mut prompts = lines(&["Fix the login", "I chose B, in your proposal", "Now add a test"]);
+    prompts[0] = prompts[0].clone().written_by(PromptFrom::Session { session: "s-split".into() });
     prompts[1] = prompts[1]
         .clone()
         .written_by(PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST });

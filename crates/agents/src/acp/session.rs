@@ -93,9 +93,10 @@ pub(crate) fn config_offers_value(options: &[ConfigOption], config_id: &str, tar
         .is_some_and(|option| option.options.iter().any(|choice| choice.value == target))
 }
 
-pub(crate) fn prompt_blocks(prompt: &Prompt<AttachmentFile>) -> Vec<Value> {
+/// Reads the files it gives in full.
+pub(crate) fn prompt_blocks(prompt: &Prompt<AttachmentFile>, hidden_context: Option<&str>) -> Vec<Value> {
     let mut content: Vec<Value> =
-        crate::spoken::how_to_talk(prompt).map(|told| json!({ "type": "text", "text": told })).into_iter().collect();
+        crate::told::before(prompt, hidden_context).map(|told| json!({ "type": "text", "text": told })).collect();
     content.extend(crate::attachments::file_content_blocks(prompt, |media_type, data| {
         json!({
             "type": "image",

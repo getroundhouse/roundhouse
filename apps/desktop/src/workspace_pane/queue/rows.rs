@@ -81,7 +81,7 @@ impl WorkspacePane {
         };
         let answers = match &prompt.from {
             PromptFrom::ProposalResponse { proposal, revision } => Some((answered(proposal), *revision)),
-            PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Unknown => None,
+            PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => None,
         };
         let editing = self.queue_edit.as_ref().filter(|editing| editing.was.client_msg_id == *id);
         if let Some(editing) = editing {

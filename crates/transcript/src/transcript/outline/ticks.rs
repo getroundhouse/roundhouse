@@ -115,7 +115,7 @@ impl Outline {
                         PromptFrom::Follow { news, .. } => {
                             told(crate::follow_news_icon(news), crate::rows::follow_news_said(news, line.text()))
                         }
-                        PromptFrom::Person | PromptFrom::Unknown => {
+                        PromptFrom::Person | PromptFrom::Session { .. } | PromptFrom::Unknown => {
                             number += 1;
                             Kind::Prompt { line: line.clone(), number }
                         }

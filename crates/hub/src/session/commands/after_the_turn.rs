@@ -3,8 +3,8 @@
 //! them.
 
 use protocol::attachment::AttachmentFile;
-use protocol::capability::Control;
 use protocol::capability::prompts::Extras;
+use protocol::capability::{Capabilities, Control};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
 use protocol::model::Seq;
@@ -22,8 +22,13 @@ pub(in super::super) struct Sendable {
 }
 
 impl Sendable {
-    fn control(&self) -> Control {
-        Control::Prompt { seq: self.seq, prompt: self.prompt.clone(), extras: self.extras.clone() }
+    /// A run that doesn't claim hidden context gets the prompt without it, rather than refusing the prompt.
+    fn control(&self, claims: &Capabilities) -> Control {
+        let mut extras = self.extras.clone();
+        if claims.prompts.hidden_context.is_none() {
+            extras.context = None;
+        }
+        Control::Prompt { seq: self.seq, prompt: self.prompt.clone(), extras }
     }
 }
 
@@ -105,7 +110,7 @@ impl LiveSession {
     async fn send_or_keep(&self, mut prompt: Sendable) -> Result<(), ApiError> {
         // Twice, since the turn may have ended between the run refusing it and the hub taking that in.
         for _ in 0..2 {
-            match self.send_to_agent(prompt.control()).await? {
+            match self.send_to_agent(|claims| prompt.control(claims)).await? {
                 Sent::Took => return Ok(()),
                 Sent::AfterTheTurn => match self.refused(prompt) {
                     Refused::Kept => return Ok(()),

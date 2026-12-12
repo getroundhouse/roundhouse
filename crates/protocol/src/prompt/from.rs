@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{FollowId, FollowNews, ProposalId, RevisionNumber};
+use crate::link::Link;
+use crate::model::{FollowId, FollowNews, ProposalId, RevisionNumber, SessionId};
 
 /// A client draws a prompt the hub wrote for what it is, and the hub doesn't count it as the person's words, such as
 /// when it names a chat. The person's prompts are sent without it, so a prompt from before it was said is theirs.
@@ -14,6 +15,9 @@ pub enum PromptFrom {
     ProposalResponse { proposal: ProposalId, revision: RevisionNumber },
     /// The hub telling the agent what happened on one of the chat's follows told through its queue.
     Follow { follow: FollowId, news: FollowNews },
+    /// Another chat's agent wrote it, such as the brief of a workspace that chat started. It's drawn as its text, as
+    /// the person's is. The agent is handed a line naming the chat, in the prompt's hidden context.
+    Session { session: SessionId },
     /// One this build doesn't know, from a newer hub, which isn't the person's.
     #[serde(other)]
     Unknown,
@@ -24,8 +28,31 @@ impl PromptFrom {
         matches!(self, PromptFrom::Person)
     }
 
+    /// Someone wrote it, the person or another chat's agent, rather than the hub, so it can title a chat.
+    pub fn is_written(&self) -> bool {
+        match self {
+            PromptFrom::Person | PromptFrom::Session { .. } => true,
+            PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } | PromptFrom::Unknown => false,
+        }
+    }
+
     pub fn responds_to(&self) -> Option<&ProposalId> {
         if let PromptFrom::ProposalResponse { proposal, .. } = self { Some(proposal) } else { None }
+    }
+
+    /// What the agent is handed before the prompt, in its hidden context, which the record never keeps. Only a prompt
+    /// another chat's agent wrote has any: the chat's link, so the agent doesn't take it for the person's words.
+    pub fn hidden_context(&self) -> Option<String> {
+        match self {
+            PromptFrom::Session { session } => Some(format!(
+                "(Roundhouse: an agent in another chat, {}, sent you this, not the person.)",
+                Link::Session(session.clone())
+            )),
+            PromptFrom::Person
+            | PromptFrom::ProposalResponse { .. }
+            | PromptFrom::Follow { .. }
+            | PromptFrom::Unknown => None,
+        }
     }
 }
 
@@ -46,6 +73,28 @@ mod tests {
         assert_eq!(sent, form);
         assert_eq!(serde_json::from_value::<PromptFrom>(sent).unwrap(), told);
         assert_eq!((told.is_person(), told.responds_to()), (false, None));
+    }
+
+    #[test]
+    fn another_chats_prompt_was_written_and_tells_the_agent_which_chat_sent_it() {
+        let brief = PromptFrom::Session { session: "s-split".into() };
+
+        let sent = serde_json::to_value(&brief).unwrap();
+
+        assert_eq!(sent, serde_json::json!({"from": "session", "session": "s-split"}));
+        assert_eq!(serde_json::from_value::<PromptFrom>(sent).unwrap(), brief);
+        let told = "(Roundhouse: an agent in another chat, roundhouse://chat/s-split, sent you this, not the person.)";
+        assert_eq!(brief.hidden_context().as_deref(), Some(told));
+        assert_eq!((brief.is_person(), brief.is_written()), (false, true));
+        let hubs = [
+            PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber(2) },
+            PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } },
+            PromptFrom::Unknown,
+        ];
+        for from in [PromptFrom::Person].into_iter().chain(hubs.clone()) {
+            assert_eq!(from.hidden_context(), None, "{from:?}");
+        }
+        assert!(PromptFrom::Person.is_written() && hubs.iter().all(|from| !from.is_written()));
     }
 
     #[test]

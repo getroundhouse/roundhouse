@@ -9,6 +9,7 @@ mod covering;
 mod process;
 mod results;
 mod run_files;
+mod told;
 mod tool_servers;
 
 mod login;

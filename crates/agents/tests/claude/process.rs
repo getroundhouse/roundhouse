@@ -128,11 +128,11 @@ fn in_plan_mode(dir: &Path) -> AgentSpec {
     AgentSpec { settings: Settings { mode: Some(fixtures::plan_mode()), ..defaults }, ..spec(dir) }
 }
 
-const READS_TWO_LINES: &str = "read first; read second; printf '%s\\n%s\\n' \"$first\" \"$second\" > lines.tmp; mv lines.tmp lines; exec sleep 100";
+pub(crate) const READS_TWO_LINES: &str = "read -r first; read -r second; printf '%s\\n%s\\n' \"$first\" \"$second\" > lines.tmp; mv lines.tmp lines; exec sleep 100";
 
-async fn two_lines_read(dir: &Path) -> Vec<serde_json::Value> {
+pub(crate) async fn lines_read(dir: &Path) -> Vec<serde_json::Value> {
     let read = dir.join("lines");
-    waiting::task::until(Duration::from_secs(10), "the script to read two lines", || read.exists()).await;
+    waiting::task::until(Duration::from_secs(10), "the script to read its lines", || read.exists()).await;
     let text = std::fs::read_to_string(&read).unwrap();
     text.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
@@ -152,7 +152,7 @@ async fn an_agent_starting_in_plan_mode_is_asked_into_it_before_its_first_prompt
         .unwrap();
     agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
 
-    asked_into_plan_mode_then_prompted(&two_lines_read(dir.path()).await);
+    asked_into_plan_mode_then_prompted(&lines_read(dir.path()).await);
     agent.stop().await;
 }
 
@@ -172,7 +172,7 @@ async fn an_agent_relaunched_in_plan_mode_is_asked_into_it_again() {
     let agent = spawn_at(script(dir.path(), &body), resumed, tx, AgentOptions::default()).await.unwrap();
     agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
 
-    asked_into_plan_mode_then_prompted(&two_lines_read(dir.path()).await);
+    asked_into_plan_mode_then_prompted(&lines_read(dir.path()).await);
     agent.stop().await;
 }
 
