@@ -92,6 +92,9 @@ async fn a_chat_presses_keys_and_chooses_menu_items() {
     let by_menu = done(&helper, Action::Read { window, find: None }).await;
 
     assert!(lines.text.contains("AXTextArea = \"One\nTwo\""), "TextEdit read {}", lines.text);
+    let told_of_menus =
+        lines.text.contains("(menus closed: their items aren't read") && !lines.text.contains("invoke_menu");
+    assert!(told_of_menus, "a read says how to choose a menu item by a tool no agent has: {}", lines.text);
     assert!(by_keys.text.contains(r#"AXTextArea = "Selected by keys""#), "TextEdit read {}", by_keys.text);
     assert!(locked.failed, "typing after Prevent Editing answered {}", locked.text);
     assert!(by_menu.text.contains(r#"AXTextArea = "Selected by keys""#), "TextEdit read {}", by_menu.text);

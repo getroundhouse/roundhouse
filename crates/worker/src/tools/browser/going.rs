@@ -3,7 +3,7 @@
 use protocol::worker::BrowserToolName;
 use serde_json::{Value, json};
 
-use super::definition::{Does, definition};
+use crate::tools::definition::{Does, definition};
 
 pub(crate) const TAKE_SCREENSHOT: &str = BrowserToolName::TakeScreenshot.name();
 pub(crate) const TABS: &str = BrowserToolName::Tabs.name();

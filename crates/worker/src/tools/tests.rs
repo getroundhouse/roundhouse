@@ -8,7 +8,7 @@ use super::*;
 
 fn tools() -> Arc<Tools> {
     let (frames, _) = mpsc::channel(8);
-    Arc::new(Tools::new(Arc::new(Asks::new(frames)), Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll))
+    Arc::new(Tools::for_a_test(Arc::new(Asks::new(frames))))
 }
 
 async fn free_port() -> u16 {

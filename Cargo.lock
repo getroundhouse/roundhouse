@@ -17847,6 +17847,8 @@ dependencies = [
  "agents",
  "anyhow",
  "base64 0.23.1",
+ "computer",
+ "computer-helper-standin",
  "http-body-util",
  "hyper",
  "hyper-util",

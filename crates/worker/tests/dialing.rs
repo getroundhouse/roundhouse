@@ -60,6 +60,8 @@ impl Dialing {
             credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
             // Never run here, since nothing these start opens a terminal.
             pty_starter: "/bin/false".into(),
+            // Never run here, since nothing these start uses apps.
+            computer_helper: worker::ComputerHelper(Program::new("/bin/false", Vec::<String>::new())),
             machine: process::testing::git_environment().given(),
             refused: None,
             timers: worker::Timers::DEFAULT,

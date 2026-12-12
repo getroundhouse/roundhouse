@@ -1,13 +1,12 @@
 //! MCP 2025-06-18, which Codex speaks. It has no tasks extension, which none of its tools needs.
 
-use protocol::Build;
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, diff_comments, follows, proposals, pull_request};
+use super::super::{browser, computer, diff_comments, follows, proposals, pull_request};
 use super::wire::{Code, Headers, RpcError, Said, agrees, listed, unsupported};
 use super::{Called, Served};
 use crate::asks::Asks;
-use crate::tools::Caller;
+use crate::tools::{Caller, Tools};
 
 pub(super) const VERSION: &str = "2025-06-18";
 
@@ -19,14 +18,13 @@ const INSTRUCTIONS: &str = "Roundhouse's tools, for the pull request of the bran
 
 pub(super) async fn request(
     served: Served,
-    asks: &Asks,
-    build: Build,
+    tools: &Tools,
     caller: &Caller,
     headers: &Headers,
     method: &str,
     params: &Map<String, Value>,
 ) -> Result<Value, RpcError> {
-    let session_id = &caller.session_id;
+    let (session_id, asks) = (&caller.session_id, &*tools.asks);
     if method == "initialize" {
         let requested = params.get("protocolVersion").and_then(Value::as_str);
         if headers.version != Said::Nothing {
@@ -38,17 +36,22 @@ pub(super) async fn request(
         let instructions = match served {
             Served::Roundhouse => INSTRUCTIONS,
             Served::Browser => browser::INSTRUCTIONS,
+            Served::Computer => computer::INSTRUCTIONS,
         };
         return Ok(json!({"protocolVersion":VERSION,"capabilities":{"tools":{}},
-            "serverInfo":{"name":served.name(),"version":build.version()},"instructions":instructions}));
+            "serverInfo":{"name":served.name(),"version":tools.build.version()},"instructions":instructions}));
     }
     agrees("MCP-Protocol-Version", &headers.version, Some(VERSION))?;
     match (served, method) {
         (_, "ping") => Ok(json!({})),
         (Served::Roundhouse, "tools/list") => Ok(json!({ "tools": definitions() })),
         (Served::Browser, "tools/list") => Ok(json!({ "tools": browser::definitions() })),
+        (Served::Computer, "tools/list") => Ok(json!({ "tools": computer::definitions() })),
         (Served::Roundhouse, "tools/call") => call(asks, caller, params).await.map(|result| result.legacy()),
         (Served::Browser, "tools/call") => browser::call(asks, session_id, params).await.map(|result| result.legacy()),
+        (Served::Computer, "tools/call") => {
+            computer::call(&tools.computers, asks, caller, params).await.map(|result| result.legacy())
+        }
         _ => Err(RpcError::new(Code::MethodNotFound, format!("there's no method {method} here"))),
     }
 }

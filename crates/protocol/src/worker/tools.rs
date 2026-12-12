@@ -43,6 +43,9 @@ pub const TOOLS_SERVER: &str = "roundhouse";
 /// None of the hub's tool servers is called it either.
 pub const BROWSER_SERVER: &str = "browser";
 
+/// The worker's third server, whose tools use the apps on the worker's machine through a helper for each chat.
+pub const COMPUTER_SERVER: &str = "computer";
+
 /// The tool by which older workers waited on pull requests, before they followed them. A CLI resumed from then can
 /// still list a task it started, which an adapter tells from the agent's other work in the background by this name.
 pub const WAITS_TOOL: &str = "wait_for_pull_requests";

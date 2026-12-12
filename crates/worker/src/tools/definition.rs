@@ -1,23 +1,27 @@
+//! A tool of the browser's or the computer's, defined with hints that say what it does by one rule for both.
+
 use serde_json::{Value, json};
 
 /// What a tool does, which its hints say by one rule for every tool. Whether a CLI asks before a call follows from them
 /// and is the owner's to decide, so no hint is chosen to have a CLI ask or not.
 #[derive(Clone, Copy)]
 pub(super) enum Does {
-    /// It changes nothing a page, a site or another chat sees, as a screenshot doesn't.
+    /// It changes nothing a page, a site, an app or another chat sees, as a screenshot doesn't.
     Reads,
-    /// It changes what this chat's tab shows, or which tab it acts on, and asked again with the same input it does
+    /// It changes what this chat is shown, or which tab it acts on, and asked again with the same input it does
     /// nothing more, as opening an address does. Loading a page is what any visit does, so it isn't destructive.
     Moves,
-    /// As [`Does::Moves`], but asked again it does more, as going back again goes back further.
+    /// As [`Does::Moves`], but asked again it does more, as going back again or scrolling again goes further.
     MovesFurther,
-    /// It does what a page lets a person do, or runs the agent's own code in it, either of which a site may act on,
-    /// such as by taking an order, so it's destructive, and asked again it does it again.
+    /// It does what a page or an app lets a person do, or runs the agent's own code in a page, any of which a site or
+    /// an app may act on, such as by taking an order or saving a file, so it's destructive, and asked again it does it
+    /// again.
     Acts,
 }
 
 impl Does {
-    /// Every tool is open-world, since each reads or acts on pages of the web, which the hub doesn't control.
+    /// Every tool is open-world, since each reads or acts on pages of the web or apps on a computer, which the hub
+    /// doesn't control.
     /// `destructiveHint` and `idempotentHint` mean something only for a tool that isn't read-only, so a read-only tool
     /// has neither.
     fn hints(self) -> Value {

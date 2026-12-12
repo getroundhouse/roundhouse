@@ -1,6 +1,7 @@
-//! What each test of the two servers the worker answers itself sends them, and how it reads what they answer.
+//! What each test of the servers the worker answers itself sends them, and how it reads what they answer.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use protocol::client::ApiError;
 use protocol::worker::{AskAnswer, AskReply, WorkerAsk, WorkerFrame};
@@ -8,11 +9,11 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::tools::Caller;
+use crate::tools::{Caller, Tools};
 
-pub(super) fn asks() -> (Asks, mpsc::Receiver<WorkerFrame>) {
+pub(super) fn asks() -> (Arc<Asks>, mpsc::Receiver<WorkerFrame>) {
     let (frames, sent) = mpsc::channel(8);
-    (Asks::new(frames), sent)
+    (Arc::new(Asks::new(frames)), sent)
 }
 
 pub(super) fn headers(method: &str, name: Option<&str>) -> Headers {
@@ -58,22 +59,32 @@ pub(super) fn caller() -> Caller {
     caller_in(Path::new("/no/worktree"))
 }
 
-pub(super) async fn answered(asks: &Asks, headers: &Headers, body: &[u8]) -> Answer {
+pub(super) async fn answered(asks: &Arc<Asks>, headers: &Headers, body: &[u8]) -> Answer {
     answered_by(asks, &caller(), headers, body).await
 }
 
-pub(super) async fn answered_by(asks: &Asks, caller: &Caller, headers: &Headers, body: &[u8]) -> Answer {
+pub(super) async fn answered_by(asks: &Arc<Asks>, caller: &Caller, headers: &Headers, body: &[u8]) -> Answer {
     answered_at(Served::Roundhouse, asks, caller, headers, body).await
 }
 
 pub(super) async fn answered_at(
     served: Served,
-    asks: &Asks,
+    asks: &Arc<Asks>,
     caller: &Caller,
     headers: &Headers,
     body: &[u8],
 ) -> Answer {
-    match answer(served, asks, Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll, caller, headers, body).await {
+    answered_with(served, &Tools::for_a_test(asks.clone()), caller, headers, body).await
+}
+
+pub(super) async fn answered_with(
+    served: Served,
+    tools: &Tools,
+    caller: &Caller,
+    headers: &Headers,
+    body: &[u8],
+) -> Answer {
+    match answer(served, tools, caller, headers, body).await {
         Reply::Answer(answer) => answer,
         Reply::Accepted => panic!("a request is answered"),
     }

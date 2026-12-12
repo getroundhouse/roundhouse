@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::support::{answered, asks, caller, code, headers, hub_answers, offering_tasks, request};
 use super::*;
 use crate::tools::wait::tests::{ended, waiting};
+use crate::tools::{Tools, pull_requests};
 
 #[tokio::test]
 async fn discovering_says_which_version_it_speaks_and_that_it_has_tools() {
@@ -141,16 +142,7 @@ async fn a_notification_is_taken_and_what_isnt_json_rpc_is_refused() {
     let said = headers("tools/list", None);
     let notification = br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
 
-    let taken = answer(
-        Served::Roundhouse,
-        &asks,
-        Build::UNSTAMPED,
-        crate::Timers::DEFAULT.wait_poll,
-        &caller(),
-        &said,
-        notification,
-    )
-    .await;
+    let taken = answer(Served::Roundhouse, &Tools::for_a_test(asks.clone()), &caller(), &said, notification).await;
     let garbled = answered(&asks, &said, b"{not json").await;
     let refused = [
         (&br#"{"jsonrpc":"2.0","id":3}"#[..], json!(3), "no method"),

@@ -4,7 +4,7 @@
 use protocol::worker::BrowserToolName;
 use serde_json::{Value, json};
 
-use super::definition::{Does, definition};
+use crate::tools::definition::{Does, definition};
 
 pub(crate) const CLICK: &str = BrowserToolName::Click.name();
 pub(crate) const TYPE: &str = BrowserToolName::Type.name();

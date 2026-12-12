@@ -1,12 +1,10 @@
-use std::time::Duration;
-
 use protocol::Build;
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, diff_comments, follows, proposals, pull_request, pull_requests, wait};
+use super::super::{browser, computer, diff_comments, follows, proposals, pull_request, pull_requests, wait};
 use super::Served;
 use crate::asks::Asks;
-use crate::tools::Caller;
+use crate::tools::{Caller, Tools};
 
 /// The MCP version with stateless discovery and tasks.
 pub(in super::super) const VERSION: &str = "2026-07-28";
@@ -147,9 +145,7 @@ impl<'a> Method<'a> {
 /// Takes only a JSON-RPC request or notification, since a client sends nothing else.
 pub(in super::super) async fn answer(
     served: Served,
-    asks: &Asks,
-    build: Build,
-    wait_poll: Duration,
+    tools: &Tools,
     caller: &Caller,
     headers: &Headers,
     body: &[u8],
@@ -172,7 +168,7 @@ pub(in super::super) async fn answer(
     };
     let Some(id) = id else { return Reply::Accepted };
     let params = message.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
-    let outcome = request(served, asks, build, wait_poll, caller, headers, method, &params).await;
+    let outcome = request(served, tools, caller, headers, method, &params).await;
     Reply::Answer(Answer { id, outcome })
 }
 
@@ -180,12 +176,9 @@ fn refused(id: Value, code: Code, message: impl Into<String>) -> Reply {
     Reply::Answer(Answer { id, outcome: Err(RpcError::new(code, message)) })
 }
 
-#[expect(clippy::too_many_arguments, reason = "what each request is answered from, which each part passes on")]
 async fn request(
     served: Served,
-    asks: &Asks,
-    build: Build,
-    wait_poll: Duration,
+    tools: &Tools,
     caller: &Caller,
     headers: &Headers,
     name: &str,
@@ -193,8 +186,9 @@ async fn request(
 ) -> Result<Value, RpcError> {
     let method = Method::named(name);
     if method == Method::Initialize || matches!(&headers.version, Said::Value(v) if v == super::legacy::VERSION) {
-        return super::legacy::request(served, asks, build, caller, headers, name, params).await;
+        return super::legacy::request(served, tools, caller, headers, name, params).await;
     }
+    let (asks, wait_poll) = (&*tools.asks, tools.wait_poll);
     let session_id = &caller.session_id;
     agrees("MCP-Protocol-Version", &headers.version, version(params))?;
     agrees("Mcp-Method", &headers.method, Some(name))?;
@@ -211,7 +205,7 @@ async fn request(
         requested => return Err(unsupported(requested)),
     }
     match (served, method) {
-        (_, Method::Discover) => Ok(discover(served, build)),
+        (_, Method::Discover) => Ok(discover(served, tools.build)),
         (_, Method::Ping) => Ok(json!({ "resultType": "complete" })),
         (_, Method::ListTools) => Ok(json!({
             "resultType": "complete",
@@ -223,6 +217,9 @@ async fn request(
         (Served::Browser, Method::CallTool) => {
             browser::call(asks, session_id, params).await.map(|called| called.to_json())
         }
+        (Served::Computer, Method::CallTool) => {
+            computer::call(&tools.computers, &tools.asks, caller, params).await.map(|called| called.to_json())
+        }
         // A worker of this build starts no task, but a CLI resumed from before can ask after a wait an older one did.
         // Goes at worker protocol 8: these three, with the hub's wait asks they answer from.
         (Served::Roundhouse, Method::GetTask) => wait::get(asks, wait_poll, session_id, task_in(params, name)?).await,
@@ -232,8 +229,8 @@ async fn request(
             wait::get(asks, wait_poll, session_id, task).await.map(|_| json!({ "resultType": "complete" }))
         }
         (Served::Roundhouse, Method::CancelTask) => wait::cancel(asks, session_id, task_in(params, name)?).await,
-        // The browser's tools have no tasks, so it has none of their methods.
-        (Served::Browser, Method::GetTask | Method::UpdateTask | Method::CancelTask)
+        // The browser's and the computer's tools have no tasks, so they have none of their methods.
+        (Served::Browser | Served::Computer, Method::GetTask | Method::UpdateTask | Method::CancelTask)
         | (_, Method::Initialize | Method::Other(_)) => {
             Err(RpcError::new(Code::MethodNotFound, format!("there's no method {name} here")))
         }
@@ -281,10 +278,11 @@ pub(super) fn unsupported(requested: Option<&str>) -> RpcError {
 }
 
 fn definitions(served: Served) -> Vec<Value> {
-    if served == Served::Browser {
-        return browser::definitions();
+    match served {
+        Served::Roundhouse => listed(pull_requests::definition()),
+        Served::Browser => browser::definitions(),
+        Served::Computer => computer::definitions(),
     }
-    listed(pull_requests::definition())
 }
 
 /// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
@@ -304,6 +302,7 @@ fn discover(served: Served, build: Build) -> Value {
     let (capabilities, instructions) = match served {
         Served::Roundhouse => (json!({ "tools": {}, "extensions": { TASKS: {} } }), INSTRUCTIONS),
         Served::Browser => (json!({ "tools": {} }), browser::INSTRUCTIONS),
+        Served::Computer => (json!({ "tools": {} }), computer::INSTRUCTIONS),
     };
     json!({
         "resultType": "complete",
