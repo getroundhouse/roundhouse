@@ -11707,6 +11707,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "publish"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "fetching",
+ "protocol",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "update-feed",
+]
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

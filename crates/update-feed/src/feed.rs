@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use protocol::checksum::Sha256;
 use protocol::versions::Versions;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Floors;
 
@@ -24,11 +24,13 @@ struct Package {
     #[serde(rename = "UpdatesFrom")]
     updates_from: Option<String>,
     #[serde(rename = "Hub")]
-    hub: Option<HubArchive>,
+    hub: Option<Archive>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub struct HubArchive {
+/// A file a release publishes beside the feed, such as its hub or one of its providers, as something the
+/// workflow signed describes it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Archive {
     /// Its name beside the feed.
     #[serde(rename = "FileName")]
     pub file_name: String,
@@ -42,7 +44,7 @@ pub struct HubArchive {
 #[error("the archive's SHA-256 in the update feed, {0}, isn't 64 hexadecimal digits")]
 pub struct BadChecksum(String);
 
-impl HubArchive {
+impl Archive {
     pub fn sha256_bytes(&self) -> Result<[u8; 32], BadChecksum> {
         self.sha256.parse().map(Sha256::bytes).map_err(|_| BadChecksum(self.sha256.clone()))
     }
@@ -63,7 +65,7 @@ pub struct Release<'a> {
     /// `None` when it updates from any.
     pub updates_from: Option<&'a str>,
     /// The archive of its hub. `None` on a channel that publishes none, and from a release from before releases did.
-    pub hub: Option<&'a HubArchive>,
+    pub hub: Option<&'a Archive>,
 }
 
 /// Where an update goes from: the running release, the release of the hub whose database it migrates next, and the
@@ -127,7 +129,7 @@ impl Feed {
 
     /// The releases newer than `running` that take over from it with workers of `oldest` at work, each with the archive
     /// of its hub, newest first. A release with no archive is left out.
-    pub fn hub_updates(&self, running: &str, oldest: u32) -> Result<Vec<(&str, &HubArchive)>, BadVersion> {
+    pub fn hub_updates(&self, running: &str, oldest: u32) -> Result<Vec<(&str, &Archive)>, BadVersion> {
         // Its database is from its own release, which it migrated as it started.
         let from = Running { version: running, hub: HubRelease::On(running), workers: Some(oldest) };
         let running = order_of(running)?;
@@ -239,7 +241,7 @@ pub fn is_release(version: &str) -> bool {
     order_of(version).is_ok()
 }
 
-fn order_of(version: &str) -> Result<[u64; 3], BadVersion> {
+pub(crate) fn order_of(version: &str) -> Result<[u64; 3], BadVersion> {
     let bad = || BadVersion(version.to_string());
     let numbers: Vec<u64> = version.split('.').map(str::parse).collect::<Result<_, _>>().map_err(|_| bad())?;
     numbers.try_into().map_err(|_| bad())
