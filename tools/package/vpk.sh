@@ -100,7 +100,8 @@ built_providers() {
 provider_archive() {
   local program=$1 archive=$2 held name
   name="$(basename "$program")"
-  tar -czf "$archive" -C "$(dirname "$program")" "$name"
+  # Without this, macOS's tar adds a `._` file for a program that has extended attributes.
+  COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$program")" "$name"
   held="$(tar -tvzf "$archive")"
   [ "$(wc -l <<< "$held")" -eq 1 ] || die "$(basename "$archive") holds more than the provider: $held"
   grep -qE "^-rwxr-xr-x .* $name\$" <<< "$held" || die "$(basename "$archive") doesn't hold $name, executable"

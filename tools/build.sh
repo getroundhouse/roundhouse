@@ -17,10 +17,12 @@ BINARIES=(roundhouse-desktop roundhoused roundhouse)
 # The library `/usr/bin/perl` loads to pause what's playing while dictating, which the app looks for beside its binary.
 NOW_PLAYING=libroundhouse_now_playing.dylib
 # The providers a release publishes apart from the hub, by the names they're listed under, where each runs.
-# The one named N is the package N-provider, and its program is roundhouse-N. *Unconfirmed:* that a Mac's release
-# publishes microsandbox's, which runs there too.
+# The one named N is the package N-provider, and its program is roundhouse-N. microsandbox runs VMs on Linux and on a
+# Mac, and nowhere else.
 PROVIDERS=()
-[ "$(uname -s)" != Linux ] || PROVIDERS=(microsandbox)
+case "$(uname -s)" in
+  Linux | Darwin) PROVIDERS=(microsandbox) ;;
+esac
 # On Windows this runs in Git's bash.
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) EXE=.exe ;;
