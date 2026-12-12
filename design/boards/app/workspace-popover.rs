@@ -14,8 +14,9 @@ pub fn workspace_popover() -> Board {
                 )]),
             ]),
             section("Workspace details").id("details").width(380).of([
-                says("Copy the name including its number, or the full path even when only its end fits."),
+                says("Hover over Name to show Copy beside the workspace name. The train stays at the far right. Hover over Path to show Copy at the end of that row."),
                 frame("copy", client_ui::on_boards::workspace_popover(WorkspaceView::Station)),
+                says("Both buttons show when you use the keyboard. Copy includes the number in a name and the full path even when only its end fits."),
                 part("A different worker version").width(380).of([
                     says("The worker’s version appears when it differs from the hub’s. The next version follows if known."),
                     frame("moving", client_ui::on_boards::workspace_popover(WorkspaceView::Moving)),

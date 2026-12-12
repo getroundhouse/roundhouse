@@ -1,6 +1,5 @@
 //! The desktop title's card and the station it can open, drawn only for design boards.
 
-mod map;
 mod stations;
 mod workspace_popover;
 

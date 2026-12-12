@@ -3,8 +3,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{
-    App, Bounds, Context, DismissEvent, Entity, EntityId, EventEmitter, FocusHandle, Pixels, Point, Subscription, Task,
-    WeakEntity, WeakFocusHandle, Window,
+    App, Bounds, Context, DismissEvent, Entity, EntityId, EventEmitter, FocusHandle, KeyDownEvent, Pixels, Point,
+    Subscription, Task, WeakEntity, WeakFocusHandle, Window,
 };
 
 use super::card::OpenChange;
@@ -131,12 +131,31 @@ impl Shown {
         self.set_open(open, window, cx);
     }
 
+    pub(super) fn escape(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.open && self.holders.is_empty() {
+            cx.stop_propagation();
+            self.dismiss(window, cx);
+        }
+    }
+
+    fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.timer = None;
+        self.on.card = false;
+        // Return focus to the title before its buttons disappear. Escape's focus event belongs to this dismissal.
+        if let Some((focus, _)) = &self.focus
+            && focus.card.contains_focused(window, cx)
+        {
+            self.on.focus = window.last_input_was_keyboard().then_some(Focused::Trigger);
+            window.focus(&focus.trigger, cx);
+        }
+        self.set_open(false, window, cx);
+    }
+
     /// Closes the card for a press off it, unless the press is on what it's for, whose own tap does that.
     pub(super) fn pressed_off_the_card(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let on_trigger = self.trigger_at.get().is_some_and(|trigger| trigger.contains(&at));
         if !on_trigger && self.holders.is_empty() {
-            self.timer = None;
-            self.set_open(false, window, cx);
+            self.dismiss(window, cx);
         }
     }
 
@@ -156,7 +175,7 @@ impl Shown {
         let focus = Focus { trigger: cx.focus_handle().tab_stop(true), card: cx.focus_handle() };
         // Only from the keyboard. A click comes from the pointer, which shows it once it has rested.
         let came = cx.on_focus_in(&focus.trigger, window, |shown, window, cx| {
-            if window.last_input_was_keyboard() {
+            if window.last_input_was_keyboard() && shown.on.focus != Some(Focused::Trigger) {
                 shown.focused(window, cx);
             }
         });
@@ -197,7 +216,7 @@ impl Shown {
     /// card is for.
     fn focus_left_card(&mut self, left: &WeakFocusHandle, window: &mut Window, cx: &mut Context<Self>) {
         let went_with_it = window.focused(cx).is_none_or(|now| *left == now);
-        if let Some((focus, _)) = self.focus.as_ref().filter(|_| went_with_it) {
+        if let Some((focus, _)) = self.focus.as_ref().filter(|_| went_with_it && self.open) {
             window.focus(&focus.trigger, cx);
         }
         self.focus_left(Focused::InCard, window, cx);

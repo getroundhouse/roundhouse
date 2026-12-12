@@ -5,8 +5,8 @@ use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::{Disableable as _, Icon, Selectable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, Anchor, App, ClickEvent, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement as _, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    Action, Anchor, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, Interactivity, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
 };
 
 use super::ButtonKind;
@@ -17,7 +17,6 @@ use crate::ControlSize;
 use crate::colors::colors;
 use crate::dimensions::Input;
 use crate::hand::Hand;
-use crate::shape::{Corner, Shaped as _};
 use crate::work::Work;
 
 pub fn button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, words: impl Into<SharedString>) -> Button {
@@ -33,24 +32,6 @@ pub fn icon_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize
 /// It's named by [`Button::accessibility_label`], since it has no words.
 pub fn glyph_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, glyph: impl IntoElement) -> Button {
     Button::new(kind.drawn(KitButton::new(id)).child(glyph), kind, Shape::Square(size))
-}
-
-pub fn stop_button(id: impl Into<ElementId>, size: ControlSize, cx: &App) -> Button {
-    let square = StopSquare { of: size, fill: colors(cx).on_main };
-    glyph_button(id, ButtonKind::Main, size, square).accessibility_label("Stop")
-}
-
-/// As wide as five twelfths of a button of its size, which it finds as it's drawn, as the button does.
-#[derive(IntoElement)]
-struct StopSquare {
-    of: ControlSize,
-    fill: Hsla,
-}
-
-impl RenderOnce for StopSquare {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        gpui_kit::div().size(self.of.height(window) * (5.0 / 12.0)).corners(Corner::Glyph).bg(self.fill)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +94,30 @@ impl Button {
 
     pub fn after(self, element: impl IntoElement) -> Self {
         self.kit(|kit| kit.child(element))
+    }
+
+    /// Fades the words while the icon stays visible.
+    pub fn words_opacity(mut self, opacity: f32) -> Self {
+        if opacity < 1.0
+            && let Some(words) = self.shows.words.take()
+        {
+            self.shows.label.get_or_insert_with(|| words.clone());
+            self = self.after(gpui_kit::div().min_w_0().truncate().opacity(opacity).child(words));
+        }
+        self
+    }
+
+    pub fn track_focus(self, focus: &FocusHandle) -> Self {
+        self.kit(|kit| kit.track_focus(focus))
+    }
+
+    /// Lets the words end in an ellipsis to keep the next control in place.
+    pub fn gives_way(self) -> Self {
+        self.kit(|kit| kit.min_w_0().flex_shrink(1.0))
+    }
+
+    pub fn on_hover(self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.kit(|kit| kit.on_hover(handler))
     }
 
     /// Under touch, it has none.

@@ -15,13 +15,17 @@ pub mod on_boards;
 pub mod plan_mode;
 pub mod references;
 mod signal;
+mod stations;
 mod status_box;
 mod workspace_menu;
+mod workspace_popover;
 
 pub use composer_tray::{StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, steps_tray};
 pub use model_lookup::FollowedModels;
 pub use model_picker::{Picked, model_label, model_picker};
 pub use needs_updating::{NeedsUpdating, needs_updating};
 pub use signal::{chat_signal, mark_row, recorded_work, sign, work, work_not_known, workspace_signal};
+pub use stations::Station;
 pub use status_box::{Action, StatusBox, Tone};
 pub use workspace_menu::{Choose, WorkspaceMenu, marking_and_renaming};
+pub use workspace_popover::WorkspaceDetails;
