@@ -3,48 +3,58 @@
 use std::collections::HashMap;
 
 use protocol::client::ApiError;
-use protocol::model::{Follow, FollowId, IssueNumber, PullRequestsSnapshot, WorkspaceId};
+use protocol::model::{AskKey, Follow, FollowId, FollowNews, IssueNumber, PullRequestsSnapshot, ToldBy, WorkspaceId};
 use tracing::warn;
 
 use super::{Arc, Hub};
 use crate::github_cache::Item;
 use crate::hub::observations::{WaitKey, WaitRead};
-use crate::store::Store;
+use crate::store::{Judged, Store, Told};
 
 impl Hub {
     /// Judges the workspace's remote follows under the lock every judging and settling of follows takes, so what's kept
     /// is worked out from the newest of what each read, and a follow that ends meanwhile is settled after.
+    /// `revise` gives the news each follow it judges tells, keeping what it has told beside it.
     pub(super) async fn judge_follows(
         self: &Arc<Self>,
         id: &WorkspaceId,
-        revise: impl FnMut(&mut Follow) + Send + 'static,
-    ) -> Vec<Follow> {
+        revise: impl FnMut(&mut Follow, &mut Told) -> Vec<FollowNews> + Send + 'static,
+    ) -> Judged {
         let _judging = self.follows_judged.lock().await;
         let (id, reads) = (id.clone(), self.wait_reads());
-        let changed = self.blocking(move |store| store.revise_remote_follows(Some(&id), &reads, revise)).await;
-        let follows = match changed {
-            Ok(follows) => follows,
+        let judged = match self.blocking(move |store| store.revise_remote_follows(Some(&id), &reads, revise)).await {
+            Ok(judged) => judged,
             Err(e) => {
                 warn!(
                     name: "wait.unjudged",
                     error = e.message,
                     "Couldn't judge waits on what was read of their pull requests"
                 );
-                return Vec::new();
+                return Judged::default();
             }
         };
-        for follow in &follows {
+        for follow in &judged.changed {
             self.keep_wait_read(follow).await;
         }
-        follows
+        judged
     }
 
-    /// Starts `follow`, or returns the one an earlier try of the same call already started.
-    pub(crate) async fn start_follow(&self, follow: Follow) -> Result<Follow, ApiError> {
+    /// Starts `follow`, knowing `told`, or returns the one an earlier try of the same call, or ask with `key`, already
+    /// started.
+    pub(crate) async fn start_follow_asked(
+        &self,
+        follow: Follow,
+        told: Told,
+        key: Option<AskKey>,
+    ) -> Result<Follow, ApiError> {
         let asked = follow.clone();
-        let recorded = self.blocking(move |store| store.start_follow(&asked)).await?;
+        let recorded = self.blocking(move |store| store.start_follow_asked(&asked, &told, key.as_ref())).await?;
         if recorded.id == follow.id {
             self.keep_wait_read(&follow).await;
+            // Work that goes on with no agent running, as long as it's open.
+            if recorded.told_by == ToldBy::Queue && recorded.ended.is_none() {
+                self.work_changed();
+            }
         }
         Ok(self.as_read(recorded))
     }

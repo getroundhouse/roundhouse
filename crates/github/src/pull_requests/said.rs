@@ -1,8 +1,10 @@
 //! A read's errors, by what they mean to the caller: [`ErrorCode::Conflict`] for pull requests that moved while read,
-//! which reading again can get past, [`ErrorCode::Unavailable`] and [`ErrorCode::Unsupported`] for what reading again
-//! won't change, and [`ErrorCode::Worker`] for what may pass.
+//! which reading again can get past, [`ErrorCode::NotFound`] for a pull request GitHub doesn't have,
+//! [`ErrorCode::Unavailable`] and [`ErrorCode::Unsupported`] for what reading again won't change, and
+//! [`ErrorCode::Worker`] for what may pass.
 
 use protocol::client::{ApiError, ErrorCode};
+use protocol::model::PullRequestNumber;
 use serde_json::Value;
 
 /// Reading again may get past it, once `gh` has logged in again or the default has another token, so waits go on.
@@ -53,6 +55,20 @@ pub(super) fn usage(answer: &Value) -> Option<RateLimit> {
     let count = |key: &str| usage[key].as_u64().and_then(|n| u32::try_from(n).ok());
     let resets_at = usage["resetAt"].as_str()?.parse::<jiff::Timestamp>().ok()?;
     Some(RateLimit { limit: count("limit")?, remaining: count("remaining")?, resets_at_ms: resets_at.as_millisecond() })
+}
+
+/// GitHub answered for the repository, and has no pull request `number` in it, as for one it deleted or an issue's
+/// number. A repository it doesn't show says nothing of what's in it, so that's [`failed`].
+pub(super) fn not_there(number: PullRequestNumber) -> ApiError {
+    ApiError::new(ErrorCode::NotFound, format!("GitHub has no pull request #{}", number.get()))
+}
+
+/// `error` was about pull request `about`, if any.
+pub(super) fn failed_about(error: &Value, about: Option<PullRequestNumber>) -> ApiError {
+    match about {
+        Some(number) if error["type"] == "NOT_FOUND" => not_there(number),
+        _ => failed(error),
+    }
 }
 
 /// A schema lacking what's asked, as on a GitHub Enterprise Server from before stacks, is `Unsupported`.

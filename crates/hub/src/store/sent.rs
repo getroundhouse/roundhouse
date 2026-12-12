@@ -2,6 +2,7 @@
 
 use protocol::event::EventBody;
 use protocol::model::{Account, ClientMessageId, RunId, SessionId};
+use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, params};
 
 use super::StoreError;
@@ -15,6 +16,15 @@ fn sent_by_the_person(body: &EventBody) -> bool {
         body,
         EventBody::UserPrompt { .. } | EventBody::ApprovalResolved { decision: Some(_), by_setting: false, .. }
     )
+}
+
+/// Their prompt, or the hub telling the agent their answer to a proposal, which is their act too. News of a follow is
+/// the hub's, which moves nothing of when they were last active.
+pub(super) fn queued_by_the_person(from: &PromptFrom) -> bool {
+    match from {
+        PromptFrom::Person | PromptFrom::ProposalResponse { .. } => true,
+        PromptFrom::Follow { .. } | PromptFrom::Unknown => false,
+    }
 }
 
 pub(super) struct Sent {

@@ -3,6 +3,7 @@ use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::proposals::take_back_answer_on;
+use super::super::sent::queued_by_the_person;
 use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
@@ -28,6 +29,8 @@ pub struct Unqueued {
 
 pub struct Queuing {
     pub reading: Reading,
+    /// Whether queuing it moved when the person was last active, as queuing their own prompt does.
+    pub noted_active: bool,
     /// When queuing it changed when the account was last used.
     pub account: Option<Account>,
 }
@@ -73,7 +76,8 @@ impl Store {
         let tx = conn.transaction()?;
         let queued = if read_queue(&tx, id)?.iter().any(|queued| queued.compaction.is_some()) {
             let session = super::super::reading::session_on(&tx, id)?;
-            Queued::Done(Box::new(Queuing { reading: Reading { session, changed: false }, account: None }))
+            let reading = Reading { session, changed: false };
+            Queued::Done(Box::new(Queuing { reading, noted_active: false, account: None }))
         } else {
             queue_on(&tx, id, prompt, self.clock.now_ms())?
         };
@@ -129,6 +133,10 @@ impl Store {
         Ok(Unqueued { reading, taken_back })
     }
 
+    pub fn queue(&self, id: &SessionId) -> Result<Vec<QueuedPrompt>, StoreError> {
+        read_queue(&lock(&self.reader), id)
+    }
+
     pub fn first_queued(&self, id: &SessionId) -> Result<Option<QueuedPrompt>, StoreError> {
         Ok(read_queue(&lock(&self.reader), id)?.into_iter().next())
     }
@@ -172,18 +180,29 @@ pub(in super::super) fn queue_on(
     prompt: &QueuedPrompt,
     at_ms: i64,
 ) -> Result<Queued, StoreError> {
+    let Some(changed) = push_on(conn, id, prompt)? else { return Ok(Queued::AlreadySent) };
+    // Queuing the person's prompt is when they sent it, rather than when the hub does.
+    let noted_active = changed && queued_by_the_person(&prompt.from);
+    let account = if noted_active { super::super::sent::note_active(conn, id, at_ms)? } else { None };
+    let session = super::super::reading::session_on(conn, id)?;
+    Ok(Queued::Done(Box::new(Queuing { reading: Reading { session, changed }, noted_active, account })))
+}
+
+/// Puts `prompt` last in the queue, on `conn`, unless it's there already, and says whether that changed the queue.
+/// `None` if it was sent already.
+pub(in super::super) fn push_on(
+    conn: &Connection,
+    id: &SessionId,
+    prompt: &QueuedPrompt,
+) -> Result<Option<bool>, StoreError> {
     if was_sent(conn, id, &prompt.client_msg_id)? {
-        return Ok(Queued::AlreadySent);
+        return Ok(None);
     }
     let mut queue = read_queue(conn, id)?;
     if !queue.iter().any(|queued| queued.client_msg_id == prompt.client_msg_id) {
         queue.push(prompt.clone());
     }
-    let changed = write_queue(conn, id, &queue)?;
-    // Queuing it is when the person sent it, rather than when the hub does.
-    let account = if changed { super::super::sent::note_active(conn, id, at_ms)? } else { None };
-    let session = super::super::reading::session_on(conn, id)?;
-    Ok(Queued::Done(Box::new(Queuing { reading: Reading { session, changed }, account })))
+    Ok(Some(write_queue(conn, id, &queue)?))
 }
 
 /// Whether it's been recorded, which takes it out of the queue in the same commit.

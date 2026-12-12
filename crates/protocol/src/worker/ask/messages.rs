@@ -9,8 +9,9 @@ use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved
 
 use super::super::{ProxiedServer, WorkerRequest};
 use super::{
-    AskForToolAccess, BrowserAnswer, DiffComments, ProposalRecord, Propose, ReadProposal, ReadPullRequests,
-    RenewToolServer, Revise, StartPullRequestWait, ToolAccess, UseBrowser, Withdraw, pull_requests, worktrees,
+    AskForToolAccess, BrowserAnswer, DiffComments, FollowAnswer, ProposalRecord, Propose, ReadProposal,
+    ReadPullRequests, RenewToolServer, Revise, StartFollow, StartPullRequestWait, StopFollow, ToolAccess, UseBrowser,
+    Withdraw, pull_requests, worktrees,
 };
 use crate::client::Outcome;
 use crate::frame;
@@ -102,6 +103,8 @@ pub enum WorkerAsk {
     StartPullRequestWait(StartPullRequestWait),
     Wait(ReadWait),
     CancelWait(CancelWait),
+    StartFollow(StartFollow),
+    StopFollow(StopFollow),
     CreateWorktree(CreateWorktree),
     RemoveWorktree(RemoveWorktree),
     ListWorktrees,
@@ -124,6 +127,7 @@ pub enum AskReply {
     PullRequest(PullRequestAnswer),
     PullRequests(crate::model::PullRequestsSnapshot),
     Wait(WaitAnswer),
+    Follow(FollowAnswer),
     WorktreeCreated(WorktreeCreated),
     WorktreeRemoved(WorktreeRemoved),
     WouldLose(WouldLose),
@@ -143,6 +147,7 @@ impl AskReply {
             AskReply::PullRequest(_) => "pull_request",
             AskReply::PullRequests(_) => "pull_requests",
             AskReply::Wait(_) => "wait",
+            AskReply::Follow(_) => "follow",
             AskReply::WorktreeCreated(_) => "worktree_created",
             AskReply::WorktreeRemoved(_) => "worktree_removed",
             AskReply::WouldLose(_) => "would_lose",

@@ -176,7 +176,7 @@ impl Hub {
         };
         let waiting = {
             let id = id.clone();
-            self.blocking(move |store| Ok(store.sessions_following()?.contains(&id))).await.unwrap_or(false)
+            self.blocking(move |store| Ok(store.sessions_following_by_task()?.contains(&id))).await.unwrap_or(false)
         };
         // A worker that was connected to this hub went with its agents, as one found gone does, where one an earlier
         // hub left is only what that hub's restart cut off.

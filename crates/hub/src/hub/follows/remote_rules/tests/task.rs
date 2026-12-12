@@ -1,32 +1,10 @@
+//! A follow told by its task, which ends at the first problem.
+
 use protocol::fixtures::{pull_request, pull_request_wait};
-use protocol::model::{Checks, History, LeftQueue, ObservedCheck, Stack, Summary};
+use protocol::model::{LeftQueue, ObservedCheck};
 
-use super::*;
-
-fn number(n: u64) -> PullRequestNumber {
-    PullRequestNumber::try_from(n).unwrap()
-}
-fn snapshot(follow: &Follow) -> PullRequestsSnapshot {
-    follow.watch.as_ref().unwrap().snapshot.clone()
-}
-fn ended(follow: &Follow) -> Option<FollowEnd> {
-    follow.ended.map(|e| e.how)
-}
-fn summary(pr: &mut PullRequest) -> &mut Summary {
-    &mut pr.summary.said
-}
-fn history(pr: &mut PullRequest) -> &mut History {
-    &mut pr.history.as_mut().unwrap().said
-}
-fn stack(pr: &mut PullRequest) -> &mut Stack {
-    &mut pr.stack.as_mut().unwrap().said
-}
-fn checks_of(pr: &mut PullRequest) -> &mut Checks {
-    &mut pr.checks.as_mut().unwrap().said
-}
-fn checks(pr: &mut PullRequest) -> &mut Vec<ObservedCheck> {
-    &mut checks_of(pr).checks
-}
+use super::super::*;
+use super::parts::{checks, checks_of, ended, history, number, snapshot, stack, summary};
 
 #[test]
 fn a_lower_conflict_ends_the_follow_while_the_tops_checks_are_running() {
@@ -207,9 +185,9 @@ fn drafts_allow_checks_follows_and_non_linear_stacks_need_attention() {
 fn deadlines_end_without_a_read_and_terminal_observations_are_frozen() {
     let mut follow = pull_request_wait("a");
     follow.watch.as_mut().unwrap().deadline_at_ms = Some(4);
-    expire(&mut follow, 3);
+    expired(&mut follow, 3);
     assert_eq!(ended(&follow), None);
-    expire(&mut follow, 4);
+    expired(&mut follow, 4);
     let frozen = follow.clone();
     let mut now = snapshot(&follow);
     checks(&mut now.pull_requests[0])[0].state = CheckState::Passed;

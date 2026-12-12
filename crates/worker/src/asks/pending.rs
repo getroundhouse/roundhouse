@@ -88,6 +88,8 @@ impl Asks {
             | WorkerAsk::PullRequests(_)
             | WorkerAsk::Wait(_)
             | WorkerAsk::CancelWait(_)
+            | WorkerAsk::StartFollow(_)
+            | WorkerAsk::StopFollow(_)
             | WorkerAsk::ListWorktrees
             | WorkerAsk::DiffComments
             | WorkerAsk::Propose(_)

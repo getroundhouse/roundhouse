@@ -102,6 +102,16 @@ pub enum QueueState {
     Unknown,
 }
 
+impl QueueState {
+    /// Whether the queue has it, to merge in its turn, which one it can't merge it has no longer.
+    pub fn holds(self) -> bool {
+        match self {
+            QueueState::AwaitingChecks | QueueState::Locked | QueueState::Mergeable | QueueState::Queued => true,
+            QueueState::Unmergeable | QueueState::Unknown => false,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LeftQueue {
     pub at_ms: i64,

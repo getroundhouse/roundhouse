@@ -24,7 +24,7 @@ pub(in crate::hub::pull_requests) struct WaitsRead {
 
 impl WaitsRead {
     pub(in crate::hub::pull_requests) fn failed(repository: GitHubRepository, error: ApiError) -> Self {
-        Self { repository, read: Err(Unread { error, affected: Vec::new() }) }
+        Self { repository, read: Err(Unread::whole(error)) }
     }
 }
 

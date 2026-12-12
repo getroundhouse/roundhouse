@@ -11,7 +11,7 @@ use super::asked::{PullRequestsAsk, Unread};
 use super::facets::{self, Checks, PullFacets, Rules};
 use super::parse::{self, Metadata, Policy, ReportedCheck};
 use super::query::Part;
-use super::said::{array, changed, incomplete, next, string};
+use super::said::{array, changed, incomplete, next, not_there, string};
 use crate::references::pull_request_reference;
 
 pub(super) struct Reading {
@@ -124,19 +124,19 @@ impl Reading {
         if self.failed.is_some() {
             return;
         }
-        let mut affected = BTreeSet::new();
+        let mut affected = Vec::new();
         if let Some(number) = about {
-            affected.insert(number);
-            affected.extend(self.dependents.get(&number).into_iter().flatten().copied());
+            affected.push(number);
+            let above = self.dependents.get(&number).into_iter().flatten();
+            affected.extend(above.copied().filter(|above| *above != number));
         }
-        self.failed = Some(Unread { error, affected: affected.into_iter().collect() });
+        self.failed = Some(Unread { error, about, affected });
     }
 
     fn take_look(&mut self, number: PullRequestNumber, pr: &Value) -> Result<(), ApiError> {
         self.to_look.remove(&number);
         if pr.is_null() {
-            let message = format!("pull request #{} isn't there, or can't be seen", number.get());
-            return Err(ApiError::new(ErrorCode::Unavailable, message));
+            return Err(not_there(number));
         }
         let mut looked = Looked {
             pr: pr.clone(),
@@ -280,10 +280,10 @@ impl Reading {
             Ok(observed) => observed.into_iter().unzip(),
             Err((error, number)) => {
                 self.fail(error, Some(number));
-                return Err(self.failed.take().unwrap_or_else(|| Unread { error: incomplete(), affected: Vec::new() }));
+                return Err(self.failed.take().unwrap_or_else(|| Unread::whole(incomplete())));
             }
         };
-        let repository = self.repository.take().ok_or_else(|| Unread { error: incomplete(), affected: Vec::new() })?;
+        let repository = self.repository.take().ok_or_else(|| Unread::whole(incomplete()))?;
         Ok((PullRequestsSnapshot { repository, observed_at_ms: self.began_ms, pull_requests }, facets))
     }
 

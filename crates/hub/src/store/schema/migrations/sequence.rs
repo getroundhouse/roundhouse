@@ -55,4 +55,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::browser::BROWSER_ON),
     Sql(super::tool_servers::PROJECT_TOOL_SERVERS),
     Sql(super::follows::WAITS_AS_FOLLOWS),
+    Sql(super::follows::TOLD_THROUGH_THE_QUEUE),
 ];

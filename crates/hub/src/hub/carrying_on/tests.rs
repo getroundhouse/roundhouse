@@ -87,6 +87,7 @@ fn wait() -> Follow {
         watch: None,
         started_at_ms: 1,
         ended: None,
+        told_by: protocol::model::ToldBy::Task,
     }
 }
 

@@ -32,8 +32,12 @@ impl Kept {
         let pid_file = dir.path().join("pid");
         let (awake, at_work) = (Arc::new(Awake::default()), Arc::new(AtomicBool::new(false)));
         let asked = at_work.clone();
-        let keeper =
-            tokio::spawn(hold_while(awake.clone(), move || asked.load(Ordering::SeqCst), stand_in(&pid_file), delays));
+        let keeper = tokio::spawn(hold_while(
+            awake.clone(),
+            move || std::future::ready(asked.load(Ordering::SeqCst)),
+            stand_in(&pid_file),
+            delays,
+        ));
         Self { awake, at_work, pid_file, keeper, _dir: dir }
     }
 
@@ -112,4 +116,35 @@ fn only_a_mac_has_something_to_keep_it_awake_with() {
         assert_eq!(stimulant.program, Path::new("/usr/bin/caffeinate"));
         assert_eq!(stimulant.args, ["-i", "-w", &std::process::id().to_string()]);
     }
+}
+
+/// Whether the hub has said its work changed since this last asked, which wakes what keeps it awake to look again.
+fn said_work_changed(hub: &crate::hub::Hub) -> bool {
+    use std::future::Future as _;
+    let notified = std::pin::pin!(hub.awake.changed.notified());
+    notified.poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_ready()
+}
+
+/// Its news comes with no agent running, so a chat following pull requests through its queue is work, and starting
+/// or ending one says so. One told by its task is the agent's, which is counted with the agent.
+#[tokio::test]
+async fn a_chat_following_through_its_queue_is_work_until_its_follow_ends() {
+    use github::Unread;
+    use protocol::client::{ApiError, ErrorCode};
+    use protocol::model::{Follow, PullRequestNumber, ToldBy};
+    let dir = tempfile::tempdir().unwrap();
+    let hub = crate::hub::tests::hub_in(dir.path());
+    hub.store.start_follow(&protocol::fixtures::pull_request_wait("a")).unwrap();
+    let by_its_task = hub.at_work().await;
+    let queued = Follow { told_by: ToldBy::Queue, call: None, ..protocol::fixtures::pull_request_wait("b") };
+    said_work_changed(&hub);
+    hub.start_follow_asked(queued, crate::store::Told::default(), None).await.unwrap();
+    let through_the_queue = (said_work_changed(&hub), hub.at_work().await);
+
+    let seven = PullRequestNumber::try_from(7).unwrap();
+    let gone = Unread { error: ApiError::new(ErrorCode::NotFound, "gone"), about: Some(seven), affected: vec![seven] };
+    hub.remote_follows_failed(&"w".into(), None, gone).await;
+
+    let ended = (said_work_changed(&hub), hub.at_work().await);
+    assert_eq!((by_its_task, through_the_queue, ended), (false, (true, true), (true, false)));
 }

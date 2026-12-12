@@ -90,6 +90,7 @@ impl Answer for WorktreeRemoval {
             AskReply::PullRequests(_)
             | AskReply::PullRequest(_)
             | AskReply::Wait(_)
+            | AskReply::Follow(_)
             | AskReply::WorktreeCreated(_)
             | AskReply::Worktrees(_)
             | AskReply::DiffComments(_)

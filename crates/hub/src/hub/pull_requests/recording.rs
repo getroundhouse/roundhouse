@@ -23,7 +23,7 @@ impl Hub {
             // But not where GitHub last showed no repository, where none is no longer known, as below, so a read that
             // fails after one that couldn't see it doesn't say there's none again.
             Err(OwnUnread::Failed(e))
-                if e.code == ErrorCode::Unavailable
+                if matches!(e.code, ErrorCode::Unavailable | ErrorCode::NotFound)
                     && workspace.pull_request_link.is_none()
                     && self.unseen_of(&workspace.id).is_none() =>
             {
