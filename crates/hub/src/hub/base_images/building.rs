@@ -5,7 +5,6 @@ use protocol::model::{CommitId, InstanceId, ProviderName, RepoId};
 use protocol::provider::Feature;
 use protocol::worker::{BaseImagePrepared, PrepareBaseImage};
 use providers::Provider;
-use tokio::sync::Mutex as AsyncMutex;
 use tracing::{info, warn};
 
 use super::super::{Hub, new_id};
@@ -24,18 +23,13 @@ impl Hub {
         if !provider.capabilities().has(Feature::BaseImages) {
             return Ok(None);
         }
-        // One build at a time for a project on a provider, so workspaces made together wait for the one image.
-        let gate = self.base_image_gate(project, provider_name);
+        let gate = self.base_image_gates.of(project, provider_name);
         let _building = gate.lock().await;
         let (repo, name) = (project.clone(), provider_name.clone());
         if let Some(current) = self.blocking(move |store| store.current_base_image(&repo, &name)).await? {
             return Ok(Some(current));
         }
         self.build_base_image(project, provider_name, &provider).await.map(Some)
-    }
-
-    fn base_image_gate(&self, project: &RepoId, provider: &ProviderName) -> Arc<AsyncMutex<()>> {
-        self.base_image_gates.lock().entry((project.clone(), provider.clone())).or_default().clone()
     }
 
     /// One that fails leaves nothing: its instance is destroyed, and the project has the image it had.
