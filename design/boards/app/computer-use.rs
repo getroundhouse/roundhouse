@@ -14,56 +14,52 @@ fn place(name: &str, adds: &str, window: Part) -> Part {
     ])
 }
 
-// A turn's steps in an app at a desk, at the chat's width, with Show on the last.
-fn steps_at_a_desk(_: Reach) -> Part {
-    stack().width(866).pad_x(Space::Small).gap(Space::Small).of([
-        frame("opened", transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
-        frame("typed", transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
-        frame(
-            "forecast",
-            transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides").action(look::button("show-forecast", ButtonKind::Outlined, ControlSize::Small, "Show")),
-        ),
-    ])
+// A turn's steps in an app, at the chat's width. The last has Show, except in a compact layout, where the room goes to
+// the words.
+fn steps(_: Reach, width: Width) -> Part {
+    match width {
+        Width::Regular | Width::Wide => stack().width(866).pad_x(Space::Small).gap(Space::Small).of([
+            frame("opened", transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
+            frame("typed", transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
+            frame(
+                "forecast",
+                transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides").action(look::button("show-forecast", ButtonKind::Outlined, ControlSize::Small, "Show")),
+            ),
+        ]),
+        Width::Compact => stack().width(376).pad_x(Space::Small).gap(Space::Small).of([
+            frame("opened", transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
+            frame("typed", transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
+            frame("forecast", transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides")),
+        ]),
+    }
 }
 
-// The same steps on an iPhone, which has no Show.
-fn steps_on_an_iphone(_: Reach) -> Part {
-    stack().width(376).pad_x(Space::Small).gap(Space::Small).of([
-        frame("opened", transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
-        frame("typed", transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
-        frame("forecast", transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides")),
-    ])
+// A step still being taken: it says what it's doing, and the working line is under it. It has Show, as the last step
+// in its app, except in a compact layout.
+fn being_taken(_: Reach, width: Width) -> Part {
+    match width {
+        Width::Regular | Width::Wide => stack().width(866).pad_x(Space::Small).gap(Space::Small).of([
+            frame("before", transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
+            frame(
+                "clicking",
+                transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides").action(look::button("show-clicking", ButtonKind::Outlined, ControlSize::Small, "Show")),
+            ),
+            frame("working", transcript::on_boards::working("4.2s", None)),
+        ]),
+        Width::Compact => stack().width(376).pad_x(Space::Small).gap(Space::Small).of([
+            frame("before", transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
+            frame("clicking", transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides")),
+            frame("working", transcript::on_boards::working("4.2s", None)),
+        ]),
+    }
 }
 
-// A step still being taken at a desk: it says what it's doing, has Show as the last step in its app, and the working
-// line is under it.
-fn being_taken_at_a_desk(_: Reach) -> Part {
-    stack().width(866).pad_x(Space::Small).gap(Space::Small).of([
-        frame("before", transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
-        frame(
-            "clicking",
-            transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides").action(look::button("show-clicking", ButtonKind::Outlined, ControlSize::Small, "Show")),
-        ),
-        frame("working", transcript::on_boards::working("4.2s", None)),
-    ])
-}
-
-fn being_taken_on_an_iphone(_: Reach) -> Part {
-    stack().width(376).pad_x(Space::Small).gap(Space::Small).of([
-        frame("before", transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
-        frame("clicking", transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides")),
-        frame("working", transcript::on_boards::working("4.2s", None)),
-    ])
-}
-
-// The question at a desk, at the composer's width.
-fn asked_at_a_desk(_: Reach) -> Part {
-    stack().width(896).of([frame("allow-tides", transcript::on_boards::allow_app("Tides"))])
-}
-
-// The question on an iPhone, at the width of its composer.
-fn asked_on_an_iphone(_: Reach) -> Part {
-    stack().width(377).of([frame("allow-tides", transcript::on_boards::allow_app("Tides"))])
+// The question, at the width of the composer it's asked in.
+fn asked(_: Reach, width: Width) -> Part {
+    match width {
+        Width::Regular | Width::Wide => stack().width(896).of([frame("allow-tides", transcript::on_boards::allow_app("Tides"))]),
+        Width::Compact => stack().width(377).of([frame("allow-tides", transcript::on_boards::allow_app("Tides"))]),
+    }
 }
 
 // A step refused, with what the person said instead.
@@ -108,7 +104,7 @@ pub fn computer_use() -> Board {
             "Deny, the word every question that asks to use a tool already uses, so the answers read the same everywhere. The guide's page says Deny too.",
         )
         .name("C3 · What the answer that refuses says"),
-        decided("2026-12-10", "An iPhone has none.").name("Show on an iPhone"),
+        decided("2026-12-11", "A compact layout has none, to give a step's words more room.").name("Show in a compact layout"),
         decided(
             "2026-12-10",
             "What it was given and what came back, as a browser step does, with a picture only where the agent took a screenshot. No step takes a picture it wasn't asked for.",
@@ -135,25 +131,25 @@ pub fn computer_use() -> Board {
             ]),
         ]),
         section("A turn's steps").id("steps").of([
-            says("Each step names its app in its words, and at a desk the last step in each app has Show, which brings the app's window to your screen. An iPhone has no Show."),
+            says("Each step names its app in its words, and the last step in each app has Show, which brings the app's window to your screen. A compact layout, such as the iPhone app's, has no Show, to give the words more room."),
             across()
                 .gap(Space::XXLarge)
                 .align(Align::Start)
-                .of([each([Reach::Desk]).draws(steps_at_a_desk), each([Reach::Handheld]).draws(steps_on_an_iphone)]),
+                .of([each([Reach::Desk]).down([Width::Wide]).draws(steps), each([Reach::Handheld]).down([Width::Compact]).draws(steps)]),
         ]),
         section("A step being taken").id("being-taken").of([
-            says("Until it's taken, a step says what it's doing, and the working line is under it, as for any call. At a desk it has Show, as the last step in its app."),
-            across()
-                .gap(Space::XXLarge)
-                .align(Align::Start)
-                .of([each([Reach::Desk]).draws(being_taken_at_a_desk), each([Reach::Handheld]).draws(being_taken_on_an_iphone)]),
+            says("Until it's taken, a step says what it's doing, and the working line is under it, as for any call. It has Show, as the last step in its app, except in a compact layout."),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                each([Reach::Desk]).down([Width::Wide]).draws(being_taken),
+                each([Reach::Handheld]).down([Width::Compact]).draws(being_taken),
+            ]),
         ]),
         section("The question that allows an app").id("allow").of([
-            says("Asked in the composer's place, as a tool's use is: Allow in this chat, Always allow in this project, or Deny, with the row to type what to do instead. On an iPhone, the same panel at its width. Once you allow the app, the panel goes and the steps go on, with nothing said of the answer."),
+            says("Asked in the composer's place, as a tool's use is: Allow in this chat, Always allow in this project, or Deny, with the row to type what to do instead. In a compact layout, the same panel at its width. Once you allow the app, the panel goes and the steps go on, with nothing said of the answer."),
             across()
                 .gap(Space::XXLarge)
                 .align(Align::Start)
-                .of([each([Reach::Desk]).draws(asked_at_a_desk), each([Reach::Handheld]).draws(asked_on_an_iphone)]),
+                .of([each([Reach::Desk]).down([Width::Wide]).draws(asked), each([Reach::Handheld]).down([Width::Compact]).draws(asked)]),
         ]),
         section("A step refused").id("refused").of([
             says("Denied, the agent is told it can't use the app and carries on. The step it asked for has the quiet line a refused tool's use has, with what you said instead."),
