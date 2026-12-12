@@ -179,3 +179,36 @@ async fn with_its_branches_not_known_a_read_asks_and_records_nothing() {
     assert_eq!(hub.store.get_workspace(&"w".into()).unwrap().pull_request_link, None, "no none recorded");
     assert_eq!(queries(&github).len(), asked, "nothing asked of GitHub");
 }
+
+/// Out of reach, GitHub may well have one, so the read fails rather than say there's none, and nothing is recorded.
+#[tokio::test]
+async fn with_nothing_known_a_read_github_cant_answer_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
+    pull_requests.set(7, PullRequestState::Open);
+    pull_requests.fail(true);
+
+    let failed = hub.workspace_pull_request("w".into()).await;
+
+    assert_eq!(failed.map_err(|e| e.code), Err(ErrorCode::Worker), "GitHub's failure, not none");
+    assert_eq!(hub.store.get_workspace(&"w".into()).unwrap().pull_request_link, None, "still not looked at");
+}
+
+/// GitHub would refuse it anyway, and each refused call is one more against the agents sharing the limit. With
+/// nothing known, the read fails, rather than saying there's none, which would offer to create one that may be there.
+#[tokio::test]
+async fn with_githubs_limit_spent_and_nothing_known_a_read_fails_without_asking_github() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, github) = hub_on_github(dir.path()).await;
+    pull_requests.set(7, PullRequestState::Open);
+    pull_requests.leave(0);
+    // Which GitHub's answer says leaves nothing.
+    let _ = hub.workspace_pull_request("w".into()).await;
+    let asked = queries(&github).len();
+
+    let refused = hub.workspace_pull_request("w".into()).await;
+
+    assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Unavailable), "refused by the hub, not by GitHub");
+    assert_eq!(queries(&github).len(), asked, "nothing asked of GitHub");
+    assert_eq!(hub.store.get_workspace(&"w".into()).unwrap().pull_request_link, None, "still not looked at");
+}

@@ -68,6 +68,21 @@ async fn a_prompt_sent_during_setup_is_recorded_at_once_and_given_once_setup_has
     assert!(!launched, "an agent was launched before setup had finished");
 }
 
+/// The app won't replace a hub that says this, since restarting would cut the script off.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hub_reports_a_setup_for_as_long_as_it_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, _) = a_chat(&hub).await;
+    let end = setup_held(&hub, &asked, &workspace).await;
+
+    let running = hub.status().running_setups;
+    end.send(Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }))).unwrap();
+
+    assert_eq!(running, 1, "reported while it runs");
+    waiting::task::until(TIMEOUT, "the hub to stop reporting it", || hub.status().running_setups == 0).await;
+}
+
 /// Nothing is asked of a worker for the prompt, but its title, which every first prompt asks for.
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() {

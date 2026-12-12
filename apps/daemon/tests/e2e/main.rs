@@ -13,7 +13,6 @@ mod attachments;
 #[cfg(unix)]
 mod background;
 mod browser;
-mod cancelling;
 mod carrying_on;
 #[cfg(unix)]
 mod changes_watch;
@@ -57,13 +56,11 @@ mod new_workspace;
 mod other_builds;
 #[cfg(unix)]
 mod processes_going_away;
-mod prompt_cache;
 mod proposals;
 mod providers;
 mod pull_requests;
 mod questions;
 mod queueing;
-mod reading;
 mod records_kept;
 mod repos;
 mod restarting;
@@ -86,7 +83,6 @@ mod tool_reloads;
 mod tool_server_changes;
 mod tool_server_checks;
 mod tool_server_edits;
-mod tool_server_saves;
 mod tool_servers;
 #[cfg(unix)]
 mod tools;

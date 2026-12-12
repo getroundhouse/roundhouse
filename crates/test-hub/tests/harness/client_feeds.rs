@@ -7,9 +7,9 @@ use client_core::session_log::Row;
 use client_core::{Hub, OpenSession, RecordsFeed, View};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, Ending, Level, LineCounts, MessageId, Observation, Observed,
-    ReferenceAsk, ReplyPlace, Rev, SessionId, SessionStatus, SettledBy, WorkspaceId,
+    ReferenceAsk, ReplyPlace, Rev, SessionId, SessionStatus, SettledBy, SubagentId, SubagentStatus, WorkspaceId,
 };
-use test_hub::events::subagent_started;
+use test_hub::events::{subagent_ended, subagent_started};
 use test_hub::{Following, TestHub};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -200,6 +200,40 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
 
     let held = || feed.snapshot().subagents(&chat).len();
     waiting::thread::until(TIMEOUT, "the chat's subagent to be held", || held() == 1);
+}
+
+/// A hub with one chat, whose subagent has finished with `report`. Each such hub gives its records the same IDs.
+fn finished_subagent(report: &str) -> (TestHub, SessionId) {
+    let test_hub = TestHub::new();
+    let repo = test_hub.repo("aspen");
+    let workspace = test_hub.workspace(&repo, "elm");
+    let events = vec![subagent_started("toolu_1", "explore", "Look", "Look"), subagent_ended("toolu_1", report, 10)];
+    let chat = test_hub.chat(&workspace, SessionStatus::Idle, events);
+    (test_hub, chat)
+}
+
+/// The second hub tells it differently, so what's held after is what the new connection listed.
+#[test]
+fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
+    let (first_hub, chat) = finished_subagent("A README.");
+    let (second_hub, _) = finished_subagent("A README and a licence.");
+    let hub = Hub::caught_up_on(&first_hub.connect("test").unwrap());
+    let feed = hub.records().unwrap();
+    let _open = hub.open_session(&first_hub.session(&chat).unwrap(), View::Own);
+    let report = || {
+        let snapshot = feed.snapshot();
+        let subagent = snapshot.subagent(&chat, &SubagentId::from("toolu_1"))?;
+        (subagent.status == SubagentStatus::Finished).then(|| subagent.report.clone()).flatten()
+    };
+    waiting::thread::until(TIMEOUT, "the first hub's report", || report().as_deref() == Some("A README."));
+
+    hub.carry_on_to(&second_hub.connect("test").unwrap());
+
+    waiting::thread::until(TIMEOUT, "the second hub's report", || {
+        report().as_deref() == Some("A README and a licence.")
+    });
+    let errors = feed.take_errors();
+    assert!(errors.is_empty(), "{errors:?}");
 }
 
 /// The records stay while another follower, such as a subagent's tab beside its chat, still follows the session.

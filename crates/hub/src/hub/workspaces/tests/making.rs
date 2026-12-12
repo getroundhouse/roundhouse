@@ -4,8 +4,8 @@ use parking_lot::Mutex;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, Branch, Branches, ClientRequestId, Head, ObservationKey, RecordKey, SetupStatus, WorkspaceId,
-    WorkspaceStatus,
+    AgentKind, Branch, Branches, ClientRequestId, DiffSide, Head, ObservationKey, RecordKey, SetupStatus, Workspace,
+    WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::{
     PrepareWorkspace, RepoSource, SetupDone, WorkerRequest, WorkerResponse, WorktreeFolder, WorktreeThereReply,
@@ -70,6 +70,34 @@ async fn a_workspace_that_cant_be_made_is_announced_on_its_way_and_then_removed(
     assert!(hub.workspace_list(true).await.unwrap().iter().all(|workspace| workspace.id != making.id));
 }
 
+/// Each is told as it happens, so every client shows the workspace on its way and setting up.
+#[tokio::test]
+async fn a_workspace_is_announced_on_its_way_then_ready_then_as_its_setup_runs_and_finishes() {
+    use SetupStatus::{NotStarted, Running, Succeeded};
+    use WorkspaceStatus::{Creating, Ready};
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let mut feed = hub.subscribe_feed();
+
+    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+
+    let mut told: Vec<Workspace> = Vec::new();
+    while told.last().is_none_or(|it| it.setup != Succeeded) {
+        let notice = tokio::time::timeout(TIMEOUT, feed.recv()).await;
+        let notice = notice.unwrap_or_else(|_| panic!("timed out waiting for its setup to finish, told {told:?}"));
+        if let HubNotice::Workspace(it) = Arc::unwrap_or_clone(notice.unwrap())
+            && it.id == made.id
+        {
+            told.push(it);
+        }
+    }
+    let shown: Vec<_> = told.iter().map(|it| (it.status, it.setup)).collect();
+    assert_eq!(shown, [(Creating, NotStarted), (Ready, NotStarted), (Ready, Running), (Ready, Succeeded)]);
+    for (last, next) in told.iter().zip(&told[1..]) {
+        assert!(next.rev > last.rev, "a copy no newer than the last: {next:?}");
+    }
+}
+
 /// Here the workspace has been archived since, where a new chat is refused.
 #[tokio::test]
 async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_since() {
@@ -81,13 +109,21 @@ async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_sinc
         let (unchanged, request) = (Settings::default(), ClientRequestId::from(request));
         hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, Some(request))
     };
+    let a_comment = || {
+        let request = Some(ClientRequestId::from("a comment"));
+        hub.comment_add(workspace.id.clone(), "a.txt".into(), DiffSide::New, 1, "Rename this".into(), request)
+    };
     let chat = a_chat("a chat").await.unwrap();
+    let comment = a_comment().await.unwrap();
     hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
 
     let (workspace_again, chat_again) = (a_workspace().await.unwrap(), a_chat("a chat").await.unwrap());
+    let comment_again = a_comment().await.unwrap();
 
     assert_eq!((&workspace_again.id, workspace_again.status), (&workspace.id, WorkspaceStatus::Archived));
     assert_eq!(chat_again.id, chat.id);
+    assert_eq!(comment_again.id, comment.id, "the comment it added");
+    assert_eq!(hub.comment_list(workspace.id.clone()).await.unwrap().len(), 1, "and no second comment");
     assert_eq!(asked.requests(worktree_asked_for).len(), 1, "its worker wasn't asked for a second worktree");
     let another = a_chat("another chat").await.map_err(|refused| refused.code);
     assert_eq!(another.err(), Some(ErrorCode::Conflict), "a new one is checked, and refused");

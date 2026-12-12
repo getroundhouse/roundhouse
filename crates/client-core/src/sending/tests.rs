@@ -282,3 +282,40 @@ fn a_queued_prompts_file_the_hub_turns_out_not_to_have_is_sent_again_and_the_pro
     let said = [added.clone(), "queued, not taken".to_string(), added, "queued".to_string()];
     assert_eq!(heard.try_iter().collect::<Vec<_>>(), said);
 }
+
+/// Each chat's prompts reach the hub in the order they were written, so the second waits its turn behind the first,
+/// though the first is still adding its file and the second has none to add.
+#[test]
+fn prompts_are_queued_in_the_order_they_were_written_though_the_first_is_still_adding_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (said, heard) = flume::unbounded();
+    let (add, adding) = flume::bounded::<()>(1);
+    let client = stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
+        if let ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. }) = request {
+            let size_bytes = data.into_vec().len() as u64;
+            let added = ClientResponse::Attachment(Attachment { id, name, media_type, size_bytes });
+            return Does::After(adding.clone(), Box::new(Does::Answers(Box::new(ReplyOutcome::Response(added)))));
+        }
+        let ClientRequest::SessionQueue(queue::SessionQueue { id, client_msg_id, .. }) = request else {
+            return Does::Nothing;
+        };
+        let _ = said.send(client_msg_id);
+        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Session(protocol::fixtures::session(
+            id.as_str(),
+        )))))
+    });
+    let written = |id: &str, files| Written { client_msg_id: id.into(), prompt: Prompt::carrying(id, files) };
+
+    let first = client.start_queueing(&"s".into(), written("q1", vec![log()]));
+    let second = client.start_queueing(&"s".into(), written("q2", Vec::new()));
+    // Long enough for the second to reach the hub, were it not waiting for the first.
+    waiting::thread::for_what_mustnt_happen(std::time::Duration::from_millis(200));
+    let meanwhile: Vec<_> = heard.try_iter().collect();
+    add.send(()).unwrap();
+    first.wait().unwrap();
+    second.wait().unwrap();
+
+    assert_eq!(meanwhile, [], "queued while the first was still adding its file");
+    let queued: Vec<_> = heard.try_iter().map(|id| id.as_str().to_string()).collect();
+    assert_eq!(queued, ["q1", "q2"], "in the order they were written");
+}

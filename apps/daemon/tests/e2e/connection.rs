@@ -5,12 +5,9 @@ use std::time::Instant;
 
 use client_core::{ClientError, Ended};
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, Request};
-use protocol::event::EventBody;
 use protocol::model::Seq;
 
-use crate::support::{
-    Follower, RawConnection, TIMEOUT, TestDaemon, assert_gapless, terminate, wait_for_turn_end, wait_until,
-};
+use crate::support::{RawConnection, TIMEOUT, TestDaemon, terminate, wait_until};
 
 /// A request no hub knows, as from a client newer than it.
 struct FromANewerClient;
@@ -125,23 +122,6 @@ fn dropping_a_client_really_disconnects_it() {
     assert_eq!(count(), 2, "a clone keeps it connected");
     drop(clone);
     wait_until("the hub to see the client leave", || count() == 1);
-}
-
-#[test]
-fn dropping_a_subscription_stops_its_stream_but_not_the_connection() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let first = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    drop(first);
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    let second = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut follower = Follower::default();
-    follower.drain_until(&second, "the whole log", |f| {
-        f.events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. }))
-    });
-    assert_gapless(&follower.events);
 }
 
 #[test]

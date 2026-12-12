@@ -35,33 +35,43 @@ async fn a_prompt_queued_for_an_idle_agent_is_sent_at_once_and_the_rest_in_order
     assert!(chat.record().queued.is_empty());
 }
 
-/// The prompt the person sends after the stop is the agent's next.
+/// The person stops the turn, or the agent fails it, as on a usage limit. Either way the prompt the person sends next
+/// is the agent's next.
 #[tokio::test]
-async fn a_stopped_turn_holds_the_queue_until_another_turn_ends() {
-    let dir = tempfile::tempdir().unwrap();
-    let chat = Chat::at_work(dir.path()).await;
-    chat.queue("q1", Prompt::new("held")).await.unwrap();
+async fn a_stopped_or_failed_turn_holds_the_queue_until_another_turn_ends() {
+    for outcome in [TurnOutcome::Cancelled, TurnOutcome::Error] {
+        let dir = tempfile::tempdir().unwrap();
+        let chat = Chat::at_work(dir.path()).await;
+        chat.queue("q1", Prompt::new("held")).await.unwrap();
 
-    chat.hub.session_cancel(chat.id.clone()).await.unwrap();
-    let cancel = |request: &WorkerRequest| {
-        matches!(request, WorkerRequest::AgentControl(AgentControl { control: Control::Cancel, .. })).then_some(())
-    };
-    assert_eq!(chat.asked.requests(cancel).len(), 1, "the agent was asked to stop, and stops");
-    chat.finishes(None, TurnOutcome::Cancelled).await;
-    let (next, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("next"), None).await.unwrap();
-    assert_eq!(chat.given(2).await[1], next, "the person's prompt, not the queue's");
-    chat.finishes(Some(next), TurnOutcome::Success).await;
-    let held = chat.given(3).await[2];
+        if outcome == TurnOutcome::Cancelled {
+            chat.hub.session_cancel(chat.id.clone()).await.unwrap();
+        }
+        chat.finishes(None, outcome).await;
+        let ended = chat.record();
+        let (next, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("next"), None).await.unwrap();
+        assert_eq!(chat.given(2).await[1], next, "the person's prompt, not the queue's, after {outcome:?}");
+        chat.finishes(Some(next), TurnOutcome::Success).await;
+        let held = chat.given(3).await[2];
 
-    let events = chat.log();
-    let ends = turn_ends(&events);
-    assert_eq!(sent_at(&events, "q1"), Some(held));
-    assert!(
-        next < ends[1] && ends[1] < held,
-        "held past the stop, and sent after the next turn: {ends:?} {next} {held}"
-    );
-    assert!(events.iter().all(|e| !matches!(&e.body, EventBody::PromptDropped { .. })));
-    assert!(!chat.record().queue_held);
+        let cancel = |request: &WorkerRequest| {
+            matches!(request, WorkerRequest::AgentControl(AgentControl { control: Control::Cancel, .. })).then_some(())
+        };
+        let stopped = outcome == TurnOutcome::Cancelled;
+        assert_eq!(chat.asked.requests(cancel).len(), usize::from(stopped), "asked to stop only when stopped");
+        assert!(ended.queue_held, "the queue waits for the person after {outcome:?}");
+        assert_eq!((ended.turn_failed(), ended.stopped_short()), (!stopped, !stopped), "{ended:?}");
+        let events = chat.log();
+        let ends = turn_ends(&events);
+        assert_eq!(sent_at(&events, "q1"), Some(held));
+        assert!(
+            next < ends[1] && ends[1] < held,
+            "held past {outcome:?}, and sent after the next turn: {ends:?} {next} {held}"
+        );
+        assert!(events.iter().all(|e| !matches!(&e.body, EventBody::PromptDropped { .. })));
+        let carried_on = chat.record();
+        assert!(!carried_on.queue_held && !carried_on.stopped_short(), "{carried_on:?}");
+    }
 }
 
 #[tokio::test]

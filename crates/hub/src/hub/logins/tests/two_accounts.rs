@@ -11,8 +11,7 @@ use protocol::model::{
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
-use crate::hub::observations::SessionKey;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{self, Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
 
 pub(super) struct Chats {
     pub(super) hub: Arc<Hub>,
@@ -83,9 +82,7 @@ impl Chats {
     }
 
     pub(super) fn cache_held(&self, chat: &SessionId) -> Option<PromptCache> {
-        let session_id = chat.clone();
-        let of = SessionKey { workspace_id: self.record(chat).workspace_id, session_id };
-        self.hub.observations.value_of::<crate::hub::observations::SessionCache>(&of).and_then(|cache| cache.held)
+        stand_in_workers::cache_held(&self.hub, &self.record(chat))
     }
 
     pub(super) fn log(&self, chat: &SessionId) -> Vec<SessionEvent> {

@@ -1,6 +1,8 @@
-use protocol::client::{ApiError, ErrorCode};
+use std::sync::Arc;
+
+use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::fixtures;
-use protocol::model::{ChildWorktree, WorkspaceStatus};
+use protocol::model::{ChildWorktree, SetupStatus, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use protocol::worker::{GitStatus, WorkerRequest};
 
@@ -85,4 +87,37 @@ async fn archiving_a_workspace_closes_its_browser_session_and_the_browser_with_t
     assert!(running, "it stopped with a session open");
     assert!(hub.browser.tabs(&workspace.id).is_empty());
     stopped(browser).await;
+}
+
+/// Each is told as it starts, so every client shows the workspace on its way out or back, and again once it's done.
+#[tokio::test]
+async fn archiving_and_restoring_are_each_announced_as_they_start_and_once_theyre_done() {
+    use WorkspaceStatus::{Archived, Archiving, Ready, Restoring};
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let mut feed = hub.subscribe_feed();
+    let (workspace, _) = a_chat(&hub).await;
+    let set_up = |notice: &HubNotice| {
+        let HubNotice::Workspace(it) = notice else { return false };
+        it.id == workspace.id && it.setup == SetupStatus::Succeeded
+    };
+    while !set_up(&tokio::time::timeout(TIMEOUT, feed.recv()).await.expect("its setup to finish").unwrap()) {}
+
+    let archived = hub.workspace_archive(workspace.id.clone(), true).await.unwrap();
+    // Archiving closed its worker, and a stand-in has no command to start another by, so one takes its place.
+    answering_first(&hub, &workspace.id, &asked, |_| None);
+    let restored = hub.workspace_restore(workspace.id.clone()).await.unwrap();
+
+    let mut told: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok().map(Arc::unwrap_or_clone))
+        .filter_map(|notice| {
+            let HubNotice::Workspace(it) = notice else { return None };
+            (it.id == workspace.id).then_some(it)
+        })
+        .collect();
+    assert!(told.contains(&archived), "the archive as it was answered: {told:?}");
+    told.dedup_by_key(|it| it.status);
+    // Any copy told as it was ready before the archive started is left out.
+    let shown: Vec<_> = told.iter().map(|it| it.status).skip_while(|status| *status == Ready).collect();
+    assert_eq!(shown, [Archiving, Archived, Restoring, Ready]);
+    assert_eq!(restored.status, Ready);
 }

@@ -92,6 +92,7 @@ fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
     let pushed_elsewhere = wanted(Some(&to_gitlab), &project());
     let unseen = wanted(Some(&pushed), &hidden);
     let unpushed_unseen = wanted(Some(&on(birch("a", None))), &hidden);
+    let unpushed_unlinked = wanted(Some(&on(birch("a", None))), &PullRequestsIn::Nowhere);
 
     for wanted in [unlinked, pushed_elsewhere] {
         let Wanted::Unreadable { on, error } = wanted else { panic!("{wanted:?}") };
@@ -99,7 +100,8 @@ fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
     }
     let on = BranchName::from("birch");
     assert_eq!(unseen, Wanted::Unseen { on: on.clone(), repository: name("example/private"), said: said.into() });
-    assert_eq!(unpushed_unseen, Wanted::Nothing { on: Some(on) }, "pushed nowhere, so nothing to see");
+    assert_eq!(unpushed_unseen, Wanted::Nothing { on: Some(on.clone()) }, "pushed nowhere, so nothing to see");
+    assert_eq!(unpushed_unlinked, Wanted::Nothing { on: Some(on) }, "pushed nowhere, so none to fail to read");
 }
 
 #[test]

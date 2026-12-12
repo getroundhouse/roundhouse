@@ -13,8 +13,8 @@ use protocol::paths::AGENTS_DIR;
 
 use crate::cut_off::{cut_off, mended};
 use crate::support::{
-    Gate, TestDaemon, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all,
-    signal, started_pid, wait_for_setup, wait_for_turn_end, wait_until,
+    TestDaemon, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all, signal,
+    started_pid, wait_for_setup, wait_for_turn_end, wait_until,
 };
 
 #[test]
@@ -44,44 +44,6 @@ echo "$CONDUCTOR_WORKSPACE_NAME $CONDUCTOR_PORT $CONDUCTOR_ROOT_PATH" > setup-ra
     assert!(ran.trim_end().ends_with("repo"), "{ran}");
     let log = client.workspace_setup_log(&workspace.id).unwrap();
     assert!(log.contains("Copied .env.local") && log.contains("found-env"), "{log}");
-}
-
-/// The app won't replace a hub that says this, since restarting would cut the script off.
-#[test]
-fn a_hub_reports_a_setup_for_as_long_as_it_runs() {
-    let daemon = TestDaemon::start();
-    commit_settings(&daemon, "[scripts]\nsetup = \"touch started.txt; sleep 60\"\n");
-    let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    let worktree = PathBuf::from(workspace.path.clone().unwrap());
-    wait_until("the script to start", || worktree.join("started.txt").exists());
-
-    assert_eq!(client.hub_status().unwrap().running_setups, 1);
-
-    client.session_cancel(&session.id).unwrap();
-    wait_until("the hub to stop reporting it", || client.hub_status().unwrap().running_setups == 0);
-}
-
-/// Archiving carries on after its client has gone, so the app won't replace a hub that says this.
-#[test]
-fn a_hub_reports_a_request_for_as_long_as_it_works_on_it() {
-    let daemon = TestDaemon::start();
-    let (marker, held) = (daemon.path("archive-started"), Gate::new(&daemon, "archiving"));
-    let script = format!("touch {}; {}", marker.display(), held.shell_wait());
-    commit_settings(&daemon, &format!("[scripts]\narchive = \"{script}\"\n"));
-    let client = daemon.client();
-    let (workspace, _) = daemon.workspace(&client);
-    assert_eq!(client.hub_status().unwrap().requests, 1, "only this request");
-
-    let archiving = daemon.client();
-    let id = workspace.id.clone();
-    let archive = std::thread::spawn(move || archiving.workspace_archive(&id, true));
-    wait_until("the archive script to start", || marker.exists());
-
-    assert_eq!(client.hub_status().unwrap().requests, 2);
-    held.open();
-    archive.join().unwrap().unwrap();
-    assert_eq!(client.hub_status().unwrap().requests, 1);
 }
 
 #[test]

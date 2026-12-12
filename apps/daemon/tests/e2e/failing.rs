@@ -1,53 +1,8 @@
-//! The agent picking up by itself into the same failure is said to repeat it.
-
 #![cfg(test)]
 
-use protocol::event::{EventBody, FailureKind, SessionEvent, TurnOutcome};
-use protocol::model::{ClientMessageId, SessionStatus};
+use protocol::event::{EventBody, SessionEvent};
 
-use crate::support::calls::wait_for_tool;
-use crate::support::{Gate, TestDaemon, assistant_text, wait_for_status, wait_for_turn_end};
-
-#[test]
-fn a_turn_that_fails_on_a_request_stops_the_chat_short_and_holds_its_queue_until_the_person_sends_something() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("hang-until:{tool}; fail:rate_limit"), None).unwrap();
-    wait_for_tool(&client, &session.id);
-    client.session_queue(&session.id, ClientMessageId::from("q1"), "say:queued").unwrap();
-    // Queued with the hub, which holds it until the turn ends, so it never reaches the agent meanwhile.
-    tool.open();
-
-    let events = wait_for_turn_end(&client, &session.id, 1);
-    wait_for_status(&client, &session.id, SessionStatus::Idle);
-
-    let failures: Vec<_> = events
-        .iter()
-        .filter_map(|e| match &e.body {
-            EventBody::RequestFailed { subagent: None, failure, .. } => Some((failure.kind, failure.resets_at_ms)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(failures, [(FailureKind::Limit, Some(1_700_000_000_000))]);
-    let ended_on_it = |e: &SessionEvent| {
-        matches!(e.body, EventBody::TurnEnded { outcome: TurnOutcome::Error, request_failed: true, .. })
-    };
-    assert!(events.iter().any(ended_on_it), "{events:#?}");
-    assert_eq!(assistant_text(&events), "", "what the CLI said isn't the agent's words");
-    let failed = client.session_get(&session.id).unwrap();
-    assert!(failed.turn_failed() && failed.stopped_short(), "{failed:?}");
-    assert!(failed.queue_held && failed.queued.len() == 1, "the queue waits for the person: {failed:?}");
-
-    client.session_prompt(&session.id, "say:carrying on", None).unwrap();
-
-    let events = wait_for_turn_end(&client, &session.id, 3);
-    // Held until then, since one that wasn't would have been sent before it.
-    assert_eq!(assistant_text(&events), "carrying onqueued");
-    let carried_on = client.session_get(&session.id).unwrap();
-    assert!(!carried_on.stopped_short() && carried_on.reply_outcome == Some(TurnOutcome::Success), "{carried_on:?}");
-}
+use crate::support::{Gate, TestDaemon, assistant_text, wait_for_turn_end};
 
 /// Nothing of it is recorded, and its answer coming ends it, for the hub and the client alike.
 #[test]
