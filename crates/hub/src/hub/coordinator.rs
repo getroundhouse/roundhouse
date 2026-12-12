@@ -10,8 +10,8 @@ use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
 use protocol::model::{
-    AgentDescription, AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, RepoId, SessionId,
-    Workspace, WorkspaceId,
+    AgentDescription, AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, SessionId, Workspace,
+    WorkspaceId,
 };
 use providers::Provider;
 use sessions::Sessions;
@@ -78,8 +78,7 @@ pub struct Hub {
     /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`]
     /// can be on the instance, so a start or stop dropped partway leaves the next start to clear it.
     pub(super) worker_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<bool>>>>,
-    /// Held while a project's base image on a provider is looked for and, where there's none, built.
-    pub(super) base_image_gates: Mutex<HashMap<(RepoId, ProviderName), Arc<AsyncMutex<()>>>>,
+    pub(super) base_image_gates: super::base_images::Gates,
     /// Held to read while one of a workspace's other worktrees is made, and to write while one is removed, their
     /// records are settled or the workspace is archived, so nothing is removed or forgotten as it's made, which would
     /// leave it there unrecorded.

@@ -24,13 +24,13 @@ impl Followings {
     pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider, serves: &Serves) -> Self {
         let left_to_machine = hub.leaves_github_to_machine(&ProviderName::from(provider.name()));
         let credential = Credential((!left_to_machine).then(|| hub.git_credential()));
-        let servers = match serves {
+        let tool_servers = match serves {
             Serves::Workspace { project, .. } => Servers::new(hub.sent_tool_servers(), project.clone()),
             Serves::BaseImage => Servers::none(),
         };
         Self {
             credential: Following::new(Arc::clone(link), credential),
-            tool_servers: Following::new(Arc::clone(link), servers),
+            tool_servers: Following::new(Arc::clone(link), tool_servers),
         }
     }
 

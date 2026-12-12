@@ -2,6 +2,9 @@
 //! `docs/decisions/base-image-is-an-instance.md` says.
 
 mod building;
+mod gates;
+
+pub(super) use gates::Gates;
 
 #[cfg(test)]
 mod tests;

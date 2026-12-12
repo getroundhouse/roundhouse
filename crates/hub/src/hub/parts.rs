@@ -107,7 +107,7 @@ impl Hub {
             workers: Mutex::new(HashMap::new()),
             disconnected: super::Disconnected::default(),
             worker_gates: Mutex::new(HashMap::new()),
-            base_image_gates: Mutex::new(HashMap::new()),
+            base_image_gates: super::base_images::Gates::default(),
             child_gates: Mutex::new(HashMap::new()),
             ensuring_session: AsyncMutex::new(()),
             first_chats: Mutex::new(HashMap::new()),
