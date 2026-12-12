@@ -10,6 +10,7 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{
     AgentTask, CompactionOutcome, ContentBlock, Denied, EventBody, SessionEvent, TaskOutcome, TurnOutcome,
 };
+use protocol::link::Link;
 use protocol::model::{ApprovalId, MessageId, Seq, SubagentId, TaskId};
 use protocol::prompt::PromptFrom;
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
@@ -353,13 +354,15 @@ pub(super) fn prompted(from: &PromptFrom, text: &str, attachments: &[Attachment]
     let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
     let carried = if names.is_empty() { String::new() } else { format!(" [attached: {}]", names.join(", ")) };
     let who = match from {
-        PromptFrom::Person => "you",
-        PromptFrom::ProposalResponse { .. } => "hub, with your response",
+        PromptFrom::Person => "you".to_string(),
+        PromptFrom::ProposalResponse { .. } => "hub, with your response".to_string(),
         // In the app's words, which name what happened, rather than in what the hub told the agent.
         PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
             return format!("hub: {}{carried}", words.in_a_line());
         }
-        PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => "hub",
+        // By the chat's link, where the app draws the chat's chip.
+        PromptFrom::Session { session } => format!("chat {}", Link::Session(session.clone())),
+        PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub".to_string(),
     };
     format!("{who}: {text}{carried}")
 }

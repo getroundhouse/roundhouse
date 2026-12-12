@@ -6,7 +6,7 @@ use protocol::fixtures::observed;
 use protocol::model::{
     CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title, WorkspaceId, WorkspaceStatus,
 };
-use spec_screens::{chats, follow_chats, proposal_chats, question_chats, subagent_chats};
+use spec_screens::{chats, directed_chats, follow_chats, proposal_chats, question_chats, subagent_chats};
 use test_hub::TestHub;
 
 /// The fourth workspace made, which each screen about a chat opens.
@@ -127,6 +127,15 @@ pub(super) fn followed() -> TestHub {
     let (hub, focus) = workspaces();
     hub.chat(&focus, SessionStatus::Idle, follow_chats::followed());
     on_github(&hub, &focus, true);
+    hub
+}
+
+/// A chat another chat's agent directs, with that chat in another workspace, at work.
+pub(super) fn directed() -> TestHub {
+    let (hub, focus) = workspaces();
+    let birch = hub.find_workspace("birch").unwrap();
+    let directing = hub.chat(&birch, SessionStatus::Running, directed_chats::directing());
+    hub.chat(&focus, SessionStatus::Idle, directed_chats::directed(&directing));
     hub
 }
 

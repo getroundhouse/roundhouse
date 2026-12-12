@@ -2,10 +2,8 @@
 //! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{
-    App, AppContext as _, Div, IntoElement, ParentElement as _, SharedString, Styled as _, WeakEntity, Window, div,
-};
+use gpui_kit::component::v_flex;
+use gpui_kit::{AppContext as _, Div, IntoElement, ParentElement as _, SharedString, WeakEntity, Window, div};
 use look::on_boards::Undecided;
 use look::{LineText, Signal, Size, Type, Typeset as _};
 use protocol::capability::approvals::{Asks as Asking, Request};
@@ -15,7 +13,7 @@ use protocol::event::EventBody;
 use serde_json::json;
 
 use crate::questions::{Asks, ToolUse};
-use crate::rows::{bubble, denied_line, failed_line, narrowed, prompt_row, working_line_of};
+use crate::rows::{bubble, denied_line, failed_line, narrowed, outlined, prompt_row, sent_by, working_line_of};
 use crate::{QuestionPanel, call_line};
 
 /// A call's line and the lines under it, which take their text from the chat they're in.
@@ -90,17 +88,12 @@ pub fn refused_step(title: &'static str, said: &'static str) -> Undecided {
     })
 }
 
-/// From, then the chip of the chat that sent a prompt.
-fn sent_by(chip: look::Chip, window: &Window, cx: &App) -> Div {
-    let from = div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child("From");
-    h_flex().gap(look::Space::Small).items_center().child(from).child(chip)
-}
-
 fn said(text: SharedString, window: &Window) -> Div {
     div().typeset(look::Type::Body, window).child(text)
 }
 
-/// A prompt you sent, as the app draws one now, so one another chat sent is seen beside it.
+/// A prompt you sent, as the app draws one, so one another chat sent is seen beside it. A board can't draw the
+/// transcript's row, which needs the chat it's in, so this sets the words in the row's bubble.
 pub fn yours(text: impl Into<SharedString>) -> Undecided {
     let text = text.into();
     Undecided::new(move |window, cx| {
@@ -108,17 +101,11 @@ pub fn yours(text: impl Into<SharedString>) -> Undecided {
     })
 }
 
-/// A prompt another chat sent, in a bubble with an edge and no fill, at the right, with who sent it as its first line,
-/// at the bubble's right, as O3 decided.
-pub fn outlined_bubble_with_who_inside(from: look::Chip, text: impl Into<SharedString>) -> Undecided {
+/// A prompt another chat's agent wrote, as the app draws one, with `from`, that chat's chip, as [`yours`] is drawn.
+pub fn from_a_chat(from: look::Chip, text: impl Into<SharedString>) -> Undecided {
     let text = text.into();
     Undecided::new(move |window, cx| {
-        let bubble = bubble(cx)
-            .bg(gpui_kit::transparent_black())
-            .border(look::EDGE)
-            .border_color(look::colors(cx).control_edge)
-            .child(sent_by(from, window, cx).justify_end())
-            .child(said(text, window));
+        let bubble = outlined(bubble(cx), cx).child(sent_by(from, window, cx)).child(said(text, window));
         prompt_row().child(narrowed(bubble)).into_any_element()
     })
 }

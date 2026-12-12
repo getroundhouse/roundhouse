@@ -164,6 +164,11 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
+        name: "prompts-from-a-chat",
+        hub: Hub::Holds(worlds::directed),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
         name: "proposal",
         hub: Hub::Holds(worlds::proposing),
         steps: &[

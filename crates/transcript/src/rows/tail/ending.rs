@@ -9,7 +9,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
 };
-use look::{LineText, Moving, Signal};
+use look::{LineText, Moving, Signal, Work};
 use protocol::event::SessionEvent;
 use protocol::model::{MessageId, QueuedPrompt, ReplyHeard};
 use protocol::tail::{BlockKind, Retrying, Tail};
@@ -139,7 +139,7 @@ fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, window: &Window
         Waiting::Recorded(event, around) => render_event(event, around, at, shared, &find, window, cx),
         Waiting::Sending(sent, carried) => {
             let key = ItemKey::Prompt(sent.client_msg_id.clone());
-            let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find: &find, at };
+            let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find: &find, at, sent_by: None };
             prompt_bubble(&key, text, carried, None, shared, window, cx)
         }
     }
@@ -174,7 +174,7 @@ fn working_line(
         // The hub's clock can be a little ahead of this one.
         turn_times::so_far(Duration::from_millis(u64::try_from(elapsed).unwrap_or(0)))
     });
-    let mark = shared.moving.room(Moving::ChatMark(Signal::Working));
+    let mark = shared.moving.room(Moving::Mark(Signal::Working, Work::NoPr));
     working_line_of(mark, so_far, doing(tail), &shared.line_text, window, cx)
 }
 

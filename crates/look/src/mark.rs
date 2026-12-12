@@ -73,8 +73,8 @@ pub fn template_mark_size() -> gpui_kit::Size<Pixels> {
 }
 
 /// Returns whether it moves, so the caller asks for the next frame.
-pub(crate) fn paint_chat_mark(signal: Signal, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
-    Painted::now(signal, Work::NoPr, cx).paint(bounds, window, cx)
+pub(crate) fn paint_mark(signal: Signal, work: Work, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
+    Painted::now(signal, work, cx).paint(bounds, window, cx)
 }
 
 pub(crate) fn still(width: Pixels, color: Hsla) -> impl IntoElement {

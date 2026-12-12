@@ -121,6 +121,7 @@ impl Transcript {
             approvals,
             claims: session.agent_capabilities.clone(),
             tool_servers: records.snapshot().tool_server_names(&session.id),
+            records: records.snapshot(),
             ..Model::with(at_work)
         }));
         let signals = open.changed().clone();

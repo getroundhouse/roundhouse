@@ -41,6 +41,11 @@ impl LiveChip {
         })
     }
 
+    /// Its title, as the chip shows it.
+    pub fn name(&self) -> &SharedString {
+        &self.name
+    }
+
     pub fn chip(&self, size: ChipSize) -> look::Chip {
         look::chip(self.kind, size, self.name.clone()).doing(self.signal, self.work)
     }

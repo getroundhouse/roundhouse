@@ -27,6 +27,7 @@ mod dictation;
 mod diff_lines;
 mod diff_read_again;
 mod diff_reading;
+mod directed;
 mod drafts;
 mod drawings;
 mod file_editing;

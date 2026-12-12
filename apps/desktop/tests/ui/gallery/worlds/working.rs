@@ -2,10 +2,10 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
     CheckState, Follow, FollowUntil, OwnPullRequest, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
-    QueuedCompaction, QueuedPrompt, SessionStatus, WaitRead, WorkspaceId,
+    QueuedCompaction, QueuedPrompt, SessionId, SessionStatus, WaitRead, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
-use spec_screens::{chats, follow_chats};
+use spec_screens::{chats, directed_chats, follow_chats};
 use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub};
 
 use super::github::{ada, add_with_token};
@@ -253,16 +253,35 @@ pub(in crate::gallery) fn news_queued_during_an_approval() -> TestHub {
     hub
 }
 
+/// Held after you stopped the chat, with a prompt another chat's agent sent first.
 pub(in crate::gallery) fn queue_held() -> TestHub {
-    let hub = chat_world(SessionStatus::Idle, chats::stopped());
-    let chat = hub.last_session_id().unwrap();
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let directing = directing(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Idle, chats::stopped());
     let file =
         |name: &str, media_type| Attachment { id: name.into(), name: name.to_string(), media_type, size_bytes: 2_048 };
     hub.update_session(&chat, |session| {
         session.queued = three_queued();
+        session.queued[0] = directed_chats::queued(&directing);
         session.queued[2].prompt.files =
             vec![file("workspaces.txt", MediaType::Text), file("header.png", MediaType::Png)];
         session.queue_held = true;
     });
     hub
+}
+
+/// A chat another chat's agent directs, with that chat in another workspace, at work.
+pub(in crate::gallery) fn directed() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    let directing = directing(&hub);
+    hub.chat(&focus, SessionStatus::Idle, directed_chats::directed(&directing));
+    hub
+}
+
+/// The chat that directs another, at work in `birch`.
+fn directing(hub: &TestHub) -> SessionId {
+    let birch = hub.find_workspace("birch").unwrap();
+    hub.chat(&birch, SessionStatus::Running, directed_chats::directing())
 }

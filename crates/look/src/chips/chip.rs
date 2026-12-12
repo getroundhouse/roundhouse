@@ -15,7 +15,7 @@ use crate::icon_sizes::IconSizing as _;
 use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
-use crate::{Signal, Work};
+use crate::{Moving, MovingMarks, Signal, Work};
 
 /// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
 /// crowded its mark and its name, and less than the next.
@@ -34,6 +34,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         state: None,
         title: None,
         doing: None,
+        marks: None,
         tint: None,
         gives_way: false,
     }
@@ -53,6 +54,8 @@ pub struct Chip {
     title: Option<SharedString>,
     /// What a workspace's or a chat's agents are doing, and its pull request's work.
     doing: Option<(Signal, Work)>,
+    /// What paints that mark over the view it's in, where the view's drawing is cached.
+    marks: Option<MovingMarks>,
     /// The colour a proposal's icon takes for where it stands, so `on_boards` can draw it.
     tint: Option<Ink>,
     gives_way: bool,
@@ -176,6 +179,13 @@ impl Chip {
         self
     }
 
+    /// In a view whose drawing is cached, such as a transcript's rows, `marks` paints its mark over the view, as
+    /// [`MovingMarks`] says, so one that moves doesn't draw the whole view again on every frame.
+    pub fn marks_painted_by(mut self, marks: &MovingMarks) -> Self {
+        self.marks = Some(marks.clone());
+        self
+    }
+
     /// Gives a proposal's icon the colour of where it stands, as `on_boards` draws it.
     pub(crate) fn tinted(mut self, ink: Ink) -> Self {
         self.tint = Some(ink);
@@ -200,7 +210,10 @@ impl Chip {
             ChipKind::PullRequest => self.state_mark(PullRequestState::Open.icon(), window, cx),
             ChipKind::WorkspaceOrChat => {
                 let (signal, work) = self.doing.unwrap_or((Signal::Idle, Work::NoPr));
-                crate::mark(signal, work, crate::Size::Inline, cx).into_any_element()
+                match &self.marks {
+                    Some(marks) => marks.room(Moving::Mark(signal, work)).into_any_element(),
+                    None => crate::mark(signal, work, crate::Size::Inline, cx).into_any_element(),
+                }
             }
         }
     }

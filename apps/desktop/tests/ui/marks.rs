@@ -134,13 +134,13 @@ fn reduce_motion_and_pictures_hold_a_working_mark_still() {
 #[test]
 fn a_moving_mark_painted_over_its_view_asks_for_the_next_frame_and_a_still_one_doesnt() {
     let rooms = |marks: &[Moving]| marks.iter().copied().map(Drawn::Room).collect::<Vec<_>>();
-    let moving = [Moving::ChatMark(Signal::Working), Moving::TaskRing(TaskRing::Running), Moving::Robot];
+    let moving = [Moving::Mark(Signal::Working, Work::NoPr), Moving::TaskRing(TaskRing::Running), Moving::Robot];
 
     for mark in moving {
         assert!(frames_for(rooms(&[mark]), Motion::Allowed) > 0, "{mark:?} held still");
         assert_eq!(frames_for(rooms(&[mark]), Motion::Reduced), 0, "{mark:?} moved under Reduce Motion");
     }
-    let still = [Moving::ChatMark(Signal::Idle), Moving::TaskRing(TaskRing::Watching)];
+    let still = [Moving::Mark(Signal::Idle, Work::NoPr), Moving::TaskRing(TaskRing::Watching)];
     assert_eq!(frames_for(rooms(&still), Motion::Allowed), 0);
     assert_eq!(frames_for(Vec::new(), Motion::Allowed), 0, "with no room left, nothing is painted over");
 }
