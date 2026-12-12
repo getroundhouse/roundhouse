@@ -85,12 +85,12 @@ pub(crate) fn station_card(
         .region(Region::WorkspaceCard)
         .child(h_flex().child(back))
         .child(map.picture(journey.rings, window, cx))
-        .child(v_flex().child(heading).child(location(station, window, cx)))
+        .child(v_flex().child(heading).child(country(station, window, cx)))
         .child(div().text_color(look::colors(cx).text_muted).child(station.story))
 }
 
-fn location(station: Station, window: &Window, cx: &App) -> Div {
-    let text = div().typeset_code(window, cx).text_color(look::colors(cx).current).child(station.location());
+fn country(station: Station, window: &Window, cx: &App) -> Div {
+    let text = div().typeset_code(window, cx).text_color(look::colors(cx).current).child(station.country);
     let flag = SharedString::from(station.flag());
     let run = TextRun { len: flag.len(), font: font(Type::Body.family(cx)), ..TextRun::default() };
     let line = window.text_system().layout_line(flag.clone(), Type::Body.size(window), &[run], None);

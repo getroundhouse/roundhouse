@@ -44,15 +44,14 @@ impl Map {
     }
 
     pub(super) fn picture(self, rings: Rings, window: &mut Window, cx: &mut App) -> Div {
-        // Once the country lights up, reuse the thousands of dots behind the moving rings.
-        let land = if self.pulse < 1.0 {
+        // Once the country lights up, reuse the dots and crosshairs behind the moving rings.
+        let background = if self.pulse < 1.0 {
             self.drawing().into_any_element()
         } else {
             let key = (ElementId::from("station-map"), self.station.title);
             let map = window.use_keyed_state(key, cx, |_, _| self);
             map.cached(StyleRefinement::default().size_full()).into_any_element()
         };
-        let colors = look::colors(cx);
         let pin = self.pin();
         let marker = canvas(
             |_, _, _| {},
@@ -60,7 +59,54 @@ impl Map {
                 rings.draw(bounds.center() + pin, window, look::colors(cx));
             },
         );
-        let label = div()
+        div()
+            .relative()
+            .flex_none()
+            .h(px(204.0))
+            .overflow_hidden()
+            .corners(Corner::Control)
+            .bg(look::colors(cx).pane)
+            .child(background)
+            .children(self.labels(pin, window, cx))
+            // The outer ring reaches into the city's padding at its widest.
+            .child(marker.absolute().top_0().left_0().size_full())
+    }
+
+    fn labels(self, pin: Position, window: &Window, cx: &App) -> [Div; 3] {
+        let colors = look::colors(cx);
+        let (latitude, longitude) = self.station.coordinates();
+        let number = |text: String| {
+            div()
+                .flex_none()
+                .whitespace_nowrap()
+                .typeset_code(window, cx)
+                .px(Space::XSmall)
+                .corners(Corner::InlineControl)
+                .text_color(Strength::XXStrong.of(colors.current))
+                .bg(colors.pane)
+                .child(text)
+        };
+        // The pin is an offset from the center. Shift each centered label by the same offset
+        // along its edge so the text stays on the line at any width and throughout the zoom.
+        let latitude = div()
+            .absolute()
+            .flex()
+            .h_full()
+            .items_center()
+            .top(pin.y)
+            .left(Space::Small)
+            .opacity(self.pulse)
+            .child(number(latitude));
+        let longitude = div()
+            .absolute()
+            .flex()
+            .w_full()
+            .justify_center()
+            .left(pin.x)
+            .bottom(Space::Small)
+            .opacity(self.pulse)
+            .child(number(longitude));
+        let city = div()
             .absolute()
             .left(relative(0.5))
             .top(relative(0.5))
@@ -73,17 +119,7 @@ impl Map {
             .emphasis()
             .text_color(colors.current)
             .child(self.station.place);
-        div()
-            .relative()
-            .flex_none()
-            .h(px(204.0))
-            .overflow_hidden()
-            .corners(Corner::Control)
-            .bg(colors.pane)
-            .child(land)
-            .child(label)
-            // The outer ring reaches into the label's padding at its widest.
-            .child(marker.absolute().top_0().left_0().size_full())
+        [latitude, longitude, city]
     }
 
     fn drawing(self) -> impl IntoElement {
@@ -92,19 +128,25 @@ impl Map {
 
     fn draw(self, bounds: Bounds<Pixels>, window: &mut Window, colors: &Colors) {
         let at = |location| bounds.center() + self.offset(location);
+        let here = bounds.center() + self.pin();
         window.paint_layer(|window| {
             let (north, east) = self.center;
+            // Fade nearby grid lines as the crosshairs come into view.
+            let grid = |distance: Pixels| {
+                let near = (1.0 - distance.abs() / Space::Medium.size()).clamp(0.0, 1.0);
+                Strength::XXSoft.of_fading(colors.text, 1.0 - near * self.pulse)
+            };
+            let line = px(0.5);
             for i in -8..=8_i16 {
                 let step = f32::from(i);
                 let x = at((north, ((east / 5.0).round() + step) * 5.0)).x;
                 let y = at((((north / 5.0).round() + step) * 5.0, east)).y;
-                let ink = Strength::XXSoft.of(colors.text);
-                let line = px(0.5);
-                window.paint_quad(fill(Bounds::new(point(x, bounds.top()), size(line, bounds.size.height)), ink));
-                window.paint_quad(fill(Bounds::new(point(bounds.left(), y), size(bounds.size.width, line)), ink));
+                let vertical = Bounds::new(point(x, bounds.top()), size(line, bounds.size.height));
+                let horizontal = Bounds::new(point(bounds.left(), y), size(bounds.size.width, line));
+                window.paint_quad(fill(vertical, grid(x - here.x)));
+                window.paint_quad(fill(horizontal, grid(y - here.y)));
             }
         });
-        let here = bounds.center() + self.pin();
         window.paint_layer(|window| {
             let height = f32::from(bounds.size.height) / (2.0 * self.scale);
             let width = f32::from(bounds.size.width) / (2.0 * self.scale * self.longitude_factor);
@@ -127,6 +169,24 @@ impl Map {
                 }
             });
         });
+        self.crosshairs(bounds, here, window, colors);
+    }
+
+    fn crosshairs(self, bounds: Bounds<Pixels>, here: Position, window: &mut Window, colors: &Colors) {
+        // Dim a narrow strip of the dots so the lines read as clearly over land as over water.
+        for (width, ink) in [
+            (3.0, Strength::XXStrong.of_fading(colors.pane, self.pulse)),
+            (0.75, Strength::XStrong.of_fading(colors.current, self.pulse)),
+        ] {
+            let mut axes = PathBuilder::stroke(px(width));
+            axes.move_to(point(here.x, bounds.top()));
+            axes.line_to(point(here.x, bounds.bottom()));
+            axes.move_to(point(bounds.left(), here.y));
+            axes.line_to(point(bounds.right(), here.y));
+            if let Ok(lines) = axes.build() {
+                window.paint_path(lines, ink);
+            }
+        }
     }
 }
 
