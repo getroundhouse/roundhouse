@@ -4,9 +4,10 @@ use protocol::model::WorkspaceStatus;
 
 use super::selecting::with_a_made_up_terminal;
 use super::{
-    rows, showing, test_daemon, type_keys, type_line, type_text, wait_for_a_row, wait_for_the_prompt, with_a_terminal,
+    rows, showing, terminal_environment, type_keys, type_line, type_text, wait_for_a_row, wait_for_the_prompt,
+    with_a_terminal,
 };
-use crate::support::Ui;
+use crate::support::{TestDaemon, Ui};
 
 /// Each prints what only it prints.
 #[derive(Clone, Copy, Debug)]
@@ -90,7 +91,7 @@ impl Reaching {
 /// Each waits for the row only it prints, a line of a few words, so the terminal has little to draw again.
 #[gpui_kit::test]
 fn whats_typed_and_pasted_in_a_terminal_reaches_its_shell(cx: &mut TestAppContext) {
-    let daemon = test_daemon();
+    let daemon = TestDaemon::in_environment(&terminal_environment());
     let mut ui = with_a_terminal(cx, &daemon);
     let mut ways = vec![Reaching::Typed, Reaching::CtrlW, Reaching::CtrlC];
     if cfg!(target_os = "macos") {
