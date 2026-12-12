@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use image_view::system_fonts;
 use merman::SvgEnvironment;
 use merman::svg::{
     DeterministicTextMeasurer, MeasurementProfileId, TextMeasurementPolicy, TextMeasurementProfile,
@@ -10,8 +11,6 @@ use merman::svg::{
 };
 use rustybuzz::Face;
 use usvg::fontdb::{Family, Query, Weight};
-
-use crate::linked_images::system_fonts;
 
 /// Plain ones each platform has one of.
 const FAMILIES: [&str; 6] = ["Helvetica Neue", "Helvetica", "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans"];

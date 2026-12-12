@@ -7,10 +7,10 @@ use gpui_kit::{
     ParentElement as _, Pixels, Render, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _,
     Window, div, px,
 };
-use image_view::{ImageView, Tiled};
+use image_view::{ImageView, Picture as ViewPicture, Tiled};
 use look::{Hand as _, Shaped as _};
 
-use super::drawable::Picture;
+use super::drawable::{Opening, Picture};
 use super::room::room;
 
 /// How far the pointer moves between pressing and letting go before it has dragged the image rather than clicked it.
@@ -32,28 +32,28 @@ struct Opened {
     focus: FocusHandle,
     /// The tiles the image was cut into as it opened, which the GPU lets go of as it closes.
     cut: Option<Tiled>,
-    _cutting: Task<()>,
+    _cutting: Option<Task<()>>,
 }
 
 impl Opened {
-    /// Shows at once what the column drew, and then the image cut into tiles, which takes a while for a big one: only
-    /// tiles draw one too big to be one picture, and only their smaller copies keep thin lines whole zoomed out.
     fn new(picture: Picture, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (image, size) = (picture.image.decoded_in_window(window, cx), picture.size);
-        let now = image.drawn();
+        let size = picture.size;
+        let Opening { now, cutting } = picture.image.open(window, cx);
         let view = cx.new(|cx| {
             let mut view = ImageView::new();
             if let Some(now) = now {
-                view.show(Tiled::whole(now), size, cx);
+                view.show(now, size, cx);
             }
             view
         });
-        let cutting = cx.spawn(async move |this, cx| {
-            let Some(cut) = cx.background_spawn(async move { image.cut() }).await else { return };
-            let _ = this.update(cx, |this, cx| {
-                this.view.update(cx, |view, cx| view.show(cut.clone(), size, cx));
-                this.cut = Some(cut);
-            });
+        let cutting = cutting.map(|tiles| {
+            cx.spawn(async move |this, cx| {
+                let Some(cut) = tiles.await else { return };
+                let _ = this.update(cx, |this, cx| {
+                    this.view.update(cx, |view, cx| view.show(ViewPicture::Tiles(cut.clone()), size, cx));
+                    this.cut = Some(cut);
+                });
+            })
         });
         cx.on_release(|this, cx| {
             if let Some(cut) = &this.cut {

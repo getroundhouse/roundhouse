@@ -5,13 +5,81 @@ use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, Corners, Div, IntoElement, ParentElement as _, Pixels, Styled, Window,
     canvas, checkerboard, div, point, px, size,
 };
+use image::RgbaImage;
 use look::pixels;
 
-use super::frames::frame_now;
+use super::frames::{first_frame, frame_now};
 use super::size::{PixelSize, fit};
+use super::svg::{Drawing, Ground};
 use super::tiled::{Level, Tile, Tiled};
 
 const SQUARE: f32 = 8.0;
+
+#[derive(Clone)]
+pub enum Picture {
+    Tiles(Tiled),
+    Drawing(Drawing),
+}
+
+impl Picture {
+    pub fn framed(self, size: PixelSize, scale: f32, cx: &App) -> Div {
+        let ground = match &self {
+            Self::Tiles(_) => Ground::Transparent,
+            Self::Drawing(drawing) => drawing.ground,
+        };
+        let frame = div().relative().w(px(pixels(size.width) * scale)).h(px(pixels(size.height) * scale));
+        let frame = match ground {
+            Ground::Pane => frame.bg(look::colors(cx).pane),
+            Ground::Transparent => frame.child(checkered(cx)),
+        };
+        frame.child(self.element().absolute().top_0().left_0().size_full())
+    }
+
+    /// The picture alone, for a column that supplies its own background.
+    pub fn element(self) -> impl IntoElement + Styled {
+        canvas(
+            |_, _, _| {},
+            move |bounds, (), window, cx| match &self {
+                Self::Tiles(tiles) => tiles.paint(bounds, window, cx),
+                Self::Drawing(drawing) => drawing.paint(bounds, window, cx),
+            },
+        )
+    }
+
+    /// In GPUI's channel order. Redrawing at the declared size keeps a comparison independent of the screen.
+    pub fn pixels(&self) -> Option<RgbaImage> {
+        match self {
+            Self::Tiles(tiles) => tiles.pixels(),
+            Self::Drawing(drawing) => first_frame(drawing.at_own_size()?.as_ref()),
+        }
+    }
+
+    pub fn is(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Tiles(a), Self::Tiles(b)) => a.is(b),
+            (Self::Drawing(a), Self::Drawing(b)) => a.preview().id == b.preview().id,
+            (Self::Tiles(_), Self::Drawing(_)) | (Self::Drawing(_), Self::Tiles(_)) => false,
+        }
+    }
+
+    pub fn release(&self, cx: &mut App) {
+        match self {
+            Self::Tiles(tiles) => tiles.release(cx),
+            Self::Drawing(drawing) => {
+                let preview = drawing.preview().clone();
+                cx.defer(move |cx| cx.drop_image(preview, None));
+            }
+        }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn pictures(&self) -> Vec<std::sync::Arc<gpui_kit::RenderImage>> {
+        match self {
+            Self::Tiles(tiles) => tiles.pictures(),
+            Self::Drawing(drawing) => vec![drawing.preview().clone()],
+        }
+    }
+}
 
 impl Tiled {
     /// Fills `bounds` with the image, from the tiles of it in sight, at the level that suits how big it's drawn.
@@ -54,15 +122,6 @@ impl Level {
 pub(super) fn edge(at: u32, side: u32, from: Pixels, length: Pixels, scale: f32) -> Pixels {
     let on_screen = (f32::from(from) + f32::from(length) * pixels(at) / pixels(side.max(1))) * scale;
     px(on_screen.round() / scale)
-}
-
-pub fn on_checkerboard(picture: Tiled, size: PixelSize, scale: f32, cx: &App) -> Div {
-    let drawn = canvas(|_, _, _| {}, move |bounds, (), window, cx| picture.paint(bounds, window, cx));
-    frame(size, scale).relative().child(checkered(cx)).child(drawn.absolute().top_0().left_0().size_full())
-}
-
-fn frame(size: PixelSize, scale: f32) -> Div {
-    div().w(px(pixels(size.width) * scale)).h(px(pixels(size.height) * scale))
 }
 
 fn checkered(cx: &App) -> Div {

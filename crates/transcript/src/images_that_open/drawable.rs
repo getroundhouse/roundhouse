@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{App, Image, ImageSource, RenderImage, Window};
-use image_view::{PixelSize, Tiled};
+use gpui_kit::{App, AppContext as _, Image, ImageSource, RenderImage, Task, Window};
+use image_view::{Drawing, Picture as ViewPicture, PixelSize, Tiled};
 
 #[derive(Clone)]
 pub(crate) enum Drawable {
@@ -16,6 +16,7 @@ pub(crate) enum Drawable {
 #[derive(Clone)]
 pub(crate) enum Decoded {
     Whole(Arc<RenderImage>),
+    Drawing(Drawing),
     /// Too big to draw as one picture: a smaller copy to draw in the column, and the image as it was read, to open.
     Shrunk {
         drawn: Arc<RenderImage>,
@@ -44,6 +45,12 @@ impl Picture {
     }
 }
 
+/// The column's copy can show while the full bitmap is being cut into tiles.
+pub(super) struct Opening {
+    pub(super) now: Option<ViewPicture>,
+    pub(super) cutting: Option<Task<Option<Tiled>>>,
+}
+
 impl Drawable {
     pub(crate) fn inline(&self) -> ImageSource {
         match self {
@@ -52,49 +59,50 @@ impl Drawable {
         }
     }
 
-    /// As decoded as it is in the window now, which may have decoded one the chat left to it.
-    pub(super) fn decoded_in_window(self, window: &mut Window, cx: &mut App) -> Drawable {
+    pub(super) fn open(self, window: &mut Window, cx: &mut App) -> Opening {
         match self {
-            Drawable::Undecoded(image) => match image.clone().get_render_image(window, cx) {
-                Some(drawn) => Drawable::Decoded(Decoded::Whole(drawn)),
-                None => Drawable::Undecoded(image),
-            },
-            decoded @ Drawable::Decoded(_) => decoded,
-        }
-    }
-
-    /// What's drawn now, if it's decoded.
-    pub(super) fn drawn(&self) -> Option<Arc<RenderImage>> {
-        match self {
-            Drawable::Undecoded(_) => None,
-            Drawable::Decoded(decoded) => Some(decoded.drawn().clone()),
-        }
-    }
-
-    /// The whole image cut into tiles, from its pixels where they're decoded whole, or else from its bytes. `None` if
-    /// it can't be decoded, or it plays, since its tiles would hold only its first frame. It takes a while for a big
-    /// one, so it's for a background thread.
-    pub(super) fn cut(&self) -> Option<Tiled> {
-        let read = match self {
-            Drawable::Decoded(Decoded::Whole(drawn)) => {
-                return (drawn.frame_count() == 1).then(|| Tiled::cut_drawn(drawn)).flatten();
+            Self::Decoded(Decoded::Drawing(drawing)) => {
+                Opening { now: Some(ViewPicture::Drawing(drawing)), cutting: None }
             }
-            Drawable::Undecoded(read) | Drawable::Decoded(Decoded::Shrunk { whole: read, .. }) => read,
-        };
-        let format = image::guess_format(read.bytes()).ok()?;
-        image_view::decoded(format, read.bytes()).map(Tiled::cut)
+            Self::Decoded(Decoded::Whole(drawn)) => Opening::whole(drawn, cx),
+            Self::Decoded(Decoded::Shrunk { drawn, whole }) => Opening::from_bytes(whole, Some(drawn), cx),
+            Self::Undecoded(image) => match image.clone().get_render_image(window, cx) {
+                Some(drawn) => Opening::whole(drawn, cx),
+                None => Opening::from_bytes(image, None, cx),
+            },
+        }
     }
+}
+
+impl Opening {
+    fn whole(drawn: Arc<RenderImage>, cx: &App) -> Self {
+        // An animation plays whole. Cutting it would leave only its first frame.
+        let now = Some(ViewPicture::Tiles(Tiled::whole(drawn.clone())));
+        let cutting = (drawn.frame_count() == 1).then(|| cx.background_spawn(async move { Tiled::cut_drawn(&drawn) }));
+        Self { now, cutting }
+    }
+
+    fn from_bytes(image: Arc<Image>, preview: Option<Arc<RenderImage>>, cx: &App) -> Self {
+        let now = preview.map(|drawn| ViewPicture::Tiles(Tiled::whole(drawn)));
+        let cutting = cx.background_spawn(async move { decode(&image).map(Tiled::cut) });
+        Self { now, cutting: Some(cutting) }
+    }
+}
+
+fn decode(image: &Image) -> Option<image::DynamicImage> {
+    image_view::decoded(image::guess_format(image.bytes()).ok()?, image.bytes())
 }
 
 impl Decoded {
     /// `None` if it can't be decoded. It takes a while, so it's for a background thread.
     pub(crate) fn shrunk(image: &Arc<Image>) -> Option<Decoded> {
-        let whole = image_view::decoded(image::guess_format(image.bytes()).ok()?, image.bytes())?;
+        let whole = decode(image)?;
         Some(Decoded::Shrunk { drawn: image_view::one_picture(&whole), whole: image.clone() })
     }
 
     pub(crate) fn drawn(&self) -> &Arc<RenderImage> {
         match self {
+            Decoded::Drawing(drawing) => drawing.preview(),
             Decoded::Whole(drawn) | Decoded::Shrunk { drawn, .. } => drawn,
         }
     }

@@ -5,7 +5,7 @@ use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, TestSupportExt as _, WeakEntity, div, pattern_slash, px,
 };
-use image_view::{PixelSize, Placed, edged, fitted, on_checkerboard};
+use image_view::{Picture, PixelSize, Placed, edged, fitted};
 use look::{Hand as _, Shaped as _, pixels};
 
 use super::{ImageDiff, Outcome, Shown};
@@ -76,7 +76,8 @@ pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
                 .border_color(OUTLINE.of(colour))
                 .bg(WASH.of(colour))
         });
-        let stack = on_checkerboard(difference.picture.clone(), covers, scale, cx).children(striped).children(outlines);
+        let stack =
+            Picture::Tiles(difference.picture.clone()).framed(covers, scale, cx).children(striped).children(outlines);
         edged(stack, cx)
     });
     v_flex()

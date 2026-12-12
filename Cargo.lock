@@ -6812,6 +6812,8 @@ dependencies = [
  "image",
  "look",
  "proptest",
+ "tempfile",
+ "usvg",
 ]
 
 [[package]]

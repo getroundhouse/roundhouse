@@ -143,6 +143,20 @@ fn a_click_on_a_replys_image_opens_it_over_the_window(cx: &mut TestAppContext) {
     }
 }
 
+/// The fill inside the opened picture's border, even when zoom has taken the border out of sight.
+fn on_the_pane(ui: &mut Ui<'_>) -> bool {
+    let image = ui.bounds(image_view::IMAGE_ID).dilate(-look::EDGE);
+    ui.cx
+        .update_window(ui.handle, move |_, window, cx| {
+            let area = image.scale(window.scale_factor());
+            window
+                .painted_quads()
+                .iter()
+                .any(|quad| quad.bounds == area && quad.background == look::colors(cx).pane.into())
+        })
+        .unwrap()
+}
+
 #[gpui_kit::test]
 fn a_drawing_a_reply_points_to_is_drawn_as_tall_as_it_says(cx: &mut TestAppContext) {
     let drawing = br##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120" fill="#c33"/></svg>"##;
@@ -155,6 +169,7 @@ fn a_drawing_a_reply_points_to_is_drawn_as_tall_as_it_says(cx: &mut TestAppConte
     let image = ui.shown("linked-image/").remove(0);
     ui.click(image);
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "and a click opens it");
+    assert!(!on_the_pane(&mut ui), "an SVG file still shows transparency");
 }
 
 #[gpui_kit::test]
@@ -171,6 +186,10 @@ fn a_diagram_in_a_reply_is_drawn_as_a_picture_that_opens(cx: &mut TestAppContext
     assert!(ui.shown("code-block-actions").is_empty(), "drawn, not as its code");
     ui.click(diagram);
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "and a click opens it");
+    assert!(on_the_pane(&mut ui), "the diagram opens on the same solid ground as the reply");
+    ui.press("secondary-=");
+    ui.press("secondary-=");
+    assert!(on_the_pane(&mut ui), "the ground stays with it as it zooms");
     ui.press("escape");
     assert!(!ui.has_dialog(), "and Escape closes it");
 }

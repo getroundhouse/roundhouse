@@ -1,6 +1,6 @@
 [package]
 name = "image-view"
-description = "An image in GPUI: kept as tiles and smaller copies so one of any size draws, fitted to the room it's given, or in a view that zooms and moves it under the pointer, the wheel and the keys."
+description = "An image in GPUI: kept as paths or as tiles and smaller copies so one of any size draws, fitted to the room it's given, or in a view that zooms and moves it under the pointer, the wheel and the keys."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -15,11 +15,16 @@ gpui-kit.workspace = true
 # Cuts an image into tiles and averages its smaller copies. GPUI already builds it.
 image.workspace = true
 look.workspace = true
+# Keeps a drawing from reading files by their paths before GPUI draws it.
+usvg.workspace = true
 
 [dev-dependencies]
 # For the tests that draw in a window.
 gpui-kit = { workspace = true, features = ["test-support"] }
+# A file a drawing points to, which it must leave out.
+image = { workspace = true, features = ["png"] }
 proptest.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

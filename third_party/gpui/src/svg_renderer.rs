@@ -1,5 +1,5 @@
 use crate::{
-    AssetSource, DevicePixels, IsZero, RenderImage, Result, SharedString, Size,
+    AssetSource, Bounds, DevicePixels, IsZero, RenderImage, Result, SharedString, Size,
     swap_rgba_pa_to_bgra,
 };
 use gpui_util::collections::FxHashMap;
@@ -125,6 +125,14 @@ pub enum SvgSize {
     Size(Size<DevicePixels>),
     /// An exact width and height in device pixels.
     ExactSize(Size<DevicePixels>),
+    // Changed for Roundhouse so zooming can resolve detail beyond the texture size limit.
+    /// A region in device pixels relative to the top left of the SVG at the given full size.
+    Region {
+        /// Size of the entire drawing at this zoom.
+        full_size: Size<DevicePixels>,
+        /// Portion to rasterize, in pixels at this zoom.
+        bounds: Bounds<DevicePixels>,
+    },
     /// A logical scaling factor to apply to the size provided by the SVG.
     ScaleFactor(f32),
 }
@@ -258,6 +266,7 @@ impl SvgRenderer {
         let (size, image_scale_factor) = match size.into() {
             SvgSize::Size(size) => (SvgSize::Size(size), 1.0),
             SvgSize::ExactSize(size) => (SvgSize::ExactSize(size), 1.0),
+            region @ SvgSize::Region { .. } => (region, 1.0),
             SvgSize::ScaleFactor(scale_factor) => (
                 SvgSize::ScaleFactor(scale_factor * SMOOTH_SVG_SCALE_FACTOR),
                 SMOOTH_SVG_SCALE_FACTOR,
@@ -338,6 +347,7 @@ fn rasterize_tree(tree: &usvg::Tree, size: SvgSize) -> Result<Pixmap, usvg::Erro
         }
         SvgSize::ExactSize(size) => (i32::from(size.width) as f32, i32::from(size.height) as f32),
         SvgSize::ScaleFactor(scale) => (svg_size.width() * scale, svg_size.height() * scale),
+        SvgSize::Region { bounds, .. } => (bounds.size.width.0 as f32, bounds.size.height.0 as f32),
     };
 
     if width > MAX_SIZE {
@@ -354,10 +364,19 @@ fn rasterize_tree(tree: &usvg::Tree, size: SvgSize) -> Result<Pixmap, usvg::Erro
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width as u32, height as u32)
         .ok_or(usvg::Error::InvalidSize)?;
 
-    let transform = resvg::tiny_skia::Transform::from_scale(
-        width / svg_size.width(),
-        height / svg_size.height(),
-    );
+    let transform = if let SvgSize::Region { full_size, bounds } = size {
+        resvg::tiny_skia::Transform::from_scale(
+            full_size.width.0 as f32 / svg_size.width(),
+            full_size.height.0 as f32 / svg_size.height(),
+        )
+        .post_translate(-(bounds.origin.x.0 as f32), -(bounds.origin.y.0 as f32))
+        .post_scale(scale, scale)
+    } else {
+        resvg::tiny_skia::Transform::from_scale(
+            width / svg_size.width(),
+            height / svg_size.height(),
+        )
+    };
 
     resvg::render(tree, transform, &mut pixmap.as_mut());
 

@@ -43,7 +43,6 @@ pub use attachments::{bitmap_format, file_card};
 pub use client_core::calls::agent::shown_kind;
 pub use document::{ChangedBlock, Document, added_block, removed_block};
 pub use file_links::{FileLink, FileLinks};
-pub use linked_images::drawings;
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
 pub use questions::QuestionPanel;
