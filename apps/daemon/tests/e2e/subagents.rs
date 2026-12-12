@@ -1,14 +1,14 @@
 //! What the hub keeps of each subagent, and sends a follower of one, is tested in `hub::sessions::tests::subagents`,
-//! `hub::sessions::tests::background` and `server::pump::tests`.
+//! `hub::sessions::tests::background` and `server::pump::tests`, and what a client keeps of it in `test-hub`'s
+//! `client_feeds`.
 
 #![cfg(test)]
 
-use client_core::session_log::{Row, SessionLog};
-use client_core::{Connection, RecordsFeed, Subscription, View};
+use client_core::{Connection, Subscription};
 use protocol::capability::calls::Call;
 use protocol::client::subscriptions::{Follow, LogFrom};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
-use protocol::model::{Place, SessionId, Subagent, SubagentId, SubagentStatus, ToolUseId};
+use protocol::model::{Place, SessionId, SubagentId, ToolUseId};
 
 use crate::support::{Follower, Gate, TestDaemon, read_all, wait_for_turn_end, wait_until};
 
@@ -111,47 +111,4 @@ fn the_agents_own_events_and_a_subagents_are_read_and_followed_apart() {
     let mut by_call = Follower::default();
     by_call.drain_until(&followed, "its events, by its call", |by_call| by_call.events.len() >= work.events.len());
     assert_eq!(by_call.events, work.events, "followed by its call");
-}
-
-/// Every event the open view holds, if it holds all of them, in order.
-fn held(log: &SessionLog) -> Option<Vec<SessionEvent>> {
-    (0..log.row_count())
-        .map(|row| match log.row(row) {
-            Row::Event(event) => Some(event.clone()),
-            Row::Unloaded => None,
-        })
-        .collect()
-}
-
-#[test]
-fn a_view_holds_only_the_agents_own_events_or_one_subagents_and_the_feed_keeps_the_subagents_record() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let hub = daemon.hub();
-    let feed = hub.hub().records().unwrap();
-    client.session_prompt(&session.id, "agent-calls:1:Look around", None).unwrap();
-    let (_, id) = subagent(&client, &session.id);
-
-    let own = hub.hub().open_session(&session, View::Own);
-    let work = hub.hub().open_session(&session, View::Subagent(id.clone()));
-    wait_for_turn_end(&client, &session.id, 1);
-
-    let hub_has = |subagent| client.session_read_places(&session.id, subagent, Place::new(1), 1000).unwrap().0;
-    wait_until("the agent's own events", || own.read(held).is_some_and(|events| events == hub_has(None)));
-    wait_until("the subagent's", || work.read(held).is_some_and(|events| events == hub_has(Some(&id))));
-    assert!(own.read(held).unwrap().iter().all(|event| event.subagent.is_none()));
-    // The views follow the session, and its records with it, which the feed keeps, as each view's subscription lists
-    // them first, and then tells of each change.
-    wait_until("the feed to follow", || feed.connected());
-    let finished = |feed: &RecordsFeed| {
-        let record = feed.snapshot().subagent(&session.id, &id).map(|record| Subagent::clone(record));
-        record.filter(|record| record.status == SubagentStatus::Finished)
-    };
-    wait_until("the feed to keep its record", || finished(&feed).is_some());
-    assert_eq!(finished(&feed).unwrap().report.as_deref(), Some("There's a README here."));
-    // Nor stop the feed on a new connection.
-    hub.hub().carry_on_to(&daemon.client());
-    wait_until("the feed to follow again", || feed.connected());
-    assert!(feed.take_errors().is_empty(), "{:?}", feed.take_errors());
 }

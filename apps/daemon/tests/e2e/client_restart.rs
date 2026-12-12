@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use client_core::session_log::{Row, SessionLog};
 use client_core::{SubscriptionItem, View};
@@ -11,7 +11,7 @@ use protocol::model::{Seq, SessionStatus};
 use protocol::tail::Tail;
 
 use crate::support::{
-    Follower, Gate, TIMEOUT, TestDaemon, assert_gapless, assistant_text, is_alive, wait_for_status, wait_for_turn_end,
+    Follower, Gate, TestDaemon, assert_gapless, assistant_text, is_alive, wait_for_status, wait_for_turn_end,
     wait_for_turn_end_while_progressing, wait_until,
 };
 
@@ -63,37 +63,6 @@ fn work_continues_with_no_client_and_a_new_client_catches_up_with_no_gaps() {
     let events = wait_for_turn_end(&client, &session_id, 2);
     assert!(assistant_text(&events).ends_with("still here"));
     assert!(!events.iter().skip(total).any(|e| matches!(e.body, EventBody::AgentStarted { .. })));
-}
-
-#[test]
-fn a_client_attaching_mid_message_sees_the_partial_text_at_once() {
-    let daemon = TestDaemon::start();
-    let first = daemon.client();
-    let (_, session) = daemon.workspace(&first);
-    let done = daemon.path("done");
-    first.session_prompt(&session.id, &format!("slow-until:{}:part", done.display()), None).unwrap();
-    let live = first.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut watcher = Follower::default();
-    watcher.drain_until(&live, "some streaming", |f| f.tail_text().contains("part5"));
-
-    let second = daemon.client();
-    let subscription = second.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut late = Follower::default();
-    // Its first tail should already hold what was streamed, without waiting for more.
-    late.drain_until(&subscription, "the tail snapshot", |f| f.tail_text().contains("part5"));
-    std::fs::write(&done, "").unwrap();
-
-    late.drain_until(&subscription, "the turn to end", |f| {
-        f.events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. }))
-    });
-    watcher.drain_until(&live, "the turn to end", |f| {
-        f.events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. }))
-    });
-    let seqs = |f: &Follower| f.events.iter().map(|e| e.seq).collect::<Vec<_>>();
-    let common = seqs(&late).len().min(seqs(&watcher).len());
-    assert_eq!(seqs(&late)[..common], seqs(&watcher)[..common]);
-    assert_eq!(assistant_text(&late.events), assistant_text(&watcher.events));
-    assert!(late.tail.is_empty() && watcher.tail.is_empty());
 }
 
 #[test]
@@ -261,33 +230,6 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     }
     assert!(ended, "the client should have read through the agent's exit");
     assert!(tail.is_empty(), "stale partial text would stay on screen: {} message(s)", tail.messages.len());
-}
-
-#[test]
-fn status_is_already_current_when_an_event_is_delivered() {
-    // A client that sees the agent go idle and then asks for status must not read an old value.
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
-    let mut idles = 0;
-    client.session_prompt(&session.id, "say:0", None).unwrap();
-    // Each turn has its own deadline, so it fails once turns stop ending rather than when 200 of them are slow.
-    let mut deadline = Instant::now() + TIMEOUT;
-    while idles < 200 {
-        let wait = deadline.saturating_duration_since(Instant::now());
-        let item = subscription.items.recv_timeout(wait);
-        let SubscriptionItem::Event(event) = item.unwrap_or_else(|e| panic!("more events after {idles} turns: {e}"))
-        else {
-            continue;
-        };
-        if matches!(event.body, EventBody::TurnEnded { .. }) {
-            assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Idle, "after {idles} turns");
-            idles += 1;
-            client.session_prompt(&session.id, &format!("say:{idles}"), None).unwrap();
-            deadline = Instant::now() + TIMEOUT;
-        }
-    }
 }
 
 /// Every event the open session holds, if it holds all of them, in order.

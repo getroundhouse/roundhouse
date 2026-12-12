@@ -3,14 +3,14 @@
 
 #![cfg(test)]
 
+use client_core::Connection;
 use protocol::event::EventBody;
-use protocol::model::{Records, Rev};
+use protocol::model::{Observation, Records, Rev, SessionId};
 
 use crate::accounts::{limits_of, named_account, wait_for_adas_week};
 use crate::carrying_on::update;
 use crate::context::{after_prompts, wait_for_context};
-use crate::prompt_cache::cache_held;
-use crate::support::{TestDaemon, wait_for_pull_request_looked_for, wait_for_turn_end};
+use crate::support::{self, TestDaemon, wait_for_pull_request_looked_for, wait_for_turn_end, wait_until};
 
 /// The person read the chat and then marked it unread, so it's neither what a reply leaves nor what reading does. The
 /// hub that comes back still knows when the request before was sent, so it finds the next one found the cache expired.
@@ -30,7 +30,7 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     let account = named_account(&client, &session.id).expect("the chat names its account");
     let limits = limits_of(&client, &account.id);
     // Something cached, as the hub says.
-    cache_held(&client, &session.id);
+    wait_for_something_cached(&client, &session.id);
     let all_before = client.records().unwrap();
 
     update(&mut daemon);
@@ -50,6 +50,18 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     assert_eq!(kept(all_after), kept(all_before), "every record the hub keeps, revisions and all");
     let expired = events.iter().filter(|e| matches!(e.body, EventBody::CacheExpired { .. }));
     assert_eq!(expired.count(), 1, "the hub that came back knows when the request before was sent");
+}
+
+fn wait_for_something_cached(client: &Connection, session: &SessionId) {
+    wait_until("the cache to hold the conversation", || {
+        let held = support::at_the_hub(client, |observation| match observation {
+            Observation::SessionCache { session_id, cache, .. } if session_id == session => {
+                support::known(cache).and_then(|cache| cache.held.clone())
+            }
+            _ => None,
+        });
+        held.is_some()
+    });
 }
 
 /// The records without the list's own revision and its observations: the hub that comes back gives each record a newer

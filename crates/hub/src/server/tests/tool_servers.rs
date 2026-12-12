@@ -155,6 +155,25 @@ async fn a_save_cancelled_straight_after_its_sent_is_let_go_of_and_adds_nothing(
     assert_eq!(following(&hub).await.1, []);
 }
 
+/// A request carries on after its client has gone, so the app won't replace a hub that says it's working on one.
+#[tokio::test]
+async fn a_hub_reports_a_request_for_as_long_as_it_works_on_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Gate::closed();
+    let (hub, held) = (hub_in(dir.path()), held(&gate).await);
+    let mut client = client(&hub).await;
+    let before = hub.status().requests;
+
+    client.write(2, &save("s", &held)).await;
+    waiting::task::until(WAIT, "its server to be asked", || held.asked().len() == 1).await;
+    let meanwhile = hub.status().requests;
+    gate.open();
+    client.reply_to(2).await;
+
+    assert_eq!((before, meanwhile), (0, 1), "counted while it's worked on");
+    assert_eq!(hub.status().requests, 0, "and not once it's answered");
+}
+
 /// Another save of its ID is refused while it's under way, so once one isn't, it has ended, though its server hasn't
 /// answered.
 #[tokio::test]

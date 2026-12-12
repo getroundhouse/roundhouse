@@ -3,13 +3,13 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Effort as Level, Settings};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{AgentKind, ModelName, Seq, Session, SessionId, SetupStatus};
+use protocol::model::{AgentKind, CacheRequest, CacheTtl, ModelName, Seq, Session, SessionId, SetupStatus};
 use protocol::prompt::Prompt;
 use protocol::worker::{SetupDone, WorkerRequest, WorkerResponse};
 
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{
-    Asked, TIMEOUT, a_chat, a_turn, answering_first, hub_with_stand_in_workers, the_agent_says,
+    Asked, TIMEOUT, a_chat, a_turn, answering_first, cache_held, hub_with_stand_in_workers, the_agent_says,
 };
 use crate::hub::tests::claimed;
 use crate::session::ChatSettings;
@@ -122,6 +122,34 @@ async fn a_change_with_no_agent_running_is_saved_leaving_the_rest_and_the_first_
         [protocol::fixtures::plan_mode()],
         "starting in plan mode isn't a change of mode"
     );
+}
+
+/// Another model's cache doesn't hold the conversation, so the next request finds nothing cached.
+#[tokio::test]
+async fn choosing_another_model_leaves_nothing_cached_and_choosing_the_same_leaves_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_, chat) = a_chat(&hub).await;
+    let request = CacheRequest {
+        sent_ms_ago: 0,
+        ttl: Some(CacheTtl::OneHour),
+        read_tokens: 0,
+        written_tokens: 80_000,
+        model: None,
+        first_for_prompt: true,
+    };
+    a_turn(&hub, &asked, &chat.id, Prompt::new("go"), Some(request)).await;
+    let cached = cache_held(&hub, &chat);
+
+    hub.session_configure(chat.id.clone(), Settings { model: Some(chat.model.clone()), ..Settings::default() })
+        .await
+        .unwrap();
+    let on_the_same = cache_held(&hub, &chat);
+    hub.session_configure(chat.id.clone(), on_model("haiku")).await.unwrap();
+
+    assert_eq!(cached.as_ref().map(|held| held.tokens), Some(80_000));
+    assert_eq!(on_the_same, cached, "the same model's cache still holds the conversation");
+    assert_eq!(cache_held(&hub, &chat), None, "another model's holds none of it");
 }
 
 /// The agent says itself that it has changed mode, so the hub leaves that out of the log.

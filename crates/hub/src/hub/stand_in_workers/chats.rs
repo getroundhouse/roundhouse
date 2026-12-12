@@ -9,13 +9,14 @@ use protocol::client::ApiError;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
 use protocol::model::{
-    AgentAccount, AgentKind, AgentSessionId, AttachmentId, CacheRequest, RunId, Seq, Session, SessionId, Workspace,
-    WorkspaceId,
+    AgentAccount, AgentKind, AgentSessionId, AttachmentId, CacheRequest, PromptCache, RunId, Seq, Session, SessionId,
+    Workspace, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use protocol::worker::{AccountFor, AgentSpec, TitleFor, TitleReply, WorkerRequest, WorkerResponse};
 
 use super::super::Hub;
+use super::super::observations::{SessionCache, SessionKey};
 use super::super::tests::flushed;
 use super::provider::Asked;
 use crate::session::Item;
@@ -182,6 +183,12 @@ pub(in super::super) fn logged_in_as(email: &str, plan: &str) -> AgentAccount {
         login: Some("Claude account".to_string()),
         email: Some(email.to_string()),
     }
+}
+
+/// What the hub says the agent's model holds of `chat`'s conversation.
+pub(in super::super) fn cache_held(hub: &Hub, chat: &Session) -> Option<PromptCache> {
+    let of = SessionKey { workspace_id: chat.workspace_id.clone(), session_id: chat.id.clone() };
+    hub.observations.value_of::<SessionCache>(&of).and_then(|cache| cache.held)
 }
 
 async fn the_agent_asks_its_model(hub: &Arc<Hub>, asked: &Asked, session: &SessionId, request: CacheRequest) {

@@ -16,21 +16,6 @@ fn draft_in(feed: &RecordsFeed, id: &SessionId) -> Option<String> {
 }
 
 #[test]
-fn what_a_client_types_is_kept_once_it_quits() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let drafts = Drafts::start(&client);
-
-    for text in ["h", "ha", "half", "half a", "half a thought"] {
-        drafts.typed(DraftChange::Composer(session.id.clone(), DraftToKeep::new(text)));
-    }
-    drafts.flushed().recv().unwrap();
-
-    assert_eq!(client.session_get(&session.id).unwrap().draft.text, "half a thought");
-}
-
-#[test]
 fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();

@@ -2,13 +2,13 @@
 
 use std::path::PathBuf;
 
-use client_core::{ClientError, new_request_id};
+use client_core::ClientError;
 use protocol::attachment::MediaType;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentKind, ChangedFileAt, ClientRequestId, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched,
-    FileVersion, PageLine, SessionStatus, TextHash, WorkspaceStatus,
+    ChangedFileAt, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched, FileVersion, PageLine,
+    SessionStatus, TextHash, WorkspaceStatus,
 };
 
 use crate::support::{
@@ -192,49 +192,6 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
     assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![added.clone()]);
     client.comment_delete(&added.id).unwrap();
     assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![]);
-}
-
-/// A client that loses the reply can then send it again without making a second one. The hub's own tests, in its
-/// `hub/workspaces`, have that it holds however things have changed since.
-#[test]
-fn creating_again_with_the_same_request_id_returns_what_the_first_made() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (workspace, _) = daemon.workspace(&client);
-    let (for_workspace, for_session, for_comment) = (new_request_id(), new_request_id(), new_request_id());
-    let repo = &workspace.repo_id;
-    let comment = |id: &ClientRequestId| {
-        client.comment_add(&workspace.id, "a.txt", DiffSide::New, 1, "Rename this", Some(id.clone()))
-    };
-    let session = |id: &ClientRequestId| {
-        client.session_create(
-            &workspace.id,
-            AgentKind::Claude,
-            protocol::capability::settings::Settings::default(),
-            Some(id.clone()),
-        )
-    };
-
-    let made = client.workspace_create(repo, None, None, Some(for_workspace.clone())).unwrap();
-    let again = client.workspace_create(repo, None, None, Some(for_workspace.clone())).unwrap();
-    let chats = [session(&for_session).unwrap(), session(&for_session).unwrap()];
-    let comments = [comment(&for_comment).unwrap(), comment(&for_comment).unwrap()];
-
-    // The same records, as they are now: the workspace's setup may have moved on.
-    assert_eq!(again.id, made.id);
-    assert_eq!(chats[0].id, chats[1].id);
-    assert_eq!(comments[0].id, comments[1].id);
-    assert_eq!(client.workspace_list(false).unwrap().len(), 2);
-    assert_eq!(client.session_list(&workspace.id).unwrap().len(), 2);
-    assert_eq!(client.comment_list(&workspace.id).unwrap().len(), 1);
-}
-
-#[test]
-fn a_workspace_with_no_pull_request_reports_none_rather_than_failing() {
-    let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let (workspace, _) = daemon.workspace(&client);
-    assert_eq!(client.workspace_pull_request(&workspace.id).unwrap(), None);
 }
 
 /// Refused before anything is made, so a client following the feed sees one workspace on its way throughout. Here git

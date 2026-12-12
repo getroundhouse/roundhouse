@@ -1,14 +1,17 @@
 //! These tests run on the real clock, since a call to the stand-in for GitHub would race tokio's.
 
 use github::PullRequestState;
+use protocol::event::{AgentRunState, EventBody, TurnOutcome};
+use protocol::fixtures::turn_ended;
 use protocol::model::{
     Branches, CheckCounts, GitFile, GitStatus, Head, Local, OwnPullRequest, PrState, PullRequestFound,
-    PullRequestLinked,
+    PullRequestLinked, RunId,
 };
 use protocol::worker::{WorkerRequest, WorkerResponse};
 
 use super::super::*;
-use crate::hub::tests::{hub_on_github, hub_on_github_timed, hub_without_account, pushed};
+use crate::hub::tests::{carried_on, hub_on_github, hub_on_github_timed, hub_without_account, pushed, stand_in_worker};
+use crate::session::Item;
 use crate::timers::Timers;
 
 pub(super) fn queries(github: &github::StandIn) -> Vec<String> {
@@ -305,6 +308,7 @@ async fn a_client_asking_just_after_a_read_is_answered_from_it() {
     assert_eq!(queries(&github).len(), 2 * a_read);
 }
 
+/// An agent may have opened one or pushed in its turn, and a client's read just before can't have seen it.
 #[tokio::test]
 async fn a_turn_ending_just_after_a_read_reads_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -312,8 +316,13 @@ async fn a_turn_ending_just_after_a_read_reads_again() {
     pull_requests.set(7, PullRequestState::Open);
     hub.workspace_pull_request("w".into()).await.unwrap();
     pull_requests.set(7, PullRequestState::Passed);
+    let run = RunId::new(1);
+    let live = carried_on(&hub, &stand_in_worker(&hub), run);
 
-    hub.read_pull_request_after_turn(&"w".into());
+    let working = EventBody::AgentState { state: AgentRunState::Running };
+    for body in [working, turn_ended(TurnOutcome::Success)] {
+        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+    }
 
     let hub = &hub;
     waiting::task::until_ok_async(Duration::from_secs(30), || async move {

@@ -1,4 +1,4 @@
-use protocol::client::ErrorCode;
+use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;
 
@@ -23,6 +23,24 @@ async fn the_first_prompt_titles_the_workspace_and_each_chat() {
     assert_eq!((titled.name, titled.branch), (made.name, made.branch), "a title leaves the name alone");
     assert_eq!(named.session(&first).title.as_deref(), Some("fix the login"));
     assert_eq!(named.session(&second.id).title.as_deref(), Some("write the docs"));
+}
+
+/// Here too the agent gives no title.
+#[tokio::test]
+async fn the_first_prompts_title_is_told_by_the_time_the_prompt_is_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let named = Named::new(dir.path()).await;
+    named.answers(|_| Err(no_title()));
+    let mut feed = named.hub.subscribe_feed();
+
+    named.prompt(&named.chat.id, Prompt::new("fix the login")).await;
+
+    let told: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok()).collect();
+    let titled = |title: Option<&str>| title == Some("fix the login");
+    let workspace =
+        told.iter().any(|notice| matches!(&**notice, HubNotice::Workspace(it) if titled(it.title.as_deref())));
+    let chat = told.iter().any(|notice| matches!(&**notice, HubNotice::Session(it) if titled(it.title.as_deref())));
+    assert_eq!((workspace, chat), (true, true), "the workspace's and the chat's: {told:?}");
 }
 
 #[tokio::test]

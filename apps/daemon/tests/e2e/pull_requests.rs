@@ -2,10 +2,9 @@
 
 use std::path::Path;
 
-use client_core::{ClientError, Connection};
+use client_core::Connection;
 use hub::GithubPullRequestState::{Merged, Open};
 use hub::Watchers;
-use protocol::client::ErrorCode;
 use protocol::client::subscriptions::Follow;
 use protocol::model::{BranchName, Head, PrState, PullRequestLinked, WorkspaceId};
 
@@ -87,23 +86,6 @@ fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     assert_eq!(gone, (None, looked_and_found_none), "gone from the branch: looked, and found none");
 }
 
-/// Out of reach, it may well be there, so with nothing known the read fails, and it stays unread.
-#[test]
-fn with_nothing_known_a_read_github_cant_answer_fails() {
-    let github = StandInGithub::start();
-    let (daemon, _gh) = github.daemon();
-    let client = daemon.client();
-    let (workspace, _) = workspace_on_github(&daemon, &client);
-    // Before the push, so the read it brings finds nothing either.
-    github.fail(true);
-    github.push(&workspace);
-
-    let failed = client.workspace_pull_request(&workspace.id);
-
-    assert!(matches!(&failed, Err(ClientError::Api(e)) if e.code == ErrorCode::Worker), "{failed:?}");
-    assert_eq!(support::workspace(&client, &workspace.id).pull_request_link, None, "still not looked at");
-}
-
 /// The hub starts as it does after an update, when nobody has opened any workspace yet. Both are read as the machine's
 /// own `gh`, together.
 #[test]
@@ -128,21 +110,6 @@ fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
 /// Has the hub read what nobody asked for, as an app connecting does, until what this returns is dropped.
 fn following_the_hub(client: &Connection) -> client_core::Subscription {
     client.follow(Follow::Hub).unwrap()
-}
-
-/// An agent may have opened one in its turn. It was just made, so nothing else reads it this soon.
-#[test]
-fn the_end_of_a_turn_reads_the_pull_request() {
-    let github = StandInGithub::start();
-    let (daemon, _gh) = github.daemon();
-    let client = daemon.client();
-    let (workspace, session) = github.pushed_workspace(&daemon, &client);
-    github.say_from(7, Open, workspace.branch.as_str());
-
-    client.session_prompt(&session.id, "say:opened one", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-
-    wait_until("the pull request on its record", || recorded(&client, &workspace.id) == Some(7));
 }
 
 /// A merged pull request is the workspace's only until the worktree checks out another branch, so the hub reads it
@@ -242,59 +209,4 @@ fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
         Some(7),
         "what's left is there for a read someone waits on"
     );
-}
-
-/// GitHub would refuse it anyway, and each refused call is one more against the agents sharing the limit. With
-/// nothing known, that fails, rather than saying there's none, which would offer to create one that may be there.
-#[test]
-fn with_githubs_limit_spent_a_read_says_what_is_known_without_asking_github() {
-    let github = StandInGithub::start();
-    let (daemon, _gh) = github.daemon();
-    let client = daemon.client();
-    let (workspace, _) = workspace_on_github(&daemon, &client);
-    github.say_from(7, Open, workspace.branch.as_str());
-    // Before the push, so the read it brings finds nothing either.
-    github.leave(0);
-    github.push(&workspace);
-    // Which GitHub says leaves nothing, if the push's read hasn't.
-    let _ = client.workspace_pull_request(&workspace.id);
-    let asked = github.queries();
-
-    let answer = client.workspace_pull_request(&workspace.id);
-
-    assert!(matches!(&answer, Err(ClientError::Api(e)) if e.code == ErrorCode::Unavailable), "{answer:?}");
-    assert_eq!(github.queries(), asked, "nothing asked GitHub for it");
-    assert_eq!(support::workspace(&client, &workspace.id).pull_request_link, None, "it still hasn't been looked at");
-}
-
-/// Asked for again while a read is on its way, the next read is still needed, since the first began before the ask.
-/// But a third, asked for while the second waits, has nothing to add once the second has read.
-#[test]
-fn a_read_asked_for_while_another_waits_shares_its_answer() {
-    let github = StandInGithub::start();
-    let (daemon, _gh) = github.daemon();
-    let client = daemon.client();
-    let (workspace, _) = github.pushed_workspace(&daemon, &client);
-    github.say_from(7, Open, workspace.branch.as_str());
-    let before = github.queries();
-    client.workspace_pull_request(&workspace.id).unwrap();
-    let (asked, a_read) = (github.queries(), github.queries() - before);
-    github.hold();
-    let paths = daemon.paths();
-    let ask = |id: WorkspaceId| {
-        let paths = paths.clone();
-        std::thread::spawn(move || {
-            local_hub::connect_local(&paths, "test").unwrap().workspace_pull_request(&id).unwrap()
-        })
-    };
-    let first = ask(workspace.id.clone());
-    wait_until("the first to reach GitHub", || github.queries() == asked + 1);
-    let (second, third) = (ask(workspace.id.clone()), ask(workspace.id.clone()));
-    wait_until("both to wait", || client.hub_status().unwrap().requests == 4);
-
-    github.release();
-    let answers: Vec<_> = [first, second, third].into_iter().map(|asked| asked.join().unwrap()).collect();
-
-    assert!(answers.iter().all(|pr| pr.as_ref().map(|pr| pr.pull_request.number.get()) == Some(7)), "{answers:?}");
-    assert_eq!(github.queries(), asked + 2 * a_read, "the third shared the second's read");
 }

@@ -232,6 +232,39 @@ async fn an_agent_that_drops_the_prompt_it_was_to_take_is_taken_to_be_idle_after
     assert_eq!(states_from_the_hub(&hub), 1);
 }
 
+/// A client told of an event that then asks for the chat reads the status the event left, since the status is stored
+/// with the event, before anyone is told of either. Each turn is a chance for a follower to read between the two.
+#[tokio::test]
+async fn a_chats_status_is_already_current_when_a_follower_is_told_of_the_event_that_changed_it() {
+    const TURNS: usize = 20;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let live = hub.live_session(&"s".into()).await.unwrap();
+    let (mut following, reader) = (live.subscribe(), hub.clone());
+    let (read, mut reads) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(told) = following.recv().await {
+            let LiveItem::Appended { seq, .. } = told.item else { continue };
+            let status = reader.session_get("s".into()).await.unwrap().status;
+            if read.send((seq, status)).is_err() {
+                return;
+            }
+        }
+    });
+
+    let mut heard = Vec::new();
+    for _ in 0..TURNS {
+        for body in [picked_up(), turn_ended()] {
+            let (recorded, _) = live.record(FROM_AGENT, body, None).await.unwrap();
+            let (seq, status) = tokio::time::timeout(TIMEOUT, reads.recv()).await.expect("never told").unwrap();
+            assert_eq!(seq, recorded.seq, "told of each as it's recorded");
+            heard.push(status);
+        }
+    }
+
+    assert_eq!(heard, [SessionStatus::Running, SessionStatus::Idle].repeat(TURNS), "as each event left it");
+}
+
 /// What the worker says of a run the session no longer has reaches nobody.
 #[tokio::test]
 async fn a_session_carried_on_with_takes_what_its_worker_kept_of_what_the_agent_is_writing() {
