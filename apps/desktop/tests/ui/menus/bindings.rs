@@ -3,8 +3,10 @@
 use gpui_kit::component::input::{
     Copy, Cut, DeleteToPreviousWordStart, MoveToPreviousWord, Paste, Redo, SelectAll, Undo,
 };
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext,
+    Action, AppContext as _, KeyContext, Keystroke, OperatingSystem, OwnedMenu, OwnedMenuItem, TestAppContext, point,
+    px, size,
 };
 use protocol::model::{SessionStatus, WorkspaceId};
 use test_hub::TestHub;
@@ -296,14 +298,53 @@ fn performance_stats_follow_the_window_without_asking_it_to_draw_and_stop_when_h
             assert_eq!(window.simulate_next_frame(cx), 0);
         })
         .unwrap();
-    let before = ui.bounds("performance-stats");
-    let from = ui.bounds("performance-header").center();
-    let viewport = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
-    ui.drag(from, gpui_kit::point(viewport.width / 4.0, viewport.height * 0.75));
-    let after = ui.bounds("performance-stats");
-    assert!(after.left() < before.left() && after.top() > before.top(), "snapped to the bottom left");
     choose(&mut ui, "Developer", "Hide Performance Stats");
     assert!(!ui.has("performance-stats"));
     assert!(!measuring(&mut ui));
     assert_eq!(items(&ui, "Developer"), ["Show Performance Stats"]);
+}
+
+#[gpui_kit::test]
+fn performance_stats_stay_in_the_bottom_right_until_dragged_and_snap_back_near_home_or_on_double_click(
+    cx: &mut TestAppContext,
+) {
+    let (_hub, mut ui) = on(cx, TestHub::new());
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    let margin = look::Space::Medium.size();
+    let home = |ui: &mut Ui<'_>| {
+        let viewport = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
+        let card = ui.bounds("performance-stats");
+        assert_eq!(card.bottom_right(), point(viewport.width - margin, viewport.height - margin));
+        card
+    };
+    let opened = home(&mut ui);
+    ui.cx.simulate_window_resize(ui.handle, size(px(970.0), px(680.0)));
+    let resized = home(&mut ui);
+    assert_ne!(resized.origin, opened.origin);
+
+    let grip = ui.bounds("performance-header").center();
+    let moved = point(px(-110.0), px(-45.0));
+    ui.drag(grip, grip + moved);
+    let floating = ui.bounds("performance-stats");
+    assert!((floating.origin - (resized.origin + moved)).magnitude() < 1.0, "follows the pointer");
+
+    let smaller = size(px(810.0), px(580.0));
+    ui.cx.simulate_window_resize(ui.handle, smaller);
+    let fitted = ui.bounds("performance-stats");
+    assert!(fitted.right() < smaller.width && fitted.bottom() < smaller.height);
+    ui.cx.simulate_window_resize(ui.handle, size(px(970.0), px(680.0)));
+    assert_eq!(ui.bounds("performance-stats"), floating);
+
+    ui.drag(grip + moved, grip - point(px(6.0), px(5.0)));
+    assert_eq!(home(&mut ui), resized);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1190.0), px(820.0)));
+    let larger = home(&mut ui);
+
+    let grip = ui.bounds("performance-header").center();
+    ui.drag(grip, point(px(40.0), grip.y));
+    let left = ui.bounds("performance-stats");
+    assert_eq!(left.bottom_left(), point(margin, larger.bottom()));
+
+    ui.cx.update_window(ui.handle, |_, window, cx| window.double_click("performance-header", cx)).unwrap();
+    assert_eq!(home(&mut ui), larger);
 }

@@ -65,7 +65,8 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 
 ### Timing a frame
 
-- Choose **Developer → Show Performance Stats**. Drag the heading to put the card in another corner. The graph shows the last five seconds, starting when it opens. Each bar shows the longest gap between frames handed to the platform in about 42 ms. The lower track marks any scroll input that asked for a draw in that time.
+- Choose **Developer → Show Performance Stats**. The card opens at the bottom right. Drag the heading to move it. Near a corner, the card snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right.
+- The graph shows the last five seconds, starting when it opens. Each bar shows the longest gap between frames handed to the platform in about 42 ms. The lower track marks any scroll input that asked for a draw in that time.
 - The dashed lines mark one and three refresh intervals, using 60 Hz when the display gives no rate. Amber starts at 1½ intervals and red at 2½. **Missed** is the percentage of gaps that reach amber or red. Each counts once, however long it was. The display can show a frame later than the app submits it.
 - Missed, FPS, p99 and Max use all the gaps, including those hidden behind a taller bar. A pause of at least 200 ms outside a pending redraw, drawing, submission and input handling is left out unless another frame was already due. That keeps a blinking caret from looking like a stall. Shorter pauses can still count, so measure during steady scrolling or animation.
 - Pause selects the slowest frame. Click a bar to inspect its frame, even while the graph moves. The heading says whether scrolling asked for that particular draw. Resume catches up to the live graph. The graph draws only when the window does.

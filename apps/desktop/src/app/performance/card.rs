@@ -3,15 +3,16 @@ use std::time::Duration;
 
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, DragMoveEvent, Empty, Entity, FrameSample, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _,
-    Window, div, px,
+    App, AppContext as _, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, FrameSample, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Pixels, Point, Render,
+    StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _, Window, div, px,
 };
-use look::{ButtonKind, ControlSize, Hand as _, Space, Type, Typeset as _};
+use look::{ButtonKind, ControlSize, Hand as _, Space, Tooltipped as _, Type, Typeset as _};
 
-use super::super::{AppView, TOP_STRIP};
+use super::super::AppView;
 use super::graph;
 use super::history::{Plot, SPAN, ms};
+use super::placement::Position;
 use super::usage::{Sampler, Usage};
 use crate::TogglePerformanceStats;
 
@@ -26,14 +27,15 @@ pub(in crate::app) fn toggle(
 }
 
 #[derive(Default)]
-struct Position {
-    left: bool,
-    bottom: bool,
+struct Drag {
+    press: Point<Pixels>,
+    grip: Option<Point<Pixels>>,
 }
 
 /// Pausing keeps the plot the person clicked, while the window still collects the frames to show on Resume.
 struct Card {
     position: Position,
+    drag: Drag,
     paused: Option<(Rc<Plot>, usize)>,
     usage: Usage,
     _sampling: Task<()>,
@@ -53,7 +55,23 @@ impl Card {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
             }
         });
-        Self { position: Position::default(), paused: None, usage: Usage::default(), _sampling: sampling }
+        Self {
+            position: Position::default(),
+            drag: Drag::default(),
+            paused: None,
+            usage: Usage::default(),
+            _sampling: sampling,
+        }
+    }
+
+    fn dragged(&mut self, event: &DragMoveEvent<MoveCard>, window: &mut Window, cx: &mut Context<Self>) {
+        // GPUI starts the drag after the pointer has moved. Keep the point originally pressed under it.
+        let grip = *self.drag.grip.get_or_insert_with(|| self.drag.press - event.bounds.origin);
+        let position = Position::dragged(event.event.position - grip, event.bounds.size, window);
+        if self.position != position {
+            self.position = position;
+            cx.notify();
+        }
     }
 }
 
@@ -67,18 +85,9 @@ pub(in crate::app) fn panel(window: &mut Window, cx: &mut App) -> Option<impl In
     };
     let frame = selected.and_then(|i| plot.columns[i].worst);
     let colors = look::colors(cx);
-    let header = h_flex().gap(Space::Small).child(heading(&plot, frame, window, cx)).child(control(
-        plot.clone(),
-        state.clone(),
-        selected.is_some(),
-    ));
-    let panel = look::over(cx).absolute().occlude();
-    let panel = if card.position.left { panel.left(Space::Small) } else { panel.right(Space::Small) };
-    let panel = if card.position.bottom {
-        panel.bottom(Space::Small)
-    } else {
-        panel.top(TOP_STRIP.height(window) + Space::Small.size())
-    };
+    let heading = heading(&plot, frame, &state, window, cx);
+    let pause = control(plot.clone(), state.clone(), selected.is_some());
+    let header = h_flex().gap(Space::Small).child(heading).child(pause);
     let budget = plot.budget;
     let summary = summary(&plot, cx);
     let chart = graph::draw(plot, selected, {
@@ -91,31 +100,24 @@ pub(in crate::app) fn panel(window: &mut Window, cx: &mut App) -> Option<impl In
         }
     });
     // Two pixels per column, plus the labels, edge and padding. Fixed so the width never shifts as digits change.
-    Some(
-        panel
-            .id("performance-stats")
-            .test_support()
-            .w(px(320.0))
-            .flex()
-            .flex_col()
-            .p(Space::Medium)
-            .gap(Space::Small)
-            .typeset(Type::Detail, window)
-            .text_color(colors.text_muted)
-            .whitespace_nowrap()
-            .child(header)
-            .child(chart)
-            .child(summary)
-            .children(frame.map(|sample| details(sample, budget, window, cx)))
-            .on_drag_move(move |event: &DragMoveEvent<MoveCard>, window, cx| {
-                let at = event.event.position;
-                let size = window.viewport_size();
-                state.update(cx, |card, cx| {
-                    card.position = Position { left: at.x < size.width / 2.0, bottom: at.y > size.height / 2.0 };
-                    cx.notify();
-                });
-            }),
-    )
+    let panel = look::over(cx)
+        .occlude()
+        .id("performance-stats")
+        .test_support()
+        .w(px(320.0))
+        .flex()
+        .flex_col()
+        .p(Space::Medium)
+        .gap(Space::Small)
+        .typeset(Type::Detail, window)
+        .text_color(colors.text_muted)
+        .whitespace_nowrap()
+        .child(header)
+        .child(chart)
+        .child(summary)
+        .children(frame.map(|sample| details(sample, budget, window, cx)))
+        .on_drag_move(window.listener_for(&state, Card::dragged));
+    Some(card.position.place(panel, window))
 }
 
 fn summary(plot: &Plot, cx: &App) -> Div {
@@ -133,7 +135,6 @@ fn summary(plot: &Plot, cx: &App) -> Div {
         .child(reading("Memory", plot.usage.memory_bytes.map(|bytes| format!("{} MiB", bytes / 1_048_576))))
 }
 
-#[derive(Clone)]
 struct MoveCard;
 
 impl Render for MoveCard {
@@ -142,7 +143,13 @@ impl Render for MoveCard {
     }
 }
 
-fn heading(plot: &Plot, frame: Option<FrameSample>, window: &Window, cx: &App) -> impl IntoElement {
+fn heading(
+    plot: &Plot,
+    frame: Option<FrameSample>,
+    state: &Entity<Card>,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let colors = look::colors(cx);
     let big = |words: String| div().typeset(Type::PageTitle, window).text_color(colors.text).child(words);
     let row = h_flex()
@@ -151,6 +158,19 @@ fn heading(plot: &Plot, frame: Option<FrameSample>, window: &Window, cx: &App) -
         .grab()
         .flex_1()
         .justify_between()
+        .says("Drag to move. Double-click to return to the bottom right.", window)
+        .on_mouse_down(
+            MouseButton::Left,
+            window.listener_for(state, |card, event: &MouseDownEvent, _, _| {
+                card.drag = Drag { press: event.position, grip: None };
+            }),
+        )
+        .on_click(window.listener_for(state, |card, event: &ClickEvent, _, cx| {
+            if event.click_count() == 2 {
+                card.position = Position::default();
+                cx.notify();
+            }
+        }))
         .on_drag(MoveCard, |_, _, _, cx| cx.new(|_| MoveCard));
     if let Some(frame) = frame {
         let gap = frame.interval.unwrap_or_default();
