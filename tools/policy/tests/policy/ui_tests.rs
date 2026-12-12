@@ -9,34 +9,64 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::rust_standards::add_rust_files;
 use super::workspace::workspace;
 
-/// The desktop UI test files allowed a real `TestDaemon`, as `(path relative to apps/desktop/tests/ui/, why)`. A file
-/// goes here only when it needs real processes, git worktrees, or an agent that `test-hub` doesn't run, and comes off
-/// once it can.
-const REAL_HUB_UI_TESTS: &[(&str, &str)] = &[
-    ("all_files.rs", "tests file opens across real hub stop/restart and real disk save with SIGSTOP/SIGKILL"),
-    ("core_loop.rs", "keeps the full end-to-end smoke test through real daemon, git, worker, and fake-claude"),
-    ("dictation/composer_going.rs", "tests dictation through hub restart and loss"),
-    ("menu_bar.rs", "stops, starts, and restarts the real hub from the menu bar"),
-    ("other_hubs.rs", "connects to and switches between real local and remote hubs"),
-    ("pairing.rs", "runs real local-to-remote iroh pairing handshake against real hubs"),
-    ("reconnecting.rs", "recovers from real hub crashes, restarts, and reconnects"),
-    ("restart_now.rs", "restarts an older hub daemon once idle"),
-    ("settings/tool_servers.rs", "keeps unsent tool-server panel input across real hub loss and daemon restart"),
-    ("setup.rs", "runs workspace setup scripts on a real worker"),
-    ("terminals/using.rs", "runs real PTY terminals in a workspace worker"),
-    ("unread.rs", "persists read and unread state on the real hub across daemon restarts"),
-];
+/// An app with window tests: where they are, and the files among them allowed a real `TestDaemon`.
+struct App {
+    name: &'static str,
+    /// Relative to the workspace's root.
+    tests: &'static str,
+    /// The function that opens a window on the real hub in memory.
+    opener: &'static str,
+    /// The check is looking in the wrong place if `tests` holds this many files or fewer, `support/` included.
+    more_files_than: usize,
+    /// As `(path relative to tests, why)`. A file goes here only when it needs real processes, git worktrees, or an
+    /// agent that `test-hub` doesn't run, and comes off once it can.
+    real_hub: &'static [(&'static str, &'static str)],
+}
 
-/// As `(relative path, full path)`.
-fn ui_test_files() -> BTreeMap<String, std::path::PathBuf> {
+const DESKTOP: App = App {
+    name: "desktop",
+    tests: "apps/desktop/tests/ui",
+    opener: "Ui::open_on",
+    more_files_than: 50,
+    real_hub: &[
+        ("all_files.rs", "tests file opens across real hub stop/restart and real disk save with SIGSTOP/SIGKILL"),
+        ("core_loop.rs", "keeps the full end-to-end smoke test through real daemon, git, worker, and fake-claude"),
+        ("dictation/composer_going.rs", "tests dictation through hub restart and loss"),
+        ("menu_bar.rs", "stops, starts, and restarts the real hub from the menu bar"),
+        ("other_hubs.rs", "replaces, restarts or keeps stand-in hubs of other builds, and stops the app's own hub"),
+        ("pairing.rs", "pairs a device with the hub, and the app with a second hub, each a hub process"),
+        ("reconnecting.rs", "recovers from real hub crashes, restarts, and reconnects"),
+        ("restart_now.rs", "replaces a stand-in hub of an older build with one of the app's build, or keeps it"),
+        ("settings/tool_servers.rs", "keeps unsent tool-server panel input across real hub loss and daemon restart"),
+        ("setup.rs", "crashes the hub while a workspace's setup script runs, for the next hub to mark it failed"),
+        ("terminals/keys.rs", "types and pastes into a real shell in a PTY in a workspace worker"),
+        ("terminals/using.rs", "runs real PTY terminals in a workspace worker"),
+        ("unread.rs", "persists read and unread state on the real hub across daemon restarts"),
+    ],
+};
+
+const IPHONE: App = App {
+    name: "iPhone",
+    tests: "apps/mobile-ios/tests/ui",
+    opener: "Phone::open_on",
+    more_files_than: 10,
+    real_hub: &[
+        ("chat.rs", "stops and starts the hub under an open chat, which carries on once the phone reconnects"),
+        ("flows.rs", "pairs the phone with a hub process from its pairing link"),
+        ("reopening.rs", "pairs with hub processes, and reads where the app was left from its preferences file"),
+    ],
+};
+
+/// As `(relative path, full path)`, leaving out `support/`.
+fn ui_test_files(app: &App) -> BTreeMap<String, std::path::PathBuf> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
-    let ui_dir = root.join("apps/desktop/tests/ui");
+    let ui_dir = root.join(app.tests);
     let support_dir = ui_dir.join("support");
     let mut files = Vec::new();
     add_rust_files(&ui_dir, &mut files);
     assert!(
-        files.len() > 50,
+        files.len() > app.more_files_than,
         "found only {} files under {}, so this isn't looking in the right place",
         files.len(),
         ui_dir.display()
@@ -144,7 +174,7 @@ fn bare_idle_waits(code: TokenStream) -> usize {
 #[test]
 fn a_desktop_ui_test_never_waits_for_bare_session_status_idle() {
     let mut offenders = Vec::new();
-    for (rel, path) in ui_test_files() {
+    for (rel, path) in ui_test_files(&DESKTOP) {
         let tokens: TokenStream = std::fs::read_to_string(&path).unwrap().parse().unwrap();
         let count = bare_idle_waits(tokens);
         if count > 0 {
@@ -161,26 +191,36 @@ fn a_desktop_ui_test_never_waits_for_bare_session_status_idle() {
 
 #[test]
 fn every_desktop_ui_test_file_using_a_real_hub_is_justified() {
+    real_hub_files_are_justified(&DESKTOP);
+}
+
+#[test]
+fn every_iphone_ui_test_file_using_a_real_hub_is_justified() {
+    real_hub_files_are_justified(&IPHONE);
+}
+
+fn real_hub_files_are_justified(app: &App) {
     let mut real_hub = BTreeSet::new();
-    for (rel, path) in ui_test_files() {
+    for (rel, path) in ui_test_files(app) {
         let tokens: TokenStream = std::fs::read_to_string(&path).unwrap().parse().unwrap();
         if uses_test_daemon_constructor(tokens) {
             real_hub.insert(rel);
         }
     }
-    let allowed: BTreeSet<&str> = REAL_HUB_UI_TESTS.iter().map(|(path, _)| *path).collect();
-    assert_eq!(allowed.len(), REAL_HUB_UI_TESTS.len(), "duplicate entries in `REAL_HUB_UI_TESTS`");
+    let App { name, opener, .. } = app;
+    let allowed: BTreeSet<&str> = app.real_hub.iter().map(|(path, _)| *path).collect();
+    assert_eq!(allowed.len(), app.real_hub.len(), "duplicate entries in the {name}'s `real_hub`");
     let unexplained: Vec<_> = real_hub.iter().filter(|path| !allowed.contains(path.as_str())).collect();
     assert!(
         unexplained.is_empty(),
-        "desktop UI tests open on `test-hub` (`Ui::open_on`) unless they need real processes, git worktrees, or an \
-         agent (see docs/standards/test-levels.md); move these onto `Ui::open_on` or document why they need \
-         `TestDaemon` in `REAL_HUB_UI_TESTS`: {unexplained:#?}"
+        "{name} UI tests open on `test-hub` (`{opener}`) unless they need real processes, git worktrees, or an agent \
+         (see docs/standards/test-levels.md); move these onto `{opener}` or document why they need `TestDaemon` in \
+         the {name}'s `real_hub`: {unexplained:#?}"
     );
     let stale: Vec<_> = allowed.iter().filter(|path| !real_hub.contains(**path)).collect();
     assert!(
         stale.is_empty(),
-        "these files no longer use `TestDaemon`; remove them from `REAL_HUB_UI_TESTS`: {stale:#?}"
+        "these {name} files no longer use `TestDaemon`; remove them from the {name}'s `real_hub`: {stale:#?}"
     );
 }
 

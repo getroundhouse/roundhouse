@@ -8,15 +8,11 @@ use crate::support::{TestDaemon, Ui, hub_environment};
 
 /// `/bin/sh`, so it's the same shell for everyone, with the prompt these tests wait for. It's through a stand-in for a
 /// login shell that reads none of the machine's setup.
-fn terminal_environment() -> process::testing::WholeEnvironment {
+pub(super) fn terminal_environment() -> process::testing::WholeEnvironment {
     let mut environment = hub_environment();
     #[cfg(unix)]
     environment.set("SHELL", process::testing::login_shell());
     environment
-}
-
-pub(super) fn test_daemon() -> TestDaemon {
-    TestDaemon::in_environment(&terminal_environment())
 }
 
 pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> Ui<'a> {
@@ -88,7 +84,7 @@ fn the_composer_has_the_keys(ui: &mut Ui<'_>, case: &str) {
 /// pane isn't drawn, so the keys stay with the workspace that is.
 #[gpui_kit::test]
 fn a_terminal_that_ends_takes_its_tab_with_it_and_leaves_the_keys_to_the_chat(cx: &mut TestAppContext) {
-    let daemon = test_daemon();
+    let daemon = TestDaemon::in_environment(&terminal_environment());
     let mut ui = with_a_terminal(cx, &daemon);
 
     its_shell_ending(&mut ui, &daemon);
