@@ -83,6 +83,40 @@ fn the_pixels_read_back_are_the_images_own_across_partial_tiles() {
     assert!(read == expected);
 }
 
+/// Start with an even grid, then an odd one. Check every level against cropping and resizing the whole image.
+#[test]
+fn the_tiles_match_the_whole_image_at_every_size_including_alpha() {
+    let mut pixels = image(TILE + 6, 18);
+    for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+        pixel[3] = u8::try_from((x * y) % 256).unwrap();
+    }
+    let rgba = DynamicImage::ImageRgba8(pixels);
+    let rgb = DynamicImage::ImageRgb8(rgba.to_rgb8());
+    let grey = DynamicImage::ImageLuma16(rgba.to_luma16());
+
+    for mut whole in [rgb, rgba, grey] {
+        let cut = Tiled::cut(whole.clone());
+        for level in cut.levels() {
+            assert_eq!((level.width, level.height), (whole.width(), whole.height()));
+            for tile in &level.tiles {
+                let width = TILE.min(whole.width() - tile.left);
+                let height = TILE.min(whole.height() - tile.top);
+                let mut expected = whole.crop_imm(tile.left, tile.top, width, height).into_rgba8();
+                for pixel in expected.pixels_mut() {
+                    pixel.0.swap(0, 2);
+                }
+                assert!(
+                    tile.picture.as_bytes(0).unwrap() == expected.as_raw(),
+                    "at {} × {}",
+                    level.width,
+                    level.height
+                );
+            }
+            whole = whole.thumbnail_exact(level.width.div_ceil(2), level.height.div_ceil(2));
+        }
+    }
+}
+
 #[test]
 fn a_picture_gpui_already_holds_reads_the_same_whole_or_cut() {
     let (width, height) = (TILE + 7, 300);
