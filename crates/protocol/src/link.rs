@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::model::FollowId;
+use crate::model::{FollowId, SessionId, WorkspaceId};
 
 const SCHEME: &str = "roundhouse://";
 
@@ -19,6 +19,9 @@ const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Link {
+    Workspace(WorkspaceId),
+    /// Written `chat`, the word agents and people read.
+    Session(SessionId),
     Follow(FollowId),
 }
 
@@ -34,14 +37,19 @@ pub enum LinkError {
 }
 
 impl Link {
-    fn kind(&self) -> &'static str {
+    /// As the link writes it.
+    pub fn kind(&self) -> &'static str {
         match self {
+            Link::Workspace(_) => "workspace",
+            Link::Session(_) => "chat",
             Link::Follow(_) => "follow",
         }
     }
 
     fn id(&self) -> &str {
         match self {
+            Link::Workspace(id) => id.as_str(),
+            Link::Session(id) => id.as_str(),
             Link::Follow(id) => id.as_str(),
         }
     }
@@ -63,6 +71,8 @@ impl FromStr for Link {
         let (kind, rest) = path.split_at(path.find(['/', '?', '#']).unwrap_or(path.len()));
         let id = rest.strip_prefix('/');
         match kind {
+            "workspace" => Ok(Link::Workspace(id_of(id, "workspace")?.into())),
+            "chat" => Ok(Link::Session(id_of(id, "chat")?.into())),
             "follow" => Ok(Link::Follow(id_of(id, "follow")?.into())),
             _ => Err(LinkError::UnknownKind(kind.to_string())),
         }
@@ -87,11 +97,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_follows_link_names_its_kind_and_its_id() {
-        let link = Link::Follow("0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00".into());
-
-        assert_eq!(link.to_string(), "roundhouse://follow/0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00");
-        assert_eq!("ROUNDHOUSE://follow/0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00".parse(), Ok(link));
+    fn each_link_names_its_kind_and_its_id() {
+        let uuid = "0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00";
+        for (link, written) in [
+            (Link::Workspace(uuid.into()), "workspace"),
+            (Link::Session(uuid.into()), "chat"),
+            (Link::Follow(uuid.into()), "follow"),
+        ] {
+            assert_eq!(link.to_string(), format!("roundhouse://{written}/{uuid}"));
+            assert_eq!(format!("ROUNDHOUSE://{written}/{uuid}").parse(), Ok(link));
+        }
+        assert_eq!("roundhouse://chat/c".parse(), Ok(Link::Session("c".into())));
     }
 
     #[test]
@@ -100,28 +116,37 @@ mod tests {
 
         assert_eq!(refused("https://github.com/o/r/pull/7"), LinkError::NotALink);
         assert_eq!(refused("roundhouse://pair?v=1"), LinkError::UnknownKind("pair".into()));
-        assert_eq!(refused("roundhouse://chat/c"), LinkError::UnknownKind("chat".into()));
-        for malformed in [
-            "roundhouse://follow",
-            "roundhouse://follow/",
-            "roundhouse://follow?f",
-            "roundhouse://follow/a/b",
-            "roundhouse://follow/a?b",
-            "roundhouse://follow/a%2",
-            "roundhouse://follow/%61",
-            "roundhouse://follow/%FF",
-        ] {
-            assert_eq!(refused(malformed), LinkError::Malformed("follow"), "{malformed}");
+        assert_eq!(refused("roundhouse://session/s"), LinkError::UnknownKind("session".into()));
+        for kind in ["workspace", "chat", "follow"] {
+            for malformed in [
+                "roundhouse://{kind}",
+                "roundhouse://{kind}/",
+                "roundhouse://{kind}?f",
+                "roundhouse://{kind}/a/b",
+                "roundhouse://{kind}/a?b",
+                "roundhouse://{kind}/a%2",
+                "roundhouse://{kind}/%61",
+                "roundhouse://{kind}/%FF",
+            ] {
+                let malformed = malformed.replace("{kind}", kind);
+                assert_eq!(refused(&malformed), LinkError::Malformed(kind), "{malformed}");
+            }
         }
+    }
+
+    fn any_link() -> impl Strategy<Value = Link> {
+        prop_oneof![
+            ".+".prop_map(|id| Link::Workspace(id.into())),
+            ".+".prop_map(|id| Link::Session(id.into())),
+            ".+".prop_map(|id| Link::Follow(id.into())),
+        ]
     }
 
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn every_follows_link_reads_back_as_itself(id in ".+") {
-            let link = Link::Follow(id.into());
-
+        fn every_link_reads_back_as_itself(link in any_link()) {
             prop_assert_eq!(link.to_string().parse::<Link>(), Ok(link));
         }
 

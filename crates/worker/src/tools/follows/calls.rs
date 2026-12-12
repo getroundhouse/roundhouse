@@ -113,11 +113,13 @@ pub(super) fn linked(params: &Map<String, Value>) -> Result<FollowId, String> {
         return Err("unknown stop_following argument".into());
     }
     let written = args.get("follow").and_then(Value::as_str).ok_or("give the follow's link as text")?;
-    match written.trim().parse() {
-        Ok(Link::Follow(id)) => Ok(id),
-        Err(problem) => Err(format!(
-            "Roundhouse couldn't read {written} as a follow's link: {problem}. It takes a follow's link, \
-             roundhouse://follow/ and its ID, as follow_pull_requests returned it."
-        )),
-    }
+    let problem = match written.trim().parse() {
+        Ok(Link::Follow(id)) => return Ok(id),
+        Ok(other @ (Link::Workspace(_) | Link::Session(_))) => format!("it's a link to a {}", other.kind()),
+        Err(problem) => problem.to_string(),
+    };
+    Err(format!(
+        "Roundhouse couldn't read {written} as a follow's link: {problem}. It takes a follow's link, \
+         roundhouse://follow/ and its ID, as follow_pull_requests returned it."
+    ))
 }

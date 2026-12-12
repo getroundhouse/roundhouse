@@ -56,6 +56,7 @@ fn stopping_takes_only_a_follows_link_and_says_which_kind_it_takes() {
         let refused = link(wrong).unwrap_err();
         assert!(refused.contains("It takes a follow's link, roundhouse://follow/ and its ID"), "{wrong}: {refused}");
     }
+    assert!(link("roundhouse://chat/c1").unwrap_err().contains("it's a link to a chat."));
     assert!(linked(&params(&json!({ "follow": "roundhouse://follow/f1", "and": 1 }))).is_err());
 }
 
