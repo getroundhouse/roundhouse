@@ -2,8 +2,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{App, Div, ParentElement as _, Styled as _, SvgRenderer, div, px};
-use image::RgbaImage;
-use image_view::{Drawing, Ground, Picture, PixelSize, Tiled, decoded, edged, swap_red_and_blue};
+use image_view::{Drawing, Ground, Picture, PixelSize, Tiled, decoded, edged};
 use look::pixels;
 use protocol::attachment::{Bitmap, ImageKind, MediaType, describe_size};
 
@@ -42,14 +41,6 @@ impl FileImage {
             bytes: length(svg),
             hash,
         })
-    }
-
-    /// Red first, as an image is read, and a drawing drawn at the size it says. Copying a big one takes a
-    /// while, so it's for a background thread.
-    pub(crate) fn pixels(&self) -> Option<RgbaImage> {
-        let mut pixels = self.picture.pixels()?;
-        swap_red_and_blue(&mut pixels);
-        Some(pixels)
     }
 
     /// Every tile of it, at every size it's kept at.

@@ -10,6 +10,7 @@ use gpui_kit::{
 use look::pixels;
 
 use super::parsing::{SafeSvg, safe};
+use super::reading::TileOrigin;
 use super::size::PixelSize;
 
 #[derive(Clone)]
@@ -57,13 +58,13 @@ impl Drawing {
         &self.preview
     }
 
-    /// For a pixel comparison, independent of the resolution of the screen.
-    pub(super) fn at_own_size(&self) -> Option<Arc<RenderImage>> {
-        let exact = Size {
-            width: DevicePixels(i32::try_from(self.size.width).ok()?),
-            height: DevicePixels(i32::try_from(self.size.height).ok()?),
-        };
-        self.renderer.render_parsed(&self.paths, SvgSize::ExactSize(exact)).ok()
+    /// The same transform for every tile, including a partial tile at the right or bottom.
+    pub(super) fn tile(&self, origin: TileOrigin) -> Option<Arc<RenderImage>> {
+        let device = |length| i32::try_from(length).ok().map(DevicePixels);
+        let size = |size: PixelSize| Some(Size::new(device(size.width)?, device(size.height)?));
+        let bounds =
+            Bounds::new(Point::new(device(origin.left)?, device(origin.top)?), size(origin.extent(self.size))?);
+        Region { full_size: size(self.size)?, bounds }.render(self)
     }
 
     pub(super) fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {

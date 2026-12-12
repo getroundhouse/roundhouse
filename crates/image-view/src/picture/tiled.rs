@@ -8,9 +8,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::{App, RenderImage, Window};
-use image::{DynamicImage, Frame, RgbaImage, imageops};
+use image::{DynamicImage, Frame, ImageBuffer, Rgba, RgbaImage};
 
 use super::frames::first_frame;
+use super::reading::TileOrigin;
+use super::size::PixelSize;
 
 /// The side of the texture every one of GPUI's renderers starts with, so a tile fits whatever the GPU's limit is.
 pub(super) const TILE: u32 = 1024;
@@ -72,16 +74,25 @@ impl Tiled {
         )
     }
 
-    /// Its pixels at its own size, in GPUI's order of channels. Copying a big one takes a while, so it's for a
-    /// background thread.
-    pub fn pixels(&self) -> Option<RgbaImage> {
+    pub(super) fn tile(&self, origin: TileOrigin) -> Option<RgbaImage> {
         let level = self.0.first()?;
-        let mut pixels = RgbaImage::new(level.width, level.height);
-        for tile in &level.tiles {
-            let part = first_frame(&tile.picture)?;
-            imageops::replace(&mut pixels, &part, tile.left.into(), tile.top.into());
+        let size = PixelSize::new(level.width, level.height);
+        if !origin.inside(size) {
+            return Some(RgbaImage::default());
         }
-        Some(pixels)
+        // A picture held whole can span several grid tiles. Borrow the frame so we copy only this tile.
+        if let [whole] = level.tiles.as_slice()
+            && size.longest_side() > TILE
+        {
+            let pixels = ImageBuffer::<Rgba<u8>, _>::from_raw(level.width, level.height, whole.picture.as_bytes(0)?)?;
+            let part = origin.extent(size);
+            return Some(RgbaImage::from_fn(part.width, part.height, |x, y| {
+                *pixels.get_pixel(origin.left + x, origin.top + y)
+            }));
+        }
+        let index =
+            u64::from(origin.top / TILE) * u64::from(level.width.div_ceil(TILE)) + u64::from(origin.left / TILE);
+        first_frame(&level.tiles.get(usize::try_from(index).ok()?)?.picture)
     }
 
     /// The same picture, which releasing one would take from the other.
@@ -140,11 +151,13 @@ impl Tiled {
 impl Level {
     fn cut(image: &DynamicImage) -> Level {
         let (width, height) = (image.width(), image.height());
-        let starts = |side: u32| (0..side).step_by(TILE as usize);
-        let tiles = starts(height)
-            .flat_map(|top| starts(width).map(move |left| (left, top)))
-            .map(|(left, top)| {
-                let mut pixels = image.crop_imm(left, top, TILE.min(width - left), TILE.min(height - top)).into_rgba8();
+        let size = PixelSize::new(width, height);
+        let tiles = size
+            .tiles()
+            .map(|origin| {
+                let (left, top) = origin.position();
+                let part = origin.extent(size);
+                let mut pixels = image.crop_imm(left, top, part.width, part.height).into_rgba8();
                 swap_red_and_blue(&mut pixels);
                 let picture = Arc::new(RenderImage::new(vec![Frame::new(pixels)]));
                 Tile { left, top, picture, on_gpu: AtomicBool::new(false) }
@@ -155,7 +168,7 @@ impl Level {
 }
 
 /// GPUI draws what it's given as blue, green, red and alpha, and an image is read as red, green, blue and alpha.
-pub fn swap_red_and_blue(pixels: &mut RgbaImage) {
+pub(super) fn swap_red_and_blue(pixels: &mut RgbaImage) {
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }

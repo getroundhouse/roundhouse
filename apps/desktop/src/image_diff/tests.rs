@@ -70,9 +70,87 @@ fn a_shape_that_moved_in_an_svg_is_where_it_moved() {
     let (Side::Image(before), Side::Image(after)) = (drawn(&drawing(10)), drawn(&drawing(20))) else { panic!() };
     let colour = Rgba([230, 190, 60, 255]);
 
-    let same = Difference::between(&before, &before, colour).unwrap();
-    let moved = Difference::between(&before, &after, colour).unwrap();
+    let same = Difference::between(&before, &before, colour, || true).unwrap();
+    let moved = Difference::between(&before, &after, colour, || true).unwrap();
 
     assert_eq!((same.changed, same.size), (0, PixelSize::new(40, 30)));
     assert_eq!(moved.places, [Place { x: 10, y: 10, width: 14, height: 4 }]);
+}
+
+#[test]
+fn a_wide_svg_counts_each_pixel_once_and_joins_a_change_across_tiles() {
+    let wide = |width: u32, shapes: &str| {
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="4">{shapes}</svg>"#);
+        let Side::Image(image) = drawn(&svg) else { panic!("drawn") };
+        image
+    };
+    let before = wide(16_000, "");
+    let after = wide(
+        16_003,
+        r#"<rect x="8191" y="1" width="2" height="1"/>
+        <rect x="15999" y="3" width="1" height="1"/>
+        <rect x="16000" width="3" height="4"/>"#,
+    );
+
+    let diff = Difference::between(&before, &after, Rgba([230, 190, 60, 255]), || true).unwrap();
+
+    assert_eq!(diff.changed, 3);
+    assert_eq!(diff.size, PixelSize::new(16_003, 4));
+    assert_eq!(
+        diff.places,
+        [Place { x: 8191, y: 1, width: 2, height: 1 }, Place { x: 15_999, y: 3, width: 1, height: 1 },]
+    );
+    assert_eq!(diff.uncovered, [Place { x: 16_000, y: 0, width: 3, height: 4 }]);
+}
+
+#[test]
+fn a_change_across_four_tiles_is_counted_once_and_outlined_as_one() {
+    let square = |shape: &str| {
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048">{shape}</svg>"#);
+        let Side::Image(image) = drawn(&svg) else { panic!("drawn") };
+        image
+    };
+    let before = square("");
+    let after = square(r#"<rect x="1023" y="1023" width="2" height="2"/>"#);
+
+    let diff = Difference::between(&before, &after, Rgba([230, 190, 60, 255]), || true).unwrap();
+
+    assert_eq!(diff.changed, 4);
+    assert_eq!(diff.places, [Place { x: 1023, y: 1023, width: 2, height: 2 }]);
+}
+
+#[test]
+fn a_comparison_can_stop_after_one_tile_without_returning_a_partial_count() {
+    let Some(Side::Image(before)) = side(Ok(image(&png(3000))), None, None) else { panic!("image") };
+    let Some(Side::Image(after)) = side(Ok(image(&png(2000))), None, None) else { panic!("image") };
+    let mut tiles = 0;
+    let difference = Difference::between(&before, &after, Rgba([230, 190, 60, 255]), || {
+        tiles += 1;
+        tiles == 1
+    });
+    assert!(difference.is_none());
+    assert_eq!(tiles, 2);
+}
+
+/// Most of the frame belongs to neither image. The last column and row belong to only one each.
+#[test]
+fn a_wide_bitmap_and_a_tall_svg_compare_only_their_overlap_at_the_same_scale() {
+    let Some(Side::Image(before)) = side(Ok(image(&png(16_384))), None, None) else { panic!("image") };
+    let Side::Image(after) = drawn(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1025">
+        <rect width="1" height="1025" fill="#c81e1e"/>
+        <rect y="3" width="1" height="1" fill="white"/></svg>"##,
+    ) else {
+        panic!("drawing")
+    };
+
+    let diff = Difference::between(&before, &after, Rgba([230, 190, 60, 255]), || true).unwrap();
+
+    assert_eq!(diff.changed, 1);
+    assert_eq!(diff.places, [Place { x: 0, y: 3, width: 1, height: 1 }]);
+    assert_eq!(diff.size, PixelSize::new(16_384, 1025));
+    assert_eq!(
+        diff.uncovered,
+        [Place { x: 1, y: 0, width: 16_383, height: 4 }, Place { x: 0, y: 4, width: 1, height: 1021 },]
+    );
 }
