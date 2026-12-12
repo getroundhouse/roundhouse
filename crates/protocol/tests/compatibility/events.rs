@@ -2,7 +2,7 @@
 
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EventBody, FailureKind, RequestFailure, TaskChange, TaskKind, TaskOutcome};
-use protocol::model::{Seq, WaitEnd, Watching};
+use protocol::model::{FollowEnd, Seq, Watching};
 
 /// A chat takes a start that says nothing of builds as not having been updated.
 #[test]
@@ -153,7 +153,7 @@ fn a_turn_the_agent_started_by_itself_keeps_the_form_and_the_kind_its_stored_und
     let read: Vec<_> = ended.iter().map(|ended| how(ended.task.kind, ended.outcome)).collect();
     assert_eq!(read, [how(TaskKind::Command, TaskOutcome::Failed), how(TaskKind::Wait, TaskOutcome::Finished)]);
     let wait_ended = ended[1].wait.as_ref().and_then(|wait| wait.ended).map(|ended| ended.how);
-    assert_eq!(wait_ended, Some(WaitEnd::ChecksPassed));
+    assert_eq!(wait_ended, Some(FollowEnd::ChecksPassed));
     assert_eq!(own.kind(), "own_turn");
     assert_eq!(serde_json::to_string(&own).unwrap(), stored);
     let unknown = EventBody::OwnTurn(OwnTurn::Unknown);

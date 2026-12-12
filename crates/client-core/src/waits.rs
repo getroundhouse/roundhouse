@@ -1,4 +1,4 @@
-use protocol::model::{CheckState, PrState, PullRequest, Standing, Wait, WaitEnd, WaitRead, WaitUntil, Watching};
+use protocol::model::{CheckState, Follow, FollowEnd, FollowUntil, PrState, PullRequest, Standing, WaitRead, Watching};
 
 use crate::standing;
 
@@ -7,8 +7,8 @@ pub fn watched(watching: &Watching) -> String {
     match watching {
         Watching::PullRequests { numbers, until } => format!("{} {}", numbers_of(numbers), until_what(*until)),
         Watching::Branch { number, until } => match until {
-            WaitUntil::Checks | WaitUntil::RequiredChecks | WaitUntil::AllChecks => format!("#{number}'s checks"),
-            WaitUntil::Done | WaitUntil::Merged | WaitUntil::Unknown => format!("#{number}"),
+            FollowUntil::Checks | FollowUntil::RequiredChecks | FollowUntil::AllChecks => format!("#{number}'s checks"),
+            FollowUntil::Done | FollowUntil::Merged | FollowUntil::Unknown => format!("#{number}"),
         },
         Watching::Unknown => "a pull request".to_string(),
     }
@@ -16,7 +16,7 @@ pub fn watched(watching: &Watching) -> String {
 
 /// A wait until checks counts only the checks it goes by, since the bar counts every check. A wait until a merge says
 /// where its pull request stands instead, since in the merge queue its checks run on the queue's commit.
-pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
+pub fn waiting(wait: &Follow, read: Option<&WaitRead>) -> String {
     let watching = watches(wait, read);
     let what = watched(&watching);
     let Some(read) = read else { return format!("Waiting on {what}") };
@@ -30,13 +30,13 @@ pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
     let numbers = numbers_of(&watching_numbers(&watching));
     let pull_requests = &read.pull_requests;
     match wait.until {
-        WaitUntil::RequiredChecks => {
+        FollowUntil::RequiredChecks => {
             format!("Waiting on {numbers} \u{b7} {}", running(pull_requests, true, "required check"))
         }
-        WaitUntil::AllChecks | WaitUntil::Checks => {
+        FollowUntil::AllChecks | FollowUntil::Checks => {
             format!("Waiting on {numbers} \u{b7} {}", running(pull_requests, false, "check"))
         }
-        WaitUntil::Merged | WaitUntil::Done | WaitUntil::Unknown => match holding(pull_requests) {
+        FollowUntil::Merged | FollowUntil::Done | FollowUntil::Unknown => match holding(pull_requests) {
             Some(stands) => format!("Waiting on {what} \u{b7} {stands}"),
             None => format!("Waiting on {what}"),
         },
@@ -45,7 +45,7 @@ pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
 
 /// Those in `read`'s scope, which takes in the ones below them in their stacks. An open wait's record keeps none of
 /// what it read, so without `read` it names only those it was asked about.
-fn watches(wait: &Wait, read: Option<&WaitRead>) -> Watching {
+fn watches(wait: &Follow, read: Option<&WaitRead>) -> Watching {
     let scope = read.map(|read| &read.pull_requests).filter(|scope| !scope.is_empty());
     match (wait.watching(), scope) {
         (Watching::PullRequests { until, .. }, Some(scope)) => {
@@ -112,33 +112,33 @@ fn numbers_of(numbers: &[u64]) -> String {
     numbers.iter().map(|number| format!("#{number}")).collect::<Vec<_>>().join(", ")
 }
 
-fn until_what(until: WaitUntil) -> &'static str {
+fn until_what(until: FollowUntil) -> &'static str {
     match until {
-        WaitUntil::RequiredChecks => "for required checks",
-        WaitUntil::AllChecks | WaitUntil::Checks => "for checks",
-        WaitUntil::Merged | WaitUntil::Done | WaitUntil::Unknown => "to merge",
+        FollowUntil::RequiredChecks => "for required checks",
+        FollowUntil::AllChecks | FollowUntil::Checks => "for checks",
+        FollowUntil::Merged | FollowUntil::Done | FollowUntil::Unknown => "to merge",
     }
 }
 
-pub fn why_it_ended(how: WaitEnd) -> &'static str {
+pub fn why_it_ended(how: FollowEnd) -> &'static str {
     match how {
-        WaitEnd::Merged => "Merged",
-        WaitEnd::Closed => "Closed without merging",
-        WaitEnd::Conflicts => "Conflicts with its base",
-        WaitEnd::ChecksFailed => "A check failed",
-        WaitEnd::ChangesRequested => "Changes requested",
-        WaitEnd::LeftQueue => "Left the merge queue",
-        WaitEnd::Draft => "It's a draft",
-        WaitEnd::ChecksPassed => "Checks passed",
-        WaitEnd::NoPullRequest => "No pull request",
-        WaitEnd::StackChanged => "Its stack changed",
-        WaitEnd::NeedsRebase => "Needs a rebase",
-        WaitEnd::TimedOut => "Timed out",
-        WaitEnd::Unavailable => "GitHub unavailable",
-        WaitEnd::Cancelled => "Called off",
-        WaitEnd::CalledOffByPerson => "Stopped",
-        WaitEnd::Replaced => "Replaced by another wait",
-        WaitEnd::Unknown => "Ended",
+        FollowEnd::Merged => "Merged",
+        FollowEnd::Closed => "Closed without merging",
+        FollowEnd::Conflicts => "Conflicts with its base",
+        FollowEnd::ChecksFailed => "A check failed",
+        FollowEnd::ChangesRequested => "Changes requested",
+        FollowEnd::LeftQueue => "Left the merge queue",
+        FollowEnd::Draft => "It's a draft",
+        FollowEnd::ChecksPassed => "Checks passed",
+        FollowEnd::NoPullRequest => "No pull request",
+        FollowEnd::StackChanged => "Its stack changed",
+        FollowEnd::NeedsRebase => "Needs a rebase",
+        FollowEnd::TimedOut => "Timed out",
+        FollowEnd::Unavailable => "GitHub unavailable",
+        FollowEnd::Cancelled => "Called off",
+        FollowEnd::CalledOffByPerson => "Stopped",
+        FollowEnd::Replaced => "Replaced by another wait",
+        FollowEnd::Unknown => "Ended",
     }
 }
 
@@ -146,13 +146,14 @@ pub fn why_it_ended(how: WaitEnd) -> &'static str {
 mod tests {
     use protocol::fixtures::{pull_request, pull_request_wait};
     use protocol::model::{
-        CheckState, PrState, PullRequest, PullRequestNumber, QueueState, Review, Wait, WaitRead, WaitUntil, Watching,
+        CheckState, Follow, FollowUntil, PrState, PullRequest, PullRequestNumber, QueueState, Review, WaitRead,
+        Watching,
     };
 
     use super::{waiting, watched};
 
     /// `w1` as its record keeps it, which is none of what it read.
-    fn recorded() -> Wait {
+    fn recorded() -> Follow {
         let mut wait = pull_request_wait("w1");
         if let Some(watch) = wait.watch.as_mut() {
             **watch = watch.recorded();
@@ -164,8 +165,8 @@ mod tests {
         WaitRead { pull_requests, observed_at_ms: 1, read_error: None, last_attempt_at_ms: 1, affected: Vec::new() }
     }
 
-    fn line(until: WaitUntil, read: &WaitRead) -> String {
-        waiting(&Wait { until, ..recorded() }, Some(read))
+    fn line(until: FollowUntil, read: &WaitRead) -> String {
+        waiting(&Follow { until, ..recorded() }, Some(read))
     }
 
     fn passed(pr: &mut PullRequest) {
@@ -179,11 +180,11 @@ mod tests {
         let asked = |until| Watching::PullRequests { numbers: vec![6, 7], until };
         let branch = |until| Watching::Branch { number: 7, until };
 
-        assert_eq!(watched(&asked(WaitUntil::RequiredChecks)), "#6, #7 for required checks");
-        assert_eq!(watched(&asked(WaitUntil::AllChecks)), "#6, #7 for checks");
-        assert_eq!(watched(&asked(WaitUntil::Merged)), "#6, #7 to merge");
-        assert_eq!(watched(&branch(WaitUntil::Checks)), "#7's checks");
-        assert_eq!(watched(&branch(WaitUntil::Done)), "#7");
+        assert_eq!(watched(&asked(FollowUntil::RequiredChecks)), "#6, #7 for required checks");
+        assert_eq!(watched(&asked(FollowUntil::AllChecks)), "#6, #7 for checks");
+        assert_eq!(watched(&asked(FollowUntil::Merged)), "#6, #7 to merge");
+        assert_eq!(watched(&branch(FollowUntil::Checks)), "#7's checks");
+        assert_eq!(watched(&branch(FollowUntil::Done)), "#7");
         assert_eq!(watched(&Watching::Unknown), "a pull request", "one a newer hub knows");
     }
 
@@ -195,18 +196,18 @@ mod tests {
             line(until, &read(vec![seventh]))
         };
 
-        assert_eq!(with(WaitUntil::RequiredChecks, |_| {}), "Waiting on #7 \u{b7} 1 required check running");
-        assert_eq!(with(WaitUntil::AllChecks, |_| {}), "Waiting on #7 \u{b7} 1 check running");
-        assert_eq!(with(WaitUntil::Merged, |_| {}), "Waiting on #7 to merge \u{b7} 1 check running");
+        assert_eq!(with(FollowUntil::RequiredChecks, |_| {}), "Waiting on #7 \u{b7} 1 required check running");
+        assert_eq!(with(FollowUntil::AllChecks, |_| {}), "Waiting on #7 \u{b7} 1 check running");
+        assert_eq!(with(FollowUntil::Merged, |_| {}), "Waiting on #7 to merge \u{b7} 1 check running");
         let queued = |pr: &mut PullRequest| {
             passed(pr);
             pr.summary.said.queue = Some(QueueState::AwaitingChecks);
         };
-        assert_eq!(with(WaitUntil::Merged, queued), "Waiting on #7 to merge \u{b7} Running checks in the queue");
+        assert_eq!(with(FollowUntil::Merged, queued), "Waiting on #7 to merge \u{b7} Running checks in the queue");
         let ready = |pr: &mut PullRequest| passed(pr);
-        assert_eq!(with(WaitUntil::Merged, ready), "Waiting on #7 to merge \u{b7} Ready to merge");
+        assert_eq!(with(FollowUntil::Merged, ready), "Waiting on #7 to merge \u{b7} Ready to merge");
         let unknown = |pr: &mut PullRequest| pr.summary.said.state = PrState::Unknown;
-        assert_eq!(with(WaitUntil::Merged, unknown), "Waiting on #7 to merge", "nothing but to see it on GitHub");
+        assert_eq!(with(FollowUntil::Merged, unknown), "Waiting on #7 to merge", "nothing but to see it on GitHub");
     }
 
     #[test]
@@ -218,23 +219,23 @@ mod tests {
         lower.summary.said.review = Review::Required;
         let mut stack = read(vec![seventh, lower]);
 
-        assert_eq!(line(WaitUntil::Merged, &stack), "Waiting on #7, #6 to merge \u{b7} #6: Review required");
+        assert_eq!(line(FollowUntil::Merged, &stack), "Waiting on #7, #6 to merge \u{b7} #6: Review required");
         stack.pull_requests[1].summary.said.state = PrState::Merged;
-        let merged = line(WaitUntil::Merged, &stack);
+        let merged = line(FollowUntil::Merged, &stack);
         assert_eq!(merged, "Waiting on #7, #6 to merge \u{b7} #7: 1 check running", "once #6 has merged");
     }
 
     #[test]
     fn a_wait_with_no_reading_says_only_what_it_waits_on() {
-        let wait = Wait { watch: None, until: WaitUntil::Checks, ..pull_request_wait("w1") };
+        let wait = Follow { watch: None, until: FollowUntil::Checks, ..pull_request_wait("w1") };
 
         assert_eq!(waiting(&wait, None), "Waiting on #7's checks");
-        assert_eq!(waiting(&Wait { until: WaitUntil::Done, ..wait }, None), "Waiting on #7");
+        assert_eq!(waiting(&Follow { until: FollowUntil::Done, ..wait }, None), "Waiting on #7");
     }
 
     #[test]
     fn a_wait_not_read_since_an_update_says_what_it_was_asked_about() {
-        assert_eq!(line(WaitUntil::RequiredChecks, &read(Vec::new())), "Waiting on #7 for required checks");
+        assert_eq!(line(FollowUntil::RequiredChecks, &read(Vec::new())), "Waiting on #7 for required checks");
     }
 
     #[test]
@@ -242,7 +243,7 @@ mod tests {
         let failed = WaitRead { read_error: Some("offline".into()), ..read(vec![pull_request(7)]) };
 
         assert_eq!(
-            line(WaitUntil::RequiredChecks, &failed),
+            line(FollowUntil::RequiredChecks, &failed),
             "Waiting on #7 for required checks \u{b7} couldn't refresh GitHub"
         );
     }

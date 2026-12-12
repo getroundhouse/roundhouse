@@ -1,9 +1,9 @@
 use super::{
-    BTreeSet, CheckState, MergeState, Mergeability, PrState, PullRequest, PullRequestNumber, PullRequestSelection,
-    PullRequestWatch, PullRequestsSnapshot, QueueState, Wait, WaitBaseline, WaitEnd, WaitEnded, WaitUntil,
+    BTreeSet, CheckState, Follow, FollowEnd, FollowEnded, FollowUntil, MergeState, Mergeability, PrState, PullRequest,
+    PullRequestNumber, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, QueueState, WaitBaseline,
 };
 
-pub(in crate::hub::waits) fn scope(
+pub(in crate::hub::follows) fn scope(
     snapshot: &PullRequestsSnapshot,
     requested: &PullRequestSelection,
 ) -> Option<PullRequestsSnapshot> {
@@ -18,7 +18,7 @@ pub(in crate::hub::waits) fn scope(
     Some(PullRequestsSnapshot { pull_requests, ..snapshot.clone() })
 }
 
-pub(in crate::hub::waits) fn baseline(snapshot: &PullRequestsSnapshot) -> Vec<WaitBaseline> {
+pub(in crate::hub::follows) fn baseline(snapshot: &PullRequestsSnapshot) -> Vec<WaitBaseline> {
     snapshot
         .pull_requests
         .iter()
@@ -33,11 +33,11 @@ pub(in crate::hub::waits) fn baseline(snapshot: &PullRequestsSnapshot) -> Vec<Wa
         .collect()
 }
 
-pub(in crate::hub::waits) fn observe(wait: &mut Wait, snapshot: &PullRequestsSnapshot, at_ms: i64) {
-    let Some(watch) = &mut wait.watch else { return };
-    // One read before the snapshot the wait has, which can finish after it, as a read in the background that began
-    // before a wait's start read, says nothing newer.
-    if wait.ended.is_some()
+pub(in crate::hub::follows) fn observe(follow: &mut Follow, snapshot: &PullRequestsSnapshot, at_ms: i64) {
+    let Some(watch) = &mut follow.watch else { return };
+    // One read before the snapshot the follow has, which can finish after it, as a read in the background that began
+    // before a follow's start read, says nothing newer.
+    if follow.ended.is_some()
         || watch.snapshot.repository != snapshot.repository
         || snapshot.observed_at_ms < watch.snapshot.observed_at_ms
     {
@@ -63,9 +63,9 @@ pub(in crate::hub::waits) fn observe(wait: &mut Wait, snapshot: &PullRequestsSna
     watch.read_error = None;
     if let Some(affected) = changed {
         watch.affected = affected;
-        wait.ended = Some(WaitEnded { at_ms, how: WaitEnd::StackChanged });
+        follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::StackChanged });
     } else {
-        judge(wait, at_ms);
+        judge(follow, at_ms);
     }
 }
 
@@ -92,42 +92,42 @@ fn topology(
     (!changed.is_empty()).then_some(changed)
 }
 
-pub(in crate::hub::waits) fn judge(wait: &mut Wait, at_ms: i64) {
-    if wait.ended.is_some() {
+pub(in crate::hub::follows) fn judge(follow: &mut Follow, at_ms: i64) {
+    if follow.ended.is_some() {
         return;
     }
-    let Some(watch) = &wait.watch else { return };
+    let Some(watch) = &follow.watch else { return };
     let mut blockers = Vec::new();
     let mut done = true;
     for row in &watch.snapshot.pull_requests {
         let number = row.number;
         let seen = watch.baseline.iter().find(|seen| seen.number == number);
-        if let Some(how) = blocker(row, seen, wait.until) {
+        if let Some(how) = blocker(row, seen, follow.until) {
             blockers.push((number, how));
         }
-        done &= satisfied(row, wait.until);
+        done &= satisfied(row, follow.until);
     }
     if let Some((_, how)) = blockers.first() {
-        wait.ended = Some(WaitEnded { at_ms, how: *how });
-        if let Some(watch) = &mut wait.watch {
+        follow.ended = Some(FollowEnded { at_ms, how: *how });
+        if let Some(watch) = &mut follow.watch {
             watch.affected = blockers.iter().filter(|(_, reason)| reason == how).map(|(n, _)| *n).collect();
         }
     } else if done && !watch.snapshot.pull_requests.is_empty() {
-        let how = if wait.until == WaitUntil::Merged { WaitEnd::Merged } else { WaitEnd::ChecksPassed };
-        wait.ended = Some(WaitEnded { at_ms, how });
+        let how = if follow.until == FollowUntil::Merged { FollowEnd::Merged } else { FollowEnd::ChecksPassed };
+        follow.ended = Some(FollowEnded { at_ms, how });
     }
 }
 
-fn blocker(row: &PullRequest, seen: Option<&WaitBaseline>, until: WaitUntil) -> Option<WaitEnd> {
+fn blocker(row: &PullRequest, seen: Option<&WaitBaseline>, until: FollowUntil) -> Option<FollowEnd> {
     let pr = row.said();
     let history = row.history_said();
     match pr.state {
         PrState::Merged | PrState::Unknown => return None,
-        PrState::Closed => return Some(WaitEnd::Closed),
+        PrState::Closed => return Some(FollowEnd::Closed),
         PrState::Open => {}
     }
     if pr.queue == Some(QueueState::Unmergeable) {
-        return Some(WaitEnd::LeftQueue);
+        return Some(FollowEnd::LeftQueue);
     }
     // A queue can transiently report a conflict while merging the stack; it owns that operation.
     if queued(row) {
@@ -136,29 +136,29 @@ fn blocker(row: &PullRequest, seen: Option<&WaitBaseline>, until: WaitUntil) -> 
     let newer = |now: Option<i64>, before: Option<i64>| now.is_some_and(|now| before.is_none_or(|before| now > before));
     let left_queue_at_ms = history.and_then(|history| history.left_queue.as_ref()).map(|left| left.at_ms);
     if newer(left_queue_at_ms, seen.and_then(|seen| seen.left_queue_at_ms)) {
-        return Some(WaitEnd::LeftQueue);
+        return Some(FollowEnd::LeftQueue);
     }
     if pr.merge_state == MergeState::Dirty || pr.mergeable == Mergeability::Conflicting {
-        return Some(WaitEnd::Conflicts);
+        return Some(FollowEnd::Conflicts);
     }
     if linear(row) == Some(false) || pr.merge_state == MergeState::Behind {
-        return Some(WaitEnd::NeedsRebase);
+        return Some(FollowEnd::NeedsRebase);
     }
     let changes_requested_at_ms = history.and_then(|history| history.changes_requested_at_ms);
     if newer(changes_requested_at_ms, seen.and_then(|seen| seen.changes_requested_at_ms)) {
-        return Some(WaitEnd::ChangesRequested);
+        return Some(FollowEnd::ChangesRequested);
     }
-    if until == WaitUntil::Merged && pr.is_draft {
-        return Some(WaitEnd::Draft);
+    if until == FollowUntil::Merged && pr.is_draft {
+        return Some(FollowEnd::Draft);
     }
-    let all = until == WaitUntil::AllChecks;
+    let all = until == FollowUntil::AllChecks;
     (row.checks_said().iter())
         .flat_map(|checks| &checks.checks)
         .any(|check| (all || check.required) && check.state == CheckState::Failed)
-        .then_some(WaitEnd::ChecksFailed)
+        .then_some(FollowEnd::ChecksFailed)
 }
 
-fn satisfied(row: &PullRequest, until: WaitUntil) -> bool {
+fn satisfied(row: &PullRequest, until: FollowUntil) -> bool {
     let pr = row.said();
     if pr.state == PrState::Merged {
         return true;
@@ -169,24 +169,24 @@ fn satisfied(row: &PullRequest, until: WaitUntil) -> bool {
     let structural = queued(row) || (pr.mergeable == Mergeability::Mergeable && linear(row) == Some(true));
     let Some(checks) = row.checks_said().filter(|_| structural) else { return false };
     match until {
-        WaitUntil::RequiredChecks => {
+        FollowUntil::RequiredChecks => {
             checks.requirements_known
                 && (checks.checks.iter()).filter(|check| check.required).all(|check| check.state == CheckState::Passed)
         }
-        WaitUntil::AllChecks => {
+        FollowUntil::AllChecks => {
             checks.revision.is_some()
                 && !checks.checks.is_empty()
                 && checks.checks.iter().all(|check| check.state == CheckState::Passed)
         }
-        WaitUntil::Merged | WaitUntil::Done | WaitUntil::Checks | WaitUntil::Unknown => false,
+        FollowUntil::Merged | FollowUntil::Done | FollowUntil::Checks | FollowUntil::Unknown => false,
     }
 }
 
-pub(in crate::hub::waits) fn expire(wait: &mut Wait, at_ms: i64) {
-    if wait.ended.is_none()
-        && wait.watch.as_ref().is_some_and(|watch| watch.deadline_at_ms.is_some_and(|deadline| deadline <= at_ms))
+pub(in crate::hub::follows) fn expire(follow: &mut Follow, at_ms: i64) {
+    if follow.ended.is_none()
+        && follow.watch.as_ref().is_some_and(|watch| watch.deadline_at_ms.is_some_and(|deadline| deadline <= at_ms))
     {
-        wait.ended = Some(WaitEnded { at_ms, how: WaitEnd::TimedOut });
+        follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::TimedOut });
     }
 }
 

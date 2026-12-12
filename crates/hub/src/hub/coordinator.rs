@@ -94,7 +94,7 @@ pub struct Hub {
     pub(super) model_preflight: Arc<dyn ModelPreflight>,
     pub(crate) updates: Updates,
     pub(super) pull_requests: pull_requests::Reading,
-    pub(super) waits_judged: AsyncMutex<()>,
+    pub(super) follows_judged: AsyncMutex<()>,
     pub(super) github_cache: Arc<GithubCache>,
     pub(super) observations: Arc<Observations>,
     pub(super) line_reads: Jobs<WorkspaceId>,

@@ -1,13 +1,13 @@
 use super::*;
 use crate::store::StoreError;
 
-fn announced(feed: &mut crate::hub::Notices) -> Vec<Option<WaitId>> {
+fn announced(feed: &mut crate::hub::Notices) -> Vec<Option<FollowId>> {
     let mut copies = Vec::new();
     while let Ok(notice) = feed.try_recv().map(std::sync::Arc::unwrap_or_clone) {
         if let HubNotice::Session(session) = notice
             && session.id.as_str() == "s"
         {
-            copies.push(session.waits.first().map(|wait| wait.id.clone()));
+            copies.push(session.follows.first().map(|follow| follow.id.clone()));
         }
     }
     copies
@@ -15,7 +15,7 @@ fn announced(feed: &mut crate::hub::Notices) -> Vec<Option<WaitId>> {
 
 /// However it starts or ends: as the agent asks, or cancels it, or a read ends it, or its workspace is archived.
 #[tokio::test]
-async fn the_feed_announces_the_chat_with_its_open_wait_as_one_starts_and_with_none_as_it_ends() {
+async fn the_feed_announces_the_chat_with_its_open_follow_as_one_starts_and_with_none_as_it_ends() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
     pull_requests.set(7, PullRequestState::Open);
@@ -37,7 +37,7 @@ async fn the_feed_announces_the_chat_with_its_open_wait_as_one_starts_and_with_n
     pull_requests.set(7, PullRequestState::Open);
     ask(&hub, &link, start("toolu_3")).await.unwrap();
     announced(&mut feed);
-    hub.call_off_waits_of(&"w".into()).await.unwrap();
+    hub.call_off_follows_of(&"w".into()).await.unwrap();
     let archived = announced(&mut feed);
 
     assert_eq!(started.last(), Some(&Some(first.id)));
@@ -47,7 +47,7 @@ async fn the_feed_announces_the_chat_with_its_open_wait_as_one_starts_and_with_n
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_wait_asked_for_as_the_archive_script_runs_is_refused_and_none_is_left_open() {
+async fn a_follow_asked_for_as_the_archive_script_runs_is_refused_and_none_is_left_open() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let refused = Arc::new(parking_lot::Mutex::new(None));
@@ -57,7 +57,7 @@ async fn a_wait_asked_for_as_the_archive_script_runs_is_refused_and_none_is_left
             if matches!(request, WorkerRequest::ArchiveScript(_))
                 && let Some(hub) = hub.upgrade()
             {
-                let started = hub.store.start_wait(&wait());
+                let started = hub.store.start_follow(&follow());
                 *refused.lock() = Some(matches!(started, Err(StoreError::NotFound { .. })));
             }
             Some(Ok(WorkerResponse::Ok))
@@ -69,7 +69,7 @@ async fn a_wait_asked_for_as_the_archive_script_runs_is_refused_and_none_is_left
     hub.workspace_archive("w".into(), true).await.unwrap();
 
     assert_eq!(*refused.lock(), Some(true), "asked for, and refused");
-    assert!(matches!(hub.store.wait(&"a".into()), Err(StoreError::NotFound { .. })), "it never started");
+    assert!(matches!(hub.store.follow(&"a".into()), Err(StoreError::NotFound { .. })), "it never started");
     assert!(announced(&mut feed).iter().all(Option::is_none), "no copy of the chat has one open");
-    assert!(hub.store.workspaces_waited_on().unwrap().is_empty());
+    assert!(hub.store.workspaces_with_follows().unwrap().is_empty());
 }

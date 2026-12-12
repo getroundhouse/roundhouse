@@ -1,6 +1,6 @@
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
-use protocol::model::{EndedWait, RunId, Seq, WaitEnd, WaitEnded, WaitUntil, Watching};
+use protocol::model::{EndedWait, FollowEnd, FollowEnded, FollowUntil, RunId, Seq, Watching};
 
 use super::super::Item;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
@@ -21,13 +21,13 @@ async fn a_turn_the_agent_started_by_itself_carries_the_hubs_record_of_each_wait
     let live = carried_on(&hub, &link, run);
     let mut wait = protocol::fixtures::pull_request_wait("toolu_w");
     (wait.id, wait.session_id, wait.workspace_id) = ("a".into(), "s".into(), "w".into());
-    let ended_at = WaitEnded { at_ms: 2, how: WaitEnd::ChecksPassed };
-    hub.blocking(move |store| store.start_wait(&wait).and_then(|_| store.end_wait(&"a".into(), ended_at)))
+    let ended_at = FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed };
+    hub.blocking(move |store| store.start_follow(&wait).and_then(|_| store.end_follow(&"a".into(), ended_at)))
         .await
         .unwrap();
     let said = EndedWait {
         id: "made-up".into(),
-        watching: Watching::Branch { number: 9, until: WaitUntil::Merged },
+        watching: Watching::Branch { number: 9, until: FollowUntil::Merged },
         ended: None,
     };
     let mut command = ended("b2", TaskKind::Command, "toolu_w");
@@ -44,7 +44,7 @@ async fn a_turn_the_agent_started_by_itself_carries_the_hubs_record_of_each_wait
         panic!("an own turn, recorded")
     };
     let kept: Vec<_> = ended.iter().map(|task| task.wait.clone()).collect();
-    let watching = Watching::PullRequests { numbers: vec![7], until: WaitUntil::RequiredChecks };
+    let watching = Watching::PullRequests { numbers: vec![7], until: FollowUntil::RequiredChecks };
     let hubs = EndedWait { id: "a".into(), watching, ended: Some(ended_at) };
     assert_eq!(kept, [Some(hubs), None, None]);
 }

@@ -1,7 +1,7 @@
 use super::{
-    ApiError, Arc, Duration, ErrorCode, GitHubRepository, HashSet, Hub, PullRequestNumber, PullRequestWaitUntil,
-    PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN, SessionId, StartPullRequestWait, Wait,
-    WaitAnswer, WaitEnd, WaitEnded, WaitUntil, WorkspaceId, new_id, remote_rules,
+    ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowUntil, GitHubRepository, HashSet, Hub,
+    PullRequestNumber, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
+    SessionId, StartPullRequestWait, WaitAnswer, WorkspaceId, new_id, remote_rules,
 };
 
 impl Hub {
@@ -12,7 +12,7 @@ impl Hub {
     ) -> Result<PullRequestsSnapshot, ApiError> {
         let read = self.read_remote_for_agent(id, asked.pull_requests);
         let (snapshot, _held) = tokio::time::timeout(START_WITHIN, read).await.map_err(|_| too_long())??;
-        self.observe_remote_waits(id, &snapshot).await;
+        self.observe_remote_follows(id, &snapshot).await;
         Ok(snapshot)
     }
 
@@ -28,7 +28,7 @@ impl Hub {
         let timeout_ms = timeout_ms(asked.timeout_seconds)?;
         let read = self.read_remote_for_agent(id, asked.pull_requests.clone());
         let (snapshot, _held) = tokio::time::timeout(START_WITHIN, read).await.map_err(|_| too_long())??;
-        self.observe_remote_waits(id, &snapshot).await;
+        self.observe_remote_follows(id, &snapshot).await;
         let at_ms = self.now_ms();
         let deadline_at_ms = timeout_ms
             .map(|ms| {
@@ -44,11 +44,11 @@ impl Hub {
             .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "no pull requests"))?
             .get();
         let until = match asked.until {
-            PullRequestWaitUntil::RequiredChecks => WaitUntil::RequiredChecks,
-            PullRequestWaitUntil::AllChecks => WaitUntil::AllChecks,
-            PullRequestWaitUntil::Merged => WaitUntil::Merged,
+            PullRequestWaitUntil::RequiredChecks => FollowUntil::RequiredChecks,
+            PullRequestWaitUntil::AllChecks => FollowUntil::AllChecks,
+            PullRequestWaitUntil::Merged => FollowUntil::Merged,
         };
-        let mut wait = Wait {
+        let mut follow = Follow {
             id: new_id().into(),
             session_id,
             workspace_id: id.clone(),
@@ -67,29 +67,29 @@ impl Hub {
                 affected: Vec::new(),
             })),
         };
-        remote_rules::judge(&mut wait, at_ms);
-        let wait = self.start_wait_told(wait).await?;
-        self.with_pull_request(wait).await
+        remote_rules::judge(&mut follow, at_ms);
+        let follow = self.start_follow_told(follow).await?;
+        self.with_pull_request(follow).await
     }
 
-    pub(in crate::hub) async fn observe_remote_waits(
+    pub(in crate::hub) async fn observe_remote_follows(
         self: &Arc<Self>,
         id: &WorkspaceId,
         snapshot: &PullRequestsSnapshot,
     ) {
         let (kept, at_ms) = (self.as_kept(snapshot), self.now_ms());
         let changed = self
-            .judge_waits(id, move |wait| {
-                remote_rules::expire(wait, at_ms);
-                remote_rules::observe(wait, &kept, at_ms);
+            .judge_follows(id, move |follow| {
+                remote_rules::expire(follow, at_ms);
+                remote_rules::observe(follow, &kept, at_ms);
             })
             .await;
         self.announce_remote_changes(changed).await;
     }
 
-    /// Notes that reading failed with `error` on the waits watching any of `affected`, or every pull request when it's
-    /// empty. An error that may pass leaves them waiting, and one that says they're gone ends them.
-    pub(in crate::hub) async fn remote_waits_failed(
+    /// Notes that reading failed with `error` on the follows watching any of `affected`, or every pull request when
+    /// it's empty. An error that may pass leaves them waiting, and one that says they're gone ends them.
+    pub(in crate::hub) async fn remote_follows_failed(
         self: &Arc<Self>,
         id: &WorkspaceId,
         repository: Option<&GitHubRepository>,
@@ -99,12 +99,12 @@ impl Hub {
         let affected = affected.to_vec();
         let (repository, error, at_ms) = (repository.cloned(), error.clone(), self.now_ms());
         let changed = self
-            .judge_waits(id, move |wait| {
-                remote_rules::expire(wait, at_ms);
-                if wait.ended.is_some() {
+            .judge_follows(id, move |follow| {
+                remote_rules::expire(follow, at_ms);
+                if follow.ended.is_some() {
                     return;
                 }
-                let Some(watch) = &mut wait.watch else { return };
+                let Some(watch) = &mut follow.watch else { return };
                 if repository.as_ref().is_some_and(|repository| watch.snapshot.repository != *repository) {
                     return;
                 }
@@ -119,37 +119,37 @@ impl Hub {
                 watch.last_attempt_at_ms = at_ms;
                 if matches!(error.code, ErrorCode::Unavailable | ErrorCode::Unsupported | ErrorCode::NotFound) {
                     watch.affected = ours;
-                    wait.ended = Some(WaitEnded { at_ms, how: WaitEnd::Unavailable });
+                    follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::Unavailable });
                 }
             })
             .await;
         self.announce_remote_changes(changed).await;
     }
 
-    async fn announce_remote_changes(self: &Arc<Self>, waits: Vec<Wait>) {
+    async fn announce_remote_changes(self: &Arc<Self>, follows: Vec<Follow>) {
         let mut announced = HashSet::new();
         let mut woken = HashSet::new();
-        for wait in waits.iter().filter(|wait| wait.ended.is_some()) {
-            if announced.insert(wait.session_id.clone()) {
-                self.announce_chat_of(wait).await;
+        for follow in follows.iter().filter(|follow| follow.ended.is_some()) {
+            if announced.insert(follow.session_id.clone()) {
+                self.announce_chat_of(follow).await;
             }
-            if woken.insert(wait.session_id.clone()) {
-                self.wake_for(wait).await;
+            if woken.insert(follow.session_id.clone()) {
+                self.wake_for(follow).await;
             }
         }
     }
 
     /// Separate from GitHub reads so a stuck network call or a spent limit cannot postpone a deadline.
-    #[expect(clippy::disallowed_methods, reason = "how often waits are looked at for any past its deadline")]
-    pub(crate) async fn watch_wait_deadlines(self: Arc<Self>) {
+    #[expect(clippy::disallowed_methods, reason = "how often follows are looked at for any past its deadline")]
+    pub(crate) async fn watch_follow_deadlines(self: Arc<Self>) {
         loop {
             let at_ms = self.now_ms();
-            let changed = self.blocking(move |store| store.expire_remote_waits(at_ms)).await;
-            if let Ok(waits) = changed
-                && !waits.is_empty()
+            let changed = self.blocking(move |store| store.expire_remote_follows(at_ms)).await;
+            if let Ok(follows) = changed
+                && !follows.is_empty()
             {
                 self.wait_reads_settled().await;
-                self.announce_remote_changes(waits).await;
+                self.announce_remote_changes(follows).await;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }

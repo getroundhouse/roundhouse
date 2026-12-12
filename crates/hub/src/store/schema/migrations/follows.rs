@@ -1,0 +1,40 @@
+/// Each wait becomes a follow, under its ID, whether it's open or has ended. SQLite renames the table where a trigger
+/// names it, but not the triggers or the indexes, so they're dropped first and made again under the new name, as they
+/// were.
+pub(super) const WAITS_AS_FOLLOWS: &str = r"
+    DROP INDEX waits_workspace;
+    DROP INDEX waits_open;
+    DROP INDEX waits_session;
+    DROP TRIGGER waits_end_with_chat;
+    DROP TRIGGER waits_end_with_workspace;
+    DROP TRIGGER waits_move_session_on_start;
+    DROP TRIGGER waits_move_session_on_end;
+    ALTER TABLE waits RENAME TO follows;
+    CREATE INDEX follows_workspace ON follows (workspace_id, ended_at_ms);
+    CREATE INDEX follows_open ON follows (workspace_id) WHERE ended_at_ms IS NULL;
+    CREATE INDEX follows_session ON follows (session_id, call);
+    CREATE TRIGGER follows_end_with_chat AFTER UPDATE OF closed_at_ms ON sessions
+        WHEN NEW.closed_at_ms IS NOT NULL
+    BEGIN
+        UPDATE follows SET ended_at_ms = NEW.closed_at_ms, ended = 'cancelled'
+            WHERE session_id = NEW.id AND ended_at_ms IS NULL;
+    END;
+    CREATE TRIGGER follows_end_with_workspace AFTER UPDATE OF status ON workspaces
+        WHEN NEW.status = 'archived'
+    BEGIN
+        UPDATE follows
+            SET ended_at_ms = coalesce(NEW.archived_at_ms, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)),
+                ended = 'cancelled'
+            WHERE workspace_id = NEW.id AND ended_at_ms IS NULL;
+    END;
+    CREATE TRIGGER follows_move_session_on_start AFTER INSERT ON follows WHEN NEW.ended_at_ms IS NULL BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE sessions SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.session_id;
+    END;
+    CREATE TRIGGER follows_move_session_on_end AFTER UPDATE OF ended_at_ms ON follows
+        WHEN OLD.ended_at_ms IS NULL AND NEW.ended_at_ms IS NOT NULL
+    BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE sessions SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.session_id;
+    END;
+";

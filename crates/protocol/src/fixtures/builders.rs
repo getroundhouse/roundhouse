@@ -34,7 +34,7 @@ pub fn session(id: &str) -> Session {
         user_active_at_ms: None,
         read_seq: Seq::default(),
         background_tasks: Vec::new(),
-        waits: Vec::new(),
+        follows: Vec::new(),
         account: None,
         account_source: None,
         queued: Vec::new(),

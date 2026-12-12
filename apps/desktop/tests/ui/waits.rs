@@ -13,8 +13,8 @@ use protocol::client::subscriptions::Subject;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
 use protocol::fixtures::{typed_call, typed_result};
 use protocol::model::{
-    AddressForm, GithubRepositoryId, GithubToken, Linking, Observation, Observed, PullRequestNumber,
-    PullRequestSelection, RepoLink, RepoOrigin, RepoUrl, Rev, SessionId, SessionStatus, ToolUseId, WaitEnd, WaitId,
+    AddressForm, FollowEnd, FollowId, GithubRepositoryId, GithubToken, Linking, Observation, Observed,
+    PullRequestNumber, PullRequestSelection, RepoLink, RepoOrigin, RepoUrl, Rev, SessionId, SessionStatus, ToolUseId,
 };
 use protocol::worker::{PullRequestWaitUntil, ReadPullRequests, ReadWait, StartPullRequestWait};
 use serde_json::json;
@@ -56,7 +56,7 @@ fn watch_wait_stopped(
     feed: client_core::Subscription,
     agent: ScriptedAgents,
     chat: SessionId,
-    wait_id: WaitId,
+    wait_id: FollowId,
     task: AgentTask,
 ) {
     tokio::spawn(async move {
@@ -66,7 +66,7 @@ fn watch_wait_stopped(
                 && let HubNotice::Session(session) = *notice
                 && session.id == chat
             {
-                if session.waits.iter().any(|open| open.id == wait_id) {
+                if session.follows.iter().any(|open| open.id == wait_id) {
                     saw_wait = true;
                 } else if saw_wait {
                     break;
@@ -77,7 +77,7 @@ fn watch_wait_stopped(
         let ended = EndedTask { task, outcome: TaskOutcome::Failed, wait: None };
         assert!(agent.own_turn(&chat, OwnTurn::TaskEnded { ended: vec![ended] }, move |mut turn| async move {
             let read = turn.ask_hub(ReadWait { wait: wait_id }).await.unwrap();
-            assert_eq!(read.wait.ended.map(|e| e.how), Some(WaitEnd::CalledOffByPerson));
+            assert_eq!(read.wait.ended.map(|e| e.how), Some(FollowEnd::CalledOffByPerson));
             turn.event(EventBody::AgentTasks { tasks: Vec::new(), stopped: Vec::new() });
             turn.say("The person stopped this wait. Don't start another unless they ask.");
         }));
@@ -173,7 +173,7 @@ fn a_wait_s_line_says_where_its_pull_request_stands_and_stop_calls_it_off(cx: &m
 
     ui.paste_text(r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#);
     ui.press("enter");
-    let waiting = || client.session_get(&chat).unwrap().waits.into_iter().next();
+    let waiting = || client.session_get(&chat).unwrap().follows.into_iter().next();
     ui.wait("the wait to start", |_| waiting().is_some());
     let wait = waiting().unwrap();
     let text = format!("wait-text/{}", wait.id);

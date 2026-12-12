@@ -7,10 +7,10 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::client::HubNotice;
 use protocol::model::{
-    AccountIdentity, BranchName, Branches, CacheTtl, ContextUsage, ConversationCache, GithubAppSaid,
+    AccountIdentity, BranchName, Branches, CacheTtl, ContextUsage, ConversationCache, Follow, GithubAppSaid,
     GithubRepositoryName, GithubUser, GithubUserId, HubUpdate, LimitWindow, LineCounts, Local, ModelName,
     ObservationKey, OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PromptCache, PullRequestDetail,
-    PullRequestSaid, Reach, ReferenceSaid, ReleaseOffer, RepositoryUnseen, Unlinked, UsageLimit, Wait,
+    PullRequestSaid, Reach, ReferenceSaid, ReleaseOffer, RepositoryUnseen, Unlinked, UsageLimit,
 };
 
 use super::kinds::{APP, chip, installation, models, s, v, w};
@@ -34,7 +34,7 @@ pub(super) async fn hub_with_a_record_of_each(dir: &std::path::Path) -> Arc<Hub>
     drop(store);
     let hub = hub_in_again(dir);
     github_kept(&hub, &chip(), protocol::fixtures::issue("example/project", 12, "Decide"));
-    hub.start_wait(Wait { call: None, ..protocol::fixtures::pull_request_wait("a") }).await.unwrap();
+    hub.start_follow(Follow { call: None, ..protocol::fixtures::pull_request_wait("a") }).await.unwrap();
     hub
 }
 
@@ -156,7 +156,7 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             worked_out::<hub::SessionCache>(hub, session, cache, at).await;
         }
         K::WaitRead { wait, .. } => {
-            let watching = Wait { call: None, ..protocol::fixtures::pull_request_wait("a") }.watch.unwrap();
+            let watching = Follow { call: None, ..protocol::fixtures::pull_request_wait("a") }.watch.unwrap();
             let read = protocol::model::WaitRead { read_error: Some(said), ..watching.read() };
             let of = WaitKey { workspace_id: w(), session_id: s(), wait: wait.clone() };
             worked_out::<hub::WaitRead>(hub, of, read, at).await;

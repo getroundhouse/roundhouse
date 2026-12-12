@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::model::{QueuedCompaction, QueuedPrompt, WaitUntil};
+use crate::model::{FollowUntil, QueuedCompaction, QueuedPrompt};
 use crate::prompt::{Prompt, PromptFrom};
 
 #[test]
@@ -30,20 +30,20 @@ fn session(status: &str) -> Session {
     }
 }
 
-/// A session reads its open waits as the hub's store writes them, with a `call` the CLI didn't say as null.
+/// A session reads its open follows as the hub's store writes them, with a `call` the CLI didn't say as null.
 #[test]
-fn a_session_has_its_open_waits() {
+fn a_session_has_its_open_follows() {
     let mut said = serde_json::to_value(session("background")).unwrap();
-    said["waits"] = json!([{
+    said["follows"] = json!([{
         "id": "a", "session_id": "s", "workspace_id": "w", "number": 7, "call": null, "until": "checks",
         "started_at_ms": 1,
     }]);
 
-    let waiting: Session = serde_json::from_value(said).unwrap();
+    let following: Session = serde_json::from_value(said).unwrap();
 
-    assert_eq!(session("idle").waits, []);
-    let [wait] = waiting.waits.try_into().unwrap();
-    assert_eq!((wait.number, wait.call, wait.until, wait.ended), (7, None, WaitUntil::Checks, None));
+    assert_eq!(session("idle").follows, []);
+    let [follow] = following.follows.try_into().unwrap();
+    assert_eq!((follow.number, follow.call, follow.until, follow.ended), (7, None, FollowUntil::Checks, None));
 }
 
 #[test]

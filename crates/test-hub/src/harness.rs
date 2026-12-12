@@ -7,9 +7,9 @@ use hub::{Clock, FilesInMemory, GithubStandIn, Hub};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::model::{
-    AttachmentId, DiffComment, FileContents, GitDiff, InstanceId, Linking, Observation, Observed, OwnPullRequestDetail,
-    OwnPullRequestSaid, Proposal, ProposalRevision, Repo, RepoId, RepoOrigin, Rev, Subagent, Terminal, TerminalId,
-    Wait, Workspace, WorkspaceId, WorktreeFiles,
+    AttachmentId, DiffComment, FileContents, Follow, GitDiff, InstanceId, Linking, Observation, Observed,
+    OwnPullRequestDetail, OwnPullRequestSaid, Proposal, ProposalRevision, Repo, RepoId, RepoOrigin, Rev, Subagent,
+    Terminal, TerminalId, Workspace, WorkspaceId, WorktreeFiles,
 };
 use protocol::provider::WorkerEnvironment;
 use protocol::terminal::TerminalSize;
@@ -327,7 +327,7 @@ impl TestHub {
         self.hub.seed_proposal(proposal, revisions).unwrap()
     }
 
-    pub fn add_wait(&self, wait: &Wait) {
+    pub fn add_wait(&self, wait: &Follow) {
         runtime::block_on(self.hub.seed_wait(wait.clone())).unwrap();
     }
 

@@ -1,28 +1,28 @@
 use std::time::Duration;
 
-use protocol::model::WaitEnded;
+use protocol::model::FollowEnded;
 
 use super::*;
 use crate::tools::pull_request::tests::{checked, open_pr, with};
 
 const POLL: Duration = crate::Timers::DEFAULT.wait_poll;
 
-pub(in crate::tools) fn waiting() -> Wait {
-    Wait {
+pub(in crate::tools) fn waiting() -> Follow {
+    Follow {
         id: "w1".into(),
         session_id: "s".into(),
         workspace_id: "v".into(),
         number: 605,
         call: Some("toolu_1".into()),
-        until: WaitUntil::Done,
+        until: FollowUntil::Done,
         watch: None,
         started_at_ms: 1_000,
         ended: None,
     }
 }
 
-pub(in crate::tools) fn ended(how: WaitEnd) -> Wait {
-    Wait { ended: Some(WaitEnded { at_ms: 61_000, how }), ..waiting() }
+pub(in crate::tools) fn ended(how: FollowEnd) -> Follow {
+    Follow { ended: Some(FollowEnded { at_ms: 61_000, how }), ..waiting() }
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn a_wait_still_waiting_is_a_working_task_saying_where_the_pull_request_stands()
 fn an_ended_wait_is_a_completed_task_whose_result_says_how_and_where_the_pull_request_stands() {
     let merged = with(open_pr(), |said| said.state = protocol::model::PrState::Merged);
 
-    let task = task(&ended(WaitEnd::Merged), Some(&merged), POLL);
+    let task = task(&ended(FollowEnd::Merged), Some(&merged), POLL);
 
     assert_eq!((&task["resultType"], &task["status"]), (&json!("complete"), &json!("completed")));
     assert_eq!(task["lastUpdatedAt"], "1970-01-01T00:01:01.000Z");
@@ -66,7 +66,7 @@ fn a_wait_called_off_is_a_cancelled_task_with_no_result_that_says_who_called_it_
         task["statusMessage"].as_str().unwrap().to_string()
     };
 
-    assert_eq!(said(WaitEnd::Cancelled), "The wait was called off.");
-    assert!(said(WaitEnd::CalledOffByPerson).contains("Don't start another unless they ask."));
-    assert!(said(WaitEnd::Replaced).contains("replaced by the one started after it"));
+    assert_eq!(said(FollowEnd::Cancelled), "The wait was called off.");
+    assert!(said(FollowEnd::CalledOffByPerson).contains("Don't start another unless they ask."));
+    assert!(said(FollowEnd::Replaced).contains("replaced by the one started after it"));
 }

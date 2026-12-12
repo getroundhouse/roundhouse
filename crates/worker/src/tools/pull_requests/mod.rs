@@ -1,6 +1,6 @@
 use protocol::model::{
-    CheckState, PullRequest, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, SessionId, Wait, WaitEnd,
-    WaitUntil,
+    CheckState, Follow, FollowEnd, FollowUntil, PullRequest, PullRequestSelection, PullRequestWatch,
+    PullRequestsSnapshot, SessionId,
 };
 use protocol::worker::{ReadPullRequests, StartPullRequestWait};
 use serde_json::{Map, Value, json};

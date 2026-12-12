@@ -5,7 +5,7 @@ use std::sync::Arc;
 use protocol::client::ApiError;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{
-    Ending, MessageId, RunId, Seq, Session, SessionId, SessionStatus, SettledBy, Subagent, Wait, WorkspaceId,
+    Ending, Follow, MessageId, RunId, Seq, Session, SessionId, SessionStatus, SettledBy, Subagent, WorkspaceId,
 };
 use protocol::tail::Tail;
 
@@ -88,8 +88,8 @@ impl Hub {
     }
 
     /// Starts the wait as an agent's asking for it does, with what it was given as its first read.
-    pub async fn seed_wait(&self, wait: Wait) -> Result<Wait, ApiError> {
-        self.start_wait_told(wait).await
+    pub async fn seed_wait(&self, wait: Follow) -> Result<Follow, ApiError> {
+        self.start_follow_told(wait).await
     }
 
     pub async fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, ApiError> {

@@ -7,6 +7,7 @@ mod conversations;
 mod devices;
 mod drafts;
 mod event_kinds;
+mod follows;
 mod github_accounts;
 mod instances;
 mod proposals;

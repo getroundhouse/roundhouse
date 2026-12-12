@@ -58,7 +58,7 @@ impl Hub {
                 turn_started_at_ms: None,
                 user_active_at_ms: None,
                 background_tasks: Vec::new(),
-                waits: Vec::new(),
+                follows: Vec::new(),
                 queued: Vec::new(),
                 queue_held: false,
                 placed_automatically: false,

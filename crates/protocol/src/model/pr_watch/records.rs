@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{PullRequestNumber, PullRequestSelection};
-use crate::model::{PullRequest, WaitEnd};
+use crate::model::{FollowEnd, PullRequest};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitHubRepository {
@@ -74,7 +74,7 @@ pub enum WaitOutcome {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestWaitResult {
     pub outcome: WaitOutcome,
-    pub reason: WaitEnd,
+    pub reason: FollowEnd,
     pub ended_at_ms: i64,
     pub watch: PullRequestWatch,
 }

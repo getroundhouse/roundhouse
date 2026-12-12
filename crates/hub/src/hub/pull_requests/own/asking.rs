@@ -74,7 +74,7 @@ impl Asking {
 
 impl Hub {
     pub(in crate::hub::pull_requests) async fn asking(&self, workspaces: Vec<Workspace>) -> Asking {
-        let waits = self.blocking(Store::remote_waits).await.unwrap_or_else(|e| {
+        let waits = self.blocking(Store::remote_follows).await.unwrap_or_else(|e| {
             warn!(name: "wait.unread", error = e.message, "Couldn't read which waits to read the pull requests of");
             Vec::new()
         });

@@ -1,8 +1,8 @@
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, GithubAccountId, GithubAppId, GithubRepositoryId, ModelListKey, ReferenceAsk, RepoId,
-    SessionId, WaitId, WorkspaceId,
+    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId, ModelListKey, ReferenceAsk,
+    RepoId, SessionId, WorkspaceId,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -23,7 +23,7 @@ pub(crate) enum GoesWith<'a> {
     ChildWorktree(&'a ChildWorktreeKey),
     Session(&'a SessionKey),
     /// Goes with its session and its workspace too, and as it ends.
-    Wait(&'a WaitKey),
+    Follow(&'a WaitKey),
     Account(&'a AccountId),
     Repo(&'a RepoId),
     GithubAccount(&'a GithubAccountId),
@@ -38,7 +38,7 @@ impl<'a> GoesWith<'a> {
             GoesWith::Workspace(workspace) | GoesWith::Worktree(workspace) => Some(workspace),
             GoesWith::ChildWorktree(worktree) => Some(&worktree.workspace_id),
             GoesWith::Session(session) => Some(&session.workspace_id),
-            GoesWith::Wait(wait) => Some(&wait.workspace_id),
+            GoesWith::Follow(follow) => Some(&follow.workspace_id),
             GoesWith::Account(_)
             | GoesWith::Repo(_)
             | GoesWith::GithubAccount(_)
@@ -54,7 +54,7 @@ impl<'a> GoesWith<'a> {
             GoesWith::Worktree(id) => Record::Worktree(id.clone()),
             GoesWith::ChildWorktree(key) => Record::ChildWorktree(key.id.clone()),
             GoesWith::Session(key) => Record::Session(key.session_id.clone()),
-            GoesWith::Wait(key) => Record::Wait(key.wait.clone()),
+            GoesWith::Follow(key) => Record::Follow(key.wait.clone()),
             GoesWith::Account(id) => Record::Account(id.clone()),
             GoesWith::Repo(id) => Record::Repo(id.clone()),
             GoesWith::GithubAccount(id) => Record::GithubAccount(id.clone()),
@@ -119,12 +119,12 @@ impl Subject for SessionKey {
 pub(crate) struct WaitKey {
     pub(crate) workspace_id: WorkspaceId,
     pub(crate) session_id: SessionId,
-    pub(crate) wait: WaitId,
+    pub(crate) wait: FollowId,
 }
 
 impl Subject for WaitKey {
     fn goes_with(&self) -> Option<GoesWith<'_>> {
-        Some(GoesWith::Wait(self))
+        Some(GoesWith::Follow(self))
     }
 }
 

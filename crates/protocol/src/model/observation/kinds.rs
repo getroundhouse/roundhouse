@@ -8,9 +8,9 @@ use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
 use crate::model::{
-    AccountId, Branches, ChangeSummary, ContextUsage, GithubAccountId, GithubAppId, GithubRepositoryId, GithubUser,
-    GithubUsername, Level, LineCounts, ModelListKey, Reach, ReferenceAsk, RepoId, RepositoryUnseen, Rev, SessionId,
-    Unlinked, UsageLimit, WaitId, WorkspaceId,
+    AccountId, Branches, ChangeSummary, ContextUsage, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId,
+    GithubUser, GithubUsername, Level, LineCounts, ModelListKey, Reach, ReferenceAsk, RepoId, RepositoryUnseen, Rev,
+    SessionId, Unlinked, UsageLimit, WorkspaceId,
 };
 
 /// A client keeps whichever copy has the newer revision, by [`Observation::key`], and doesn't keep `Unknown`.
@@ -65,7 +65,7 @@ pub enum Observation {
     /// cache, not on every request. Never current.
     SessionCache { session_id: SessionId, cache: Observed<ConversationCache>, rev: Rev },
     /// Gone as the wait ends, when its record takes the last read. Never current.
-    WaitRead { session_id: SessionId, wait: WaitId, read: Observed<WaitRead>, rev: Rev },
+    WaitRead { session_id: SessionId, wait: FollowId, read: Observed<WaitRead>, rev: Rev },
     /// Current while the hub's reads of the update feed work. A hub that doesn't read the feed has none.
     ReleaseOffered { offered: Observed<ReleaseOffer>, rev: Rev },
     #[serde(other)]
@@ -143,7 +143,7 @@ pub enum ObservationKey {
     },
     WaitRead {
         session_id: SessionId,
-        wait: WaitId,
+        wait: FollowId,
     },
     ReleaseOffered,
     #[serde(other)]

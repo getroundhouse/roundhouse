@@ -1,6 +1,8 @@
-use protocol::model::{PullRequestSelection, PullRequestWatch};
+use protocol::model::{Follow, FollowEnd, FollowEnded, FollowUntil, PullRequestSelection, PullRequestWatch};
 use protocol::worker::WorkerAsk;
 use serde_json::json;
+
+use crate::keeps_its_form;
 
 #[test]
 fn explicit_wait_instructions_refuse_invalid_conditions_and_selections() {
@@ -13,18 +15,82 @@ fn explicit_wait_instructions_refuse_invalid_conditions_and_selections() {
 }
 
 #[test]
-fn a_waits_pull_requests_go_out_as_watching_and_are_kept_in_their_facets() {
+fn a_follows_pull_requests_go_out_as_watching_and_are_kept_in_their_facets() {
     let mut wait = protocol::fixtures::pull_request_wait("a");
     wait.watch.as_mut().unwrap().snapshot.pull_requests = vec![super::every_facet::every_facet()];
 
     let written = serde_json::to_value(&wait).unwrap();
     assert!(written.get("watching").is_some() && written.get("watch").is_none(), "sent as `watching`");
 
-    // As it's written, and as the store keeps it, in the `watch` column of `waits`.
+    // As it's written, and as the store keeps it, in the `watch` column of `follows`.
     let every_facet = super::every_facet::EVERY_FACET;
     let kept = format!(
         r#"{{"requested":[7],"snapshot":{{"repository":{{"url":"https://github.com/example/project","name_with_owner":"example/project"}},"observed_at_ms":1,"pull_requests":[{every_facet}]}},"baseline":[],"deadline_at_ms":null,"read_error":null,"last_attempt_at_ms":1,"affected":[]}}"#
     );
     assert_eq!(serde_json::to_string(wait.watch.as_deref().unwrap()).unwrap(), kept);
     assert_eq!(serde_json::from_str::<PullRequestWatch>(&kept).unwrap(), **wait.watch.as_ref().unwrap());
+}
+
+/// A worker's wait asks carry a follow, so it's written as a wait was, to the byte, with what it started from and how
+/// it ended, and with neither.
+#[test]
+fn a_follow_keeps_the_form_a_wait_had() {
+    let mut ended = protocol::fixtures::pull_request_wait("a");
+    if let Some(watch) = ended.watch.as_mut() {
+        **watch = watch.recorded();
+    }
+    ended.ended = Some(FollowEnded { at_ms: 9, how: FollowEnd::ChecksPassed });
+    let open = Follow { call: None, ended: None, watch: None, ..ended.clone() };
+
+    keeps_its_form(
+        &ended,
+        concat!(
+            r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"call":"a","until":"required_checks","#,
+            r#""started_at_ms":1,"ended":{"at_ms":9,"how":"checks_passed"},"watching":{"requested":[7],"#,
+            r#""snapshot":{"repository":{"url":"https://github.com/example/project","#,
+            r#""name_with_owner":"example/project"},"observed_at_ms":1,"pull_requests":[]},"baseline":[],"#,
+            r#""deadline_at_ms":null,"read_error":null,"last_attempt_at_ms":1,"affected":[]}}"#,
+        ),
+    );
+    keeps_its_form(
+        &open,
+        r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"required_checks","started_at_ms":1}"#,
+    );
+}
+
+/// As a wait's were, which are also how the store keeps them, in the `until` and `ended` columns of `follows`.
+#[test]
+fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
+    let untils = [
+        (FollowUntil::Done, "done"),
+        (FollowUntil::Checks, "checks"),
+        (FollowUntil::RequiredChecks, "required_checks"),
+        (FollowUntil::AllChecks, "all_checks"),
+        (FollowUntil::Merged, "merged"),
+    ];
+    let endings = [
+        (FollowEnd::Merged, "merged"),
+        (FollowEnd::Closed, "closed"),
+        (FollowEnd::Conflicts, "conflicts"),
+        (FollowEnd::ChecksFailed, "checks_failed"),
+        (FollowEnd::ChangesRequested, "changes_requested"),
+        (FollowEnd::LeftQueue, "left_queue"),
+        (FollowEnd::Draft, "draft"),
+        (FollowEnd::ChecksPassed, "checks_passed"),
+        (FollowEnd::NoPullRequest, "no_pull_request"),
+        (FollowEnd::StackChanged, "stack_changed"),
+        (FollowEnd::NeedsRebase, "needs_rebase"),
+        (FollowEnd::TimedOut, "timed_out"),
+        (FollowEnd::Unavailable, "unavailable"),
+        (FollowEnd::Cancelled, "cancelled"),
+        (FollowEnd::CalledOffByPerson, "called_off_by_person"),
+        (FollowEnd::Replaced, "replaced"),
+    ];
+
+    for (until, name) in untils {
+        keeps_its_form(&until, &format!("\"{name}\""));
+    }
+    for (how, name) in endings {
+        keeps_its_form(&how, &format!("\"{name}\""));
+    }
 }

@@ -5,7 +5,7 @@
 use protocol::capability::calls::call::Runs;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
-use protocol::model::{EndedWait, SessionStatus, WaitEnd, WaitEnded};
+use protocol::model::{EndedWait, FollowEnd, FollowEnded, SessionStatus};
 use serde_json::json;
 use test_hub::events::{
     first_turn, launched, mcp, mcp_said, replied, subagent, subagent_ended, subagent_started, task, text, user_prompt,
@@ -39,7 +39,7 @@ fn picked_up() -> Vec<EventBody> {
     let fixing = "The review found that the depot lets a train go before its signal clears. I'll fix that once #7 is in the queue.";
     let queued = "#7's required checks passed, so I've added it to the merge queue.";
     let mut wait = protocol::fixtures::pull_request_wait("toolu-2");
-    wait.ended = Some(WaitEnded { at_ms: 2, how: WaitEnd::ChecksPassed });
+    wait.ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed });
     first_turn(
         user_prompt("Have an agent review the depot's design while #7's checks run, and queue #7 once they pass."),
         [

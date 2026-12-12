@@ -252,9 +252,9 @@ impl Hub {
         self.pull_requests.schedules.lock().insert(id.clone(), next);
         for WaitsRead { repository, read } in waits {
             match read {
-                Ok(snapshot) => self.observe_remote_waits(id, &snapshot).await,
+                Ok(snapshot) => self.observe_remote_follows(id, &snapshot).await,
                 Err(Unread { error, affected }) => {
-                    self.remote_waits_failed(id, Some(&repository), &error, &affected).await;
+                    self.remote_follows_failed(id, Some(&repository), &error, &affected).await;
                 }
             }
         }

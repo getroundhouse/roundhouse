@@ -16,7 +16,7 @@ fn request(call: &str) -> StartPullRequestWait {
 
 /// Read by the hub from GitHub, which answers the first start's read and then can't be reached.
 #[tokio::test]
-async fn explicit_waits_follow_remote_reads_and_failed_starts_leave_existing_waits() {
+async fn explicit_follows_follow_remote_reads_and_failed_starts_leave_existing_follows() {
     let dir = tempfile::tempdir().unwrap();
     let mut answers = Answer::pull_request_read(7, false);
     answers.push(Answer::status(503, Vec::new()));
@@ -32,9 +32,9 @@ async fn explicit_waits_follow_remote_reads_and_failed_starts_leave_existing_wai
     assert_eq!(watch.snapshot.repository.name_with_owner, "example/project");
     assert_eq!(watch.snapshot.pull_requests[0].checks_said().unwrap().checks[0].state, CheckState::Pending);
     assert_eq!(failed.unwrap_err().code, ErrorCode::Worker);
-    let kept: Vec<_> = hub.store.remote_waits().unwrap().into_iter().map(|wait| hub.as_read(wait)).collect();
+    let kept: Vec<_> = hub.store.remote_follows().unwrap().into_iter().map(|follow| hub.as_read(follow)).collect();
     assert_eq!(kept, [started.wait]);
-    assert_eq!(hub.store.get_session(&"s".into()).unwrap().session.waits.len(), 1);
+    assert_eq!(hub.store.get_session(&"s".into()).unwrap().session.follows.len(), 1);
     let asked = github.asked();
     assert!(asked.iter().all(|asked| asked.contains("authorization: bearer a-token\r\n")), "{asked:?}");
 }
@@ -60,8 +60,8 @@ async fn a_cancelled_runs_failed_checks_leave_the_required_ones_waiting() {
 async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
-    let wait = pull_request_wait("a");
-    hub.start_wait(wait.clone()).await.unwrap();
+    let follow = pull_request_wait("a");
+    hub.start_follow(follow.clone()).await.unwrap();
     let change = crate::store::SessionChange { queue_held: Some(true), ..crate::store::SessionChange::default() };
     hub.store
         .append(
@@ -77,22 +77,27 @@ async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
             Some(change),
         )
         .unwrap();
-    let repository = wait.watch.as_ref().unwrap().snapshot.repository.clone();
+    let repository = follow.watch.as_ref().unwrap().snapshot.repository.clone();
 
-    hub.remote_waits_failed(&"w".into(), Some(&repository), &ApiError::new(ErrorCode::Worker, "offline"), &[]).await;
-    let pending = hub.as_read(hub.store.wait(&wait.id).unwrap());
+    hub.remote_follows_failed(&"w".into(), Some(&repository), &ApiError::new(ErrorCode::Worker, "offline"), &[]).await;
+    let pending = hub.as_read(hub.store.follow(&follow.id).unwrap());
     assert_eq!(pending.ended, None);
-    assert_eq!(pending.watch.as_ref().unwrap().snapshot, wait.watch.as_ref().unwrap().snapshot);
-    hub.remote_waits_failed(&"w".into(), Some(&repository), &ApiError::new(ErrorCode::Unavailable, "access lost"), &[])
-        .await;
+    assert_eq!(pending.watch.as_ref().unwrap().snapshot, follow.watch.as_ref().unwrap().snapshot);
+    hub.remote_follows_failed(
+        &"w".into(),
+        Some(&repository),
+        &ApiError::new(ErrorCode::Unavailable, "access lost"),
+        &[],
+    )
+    .await;
 
-    let ended = hub.store.wait(&wait.id).unwrap();
-    assert_eq!(ended.ended.unwrap().how, WaitEnd::Unavailable);
+    let ended = hub.store.follow(&follow.id).unwrap();
+    assert_eq!(ended.ended.unwrap().how, FollowEnd::Unavailable);
     assert_eq!(ended.watch.as_ref().unwrap().read_error.as_deref(), Some("access lost"));
 }
 
 #[tokio::test]
-async fn a_shared_reads_pr_access_failure_ends_each_wait_on_it_and_no_unrelated_one() {
+async fn a_shared_reads_pr_access_failure_ends_each_follow_on_it_and_no_unrelated_one() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let a = pull_request_wait("a");
@@ -106,9 +111,9 @@ async fn a_shared_reads_pr_access_failure_ends_each_wait_on_it_and_no_unrelated_
     let mut c = pull_request_wait("c");
     c.watch.as_mut().unwrap().snapshot.pull_requests.clear();
     let repository = a.watch.as_ref().unwrap().snapshot.repository.clone();
-    hub.store.start_wait(&a).unwrap();
-    hub.store.start_wait(&b).unwrap();
-    hub.store.start_wait(&c).unwrap();
+    hub.store.start_follow(&a).unwrap();
+    hub.store.start_follow(&b).unwrap();
+    hub.store.start_follow(&c).unwrap();
     let change = crate::store::SessionChange { queue_held: Some(true), ..crate::store::SessionChange::default() };
     hub.store
         .append(
@@ -125,7 +130,7 @@ async fn a_shared_reads_pr_access_failure_ends_each_wait_on_it_and_no_unrelated_
         )
         .unwrap();
 
-    hub.remote_waits_failed(
+    hub.remote_follows_failed(
         &"w".into(),
         Some(&repository),
         &ApiError::new(ErrorCode::Unavailable, "PR inaccessible"),
@@ -133,11 +138,11 @@ async fn a_shared_reads_pr_access_failure_ends_each_wait_on_it_and_no_unrelated_
     )
     .await;
 
-    assert_eq!(hub.store.wait(&a.id).unwrap().ended.unwrap().how, WaitEnd::Unavailable);
-    let unread = hub.store.wait(&c.id).unwrap();
-    assert_eq!(unread.ended.unwrap().how, WaitEnd::Unavailable, "one that has read nothing yet ends too");
+    assert_eq!(hub.store.follow(&a.id).unwrap().ended.unwrap().how, FollowEnd::Unavailable);
+    let unread = hub.store.follow(&c.id).unwrap();
+    assert_eq!(unread.ended.unwrap().how, FollowEnd::Unavailable, "one that has read nothing yet ends too");
     assert_eq!(unread.watch.unwrap().read_error.as_deref(), Some("PR inaccessible"));
-    let untouched = hub.store.wait(&b.id).unwrap();
+    let untouched = hub.store.follow(&b.id).unwrap();
     assert_eq!(untouched.ended, None);
     assert_eq!(untouched.watch.unwrap().read_error, None);
 }

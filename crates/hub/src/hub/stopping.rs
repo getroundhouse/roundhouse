@@ -76,7 +76,7 @@ impl Hub {
         self.shutting_down.store(true, Ordering::SeqCst);
         self.dial.refuse_more();
         // Before their agents go, so the exit of one whose only work is a wait the next hub keeps cuts nothing off.
-        let waiting = self.blocking(Store::sessions_waiting).await.unwrap_or_default();
+        let waiting = self.blocking(Store::sessions_following).await.unwrap_or_default();
         let sessions: Vec<_> =
             self.sessions.lock().live.values().filter(|session| waiting.contains(&session.id)).cloned().collect();
         for session in sessions {

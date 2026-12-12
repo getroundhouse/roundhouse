@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{OwnPullRequest, SessionId, Standing, Wait, WaitEnd};
+use protocol::model::{Follow, FollowEnd, OwnPullRequest, SessionId, Standing};
 use protocol::worker::{CancelWait, ReadWait, WaitAnswer};
 use serde_json::{Value, json};
 
@@ -39,7 +39,7 @@ fn not_said(e: &ApiError) -> RpcError {
 }
 
 /// The CLI is told to ask after it every `wait_poll`.
-pub(in crate::tools) fn task(wait: &Wait, pull_request: Option<&OwnPullRequest>, wait_poll: Duration) -> Value {
+pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest>, wait_poll: Duration) -> Value {
     let updated_at_ms = wait.ended.map_or_else(
         || wait.watch.as_ref().map_or(wait.started_at_ms, |watch| watch.last_attempt_at_ms),
         |ended| ended.at_ms,
@@ -94,7 +94,7 @@ pub(in crate::tools) fn task(wait: &Wait, pull_request: Option<&OwnPullRequest>,
 
 /// Where the pull request stands is as last read, which for a task asked after again can be later than the read that
 /// ended it.
-fn ended_text(wait: &Wait, how_it_ended: WaitEnd, pull_request: Option<&OwnPullRequest>) -> String {
+fn ended_text(wait: &Follow, how_it_ended: FollowEnd, pull_request: Option<&OwnPullRequest>) -> String {
     format!(
         "The wait on pull request #{} has ended: {}\n\nAs Roundhouse last read it:\n{}",
         wait.number,
@@ -103,48 +103,48 @@ fn ended_text(wait: &Wait, how_it_ended: WaitEnd, pull_request: Option<&OwnPullR
     )
 }
 
-fn called_off(how: WaitEnd) -> &'static str {
+fn called_off(how: FollowEnd) -> &'static str {
     match how {
-        WaitEnd::CalledOffByPerson => "The person stopped this wait. Don't start another unless they ask.",
-        WaitEnd::Replaced => "This wait was replaced by the one started after it, which goes on.",
+        FollowEnd::CalledOffByPerson => "The person stopped this wait. Don't start another unless they ask.",
+        FollowEnd::Replaced => "This wait was replaced by the one started after it, which goes on.",
         // By the agent, or by closing its chat or archiving its workspace, and only those are called off.
-        WaitEnd::Cancelled
-        | WaitEnd::Merged
-        | WaitEnd::Closed
-        | WaitEnd::Conflicts
-        | WaitEnd::ChecksFailed
-        | WaitEnd::ChangesRequested
-        | WaitEnd::LeftQueue
-        | WaitEnd::Draft
-        | WaitEnd::ChecksPassed
-        | WaitEnd::NoPullRequest
-        | WaitEnd::StackChanged
-        | WaitEnd::NeedsRebase
-        | WaitEnd::TimedOut
-        | WaitEnd::Unavailable
-        | WaitEnd::Unknown => "The wait was called off.",
+        FollowEnd::Cancelled
+        | FollowEnd::Merged
+        | FollowEnd::Closed
+        | FollowEnd::Conflicts
+        | FollowEnd::ChecksFailed
+        | FollowEnd::ChangesRequested
+        | FollowEnd::LeftQueue
+        | FollowEnd::Draft
+        | FollowEnd::ChecksPassed
+        | FollowEnd::NoPullRequest
+        | FollowEnd::StackChanged
+        | FollowEnd::NeedsRebase
+        | FollowEnd::TimedOut
+        | FollowEnd::Unavailable
+        | FollowEnd::Unknown => "The wait was called off.",
     }
 }
 
-pub(in crate::tools) fn how(ended: WaitEnd) -> &'static str {
+pub(in crate::tools) fn how(ended: FollowEnd) -> &'static str {
     match ended {
-        WaitEnd::Merged => "it's merged.",
-        WaitEnd::Closed => "it was closed without being merged.",
-        WaitEnd::Conflicts => "it conflicts with its base branch.",
-        WaitEnd::ChecksFailed => "a check failed.",
-        WaitEnd::ChangesRequested => "a reviewer asked for changes.",
-        WaitEnd::LeftQueue => "it left the merge queue without merging.",
-        WaitEnd::Draft => "it's a draft, which can't merge until it's marked ready.",
-        WaitEnd::ChecksPassed => "its checks have run, and none failed.",
-        WaitEnd::NoPullRequest => "the branch has no pull request any more, or has another one.",
-        WaitEnd::Cancelled => "it was called off.",
-        WaitEnd::CalledOffByPerson => "the person stopped it.",
-        WaitEnd::Replaced => "the wait started after it replaced it.",
-        WaitEnd::StackChanged => "its stack dependencies or destination changed.",
-        WaitEnd::NeedsRebase => "its stack needs rebasing.",
-        WaitEnd::TimedOut => "the requested deadline was reached.",
-        WaitEnd::Unavailable => "GitHub is no longer accessible for this wait.",
-        WaitEnd::Unknown => "for a reason only a newer Roundhouse can name.",
+        FollowEnd::Merged => "it's merged.",
+        FollowEnd::Closed => "it was closed without being merged.",
+        FollowEnd::Conflicts => "it conflicts with its base branch.",
+        FollowEnd::ChecksFailed => "a check failed.",
+        FollowEnd::ChangesRequested => "a reviewer asked for changes.",
+        FollowEnd::LeftQueue => "it left the merge queue without merging.",
+        FollowEnd::Draft => "it's a draft, which can't merge until it's marked ready.",
+        FollowEnd::ChecksPassed => "its checks have run, and none failed.",
+        FollowEnd::NoPullRequest => "the branch has no pull request any more, or has another one.",
+        FollowEnd::Cancelled => "it was called off.",
+        FollowEnd::CalledOffByPerson => "the person stopped it.",
+        FollowEnd::Replaced => "the wait started after it replaced it.",
+        FollowEnd::StackChanged => "its stack dependencies or destination changed.",
+        FollowEnd::NeedsRebase => "its stack needs rebasing.",
+        FollowEnd::TimedOut => "the requested deadline was reached.",
+        FollowEnd::Unavailable => "GitHub is no longer accessible for this wait.",
+        FollowEnd::Unknown => "for a reason only a newer Roundhouse can name.",
     }
 }
 

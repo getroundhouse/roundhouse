@@ -96,7 +96,7 @@ impl Hub {
 
         // Interrupt setup first, so the script isn't running in a worktree that's about to go.
         let _ = link.call(CancelSetup).await;
-        self.call_off_waits_of(id).await?;
+        self.call_off_follows_of(id).await?;
         let env = workspace_env_for(workspace, &placement);
         let script = ArchiveScript { source: placement.source.clone(), path: path.clone(), env };
         run_archive_script(&link, id, script, force).await?;
@@ -104,7 +104,7 @@ impl Hub {
         self.stop_workspace_agents(id).await?;
         // Again, now that none can start one, since an agent still running as the script ran could have, and marking
         // the workspace archived would end that one with no client told.
-        self.call_off_waits_of(id).await?;
+        self.call_off_follows_of(id).await?;
         // Its other worktrees first, so one that refuses leaves the workspace's worktree, and so does a hub that stops
         // part way, which the next then finds ready. Each checks again unless forced, because an agent may have
         // written files before it stopped.

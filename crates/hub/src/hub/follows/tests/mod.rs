@@ -12,5 +12,5 @@ mod call_off;
 mod observed;
 
 mod waiting;
-pub(super) use waiting::wait;
+pub(super) use waiting::follow;
 use waiting::{ask, how, start};

@@ -240,7 +240,7 @@ async fn a_pull_request_whose_branch_github_deleted_as_it_merged_is_still_the_wo
     assert_eq!(merged.as_ref().map(numbered), Some((7, PrState::Merged)));
 }
 
-async fn waiting_until_merged(hub: &std::sync::Arc<Hub>, numbers: &[u64]) -> protocol::model::WaitId {
+async fn waiting_until_merged(hub: &std::sync::Arc<Hub>, numbers: &[u64]) -> protocol::model::FollowId {
     use protocol::worker::{PullRequestWaitUntil, StartPullRequestWait};
     let numbers: Vec<_> = numbers.iter().map(|n| protocol::model::PullRequestNumber::try_from(*n).unwrap()).collect();
     let asked = StartPullRequestWait {
@@ -254,12 +254,12 @@ async fn waiting_until_merged(hub: &std::sync::Arc<Hub>, numbers: &[u64]) -> pro
     started.wait.id
 }
 
-fn ended(hub: &Hub, wait: &protocol::model::WaitId) -> Option<protocol::model::WaitEnd> {
-    hub.store.wait(wait).unwrap().ended.map(|ended| ended.how)
+fn ended(hub: &Hub, wait: &protocol::model::FollowId) -> Option<protocol::model::FollowEnd> {
+    hub.store.follow(wait).unwrap().ended.map(|ended| ended.how)
 }
 
 #[tokio::test]
-async fn a_wait_on_the_workspaces_own_pull_request_ends_as_its_read_finds_it_merged() {
+async fn a_follow_on_the_workspaces_own_pull_request_ends_as_its_read_finds_it_merged() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, github) = hub_on_github(dir.path()).await;
     pull_requests.set(7, PullRequestState::Open);
@@ -270,13 +270,13 @@ async fn a_wait_on_the_workspaces_own_pull_request_ends_as_its_read_finds_it_mer
     let merged = hub.workspace_pull_request("w".into()).await.unwrap();
 
     assert_eq!(merged.map(|pr| numbered(&pr).1), Some(PrState::Merged));
-    assert_eq!(ended(&hub, &wait), Some(protocol::model::WaitEnd::Merged));
+    assert_eq!(ended(&hub, &wait), Some(protocol::model::FollowEnd::Merged));
     assert_eq!(queries(&github).len() - before, 3, "which branches have which, then one read of #7 for both");
 }
 
 /// #6, below #7 and merged already, is read with #7, so the wait can tell that #6 merged rather than left the stack.
 #[tokio::test]
-async fn a_wait_on_a_stack_under_the_workspaces_pull_request_ends_with_its_read() {
+async fn a_follow_on_a_stack_under_the_workspaces_pull_request_ends_with_its_read() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
     pull_requests.set_from(6, PullRequestState::Merged, "lower");
@@ -286,7 +286,7 @@ async fn a_wait_on_a_stack_under_the_workspaces_pull_request_ends_with_its_read(
 
     hub.workspace_pull_request("w".into()).await.unwrap();
 
-    assert_eq!(ended(&hub, &wait), Some(protocol::model::WaitEnd::Merged));
+    assert_eq!(ended(&hub, &wait), Some(protocol::model::FollowEnd::Merged));
 }
 
 #[tokio::test]

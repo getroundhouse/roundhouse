@@ -1,7 +1,7 @@
 use crate::model::{
-    About, CheckState, Checks, GitHubRepository, GithubRepositoryName, History, MergeState, Mergeability,
-    ObservedCheck, PrState, PullRequest, PullRequestNumber, PullRequestSelection, PullRequestWatch,
-    PullRequestsSnapshot, Read, Review, Stack, Summary, Wait, WaitUntil,
+    About, CheckState, Checks, Follow, FollowUntil, GitHubRepository, GithubRepositoryName, History, MergeState,
+    Mergeability, ObservedCheck, PrState, PullRequest, PullRequestNumber, PullRequestSelection, PullRequestWatch,
+    PullRequestsSnapshot, Read, Review, Stack, Summary,
 };
 
 /// Open pull request `number` of example/project, mergeable, with every facet, read at 1, and one required check
@@ -67,17 +67,17 @@ pub fn checked(mut pull_request: PullRequest, passed: usize, failed: usize, pend
     pull_request
 }
 
-/// A wait by chat `s` in workspace `w`, watching #7's required checks.
-#[expect(clippy::unwrap_used, reason = "the synthetic wait uses the valid, nonempty selection [7]")]
-pub fn pull_request_wait(id: &str) -> Wait {
+/// A follow by chat `s` in workspace `w`, as the wait tool starts one, watching #7's required checks.
+#[expect(clippy::unwrap_used, reason = "the synthetic follow uses the valid, nonempty selection [7]")]
+pub fn pull_request_wait(id: &str) -> Follow {
     let requested = PullRequestSelection::try_from(vec![PullRequestNumber::try_from(7).unwrap()]).unwrap();
-    Wait {
+    Follow {
         id: id.into(),
         session_id: "s".into(),
         workspace_id: "w".into(),
         number: 7,
         call: Some(id.into()),
-        until: WaitUntil::RequiredChecks,
+        until: FollowUntil::RequiredChecks,
         started_at_ms: 1,
         ended: None,
         watch: Some(Box::new(PullRequestWatch {

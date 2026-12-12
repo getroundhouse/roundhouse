@@ -2,7 +2,7 @@ use client_core::{FileToSend, NotTaken, Written};
 use gpui_kit::Context;
 use protocol::client::agent::{SessionCancel, SessionCompact};
 use protocol::client::waits::SessionCallOffWait;
-use protocol::model::WaitId;
+use protocol::model::FollowId;
 use protocol::prompt::Prompt;
 
 use super::{Transcript, TranscriptEvent};
@@ -85,7 +85,7 @@ impl Transcript {
         .detach();
     }
 
-    pub fn call_off_wait(&mut self, wait: WaitId, cx: &mut Context<Self>) {
+    pub fn call_off_wait(&mut self, wait: FollowId, cx: &mut Context<Self>) {
         let id = self.session_id.clone();
         let calling_off = self.hub.ask(SessionCallOffWait { id, wait });
         cx.spawn(async move |this, cx| {

@@ -100,7 +100,7 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     assert_eq!(records.accounts.len(), 1);
     assert!(records.github_accounts.is_empty(), "an account with no login goes, as a migration since the floor has it");
     let unused = "SELECT count(*) FROM (SELECT name FROM pragma_table_info('repos')
-        UNION ALL SELECT name FROM pragma_table_info('waits'))
+        UNION ALL SELECT name FROM pragma_table_info('follows'))
         WHERE name IN ('push_around', 'seen_left_queue_at_ms', 'seen_changes_requested_at_ms')";
     let left: i64 = open_connection(&path).unwrap().query_row(unused, [], OneValue::read).unwrap();
     assert_eq!(left, 0, "the columns nothing used go");

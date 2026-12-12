@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, GithubAccountId, GithubAppId, RepoId, Rev, SessionId, WaitId, WorkspaceId,
+    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepoId, Rev, SessionId, WorkspaceId,
     WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
@@ -22,7 +22,7 @@ pub(crate) enum Record {
     ChildWorktree(ChildWorktreeId),
     Session(SessionId),
     /// There until it ends.
-    Wait(WaitId),
+    Follow(FollowId),
     Account(AccountId),
     Repo(RepoId),
     GithubAccount(GithubAccountId),
@@ -52,7 +52,7 @@ pub(crate) struct RecordsThere {
     child_worktrees: HashSet<ChildWorktreeId>,
     sessions: HashSet<SessionId>,
     /// Those that haven't ended.
-    waits: HashSet<WaitId>,
+    follows: HashSet<FollowId>,
     accounts: HashSet<AccountId>,
     repos: HashSet<RepoId>,
     github_accounts: HashSet<GithubAccountId>,
@@ -66,7 +66,7 @@ impl RecordsThere {
             Record::Worktree(id) => self.worktrees.contains(id),
             Record::ChildWorktree(id) => self.child_worktrees.contains(id),
             Record::Session(id) => self.sessions.contains(id),
-            Record::Wait(id) => self.waits.contains(id),
+            Record::Follow(id) => self.follows.contains(id),
             Record::Account(id) => self.accounts.contains(id),
             Record::Repo(id) => self.repos.contains(id),
             Record::GithubAccount(id) => self.github_accounts.contains(id),
@@ -84,7 +84,7 @@ impl Store {
             worktrees: ids(&conn, "SELECT id FROM workspaces WHERE status != ?", [archived])?,
             child_worktrees: ids(&conn, "SELECT id FROM child_worktrees", [])?,
             sessions: ids(&conn, "SELECT id FROM sessions", [])?,
-            waits: ids(&conn, "SELECT id FROM waits WHERE ended_at_ms IS NULL", [])?,
+            follows: ids(&conn, "SELECT id FROM follows WHERE ended_at_ms IS NULL", [])?,
             accounts: ids(&conn, "SELECT id FROM accounts", [])?,
             repos: ids(&conn, "SELECT id FROM repos", [])?,
             github_accounts: ids(&conn, "SELECT id FROM github_accounts", [])?,
@@ -114,7 +114,7 @@ fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
         }
         Record::ChildWorktree(id) => found(conn, "SELECT 1 FROM child_worktrees WHERE id = ?", [id.as_str()]),
         Record::Session(id) => found(conn, "SELECT 1 FROM sessions WHERE id = ?", [id.as_str()]),
-        Record::Wait(id) => found(conn, "SELECT 1 FROM waits WHERE id = ? AND ended_at_ms IS NULL", [id.as_str()]),
+        Record::Follow(id) => found(conn, "SELECT 1 FROM follows WHERE id = ? AND ended_at_ms IS NULL", [id.as_str()]),
         Record::Account(id) => found(conn, "SELECT 1 FROM accounts WHERE id = ?", [id.as_str()]),
         Record::Repo(id) => found(conn, "SELECT 1 FROM repos WHERE id = ?", [id.as_str()]),
         Record::GithubAccount(id) => found(conn, "SELECT 1 FROM github_accounts WHERE id = ?", [id.as_str()]),

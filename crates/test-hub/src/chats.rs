@@ -86,7 +86,7 @@ impl TestHub {
                     || session.status != SessionStatus::Idle));
         let updated = runtime::block_on(self.hub.seed_session_update(&session, needs_live)).unwrap();
         let waits_added: Vec<_> =
-            session.waits.iter().filter(|wait| !before.waits.iter().any(|w| w.id == wait.id)).collect();
+            session.follows.iter().filter(|wait| !before.follows.iter().any(|w| w.id == wait.id)).collect();
         if waits_added.is_empty() {
             return updated;
         }

@@ -12,16 +12,16 @@ use crate::hub::tests::{hub_in, hub_on_github, hub_with_worktree};
 use crate::store::tests::idle_session;
 use crate::store::{SessionChange, StatusChange};
 
-/// A wait of session `s`'s, in workspace `w`, on #7's required checks, as [`hub_in`] makes them, that hasn't ended.
-pub(in super::super) fn wait() -> Wait {
-    Wait { call: None, ..protocol::fixtures::pull_request_wait("a") }
+/// A follow of session `s`'s, in workspace `w`, on #7's required checks, as [`hub_in`] makes them, that hasn't ended.
+pub(in super::super) fn follow() -> Follow {
+    Follow { call: None, ..protocol::fixtures::pull_request_wait("a") }
 }
 
 pub(super) async fn ask(
     hub: &Arc<Hub>,
     link: &WorkerLink,
     ask: WorkerAsk,
-) -> Result<(Wait, Option<OwnPullRequest>), ApiError> {
+) -> Result<(Follow, Option<OwnPullRequest>), ApiError> {
     let reply = hub.answer_ask(&"w".into(), link, "s".into(), ask).await?;
     let answer = WaitAnswer::read(reply).unwrap_or_else(|reply| panic!("a wait: {reply:?}"));
     Ok((answer.wait, answer.pull_request))
@@ -36,46 +36,46 @@ pub(super) fn start(call: &str) -> WorkerAsk {
     })
 }
 
-pub(super) fn how(wait: &Wait) -> Option<WaitEnd> {
-    wait.ended.map(|ended| ended.how)
+pub(super) fn how(follow: &Follow) -> Option<FollowEnd> {
+    follow.ended.map(|ended| ended.how)
 }
 
 /// It comes with none of the workspace's pull requests, since it carries what it watches.
 #[tokio::test]
-async fn a_worker_reads_a_wait_with_the_pull_requests_as_last_read_and_only_for_its_own_chat() {
+async fn a_worker_reads_a_follow_with_the_pull_requests_as_last_read_and_only_for_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.start_wait(wait()).await.unwrap();
+    hub.start_follow(follow()).await.unwrap();
     let mut other = idle_session(1);
     other.session.id = "t".into();
     hub.store.insert_session(&other, None).unwrap();
     let link = WorkerLink::unconnected();
     let read = || WorkerAsk::Wait(ReadWait { wait: "a".into() });
 
-    let (wait, pull_request) = ask(&hub, &link, read()).await.unwrap();
+    let (follow, pull_request) = ask(&hub, &link, read()).await.unwrap();
     let refused = hub.answer_ask(&"w".into(), &link, "t".into(), read()).await.unwrap_err();
 
-    assert_eq!((wait.id.as_str(), wait.ended, pull_request), ("a", None, None));
-    assert_eq!(wait.watch, self::wait().watch, "as last read");
+    assert_eq!((follow.id.as_str(), follow.ended, pull_request), ("a", None, None));
+    assert_eq!(follow.watch, self::follow().watch, "as last read");
     assert_eq!(refused.code, ErrorCode::NotFound, "another chat's wait: {refused:?}");
 }
 
 #[tokio::test]
-async fn cancelling_a_wait_ends_it_once_and_a_wait_that_had_ended_stays_as_it_ended() {
+async fn cancelling_a_follow_ends_it_once_and_one_that_had_ended_stays_as_it_ended() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.store.start_wait(&wait()).unwrap();
+    hub.store.start_follow(&follow()).unwrap();
     let (link, cancel) = (WorkerLink::unconnected(), || WorkerAsk::CancelWait(CancelWait { wait: "a".into() }));
 
     let (cancelled, _) = ask(&hub, &link, cancel()).await.unwrap();
     let (again, _) = ask(&hub, &link, cancel()).await.unwrap();
 
-    assert_eq!(how(&cancelled), Some(WaitEnd::Cancelled));
+    assert_eq!(how(&cancelled), Some(FollowEnd::Cancelled));
     assert_eq!(again.ended, cancelled.ended, "ended once");
 }
 
 #[tokio::test]
-async fn archiving_a_workspace_calls_off_its_waits_before_its_archive_script_runs() {
+async fn archiving_a_workspace_calls_off_its_follows_before_its_archive_script_runs() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
     pull_requests.set(7, PullRequestState::Open);
@@ -84,7 +84,7 @@ async fn archiving_a_workspace_calls_off_its_waits_before_its_archive_script_run
         let (hub, waiting) = (Arc::downgrade(&hub), waiting_as_the_script_ran.clone());
         move |request| {
             if matches!(request, WorkerRequest::ArchiveScript(_)) {
-                let waited_on = hub.upgrade().map(|hub| hub.store.workspaces_waited_on().unwrap());
+                let waited_on = hub.upgrade().map(|hub| hub.store.workspaces_with_follows().unwrap());
                 *waiting.lock() = waited_on.map(|workspaces| !workspaces.is_empty());
             }
             Some(Ok(WorkerResponse::Ok))
@@ -100,7 +100,7 @@ async fn archiving_a_workspace_calls_off_its_waits_before_its_archive_script_run
 
 /// The chat says so when its agent can't be started, and none is started for a chat that was cut off or is held.
 #[tokio::test]
-async fn a_wait_ending_starts_the_agent_of_a_chat_waiting_on_nothing_else() {
+async fn a_follow_ending_starts_the_agent_of_a_chat_waiting_on_nothing_else() {
     let cases = [
         (SessionStatus::Background, false, true),
         (SessionStatus::Idle, false, true),
@@ -162,7 +162,7 @@ async fn a_chat_whose_record_lists_only_a_wait_isnt_counted_as_running() {
 }
 
 #[tokio::test]
-async fn with_no_client_following_the_hub_only_a_workspace_waited_on_is_read() {
+async fn with_no_client_following_the_hub_only_a_workspace_with_a_follow_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let w = hub.store.get_workspace(&"w".into()).unwrap();
@@ -172,7 +172,7 @@ async fn with_no_client_following_the_hub_only_a_workspace_waited_on_is_read() {
     let next = || async { hub.to_read_in_turn().await.first().map(|workspace| workspace.id.clone()) };
 
     let unwaited = next().await;
-    hub.store.start_wait(&wait()).unwrap();
+    hub.store.start_follow(&follow()).unwrap();
     let waited = next().await;
     let _following = hub.follow([Followed::Hub]);
     let seen = next().await;

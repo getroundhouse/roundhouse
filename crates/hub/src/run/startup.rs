@@ -302,7 +302,7 @@ async fn end_workers(hub: &Arc<Hub>, endpoints: &Endpoints, signalled: bool) -> 
 
 fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet<()>) {
     if watchers.wait_deadlines {
-        serving.spawn(Arc::clone(hub).watch_wait_deadlines());
+        serving.spawn(Arc::clone(hub).watch_follow_deadlines());
     }
     if watchers.pull_requests {
         serving.spawn(Arc::clone(hub).watch_pull_requests());

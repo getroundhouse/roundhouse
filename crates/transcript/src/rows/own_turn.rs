@@ -93,7 +93,7 @@ fn how_it_ended(outcome: TaskOutcome) -> &'static str {
 mod tests {
     use client_core::tool_servers::ToolServerNames;
     use protocol::event::{AgentTask, EndedTask, TaskKind, TaskOutcome, TaskTool};
-    use protocol::model::{EndedWait, WaitEnd, WaitEnded};
+    use protocol::model::{EndedWait, FollowEnd, FollowEnded};
 
     use super::words;
 
@@ -150,7 +150,7 @@ mod tests {
         let words = |task: &EndedTask| super::words(task, &ToolServerNames::default());
         assert_eq!(words(&task).1.into_words(), "Waited on a pull request", "without the hub's record");
 
-        wait.ended = Some(WaitEnded { at_ms: 2, how: WaitEnd::ChecksFailed });
+        wait.ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksFailed });
         task.wait = Some(EndedWait::from(&wait));
         let (_, title, how) = words(&task);
         assert_eq!((title.into_words().as_str(), how), ("Waited on #7 for required checks", "A check failed"));

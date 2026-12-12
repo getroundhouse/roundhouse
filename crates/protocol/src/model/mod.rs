@@ -10,6 +10,7 @@ mod counters;
 mod draft;
 mod file_patches;
 mod files;
+mod follow;
 mod git;
 mod github_account;
 mod heard_limits;
@@ -34,7 +35,6 @@ mod subagent;
 mod terminal;
 mod title;
 mod tool_server;
-mod wait;
 mod worktrees;
 
 pub use account::{
@@ -61,6 +61,7 @@ pub use files::{
     ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, MAX_TEXT_BYTES, OpenedText,
     PageLine, WorktreeFiles,
 };
+pub use follow::{EndedWait, Follow, FollowEnd, FollowEnded, FollowUntil, Watching};
 pub use git::{GitDiff, GitFile, GitStatus};
 pub use github_account::{
     GhLogin, GhLoginWorks, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
@@ -109,7 +110,6 @@ pub use tool_server::{
     ToolServerHeaderError, ToolServerKey, ToolServerName, ToolServerNameError, ToolServerPlace, ToolServerUrl,
     ToolServerUrlError, ToolSignInStatus,
 };
-pub use wait::{EndedWait, Wait, WaitEnd, WaitEnded, WaitUntil, Watching};
 pub use worktrees::{CHILDREN, ChildStatus, ChildWorktree, MadeBy, WorkName, WorkNameError};
 
 pub use crate::prompt::PromptFrom;
@@ -119,10 +119,10 @@ pub(crate) use ids::ids;
 mod tokens;
 pub use ids::{
     AccountId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId, ClientMessageId,
-    ClientRequestId, CommentId, CommitId, DeviceId, GithubAccountId, GithubAppSlug, GithubRepositoryId, GithubSignInId,
-    GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId, ProposalId, ProviderName, RemoteName, RepoId,
-    SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WaitId,
-    WorkerTarget, WorkspaceId,
+    ClientRequestId, CommentId, CommitId, DeviceId, FollowId, GithubAccountId, GithubAppSlug, GithubRepositoryId,
+    GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId, ProposalId, ProviderName,
+    RemoteName, RepoId, SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId,
+    ToolUseId, WorkerTarget, WorkspaceId,
 };
 mod repo;
 pub use repo::{AddressForm, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, RepoUrlError, Unlinked};
