@@ -8,7 +8,6 @@ use hyper::client::conn::http1::SendRequest;
 use hyper::header::{HOST, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use protocol::Build;
 use protocol::worker::{AskAnswer, AskOutcome, ProxiedServer, ToolsToken, WorkerAsk, WorkerFrame};
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
@@ -47,7 +46,7 @@ impl Agent {
         mut answer: impl FnMut(WorkerAsk) -> AskOutcome + Send + 'static,
     ) -> Self {
         let (frames, mut sent) = mpsc::channel(8);
-        let mut tools = Tools::new(Arc::new(Asks::new(frames)), Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll);
+        let mut tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
         tools.proxy.upstream = upstream;
         let caller = Caller { session_id: "s".into(), worktree: "/no/worktree".into() };
         tools.admit(ToolsToken::new("token-s"), caller);

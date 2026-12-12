@@ -1,6 +1,7 @@
 //! The driver the product uses apps through: our copy of Cua Driver, running in the helper's process.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -153,7 +154,8 @@ impl Driver for Cua {
                 Some((Element(element.element_index), Named { token, name }))
             })
             .collect::<HashMap<_, _>>();
-        Ok(Read { title: state.window_title, tree: state.tree_markdown.unwrap_or_default(), elements })
+        let tree = in_our_words(&state.tree_markdown.unwrap_or_default());
+        Ok(Read { title: state.window_title, tree, elements })
     }
 
     async fn screenshot(&self, window: Window) -> Result<Screenshot, Error> {
@@ -315,8 +317,50 @@ fn is_acted_in(window: &WindowInfo) -> bool {
     (window.layer.is_none_or(|layer| layer == 0) || panel) && window.kind.is_none() && window.minimized != Some(true)
 }
 
+/// Where Cua's note starts on the menu bar's row, which tells how to reach the items of closed menus with a tool of
+/// Cua's, by a name no agent is given.
+const CUAS_MENU_NOTE: &str = " (menus collapsed";
+
+/// What the menu bar's row says instead, of the action that chooses a menu item.
+const MENU_NOTE: &str = "(menus closed: their items aren't read, so choose one by its path of menu titles, and a title \
+                         that isn't there is answered with the items that are)";
+
+/// `tree` with the menu bar's row saying how to reach the items of closed menus by an action an agent has. From where
+/// Cua's note starts, so a note Cua rewords after its first words is still replaced, and the rest is left as it is.
+/// Cua writes its trees for its own tools, so the one note that names a tool of Cua's is reworded here, where its tree
+/// becomes a read's. Cua's errors are left in its words, which #3709 is for.
+fn in_our_words(tree: &str) -> String {
+    let mut text = String::with_capacity(tree.len());
+    for line in tree.lines() {
+        match line.split_once(CUAS_MENU_NOTE) {
+            Some((row, _)) if row.contains(" AXMenuBar") => _ = writeln!(text, "{row} {MENU_NOTE}"),
+            _ => _ = writeln!(text, "{line}"),
+        }
+    }
+    text
+}
+
 fn app_window(window: WindowInfo) -> AppWindow {
     let bounds = window.bounds;
     let frame = Frame { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
     AppWindow { id: WindowId(window.window_id), title: window.title, frame }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MENU_NOTE, in_our_words};
+
+    /// A window's read, whose menu bar's row ends with Cua's note, and with a row that holds its first words.
+    const READ: &str = "- [0] AXWindow \"notes.txt\"\n  - [1] AXTextArea = \"One (menus collapsed\"\n\
+                        - [2] AXMenuBar [id=_NS:834 actions=[cancel]] (menus collapsed: closed menus are not read; run an item with invoke_menu \
+                        path, which lists a level's items when a segment is not found)\n  - [3] AXMenuBarItem \"File\"\n";
+
+    #[test]
+    fn the_menu_bar_says_how_to_choose_an_item_by_an_action_an_agent_has() {
+        let read = in_our_words(READ);
+
+        let menu_bar = format!("- [2] AXMenuBar [id=_NS:834 actions=[cancel]] {MENU_NOTE}");
+        let rows = ["- [0] AXWindow \"notes.txt\"", "  - [1] AXTextArea = \"One (menus collapsed\"", &menu_bar];
+        assert_eq!(read, format!("{}\n  - [3] AXMenuBarItem \"File\"\n", rows.join("\n")));
+    }
 }

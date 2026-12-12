@@ -18,6 +18,10 @@ const ANSWER_TIMEOUT: Duration = Duration::from_mins(1);
 /// and start it is ended by the CLI's own limit.
 const SLOW: u32 = 10;
 
+/// For the ask before each use of an app, which the hub answers from what it holds, at once. The call it comes before
+/// has its helper's limits to end inside the 60 seconds Claude gives a tool call, so the ask has only 5 of them.
+const AT_ONCE: u32 = 12;
+
 pub(crate) struct Asks {
     pub(super) patience: Duration,
     pub(super) next: AtomicU64,
@@ -33,8 +37,19 @@ pub(super) struct Waiting {
     pub(super) ask: WorkerAsk,
 }
 
-fn hub_gone() -> ApiError {
-    ApiError::new(ErrorCode::Unavailable, "the worker lost its hub")
+/// Why the hub's answer didn't come, unlike the hub refusing, which is its answer.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Unheard {
+    #[error("the worker lost its hub")]
+    Gone,
+    #[error("the hub didn't answer within {0:?}")]
+    Late(Duration),
+}
+
+impl From<Unheard> for ApiError {
+    fn from(unheard: Unheard) -> Self {
+        Self::new(ErrorCode::Unavailable, unheard.to_string())
+    }
 }
 
 impl Asks {
@@ -42,42 +57,39 @@ impl Asks {
         Self::waiting_at_most(ANSWER_TIMEOUT, frames)
     }
 
-    pub(super) fn waiting_at_most(patience: Duration, frames: mpsc::Sender<WorkerFrame>) -> Self {
+    pub(crate) fn waiting_at_most(patience: Duration, frames: mpsc::Sender<WorkerFrame>) -> Self {
         Self { patience, next: AtomicU64::new(1), waiting: Mutex::new(Some(HashMap::new())), frames }
     }
 
     /// An answer of another kind, which only a wrong hub sends, fails here.
     pub(crate) async fn ask<A: Ask>(&self, session_id: SessionId, ask: A) -> Result<A::Answer, ApiError> {
-        let reply = self.reply_to(session_id, ask.into_ask()).await?;
-        A::Answer::read(reply).map_err(|reply| {
-            warn!(
-                name: "ask.answered_otherwise",
-                asked_for = std::any::type_name::<A::Answer>(),
-                answered = reply.kind(),
-                "The hub answered with another kind of answer than was asked for"
-            );
-            ApiError::new(ErrorCode::Internal, "the hub answered with another kind of answer than was asked for")
-        })
+        self.heard(session_id, ask).await?
+    }
+
+    /// As [`Asks::ask`], for an asker that does something else when the hub refuses than when it doesn't answer.
+    pub(crate) async fn heard<A: Ask>(
+        &self,
+        session_id: SessionId,
+        ask: A,
+    ) -> Result<Result<A::Answer, ApiError>, Unheard> {
+        let outcome = self.reply_to(session_id, ask.into_ask()).await?;
+        Ok(outcome.into_result().and_then(read::<A>))
     }
 
     /// Sending counts as waiting, since the way to the hub is shared with everything the agents say.
-    pub(super) async fn reply_to(&self, session_id: SessionId, ask: WorkerAsk) -> Result<AskReply, ApiError> {
+    pub(super) async fn reply_to(&self, session_id: SessionId, ask: WorkerAsk) -> Result<AskOutcome, Unheard> {
         let id = AskId::new(self.next.fetch_add(1, Ordering::Relaxed));
         let (answered, answer) = oneshot::channel();
         let waiting = Waiting { answered, session_id: session_id.clone(), ask: ask.clone() };
-        self.waiting.lock().as_mut().ok_or_else(hub_gone)?.insert(id, waiting);
+        self.waiting.lock().as_mut().ok_or(Unheard::Gone)?.insert(id, waiting);
         // Forgets it however this ends, including when whoever asked stops waiting.
         let _forget = Forget { asks: self, id };
         let patience = self.patience_for(&ask);
         let asking = async {
-            self.frames.send(WorkerFrame::Ask { id, session_id, ask }).await.map_err(|_| hub_gone())?;
-            answer.await.map_err(|_| hub_gone())
+            self.frames.send(WorkerFrame::Ask { id, session_id, ask }).await.map_err(|_| Unheard::Gone)?;
+            answer.await.map_err(|_| Unheard::Gone)
         };
-        let Ok(answered) = tokio::time::timeout(patience, asking).await else {
-            let message = format!("the hub didn't answer within {patience:?}");
-            return Err(ApiError::new(ErrorCode::Unavailable, message));
-        };
-        answered?.into_result()
+        tokio::time::timeout(patience, asking).await.map_err(|_| Unheard::Late(patience))?
     }
 
     pub(super) fn patience_for(&self, ask: &WorkerAsk) -> Duration {
@@ -98,8 +110,8 @@ impl Asks {
             | WorkerAsk::ReadProposal(_)
             | WorkerAsk::RenewToolServer(_)
             | WorkerAsk::AskForToolAccess(_)
-            | WorkerAsk::Computer(_)
             | WorkerAsk::Unknown => self.patience,
+            WorkerAsk::Computer(_) => self.patience / AT_ONCE,
         }
     }
 
@@ -135,6 +147,18 @@ impl Asks {
     pub(crate) fn close(&self) {
         self.waiting.lock().take();
     }
+}
+
+fn read<A: Ask>(reply: AskReply) -> Result<A::Answer, ApiError> {
+    A::Answer::read(reply).map_err(|reply| {
+        warn!(
+            name: "ask.answered_otherwise",
+            asked_for = std::any::type_name::<A::Answer>(),
+            answered = reply.kind(),
+            "The hub answered with another kind of answer than was asked for"
+        );
+        ApiError::new(ErrorCode::Internal, "the hub answered with another kind of answer than was asked for")
+    })
 }
 
 struct Forget<'a> {

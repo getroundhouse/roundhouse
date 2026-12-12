@@ -4,7 +4,6 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::header::{AUTHORIZATION, HOST, HeaderMap, HeaderValue, ORIGIN};
 use hyper::{Method, StatusCode, Uri};
-use protocol::Build;
 use protocol::worker::ToolsToken;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -17,7 +16,7 @@ const PORT: u16 = 50_123;
 
 fn tools() -> Tools {
     let (frames, _) = mpsc::channel(8);
-    let tools = Tools::new(Arc::new(Asks::new(frames)), Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll);
+    let tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
     let caller = crate::tools::Caller { session_id: "s".into(), worktree: "/no/worktree".into() };
     tools.admit(ToolsToken::new("token-s"), caller);
     tools
@@ -60,16 +59,18 @@ async fn a_request_from_an_agent_of_this_workers_is_answered_as_json() {
     assert_eq!(body["result"]["tools"][0]["name"], "get_pull_requests");
 }
 
-/// An agent sees the worker's two servers as two, each at its own path.
+/// An agent sees each of the worker's servers as separate, each at its own path.
 #[tokio::test]
-async fn the_browsers_tools_are_answered_at_their_own_path() {
+async fn the_browsers_and_the_computers_tools_are_answered_at_their_own_paths() {
     let tools = tools();
 
-    let (status, body) = send(&tools, &Method::POST, "/browser", &sent(), list()).await;
+    for (path, first) in [("/browser", "navigate"), ("/computer", "open_app")] {
+        let (status, body) = send(&tools, &Method::POST, path, &sent(), list()).await;
 
-    assert_eq!(status, StatusCode::OK);
-    let body: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(body["result"]["tools"][0]["name"], "navigate");
+        assert_eq!(status, StatusCode::OK, "{path}");
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["result"]["tools"][0]["name"], first, "{path}");
+    }
 }
 
 struct NotToBeRead;
@@ -96,7 +97,7 @@ async fn a_request_without_a_token_of_this_workers_is_refused_before_its_body_is
     let mut none = sent();
     none.remove(AUTHORIZATION);
 
-    for (path, headers) in ["/mcp", "/browser"]
+    for (path, headers) in ["/mcp", "/browser", "/computer"]
         .into_iter()
         .flat_map(|path| [wrong.clone(), other_scheme.clone(), none.clone()].map(|headers| (path, headers)))
     {

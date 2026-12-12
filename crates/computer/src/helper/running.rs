@@ -14,10 +14,12 @@ use crate::lines::{Action, Answer, Started, read_line, write_line};
 /// How long a helper gets for each thing it's asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// To start its driver, make the chat's display and say it's ready.
+    /// To start its driver, make the chat's display and say it's ready. A chat's first action starts its helper, so
+    /// this and [`Limits::action`] together end inside the 60 seconds Claude gives that call, with the worker's wait
+    /// for its hub to allow the call.
     pub start: Duration,
     /// For each action, from when it's written. It ends inside the 60 seconds Claude gives a tool call, as
-    /// `docs/reference/claude-cli.md` says, so the agent hears why.
+    /// `docs/reference/claude-cli.md` says, so the agent hears why, unless its call waited behind the chat's others.
     pub action: Duration,
     /// To exit once its input closes.
     pub end: Duration,
@@ -25,7 +27,7 @@ pub struct Limits {
 
 impl Limits {
     pub const PRODUCT: Self =
-        Self { start: Duration::from_secs(30), action: Duration::from_secs(30), end: Duration::from_secs(5) };
+        Self { start: Duration::from_secs(20), action: Duration::from_secs(30), end: Duration::from_secs(5) };
 }
 
 #[derive(Debug, thiserror::Error)]

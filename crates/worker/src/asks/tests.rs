@@ -3,7 +3,7 @@ use protocol::fixtures;
 use protocol::model::WorkName;
 use protocol::worker::{
     BrowserAnswer, BrowserTool, CreateWorktree, NewWorktreeOn, PullRequestAnswer, ReadPullRequest, ReadWait,
-    RemoveWorktree, UseBrowser, WorktreeCreated, WorktreeRemoved,
+    RemoveWorktree, UseBrowser, UseComputer, WorktreeCreated, WorktreeRemoved,
 };
 
 use super::*;
@@ -95,6 +95,21 @@ async fn a_hub_that_never_answers_is_given_up_on() {
 
     assert_eq!(error.code, ErrorCode::Unavailable);
     assert!(asks.waiting.lock().as_ref().is_some_and(HashMap::is_empty), "it isn't waited for any more");
+}
+
+/// A chat's first call asks, then starts its helper and waits for its action, all inside the 60 seconds Claude gives
+/// a tool call, as `docs/reference/claude-cli.md` says, so the agent hears why it failed.
+#[tokio::test(start_paused = true)]
+async fn an_ask_to_use_the_computer_is_given_up_on_in_time_for_a_first_call_to_end_inside_claudes_limit() {
+    let (asks, _sent) = asks();
+    let started = tokio::time::Instant::now();
+
+    let error = asks.ask("s".into(), UseComputer {}).await.unwrap_err();
+    let waited = started.elapsed();
+
+    assert_eq!(error.code, ErrorCode::Unavailable);
+    let computer::Limits { start, action, .. } = computer::Limits::PRODUCT;
+    assert!(waited + start + action < Duration::from_mins(1), "{waited:?} + {start:?} + {action:?}");
 }
 
 /// Each is still waited for once two other asks, one after the other, have each been given up on.

@@ -5,8 +5,9 @@ use protocol::model::SessionId;
 use protocol::worker::{BrowserAnswer, BrowserToolName, UseBrowser};
 use serde_json::{Map, Value};
 
-use super::input::{Unread, changes, tool_of};
+use super::input::{changes, tool_of};
 use crate::asks::Asks;
+use crate::tools::input::Unread;
 use crate::tools::mcp::{Called, Code, RpcError};
 use crate::tools::{call_of, key_of};
 

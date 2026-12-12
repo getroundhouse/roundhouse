@@ -119,7 +119,8 @@ pub(crate) async fn start_agent(
     info!(name: "agent.started", pid, %session_id, %run, "Started an agent");
     // Replaces an entry whose process has gone. Its forwarder finishes delivering its last output.
     let holding = Arc::new(Holding::default());
-    let running = RunningAgent { process, run, holding: holding.clone(), tools: tools.clone() };
+    let leased = state.tools.computers.lease(&session_id);
+    let running = RunningAgent { process, run, holding: holding.clone(), tools: tools.clone(), _computer: leased };
     state.agents.lock().insert(session_id.clone(), running);
     let forwarding = forward_output(state.clone(), session_id, run, worktree, tools, holding, rx);
     forwarders.lock().await.spawn(forwarding.instrument(span));

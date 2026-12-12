@@ -59,6 +59,8 @@ pub(super) fn config(dir: &Path) -> Config {
         credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
         // Never run here, since nothing these start opens a terminal.
         pty_starter: "/bin/false".into(),
+        // Never run here, since nothing these start uses apps.
+        computer_helper: crate::ComputerHelper(Program::new("/bin/false", Vec::<String>::new())),
         machine: crate::testing::given(),
         refused: None,
         timers: crate::Timers::DEFAULT,

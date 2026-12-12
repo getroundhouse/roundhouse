@@ -42,7 +42,9 @@ pub use terminals::{
     TerminalStop, TerminalText, TerminalTyped, TerminalWatch,
 };
 pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
-pub use tools::{BROWSER_SERVER, ServeTools, TOOLS_SERVER, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL};
+pub use tools::{
+    BROWSER_SERVER, COMPUTER_SERVER, ServeTools, TOOLS_SERVER, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL,
+};
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,
     SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeFolder, WorktreeThere,

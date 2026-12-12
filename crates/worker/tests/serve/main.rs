@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod computer;
 mod git_credential;
 mod hellos;
 mod holding;
@@ -12,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use process::Program;
-use protocol::model::{AgentKind, RunId};
+use protocol::model::{AgentKind, RunId, SessionId};
 use protocol::worker::{
     AgentSpec, AskAnswer, AskOutcome, AskReply, Hello, PullRequestAnswer, RepoSource, RunningAgentsReply, ServeTools,
     SetupDone, SetupWorkspace, ToolsServing, ToolsToken, WORKER_PROTOCOL_VERSION, WorkerAsk, WorkerCall, WorkerFrame,
@@ -29,6 +30,8 @@ use worker::{Config, CredentialHelper, Deleter, serve};
 
 /// The daemon in the role that starts a terminal's shell, which these tests' own program, where the worker runs, lacks.
 const PTY_STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
+/// A chat's helper with pretend apps, as `computer-helper-standin` says.
+const COMPUTER_HELPER: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
 
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
@@ -140,20 +143,8 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     let token = server["headers"]["Authorization"].as_str().unwrap().strip_prefix("Bearer ").unwrap().to_string();
 
     let calling = tokio::spawn(async move { call_tool(port, &token).await });
-    let (id, session_id, ask) = timeout(Duration::from_secs(10), async {
-        loop {
-            if let WorkerFrame::Ask { id, session_id, ask } = next_frame(&mut frames).await {
-                return (id, session_id, ask);
-            }
-        }
-    })
-    .await
-    .expect("the hub was never asked");
-    let answer = AskAnswer {
-        answer: id,
-        outcome: AskOutcome::Response(AskReply::PullRequest(PullRequestAnswer { pull_request: None })),
-    };
-    hub_write.write_all(&frame::encode(&answer).unwrap()).await.unwrap();
+    let answer = AskReply::PullRequest(PullRequestAnswer { pull_request: None });
+    let (session_id, ask) = hub_answers(&mut frames, &mut hub_write, answer).await;
     let response = timeout(Duration::from_secs(10), calling).await.expect("the call was never answered").unwrap();
 
     assert_eq!((session_id.as_str(), ask), ("s", WorkerAsk::PullRequest));
@@ -194,6 +185,7 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
         // Never run here, since nothing these start asks git for a credential.
         credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
         pty_starter: PathBuf::from(PTY_STARTER),
+        computer_helper: worker::ComputerHelper(Program::new(COMPUTER_HELPER, ["ready"])),
         machine: process::testing::git_environment().given(),
         refused: None,
         timers: worker::Timers::DEFAULT,
@@ -303,6 +295,26 @@ async fn next_frame<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> W
     frame::decode(line.as_bytes()).unwrap()
 }
 
+/// Answers the worker's next ask with `answer`, saying which chat asked what.
+async fn hub_answers<R: AsyncRead + Unpin>(
+    frames: &mut Lines<BufReader<R>>,
+    hub_write: &mut WriteHalf<DuplexStream>,
+    answer: AskReply,
+) -> (SessionId, WorkerAsk) {
+    let (id, session_id, ask) = timeout(Duration::from_secs(10), async {
+        loop {
+            if let WorkerFrame::Ask { id, session_id, ask } = next_frame(frames).await {
+                return (id, session_id, ask);
+            }
+        }
+    })
+    .await
+    .expect("the hub was never asked");
+    let answer = AskAnswer { answer: id, outcome: AskOutcome::Response(answer) };
+    hub_write.write_all(&frame::encode(&answer).unwrap()).await.unwrap();
+    (session_id, ask)
+}
+
 async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) -> WorkerOutcome {
     timeout(Duration::from_secs(10), async {
         loop {
@@ -320,14 +332,19 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
 /// Calls `get_pull_request` as the Claude CLI does, offering tasks. The fake agent's
 /// `tools/stand-ins/fake-claude/src/mcp.rs` writes the same, so a change goes in both.
 async fn call_tool(port: u16, token: &str) -> String {
+    call_tool_at(port, token, "/mcp", "get_pull_request", "{}").await
+}
+
+/// Calls the tool `name` of the worker's server at `path` with `arguments`, as [`call_tool`] calls Roundhouse's.
+async fn call_tool_at(port: u16, token: &str, path: &str, name: &str, arguments: &str) -> String {
     let meta = r#"{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/tasks":{}}},"claudecode/toolUseId":"toolu_1"}"#;
     let body = format!(
-        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"get_pull_request","arguments":{{}},"_meta":{meta}}}}}"#
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{arguments},"_meta":{meta}}}}}"#
     );
     let request = format!(
-        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
          Content-Type: application/json\r\nMCP-Protocol-Version: 2026-07-28\r\nMcp-Method: tools/call\r\n\
-         Mcp-Name: get_pull_request\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+         Mcp-Name: {name}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();

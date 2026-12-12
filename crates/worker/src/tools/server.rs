@@ -15,13 +15,15 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::task::{AbortHandle, JoinSet};
 use tracing::{info, warn};
 
-use super::http;
 use super::proxy::Proxy;
+use super::{Computers, http};
 use crate::asks::Asks;
 
 pub(super) const PATH: &str = "/mcp";
 
 pub(super) const BROWSER_PATH: &str = "/browser";
+
+pub(super) const COMPUTER_PATH: &str = "/computer";
 
 /// Something listening on 127.0.0.1 answers at once, and nothing listening refuses at once, so this is only reached
 /// by something stuck, which isn't worth taking the port over.
@@ -30,11 +32,11 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 /// Long enough for a connection that failed to be taken, such as for want of file descriptors, to free what it needs.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-/// More than four agents keep open, which is 96: each up to two to each of the worker's two servers, and to each of ten
-/// of the hub's one for a call under way and one for its stream of events. A connection to a hub's server takes a
-/// second descriptor, for the worker's connection to it, so this many take 192 of the 256 a Mac gives a process when
-/// sixteen are to the worker's servers, as four agents' are, and 208 at most, leaving 48 to agents, git and scripts.
-/// *Unconfirmed:* that 48 is enough.
+/// As many as four agents keep open: each up to two to each of the worker's three servers, and to each of ten of the
+/// hub's one for a call under way and one for its stream of events. A connection to a hub's server takes a second
+/// descriptor, for the worker's connection to it, so this many take 184 of the 256 a Mac gives a process when 24 are to
+/// the worker's servers, as four agents' are, and 208 at most. Four chats' helpers take two more each, for their input
+/// and output, leaving 40 to agents, git and scripts. *Unconfirmed:* that 40 is enough.
 pub(super) const MAX_CONNECTIONS: usize = 104;
 
 #[derive(Debug)]
@@ -57,6 +59,8 @@ pub(crate) struct Tools {
     /// Kept while the worker runs, since a session's token doesn't change.
     pub(super) tokens: Mutex<HashMap<ToolsToken, Arc<Caller>>>,
     pub(crate) proxy: Proxy,
+    /// Each chat's helper for using apps, which the `computer` server's tools act through.
+    pub(crate) computers: Arc<Computers>,
     /// Held while it starts serving, so two agents starting at once can't start two servers, and one can't start once
     /// the worker is stopping.
     pub(super) serving: tokio::sync::Mutex<Serving>,
@@ -73,9 +77,17 @@ pub(super) enum Serving {
 }
 
 impl Tools {
-    pub(crate) fn new(asks: Arc<Asks>, build: Build, wait_poll: Duration) -> Self {
+    pub(crate) fn new(asks: Arc<Asks>, build: Build, wait_poll: Duration, computers: Computers) -> Self {
         let (tokens, serving) = (Mutex::new(HashMap::new()), tokio::sync::Mutex::new(Serving::NotYet));
-        Self { asks, build, wait_poll, tokens, proxy: Proxy::default(), serving }
+        let computers = Arc::new(computers);
+        Self { asks, build, wait_poll, tokens, proxy: Proxy::default(), computers, serving }
+    }
+
+    /// Its chats' helpers are stand-ins, which record their PIDs nowhere a test reads.
+    #[cfg(test)]
+    pub(crate) fn for_a_test(asks: Arc<Asks>) -> Self {
+        let computers = Computers::stand_in(PathBuf::from("/no/records"));
+        Self::new(asks, Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll, computers)
     }
 
     pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) {

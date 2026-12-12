@@ -37,3 +37,4 @@ pub use deleting::{Deleter, delete_trees};
 pub use git_environment::{CredentialHelper, answer_credential_request};
 pub use serve::{Config, DialFailed, serve, serve_dialing};
 pub use timers::Timers;
+pub use tools::ComputerHelper;

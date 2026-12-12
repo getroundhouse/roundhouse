@@ -35,7 +35,7 @@ use crate::deleting::Deleter;
 use crate::git::{ChangeSummaries, Clones};
 use crate::git_environment::{CredentialHelper, GitEnvironment};
 use crate::terminals::Terminals;
-use crate::tools::Tools;
+use crate::tools::{ComputerHelper, Computers, Lease, Tools};
 use crate::{git, setup};
 
 /// Enough to see what went wrong, without sending a whole install log across.
@@ -62,6 +62,8 @@ pub struct Config {
     /// The daemon, which starts a terminal's shell on its PTY on Unix, so the worker doesn't fork, as `process::OnPty`
     /// says. Windows doesn't run it.
     pub pty_starter: PathBuf,
+    /// What runs each chat's helper for using apps.
+    pub computer_helper: ComputerHelper,
     /// What every process the worker starts is given beyond the worker's own environment, before the hub's git
     /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes
     /// git's repository variables out of it, as `git::in_no_repository` says.
@@ -78,6 +80,8 @@ pub(super) struct RunningAgent {
     pub(super) holding: Arc<Holding>,
     /// The hub's tool servers as the agent was last given them, which say which of those it reports are the hub's.
     pub(super) tools: Given,
+    /// Ends the chat's helper as the agent's entry goes, which every way an agent ends comes to.
+    pub(super) _computer: Lease,
 }
 
 pub(super) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
@@ -122,6 +126,11 @@ impl State {
     }
 }
 
+fn computers(config: &Config) -> Computers {
+    let records = config.state_dir.join(AGENTS_DIR);
+    Computers::new(config.computer_helper.clone(), config.machine.clone(), records, computer::Limits::PRODUCT)
+}
+
 /// Outlives each hub's connection.
 #[derive(Clone)]
 pub(super) struct Worker {
@@ -161,7 +170,7 @@ impl Worker {
                 config.timers,
             ),
             outbox,
-            tools: Arc::new(Tools::new(asks.clone(), config.build, config.timers.wait_poll)),
+            tools: Arc::new(Tools::new(asks.clone(), config.build, config.timers.wait_poll, computers(&config))),
             clones: Clones::new(config.clones_dir.clone()),
             changes: ChangeSummaries::default(),
             config,

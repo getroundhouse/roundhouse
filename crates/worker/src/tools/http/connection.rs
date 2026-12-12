@@ -17,7 +17,7 @@ use tokio::net::TcpStream;
 use tracing::debug;
 
 use super::super::mcp::{Code, Headers, Reply, Said, Served};
-use super::super::{BROWSER_PATH, PATH, Tools, mcp, proxy};
+use super::super::{BROWSER_PATH, COMPUTER_PATH, PATH, Tools, mcp, proxy};
 use super::{AnswerBody, empty, whole};
 use crate::tools::Caller;
 
@@ -62,6 +62,7 @@ impl Route {
         match path {
             PATH => Some(Route::Own(Served::Roundhouse)),
             BROWSER_PATH => Some(Route::Own(Served::Browser)),
+            COMPUTER_PATH => Some(Route::Own(Served::Computer)),
             _ => proxy::server_in(path).map(Route::Server),
         }
     }
@@ -128,7 +129,7 @@ async fn call(
     headers: &HeaderMap,
     body: &Bytes,
 ) -> Response<AnswerBody> {
-    match mcp::answer(served, &tools.asks, tools.build, tools.wait_poll, caller, &headers_of(headers), body).await {
+    match mcp::answer(served, tools, caller, &headers_of(headers), body).await {
         Reply::Accepted => empty(StatusCode::ACCEPTED),
         Reply::Answer(answer) => {
             let status = match &answer.outcome {

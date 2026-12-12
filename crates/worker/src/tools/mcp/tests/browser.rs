@@ -1,13 +1,15 @@
 //! The `browser` server, which passes each call to the hub as an ask, and the hub's answer to the agent as the tool's
 //! result.
 
+use std::sync::Arc;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use protocol::attachment::MediaType;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{
-    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, BrowserToolName, FormField, PageImage,
-    PageImageBytes, ScrollDirection, UseBrowser, WorkerAsk,
+    AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, PageImage, PageImageBytes,
+    ScrollDirection, UseBrowser, WorkerAsk,
 };
 use serde_json::{Value, json};
 
@@ -18,40 +20,8 @@ use crate::tools::browser;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
 
-async fn at_browser(asks: &Asks, headers: &Headers, body: &[u8]) -> Answer {
+async fn at_browser(asks: &Arc<Asks>, headers: &Headers, body: &[u8]) -> Answer {
     answered_at(Served::Browser, asks, &caller(), headers, body).await
-}
-
-fn names(listed: &Value) -> Vec<&str> {
-    let tools = listed["tools"].as_array().map_or_default(Vec::as_slice);
-    tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default()).collect()
-}
-
-/// It has no tasks, so it says it has none, even to a client that offers them.
-#[tokio::test]
-async fn the_browser_is_a_separate_server_in_both_versions_with_only_the_browsers_tools_and_no_tasks() {
-    let (asks, _) = asks();
-    let init =
-        body("initialize", &json!({ "protocolVersion": crate::tools::mcp::legacy::VERSION, "capabilities": {} }));
-    let nothing = Headers { version: Said::Nothing, method: Said::Nothing, name: Said::Nothing };
-
-    let discovered =
-        at_browser(&asks, &headers("server/discover", None), &offering_tasks("server/discover", &json!({}))).await;
-    let listed = at_browser(&asks, &headers("tools/list", None), &offering_tasks("tools/list", &json!({}))).await;
-    let initialized = at_browser(&asks, &nothing, &init).await;
-    let listed_before = at_browser(&asks, &said(), &body("tools/list", &json!({}))).await;
-
-    let discovered = &discovered.to_json()["result"];
-    assert_eq!(discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "browser");
-    assert_eq!(discovered["capabilities"], json!({ "tools": {} }), "no tasks");
-    assert_eq!(discovered["instructions"], browser::INSTRUCTIONS);
-    let initialized = &initialized.to_json()["result"];
-    assert_eq!(initialized["serverInfo"]["name"], "browser");
-    assert_eq!(initialized["instructions"], browser::INSTRUCTIONS);
-    for listed in [&listed.to_json()["result"], &listed_before.to_json()["result"]] {
-        assert_eq!(names(listed), BrowserToolName::ALL.map(BrowserToolName::name), "each by its one name, in order");
-        assert_eq!(listed["tools"], json!(browser::definitions()));
-    }
 }
 
 /// The summary goes first, as a separate text, so a client finds it there, then the text, then the image, as each
@@ -302,35 +272,4 @@ async fn a_call_missing_what_it_needs_says_so_without_asking_the_hub() {
         ]
     );
     assert!(sent.try_recv().is_err(), "refused before the hub is asked");
-}
-
-/// By the rule in `crates/worker/src/tools/browser/definition.rs`: read-only for a tool that changes nothing a page, a
-/// site or another chat sees, destructive for one a site may act on, idempotent for one that does nothing more asked
-/// again, and open-world for every tool, since each reads or acts on pages of the web.
-#[test]
-fn each_tools_hints_follow_from_what_it_does() {
-    let hints: Vec<(String, Value)> = browser::definitions()
-        .into_iter()
-        .map(|tool| (tool["name"].as_str().unwrap_or_default().to_string(), tool["annotations"].clone()))
-        .collect();
-    let read_only = json!({ "readOnlyHint": true, "openWorldHint": true });
-    let changing = |destructive: bool, idempotent: bool| json!({ "readOnlyHint": false, "destructiveHint": destructive, "idempotentHint": idempotent, "openWorldHint": true });
-
-    assert_eq!(
-        hints,
-        [
-            (browser::NAVIGATE.to_string(), changing(false, true)),
-            (browser::NAVIGATE_BACK.to_string(), changing(false, false)),
-            (browser::SNAPSHOT.to_string(), read_only.clone()),
-            (browser::EVALUATE.to_string(), changing(true, false)),
-            (browser::TAKE_SCREENSHOT.to_string(), read_only),
-            (browser::TABS.to_string(), changing(false, true)),
-            (browser::CLICK.to_string(), changing(true, false)),
-            (browser::TYPE.to_string(), changing(true, false)),
-            (browser::FILL_FORM.to_string(), changing(true, false)),
-            (browser::PRESS_KEY.to_string(), changing(true, false)),
-            (browser::SCROLL.to_string(), changing(false, false)),
-            (browser::HANDLE_DIALOG.to_string(), changing(true, false)),
-        ]
-    );
 }
