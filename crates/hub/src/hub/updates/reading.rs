@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
-use update_feed::{BadChecksum, Feed, HubArchive, Unsigned, UpdateFeedKey};
+use update_feed::{Archive, BadChecksum, Feed, Unsigned, UpdateFeedKey};
 
 use crate::published_workers::ReleasedHubs;
 
@@ -90,7 +90,7 @@ pub(super) enum FetchArchiveError {
 /// signature covers.
 pub(super) fn fetch_archive(
     feed: &UpdateFeed,
-    archive: &HubArchive,
+    archive: &Archive,
     downloads: &Path,
 ) -> Result<PathBuf, FetchArchiveError> {
     let name = Path::new(&archive.file_name);

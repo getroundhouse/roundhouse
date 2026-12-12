@@ -3,7 +3,7 @@ use std::sync::Arc;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::paths::SERVICE_UPDATE_DIR;
 use tracing::info;
-use update_feed::HubArchive;
+use update_feed::Archive;
 
 use super::looking::{Source, Starting};
 use super::placing::place;
@@ -31,7 +31,7 @@ impl Hub {
     }
 
     /// What it downloaded goes either way, and what an update cut short left goes as the next hub starts.
-    async fn update(self: Arc<Self>, source: Source, version: String, archive: HubArchive) {
+    async fn update(self: Arc<Self>, source: Source, version: String, archive: Archive) {
         let downloads = source.service_builds.join(SERVICE_UPDATE_DIR);
         let placed = tokio::task::spawn_blocking(move || {
             let _ = std::fs::remove_dir_all(&downloads);

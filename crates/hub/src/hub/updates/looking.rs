@@ -10,7 +10,7 @@ use providers::WorkerBinary;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::MissedTickBehavior;
 use tracing::{info, warn};
-use update_feed::HubArchive;
+use update_feed::Archive;
 
 use super::reading::{UpdateFeed, read};
 use crate::hub::Hub;
@@ -47,7 +47,7 @@ impl Source {
         retry_after: Duration,
         targets: &[WorkerTarget],
         files: &[WorkerBinary],
-    ) -> Result<Option<(String, HubArchive)>, String> {
+    ) -> Result<Option<(String, Archive)>, String> {
         let read = read(&self.feed, retry_after).map_err(|e| e.to_string())?;
         let hubs = self.feed.hubs();
         for (version, archive) in read.hub_updates(self.running, oldest).map_err(|e| e.to_string())? {
@@ -74,7 +74,7 @@ struct Found {
 
 struct Look {
     /// `None` when no newer release is one the hub can update to.
-    archive: Option<(String, HubArchive)>,
+    archive: Option<(String, Archive)>,
     looked_at_ms: i64,
     /// Why the read failed, which left `archive` as the read before found it.
     problem: Option<String>,
@@ -148,7 +148,7 @@ impl Hub {
 
     /// Keeps which release the feed offers, or lets go of it if the feed couldn't be read. It's called before the
     /// record says the read, so the record's copy holds what the read found.
-    async fn release_offered(&self, read: &Result<Option<(String, HubArchive)>, String>) {
+    async fn release_offered(&self, read: &Result<Option<(String, Archive)>, String>) {
         match read {
             Ok(newer) => {
                 let offered = ReleaseOffer { version: newer.as_ref().map(|(version, _)| version.clone()) };
@@ -199,12 +199,12 @@ pub(super) struct FoundNow<'a> {
 
 /// `UnderWay` is what a request sent again after its reply was lost finds.
 pub(super) enum Starting {
-    Starts { version: String, archive: HubArchive },
+    Starts { version: String, archive: Archive },
     UnderWay,
 }
 
 impl FoundNow<'_> {
-    fn read(&mut self, read: Result<Option<(String, HubArchive)>, String>, looked_at_ms: i64) {
+    fn read(&mut self, read: Result<Option<(String, Archive)>, String>, looked_at_ms: i64) {
         let before = self.found.look.take().and_then(|look| look.archive);
         let (archive, problem) = match read {
             Ok(newer) => (newer, None),

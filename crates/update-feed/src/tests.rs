@@ -42,7 +42,7 @@ fn the_fixture_the_publisher_s_tests_check_says_its_floors_and_where_its_archive
 
     let releases: Vec<_> = feed.releases().collect();
 
-    let archive = HubArchive {
+    let archive = Archive {
         file_name: "Roundhouse-0.1.1-macos-arm64-hub.tar.gz".into(),
         size: 512,
         sha256: "89ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF01234567".into(),
@@ -226,7 +226,7 @@ fn a_hub_whose_version_isnt_a_release_s_is_refused() {
 
 #[test]
 fn an_archive_s_checksum_reads_as_its_bytes_in_either_case_and_anything_else_is_refused() {
-    let archive = |sha256: &str| HubArchive { file_name: "hub.tar.gz".into(), size: 1, sha256: sha256.into() };
+    let archive = |sha256: &str| Archive { file_name: "hub.tar.gz".into(), size: 1, sha256: sha256.into() };
     let lower = "00ff".repeat(16);
 
     assert_eq!(archive(&lower).sha256_bytes().unwrap(), [0x00, 0xff].repeat(16).as_slice());

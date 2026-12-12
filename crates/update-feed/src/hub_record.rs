@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 
-use crate::{HubArchive, Unsigned, UpdateFeedKey};
+use crate::{Archive, Unsigned, UpdateFeedKey};
 
 /// The channel that publishes the hub whose daemon is the worker for machines of `target`, as
 /// `tools/package/publish.py` names it. Only Linux's, since only a Linux hub's archive holds the worker at its top.
@@ -40,7 +40,7 @@ struct Said {
     #[serde(rename = "Version")]
     version: String,
     #[serde(flatten)]
-    archive: HubArchive,
+    archive: Archive,
 }
 
 impl HubRecord<'_> {
@@ -61,7 +61,7 @@ impl HubRecord<'_> {
     /// What `record` says of the archive, once `signature` is `key`'s of exactly `record`, and it's the record of this
     /// release's archive. A record is signed apart from the name it's published under, so only what it says tells one
     /// release's from another's.
-    pub fn read(&self, record: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Result<HubArchive, BadRecord> {
+    pub fn read(&self, record: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Result<Archive, BadRecord> {
         key.verify(record, signature)?;
         let Said { version, archive } = serde_json::from_slice(record)?;
         if version != self.version {
