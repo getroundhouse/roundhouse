@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use update_feed::{Providers, UpdateFeedKey};
+use update_feed::{Providers, UpdateFeedKey, names_a_file};
 
 pub(crate) struct Work {
     dir: PathBuf,
@@ -80,13 +80,6 @@ impl Work {
             .context("the list of providers to publish isn't signed with the feed's key")?;
         Ok((pair, providers))
     }
-}
-
-/// Whether `name` is lowercase words joined by hyphens, starting with a letter, as a channel and a provider are named,
-/// since each is part of a published file's name.
-pub(crate) fn names_a_file(name: &str) -> bool {
-    let word = |word: &str| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
-    name.starts_with(|first: char| first.is_ascii_lowercase()) && name.split('-').all(word)
 }
 
 /// `None` where the folder has no list. A list with no signature beside it has an empty one, which matches nothing.

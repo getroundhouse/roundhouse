@@ -6,8 +6,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use serde::Deserialize;
-
-use crate::work::names_a_file;
+use update_feed::names_a_file;
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

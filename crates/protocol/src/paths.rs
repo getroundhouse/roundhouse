@@ -130,6 +130,8 @@ pub struct Paths {
     /// The providers this hub runs workspaces on, besides the local one. *Not built:* naming them in the hub's
     /// settings.
     pub providers: PathBuf,
+    /// The program of each provider an entry names a published one for, as the hub last fetched it.
+    pub providers_dir: PathBuf,
     /// A copy of the daemon for each stamped build that has started a hub here. See [`Paths::hub_copy`].
     pub daemons_dir: PathBuf,
     /// The hub's browser: its builds of Chrome, the profile of the one that runs, and its log.
@@ -177,6 +179,7 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
         worker_logs_dir: data_dir.join("worker-logs"),
         logins_dir: data_dir.join(LOGINS_DIR),
         providers: data_dir.join("providers.json"),
+        providers_dir: data_dir.join("providers"),
         daemons_dir: data_dir.join("daemons"),
         browser_dir: data_dir.join("browser"),
         workspaces_root,

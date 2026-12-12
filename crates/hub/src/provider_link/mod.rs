@@ -24,7 +24,9 @@ mod published_tests;
 pub(crate) mod tests;
 
 mod connection;
+mod opening;
 
-pub(crate) use connection::{ADAPTER_GRACE, AdapterCommand, AdapterProvider, process};
+pub(crate) use connection::{ADAPTER_GRACE, AdapterProvider};
+pub(crate) use opening::{AdapterCommand, Program, process};
 #[cfg(test)]
-pub(crate) use connection::{Open, Opened};
+pub(crate) use opening::{Open, Opened};

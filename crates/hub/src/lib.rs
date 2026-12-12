@@ -26,6 +26,7 @@ mod names;
 mod pasted_token;
 mod provider_link;
 mod provider_set;
+mod published_providers;
 mod published_workers;
 mod run;
 mod server;

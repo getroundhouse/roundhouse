@@ -14,35 +14,19 @@ use protocol::provider::{
 };
 use protocol::{Build, frame};
 use providers::{Capabilities, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::AsyncRead;
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tracing::{info, warn};
 
+use super::opening::{Open, Opened};
 use crate::calls::{Calls, NotSent};
-use crate::child_process::{ChildProcess, Spawned, Stderr};
+use crate::child_process::ChildProcess;
 use crate::frames::FrameReader;
-use crate::machine_environment::MachineEnvironment;
 use crate::published_workers::PublishedWorkers;
-use crate::{child_process, versions};
+use crate::versions;
 
 /// How long an adapter gets to exit once its stdin closes.
 pub(crate) const ADAPTER_GRACE: Duration = Duration::from_secs(5);
-
-#[derive(Clone, Debug)]
-pub(crate) struct AdapterCommand {
-    pub program: String,
-    pub args: Vec<String>,
-}
-
-/// An adapter in a test has no process.
-pub(crate) struct Opened {
-    pub reader: Box<dyn AsyncRead + Send + Unpin>,
-    pub writer: Box<dyn AsyncWrite + Send + Unpin>,
-    pub process: Option<ChildProcess>,
-}
-
-/// A process for real, and something in-process in tests.
-pub(crate) type Open = Box<dyn Fn() -> io::Result<Opened> + Send + Sync>;
 
 pub(crate) struct AdapterProvider {
     pub(super) name: String,
@@ -107,8 +91,11 @@ impl AdapterProvider {
         if *shut.borrow() {
             return Err(shutting_down());
         }
-        let opened =
-            (self.open)().map_err(|e| ProviderError::io(format!("starting provider {}'s adapter", self.name), e))?;
+        let opened = tokio::select! {
+            opened = (self.open)() => opened,
+            _ = shut.wait_for(|shut| *shut) => return Err(shutting_down()),
+        };
+        let opened = opened.map_err(|e| ProviderError::io(format!("starting provider {}'s adapter", self.name), e))?;
         let connection = Connection::start(opened);
         let hello = Hello {
             protocol_version: versions::PROVIDERS.newest,
@@ -184,15 +171,6 @@ fn timed_out() -> io::Error {
 
 fn unexpected(response: &ProviderResponse) -> ProviderError {
     ProviderError::io("a provider's adapter", io::Error::other(format!("unexpected answer {response:?}")))
-}
-
-/// What it writes to stderr goes to the hub's stderr.
-pub(crate) fn process(command: AdapterCommand, machine: MachineEnvironment) -> Open {
-    Box::new(move || {
-        let Spawned { process, reader, writer } =
-            child_process::spawn(&command.program, &command.args, &[], &machine, Stderr::Hubs)?;
-        Ok(Opened { reader, writer, process: Some(process) })
-    })
 }
 
 pub(super) struct Connection {

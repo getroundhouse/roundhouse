@@ -7,6 +7,13 @@
 //! {"default": "incus", "providers": [{"name": "incus", "program": "/path/to/roundhouse-incus", "args": []}]}
 //! ```
 //!
+//! An entry can name a published provider in place of a program, which the hub fetches and keeps current, as
+//! `published_providers` says:
+//!
+//! ```json
+//! {"default": "microsandbox", "providers": [{"name": "microsandbox", "provider": "microsandbox"}]}
+//! ```
+//!
 //! An entry can say `"set_up_github": false`, and the file can name the worker builds for other machines:
 //!
 //! ```json
@@ -30,4 +37,4 @@ mod tests;
 
 mod configuration;
 mod worker_builds;
-pub(crate) use configuration::ProviderSet;
+pub(crate) use configuration::{Making, ProviderSet};

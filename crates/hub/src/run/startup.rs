@@ -17,7 +17,8 @@ use crate::browser_sessions::{BrowserBuilds, HubBrowser};
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
-use crate::provider_set::ProviderSet;
+use crate::provider_set::{Making, ProviderSet};
+use crate::published_providers::PublishedProviders;
 use crate::published_workers::{PublishedWorkers, ReleasedHubs};
 use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
@@ -168,9 +169,16 @@ fn load_providers(
         hub_address_file: Some(paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE)),
     }));
     let hub_id = store.hub_id().map_err(HubError::OpenDatabase)?;
-    let hello_within = timers.adapter_hello_within;
-    let published = Arc::new(PublishedWorkers::of_build(released_hubs, build));
-    let providers = ProviderSet::load(local, &paths.providers, &hub_id, build, hello_within, machine, &published);
+    let fetched = PublishedProviders::new(released_hubs.clone(), update_feed::HUB_CHANNEL, paths.providers_dir.clone());
+    let making = Making {
+        hub_id: &hub_id,
+        build,
+        adapter_hello_within: timers.adapter_hello_within,
+        machine,
+        workers: &Arc::new(PublishedWorkers::of_build(released_hubs, build)),
+        providers: &Arc::new(fetched),
+    };
+    let providers = ProviderSet::load(local, &paths.providers, &making);
     // Before any client reads the settings, so none is told of the providers an earlier run had.
     let (left, set_up) = (providers.left_to_machine(), providers.set_up_github());
     store.record_github_providers(&left, &set_up).map_err(HubError::OpenDatabase)?;
