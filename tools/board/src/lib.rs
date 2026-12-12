@@ -25,10 +25,11 @@ mod view;
 
 pub use id::{BadId, Id};
 pub use listed::Listed;
+pub use model::DrawnAt;
 pub use program::run;
 pub use refusal::{Place, Problem, Refusal};
 pub use render::{
-    Changed, READ_WHOLE, RenderError, Rendered, Warning, changed, compare, look, outlined, overview, render,
-    render_in_pieces,
+    Changed, Framed, READ_WHOLE, RenderError, Rendered, Warning, changed, compare, frames, look, outlined, overview,
+    render, render_in_pieces,
 };
 pub use screens::Screens;

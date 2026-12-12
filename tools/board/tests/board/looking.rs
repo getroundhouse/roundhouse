@@ -1,5 +1,6 @@
 //! What an agent looks with in place of a picture of the whole board: one part where it is, the whole board shrunk
-//! and marked, parts side by side, and what changed since the last picture.
+//! and marked, parts side by side, and what changed since the last picture. And each component a board frames, cut
+//! from where it is, as a test of its pictures compares them.
 
 use board::prelude::*;
 use board::{Id, READ_WHOLE, RenderError};
@@ -12,16 +13,22 @@ fn id(id: &str) -> Id {
     Id::new(id).unwrap()
 }
 
-/// An element's left, top, right and bottom in the board's picture, from its line of the outline, which gives them in
-/// points, taken out to whole points.
-fn pixels(outline: &str, element: &str) -> (u32, u32, u32, u32) {
+/// An element's left, top, width and height in points, from its line of the outline.
+fn at(outline: &str, element: &str) -> [f32; 4] {
     let line = outline.lines().find(|line| line.trim_start().starts_with(element)).unwrap();
     let (_, at) = line.rsplit_once("  ").unwrap();
     let numbers: Vec<f32> = at.split([',', '×']).map(|number| number.trim().parse().unwrap()).collect();
-    let [left, top, width, height] = numbers[..] else { panic!("{line}") };
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "whole points inside a small board")]
-    let whole = |points: f32| points as u32 * 2;
-    (whole(left.floor()), whole(top.floor()), whole((left + width).ceil()), whole((top + height).ceil()))
+    numbers[..].try_into().unwrap_or_else(|_| panic!("{line}"))
+}
+
+/// An element's left, top, right and bottom in the board's picture, at two pixels to a point, taken out to whole
+/// pixels.
+fn pixels(outline: &str, element: &str) -> (u32, u32, u32, u32) {
+    let [left, top, width, height] = at(outline, element);
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "whole pixels inside a small board")]
+    let whole = |pixels: f32| pixels as u32;
+    let (before, after) = (|points: f32| whole((points * 2.0).floor()), |points: f32| whole((points * 2.0).ceil()));
+    (before(left), before(top), after(left + width), after(top + height))
 }
 
 #[test]
@@ -59,6 +66,88 @@ fn look_names_what_an_element_holds_and_refuses_one_a_component_draws() {
         matches!(&nothing, Some(RenderError::NoSuchElement { nearest, .. }) if nearest == &["field"]),
         "{nothing:?}"
     );
+}
+
+/// A row that opens another screen, which has a chevron only in a compact layout, in a box narrower than a compact
+/// window, a chip, and a row that holds a chip.
+fn framed() -> Board {
+    board("T").of([section("S").of([
+        stack()
+            .width(300)
+            .of([holder("opens", look::list_row("opens", RowSize::Regular).opens()).of([text("Settings")])]),
+        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")),
+        holder("holds", look::list_row("holds", RowSize::Regular))
+            .of([frame("held", look::chip(ChipKind::Folder, ChipSize::Regular, "src"))]),
+    ])])
+}
+
+#[test]
+fn each_component_a_board_frames_is_cut_from_the_board_as_its_drawn_whole() {
+    let board = checked(framed);
+    let whole = board::render(&board, None).unwrap().image;
+    let outline = board::outlined(&board, None).unwrap();
+
+    let framed = board::frames(&board).unwrap();
+
+    let ids: Vec<&str> = framed.iter().map(|framed| framed.id.as_str()).collect();
+    assert_eq!(ids, ["opens", "chip", "holds"], "the outermost of each, in the order they're written");
+    for (framed, element) in framed.iter().zip(["ListRow #opens", "Chip #chip", "ListRow #holds"]) {
+        let (left, top, right, bottom) = pixels(&outline, element);
+        let cut = imageops::crop_imm(&whole, left, top, right - left, bottom - top).to_image();
+        assert!(framed.image == cut, "{element} isn't as the whole board draws it");
+    }
+}
+
+/// A chip drawn for what the board is, at each reach in a compact layout, and as a phone draws it.
+fn drawn_for_each() -> Board {
+    board("T").of([section("S").of([
+        frame("alone", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")),
+        each(Reach::ALL).down([Width::Compact]).draws(at_a_width),
+        each([Combination::PHONE]).draws(as_drawn),
+    ])])
+}
+
+fn at_a_width(_: Reach, _: Width) -> Part {
+    frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs"))
+}
+
+fn as_drawn(_: Combination) -> Part {
+    frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs"))
+}
+
+#[test]
+fn each_component_a_board_frames_says_its_reach_input_and_width() {
+    let framed = board::frames(&checked(drawn_for_each)).unwrap();
+
+    let named: Vec<String> =
+        framed.iter().map(|framed| format!("{}/{}", framed.drawn_at.called(), framed.id)).collect();
+
+    let as_the_board = "desk.pointer.wide/alone";
+    let at_each_reach = ["desk.pointer.compact/desk.compact.chip", "handheld.pointer.compact/handheld.compact.chip"];
+    assert_eq!(named, [as_the_board, at_each_reach[0], at_each_reach[1], "handheld.touch.wide/phone.chip"]);
+}
+
+/// A chip alone, and under a line of words, which puts it on a half point.
+fn alone() -> Board {
+    board("T").of([section("S").of([frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs"))])])
+}
+
+fn under_words() -> Board {
+    board("T").of([section("S").of([
+        text("Words").typeset(Type::Body),
+        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")),
+    ])])
+}
+
+#[test]
+fn a_component_on_a_half_point_is_cut_as_it_is_on_a_whole_one() {
+    let (alone, under_words) = (checked(alone), checked(under_words));
+    let [_, top, _, _] = at(&board::outlined(&under_words, None).unwrap(), "Chip #chip");
+    assert_eq!(top.fract(), 0.5, "the words put the chip on a half point");
+
+    let (still, moved) = (board::frames(&alone).unwrap(), board::frames(&under_words).unwrap());
+
+    assert!(still[0].image == moved[0].image, "a half point's move changed its picture");
 }
 
 fn taller_than_is_read_whole() -> Board {

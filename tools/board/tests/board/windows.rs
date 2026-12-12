@@ -91,15 +91,20 @@ fn beside_a_window_not_drawn() -> Board {
 }
 
 #[test]
-fn a_part_drawn_alone_needs_only_the_pictures_it_shows() {
+fn a_part_drawn_alone_or_a_board_with_only_its_approved_screens_needs_no_other_picture() {
     let (_approved, _asked, screens) = gallery(&[]);
     let board = Checked::new(beside_a_window_not_drawn, &screens).unwrap();
 
     let alone = board::render(&board, Some(&Id::new("approved").unwrap())).map(|drawn| drawn.image.width());
     let whole = board::render(&board, None).err();
+    let approved_only = board.clone().with_approved_screens_only();
+    let without = board::outlined(&approved_only, None);
 
     assert!(matches!(alone, Ok(96)), "the approved picture, with the window beside it not drawn: {alone:?}");
     assert!(matches!(whole, Some(RenderError::NotDrawn { .. })), "{whole:?}");
+    let without = without.unwrap();
+    assert!(without.contains("screen #approved"), "the approved screen is kept:\n{without}");
+    assert!(without.contains("stack #window"), "the window is an empty box, keeping its ID:\n{without}");
 }
 
 fn ringed_past_it() -> Board {

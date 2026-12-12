@@ -5,7 +5,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use gpui_kit::{AnyElement, App, IntoElement as _, Window};
-use look::DrawnFor;
+use look::{DrawnFor, Input, Reach, Width};
 
 use super::Board;
 use super::board::{Choice, Question};
@@ -31,10 +31,67 @@ impl For {
     }
 }
 
-/// Draws what's built inside it for a value, as [`DrawnFor::around`] does. What's built reads the value as it's built,
-/// so it's built inside.
+/// What part of a board is drawn for, one value of each dimension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawnAt {
+    pub reach: Reach,
+    pub input: Input,
+    pub width: Width,
+}
+
+impl DrawnAt {
+    /// What a board is drawn for where no copy of `each` it's in says otherwise: a computer's reach and input, in a
+    /// wide layout.
+    pub const BOARD: DrawnAt = DrawnAt { reach: Reach::Desk, input: Input::Pointer, width: Width::Wide };
+
+    /// Its values' names, such as `handheld.touch.compact`, which a folder of a board's pictures is named.
+    pub fn called(self) -> String {
+        format!("{}.{}.{}", self.reach.name(), self.input.name(), self.width.name())
+    }
+
+    /// Drawn inside `scope`, which sets one of its values.
+    fn inside(self, scope: &Scope) -> DrawnAt {
+        match scope.drawn_for {
+            Dimension::Reach(reach) => DrawnAt { reach, ..self },
+            Dimension::Input(input) => DrawnAt { input, ..self },
+            Dimension::Width(width) => DrawnAt { width, ..self },
+        }
+    }
+}
+
+/// One dimension's value, which a scope draws for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Dimension {
+    Reach(Reach),
+    Input(Input),
+    Width(Width),
+}
+
+impl From<Reach> for Dimension {
+    fn from(reach: Reach) -> Self {
+        Dimension::Reach(reach)
+    }
+}
+
+impl From<Input> for Dimension {
+    fn from(input: Input) -> Self {
+        Dimension::Input(input)
+    }
+}
+
+impl From<Width> for Dimension {
+    fn from(width: Width) -> Self {
+        Dimension::Width(width)
+    }
+}
+
+/// Draws what's built inside it for a dimension's value, as [`DrawnFor::around`] does. What's built reads the value as
+/// it's built, so it's built inside.
 #[derive(Clone)]
-pub(crate) struct Scope(Rc<Around>);
+pub(crate) struct Scope {
+    drawn_for: Dimension,
+    around: Rc<Around>,
+}
 
 type Around = dyn Fn(Build) -> AnyElement;
 
@@ -42,12 +99,12 @@ type Around = dyn Fn(Build) -> AnyElement;
 pub(crate) type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
 
 impl Scope {
-    pub(crate) fn of(value: impl DrawnFor) -> Self {
-        Scope(Rc::new(move |build| value.around(build).into_any_element()))
+    pub(crate) fn of(value: impl DrawnFor + Into<Dimension>) -> Self {
+        Scope { drawn_for: value.into(), around: Rc::new(move |build| value.around(build).into_any_element()) }
     }
 
     pub(crate) fn around(&self, build: Build) -> AnyElement {
-        (self.0)(build)
+        (self.around)(build)
     }
 
     /// `build` inside each of `scopes`, the first outermost.
@@ -58,7 +115,7 @@ impl Scope {
 
 impl fmt::Debug for Scope {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Scope").finish_non_exhaustive()
+        f.debug_struct("Scope").field("drawn_for", &self.drawn_for).finish_non_exhaustive()
     }
 }
 
@@ -72,6 +129,11 @@ pub(crate) fn scopes_around(board: &Board, address: &Address) -> Vec<Scope> {
         })
         .flatten()
         .collect()
+}
+
+/// What's at `address` is drawn for: what the board is, as each copy of `each` that holds it changes it.
+pub(crate) fn drawn_at(board: &Board, address: &Address) -> DrawnAt {
+    scopes_around(board, address).iter().fold(DrawnAt::BOARD, DrawnAt::inside)
 }
 
 /// How a question's options are set out, by what each shows.

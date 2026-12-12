@@ -12,7 +12,7 @@ use super::screens::{ages, cuts_fit, images};
 use super::text_system::text_system;
 use super::warnings::{Warning, warnings};
 use crate::id::Id;
-use crate::model::{Address, Board, elements, find};
+use crate::model::{Address, Board, DrawnAt, elements, find};
 use crate::nearest::nearest;
 use crate::outline::Checked;
 use crate::view::{BoardView, DRAWN, Measured, Pins};
@@ -121,7 +121,7 @@ pub(super) fn address(board: &Board, id: &Id) -> Result<Address, RenderError> {
     })
 }
 
-/// What's inside `region` of the laid-out board, which is in whole points of the window it was laid out in. It's drawn
+/// What's inside `region` of the laid-out board, which is in whole pixels of the window it was laid out in. It's drawn
 /// a piece at a time, each in a window `MARGIN` bigger all round, with the board moved so the piece is inside the
 /// margin, and only the piece kept. Text drawn at a window's very edge isn't set quite as it is inside one, so no piece
 /// is cut at its window's edge.
@@ -191,7 +191,7 @@ fn view(
     move |_| BoardView::new(board, pins, only).from(from, drawn)
 }
 
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "whole points inside a board's picture")]
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "whole pixels inside a board's picture")]
 pub(super) fn whole_pixels(points: f32) -> u32 {
     (points * SCALE).round() as u32
 }
@@ -203,7 +203,8 @@ pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessApp
     // Code is coloured as the app colours it once this is loaded, which the app does as it starts.
     look::preload_highlighting();
     // A part for another reach or input is drawn for it where it's drawn, with `each`.
-    let mut cx = headless::app(look::Combination::COMPUTER, &text_system()?, Icons);
+    let at = look::Combination { reach: DrawnAt::BOARD.reach, input: DrawnAt::BOARD.input };
+    let mut cx = headless::app(at, &text_system()?, Icons);
     let shown = images(&made, board.screens(), alone.as_ref())?;
     cx.update(|cx| {
         look::hold_still(0, cx);
