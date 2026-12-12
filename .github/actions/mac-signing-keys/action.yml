@@ -1,0 +1,81 @@
+# The keys a Mac's release signs and notarizes with, in a keychain of their own, which the job removes as soon as it has
+# signed. release-macos sets them up twice, for the app and then for the providers, and removes them between, before
+# it runs a hub from the package and publishes.
+name: Mac signing keys
+description: Puts the Developer ID and notarytool's key in a new keychain, and sets IDENTITY to the identity's hash
+inputs:
+  keychain:
+    description: Where to make the keychain, which mustn't be there
+    required: true
+  notary-profile:
+    description: What to name notarytool's profile in the keychain
+    required: true
+  p12:
+    description: The Developer ID Application certificate and key, a .p12 in base64
+    required: true
+  p12-password:
+    description: The .p12's password
+    required: true
+  api-key:
+    description: The App Store Connect key notarytool uses, the .p8 file's text
+    required: true
+  api-key-id:
+    description: The App Store Connect key's ID
+    required: true
+  api-issuer:
+    description: The App Store Connect key's issuer
+    required: true
+runs:
+  using: composite
+  steps:
+    # As a job's own steps run on a Mac, and not `bash`, which adds pipefail: awk stops reading `security` at the first
+    # identity.
+    - name: Put the Developer ID in a separate keychain
+      shell: bash -e {0}
+      env:
+        KEYCHAIN: ${{ inputs.keychain }}
+        P12: ${{ inputs.p12 }}
+        P12_PASSWORD: ${{ inputs.p12-password }}
+      run: |
+        trap 'rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/developer-id.pem"' EXIT
+        password="$(openssl rand -hex 24)"
+        echo "::add-mask::$password"
+        security create-keychain -p "$password" "$KEYCHAIN"
+        security set-keychain-settings -lut 3600 "$KEYCHAIN"
+        security unlock-keychain -p "$password" "$KEYCHAIN"
+        # OpenSSL 3, not LibreSSL, with the password from the environment, since a command line is visible to every
+        # process. -legacy reads RC2, which macOS exports with.
+        openssl="$(tools/package/feed-signature.sh openssl)"
+        (umask 077 && printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12")
+        (umask 077 && "$openssl" pkcs12 -legacy -in "$RUNNER_TEMP/developer-id.p12" -passin env:P12_PASSWORD -nodes \
+          -out "$RUNNER_TEMP/developer-id.pem")
+        # -x leaves the private key unexportable.
+        security import "$RUNNER_TEMP/developer-id.pem" -k "$KEYCHAIN" -f pemseq -t agg -x -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$KEYCHAIN" > /dev/null
+        # codesign only looks in keychains on the search list.
+        keychains=()
+        while IFS= read -r keychain; do
+          keychains+=("$keychain")
+        done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//')
+        security list-keychains -d user -s "$KEYCHAIN" "${keychains[@]}"
+        # Its hash, so the log never names whose certificate it is.
+        identity="$(security find-identity -v -p codesigning "$KEYCHAIN" \
+          | awk '/"Developer ID Application: / { print $2; exit }')"
+        [ -n "$identity" ] || { echo "::error::The certificate has no Developer ID Application identity"; exit 1; }
+        echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+    - name: Store the notarizing key for notarytool
+      shell: bash -e {0}
+      env:
+        KEYCHAIN: ${{ inputs.keychain }}
+        NOTARY_PROFILE: ${{ inputs.notary-profile }}
+        KEY: ${{ inputs.api-key }}
+        KEY_ID: ${{ inputs.api-key-id }}
+        ISSUER: ${{ inputs.api-issuer }}
+      run: |
+        trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
+        key="${KEY%$'\n'}"
+        [[ "$key" == "-----BEGIN PRIVATE KEY-----"$'\n'* ]] \
+          || { echo "::error::APPLE_API_KEY_P8 isn't the text of a .p8 file"; exit 1; }
+        (umask 077 && printf '%s\n' "$key" > "$RUNNER_TEMP/notary.p8")
+        xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" \
+          --issuer "$ISSUER" --keychain "$KEYCHAIN"

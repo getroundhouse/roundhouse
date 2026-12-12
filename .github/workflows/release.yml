@@ -140,10 +140,66 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun.
+  # Builds the providers a Mac's release publishes, beside its binaries rather than after them, so a release waits for
+  # the longer of the two, and the tool that publishes them, for the Mac that release-macos runs on. Both in one job,
+  # where no key is, since few Macs run at once. With no group, as build-publisher has none.
+  build-providers-macos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # build.sh counts the commits for the version.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+      - name: Build
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: |
+          tools/build.sh --providers "$RUNNER_TEMP/providers"
+          cargo build --release --locked -p publish
+      # As release-macos does, signed ad hoc and with an empty folder for the bucket, so a build's providers, their
+      # archives and the list agree before a merge. Nothing here can sign the list, so it goes no further.
+      - name: Package and list the build's providers
+        run: |
+          mkdir "$RUNNER_TEMP/bucket"
+          tools/package/package.sh --providers "$RUNNER_TEMP/providers" --out "$RUNNER_TEMP/package" --sign -
+          publish=target/release/roundhouse-publish
+          version="$(tools/package/package.sh --print-version)"
+          "$publish" providers read --channel macos-arm64 --store "$RUNNER_TEMP/bucket" --work "$RUNNER_TEMP/package"
+          list="$("$publish" providers list --channel macos-arm64 --version "$version" \
+            --built "$RUNNER_TEMP/providers/providers.json" --work "$RUNNER_TEMP/package")"
+          [ -n "$list" ] || { echo "::error::The build has no providers to list"; exit 1; }
+          cat "$list"
+      # A tar, since artifacts drop file modes.
+      - name: Keep the providers for release-macos
+        if: github.ref == 'refs/heads/main'
+        run: tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-providers
+          path: ${{ runner.temp }}/providers.tar
+          if-no-files-found: error
+          retention-days: 7
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publisher-macos-arm64
+          path: target/release/roundhouse-publish
+          if-no-files-found: error
+          retention-days: 7
+
+  # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun. It runs whatever became of
+  # the providers' build, which the release doesn't wait on, and fails where it takes them if they aren't there.
   release-macos:
-    needs: build-macos
-    if: github.ref == 'refs/heads/main'
+    needs: [build-macos, build-providers-macos]
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.ref == 'refs/heads/main' }}
     environment: release
     runs-on: macos-26
     timeout-minutes: 60
@@ -192,52 +248,17 @@ jobs:
           echo "$VERSION is $state"
           echo "state=$state" >> "$GITHUB_OUTPUT"
 
-      - name: Put the Developer ID in a separate keychain
+      - name: Put the Developer ID and the notarizing key in a separate keychain
         if: steps.feed.outputs.state == 'new'
-        env:
-          P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
-          P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
-        run: |
-          trap 'rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/developer-id.pem"' EXIT
-          password="$(openssl rand -hex 24)"
-          echo "::add-mask::$password"
-          security create-keychain -p "$password" "$KEYCHAIN"
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
-          security unlock-keychain -p "$password" "$KEYCHAIN"
-          # OpenSSL 3, not LibreSSL, with the password from the environment, since a command line is visible to every
-          # process. -legacy reads RC2, which macOS exports with.
-          openssl="$(tools/package/feed-signature.sh openssl)"
-          (umask 077 && printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12")
-          (umask 077 && "$openssl" pkcs12 -legacy -in "$RUNNER_TEMP/developer-id.p12" -passin env:P12_PASSWORD -nodes \
-            -out "$RUNNER_TEMP/developer-id.pem")
-          # -x leaves the private key unexportable.
-          security import "$RUNNER_TEMP/developer-id.pem" -k "$KEYCHAIN" -f pemseq -t agg -x -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$KEYCHAIN" > /dev/null
-          # codesign only looks in keychains on the search list.
-          keychains=()
-          while IFS= read -r keychain; do
-            keychains+=("$keychain")
-          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//')
-          security list-keychains -d user -s "$KEYCHAIN" "${keychains[@]}"
-          # Its hash, so the log never names whose certificate it is.
-          identity="$(security find-identity -v -p codesigning "$KEYCHAIN" \
-            | awk '/"Developer ID Application: / { print $2; exit }')"
-          [ -n "$identity" ] || { echo "::error::The certificate has no Developer ID Application identity"; exit 1; }
-          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
-      - name: Store the notarizing key for notarytool
-        if: steps.feed.outputs.state == 'new'
-        env:
-          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
-          key="${KEY%$'\n'}"
-          [[ "$key" == "-----BEGIN PRIVATE KEY-----"$'\n'* ]] \
-            || { echo "::error::APPLE_API_KEY_P8 isn't the text of a .p8 file"; exit 1; }
-          (umask 077 && printf '%s\n' "$key" > "$RUNNER_TEMP/notary.p8")
-          xcrun notarytool store-credentials "$NOTARY_PROFILE" --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" \
-            --issuer "$ISSUER" --keychain "$KEYCHAIN"
+        uses: ./.github/actions/mac-signing-keys
+        with:
+          keychain: ${{ env.KEYCHAIN }}
+          notary-profile: ${{ env.NOTARY_PROFILE }}
+          p12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          p12-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          api-key: ${{ secrets.APPLE_API_KEY_P8 }}
+          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER_ID }}
       - if: steps.feed.outputs.state == 'new'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
@@ -294,6 +315,75 @@ jobs:
         run: |
           tools/package/publish.py check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" --version "$VERSION" \
             --work "$PACKAGE"
+
+      # The build's providers, after the release, which is whole without them, so nothing from here on holds it back,
+      # their build included. A run that fails here publishes no providers, and the next release's take their place.
+      - if: steps.feed.outputs.state == 'new'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publisher-macos-arm64
+          path: ${{ runner.temp }}/publisher
+      - if: steps.feed.outputs.state == 'new'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-providers
+          path: ${{ runner.temp }}
+      # The keys a second time, since their keychain was removed before anything of the release ran or was published.
+      - name: Put the keys in a separate keychain again
+        if: steps.feed.outputs.state == 'new'
+        uses: ./.github/actions/mac-signing-keys
+        with:
+          keychain: ${{ env.KEYCHAIN }}
+          notary-profile: ${{ env.NOTARY_PROFILE }}
+          p12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          p12-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          api-key: ${{ secrets.APPLE_API_KEY_P8 }}
+          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - name: Package, sign and notarize the providers
+        if: steps.feed.outputs.state == 'new'
+        run: |
+          mkdir "$RUNNER_TEMP/providers"
+          tar -xf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers"
+          tools/package/package.sh --providers "$RUNNER_TEMP/providers" --out "$PACKAGE" --sign "$IDENTITY" \
+            --keychain "$KEYCHAIN" --notary-profile "$NOTARY_PROFILE"
+      - name: Remove the signing keychain again
+        if: always()
+        run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
+      - name: Read the published providers
+        if: steps.feed.outputs.state == 'new'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+        run: |
+          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
+          chmod +x "$publish"
+          echo "PUBLISH=$publish" >> "$GITHUB_ENV"
+          "$publish" providers read --channel macos-arm64 --store "$STORE" --work "$PACKAGE"
+      - name: Sign the list of providers
+        id: providers
+        if: steps.feed.outputs.state == 'new'
+        env:
+          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+        run: |
+          list="$("$PUBLISH" providers list --channel macos-arm64 --version "$VERSION" \
+            --built "$RUNNER_TEMP/providers/providers.json" --work "$PACKAGE")"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          [ -n "$list" ] || exit 0
+          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
+          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
+          tools/package/feed-signature.sh sign "$list" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
+      - name: Publish the providers
+        if: steps.providers.outputs.list != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+        run: |
+          "$PUBLISH" providers upload --channel macos-arm64 --store "$STORE" --version "$VERSION" --work "$PACKAGE"
+      - name: Check what hubs read
+        if: steps.providers.outputs.list != ''
+        run: |
+          "$PUBLISH" providers check --channel macos-arm64 --url "$UPDATE_URL" --version "$VERSION" --work "$PACKAGE"
 
   # On the free runners, since only the next Windows build waits. Named per processor, so release-windows can find it.
   build-windows:
@@ -510,7 +600,6 @@ jobs:
           tools/package/publish.py --channel "$CHANNEL" check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" \
             --version "$VERSION" --work "$PACKAGE"
 
-  # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
   # Builds the tool that publishes providers, where no key is, for the runners the Linux release jobs use. Those are
   # amd64 whichever machine they package for, so they can't run a tool built with what they package. With no group, so
   # every run has one.
@@ -537,6 +626,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
   build-linux:
     name: build-linux (${{ matrix.arch }})
     strategy:

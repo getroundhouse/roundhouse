@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # Packages this checkout as Roundhouse.app with Velopack's `vpk`: the portable zip, the update package and feed, and
 # the hub's archive. Unsigned unless it's given an identity. macOS on Apple silicon only, and needs `jq` and the .NET
-# SDK 8, 9 or 10, which runs `vpk`.
+# SDK 8, 9 or 10, which runs `vpk`. It also makes an archive of each provider `tools/build.sh --providers` built, which
+# needs only `jq`.
 #
 #   tools/package/package.sh                  Package this commit, unsigned
 #   tools/package/package.sh --allow-dirty    The same, with uncommitted changes in the build
 #   tools/package/package.sh --out DIR        Write to DIR rather than target/package
 #   tools/package/package.sh --prebuilt DIR   Package the binaries in DIR, which `tools/build.sh --package` built
 #                                             from this commit
+#   tools/package/package.sh --providers DIR  Make the archive of each provider in DIR, which `tools/build.sh
+#                                             --providers` built from this commit, and not the app's package
 #   tools/package/package.sh --print-version  Print the version this commit packages as, and stop
 #   tools/package/package.sh --sign -         Sign ad hoc
 #   tools/package/package.sh --sign IDENTITY [--keychain PATH] --notary-profile NAME
 #       Sign with a Developer ID, named as `codesign -s` takes it, notarize with a notarytool profile and staple, then
-#       check Gatekeeper takes it
+#       check Gatekeeper takes it. A provider is a program by itself, which has nothing to staple a ticket to, so
+#       it's checked against Apple's record of it
 #
 # Writes `releases/` and `Roundhouse.app`, unzipped from the portable zip. The default directory's `releases/` starts
 # empty. Another directory's keeps what's there, and a package from an earlier version gets a delta to this one.
+# With `--providers`, it writes only the archives, into whatever `releases/` holds.
 #
 # To try updating from a feed other than the published one, package with ROUNDHOUSE_UPDATE_URL and
 # ROUNDHOUSE_UPDATE_KEY set, and publish to it with `publish.py`.
@@ -222,13 +227,96 @@ package() {
   echo "  \"$out/Roundhouse.app/Contents/MacOS/roundhouse\" hub stop"
 }
 
+# Signs a provider's program as vpk signs the app's, but with no entitlements, since it uses nothing that needs one:
+# its VMs run in microsandbox's own program.
+sign_provider() {
+  local program=$1 sign=$2 keychain=$3 with
+  with=(--force --options runtime --sign "$sign")
+  # Apple's timestamp, which notarizing needs and a signature made ad hoc can't have.
+  [ "$sign" = - ] || with+=(--timestamp)
+  [ -z "$keychain" ] || with+=(--keychain "$keychain")
+  codesign "${with[@]}" "$program"
+}
+
+# Has Apple notarize a provider's program, in a zip, since it takes no program by itself. Its ticket can't be stapled
+# to a program, so a Mac asks Apple for it the first time it runs one.
+notarize_provider() {
+  local program=$1 notary=$2 keychain=$3 zip said id profile
+  zip="$provider_staging/$(basename "$program").zip"
+  profile=(--keychain-profile "$notary")
+  [ -z "$keychain" ] || profile+=(--keychain "$keychain")
+  ditto -c -k "$program" "$zip"
+  said="$(xcrun notarytool submit "$zip" "${profile[@]}" --wait 2>&1)" \
+    || die "couldn't ask Apple to notarize $(basename "$program"): $said"
+  rm -f "$zip"
+  echo "$said"
+  # It exits 0 for a submission Apple refused, so what it says is read.
+  if ! grep -qE '^ *status: Accepted$' <<< "$said"; then
+    id="$(awk '$1 == "id:" { print $2; exit }' <<< "$said")"
+    # Apple's reasons, which only its log has.
+    [ -z "$id" ] || xcrun notarytool log "$id" "${profile[@]}" || true
+    die "Apple didn't notarize $(basename "$program")"
+  fi
+}
+
+# Dies unless a provider's program is this build's, for Apple silicon, signed as `sign_provider` signs it, and runs.
+check_provider() {
+  local program=$1 name=$2 signed=$3 notarized=$4 value
+  grep -qaF "$BUILD" "$program" || die "roundhouse-$name isn't build $BUILD"
+  check_arm64 "$program"
+  if [ "$signed" = yes ]; then
+    codesign --verify --strict "$program" || die "roundhouse-$name isn't as it was signed"
+    hardened "$program" || die "roundhouse-$name isn't signed with the hardened runtime"
+    value="$(codesign -d --entitlements - --xml "$program" 2> /dev/null || true)"
+    [ -z "$value" ] || die "roundhouse-$name is signed with entitlements, and a provider has none"
+  fi
+  if [ "$notarized" = yes ]; then
+    codesign --verify --strict -R=notarized --check-notarization "$program" \
+      || die "roundhouse-$name isn't notarized"
+  fi
+  # Last, since a Mac won't run one signed with a Developer ID until it's notarized.
+  value="$("$program" describe)" || die "roundhouse-$name didn't run"
+  [ "$(jq -r .name <<< "$value")" = "$name" ] || die "roundhouse-$name says it's \"$value\", not the provider $name"
+}
+
+# The archive of each provider in `built`, signed and notarized as the app is.
+package_providers() {
+  local out=$1 built=$2 sign=$3 keychain=$4 notary=$5 name names program archive held signed notarized
+  VERSION="$(version)"
+  stamp no package
+  mkdir -p "$out/releases"
+  # Not local, because the trap outlives this function if anything fails.
+  provider_staging="$(mktemp -d)"
+  trap 'rm -rf "$provider_staging"' EXIT
+  signed="$([ -n "$sign" ] && echo yes || echo no)" notarized="$([ -n "$notary" ] && echo yes || echo no)"
+  names="$(built_providers "$built")"
+  echo "Packaged $VERSION's providers for a Mac, build $BUILD:"
+  for name in $names; do
+    program="$provider_staging/roundhouse-$name"
+    [ -f "$built/roundhouse-$name" ] || die "$built has no roundhouse-$name"
+    cp "$built/roundhouse-$name" "$program"
+    # An artifact's download loses it.
+    chmod 755 "$program"
+    [ -z "$sign" ] || sign_provider "$program" "$sign" "$keychain"
+    [ -z "$notary" ] || notarize_provider "$program" "$notary" "$keychain"
+    check_provider "$program" "$name" "$signed" "$notarized"
+    archive="$out/releases/$(provider_archive_name "$CHANNEL" "$name")"
+    provider_archive "$program" "$archive"
+    # With `mac-ext` on, as it is on a Mac, tar lists no `._` file.
+    held="$(tar --options '!mac-ext' -tzf "$archive")"
+    [ "$held" = "roundhouse-$name" ] || die "$(basename "$archive") holds more than the provider: $held"
+    echo "  $archive"
+  done
+}
+
 [ "$(uname)" = Darwin ] || die "packaging is macOS only"
-allow_dirty=no out="" prebuilt="" sign="" keychain="" notary=""
+allow_dirty=no out="" prebuilt="" providers="" sign="" keychain="" notary=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --allow-dirty) allow_dirty=yes ;;
     --out) out="${2:?--out needs a directory}"; shift ;;
     --prebuilt) prebuilt="$(cd "${2:?--prebuilt needs a directory}" && pwd)"; shift ;;
+    --providers) providers="$(cd "${2:?--providers needs a directory}" && pwd)"; shift ;;
     --print-version) version; exit ;;
     --sign) sign="${2:?--sign needs an identity}"; shift ;;
     --keychain) keychain="${2:?--keychain needs a path}"; shift ;;
@@ -242,10 +330,17 @@ done
 # is at its screen so.
 [ -z "$sign" ] || [ "$sign" = - ] || [ -n "$notary" ] || die "--sign with a Developer ID needs --notary-profile too"
 # A dirty build's stamp is when it was built, which this run couldn't know.
-[ -z "$prebuilt" ] || [ "$allow_dirty" = no ] || die "--prebuilt is for a clean commit's binaries, not --allow-dirty"
+[ -z "$prebuilt$providers" ] || [ "$allow_dirty" = no ] \
+  || die "--prebuilt and --providers are for a clean commit's programs, not --allow-dirty"
+[ -z "$prebuilt" ] || [ -z "$providers" ] \
+  || die "--providers makes the providers' archives alone, so it takes no --prebuilt"
 if [ -z "$out" ]; then
   out="$(target_dir)/package"
-  rm -rf "$out/releases"
+  [ -n "$providers" ] || rm -rf "$out/releases"
 fi
 mkdir -p "$out"
-package "$allow_dirty" "$(cd "$out" && pwd)" "$prebuilt" "$sign" "$keychain" "$notary"
+if [ -n "$providers" ]; then
+  package_providers "$(cd "$out" && pwd)" "$providers" "$sign" "$keychain" "$notary"
+else
+  package "$allow_dirty" "$(cd "$out" && pwd)" "$prebuilt" "$sign" "$keychain" "$notary"
+fi
