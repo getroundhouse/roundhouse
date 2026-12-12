@@ -29,7 +29,7 @@ pub(crate) struct GitEnvironment {
 
 impl GitEnvironment {
     pub(crate) fn new(state_dir: &Path, helper: &CredentialHelper, machine: Environment) -> Self {
-        let files = Arc::new(Files::new(state_dir, helper.words()));
+        let files = Arc::new(Files::new(state_dir, helper.0.words()));
         let before_settings = crate::git::in_no_repository(machine);
         let without_credential = Arc::new(settings::under_the_machines_login(before_settings.clone()));
         let current = watch::Sender::new(without_credential.clone());

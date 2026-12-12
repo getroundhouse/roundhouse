@@ -56,8 +56,8 @@ pub(super) fn config(given: Given, refused: Option<String>) -> anyhow::Result<wo
         codex_bin: given.codex_bin,
         antigravity_bin: given.antigravity_bin,
         scratch_dir: std::env::temp_dir(),
-        deleter: worker::Deleter::new(&exe, ["delete", "--"]),
-        credential_helper: worker::CredentialHelper::new(&exe, ["git-credential", "--"]),
+        deleter: worker::Deleter(process::Program::new(&exe, ["delete", "--"])),
+        credential_helper: worker::CredentialHelper(process::Program::new(&exe, ["git-credential", "--"])),
         pty_starter: exe,
         // This process's own environment, as the provider started it.
         machine: process::Environment::NONE,

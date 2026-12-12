@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use process::Program;
 use protocol::event::EventBody;
 use protocol::model::{AgentKind, RunId};
 use protocol::worker::{
@@ -54,9 +55,9 @@ impl Dialing {
             codex_bin: None,
             antigravity_bin: None,
             scratch_dir: dir.path().to_path_buf(),
-            deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
+            deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
             // Never run here, since nothing these start asks git for a credential.
-            credential_helper: CredentialHelper::new("/bin/false", ["--"]),
+            credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
             // Never run here, since nothing these start opens a terminal.
             pty_starter: "/bin/false".into(),
             machine: process::testing::git_environment().given(),

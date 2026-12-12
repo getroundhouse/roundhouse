@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use process::Program;
 use protocol::Build;
 use protocol::client::ApiError;
 use protocol::model::BranchName;
@@ -53,9 +54,9 @@ pub(super) fn config(dir: &Path) -> Config {
         codex_bin: None,
         antigravity_bin: None,
         scratch_dir: dir.to_path_buf(),
-        deleter: Deleter::new("/bin/rm", ["-rf", "--"]),
+        deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
         // Never run here, since nothing these start asks git for a credential.
-        credential_helper: CredentialHelper::new("/bin/false", ["--"]),
+        credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
         // Never run here, since nothing these start opens a terminal.
         pty_starter: "/bin/false".into(),
         machine: crate::testing::given(),
