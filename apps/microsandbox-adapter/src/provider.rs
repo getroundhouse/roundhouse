@@ -13,9 +13,9 @@ use providers::{
 };
 use tracing::{info, warn};
 
-use crate::guest;
 use crate::naming::{HUB_LABEL, Names};
 use crate::sandbox::{forwarded_port, free_udp_port, run, run_given, run_worker, running, status};
+use crate::{base_image, guest};
 
 /// What a sandbox is given when the hub names no size, which it never does yet, as the owner chose on #3217. CPUs are
 /// generous, since sandboxes share the host's cores and building this repository with 16 took under 5 minutes. Memory
@@ -63,7 +63,14 @@ impl Microsandbox {
         }
     }
 
-    async fn make(&self, instance_id: &InstanceId, Size { cpus, memory_mib }: Size) -> Result<Sandbox, ProviderError> {
+    /// A sandbox made `from` a base image starts as a copy of that image's disk, with the size, the port and the label
+    /// given here, since a snapshot carries none of them to what's made from it.
+    async fn make(
+        &self,
+        instance_id: &InstanceId,
+        from: Option<&InstanceId>,
+        Size { cpus, memory_mib }: Size,
+    ) -> Result<Sandbox, ProviderError> {
         let name = self.names.sandbox(instance_id);
         let forwarded = free_udp_port()?;
         let vcpus = u8::try_from(cpus).unwrap_or_else(|_| {
@@ -74,22 +81,49 @@ impl Microsandbox {
             name: "sandbox.making",
             sandbox = %name,
             image = guest::IMAGE,
+            from = from.map(tracing::field::display),
             vcpus,
             memory_mib,
             root_disk_mib = ROOT_DISK_MIB,
             forwarded,
             "Making a sandbox"
         );
-        Sandbox::builder(&name)
-            .image(guest::IMAGE)
-            .root_disk(ROOT_DISK_MIB)
-            .cpus(vcpus)
-            .memory(memory_mib)
-            .port_udp(forwarded, guest::WORKER_PORT)
-            .label(HUB_LABEL, self.hub_id.as_str())
-            .create_detached()
+        let Some(from) = from else {
+            return Sandbox::builder(&name)
+                .image(guest::IMAGE)
+                .root_disk(ROOT_DISK_MIB)
+                .cpus(vcpus)
+                .memory(memory_mib)
+                .port_udp(forwarded, guest::WORKER_PORT)
+                .label(HUB_LABEL, self.hub_id.as_str())
+                .create_detached()
+                .await
+                .map_err(|e| failed("making the sandbox", &e));
+        };
+        let image = base_image::kept(&self.names.sandbox(from)).await?;
+        let image = image.ok_or_else(|| ProviderError::NotFound(from.clone()))?;
+        image
+            .spawn_sandbox_with(|copy| {
+                copy.name(name.as_str())
+                    .cpus(vcpus)
+                    .memory(memory_mib)
+                    .port_udp(forwarded, guest::WORKER_PORT)
+                    .label(HUB_LABEL, self.hub_id.as_str())
+            })
             .await
-            .map_err(|e| failed("making the sandbox", &e))
+            .map_err(|e| failed("making the sandbox from its base image", &e))
+    }
+
+    /// Stops the instance's sandbox if it runs, and removes it.
+    async fn remove(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        let Some(sandbox) = self.sandbox(instance_id).await? else { return Ok(()) };
+        if status(&sandbox).await? == SandboxStatus::Running {
+            sandbox.stop().await.map_err(|e| failed("stopping the sandbox", &e))?;
+        }
+        match Sandbox::remove(&self.names.sandbox(instance_id)).await {
+            Ok(()) | Err(MicrosandboxError::SandboxNotFound(_)) => Ok(()),
+            Err(e) => Err(failed("removing the sandbox", &e)),
+        }
     }
 
     async fn set_up(sandbox: &Sandbox) -> Result<(), ProviderError> {
@@ -147,7 +181,7 @@ impl Provider for Microsandbox {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { targets: vec![guest_target().into()], features: vec![Feature::Sizes] }
+        Capabilities { targets: vec![guest_target().into()], features: vec![Feature::Sizes, Feature::BaseImages] }
     }
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
@@ -168,12 +202,9 @@ impl Provider for Microsandbox {
         from: Option<&InstanceId>,
         size: Option<Size>,
     ) -> Result<(), ProviderError> {
-        if from.is_some() {
-            return Err(ProviderError::Unsupported("make an instance from a base image"));
-        }
         let sandbox = match self.sandbox(instance_id).await? {
             Some(sandbox) => running(sandbox).await?,
-            None => self.make(instance_id, size.unwrap_or(DEFAULT_SIZE)).await?,
+            None => self.make(instance_id, from, size.unwrap_or(DEFAULT_SIZE)).await?,
         };
         Self::set_up(&sandbox).await
     }
@@ -206,18 +237,14 @@ impl Provider for Microsandbox {
         self.end(instance_id, true).await
     }
 
+    /// A base image is its snapshot, and its sandbox too if making the image was cut short.
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        let Some(sandbox) = self.sandbox(instance_id).await? else { return Ok(()) };
-        if status(&sandbox).await? == SandboxStatus::Running {
-            sandbox.stop().await.map_err(|e| failed("stopping the sandbox", &e))?;
-        }
-        match Sandbox::remove(&self.names.sandbox(instance_id)).await {
-            Ok(()) | Err(MicrosandboxError::SandboxNotFound(_)) => Ok(()),
-            Err(e) => Err(failed("removing the sandbox", &e)),
-        }
+        self.remove(instance_id).await?;
+        base_image::remove(&self.names.sandbox(instance_id)).await
     }
 
-    /// Lists this hub's sandboxes by their label, without asking any sandbox, so a starting hub has its answer at once.
+    /// Lists this hub's sandboxes by their label and its base images by their names, without asking any sandbox, so a
+    /// starting hub has its answer at once.
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
         let mut instances = Vec::new();
         let mut cursor = None;
@@ -243,13 +270,29 @@ impl Provider for Microsandbox {
             }
             match page.next_cursor {
                 Some(next) => cursor = Some(next),
-                None => return Ok(instances),
+                None => break,
             }
         }
+        for image in base_image::all().await? {
+            let Some(instance_id) = self.names.instance(image.name()) else { continue };
+            // One whose sandbox is still there is listed once, as the image it's becoming.
+            instances.retain(|instance| instance.instance_id != instance_id);
+            instances.push(Instance { instance_id, state: InstanceState::Stopped, base_image: true });
+        }
+        Ok(instances)
     }
 
-    async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
-        Err(ProviderError::Unsupported("make base images"))
+    /// Asked again after it was cut short, it carries on from what was done: a snapshot there already is kept as it
+    /// is, and the sandbox is removed once its disk is kept, so an image takes the room of one disk.
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        let name = self.names.sandbox(instance_id);
+        let kept = base_image::kept(&name).await?.is_some();
+        match self.sandbox(instance_id).await? {
+            Some(sandbox) if !kept => base_image::keep(&sandbox, &name).await?,
+            None if !kept => return Err(ProviderError::NotFound(instance_id.clone())),
+            _ => {}
+        }
+        self.remove(instance_id).await
     }
 }
 
