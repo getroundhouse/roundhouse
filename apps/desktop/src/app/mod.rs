@@ -14,6 +14,7 @@ mod linking;
 mod menu_button;
 mod notifying;
 pub(crate) mod pairing;
+mod performance;
 mod presentation;
 mod pull_requests;
 mod quit_question;

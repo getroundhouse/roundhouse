@@ -280,3 +280,30 @@ fn in_the_composer_the_app_s_keys_still_work_and_the_edit_menu_edits_it(cx: &mut
     ui.cx.update(|cx| pane.update(cx, |p, cx| p.open_subagent_tab(chat, "call-1".into(), "Look around".into(), cx)));
     assert!(!can_find(&mut ui), "with the subagent tab in front, which isn't searched");
 }
+
+#[gpui_kit::test]
+fn performance_stats_follow_the_window_without_asking_it_to_draw_and_stop_when_hidden(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = on(cx, TestHub::new());
+    let measuring =
+        |ui: &mut Ui<'_>| ui.cx.update_window(ui.handle, |_, window, _| window.frame_history().is_some()).unwrap();
+    assert!(!measuring(&mut ui));
+    assert!(!ui.has("performance-stats"));
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    assert!(ui.has("performance-stats"));
+    assert!(measuring(&mut ui));
+    ui.cx
+        .update_window(ui.handle, |_, window, cx| {
+            assert_eq!(window.simulate_next_frame(cx), 0);
+        })
+        .unwrap();
+    let before = ui.bounds("performance-stats");
+    let from = ui.bounds("performance-header").center();
+    let viewport = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
+    ui.drag(from, gpui_kit::point(viewport.width / 4.0, viewport.height * 0.75));
+    let after = ui.bounds("performance-stats");
+    assert!(after.left() < before.left() && after.top() > before.top(), "snapped to the bottom left");
+    choose(&mut ui, "Developer", "Hide Performance Stats");
+    assert!(!ui.has("performance-stats"));
+    assert!(!measuring(&mut ui));
+    assert_eq!(items(&ui, "Developer"), ["Show Performance Stats"]);
+}

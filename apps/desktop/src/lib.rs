@@ -121,6 +121,7 @@ actions!(
         Minimize,
         Zoom,
         ToggleMenus,
+        TogglePerformanceStats,
         NewWorkspace,
         AddRepository,
         ArchiveWorkspace,

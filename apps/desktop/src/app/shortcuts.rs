@@ -4,7 +4,7 @@
 use client_core::marking::Mark;
 use gpui_kit::component::input::Copy;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{Context, Div, InteractiveElement};
+use gpui_kit::{Context, Div, InteractiveElement, Window};
 
 use super::selection::Way;
 use super::{AppView, corner};
@@ -68,9 +68,10 @@ impl AppView {
 
     /// macOS only shows what it was last given. Cheap when nothing has changed, so every frame can ask, which catches
     /// every way it can change.
-    pub(super) fn keep_menus_current(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn keep_menus_current(&mut self, window: &Window, cx: &mut Context<Self>) {
         let pane = self.selected_pane().map(|pane| pane.read(cx));
         let says = menus::Says {
+            performance_stats: window.frame_history().is_some(),
             sidebar_open: Side::Left.chosen(cx).sidebar == Sidebar::Open,
             diff_open: pane.is_some_and(|pane| pane.changes_open(cx)),
             showing: pane.map_or(Showing::Chat, WorkspacePane::showing),
