@@ -49,8 +49,8 @@ pub use questions::QuestionPanel;
 pub use read_aloud::{ReadAloud, TurnToRead};
 pub use rows::compaction::ICON as COMPACTION_ICON;
 pub use rows::{
-    ABOVE_THE_COMPOSER, CallLine, EditPreview, ProposalResponseLine, around_column, call_line, edit_preview, in_column,
-    open_button, proposal_response_line, subagent_standing,
+    ABOVE_THE_COMPOSER, CallLine, EditPreview, FollowLine, ProposalResponseLine, around_column, call_line,
+    edit_preview, follow_line, follow_news_icon, in_column, open_button, proposal_response_line, subagent_standing,
 };
 pub use selection::{KEY_CONTEXT, Way};
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};

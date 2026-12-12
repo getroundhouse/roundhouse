@@ -2,10 +2,10 @@
 //! call's, such as the line for background tasks at the chat's end and what went wrong under a call.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, Role, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Window, div,
+    AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, Role, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _};
 
@@ -16,6 +16,25 @@ const GROUP: &str = "tool-line";
 
 pub(super) fn frame(window: &Window) -> Div {
     h_flex().h(SIZE.height(window)).gap(look::Space::Small).overflow_hidden().whitespace_nowrap()
+}
+
+/// A line on a compact layout's rows: `lead` and `action` on the first row, beside `first`, and `under` on the rows
+/// under it, so what's under is never cut off for what the first row names.
+pub(in crate::rows) fn on_two_rows<F: ParentElement + Styled>(
+    frame: F,
+    lead: impl IntoElement,
+    first: impl IntoElement,
+    under: Option<AnyElement>,
+    action: Option<AnyElement>,
+    window: &Window,
+) -> F {
+    let first_row = || h_flex().h(SIZE.height(window)).flex_none();
+    let body = v_flex().flex_1().min_w_0().child(first).children(under);
+    let frame = frame.h_auto().items_start().child(first_row().child(lead)).child(body);
+    match action {
+        Some(action) => frame.child(first_row().child(action)),
+        None => frame,
+    }
 }
 
 /// A tool call's line is one, and so is the line for several background tasks at the chat's end.

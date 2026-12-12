@@ -13,6 +13,7 @@ gpui_kit::assets::icon_assets!(
         Archive,
         ArrowUpRight,
         AudioLines,
+        BellOff,
         Brain,
         Circle,
         CircleDot,

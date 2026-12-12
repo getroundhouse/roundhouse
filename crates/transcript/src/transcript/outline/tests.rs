@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use gpui_kit::assets::IconName;
 use protocol::event::EventBody;
-use protocol::model::{Proposal, ProposalId, Response, Rev, RevisionNumber, Round, Seq};
+use protocol::model::{FollowNews, Proposal, ProposalId, PullRequestNumber, Response, Rev, RevisionNumber, Round, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
@@ -115,7 +116,7 @@ fn a_responses_mark_follows_its_proposals_record() {
     proposal.rev = Rev::new(1);
     let mut known: HashMap<ProposalId, Arc<Proposal>> = HashMap::from([("p".into(), Arc::new(proposal.clone()))]);
     let said = |lines: &[Line]| match &lines[0].kind {
-        Kind::Answer { said, .. } => said.clone(),
+        Kind::Told { said, .. } => said.clone(),
         Kind::Prompt { .. } | Kind::Compaction(_) => panic!("not drawn as a response"),
     };
     let mut outline = super::ticks::Outline::default();
@@ -128,6 +129,31 @@ fn a_responses_mark_follows_its_proposals_record() {
     let after = said(&outline.read(&log, &known));
 
     assert_eq!((before.as_str(), after.as_str()), ("Answered Search", "Replied Search"));
+}
+
+/// What the hub told of a follow says what happened, as its line in the chat does, and isn't counted as a prompt.
+#[test]
+fn a_follows_news_is_listed_as_what_happened_and_not_numbered() {
+    let seven = PullRequestNumber::try_from(7).unwrap();
+    let failed = FollowNews::ChecksFailed { pull_request: seven, checks: vec!["lint".into()] };
+    let from = PromptFrom::Follow { follow: "f".into(), news: failed };
+    let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("#7's checks failed: lint"), from };
+    let asked = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Fix it"), from: PromptFrom::Person };
+    let log =
+        crate::fixtures::log([crate::fixtures::event(Seq::new(1), told), crate::fixtures::event(Seq::new(2), asked)]);
+
+    let lines = super::ticks::Outline::default().read(&log, &HashMap::new());
+
+    let listed: Vec<_> = lines
+        .iter()
+        .map(|line| match &line.kind {
+            Kind::Told { icon, said, .. } => (Some(*icon), said.clone()),
+            Kind::Prompt { number, .. } => (None, format!("Prompt {number}")),
+            Kind::Compaction(_) => (None, "a compaction".into()),
+        })
+        .collect();
+    let checks_failed = (Some(IconName::GitPullRequest), "Checks failed #7: lint".to_string());
+    assert_eq!(listed, [checks_failed, (None, "Prompt 1".into())]);
 }
 
 /// The outline's lines are in rows 0, 10, 20 and 30, the third a compaction, which a step stops at as it does at a

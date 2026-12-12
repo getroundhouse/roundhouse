@@ -24,7 +24,7 @@ use crate::support::{Ui, open_on_the_chat};
 
 const TOKEN: &str = "gho_made_up_for_ada";
 
-fn hub_reading_github() -> (TestHub, GithubPullRequests, SessionId) {
+pub(crate) fn hub_reading_github() -> (TestHub, GithubPullRequests, SessionId) {
     let pull_requests = GithubPullRequests::default();
     pull_requests.set(7, Open);
     let script = GithubScript {

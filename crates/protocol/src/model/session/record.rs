@@ -270,6 +270,11 @@ impl Session {
         self.reply_seq > self.read_seq
     }
 
+    /// Its agent is at work, or the hub follows something for it, which closing the chat would stop either way.
+    pub fn has_work_going_on(&self) -> bool {
+        self.status.is_active() || !self.follows.is_empty()
+    }
+
     /// Whether the chat was stopped or its turn failed, so it needs the person until a turn starts again.
     pub fn stopped_short(&self) -> bool {
         self.status == SessionStatus::Interrupted || self.turn_failed()

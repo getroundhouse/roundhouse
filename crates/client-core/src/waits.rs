@@ -27,19 +27,24 @@ pub fn waiting(wait: &Follow, read: Option<&WaitRead>) -> String {
     if read.pull_requests.is_empty() {
         return format!("Waiting on {what}");
     }
-    let numbers = numbers_of(&watching_numbers(&watching));
-    let pull_requests = &read.pull_requests;
-    match wait.until {
-        FollowUntil::RequiredChecks => {
-            format!("Waiting on {numbers} \u{b7} {}", running(pull_requests, true, "required check"))
+    match (wait.until, progress(wait.until, &read.pull_requests)) {
+        (_, None) => format!("Waiting on {what}"),
+        (FollowUntil::RequiredChecks | FollowUntil::AllChecks | FollowUntil::Checks, Some(progress)) => {
+            format!("Waiting on {} \u{b7} {progress}", numbers_of(&watching_numbers(&watching)))
         }
-        FollowUntil::AllChecks | FollowUntil::Checks => {
-            format!("Waiting on {numbers} \u{b7} {}", running(pull_requests, false, "check"))
+        (FollowUntil::Merged | FollowUntil::Done | FollowUntil::Unknown, Some(stands)) => {
+            format!("Waiting on {what} \u{b7} {stands}")
         }
-        FollowUntil::Merged | FollowUntil::Done | FollowUntil::Unknown => match holding(pull_requests) {
-            Some(stands) => format!("Waiting on {what} \u{b7} {stands}"),
-            None => format!("Waiting on {what}"),
-        },
+    }
+}
+
+/// How far `pull_requests` have got toward `until`: how many of the checks it goes by are still running, or until a
+/// merge, where the one holding it stands. `None` where the bar would only say to see it on GitHub.
+pub fn progress(until: FollowUntil, pull_requests: &[PullRequest]) -> Option<String> {
+    match until {
+        FollowUntil::RequiredChecks => Some(running(pull_requests, true, "required check")),
+        FollowUntil::AllChecks | FollowUntil::Checks => Some(running(pull_requests, false, "check")),
+        FollowUntil::Merged | FollowUntil::Done | FollowUntil::Unknown => holding(pull_requests),
     }
 }
 

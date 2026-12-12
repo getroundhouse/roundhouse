@@ -2,7 +2,7 @@ use client_core::{FileToSend, NotTaken, Written};
 use gpui_kit::Context;
 use protocol::client::agent::{SessionCancel, SessionCompact};
 use protocol::client::waits::SessionCallOffWait;
-use protocol::model::FollowId;
+use protocol::model::{FollowId, ToldBy};
 use protocol::prompt::Prompt;
 
 use super::{Transcript, TranscriptEvent};
@@ -85,12 +85,18 @@ impl Transcript {
         .detach();
     }
 
-    pub fn call_off_wait(&mut self, wait: FollowId, cx: &mut Context<Self>) {
+    /// As the person's Stop on its line does, which the hub tells the agent of.
+    /// A refusal says it couldn't stop the wait, for one told by its task, as that line calls it.
+    pub fn stop_following(&mut self, follow: FollowId, told_by: ToldBy, cx: &mut Context<Self>) {
         let id = self.session_id.clone();
-        let calling_off = self.hub.ask(SessionCallOffWait { id, wait });
+        let calling_off = self.hub.ask(SessionCallOffWait { id, wait: follow });
+        let doing = match told_by {
+            ToldBy::Task => "stop the wait",
+            ToldBy::Queue | ToldBy::Unknown => "stop following",
+        };
         cx.spawn(async move |this, cx| {
             if let Err(e) = calling_off.recv().await {
-                let message = client_core::refusals::couldnt("stop the wait", &e);
+                let message = client_core::refusals::couldnt(doing, &e);
                 let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::Error(message)));
             }
         })
