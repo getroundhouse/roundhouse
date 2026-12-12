@@ -122,7 +122,6 @@ fn every_screen_looks_as_approved() {
             toggle_states::NAME,
             tooltips::NAME,
             small_things::PILLS,
-            small_things::CHIPS,
             small_things::BADGES,
             small_things::COUNTS,
             switch_kinds::NAME,

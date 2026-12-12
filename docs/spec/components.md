@@ -387,9 +387,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 | `Merged` | `GitMerge` | `Merged` |
 | `Closed` | `GitPullRequestClosed` | `Closed` |
 
-**Every kind of chip, an issue's and a pull request's in each state, and before it's known, a file's chip with the lines it's about, with what changed in it, and deleted, and a small one among a paragraph's words.** *Unconfirmed.*
-
-![Every kind of chip](screens/chip-kinds.png)
+**The chips board, `design/boards/components/chip-kinds.rs`, has every kind of chip at each size, and an issue's and a pull request's in each state.** It also has a file's chip with the lines it's about, with what changed in it, and deleted, and one with a title, alone and among a paragraph's words. *Unconfirmed.*
 
 ### Badges and labels
 

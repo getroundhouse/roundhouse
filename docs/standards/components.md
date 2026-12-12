@@ -29,7 +29,7 @@ Each component follows the same pattern, so one that's learned reads like the ot
 ## Checks
 
 - **Each of a component's tables in `docs/spec/components.md` is held to its names in `look`** by a test, through `written`, as the foundations' tables are.
-- **Each component has a sheet in the gallery of every kind in every state,** drawn with the same calls the app makes. A state the pointer brings, such as under the pointer or pressed, is drawn by pointing at each one or pressing it, for real, one at a time, and the sheet takes its pixels from that picture, with `headless::draw_pointing`. The design system's page shows each kind beside its name, cut from the sheet.
+- **Each component has a sheet of every kind in every state,** drawn with the same calls the app makes. A state the pointer brings, such as under the pointer or pressed, is drawn by pointing at each one or pressing it, for real, one at a time, and the sheet takes its pixels from that picture, with `headless::draw_pointing`. The design system's page shows each kind beside its name, cut from the sheet.
 - **A test in `look` holds what's built in,** such as which buttons have the hand.
 - **`tools/policy`'s `design_system.rs` refuses each of the kit's parts that a component holds outside `look`,** with a test for each, such as `only_the_component_library_uses_the_kits_button`, but in the places its list names, each with why: what a later component will draw, such as the hub switcher, and the few buttons with a look no kind has.
 
@@ -40,7 +40,7 @@ A new size or option of a component goes through these steps as a kind does, and
 1. Write its rules, its table and its sheet's caption in `docs/spec/components.md`, as its design shows it.
 2. Make its type in `look`, with its kinds in a `named!` enum, the way to make one that takes what it can't be without, and its options.
 3. Hold the spec's table to the names with a test, and test what's built in.
-4. Draw its sheet in `apps/desktop/tests/ui/gallery`, with each kind's place for the design system's page, and accept it as `docs/reference/commands.md` says.
+4. Draw its sheet, on its board or in `apps/desktop/tests/ui/gallery` with each kind's place for the design system's page, and accept it as `docs/reference/commands.md` says.
 5. Move every place that draws it with the kit onto it, and have the policy check refuse the kit's part outside `look`.
 
 ## Buttons

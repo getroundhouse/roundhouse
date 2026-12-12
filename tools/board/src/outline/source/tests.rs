@@ -112,6 +112,51 @@ fn a(_: Reach) -> Part {{
 }
 
 #[test]
+fn a_helper_matches_on_a_parameter_with_each_case_written_out() {
+    let named = "fn named(kind: ChipKind, size: ChipSize) -> Part {\n    match kind {\n        ChipKind::File | ChipKind::Folder => frame(\"path\", look::chip(kind, size, \"model.rs\")),\n        ChipKind::Issue => text(\"#1021\"),\n    }\n}\n";
+    let fine = format!("{}\n{named}", board_with("    board(\"S\")"));
+    assert_eq!(check(&fine), Ok(Source::Board("search".into())));
+
+    let taking_the_rest = format!(
+        "{}
+fn a(kind: ChipKind) -> Part {{
+    match Reach::Desk {{
+        Reach::Desk => text(\"A\"),
+        _ => text(\"B\"),
+    }}
+}}
+
+fn b(kind: ChipKind) -> Part {{
+    match kind {{
+        ChipKind::File if true => text(\"A\"),
+        rest => {{ text(\"B\") }}
+    }}
+}}
+",
+        board_with("    board(\"S\")")
+    );
+    assert_eq!(
+        refused(&taking_the_rest),
+        [
+            (Code::MatchOn, 10),
+            (Code::CatchAll, 12),
+            (Code::CatchAll, 18),
+            (Code::CatchAll, 19),
+            (Code::Other("blocks, `{ … }`"), 19),
+        ]
+    );
+
+    let in_the_board = board_with("    match Reach::Desk { Reach::Desk => board(\"S\") }");
+    assert_eq!(refused(&in_the_board), [(Code::Match, 6)]);
+
+    let round = format!(
+        "{}\nfn a(kind: ChipKind) -> Part {{\n    match kind {{\n        ChipKind::File => a(kind),\n    }}\n}}\n",
+        board_with("    board(\"S\")")
+    );
+    assert_eq!(refused(&round), [(Code::CallsItself("a".into()), 9)]);
+}
+
+#[test]
 fn the_board_function_is_one_expression_and_takes_nothing() {
     let repeated = board_with("    for state in STATES {}\n    board(\"S\")");
     let taking = "pub fn search(wide: bool) -> Board {\n    board(\"S\")\n}\n";

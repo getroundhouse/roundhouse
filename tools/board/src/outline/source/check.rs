@@ -8,14 +8,16 @@
 //!   and other helpers call, or give to `each` by name, though none calls itself, however far round.
 //!
 //! Each function's body is one expression of calls, method calls, arrays, paths and literals. So a board has no `let`,
-//! closures, `if`, `match`, loops or macros, and no size or colour but a token, so it's the board's parts and never
-//! control flow.
+//! closures, `if`, loops or macros, and no size or colour but a token, so it's the board's parts and never control
+//! flow. A helper may `match` on one of its parameters, such as the kind `each` gives it, with each case written out
+//! and none for the rest, so each case is a part and a value added to the list doesn't build until the board says what
+//! it draws.
 //!
 //! rustc checks the rest: that each name is one the prelude brings in, and takes what it's given.
 
 use proc_macro2::Span;
 use syn::spanned::Spanned as _;
-use syn::{Attribute, Expr, FnArg, Item, ItemFn, Pat, Path, ReturnType, Stmt, Type, UseTree};
+use syn::{Attribute, Expr, ExprMatch, FnArg, Item, ItemFn, Pat, Path, ReturnType, Stmt, Type, UseTree};
 
 use super::code::Code;
 use crate::refusal::{Place, Problem, Refusal};
@@ -89,6 +91,8 @@ pub fn check(source: &str) -> Result<Source, Vec<Refusal>> {
 #[derive(Default)]
 struct Checking {
     refused: Vec<Refusal>,
+    /// The parameters of the helper being checked, which a `match` may be on, and none in the board's function.
+    parameters: Vec<String>,
 }
 
 impl Checking {
@@ -164,6 +168,7 @@ impl Checking {
                 self.refuse(input.span(), Code::Other("parameters but plain names, such as `name: &str`, or `_`"));
             }
         }
+        self.parameters = signature.inputs.iter().filter_map(named).collect();
         let statements = &function.block.stmts;
         if let [Stmt::Expr(expr, None)] = statements.as_slice() {
             return self.expr(expr);
@@ -223,7 +228,26 @@ impl Checking {
                 self.refuse(made.span(), Code::ColourValue(name(&made.path)));
             }
             Expr::Macro(called) => self.refuse(called.span(), Code::Macro(name(&called.mac.path))),
+            Expr::Match(matched) => self.matched(matched),
             other => self.refuse(other.span(), refused(other)),
+        }
+    }
+
+    /// A helper's `match` on one of its parameters, each case a value written out and what it draws.
+    fn matched(&mut self, matched: &ExprMatch) {
+        if self.parameters.is_empty() {
+            return self.refuse(matched.match_token.span, Code::Match);
+        }
+        let on_a_parameter = matches!(unwrapped(&matched.expr), Expr::Path(path)
+            if path.path.get_ident().is_some_and(|ident| self.parameters.contains(&ident.to_string())));
+        if !on_a_parameter {
+            self.refuse(matched.expr.span(), Code::MatchOn);
+        }
+        for arm in &matched.arms {
+            if !written_out(&arm.pat) {
+                self.refuse(arm.pat.span(), Code::CatchAll);
+            }
+            self.expr(&arm.body);
         }
     }
 
@@ -240,6 +264,28 @@ impl Checking {
         } else if COLOUR_VALUES.contains(&last.as_str()) {
             self.refuse(path.span(), Code::ColourValue(last));
         }
+    }
+}
+
+/// A parameter's name, for one that has one rather than `_`.
+fn named(input: &FnArg) -> Option<String> {
+    let FnArg::Typed(typed) = input else { return None };
+    let Pat::Ident(name) = &*typed.pat else { return None };
+    Some(name.ident.to_string())
+}
+
+/// Whether a case names its values, such as `ChipKind::File` or `ChipKind::Issue | ChipKind::PullRequest`, rather than
+/// taking the rest, as `_` or a name does, or holding an `if`.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's enums are non-exhaustive, and every other pattern takes more than the values it names"
+)]
+fn written_out(pattern: &Pat) -> bool {
+    match pattern {
+        Pat::Path(_) | Pat::Lit(_) => true,
+        Pat::Or(either) => either.cases.iter().all(written_out),
+        Pat::Paren(inside) => written_out(&inside.pat),
+        _ => false,
     }
 }
 
@@ -315,6 +361,7 @@ fn called<'a>(expr: &Expr, helpers: &[&'a str], found: &mut Vec<&'a str>) {
             }
         }
         Expr::Array(array) => array.elems.iter().for_each(|each| self::called(each, helpers, found)),
+        Expr::Match(matched) => matched.arms.iter().for_each(|arm| self::called(&arm.body, helpers, found)),
         Expr::Paren(paren) => self::called(&paren.expr, helpers, found),
         Expr::Group(group) => self::called(&group.expr, helpers, found),
         _ => {}

@@ -13,7 +13,12 @@ pub enum Code {
     CallsItself(String),
     Closure,
     If,
+    /// A `match` in the board's function, rather than in a helper.
     Match,
+    /// A helper's `match` on what isn't one of its parameters.
+    MatchOn,
+    /// A case of a `match` that takes the rest, as `_` or a name does, or has an `if`.
+    CatchAll,
     /// `for`, `while` or `loop`, as written.
     Repeats(&'static str),
     /// A macro call, by its name, such as `vec`.
@@ -64,10 +69,20 @@ impl fmt::Display for Code {
                 "`{name}` calls itself, so it would never end. A board has no loops: write each part where it goes"
             ),
             Code::Closure => write!(f, "a board has no closures. {EACH_ON_A_LINE}"),
-            Code::If | Code::Match => {
-                let word = if *self == Code::If { "if" } else { "match" };
-                write!(f, "a board has no `{word}`. Write the case the board shows, or a part for each case")
+            Code::If => write!(f, "a board has no `if`. Write the case the board shows, or a part for each case"),
+            Code::Match => write!(
+                f,
+                "the board's function has no `match`. A helper can match on one of its parameters, such as the kind \
+                 `each` gives it, with a case for each value"
+            ),
+            Code::MatchOn => {
+                write!(f, "a `match` is on one of its helper's parameters, by its name, such as `match kind {{ … }}`")
             }
+            Code::CatchAll => write!(
+                f,
+                "a `match` names each case's values, with no `_`, no name that takes the rest and no `if`, so a value \
+                 added to the list doesn't build until the board says what it draws"
+            ),
             Code::Repeats(word) => {
                 write!(f, "a board has no `{word}`. {EACH_ON_A_LINE}, such as each state of a row on its own line")
             }

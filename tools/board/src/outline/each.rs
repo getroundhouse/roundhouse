@@ -3,7 +3,7 @@
 //! list is columns, two are columns and rows, and a third draws the grid again for each of its values, under a
 //! heading. There's no fourth: with four, the board's author draws the cases worth showing.
 
-use look::{Combination, Input, IssueState, PullRequestState, Reach, Signal, Space, Width, Work};
+use look::{ChipKind, ChipSize, Combination, Input, IssueState, PullRequestState, Reach, Signal, Space, Width, Work};
 
 use super::layout::boxed;
 use super::part::{Part, What, here};
@@ -11,8 +11,8 @@ use crate::model::{BoxKind, Scope};
 use crate::refusal::Place;
 
 /// A value of a list that `each` draws a copy for: one of a dimension's, such as `Reach::Handheld`, a combination,
-/// such as `look::Combination::PHONE`, or a component's state, such as `IssueState::Done`. A state that isn't here yet
-/// is added here, as a board first lists it.
+/// such as `look::Combination::PHONE`, or a component's kind, size or state, such as `IssueState::Done`. One that isn't
+/// here yet is added here, as a board first lists it.
 pub trait Named: Copy + 'static {
     /// What labels its copies and goes before each ID in them, such as `handheld`.
     fn called(self) -> String;
@@ -79,8 +79,8 @@ impl Named for Combination {
     }
 }
 
-/// A state, called by its variant's name, such as `not-planned` for `IssueState::NotPlanned`.
-macro_rules! states {
+/// A kind, a size or a state, called by its variant's name, such as `not-planned` for `IssueState::NotPlanned`.
+macro_rules! by_variant {
     ($($state:ty),+) => {
         $(impl Named for $state {
             fn called(self) -> String {
@@ -90,7 +90,7 @@ macro_rules! states {
     };
 }
 
-states!(IssueState, PullRequestState, Signal);
+by_variant!(ChipKind, ChipSize, IssueState, PullRequestState, Signal);
 
 /// Where a workspace's pull request stands, and `no-pull-request` where it has none.
 impl Named for Work {
@@ -249,7 +249,7 @@ fn drawn(at: Place, columns: usize, rows: usize, copies: Vec<Part>) -> Part {
 
 #[cfg(test)]
 mod tests {
-    use look::{Combination, Input, IssueState, Reach, Signal, Width, Work};
+    use look::{ChipKind, ChipSize, Combination, Input, IssueState, Reach, Signal, Width, Work};
 
     use super::{List as _, Named};
 
@@ -266,6 +266,8 @@ mod tests {
         );
         let states: Vec<String> = IssueState::ALL.values().into_iter().map(Named::called).collect();
         assert_eq!(states, ["open", "done", "not-planned"]);
+        assert_eq!([ChipKind::PullRequest, ChipKind::File].map(Named::called), ["pull-request", "file"]);
+        assert_eq!(ChipSize::ALL.values().into_iter().map(Named::called).collect::<Vec<_>>(), ["regular", "small"]);
         assert_eq!([Signal::SettingUp, Signal::Working].map(Named::called), ["setting-up", "working"]);
         assert_eq!([Work::NoPr, Work::Queued].map(Named::called), ["no-pull-request", "queued"]);
     }

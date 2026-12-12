@@ -9,10 +9,18 @@ Each part's design is on one board, and `docs/standards/design.md` says which: a
 ```rust
 use board::prelude::*;
 
+fn of_kind(kind: ChipKind, size: ChipSize) -> Part {
+    match kind {
+        ChipKind::File => frame("chip", look::chip(kind, size, "crates/protocol/src/model.rs")),
+        ChipKind::Folder => frame("chip", look::chip(kind, size, "crates/protocol/")),
+        // … a case for each kind, so a kind added to `look` doesn't build until the board says what it draws
+    }
+}
+
 pub fn chip_kinds() -> Board {
-    board("Chips, as the gallery draws them").status(Status::Ready).of([
-        says("Every kind of chip, each in every state it has, as the app draws it."),
-        section("The sheet").of([frame("file", look::chip(ChipKind::File, ChipSize::Regular, "model.rs"))]),
+    board("Chips").status(Status::Ready).of([
+        says("Every kind of chip, each in every state it has and at each size, as the app draws it at a desk."),
+        section("Every kind").id("kinds").of([each(ChipKind::ALL).down(ChipSize::ALL).draws(of_kind)]),
     ])
 }
 ```
@@ -87,7 +95,7 @@ fn key(_: Reach, _: Input) -> Part {
 each(Reach::ALL).down([Input::Pointer, Input::Touch]).draws(key)
 ```
 
-- **A list is a dimension's values, combinations, or a component's states.** `Reach::ALL`, `[Input::Pointer, Input::Touch]` and `Width::ALL` are dimensions' values, and `[Combination::COMPUTER, Combination::PHONE]` is two combinations. `IssueState::ALL` is a component's states. `tools/board/src/outline/each.rs` names the states a board can list, and a state that isn't there yet is added there.
+- **A list is a dimension's values, combinations, or a component's kinds, sizes or states.** `Reach::ALL`, `[Input::Pointer, Input::Touch]` and `Width::ALL` are dimensions' values, and `[Combination::COMPUTER, Combination::PHONE]` is two combinations. `ChipKind::ALL`, `ChipSize::ALL` and `IssueState::ALL` are a component's kinds, sizes and states. `tools/board/src/outline/each.rs` names the lists a board can draw, and one that isn't there yet is added there.
 - **The helper is beside the board's function and takes one value of each list,** the column's, then the row's, then the grid's. `each` calls it again for each copy, so a state reaches the component, as `.state(state)` does for a chip. A dimension's value or a combination is `_` where the helper doesn't use it, since the copy is drawn for it whatever the helper does. That's its sizes, its rem, and how a component responds to its input.
 - **Each ID the helper makes has its values' names before it,** as `reuse` puts one, so `frame("key", …)` is `desk.pointer.key`, `handheld.touch.key` and so on.
 - **A question's options are a grid's columns where each shows one `each` of the same list,** such as `option("a", "44 points").of([each(Reach::ALL).draws(rows_at_44), cost("…")])`, with a helper for each option. The list's values are the rows, named at the left, so each option is beside the others at each value, at the same top. Each option's name is over its column and its cost under it, and a note pinned to what one shows is beside the question. Options that each show one `each` of different lists are refused. A question whose options show anything else sets them out as `.options(…)` says.
@@ -113,7 +121,8 @@ ROUNDHOUSE_BUILT=red ROUNDHOUSE_WINDOWS=settings-dictation-failed cargo test -p 
 `cargo run -p boards -- check AREA/NAME` refuses a board that breaks one, each as `file:line:column`, and so do the tests of `boards`, on any machine.
 
 - **A file holds `use` lines, the board's function and helpers.** A helper takes parameters, each a plain name or `_`, and returns a `Part`, and none calls itself. A helper that more than one board would write is a part in `tools/board` instead, as `explained` is.
-- **A function's body is one expression** of calls, method calls, arrays, paths and literals. So there's no `let`, closure, `if`, `match`, loop or macro.
+- **A function's body is one expression** of calls, method calls, arrays, paths and literals. So there's no `let`, closure, `if`, loop or macro.
+- **A helper may `match` on one of its parameters,** such as the kind `each` gives it, as the owner decided on 2026-12-11. Each case names its values, with no `_`, no name that takes the rest and no `if`, and what it draws is parts. So a value added to the list doesn't build until the board says what it draws. The board's function has none.
 - **A size or a colour is a token,** such as `Space::Small` or `Color::text_muted()`. A width, a height, a place, a cut, a ring and a grid's columns are the only numbers.
 - **A part goes only where it's held,** and takes only its methods. Each ID is on one element, and a note's ID is some element's.
 - **A question has two to four options, each with a cost, and one recommendation.**
@@ -143,7 +152,7 @@ cargo run -p boards -- render AREA/NAME OUT.png          # The whole board at it
 - **`overview` is for the layout and the reading order,** such as how far down the first question is. Its words are too small to read.
 - **`compare` is how a question's options are judged.** The parts are side by side, or one under another where that draws them bigger, and shrunk alike only when they're more than is read whole.
 - **`render` over a picture that's there says what changed:** the IDs of the elements whose pixels differ, and `OUT.changed.png`, the part of the new picture that holds them. Where most of the board moved, it names only the outermost. Where nothing changed it says so, and removes the `OUT.changed.png` of the time before.
-- **`render --only ID` draws one element alone,** laid out by itself at its own size, as the chips board's sheet is compared with the gallery's. It reads only the pictures that element shows, so a part with no window in it is drawn in a checkout where the gallery hasn't drawn the board's windows.
+- **`render --only ID` draws one element alone,** laid out by itself at its own size. It reads only the pictures that element shows, so a part with no window in it is drawn in a checkout where the gallery hasn't drawn the board's windows.
 
 A picture's true size is two pixels to a point, as the gallery's pictures are, so a screen on a board is its approved image pixel for pixel.
 

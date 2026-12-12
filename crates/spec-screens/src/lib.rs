@@ -23,7 +23,7 @@ pub struct Screens {
 pub const DESKTOP: Screens = Screens { folder: None };
 pub const PHONE: Screens = Screens { folder: Some("phone") };
 /// What a ready board frames, by its board's name, what it's drawn for and its ID, such as
-/// `components/chip-kinds/desk.pointer.wide/file`.
+/// `components/chip-kinds/desk.pointer.wide/file.regular.desk.chip`.
 pub const BOARDS: Screens = Screens { folder: Some("boards") };
 
 pub enum Verdict {
@@ -94,7 +94,7 @@ impl Screens {
     }
 
     /// Each image in the folder, or in the folders in it, that isn't one of `named`, by its name as `named` has it,
-    /// such as `components/chip-kinds/desk.pointer.wide/file`.
+    /// such as `components/chip-kinds/desk.pointer.wide/file.regular.desk.chip`.
     pub fn without_a_name(&self, named: &[String]) -> Vec<String> {
         let mut found = Vec::new();
         images_in(&self.dir(), "", &mut found);
