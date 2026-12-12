@@ -72,10 +72,29 @@ pub(super) async fn take_over(
     let moved = git(given, path, &["checkout", "--force", "--no-track", "-b", branch.as_str(), &base]).await?;
     drop(changing);
     finish_add(given, cwd, path, branch, false, moved, warnings).await?;
-    let mark = mark_of(given, path).await?;
-    let unmarked = off_thread(mark.clone(), std::fs::remove_file).await;
-    unmarked.map_err(|e| git_error(format!("removing {}: {e}", mark.display())))?;
+    unmark(given, path).await?;
     Ok(base)
+}
+
+/// Puts the base image's worktree at `path` on `branch`, which the repository has, as a worktree put back from an
+/// archive is. Keeps and drops what [`take_over`] does.
+pub(super) async fn take_over_on(
+    given: &Environment,
+    repo: &Path,
+    path: &Path,
+    branch: &BranchName,
+) -> Result<(), ApiError> {
+    let changing = Worktrees::of(given, repo).await?.changing().await?;
+    let moved = git(given, path, &["checkout", "--force", branch.as_str()]).await?;
+    drop(changing);
+    moved.succeeded()?;
+    unmark(given, path).await
+}
+
+async fn unmark(given: &Environment, worktree: &Path) -> Result<(), ApiError> {
+    let mark = mark_of(given, worktree).await?;
+    let unmarked = off_thread(mark.clone(), std::fs::remove_file).await;
+    unmarked.map_err(|e| git_error(format!("removing {}: {e}", mark.display())))
 }
 
 async fn mark_of(given: &Environment, worktree: &Path) -> Result<PathBuf, ApiError> {
