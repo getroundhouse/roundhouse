@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use protocol::capability::{context, settings, turns};
 use protocol::client::ApiError;
 use protocol::model::{CacheTtl, InstanceId, ProviderName, RepoUrl};
-use protocol::provider::ClonePersistence;
+use protocol::provider::{ClonePersistence, WorkerFilesystem, WorkerMachines};
 use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit, WorkerRequest, WorkerResponse};
 use providers::{Provider, WorkerEnvironment, WorkerLiveness, WorkerReach};
 use test_worker::{
@@ -40,12 +40,16 @@ pub(in super::super) fn hub_with_environment(
     stand_ins(set_up, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, agents))
 }
 
-/// Its provider gives each workspace a machine, and keeps base images.
+/// Its provider gives each workspace a machine that goes as the workspace is archived, and keeps base images.
 pub(in super::super) fn hub_keeping_base_images(
     dir: &Path,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
-    let separate = WorkerEnvironment { clones: ClonePersistence::Persistent, ..WorkerEnvironment::default() };
+    let separate = WorkerEnvironment {
+        filesystem: WorkerFilesystem::Separate,
+        clones: ClonePersistence::Ephemeral,
+        machines: WorkerMachines::PerWorkspace,
+    };
     let set_up = |provider: InMemoryProvider| provider.with_environment(separate).keeping_base_images();
     stand_ins(set_up, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, vec![described()]))
 }
