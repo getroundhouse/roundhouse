@@ -65,34 +65,31 @@ fn alone(chip: Part) -> Part {
     across().of([chip])
 }
 
-// A file's chip saying more of it, over what it says.
+// A file's chip saying more of it, over a label that says what.
 fn file(label: &str, chip: Part) -> Part {
-    stack().gap(Space::XSmall).of([alone(chip), text(label).typeset(Type::Detail).ink(Color::text_muted())])
+    stack().gap(Space::XSmall).of([alone(chip), text(label).canvas(Canvas::Label).ink(Color::text_muted())])
 }
 
 pub fn chip_kinds() -> Board {
     board("Chips").status(Status::Ready).of([
-        says("Every kind of chip, each in every state it has and at each size, at a desk's sizes and a handheld's. A chip changes only with the reach it's drawn at, so these are every way it's drawn."),
-        section("Every kind").id("kinds").of([
-            says("Each kind's mark, then what it shows of what it names. An issue's and a pull request's mark is muted here, as it is until their state is known."),
-            each(ChipKind::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(of_kind),
-        ]),
-        section("An issue's states").id("issues").of([
-            says("GitHub's mark for each state, in the colour of the pull request's state it's most like."),
-            each(IssueState::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(issue),
-        ]),
-        section("A pull request's states").id("pull-requests").of([
-            says("GitHub's mark for each state, in the colour the sidebar's fan gives that work."),
-            each(PullRequestState::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(pull_request),
-        ]),
-        section("What a file's chip says").id("files").of([
-            says("Its lines and what changed are on a regular chip only, since code's type doesn't come as small as a small chip's words."),
-            each(Reach::ALL).draws(files),
-        ]),
-        section("A title").id("titles").of([
-            says("An issue's or a pull request's title follows its number, muted. Among a paragraph's words a chip is small, so it's shorter than their line."),
-            each(ChipSize::ALL).down(Reach::ALL).draws(titled),
-            each(Reach::ALL).draws(among_words),
-        ]),
+        says("Every kind of chip, in every state it has and at each size, at a desk's sizes and a handheld's. A chip changes only with the reach it's drawn at, so these are every way it's drawn."),
+        section("Every kind").id("kinds").of([stack().of([explained(
+            "A mark, then what it names",
+            "Each kind has its own mark. An issue's and a pull request's is muted until its state is known.",
+        )
+        .of([each(ChipKind::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(of_kind)])])]),
+        section("States").id("states").of([stack().of([
+            explained("An issue's states", "GitHub's mark for each, in the colour of the pull request's state it's most like.").of([each(IssueState::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(issue)]),
+            explained("A pull request's states", "GitHub's mark for each, in the colour the sidebar's fan gives that work.").of([each(PullRequestState::ALL).down(ChipSize::ALL).again(Reach::ALL).draws(pull_request)]),
+        ])]),
+        section("What a chip says").id("says").of([stack().of([
+            explained(
+                "A file's lines, what changed, or that it's gone",
+                "Lines and changes are on a regular chip only, since code's type doesn't come as small as a small chip's words.",
+            )
+            .of([each(Reach::ALL).draws(files)]),
+            explained("A title follows the number, muted", "On an issue's or a pull request's chip.").of([each(ChipSize::ALL).down(Reach::ALL).draws(titled)]),
+            explained("Small among words", "Among a paragraph's words a chip is small, so it's shorter than their line.").of([each(Reach::ALL).draws(among_words)]),
+        ])]),
     ])
 }
