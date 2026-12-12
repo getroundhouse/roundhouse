@@ -14,7 +14,7 @@ This is the start of a list a person picks a provider from, in the app or in the
 - **The provider in the hub's archive,** updated with the hub. There would be no list and no download. But the Mac's bundle and both packaging scripts would change, and change back once providers come from a list.
 - **The provider as a command of the daemon.** Its hundred or so crates would be in every build of the daemon, and so in the worker every machine fetches.
 - **The provider listed in the feed, on its release's full package,** as the hub's archive is. Nothing more would be signed. But the feed keeps only the newest few releases, so it couldn't keep the last provider that speaks an older version, and a provider from outside this repository has no release to be listed on.
-- **One list for every platform.** Each platform's release job would read, change and write the same file, and they run at once.
+- **One list for every platform.** A platform whose providers didn't build or sign would hold the others' back.
 - **A hub running only its release's provider.** No two builds would ever have to work together. But a fix to a provider would reach a hub only as the hub updates, and a list would have to keep every release's.
 
 ## What it costs
@@ -22,6 +22,6 @@ This is the start of a list a person picks a provider from, in the app or in the
 - **A break in the provider protocol needs a new version.** Until a provider was published, such a change was made to version 1 in place.
 - **A provider relies on the worker's command line,** where it runs the worker by name, as microsandbox's does. That worker is the hub's build, which can now be another than the provider's.
 - **Each release signs one more file for each platform.**
-- **A release whose run stops after its feed is up publishes no providers.** The next release's take their place.
+- **Providers publish in a job apart from the release's,** so a release can be out before its providers, or without them. The next release's take their place.
 - **A provider's archive goes once a newer one takes its place in the list.** A hub that has it keeps running it.
 - **A hub's provider can change without the hub updating.** A hub looks each time it starts one.

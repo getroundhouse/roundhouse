@@ -140,66 +140,10 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Builds the providers a Mac's release publishes, beside its binaries rather than after them, so a release waits for
-  # the longer of the two, and the tool that publishes them, for the Mac that release-macos runs on. Both in one job,
-  # where no key is, since few Macs run at once. With no group, as build-publisher has none.
-  build-providers-macos:
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # build.sh counts the commits for the version.
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
-      - name: Build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
-        run: |
-          tools/build.sh --providers "$RUNNER_TEMP/providers"
-          cargo build --release --locked -p publish
-      # As release-macos does, signed ad hoc and with an empty folder for the bucket, so a build's providers, their
-      # archives and the list agree before a merge. Nothing here can sign the list, so it goes no further.
-      - name: Package and list the build's providers
-        run: |
-          mkdir "$RUNNER_TEMP/bucket"
-          tools/package/package.sh --providers "$RUNNER_TEMP/providers" --out "$RUNNER_TEMP/package" --sign -
-          publish=target/release/roundhouse-publish
-          version="$(tools/package/package.sh --print-version)"
-          "$publish" providers read --channel macos-arm64 --store "$RUNNER_TEMP/bucket" --work "$RUNNER_TEMP/package"
-          list="$("$publish" providers list --channel macos-arm64 --version "$version" \
-            --built "$RUNNER_TEMP/providers/providers.json" --work "$RUNNER_TEMP/package")"
-          [ -n "$list" ] || { echo "::error::The build has no providers to list"; exit 1; }
-          cat "$list"
-      # A tar, since artifacts drop file modes.
-      - name: Keep the providers for release-macos
-        if: github.ref == 'refs/heads/main'
-        run: tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-providers
-          path: ${{ runner.temp }}/providers.tar
-          if-no-files-found: error
-          retention-days: 7
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: publisher-macos-arm64
-          path: target/release/roundhouse-publish
-          if-no-files-found: error
-          retention-days: 7
-
-  # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun. It runs whatever became of
-  # the providers' build, which the release doesn't wait on, and fails where it takes them if they aren't there.
+  # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun.
   release-macos:
-    needs: [build-macos, build-providers-macos]
-    if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.ref == 'refs/heads/main' }}
+    needs: build-macos
+    if: github.ref == 'refs/heads/main'
     environment: release
     runs-on: macos-26
     timeout-minutes: 60
@@ -315,75 +259,6 @@ jobs:
         run: |
           tools/package/publish.py check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" --version "$VERSION" \
             --work "$PACKAGE"
-
-      # The build's providers, after the release, which is whole without them, so nothing from here on holds it back,
-      # their build included. A run that fails here publishes no providers, and the next release's take their place.
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-macos-arm64
-          path: ${{ runner.temp }}/publisher
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: macos-providers
-          path: ${{ runner.temp }}
-      # The keys a second time, since their keychain was removed before anything of the release ran or was published.
-      - name: Put the keys in a separate keychain again
-        if: steps.feed.outputs.state == 'new'
-        uses: ./.github/actions/mac-signing-keys
-        with:
-          keychain: ${{ env.KEYCHAIN }}
-          notary-profile: ${{ env.NOTARY_PROFILE }}
-          p12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
-          p12-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
-          api-key: ${{ secrets.APPLE_API_KEY_P8 }}
-          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
-          api-issuer: ${{ secrets.APPLE_API_ISSUER_ID }}
-      - name: Package, sign and notarize the providers
-        if: steps.feed.outputs.state == 'new'
-        run: |
-          mkdir "$RUNNER_TEMP/providers"
-          tar -xf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers"
-          tools/package/package.sh --providers "$RUNNER_TEMP/providers" --out "$PACKAGE" --sign "$IDENTITY" \
-            --keychain "$KEYCHAIN" --notary-profile "$NOTARY_PROFILE"
-      - name: Remove the signing keychain again
-        if: always()
-        run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
-      - name: Read the published providers
-        if: steps.feed.outputs.state == 'new'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publish"
-          echo "PUBLISH=$publish" >> "$GITHUB_ENV"
-          "$publish" providers read --channel macos-arm64 --store "$STORE" --work "$PACKAGE"
-      - name: Sign the list of providers
-        id: providers
-        if: steps.feed.outputs.state == 'new'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          list="$("$PUBLISH" providers list --channel macos-arm64 --version "$VERSION" \
-            --built "$RUNNER_TEMP/providers/providers.json" --work "$PACKAGE")"
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-          [ -n "$list" ] || exit 0
-          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
-          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
-          tools/package/feed-signature.sh sign "$list" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-      - name: Publish the providers
-        if: steps.providers.outputs.list != ''
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          "$PUBLISH" providers upload --channel macos-arm64 --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-      - name: Check what hubs read
-        if: steps.providers.outputs.list != ''
-        run: |
-          "$PUBLISH" providers check --channel macos-arm64 --url "$UPDATE_URL" --version "$VERSION" --work "$PACKAGE"
 
   # On the free runners, since only the next Windows build waits. Named per processor, so release-windows can find it.
   build-windows:
@@ -600,32 +475,6 @@ jobs:
           tools/package/publish.py --channel "$CHANNEL" check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" \
             --version "$VERSION" --work "$PACKAGE"
 
-  # Builds the tool that publishes providers, where no key is, for the runners the Linux release jobs use. Those are
-  # amd64 whichever machine they package for, so they can't run a tool built with what they package. With no group, so
-  # every run has one.
-  build-publisher:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
-      - name: Build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
-        run: cargo build --release --locked -p publish
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: publisher-linux-amd64
-          path: target/release/roundhouse-publish
-          if-no-files-found: error
-          retention-days: 7
-
   # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
   build-linux:
     name: build-linux (${{ matrix.arch }})
@@ -740,88 +589,8 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Builds the providers a Linux release publishes, beside its binaries rather than after them, so a release
-  # waits for the longer of the two. In the container build-linux uses, for the same glibc. With no group, as
-  # build-publisher has none.
-  build-providers-linux:
-    name: build-providers-linux (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-latest
-          - arch: arm64
-            runner: ubuntu-26.04-arm
-    runs-on: ${{ matrix.runner }}
-    container: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      # ci.yml's LINUX_PACKAGES, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
-      # unpack Zig.
-      PACKAGES: >-
-        pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
-        libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
-        libasound2-dev
-        lld
-        nasm
-        build-essential ca-certificates curl git jq
-        zstd xz-utils
-      # renovate: datasource=github-tags depName=rust-lang/rustup
-      RUSTUP_VERSION: 1.29.3
-    steps:
-      # Before the checkout, which needs git for the history.
-      - name: Install what the build needs
-        run: |
-          apt-get update -qq
-          xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
-      - name: Install rustup
-        run: |
-          case "$(uname -m)" in
-            x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
-            aarch64) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
-          esac
-          init="$RUNNER_TEMP/rustup-init"
-          curl -sSf -o "$init" \
-            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init"
-          echo "$sum  $init" | sha256sum -c -
-          chmod +x "$init"
-          "$init" -y -q --default-toolchain none --profile minimal --no-modify-path
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # The container runs as root, and git won't read a repository another user owns until told to.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: ./.github/actions/zig
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
-      - name: Build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
-        run: tools/build.sh --providers "$RUNNER_TEMP/providers"
-      # A tar, since artifacts drop file modes. Its path is the one inside the container, which runner.temp isn't.
-      - id: tar
-        run: |
-          tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
-          echo "path=$RUNNER_TEMP/providers.tar" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: linux-providers-${{ matrix.arch }}
-          path: ${{ steps.tar.outputs.path }}
-          if-no-files-found: error
-          retention-days: 7
-
   package-linux:
-    needs: [build-linux, build-publisher, build-providers-linux]
+    needs: build-linux
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
     strategy:
       fail-fast: false
@@ -853,34 +622,9 @@ jobs:
           tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
           tools/package/package-linux.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$RUNNER_TEMP/package"
       - run: ls -l "$RUNNER_TEMP/package/releases"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: linux-providers-${{ matrix.arch }}
-          path: ${{ runner.temp }}
-      # As release-linux does, with an empty folder for the bucket, so a build's providers, their archives and the list
-      # agree before a merge. Nothing here can sign the list, so it goes no further.
-      - name: Package and list the build's providers
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          mkdir "$RUNNER_TEMP/providers" "$RUNNER_TEMP/bucket"
-          tar -xf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers"
-          tools/package/package-linux.sh --arch "$ARCH" --providers "$RUNNER_TEMP/providers" --out "$RUNNER_TEMP/package"
-          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publish"
-          version="$(tools/package/package-linux.sh --print-version)"
-          "$publish" providers read --channel "linux-$ARCH" --store "$RUNNER_TEMP/bucket" --work "$RUNNER_TEMP/package"
-          list="$("$publish" providers list --channel "linux-$ARCH" --version "$version" \
-            --built "$RUNNER_TEMP/providers/providers.json" --work "$RUNNER_TEMP/package")"
-          [ -n "$list" ] || { echo "::error::The build has no providers to list"; exit 1; }
-          cat "$list"
 
   release-linux:
-    needs: [build-linux, build-publisher, build-providers-linux]
+    needs: build-linux
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
@@ -978,55 +722,324 @@ jobs:
           tools/package/publish.py --channel "$CHANNEL" check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" \
             --version "$VERSION" --work "$PACKAGE"
 
-      # The build's providers, after the release, which is whole without them, so nothing from here on holds it back,
-      # their build included. A run that fails here publishes no providers, and the next release's take their place.
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+  # The providers publish apart from the releases, in the jobs from here on, and no release waits on one of them. Each
+  # platform's are built and packaged where no key is, on a pull request too. A Mac's are then signed, and one job
+  # publishes every platform's list.
+  #
+  # Builds the tool that publishes them, where no key is. With no group, so every run has one.
+  build-publisher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+      - name: Build
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: cargo build --release --locked -p publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publisher-linux-amd64
+          path: target/release/roundhouse-publish
+          if-no-files-found: error
+          retention-days: 7
+
+  # In the container build-linux uses, for the same glibc. With no group, as build-publisher has none.
+  build-providers-linux:
+    name: build-providers-linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # ci.yml's LINUX_PACKAGES, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
+      # unpack Zig.
+      PACKAGES: >-
+        pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
+        libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
+        libasound2-dev
+        lld
+        nasm
+        build-essential ca-certificates curl git jq
+        zstd xz-utils
+      # renovate: datasource=github-tags depName=rust-lang/rustup
+      RUSTUP_VERSION: 1.29.3
+    steps:
+      # Before the checkout, which needs git for the history.
+      - name: Install what the build needs
+        run: |
+          apt-get update -qq
+          xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
+      - name: Install rustup
+        run: |
+          case "$(uname -m)" in
+            x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
+            aarch64) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
+          esac
+          init="$RUNNER_TEMP/rustup-init"
+          curl -sSf -o "$init" \
+            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init"
+          echo "$sum  $init" | sha256sum -c -
+          chmod +x "$init"
+          "$init" -y -q --default-toolchain none --profile minimal --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The container runs as root, and git won't read a repository another user owns until told to.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: ./.github/actions/zig
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+      - name: Build
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: tools/build.sh --providers "$RUNNER_TEMP/built"
+      - name: Package
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          tools/package/package-linux.sh --arch "$ARCH" --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers"
+      # A tar, since artifacts drop file modes. Its path is the one inside the container, which runner.temp isn't.
+      - id: tar
+        run: |
+          tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
+          echo "path=$RUNNER_TEMP/providers.tar" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: providers-linux-${{ matrix.arch }}
+          path: ${{ steps.tar.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # With a group, as build-macos has, since few Macs run at once: a newer merge's takes the place of one still waiting.
+  build-providers-macos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    concurrency:
+      group: release-build-providers-macos-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # build.sh counts the commits for the version.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+      - name: Build
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: tools/build.sh --providers "$RUNNER_TEMP/built"
+      # So package.sh checks the signature and the hardened runtime, and runs each provider signed so.
+      - name: Package, signed ad hoc
+        run: tools/package/package.sh --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers" --sign -
+      # Tars, since artifacts drop file modes. A pull request's package goes to publish-providers as it is, to be
+      # listed. On main the build goes to sign-providers-macos, whose package is the one published.
+      - name: Keep the providers
+        run: |
+          tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
+          tar -cf "$RUNNER_TEMP/built.tar" -C "$RUNNER_TEMP/built" .
+      - if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: providers-macos-arm64
+          path: ${{ runner.temp }}/providers.tar
+          if-no-files-found: error
+          retention-days: 7
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-providers-built
+          path: ${{ runner.temp }}/built.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs a Mac's providers with the Developer ID and has Apple notarize them. It holds Apple's keys and no other, only
+  # in the steps that use them, which remove what they wrote. Safe to rerun.
+  sign-providers-macos:
+    needs: build-providers-macos
+    if: github.ref == 'refs/heads/main'
+    environment: release
+    runs-on: macos-26
+    timeout-minutes: 30
+    concurrency:
+      group: release-sign-providers-macos-${{ github.ref }}
+    env:
+      NOTARY_PROFILE: roundhouse
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-providers-built
+          path: ${{ runner.temp }}
+      - run: |
+          echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/built"
+          tar -xf "$RUNNER_TEMP/built.tar" -C "$RUNNER_TEMP/built"
+      - name: Put the Developer ID and the notarizing key in a separate keychain
+        uses: ./.github/actions/mac-signing-keys
+        with:
+          keychain: ${{ env.KEYCHAIN }}
+          notary-profile: ${{ env.NOTARY_PROFILE }}
+          p12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          p12-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          api-key: ${{ secrets.APPLE_API_KEY_P8 }}
+          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          api-issuer: ${{ secrets.APPLE_API_ISSUER_ID }}
+      - name: Package, sign and notarize
+        run: |
+          tools/package/package.sh --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers" --sign "$IDENTITY" \
+            --keychain "$KEYCHAIN" --notary-profile "$NOTARY_PROFILE"
+      - name: Remove the signing keychain
+        if: always()
+        run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
+      - run: tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: providers-macos-arm64
+          path: ${{ runner.temp }}/providers.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  # Publishes each platform's list of providers, for the platforms whose providers arrived, so one that didn't build
+  # or sign holds no other back. It runs whatever became of the jobs before it but the tool's build. Runs finish in
+  # no order, and one a newer run overtook publishes nothing, as the tool has it.
+  #
+  # On a pull request it holds no key and stops once the lists are written, against an empty folder for the bucket, so
+  # a build's providers, their archives and the lists agree before a merge. On main each key is only in the steps that
+  # use it.
+  publish-providers:
+    needs: [build-publisher, build-providers-linux, build-providers-macos, sign-providers-macos]
+    if: ${{ !cancelled() && needs.build-publisher.result == 'success' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'release' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release-publish-providers-${{ github.ref }}
+    env:
+      BUCKET: ${{ vars.RELEASES_BUCKET }}
+      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
+      S3_REGION: ${{ vars.RELEASES_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # package-linux.sh counts the commits for the version.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: publisher-linux-amd64
           path: ${{ runner.temp }}/publisher
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # Each platform's package, in a folder named as its artifact is, providers-CHANNEL.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux-providers-${{ matrix.arch }}
-          path: ${{ runner.temp }}
-      - name: Package the providers
-        if: steps.feed.outputs.state == 'new'
-        run: |
-          mkdir "$RUNNER_TEMP/providers"
-          tar -xf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers"
-          tools/package/package-linux.sh --arch "$ARCH" --providers "$RUNNER_TEMP/providers" --out "$PACKAGE"
-      - name: Read the published providers
-        if: steps.feed.outputs.state == 'new'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+          pattern: providers-*
+          path: ${{ runner.temp }}/packages
+      # A folder for each channel, as the tool takes one, with its package: providers.json and releases/.
+      - name: Unpack each platform's providers
         run: |
           publish="$RUNNER_TEMP/publisher/roundhouse-publish"
           chmod +x "$publish"
           echo "PUBLISH=$publish" >> "$GITHUB_ENV"
-          "$publish" providers read --channel "$CHANNEL" --store "$STORE" --work "$PACKAGE"
-      - name: Sign the list of providers
-        id: providers
-        if: steps.feed.outputs.state == 'new'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          list="$("$PUBLISH" providers list --channel "$CHANNEL" --version "$VERSION" \
-            --built "$RUNNER_TEMP/providers/providers.json" --work "$PACKAGE")"
-          echo "list=$list" >> "$GITHUB_OUTPUT"
-          [ -n "$list" ] || exit 0
-          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
-          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
-          tools/package/feed-signature.sh sign "$list" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-      - name: Publish the providers
-        if: steps.providers.outputs.list != ''
+          version="$(tools/package/package-linux.sh --print-version)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          key="$(cat crates/update-feed/update-feed.key)"
+          echo "FEED_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
+          url="$(cat crates/update-feed/update-feed.url)"
+          echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "STORE=s3://$BUCKET" >> "$GITHUB_ENV"
+          else
+            mkdir "$RUNNER_TEMP/bucket"
+            echo "STORE=$RUNNER_TEMP/bucket" >> "$GITHUB_ENV"
+          fi
+          for package in "$RUNNER_TEMP"/packages/providers-*/providers.tar; do
+            [ -f "$package" ] || { echo "::error::No platform's providers arrived"; exit 1; }
+            channel="$(basename "$(dirname "$package")")"
+            channel="${channel#providers-}"
+            mkdir -p "$RUNNER_TEMP/work/$channel"
+            tar -xf "$package" -C "$RUNNER_TEMP/work/$channel"
+            echo "$channel" >> "$RUNNER_TEMP/channels"
+          done
+          cat "$RUNNER_TEMP/channels"
+      # Checks each published list's signature before the feed's key is set up, so nothing else in the bucket gets
+      # into a list this signs.
+      - name: Read the published lists
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
         run: |
-          "$PUBLISH" providers upload --channel "$CHANNEL" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-      - name: Check what hubs read
-        if: steps.providers.outputs.list != ''
+          while read -r channel; do
+            "$PUBLISH" providers read --channel "$channel" --store "$STORE" --work "$RUNNER_TEMP/work/$channel"
+          done < "$RUNNER_TEMP/channels"
+      # $RUNNER_TEMP/listed names each channel with a list to publish, and the list.
+      - name: Write the lists
         run: |
-          "$PUBLISH" providers check --channel "$CHANNEL" --url "$UPDATE_URL" --version "$VERSION" --work "$PACKAGE"
+          touch "$RUNNER_TEMP/listed"
+          while read -r channel; do
+            work="$RUNNER_TEMP/work/$channel"
+            list="$("$PUBLISH" providers list --channel "$channel" --version "$VERSION" \
+              --built "$work/providers.json" --work "$work")"
+            if [ -n "$list" ]; then
+              echo "$channel $list" >> "$RUNNER_TEMP/listed"
+              cat "$list"
+              echo
+            elif [ "$GITHUB_REF" != refs/heads/main ]; then
+              echo "::error::The build has no providers to list for $channel"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/channels"
+      - name: Sign the lists
+        if: github.ref == 'refs/heads/main'
+        env:
+          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
+          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
+          while read -r _ list; do
+            tools/package/feed-signature.sh sign "$list" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
+          done < "$RUNNER_TEMP/listed"
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+        run: |
+          while read -r channel _; do
+            "$PUBLISH" providers upload --channel "$channel" --store "$STORE" --version "$VERSION" \
+              --work "$RUNNER_TEMP/work/$channel"
+          done < "$RUNNER_TEMP/listed"
+      - name: Check what hubs read
+        if: github.ref == 'refs/heads/main'
+        run: |
+          while read -r channel _; do
+            "$PUBLISH" providers check --channel "$channel" --url "$UPDATE_URL" --version "$VERSION" \
+              --work "$RUNNER_TEMP/work/$channel"
+          done < "$RUNNER_TEMP/listed"

@@ -1,5 +1,5 @@
-//! A run's folder, which the release job's steps share: the published list as `read` found it, the list to sign, and
-//! the archives packaging made.
+//! A run's folder for a channel, which the publishing job's steps share: the published list as `read` found it, the
+//! list to sign, and the archives packaging made.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,10 @@ impl Work {
     pub(crate) fn new(dir: PathBuf, channel: String, key: UpdateFeedKey) -> anyhow::Result<Self> {
         anyhow::ensure!(names_a_file(&channel), "{channel:?} isn't a channel, such as linux-arm64");
         Ok(Self { dir, channel, key })
+    }
+
+    pub(crate) fn channel(&self) -> &str {
+        &self.channel
     }
 
     /// Where the channel's list is published.

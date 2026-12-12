@@ -1,6 +1,5 @@
 # The keys a Mac's release signs and notarizes with, in a separate keychain, which the job removes as soon as it has
-# signed. release-macos sets them up twice, for the app and then for the providers, and removes them between, before
-# it runs a hub from the package and publishes.
+# signed. release-macos sets them up for the app, and sign-providers-macos for the providers.
 name: Mac signing keys
 description: Puts the Developer ID and notarytool's key in a new keychain, and sets IDENTITY to the identity's hash
 inputs:

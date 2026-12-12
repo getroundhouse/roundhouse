@@ -99,17 +99,6 @@ fn a_provider_s_archive_packaging_didn_t_make_or_that_changed_is_refused() {
 }
 
 #[test]
-fn providers_no_newer_than_every_one_listed_are_refused() {
-    let bench = Bench::new();
-    bench.release("0.1.2", MICROSANDBOX);
-    let work = bench.start("0.1.2", &built(&[("microsandbox", 2)]));
-
-    let listed = providers::list(&work, "0.1.2", &built(&[("microsandbox", 2)]));
-
-    refused(listed, "0.1.2 isn't newer than every provider listed");
-}
-
-#[test]
 fn a_version_that_isn_t_a_release_s_is_refused() {
     let bench = Bench::new();
     let work = bench.start("a commit", &built(MICROSANDBOX));

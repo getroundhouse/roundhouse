@@ -1,6 +1,6 @@
 //! The steps that publish a platform's list of providers, which `crates/update-feed/src/providers.rs` defines.
-//! They come after the release is published, which is whole without them, so a run that stops here publishes no
-//! providers, and the next release's take their place.
+//! They run apart from the release, which is whole without them, so a run that stops here publishes no providers,
+//! and the next release's take their place.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -50,16 +50,18 @@ fn newer(list: &Providers, other: &Providers) -> bool {
 }
 
 /// Writes the list to sign, and returns its path: the published one, with each of `built` as `version`'s, from its
-/// archive, in the place of the one listed that it replaces. `None` for a build with no providers.
+/// archive, in the place of the one listed that it replaces. `None` for a build with no providers, and for one whose
+/// providers no hub would take, since a release as new is listed already: runs publish in whatever order they finish,
+/// and one a newer run overtook has nothing left to publish.
 pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Result<Option<PathBuf>> {
     if built.is_empty() {
         return Ok(None);
     }
     let published = work.published()?;
-    anyhow::ensure!(
-        published.all_older_than(version)?,
-        "{version} isn't newer than every provider listed, so no hub would take its providers"
-    );
+    if !published.all_older_than(version)? {
+        eprintln!("{version} isn't newer than every provider listed for {}, so it has none to publish", work.channel());
+        return Ok(None);
+    }
     let mut made = Vec::new();
     for Built { name, provider_version } in built {
         let file_name = work.archive_name(name, version);

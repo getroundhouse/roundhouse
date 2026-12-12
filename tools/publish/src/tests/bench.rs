@@ -1,4 +1,4 @@
-//! A folder standing in for the bucket, and the release job's runs that publish providers to it, signed with a
+//! A folder standing in for the bucket, and the publishing job's runs that publish providers to it, signed with a
 //! throwaway key.
 
 use std::cell::Cell;
@@ -117,7 +117,7 @@ impl Bench {
         work
     }
 
-    /// One run of the release job's steps for providers, on `channel`, of a build with `built`.
+    /// One run of the publishing job's steps, on `channel`, of a build with `built`.
     pub(super) fn release_on(
         &self,
         store: &dyn Store,
