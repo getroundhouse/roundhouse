@@ -13,10 +13,16 @@ impl Hub {
         let allows = settings.allow_asked_in_full_access == Some(true);
         self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));
+        self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
     }
 
     pub(crate) fn allows_asked_in_full_access(&self) -> bool {
         self.allows_asked_in_full_access.load(Ordering::Relaxed)
+    }
+
+    /// Turning it off refuses a running agent's next use of an app, since each is asked first.
+    pub(crate) fn computer_on(&self) -> bool {
+        self.computer_on.load(Ordering::Relaxed)
     }
 
     /// One change at a time, so what's stored, what the hub does and what clients hear all change in the same order,

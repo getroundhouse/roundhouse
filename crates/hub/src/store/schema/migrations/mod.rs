@@ -3,6 +3,7 @@
 mod account_defaults;
 mod accounts;
 mod browser;
+mod computer;
 mod conversations;
 mod devices;
 mod drafts;

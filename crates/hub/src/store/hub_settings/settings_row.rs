@@ -9,8 +9,8 @@ use crate::browser_sessions::HubBrowser;
 
 columns! {
     struct SettingsColumns {
-        keep_awake, allow_asked_in_full_access, browser_on, rev, github_account_id, github_sent, github_left_to_machine,
-        github_set_up,
+        keep_awake, allow_asked_in_full_access, browser_on, computer_on, rev, github_account_id, github_sent,
+        github_left_to_machine, github_set_up,
     }
 }
 
@@ -43,6 +43,7 @@ pub(in super::super) fn hub_settings(conn: &Connection, browser: HubBrowser) -> 
                 HubBrowser::CanRun => Some(row.at(c.browser_on)?),
                 HubBrowser::CantRun => None,
             },
+            computer_on: Some(row.at(c.computer_on)?),
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
                 sent: json_at(row, c.github_sent)?,
@@ -145,6 +146,9 @@ impl Store {
         }
         if let Some(on) = change.browser_on {
             conn.execute("UPDATE hub_settings SET browser_on = ?1 WHERE browser_on != ?1", params![on])?;
+        }
+        if let Some(on) = change.computer_on {
+            conn.execute("UPDATE hub_settings SET computer_on = ?1 WHERE computer_on != ?1", params![on])?;
         }
         Ok(hub_settings(&conn, self.browser)?)
     }

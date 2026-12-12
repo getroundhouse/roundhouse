@@ -9,9 +9,9 @@ use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved
 
 use super::super::{ProxiedServer, WorkerRequest};
 use super::{
-    AskForToolAccess, BrowserAnswer, DiffComments, FollowAnswer, ProposalRecord, Propose, ReadProposal,
-    ReadPullRequests, RenewToolServer, Revise, StartFollow, StartPullRequestWait, StopFollow, ToolAccess, UseBrowser,
-    Withdraw, pull_requests, worktrees,
+    AskForToolAccess, BrowserAnswer, ComputerAllowed, DiffComments, FollowAnswer, ProposalRecord, Propose,
+    ReadProposal, ReadPullRequests, RenewToolServer, Revise, StartFollow, StartPullRequestWait, StopFollow, ToolAccess,
+    UseBrowser, UseComputer, Withdraw, pull_requests, worktrees,
 };
 use crate::client::Outcome;
 use crate::frame;
@@ -117,6 +117,7 @@ pub enum WorkerAsk {
     RenewToolServer(RenewToolServer),
     AskForToolAccess(AskForToolAccess),
     Browser(UseBrowser),
+    Computer(UseComputer),
     #[serde(other)]
     Unknown,
 }
@@ -137,6 +138,7 @@ pub enum AskReply {
     ToolServer(ProxiedServer),
     ToolAccess(ToolAccess),
     Browser(BrowserAnswer),
+    Computer(ComputerAllowed),
 }
 
 impl AskReply {
@@ -157,6 +159,7 @@ impl AskReply {
             AskReply::ToolServer(_) => "tool_server",
             AskReply::ToolAccess(_) => "tool_access",
             AskReply::Browser(_) => "browser",
+            AskReply::Computer(_) => "computer",
         }
     }
 }

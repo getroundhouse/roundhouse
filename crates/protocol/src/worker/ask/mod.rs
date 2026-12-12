@@ -3,6 +3,7 @@
 
 mod browser;
 mod comments;
+mod computer;
 mod follows;
 mod pr_watch;
 mod proposals;
@@ -15,6 +16,7 @@ pub use browser::{
     ScrollDirection, UseBrowser,
 };
 pub use comments::{DiffComments, ReadDiffComments};
+pub use computer::{ComputerAllowed, UseComputer};
 pub use follows::{FollowAnswer, StartFollow, StopFollow};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};

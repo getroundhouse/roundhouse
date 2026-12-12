@@ -27,13 +27,14 @@ fn event() -> SessionEvent {
 }
 
 #[test]
-fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_the_browser_or_github_leave_each_not_known()
+fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_the_browser_apps_or_github_leave_each_not_known()
  {
     let settings = |github| HubSettings {
         account_defaults: None,
         keep_awake: false,
         allow_asked_in_full_access: Some(true),
         browser_on: None,
+        computer_on: None,
         github,
         rev: Rev::new(3),
     };
@@ -65,7 +66,13 @@ fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_t
         ClientResponse::HubSettings(HubSettings { browser_on: Some(true), ..settings(None) }),
         r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"browser_on":true,"rev":3}"#,
     );
-    // Settings that say nothing of allowing a tool's use, of the browser, nor of GitHub, which leave each not known.
+    // A hub that knows of computer use says whether agents may.
+    answered(
+        ClientResponse::HubSettings(HubSettings { computer_on: Some(false), ..settings(None) }),
+        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"computer_on":false,"rev":3}"#,
+    );
+    // Settings that say nothing of allowing a tool's use, of the browser, of apps, nor of GitHub, which leave each not
+    // known.
     let unsaid: ClientResponse =
         serde_json::from_str(r#"{"result":"hub_settings","keep_awake":true,"rev":3}"#).unwrap();
     let settings = HubSettings {
@@ -73,6 +80,7 @@ fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_t
         keep_awake: true,
         allow_asked_in_full_access: None,
         browser_on: None,
+        computer_on: None,
         github: None,
         rev: Rev::new(3),
     };
@@ -357,6 +365,7 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
                 keep_awake: true,
                 allow_asked_in_full_access: Some(false),
                 browser_on: Some(false),
+                computer_on: Some(false),
                 github: None,
                 rev: Rev::new(1),
             }),

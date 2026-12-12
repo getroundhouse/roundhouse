@@ -57,4 +57,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::follows::WAITS_AS_FOLLOWS),
     Sql(super::follows::TOLD_THROUGH_THE_QUEUE),
     Sql(super::instances::BASE_IMAGES),
+    Sql(super::computer::COMPUTER_ON),
 ];
