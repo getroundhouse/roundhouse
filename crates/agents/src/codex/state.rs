@@ -86,6 +86,11 @@ pub(super) struct AskedCompaction {
     pub(super) answered: bool,
 }
 
+pub(super) struct PendingPrompt {
+    pub(super) seq: Seq,
+    pub(super) may_inline_text: bool,
+}
+
 pub(super) struct Conversation {
     pub(super) thread: Option<ThreadId>,
     pub(super) turn: Option<TurnId>,
@@ -97,7 +102,7 @@ pub(super) struct Conversation {
     pub(super) settings: Launch,
     /// Settings accepted while working belong to the next turn, not the one finishing.
     pub(super) turn_mode: Option<ApprovalMode>,
-    pub(super) untaken: VecDeque<Seq>,
+    pub(super) untaken: VecDeque<PendingPrompt>,
     /// The compaction asked for, from when it's sent until the turn Codex compacts in ends.
     pub(super) compaction: Option<AskedCompaction>,
     /// A native intake call can cross a turn boundary; the old turn cannot settle this prompt.

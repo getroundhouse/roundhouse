@@ -8,9 +8,9 @@ use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::running::{CodexProcess, Shared};
-use super::state::{AskedCompaction, Ended};
+use super::state::{AskedCompaction, Ended, PendingPrompt};
 use super::{approvals, notifications};
-use crate::{AgentError, AgentProcess};
+use crate::{AgentError, AgentProcess, attachments};
 
 #[async_trait]
 impl AgentProcess for CodexProcess {
@@ -103,13 +103,21 @@ async fn prompt_to(
     prompt: &Prompt<AttachmentFile>,
     extras: &Extras,
 ) -> Result<(), AgentError> {
-    let input = turn_input(prompt, extras.context.as_deref());
+    let may_inline_text = prompt.files.iter().any(attachments::may_inline_text);
+    let input = if may_inline_text {
+        let (prompt, context) = (prompt.clone(), extras.context.clone());
+        tokio::task::spawn_blocking(move || turn_input(&prompt, context.as_deref()))
+            .await
+            .map_err(|_| AgentError::Exited)?
+    } else {
+        turn_input(prompt, extras.context.as_deref())
+    };
     {
         let mut state = shared.state.lock();
         if state.asking() {
             return Err(AgentError::Refused("Answer Codex's open request before sending another prompt".into()));
         }
-        state.untaken.push_back(seq);
+        state.untaken.push_back(PendingPrompt { seq, may_inline_text });
         state.sending = Some(seq);
     }
     let result = turn(shared, input).await;
@@ -117,16 +125,16 @@ async fn prompt_to(
         let mut state = shared.state.lock();
         state.sending = None;
         if result.as_ref().is_err_and(took_nothing) {
-            state.untaken.retain(|pending| *pending != seq);
+            state.untaken.retain(|pending| pending.seq != seq);
         }
     }
     match result {
         Ok(()) => {
             let dropped = {
                 let mut state = shared.state.lock();
-                let dropped = state.turn.is_none() && state.untaken.contains(&seq);
+                let dropped = state.turn.is_none() && state.untaken.iter().any(|pending| pending.seq == seq);
                 if dropped {
-                    state.untaken.retain(|pending| *pending != seq);
+                    state.untaken.retain(|pending| pending.seq != seq);
                 }
                 dropped
             };
@@ -254,9 +262,13 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
         (
             {
                 let sending = state.sending;
-                let mut prompts: Vec<_> =
-                    state.untaken.iter().copied().filter(|seq| parent.is_none() && Some(*seq) != sending).collect();
-                state.untaken.retain(|seq| parent.is_some() || Some(*seq) == sending);
+                let mut prompts: Vec<_> = state
+                    .untaken
+                    .iter()
+                    .map(|pending| pending.seq)
+                    .filter(|seq| parent.is_none() && Some(*seq) != sending)
+                    .collect();
+                state.untaken.retain(|pending| parent.is_some() || Some(pending.seq) == sending);
                 prompts.extend(untaken_compaction.map(|asked| asked.asked));
                 prompts
             },
@@ -297,16 +309,17 @@ pub(super) async fn report_state(shared: &Shared) {
 }
 
 fn turn_input(prompt: &Prompt<AttachmentFile>, hidden_context: Option<&str>) -> Vec<Value> {
-    let told =
-        crate::told::before(prompt, hidden_context).map(|told| json!({"type":"text","text":told,"text_elements":[]}));
-    let mut input: Vec<Value> = told.collect();
-    input.push(json!({"type":"text","text":prompt.text,"text_elements":[]}));
+    let text = |text: &str| json!({"type":"text","text":text,"text_elements":[]});
+    let mut input: Vec<Value> = crate::told::before(prompt, hidden_context).map(text).collect();
     for file in &prompt.files {
         input.push(if file.attachment.media_type.is_bitmap() {
             json!({"type":"localImage","path":file.path})
         } else {
-            json!({"type":"text","text":format!("Attached file: {}",file.path),"text_elements":[]})
+            text(&attachments::tag(file))
         });
+    }
+    if prompt.says_anything() || input.is_empty() {
+        input.push(text(&prompt.text));
     }
     input
 }

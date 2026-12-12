@@ -26,9 +26,11 @@ impl Reader<'_> {
         match item {
             Item::UserMessage {} => {
                 if completed && self.scope.parent.is_none() {
-                    let prompt = self.shared.state.lock().untaken.pop_front();
-                    if let Some(prompt) = prompt {
-                        self.shared.run.event(EventBody::PromptTaken { prompt }, Some(raw)).await;
+                    let pending = self.shared.state.lock().untaken.pop_front();
+                    if let Some(pending) = pending {
+                        // Codex echoes the whole prompt. Keeping that line would copy the file into the hub's log.
+                        let raw = (!pending.may_inline_text).then_some(raw);
+                        self.shared.run.event(EventBody::PromptTaken { prompt: pending.seq }, raw).await;
                     }
                 }
             }

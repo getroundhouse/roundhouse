@@ -1,15 +1,5 @@
-use protocol::attachment::Attachment;
-use protocol::model::AttachmentId;
-
 use super::*;
-
-fn file(dir: &tempfile::TempDir, name: &str, media_type: MediaType, bytes: &[u8]) -> AttachmentFile {
-    let path = dir.path().join(name);
-    std::fs::write(&path, bytes).unwrap();
-    let size_bytes = u64::try_from(bytes.len()).unwrap();
-    let attachment = Attachment { id: AttachmentId::from(name), name: name.to_string(), media_type, size_bytes };
-    AttachmentFile { attachment, path: path.to_string_lossy().into_owned() }
-}
+use crate::testing::attachment_file as file;
 
 fn given(text: &str, files: &[AttachmentFile]) -> Value {
     user_message(&Prompt::carrying(text, files.to_vec()), None)
