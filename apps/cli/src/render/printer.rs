@@ -359,7 +359,7 @@ pub(super) fn prompted(from: &PromptFrom, text: &str, attachments: &[Attachment]
         PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
             return format!("hub: {}{carried}", words.in_a_line());
         }
-        PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub",
+        PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => "hub",
     };
     format!("{who}: {text}{carried}")
 }

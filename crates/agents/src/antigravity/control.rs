@@ -4,6 +4,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use protocol::attachment::AttachmentFile;
 use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::prompts::Extras;
 use protocol::capability::{Control, settings};
 use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{AgentSessionId, ModelName, Seq};
@@ -38,7 +39,7 @@ impl AgentProcess for AntigravityProcess {
         }
         let _ordered = self.shared.controls.lock().await;
         match control {
-            Control::Prompt { seq, prompt, .. } => prompt_to(&self.shared, *seq, prompt).await,
+            Control::Prompt { seq, prompt, extras } => prompt_to(&self.shared, *seq, prompt, extras).await,
             Control::Cancel => cancel(&self.shared).await,
             Control::Decide { approval, decision } => approvals::decide(&self.shared, approval, decision).await,
             Control::Change(settings) => change(&self.shared, settings).await,
@@ -80,12 +81,18 @@ impl AgentProcess for AntigravityProcess {
     }
 }
 
-async fn prompt_to(shared: &Arc<Shared>, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
+async fn prompt_to(
+    shared: &Arc<Shared>,
+    seq: Seq,
+    prompt: &Prompt<AttachmentFile>,
+    extras: &Extras,
+) -> Result<(), AgentError> {
     let blocks = if prompt.files.is_empty() {
-        vec![json!({ "type": "text", "text": prompt.text })]
+        acp::prompt_blocks(prompt, extras.context.as_deref())
     } else {
-        let owned = prompt.clone();
-        tokio::task::spawn_blocking(move || acp::prompt_blocks(&owned)).await.map_err(|_| AgentError::Exited)?
+        let (owned, context) = (prompt.clone(), extras.context.clone());
+        let blocks = move || acp::prompt_blocks(&owned, context.as_deref());
+        tokio::task::spawn_blocking(blocks).await.map_err(|_| AgentError::Exited)?
     };
     send_prompt_rpc(shared, Some(seq), blocks).await
 }

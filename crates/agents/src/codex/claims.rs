@@ -5,6 +5,7 @@ pub(super) fn claims() -> Capabilities {
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Chosen });
     claims.prompts.images = Some(Claimed {});
     claims.prompts.steer = Some(Claimed {});
+    claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
     claims.output.thinking = Some(protocol::capability::output::Thinking {
         default: protocol::capability::output::ThinkingForm::Summary,

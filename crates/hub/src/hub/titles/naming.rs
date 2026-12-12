@@ -256,11 +256,12 @@ pub(super) fn chosen_images(
     carried.into_iter().filter(fits).take(MOST_IMAGES).collect()
 }
 
-/// Leaves out what the hub wrote for the person, such as the answer to a proposal. `None` if nothing was typed. Past
-/// [`MOST_PROMPT_CHARS`], it's the first prompt, which set the task, and the newest that fit, which say where it went.
+/// Leaves out what the hub wrote, such as the answer to a proposal, and keeps what the person or another chat's agent
+/// wrote. `None` if nothing was typed. Past [`MOST_PROMPT_CHARS`], it's the first prompt, which set the task, and the
+/// newest that fit, which say where it went.
 pub(super) fn work_so_far(prompts: &[PromptLine]) -> Option<String> {
-    let theirs = prompts.iter().filter(|line| line.author().is_person());
-    let typed: Vec<&str> = theirs.map(PromptLine::text).filter(|text| !text.is_empty()).collect();
+    let written = prompts.iter().filter(|line| line.author().is_written());
+    let typed: Vec<&str> = written.map(PromptLine::text).filter(|text| !text.is_empty()).collect();
     let (first, later) = typed.split_first()?;
     let mut room = MOST_PROMPT_CHARS.saturating_sub(first.chars().count());
     let fits = |text: &&&str| {

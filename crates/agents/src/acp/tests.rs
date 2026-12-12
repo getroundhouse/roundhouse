@@ -205,7 +205,7 @@ fn empty_elicitation_answers_decline_rather_than_sending_empty_required_fields()
 #[test]
 fn a_spoken_prompt_has_how_to_talk_in_a_block_before_it_and_a_typed_one_doesnt() {
     let texts = |prompt: &protocol::prompt::Prompt<_>| -> Vec<String> {
-        prompt_blocks(prompt).iter().map(|block| block["text"].as_str().unwrap().to_string()).collect()
+        prompt_blocks(prompt, None).iter().map(|block| block["text"].as_str().unwrap().to_string()).collect()
     };
 
     let spoken = texts(&protocol::prompt::Prompt::new("is it done?").said_out_loud());
@@ -213,4 +213,16 @@ fn a_spoken_prompt_has_how_to_talk_in_a_block_before_it_and_a_typed_one_doesnt()
     assert!(spoken[0].starts_with("(Roundhouse: the person said this out loud"), "{spoken:?}");
     assert_eq!(spoken[1..], ["is it done?"]);
     assert_eq!(texts(&protocol::prompt::Prompt::new("is it done?")), ["is it done?"]);
+}
+
+#[test]
+fn a_prompts_hidden_context_is_a_block_before_how_to_talk_and_the_prompt() {
+    let sender = protocol::prompt::PromptFrom::Session { session: "s-split".into() }.hidden_context();
+
+    let blocks = prompt_blocks(&protocol::prompt::Prompt::new("is it done?").said_out_loud(), sender.as_deref());
+
+    let told: Vec<&str> = blocks.iter().map(|block| block["text"].as_str().unwrap()).collect();
+    assert_eq!(Some(told[0]), sender.as_deref());
+    assert!(told[1].starts_with("(Roundhouse: the person said this out loud"), "{told:?}");
+    assert_eq!(told[2..], ["is it done?"]);
 }

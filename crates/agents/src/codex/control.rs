@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use protocol::attachment::AttachmentFile;
 use protocol::capability::Control;
+use protocol::capability::prompts::Extras;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
@@ -31,7 +32,7 @@ impl AgentProcess for CodexProcess {
         }
         let _ordered = self.shared.controls.lock().await;
         match control {
-            Control::Prompt { seq, prompt, .. } => prompt_to(&self.shared, *seq, prompt).await,
+            Control::Prompt { seq, prompt, extras } => prompt_to(&self.shared, *seq, prompt, extras).await,
             Control::Cancel => cancel(&self.shared).await,
             Control::Decide { approval, decision } => approvals::decide(&self.shared, approval, decision).await,
             Control::Change(settings) => change(&self.shared, settings).await,
@@ -96,8 +97,13 @@ fn took_nothing(error: &AgentError) -> bool {
     super::rpc::refused(error) || matches!(error, AgentError::AfterTheTurn)
 }
 
-async fn prompt_to(shared: &Shared, seq: Seq, prompt: &Prompt<AttachmentFile>) -> Result<(), AgentError> {
-    let input = turn_input(prompt);
+async fn prompt_to(
+    shared: &Shared,
+    seq: Seq,
+    prompt: &Prompt<AttachmentFile>,
+    extras: &Extras,
+) -> Result<(), AgentError> {
+    let input = turn_input(prompt, extras.context.as_deref());
     {
         let mut state = shared.state.lock();
         if state.asking() {
@@ -287,9 +293,10 @@ pub(super) async fn report_state(shared: &Shared) {
     shared.run.event(EventBody::AgentState { state }, None).await;
 }
 
-fn turn_input(prompt: &Prompt<AttachmentFile>) -> Vec<Value> {
-    let told = crate::spoken::how_to_talk(prompt).map(|told| json!({"type":"text","text":told,"text_elements":[]}));
-    let mut input: Vec<Value> = told.into_iter().collect();
+fn turn_input(prompt: &Prompt<AttachmentFile>, hidden_context: Option<&str>) -> Vec<Value> {
+    let told =
+        crate::told::before(prompt, hidden_context).map(|told| json!({"type":"text","text":told,"text_elements":[]}));
+    let mut input: Vec<Value> = told.collect();
     input.push(json!({"type":"text","text":prompt.text,"text_elements":[]}));
     for file in &prompt.files {
         input.push(if file.attachment.media_type.is_bitmap() {
@@ -310,7 +317,7 @@ mod tests {
     #[test]
     fn a_spoken_prompt_starts_its_turn_with_how_to_talk_and_a_typed_one_doesnt() {
         let texts = |prompt: Prompt<_>| -> Vec<String> {
-            turn_input(&prompt).iter().map(|block| block["text"].as_str().unwrap().to_string()).collect()
+            turn_input(&prompt, None).iter().map(|block| block["text"].as_str().unwrap().to_string()).collect()
         };
 
         let spoken = texts(Prompt::new("is it done?").said_out_loud());
@@ -318,5 +325,17 @@ mod tests {
         assert!(spoken[0].starts_with("(Roundhouse: the person said this out loud"), "{spoken:?}");
         assert_eq!(spoken[1..], ["is it done?"]);
         assert_eq!(texts(Prompt::new("is it done?")), ["is it done?"]);
+    }
+
+    #[test]
+    fn a_prompts_hidden_context_starts_its_turn_before_how_to_talk() {
+        let sender = protocol::prompt::PromptFrom::Session { session: "s-split".into() }.hidden_context();
+
+        let input = turn_input(&Prompt::new("is it done?").said_out_loud(), sender.as_deref());
+
+        let told: Vec<&str> = input.iter().map(|block| block["text"].as_str().unwrap()).collect();
+        assert_eq!(Some(told[0]), sender.as_deref());
+        assert!(told[1].starts_with("(Roundhouse: the person said this out loud"), "{told:?}");
+        assert_eq!(told[2..], ["is it done?"]);
     }
 }

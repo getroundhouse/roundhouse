@@ -231,6 +231,22 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
     assert_eq!((session(&store).user_active_at_ms, workspace()), (Some(1), Some(1)));
 }
 
+/// It's another chat's agent's act, not theirs.
+#[test]
+fn a_prompt_another_chat_wrote_moves_nothing_of_when_the_person_was_last_active() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let forget = "UPDATE sessions SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
+    lock(&store.writer).execute_batch(forget).unwrap();
+    let from = PromptFrom::Session { session: "s-split".into() };
+
+    queue(&store, &QueuedPrompt { from, ..queued("brief", "Move the JSON parser") });
+
+    let workspace = store.get_workspace(&"w".into()).unwrap().user_active_at_ms;
+    assert_eq!((session(&store).user_active_at_ms, workspace), (Some(1), Some(1)));
+    assert_eq!(session(&store).queued.len(), 1);
+}
+
 /// Queuing the same prompt again changes nothing.
 #[test]
 fn queuing_a_prompt_is_when_the_chats_account_was_last_used() {

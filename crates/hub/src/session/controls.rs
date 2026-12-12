@@ -31,8 +31,17 @@ impl LiveSession {
     }
 
     pub(super) async fn control_agent(&self, link: &WorkerLink, control: Control) -> Result<Delivery, ApiError> {
+        self.control_as_claimed(link, |_| control).await
+    }
+
+    /// `control` is made for the claims of the run it goes to.
+    pub(super) async fn control_as_claimed(
+        &self,
+        link: &WorkerLink,
+        control: impl FnOnce(&Capabilities) -> Control,
+    ) -> Result<Delivery, ApiError> {
         match self.askable()? {
-            Askable::Claimed(claims) => self.control_claimed(link, control, &claims).await,
+            Askable::Claimed(claims) => self.control_claimed(link, control(&claims), &claims).await,
             Askable::NotRunning => Ok(Delivery::AgentNotRunning),
         }
     }

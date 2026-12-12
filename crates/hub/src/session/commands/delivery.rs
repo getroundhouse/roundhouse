@@ -250,7 +250,7 @@ impl LiveSession {
         let read = move |store: &Store| store.read_events(&id, seq, 1, u64::MAX, false);
         let events = hub.blocking(read).await?;
         match events.into_iter().find(|event| event.seq == seq).map(|event| event.body) {
-            Some(EventBody::UserPrompt { prompt, .. }) => Ok(Asking::Prompt(prompt)),
+            Some(EventBody::UserPrompt { prompt, from, .. }) => Ok(Asking::Prompt { prompt, from }),
             Some(EventBody::CompactionAsked { keeping, .. }) => Ok(Asking::Compact { keeping }),
             _ => Err(ApiError::new(
                 protocol::client::ErrorCode::Internal,

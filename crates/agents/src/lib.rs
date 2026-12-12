@@ -28,6 +28,7 @@ mod tap;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod title;
+mod told;
 mod tool_servers;
 
 pub use error::{AgentError, CallFailed, NoAccount, NoTitle};

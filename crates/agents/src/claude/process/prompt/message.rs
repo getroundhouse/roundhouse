@@ -3,9 +3,9 @@ use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 /// Reads the files it gives in full, so it's called off the async threads.
-pub(in super::super) fn user_message(prompt: &Prompt<AttachmentFile>) -> Value {
+pub(in super::super) fn user_message(prompt: &Prompt<AttachmentFile>, hidden_context: Option<&str>) -> Value {
     let mut content: Vec<Value> =
-        crate::spoken::how_to_talk(prompt).map(|told| json!({"type": "text", "text": told})).into_iter().collect();
+        crate::told::before(prompt, hidden_context).map(|told| json!({"type": "text", "text": told})).collect();
     content.extend(crate::attachments::file_content_blocks(prompt, image_block));
     user_line_saying(content, prompt)
 }

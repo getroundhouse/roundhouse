@@ -12,7 +12,7 @@ fn file(dir: &tempfile::TempDir, name: &str, media_type: MediaType, bytes: &[u8]
 }
 
 fn given(text: &str, files: &[AttachmentFile]) -> Value {
-    user_message(&Prompt::carrying(text, files.to_vec()))
+    user_message(&Prompt::carrying(text, files.to_vec()), None)
 }
 
 fn texts(message: &Value) -> Vec<String> {
@@ -144,10 +144,25 @@ fn a_spoken_prompt_has_how_to_talk_in_a_block_before_its_files_and_words() {
     let dir = tempfile::tempdir().unwrap();
     let log = file(&dir, "build.log", MediaType::Text, b"error at line 42");
 
-    let message = user_message(&Prompt::carrying("why does this fail?", vec![log]).said_out_loud());
+    let message = user_message(&Prompt::carrying("why does this fail?", vec![log]).said_out_loud(), None);
 
     let said = texts(&message);
     assert!(said[0].starts_with("(Roundhouse: the person said this out loud"), "{said:?}");
     assert!(said[1].starts_with("<attachment name=\"build.log\""), "{said:?}");
     assert_eq!(said[2..], ["why does this fail?"]);
+}
+
+#[test]
+fn a_prompts_hidden_context_is_a_block_before_how_to_talk_its_files_and_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = file(&dir, "build.log", MediaType::Text, b"error at line 42");
+    let sender = protocol::prompt::PromptFrom::Session { session: "s-split".into() }.hidden_context();
+
+    let message = user_message(&Prompt::carrying("why does this fail?", vec![log]).said_out_loud(), sender.as_deref());
+
+    let said = texts(&message);
+    assert_eq!(Some(&said[0]), sender.as_ref());
+    assert!(said[1].starts_with("(Roundhouse: the person said this out loud"), "{said:?}");
+    assert!(said[2].starts_with("<attachment name=\"build.log\""), "{said:?}");
+    assert_eq!(said[3..], ["why does this fail?"]);
 }
