@@ -4,7 +4,7 @@ use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
     AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, InstanceId, ProviderName, RecordKey, Repo,
-    RepoId, Rev, SetupStatus, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
+    RepoId, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -105,6 +105,7 @@ impl Hub {
             provider: provider_name.clone(),
             instance_id: id.as_str().into(),
             created_at_ms: now,
+            started_by: StartedBy::Person,
             archived_at_ms: None,
             // Making it is the first thing the person did in it.
             user_active_at_ms: Some(now),

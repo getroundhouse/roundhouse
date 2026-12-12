@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::{
     AccountId, AccountSource, ApprovalId, DecisionDraft, Draft, Follow, ModelName, QueuedPrompt, Rev, Seq, SessionId,
-    Title, TitleSource, WorkspaceId,
+    StartedBy, Title, TitleSource, WorkspaceId,
 };
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, Settings};
@@ -138,6 +138,8 @@ pub struct Session {
     /// announce that, so the log says how far a session has got.
     pub last_seq: Seq,
     pub created_at_ms: i64,
+    #[serde(default, skip_serializing_if = "StartedBy::is_person")]
+    pub started_by: StartedBy,
     pub updated_at_ms: i64,
     /// `None` until its first prompt or a rename.
     #[serde(default, deserialize_with = "Title::deserialize_optional")]

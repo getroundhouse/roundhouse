@@ -51,6 +51,7 @@ mod repos;
 mod restarts;
 mod session_observations;
 mod sessions;
+mod started_by;
 mod subagents;
 mod subscribe;
 mod terminal_fit;

@@ -10,6 +10,7 @@ use super::super::accounts::name_account;
 use super::super::drafts::forget_drafts;
 use super::super::follows::call_off_chat_follows_on;
 use super::super::made::{Made, inserted, made_by};
+use super::super::started_by::{started_by_at, started_by_column};
 use super::super::{
     ByColumn, Columns, OneValue, Store, StoreError, StoredSession, columns, current_rev, json_at, lock, maybe_text_at,
     required_json_at, rev_of, seq_column, seq_of, text_at, text_of,
@@ -31,6 +32,7 @@ columns! {
         agent_opened, title, closed_at_ms, reply_seq, read_seq, background_tasks, title_source, queued, queue_held,
         turn_started_at_ms, effort, account_id, user_active_at_ms, draft, decision_draft, untaken, open_approvals,
         reply_outcome, agent_capabilities, account_source, placed_automatically, needs_an_account, conversation,
+        started_by,
     } then {
         follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
             'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch),
@@ -61,6 +63,7 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
             status: text_at(row, c.status)?,
             last_seq: seq_of(row, c.last_seq)?,
             created_at_ms: row.at(c.created_at_ms)?,
+            started_by: started_by_at(row, c.started_by)?,
             updated_at_ms: row.at(c.updated_at_ms)?,
             title: row.at::<Option<String>>(c.title)?.map(Title::stored),
             closed_at_ms: row.at(c.closed_at_ms)?,
@@ -144,6 +147,7 @@ fn with_session_values<R>(
         placed_automatically: &session.placed_automatically,
         needs_an_account: &session.needs_an_account,
         conversation: &session.interaction.device().map(serde_json::to_string).transpose()?,
+        started_by: &started_by_column(&session.started_by)?,
         client_request_id: &client_request_id.map(ClientRequestId::as_str),
     };
     write(values)

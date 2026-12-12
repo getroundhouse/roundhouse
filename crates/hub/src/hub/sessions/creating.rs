@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{AgentKind, ClientRequestId, Draft, Rev, Seq, Session, SessionStatus, TitleSource, WorkspaceId};
+use protocol::model::{
+    AgentKind, ClientRequestId, Draft, Rev, Seq, Session, SessionStatus, StartedBy, TitleSource, WorkspaceId,
+};
 
 use super::super::{Hub, new_id};
 use crate::session::ChatSettings;
@@ -49,6 +51,7 @@ impl Hub {
                 status: SessionStatus::Idle,
                 last_seq: Seq::default(),
                 created_at_ms: now,
+                started_by: StartedBy::Person,
                 updated_at_ms: now,
                 title: None,
                 title_source: TitleSource::FirstLine,

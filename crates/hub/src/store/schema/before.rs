@@ -49,3 +49,5 @@ pub(crate) const BEFORE_FOLLOWS: usize = 116;
 pub(crate) const BEFORE_TOLD_THROUGH_THE_QUEUE: usize = 117;
 
 pub(crate) const BEFORE_COMPUTER_ON: usize = 119;
+
+pub(crate) const BEFORE_STARTED_BY: usize = 121;

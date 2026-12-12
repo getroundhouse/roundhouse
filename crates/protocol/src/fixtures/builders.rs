@@ -7,7 +7,7 @@ use crate::model::{
     Account, AccountDefault, AccountId, AgentKind, ApprovalId, BranchName, ChildStatus, ChildWorktree, Draft,
     GithubAccount, GithubApp, GithubAppId, GithubLoginKind, GithubSignIn, GithubSignInStatus, GithubUserId,
     GithubUserNumber, HeldGithubLogin, Interaction, InteractionMode, MadeBy, ModelName, Place, Rev, Seq, Session,
-    SessionStatus, SetupStatus, Subagent, SubagentId, SubagentStatus, TitleSource, ToolUseId, Workspace,
+    SessionStatus, SetupStatus, StartedBy, Subagent, SubagentId, SubagentStatus, TitleSource, ToolUseId, Workspace,
     WorkspaceStatus,
 };
 
@@ -25,6 +25,7 @@ pub fn session(id: &str) -> Session {
         status: SessionStatus::Idle,
         last_seq: Seq::default(),
         created_at_ms: 0,
+        started_by: StartedBy::Person,
         updated_at_ms: 0,
         title: None,
         closed_at_ms: None,
@@ -66,6 +67,7 @@ pub fn workspace(id: &str) -> Workspace {
         provider: "local".into(),
         instance_id: id.into(),
         created_at_ms: 0,
+        started_by: StartedBy::Person,
         archived_at_ms: None,
         user_active_at_ms: None,
         setup: SetupStatus::Succeeded,
