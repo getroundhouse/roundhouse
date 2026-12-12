@@ -36,10 +36,12 @@ fn a_board_laid_out_by_its_author_draws_with_nothing_to_warn_of() {
     assert!(rendered.image.width() > 2 * 1000, "its two columns are side by side: {}", rendered.image.width());
 }
 
-const VALUES: [&str; 12] = [
+const VALUES: [&str; 14] = [
     "colours",
     "greys",
-    "made-colours",
+    "text-colours",
+    "tints",
+    "washes",
     "strengths",
     "spaces",
     "corners",
@@ -55,7 +57,9 @@ fn every_value() -> Board {
     board("V").of([section("Values").of([
         frame("colours", values::colours()),
         frame("greys", values::greys()),
-        frame("made-colours", values::made_colours()),
+        frame("text-colours", values::text_colours()),
+        frame("tints", values::tints()),
+        frame("washes", values::washes()),
         frame("strengths", values::strengths()),
         frame("spaces", values::spaces()),
         frame("corners", values::corners()),
@@ -75,7 +79,8 @@ fn every_value_of_a_foundation_is_drawn_from_look_with_nothing_to_warn_of() {
     assert_eq!(rendered.warnings, []);
     for id in VALUES {
         let (width, height) = rendered.size_of(&Id::new(id).unwrap()).unwrap_or_else(|| panic!("{id} wasn't placed"));
-        assert!(width > 100 && height > 100, "{id}: {width} by {height}");
+        // Drawn with something in it: one row of a table, such as the washes' only one, is 56 pixels tall.
+        assert!(width > 100 && height >= 56, "{id}: {width} by {height}");
     }
 }
 
