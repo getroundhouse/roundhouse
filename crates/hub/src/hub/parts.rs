@@ -108,6 +108,7 @@ impl Hub {
             disconnected: super::Disconnected::default(),
             worker_gates: Mutex::new(HashMap::new()),
             base_image_gates: super::base_images::Gates::default(),
+            base_image_ages: super::base_images::Ages::DEFAULT,
             child_gates: Mutex::new(HashMap::new()),
             ensuring_session: AsyncMutex::new(()),
             first_chats: Mutex::new(HashMap::new()),

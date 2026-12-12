@@ -3,8 +3,8 @@ use std::sync::Arc;
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, ClientRequestId, GithubRepositoryName, InstanceId, ProviderName, RecordKey, Repo, RepoId,
-    Rev, SetupStatus, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
+    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, InstanceId, ProviderName, RecordKey, Repo,
+    RepoId, Rev, SetupStatus, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -170,6 +170,9 @@ impl Hub {
                 asked => break asked?,
             }
         };
+        // Where the project's default branch is, which the workspace's branch is at if it started there.
+        let on = reply.branches.as_ref().and_then(Branches::checked_out).filter(|_| base_ref.is_none());
+        let default_tip = on.map(|on| on.tip.clone());
         let WorkspaceReady { path, branch, base_ref, warnings, branches } = reply;
         for warning in &warnings {
             warn!(
@@ -192,6 +195,7 @@ impl Hub {
         self.notify(HubNotice::Workspace(ready.workspace().clone()));
         // Once it's announced, so what the watch sees comes after.
         self.watch_branches(&ready, &link).await;
+        self.renew_base_image(ready.workspace(), image.as_ref(), default_tip.as_ref()).await;
         self.start_setup(ready).await
     }
 

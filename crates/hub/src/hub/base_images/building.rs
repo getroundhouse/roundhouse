@@ -9,11 +9,13 @@ use tracing::{info, warn};
 
 use super::super::{Hub, new_id};
 use crate::error::provider_failed;
+use crate::store::BaseImage;
 use crate::worker_link::{Opening, STOP_GRACE, Serves, WorkerLink};
 
 impl Hub {
     /// The image a new workspace of `project` on the provider is a copy of, built first where the project has none
-    /// there, since no workspace starts on a machine without one. `None` on a provider that keeps no base images.
+    /// there, since no workspace starts on a machine without one. Where it has one, that's the image, and a newer one
+    /// being built isn't waited for. `None` on a provider that keeps no base images.
     pub(in super::super) async fn base_image_for(
         self: &Arc<Self>,
         project: &RepoId,
@@ -23,17 +25,29 @@ impl Hub {
         if !provider.capabilities().has(Feature::BaseImages) {
             return Ok(None);
         }
+        if let Some(current) = self.current_base_image(project, provider_name).await? {
+            return Ok(Some(current.id));
+        }
+        // Held from a second look to the end of the build, so workspaces made together wait for the one image.
         let gate = self.base_image_gates.of(project, provider_name);
         let _building = gate.lock().await;
-        let (repo, name) = (project.clone(), provider_name.clone());
-        if let Some(current) = self.blocking(move |store| store.current_base_image(&repo, &name)).await? {
-            return Ok(Some(current));
+        if let Some(current) = self.current_base_image(project, provider_name).await? {
+            return Ok(Some(current.id));
         }
         self.build_base_image(project, provider_name, &provider).await.map(Some)
     }
 
+    pub(super) async fn current_base_image(
+        &self,
+        project: &RepoId,
+        provider_name: &ProviderName,
+    ) -> Result<Option<BaseImage>, ApiError> {
+        let (repo, name) = (project.clone(), provider_name.clone());
+        self.blocking(move |store| store.current_base_image(&repo, &name)).await
+    }
+
     /// One that fails leaves nothing: its instance is destroyed, and the project has the image it had.
-    async fn build_base_image(
+    pub(super) async fn build_base_image(
         self: &Arc<Self>,
         project: &RepoId,
         provider_name: &ProviderName,

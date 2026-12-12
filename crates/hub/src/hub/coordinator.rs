@@ -79,6 +79,7 @@ pub struct Hub {
     /// can be on the instance, so a start or stop dropped partway leaves the next start to clear it.
     pub(super) worker_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<bool>>>>,
     pub(super) base_image_gates: super::base_images::Gates,
+    pub(super) base_image_ages: super::base_images::Ages,
     /// Held to read while one of a workspace's other worktrees is made, and to write while one is removed, their
     /// records are settled or the workspace is archived, so nothing is removed or forgotten as it's made, which would
     /// leave it there unrecorded.
