@@ -3,7 +3,7 @@ use std::time::Duration;
 use protocol::Build;
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, diff_comments, proposals, pull_request, pull_requests, wait};
+use super::super::{browser, diff_comments, follows, proposals, pull_request, pull_requests, wait};
 use super::Served;
 use crate::asks::Asks;
 use crate::tools::Caller;
@@ -22,14 +22,8 @@ pub(super) const TASKS: &str = "io.modelcontextprotocol/tasks";
 const INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in this workspace's repository and their lower stack \
     dependencies, for the comments the person has left on this workspace's diff, and for proposing a decision too \
     large for a question, which the person answers in a separate tab. For reading the pull requests' current state \
-    or waiting in the background until checks pass, they merge or need attention, look among these before you use \
-    `gh` or write your own loop.";
-
-/// For a 2026 client that offers no MCP tasks, such as Antigravity's, which is offered no wait tool.
-const READ_ONLY_INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in this workspace's repository and their \
-    lower stack dependencies, for the comments the person has left on this workspace's diff, and for proposing a \
-    decision too large for a question, which the person answers in a separate tab. For reading the pull requests' \
-    current state, look among these before you use `gh` or write your own loop.";
+    or following them until their checks pass or they merge, look among these before you use `gh` or write your \
+    own loop.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) enum Said {
@@ -217,18 +211,20 @@ async fn request(
         requested => return Err(unsupported(requested)),
     }
     match (served, method) {
-        (_, Method::Discover) => Ok(discover(served, build, takes_tasks(params))),
+        (_, Method::Discover) => Ok(discover(served, build)),
         (_, Method::Ping) => Ok(json!({ "resultType": "complete" })),
         (_, Method::ListTools) => Ok(json!({
             "resultType": "complete",
-            "tools": definitions(served, takes_tasks(params)),
+            "tools": definitions(served),
             "ttlMs": 0,
             "cacheScope": "public",
         })),
-        (Served::Roundhouse, Method::CallTool) => call(asks, wait_poll, caller, params).await,
+        (Served::Roundhouse, Method::CallTool) => call(asks, caller, params).await,
         (Served::Browser, Method::CallTool) => {
             browser::call(asks, session_id, params).await.map(|called| called.to_json())
         }
+        // A worker of this build starts no task, but a CLI resumed from before can ask after a wait an older one did.
+        // Goes at worker protocol 8: these three, with the hub's wait asks they answer from.
         (Served::Roundhouse, Method::GetTask) => wait::get(asks, wait_poll, session_id, task_in(params, name)?).await,
         // A wait never asks for input, so there's nothing to update, but the task has to be the chat's.
         (Served::Roundhouse, Method::UpdateTask) => {
@@ -284,23 +280,29 @@ pub(super) fn unsupported(requested: Option<&str>) -> RpcError {
     }
 }
 
-fn definitions(served: Served, takes_tasks: bool) -> Vec<Value> {
+fn definitions(served: Served) -> Vec<Value> {
     if served == Served::Browser {
         return browser::definitions();
     }
-    let mut tools = pull_requests::definitions(takes_tasks);
+    listed(pull_requests::definition())
+}
+
+/// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
+pub(super) fn listed(reading: Value) -> Vec<Value> {
+    let mut tools = vec![reading];
+    tools.extend(follows::definitions());
     tools.push(diff_comments::definition());
     tools.extend(proposals::definitions());
     tools
 }
 
-/// Never cached for long, since the tools change with the worker's build, which can't say so as it's replaced.
-fn discover(served: Served, build: Build, takes_tasks: bool) -> Value {
+/// Never cached for long, since the tools change with the worker's build, which can't say so as it's replaced. It
+/// still says it has tasks, for a wait an older worker started, which a CLI resumed from before asks after.
+///
+/// Goes at worker protocol 8: the tasks extension, with the hub's wait asks.
+fn discover(served: Served, build: Build) -> Value {
     let (capabilities, instructions) = match served {
-        Served::Roundhouse => (
-            json!({ "tools": {}, "extensions": { TASKS: {} } }),
-            if takes_tasks { INSTRUCTIONS } else { READ_ONLY_INSTRUCTIONS },
-        ),
+        Served::Roundhouse => (json!({ "tools": {}, "extensions": { TASKS: {} } }), INSTRUCTIONS),
         Served::Browser => (json!({ "tools": {} }), browser::INSTRUCTIONS),
     };
     json!({
@@ -314,20 +316,15 @@ fn discover(served: Served, build: Build, takes_tasks: bool) -> Value {
     })
 }
 
-async fn call(
-    asks: &Asks,
-    wait_poll: Duration,
-    caller: &Caller,
-    params: &Map<String, Value>,
-) -> Result<Value, RpcError> {
+async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Result<Value, RpcError> {
     let session_id = &caller.session_id;
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return Err(RpcError::new(Code::InvalidParams, "a call names its tool"));
     };
     match Tool::named(name) {
         Some(Tool::PullRequests) => Ok(pull_requests::read(asks, session_id, params).await),
-        Some(Tool::Waits) if !takes_tasks(params) => Err(RpcError::needs_tasks()),
-        Some(Tool::Waits) => Ok(pull_requests::start(asks, wait_poll, session_id, params).await),
+        Some(Tool::Follow) => Ok(follows::follow(asks, session_id, params).await.to_json()),
+        Some(Tool::StopFollowing) => Ok(follows::stop(asks, session_id, params).await.to_json()),
         Some(Tool::PullRequest) => Ok(pull_request::call(asks, session_id).await.to_json()),
         Some(Tool::DiffComments) => Ok(diff_comments::call(asks, session_id).await.to_json()),
         Some(Tool::Propose) => Ok(proposals::propose(asks, caller, params).await.to_json()),
@@ -342,7 +339,8 @@ async fn call(
 pub(super) enum Tool {
     PullRequest,
     PullRequests,
-    Waits,
+    Follow,
+    StopFollowing,
     DiffComments,
     Propose,
     Revise,
@@ -354,7 +352,8 @@ impl Tool {
     pub(super) fn named(name: &str) -> Option<Self> {
         match name {
             pull_requests::READ => Some(Tool::PullRequests),
-            pull_requests::WAIT => Some(Tool::Waits),
+            follows::FOLLOW => Some(Tool::Follow),
+            follows::STOP => Some(Tool::StopFollowing),
             pull_request::NAME => Some(Tool::PullRequest),
             diff_comments::NAME => Some(Tool::DiffComments),
             proposals::PROPOSE => Some(Tool::Propose),

@@ -8,13 +8,14 @@ use hub::GithubPullRequestState::{Merged, Open};
 use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Account, AgentKind, LoginToken, SessionId, SessionStatus};
+use protocol::prompt::PromptFrom;
 
 use crate::accounts::log_out;
 use crate::support::github::{StandInGithub, wait_for_link};
-use crate::support::{TestDaemon, assistant_text, read_all, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, assistant_text, read_all, wait_for_turn_end};
 
 const TOKEN: &str = "env:CLAUDE_CODE_OAUTH_TOKEN";
-const WAIT: &str = r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#;
+const FOLLOW: &str = r#"mcp:follow_pull_requests {"pull_requests":[7],"until":"merged"}"#;
 const READ: &str = r#"mcp:get_pull_requests {"pull_requests":[7]}"#;
 
 /// Two accounts the hub holds, Work, the default as the first added, and Personal, and a chat that has had a turn
@@ -83,30 +84,34 @@ fn a_chat_stays_on_the_account_it_was_moved_to_once_the_hub_restarts() {
     assert_eq!(under, "personal-token");
 }
 
-/// An agent only waiting on a pull request doesn't count as running, so moving its chat doesn't ask.
+/// A chat only following a pull request has no turn going on, so moving it doesn't ask, and what the follow tells
+/// comes under the account it was moved to.
 #[test]
-fn a_chat_only_waiting_on_a_pull_request_moves_without_asking_and_waits_on_under_its_account() {
+fn a_chat_only_following_a_pull_request_moves_without_asking_and_is_told_under_its_account() {
     let github = StandInGithub::start();
     github.say(7, Open);
     let (daemon, _gh) = github.daemon();
     let chat = TwoAccounts::on(daemon);
     let client = chat.client();
     wait_for_link(&client);
-    client.session_prompt(&chat.session, WAIT, None).unwrap();
-    wait_for_status(&client, &chat.session, SessionStatus::Background);
+    client.session_prompt(&chat.session, FOLLOW, None).unwrap();
+    wait_for_turn_end(&client, &chat.session, 2);
 
     let moved = client.session_assign_account(&chat.session, &chat.personal.id, false).unwrap();
-    wait_until("the agent to start again", || launches(&read_all(&client, &chat.session)).len() == 2);
-    let waiting = client.session_get(&chat.session).unwrap();
+    let following = client.session_get(&chat.session).unwrap();
     github.say(7, Merged);
-    // Another chat's read finds the pull request merged, which ends the wait.
+    // Another chat's read finds the pull request merged, which ends the follow.
     client.session_prompt(&chat.another_chat(&client), READ, None).unwrap();
-    let woken = assistant_text(&wait_for_turn_end(&client, &chat.session, 3));
+    let told = wait_for_turn_end(&client, &chat.session, 3);
     let under = token_in_turn(&client, &chat.session, 4, "say:still here");
 
-    assert_eq!(moved.status, SessionStatus::Background, "it was moved without asking");
-    assert_eq!((waiting.status, waiting.follows.first().map(|wait| wait.number)), (SessionStatus::Background, Some(7)));
-    assert!(woken.contains("every watched PR has merged"), "{woken}");
+    assert_eq!(moved.status, SessionStatus::Idle, "it was moved without asking");
+    assert_eq!(following.follows.first().map(|follow| follow.number), Some(7));
+    let merged = |event: &SessionEvent| match &event.body {
+        EventBody::UserPrompt { prompt, from: PromptFrom::Follow { .. }, .. } => prompt.text.starts_with("#7 merged"),
+        _ => false,
+    };
+    assert!(told.iter().any(merged), "told it merged");
     assert_eq!(under, "personal-token");
-    assert_eq!(launches(&read_all(&client, &chat.session)), [false, true], "started again once, at the move");
+    assert_eq!(launches(&read_all(&client, &chat.session)), [false, true], "started again once, after the move");
 }

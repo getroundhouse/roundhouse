@@ -2,7 +2,7 @@
 use protocol::Build;
 
 #[cfg(test)]
-use super::{diff_comments, proposals, pull_request, pull_requests};
+use super::{diff_comments, follows, proposals, pull_request, pull_requests};
 #[cfg(test)]
 use crate::asks::Asks;
 
