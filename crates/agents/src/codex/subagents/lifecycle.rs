@@ -8,6 +8,7 @@ use super::native::{Activity, Kind};
 use super::routing::Scope;
 use super::tracking::Run;
 use crate::AgentError;
+use crate::codex::notices::TurnError;
 use crate::codex::running::Shared;
 use crate::codex::state::{ThreadId, TurnId};
 use crate::codex::{control, tasks};
@@ -107,7 +108,7 @@ async fn started(shared: &Shared, subagent: SubagentId, call: ToolUseId, details
 
 /// Only its first end answers its call, which the chat draws it in. A follow-up's report goes to its record.
 pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, turn: &Value, raw: String) {
-    let ended = {
+    let (ended, error) = {
         let mut state = shared.state.lock();
         let Some(run) = state.subagents.runs.get_mut(subagent) else { return };
         let ending: Option<TurnId> = serde_json::from_value(turn["id"].clone()).ok();
@@ -118,8 +119,9 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
         run.ended = true;
         let answers = !std::mem::replace(&mut run.answered, true);
         let ended = (run.call.clone(), run.parent.clone(), run.reply.take(), answers);
-        state.work(Some(subagent)).leave_running();
-        ended
+        let work = state.work(Some(subagent));
+        work.leave_running();
+        (ended, TurnError::take(work, turn))
     };
     control::settle(shared, Some(subagent)).await;
     let outcome = match turn["status"].as_str() {
@@ -128,6 +130,9 @@ pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, t
         Some("failed") => TaskOutcome::Failed,
         _ => TaskOutcome::Unknown,
     };
+    if let Some(error) = error {
+        shared.run.event(error.event(Some(subagent.clone())), None).await;
+    }
     let (call, parent, report, answers) = ended;
     shared
         .run

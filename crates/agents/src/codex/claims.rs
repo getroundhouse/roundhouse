@@ -14,6 +14,7 @@ pub(super) fn claims() -> Capabilities {
         others: Vec::new(),
     });
     claims.output.stream_thinking = Some(Claimed {});
+    claims.output.retries = Some(Claimed {});
     claims.output.todos = Some(Claimed {});
     claims.background.subagents = Some(Claimed {});
     claims.background.background_commands =

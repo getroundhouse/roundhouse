@@ -39,7 +39,7 @@ pub(in crate::codex) struct Run {
     pub(super) parent: Option<SubagentId>,
     pub(super) details: StartSubagent,
     /// Only this turn's end ends it, so one that ends late, once a follow-up has started, doesn't.
-    pub(super) turn: Option<TurnId>,
+    pub(in crate::codex) turn: Option<TurnId>,
     pub(in crate::codex) reply: Option<String>,
     pub(in crate::codex) ended: bool,
     pub(super) answered: bool,

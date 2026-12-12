@@ -4,6 +4,7 @@ use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
+use super::notices::TurnError;
 use super::running::Shared;
 use super::state::{NativeRequest, Terminal, Waiting};
 use super::{control, notifications};
@@ -105,7 +106,8 @@ pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision
         let refused = super::rpc::refused(&error);
         if refused && matches!(waiting.native, NativeRequest::Plan) {
             // The plan's turn was held open for its decision, and nothing will carry it on, so it ends here.
-            notifications::record_end(shared, TurnOutcome::Error, Some(error.to_string()), None).await;
+            let failure = TurnError::Other(error.to_string());
+            notifications::record_end(shared, TurnOutcome::Error, Some(failure), None).await;
             return Err(error);
         }
         shared

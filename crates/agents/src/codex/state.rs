@@ -6,6 +6,7 @@ use protocol::model::{ApprovalId, Seq, SubagentId, ToolUseId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::notices::TurnError;
 use crate::registry::Launch;
 
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -25,6 +26,7 @@ pub(super) struct Waiting {
 
 #[derive(Default)]
 pub(super) struct Work {
+    pub(super) pending_error: Option<TurnError>,
     pub(super) terminals: HashMap<ToolUseId, Terminal>,
     pub(super) calls: HashMap<ToolUseId, Call>,
     pub(super) searches: HashMap<ToolUseId, String>,
@@ -74,7 +76,7 @@ impl NativeRequest {
 
 pub(super) struct Ended {
     pub(super) outcome: protocol::event::TurnOutcome,
-    pub(super) error: Option<String>,
+    pub(super) error: Option<TurnError>,
     pub(super) raw: String,
 }
 
@@ -91,6 +93,7 @@ pub(super) struct Conversation {
     /// isn't taken back as the active one.
     pub(super) last_ended: Option<TurnId>,
     pub(super) held_end: Option<Ended>,
+    pub(super) retries: u32,
     pub(super) settings: Launch,
     /// Settings accepted while working belong to the next turn, not the one finishing.
     pub(super) turn_mode: Option<ApprovalMode>,
@@ -114,6 +117,7 @@ impl Conversation {
             turn: None,
             last_ended: None,
             held_end: None,
+            retries: 0,
             settings,
             turn_mode: None,
             untaken: VecDeque::new(),
