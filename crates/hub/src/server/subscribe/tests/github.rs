@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use github::{References, StandIn};
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice};
 use protocol::model::{
     About, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, Observation, Observed, Read, Reference,
@@ -64,7 +64,7 @@ async fn a_chip_is_listed_and_then_sent_what_github_says_of_it() {
     let (hub, _github) = hub_with_an_issue(dir.path()).await;
     let mut client = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
 
-    let starts = vec![start(1, Follow::Reference { reference: twelve() })];
+    let starts = vec![start(1, Subject::Reference { reference: twelve() })];
     ok(&mut client, 1, Subscribe { stop: Vec::new(), start: starts }).await;
 
     client.until("the current observation", |sent| sent.iter().any(|frame| current_of_twelve(frame).is_some())).await;

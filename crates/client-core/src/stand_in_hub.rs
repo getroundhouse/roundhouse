@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::subscriptions::{Follow, Refused, Subscribe, Subscribed};
+use protocol::client::subscriptions::{Refused, Subject, Subscribe, Subscribed};
 use protocol::client::{
     ApiError, CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame,
     ReplyOutcome,
@@ -108,8 +108,8 @@ pub fn pipe(does: impl FnMut(ClientRequest) -> Does + Send + 'static) -> (Connec
 }
 
 /// Refuses no start, then sends the frames `then` makes of each start's subscription ID and follow.
-pub fn subscribed(subscribe: &Subscribe, then: impl Fn(u64, &Follow) -> Vec<HubFrame>) -> Does {
-    let frames = subscribe.start.iter().flat_map(|start| then(start.subscription_id, &start.follow)).collect();
+pub fn subscribed(subscribe: &Subscribe, then: impl Fn(u64, &Subject) -> Vec<HubFrame>) -> Does {
+    let frames = subscribe.start.iter().flat_map(|start| then(start.subscription_id, &start.subject)).collect();
     Does::AnswersThen(Box::new(ReplyOutcome::Response(ClientResponse::Subscribed(Subscribed::default()))), frames)
 }
 

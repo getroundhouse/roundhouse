@@ -1,5 +1,5 @@
 use protocol::client::listed::{Listed, SessionRecords, WorkspaceObservations};
-use protocol::client::subscriptions::{Follow, LogFrom, Refused, Subscribe, Subscribed, Subscription};
+use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame};
 use protocol::frame;
 use protocol::model::{
@@ -8,8 +8,8 @@ use protocol::model::{
 
 use super::keeps_its_form;
 
-fn start(subscription_id: u64, follow: Follow) -> Subscription {
-    Subscription::new(subscription_id, follow)
+fn start(subscription_id: u64, subject: Subject) -> Subscription {
+    Subscription::new(subscription_id, subject)
 }
 
 #[test]
@@ -19,23 +19,26 @@ fn subscribing_at_every_level_keeps_its_form() {
     let subscribe = Subscribe {
         stop: vec![1, 2],
         start: vec![
-            start(3, Follow::Hub),
-            start(4, Follow::Workspace { id: "w".into() }),
-            start(5, Follow::Session { id: "s".into(), from: None }),
-            start(6, Follow::Session { id: "s".into(), from: Some(LogFrom::Seq { seq: Seq::new(12) }) }),
+            start(3, Subject::Hub),
+            start(4, Subject::Workspace { id: "w".into() }),
+            start(5, Subject::Session { id: "s".into(), from: None }),
+            start(6, Subject::Session { id: "s".into(), from: Some(LogFrom::Seq { seq: Seq::new(12) }) }),
             start(
                 7,
-                Follow::Session {
+                Subject::Session {
                     id: "s".into(),
                     from: Some(LogFrom::Place { subagent: Some("a".into()), place: Place::new(3) }),
                 },
             ),
             start(
                 8,
-                Follow::Session { id: "s".into(), from: Some(LogFrom::Place { subagent: None, place: Place::new(4) }) },
+                Subject::Session {
+                    id: "s".into(),
+                    from: Some(LogFrom::Place { subagent: None, place: Place::new(4) }),
+                },
             ),
-            start(9, Follow::Terminal { id: "t".into() }),
-            start(10, Follow::Reference { reference }),
+            start(9, Subject::Terminal { id: "t".into() }),
+            start(10, Subject::Reference { reference }),
         ],
     };
 
@@ -70,8 +73,8 @@ fn a_level_or_a_place_from_a_newer_client_reads_as_unknown() {
         panic!("{line}")
     };
 
-    let unknown_place = Follow::Session { id: "s".into(), from: Some(LogFrom::Unknown) };
-    assert_eq!(starts, [start(1, Follow::Unknown), start(2, unknown_place)]);
+    let unknown_place = Subject::Session { id: "s".into(), from: Some(LogFrom::Unknown) };
+    assert_eq!(starts, [start(1, Subject::Unknown), start(2, unknown_place)]);
 }
 
 #[test]

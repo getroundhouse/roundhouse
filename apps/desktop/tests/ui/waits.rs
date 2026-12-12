@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::turns::OwnTurn;
 use protocol::client::HubNotice;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::event::{AgentTask, EndedTask, EventBody, TaskKind, TaskOutcome};
 use protocol::fixtures::{typed_call, typed_result};
 use protocol::model::{
@@ -86,7 +86,7 @@ fn watch_wait_stopped(
 
 fn script_wait_turn(hub: &TestHub, seven: PullRequestSelection) {
     let watcher = hub.connect("wait-watcher").unwrap();
-    let feed = watcher.follow(Follow::Hub).unwrap();
+    let feed = watcher.follow(Subject::Hub).unwrap();
     let watching = Arc::new(Mutex::new(Some((watcher, feed))));
     let agent = hub.agent();
     hub.queue_turn(move |turn| {

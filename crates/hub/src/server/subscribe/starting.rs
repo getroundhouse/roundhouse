@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use protocol::client::github::MOST_REFERENCES_SHOWN;
-use protocol::client::subscriptions::{Follow, Refused, Subscribe, Subscribed, Subscription};
+use protocol::client::subscriptions::{Refused, Subject, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ErrorCode};
 use tokio::sync::oneshot;
 
@@ -22,8 +22,8 @@ pub(in crate::server) async fn subscribe(hub: &Arc<Hub>, connection: &Connection
         unsubscribe(connection, subscription_id);
     }
     let mut refused = Vec::new();
-    for Subscription { subscription_id, follow } in start {
-        if let Err(error) = start_one(hub, connection, subscription_id, follow).await {
+    for Subscription { subscription_id, subject } in start {
+        if let Err(error) = start_one(hub, connection, subscription_id, subject).await {
             refused.push(Refused { subscription_id, error });
         }
     }
@@ -36,10 +36,10 @@ async fn start_one(
     hub: &Arc<Hub>,
     connection: &Connection,
     subscription_id: u64,
-    follow: Follow,
+    subject: Subject,
 ) -> Result<(), ApiError> {
     // `None` for a level from a newer client, which is refused once it's known not to take a taken ID.
-    let followed = Followed::try_from(&follow.level()).ok();
+    let followed = Followed::try_from(&subject.level()).ok();
     {
         let subscriptions = connection.subscriptions.lock();
         match subscriptions.get(&subscription_id) {
@@ -54,7 +54,7 @@ async fn start_one(
         }
     }
     let Some(followed) = followed else { return Err(unknown("a level")) };
-    let Started { feeding, listed } = feeding(hub, connection, subscription_id, follow).await?;
+    let Started { feeding, listed } = feeding(hub, connection, subscription_id, subject).await?;
     let task = tokio::spawn(feeding).abort_handle();
     let subscription = subscribing::Served::new(hub, followed, task);
     connection.subscriptions.lock().insert(subscription_id, subscription);
@@ -85,27 +85,27 @@ async fn feeding(
     hub: &Arc<Hub>,
     connection: &Connection,
     subscription_id: u64,
-    follow: Follow,
+    subject: Subject,
 ) -> Result<Started, ApiError> {
     let (frames, closer) = (connection.frames.clone(), connection.closer.clone());
-    Ok(match follow {
-        Follow::Hub => hub_level::feeding(hub, subscription_id, frames, closer).await?.into(),
-        Follow::Workspace { id } => {
+    Ok(match subject {
+        Subject::Hub => hub_level::feeding(hub, subscription_id, frames, closer).await?.into(),
+        Subject::Workspace { id } => {
             let (feeding, listed) = workspace_level::feeding(hub, id, subscription_id, frames, closer).await?;
             Started { feeding, listed: Some(listed) }
         }
-        Follow::Session { id, from } => {
+        Subject::Session { id, from } => {
             session_level::feeding(hub, id, from, subscription_id, frames, closer).await?.into()
         }
-        Follow::Terminal { id } => {
+        Subject::Terminal { id } => {
             let watcher = hub.terminal_watch(&id)?;
             let feeding: Feeding = Box::pin(Watching { subscription_id, frames }.watch(watcher));
             feeding.into()
         }
-        Follow::Reference { reference } => {
+        Subject::Reference { reference } => {
             reference_level::feeding(hub, reference, subscription_id, frames, closer).await?.into()
         }
-        Follow::Unknown => return Err(unknown("a level")),
+        Subject::Unknown => return Err(unknown("a level")),
     })
 }
 

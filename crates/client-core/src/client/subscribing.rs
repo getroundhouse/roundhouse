@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, LogFrom, Refused, Subscribe, Subscribed, Subscription as Start};
+use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subscribed, Subscription as Start};
 use protocol::client::{ClientRequest, Request as _};
 use protocol::model::{Level, Records, Seq, SessionId};
 
@@ -90,28 +90,29 @@ pub(super) struct Changing {
 impl Changing {
     /// Stops what it no longer wants and starts what's new in one request. Returns the starts the hub refused, which it
     /// follows nothing of until it's asked again.
-    pub(super) fn follow_only(&self, connection: &Connection, wanted: Vec<Follow>) -> Result<Vec<Refused>> {
+    pub(super) fn follow_only(&self, connection: &Connection, wanted: Vec<Subject>) -> Result<Vec<Refused>> {
         let (stop, start) = {
             let followed = self.followed.lock();
             let stop = (followed.iter())
-                .filter(|(_, level)| !wanted.iter().any(|follow| follow.level() == *level))
+                .filter(|(_, level)| !wanted.iter().any(|subject| subject.level() == *level))
                 .map(|(id, _)| *id)
                 .collect::<Vec<_>>();
-            let start = wanted.into_iter().filter(|follow| !followed.iter().any(|(_, level)| follow.level() == *level));
+            let start =
+                wanted.into_iter().filter(|subject| !followed.iter().any(|(_, level)| subject.level() == *level));
             (stop, start.collect::<Vec<_>>())
         };
         self.change(connection, stop, start)
     }
 
     /// Each start's items are taken from before the request goes, since they can come before its reply.
-    fn change(&self, connection: &Connection, stop: Vec<u64>, start: Vec<Follow>) -> Result<Vec<Refused>> {
+    fn change(&self, connection: &Connection, stop: Vec<u64>, start: Vec<Subject>) -> Result<Vec<Refused>> {
         if stop.is_empty() && start.is_empty() {
             return Ok(Vec::new());
         }
         let next_id = || self.connection.next_id.fetch_add(1, Ordering::Relaxed);
-        let start_of = |follow| Start::new(next_id(), follow);
+        let start_of = |subject| Start::new(next_id(), subject);
         let starts = start.into_iter().map(start_of).collect::<Vec<_>>();
-        let started = starts.iter().map(|start| (start.subscription_id, start.follow.level())).collect::<Vec<_>>();
+        let started = starts.iter().map(|start| (start.subscription_id, start.subject.level())).collect::<Vec<_>>();
         {
             let mut channels = self.connection.subscriptions.lock();
             if !channels.senders.contains_key(&self.channel) {
@@ -163,8 +164,8 @@ impl Changing {
 
 impl Connection {
     /// Fails with the hub's refusal, as with `NotFound` for what it doesn't have.
-    pub fn follow(&self, follow: Follow) -> Result<Subscription> {
-        let (subscription, refused) = self.follow_all(vec![follow])?;
+    pub fn follow(&self, subject: Subject) -> Result<Subscription> {
+        let (subscription, refused) = self.follow_all(vec![subject])?;
         match refused.into_iter().next() {
             Some(Refused { error, .. }) => Err(error.into()),
             None => Ok(subscription),
@@ -173,22 +174,22 @@ impl Connection {
 
     /// The session's own records come first, as a [`SubscriptionItem::Listed`].
     pub fn follow_session(&self, id: &SessionId, from: Seq) -> Result<Subscription> {
-        self.follow(Follow::Session { id: id.clone(), from: Some(LogFrom::Seq { seq: from }) })
+        self.follow(Subject::Session { id: id.clone(), from: Some(LogFrom::Seq { seq: from }) })
     }
 
-    pub(super) fn follow_all(&self, follows: Vec<Follow>) -> Result<(Subscription, Vec<Refused>)> {
+    pub(super) fn follow_all(&self, subjects: Vec<Subject>) -> Result<(Subscription, Vec<Refused>)> {
         let channel = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, items) = subscription_channel();
         self.inner.subscriptions.lock().senders.insert(channel, sender);
         let changing = Changing { channel, followed: Arc::default(), connection: self.inner.clone() };
         let subscription = Subscription { changing, items };
-        let refused = subscription.changing.change(self, Vec::new(), follows)?;
+        let refused = subscription.changing.change(self, Vec::new(), subjects)?;
         Ok((subscription, refused))
     }
 
     /// Every record and the hub's observations as they stand now, for what reads them once, such as the command line.
     pub fn records(&self) -> Result<Records> {
-        let subscription = self.follow(Follow::Hub)?;
+        let subscription = self.follow(Subject::Hub)?;
         for item in &subscription.items {
             if let SubscriptionItem::Listed(listed) = item
                 && let Listed::Hub(records) = *listed

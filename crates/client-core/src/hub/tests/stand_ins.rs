@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{ApiError, ErrorCode, HubFrame, ReplyOutcome};
 
 use crate::link::{Connect, Lost, Refused};
@@ -42,8 +42,8 @@ impl Connect for Tries {
 
 /// Lists the hub's records, and sends nothing for anything else followed, such as a terminal.
 pub(super) fn listing(subscribe: &Subscribe) -> Does {
-    stand_in_hub::subscribed(subscribe, |subscription_id, follow| {
-        let listed = (*follow == Follow::Hub).then(|| Listed::Hub(Box::default()));
+    stand_in_hub::subscribed(subscribe, |subscription_id, subject| {
+        let listed = (*subject == Subject::Hub).then(|| Listed::Hub(Box::default()));
         Vec::from_iter(listed.map(|listed| HubFrame::Listed { subscription_id, listed }))
     })
 }

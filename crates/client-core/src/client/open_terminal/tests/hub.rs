@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use protocol::client::subscriptions::{Follow, Subscribed};
+use protocol::client::subscriptions::{Subject, Subscribed};
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome};
 use protocol::terminal::{TerminalExit, TerminalPicture, TerminalSize, TerminalUpdate};
 
@@ -56,7 +56,7 @@ pub(super) fn start_hub(
 
 pub(super) fn watch_of(request: &ClientRequest) -> Option<u64> {
     let ClientRequest::Subscribe(subscribe) = request else { return None };
-    let watch = subscribe.start.iter().find(|start| matches!(start.follow, Follow::Terminal { .. }))?;
+    let watch = subscribe.start.iter().find(|start| matches!(start.subject, Subject::Terminal { .. }))?;
     Some(watch.subscription_id)
 }
 

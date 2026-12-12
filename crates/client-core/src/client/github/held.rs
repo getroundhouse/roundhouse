@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use protocol::client::github::MOST_REFERENCES_SHOWN;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::{Level, ReferenceAsk};
 
 use crate::client::at_level::AtLevel;
@@ -54,8 +54,8 @@ impl AtLevel for ReferenceAsk {
         wanted.shown()
     }
 
-    fn follow(self) -> Follow {
-        Follow::Reference { reference: self }
+    fn subject(self) -> Subject {
+        Subject::Reference { reference: self }
     }
 
     fn level(self) -> Level {

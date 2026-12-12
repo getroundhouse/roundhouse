@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::{Level, WorkspaceId};
 
 use crate::client::Connection;
@@ -22,8 +22,8 @@ impl AtLevel for WorkspaceId {
         wanted.0.keys().cloned().collect()
     }
 
-    fn follow(self) -> Follow {
-        Follow::Workspace { id: self }
+    fn subject(self) -> Subject {
+        Subject::Workspace { id: self }
     }
 
     fn level(self) -> Level {

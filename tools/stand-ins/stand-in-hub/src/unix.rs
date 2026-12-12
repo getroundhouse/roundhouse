@@ -116,8 +116,8 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
 
 fn followed(subscribe: subscriptions::Subscribe) -> (Option<u64>, Vec<subscriptions::Refused>) {
     let (mut hub, mut refused) = (None, Vec::new());
-    for subscriptions::Subscription { subscription_id, follow, .. } in subscribe.start {
-        if follow == subscriptions::Follow::Hub {
+    for subscriptions::Subscription { subscription_id, subject, .. } in subscribe.start {
+        if subject == subscriptions::Subject::Hub {
             hub = Some(subscription_id);
         } else {
             let error = ApiError::new(ErrorCode::NotFound, "a stand-in hub has nothing of that");

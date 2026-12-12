@@ -5,7 +5,7 @@ use std::path::Path;
 use client_core::Connection;
 use hub::GithubPullRequestState::{Merged, Open};
 use hub::Watchers;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::{BranchName, Head, PrState, PullRequestLinked, WorkspaceId};
 
 use crate::carrying_on::update;
@@ -109,7 +109,7 @@ fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
 
 /// Has the hub read what nobody asked for, as an app connecting does, until what this returns is dropped.
 fn following_the_hub(client: &Connection) -> client_core::Subscription {
-    client.follow(Follow::Hub).unwrap()
+    client.follow(Subject::Hub).unwrap()
 }
 
 /// A merged pull request is the workspace's only until the worktree checks out another branch, so the hub reads it

@@ -1,6 +1,6 @@
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::Level;
 
 use crate::client::follow::{Reach, Source};
@@ -19,7 +19,7 @@ pub(in crate::client) trait AtLevel: Clone + PartialEq + 'static {
     /// Each that `wanted` says is followed, once.
     fn wanted(wanted: &Self::Wanted) -> Vec<Self>;
 
-    fn follow(self) -> Follow;
+    fn subject(self) -> Subject;
 
     fn level(self) -> Level;
 
@@ -50,8 +50,8 @@ impl<L: AtLevel> LevelSource<L> {
         }
     }
 
-    fn follows(wanted: &[L]) -> Vec<Follow> {
-        wanted.iter().cloned().map(L::follow).collect()
+    fn subjects(wanted: &[L]) -> Vec<Subject> {
+        wanted.iter().cloned().map(L::subject).collect()
     }
 }
 
@@ -61,7 +61,7 @@ impl<L: AtLevel> Source for LevelSource<L> {
     fn resume(&mut self, connection: &Connection, held: &Mutex<L::Wanted>) -> Result<Subscription> {
         self.changing = None;
         let wanted = L::wanted(&held.lock());
-        let (subscription, _refused) = connection.follow_all(Self::follows(&wanted))?;
+        let (subscription, _refused) = connection.follow_all(Self::subjects(&wanted))?;
         self.followed_now(wanted);
         if L::LISTED_BEFORE_ANSWER {
             let mut listed = Vec::new();
@@ -111,7 +111,7 @@ impl<L: AtLevel> Source for LevelSource<L> {
         if wanted == self.followed {
             return Ok(false);
         }
-        changing.follow_only(connection, Self::follows(&wanted))?;
+        changing.follow_only(connection, Self::subjects(&wanted))?;
         self.followed_now(wanted);
         Ok(false)
     }

@@ -3,7 +3,7 @@
 use client_core::{Connection, SubscriptionItem};
 use protocol::client::HubNotice;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::event::EventBody;
 use protocol::model::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy, Observation, Observed, Seq, SessionId};
 
@@ -35,7 +35,7 @@ pub(crate) fn wait_for_context(client: &Connection, session: &SessionId, context
         Observation::SessionContext { session_id, context, .. } if session_id == session => known(context).cloned(),
         _ => None,
     };
-    let mut chat = Observing::at(client, Follow::Session { id: session.clone(), from: None });
+    let mut chat = Observing::at(client, Subject::Session { id: session.clone(), from: None });
     chat.until("the chat's level to say how full the context is", said, |said| said == Some(context));
 }
 
@@ -44,7 +44,7 @@ fn a_chats_level_says_how_full_its_agents_context_is_and_follows_it() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
-    let level = Follow::Session { id: session.id.clone(), from: None };
+    let level = Subject::Session { id: session.id.clone(), from: None };
     let followed = client.follow(level).unwrap();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use protocol::client::subscriptions::{Follow, Subscribed};
+use protocol::client::subscriptions::{Subject, Subscribed};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, conversation};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::fixtures::{event, session, turn_ended};
@@ -41,7 +41,7 @@ enum Told {
 
 fn session_start(request: &ClientRequest) -> Option<u64> {
     let ClientRequest::Subscribe(subscribe) = request else { return None };
-    let start = subscribe.start.iter().find(|start| matches!(start.follow, Follow::Session { .. }))?;
+    let start = subscribe.start.iter().find(|start| matches!(start.subject, Subject::Session { .. }))?;
     Some(start.subscription_id)
 }
 

@@ -1,5 +1,5 @@
 use protocol::client::listed::{Listed, SessionRecords};
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice};
 use protocol::model::{Level, Rev, Subagent};
 use tokio::sync::{broadcast, mpsc};
@@ -55,7 +55,7 @@ async fn a_subscription_that_cant_be_listed_again_has_its_connection_closed() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let mut one = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
-    let follows = vec![start(1, Follow::Hub), start(2, Follow::Session { id: "s".into(), from: None })];
+    let follows = vec![start(1, Subject::Hub), start(2, Subject::Session { id: "s".into(), from: None })];
     ok(&mut one, 1, Subscribe { stop: Vec::new(), start: follows }).await;
     let following = |followed: &Followed| hub.followed(followed);
     assert!(following(&Followed::Hub) && following(&Followed::Session("s".into())));

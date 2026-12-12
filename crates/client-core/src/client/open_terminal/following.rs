@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use protocol::client::subscriptions::Follow;
+use protocol::client::subscriptions::Subject;
 use protocol::model::TerminalId;
 use protocol::terminal::{KeyPress, TerminalSize, TerminalUpdate, Typed};
 
@@ -191,7 +191,7 @@ impl Source for TerminalSource {
     type Held = Held;
 
     fn resume(&mut self, connection: &Connection, held: &Mutex<Held>) -> Result<Subscription> {
-        let watched = connection.follow(Follow::Terminal { id: self.id.clone() });
+        let watched = connection.follow(Subject::Terminal { id: self.id.clone() });
         // Its record has gone with its shell, which may have ended while there was no connection to hear it. The
         // window keeps what it showed.
         if watched.as_ref().is_err_and(ClientError::is_not_found) {

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, Subscribe};
+use protocol::client::subscriptions::{Subject, Subscribe};
 use protocol::client::{HubFrame, HubNotice, RecordNotice};
 use protocol::model::{Observation, ObservationKey, Record};
 
@@ -21,10 +21,10 @@ async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observat
     let mut five = Connection::greeted(&hub, 5).await;
     let mut six = Connection::greeted(&hub, 6).await;
     let follows = vec![
-        start(HUB, Follow::Hub),
-        start(WORKSPACE, Follow::Workspace { id: v() }),
-        start(SESSION, Follow::Session { id: s(), from: None }),
-        start(CHIP, Follow::Reference { reference: chip() }),
+        start(HUB, Subject::Hub),
+        start(WORKSPACE, Subject::Workspace { id: v() }),
+        start(SESSION, Subject::Session { id: s(), from: None }),
+        start(CHIP, Subject::Reference { reference: chip() }),
     ];
     for client in [&mut five, &mut six] {
         ok(client, 1, Subscribe { stop: Vec::new(), start: follows.clone() }).await;

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{Follow, LogFrom};
+use protocol::client::subscriptions::{LogFrom, Subject};
 use protocol::event::SessionEvent;
 use protocol::model::{Place, SessionId, SubagentId};
 
@@ -66,7 +66,7 @@ impl Source for SessionSource {
         // was fetched meanwhile.
         let place = held.lock().received().next().place();
         let from = LogFrom::Place { subagent: self.subagent().cloned(), place };
-        let subscription = connection.follow(Follow::Session { id: self.session_id.clone(), from: Some(from) })?;
+        let subscription = connection.follow(Subject::Session { id: self.session_id.clone(), from: Some(from) })?;
         change(held).retry_failed();
         Ok(subscription)
     }

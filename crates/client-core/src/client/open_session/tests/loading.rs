@@ -44,7 +44,7 @@ pub(in super::super) fn answered_simply(request: &ClientRequest) -> Option<Reply
 pub(in crate::client) fn follows_session(request: &ClientRequest) -> Option<subscriptions::LogFrom> {
     let ClientRequest::Subscribe(subscribe) = request else { return None };
     subscribe.start.iter().find_map(|start| {
-        let subscriptions::Follow::Session { from, .. } = &start.follow else { return None };
+        let subscriptions::Subject::Session { from, .. } = &start.subject else { return None };
         Some(from.clone().unwrap_or(subscriptions::LogFrom::Seq { seq: Seq::FIRST }))
     })
 }

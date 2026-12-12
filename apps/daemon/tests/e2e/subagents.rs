@@ -6,7 +6,7 @@
 
 use client_core::{Connection, Subscription};
 use protocol::capability::calls::Call;
-use protocol::client::subscriptions::{Follow, LogFrom};
+use protocol::client::subscriptions::{LogFrom, Subject};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
 use protocol::model::{Place, SessionId, SubagentId, ToolUseId};
 
@@ -58,7 +58,7 @@ fn reported(follower: &Follower) -> bool {
 
 fn follow_places(client: &Connection, id: &SessionId, subagent: Option<&SubagentId>) -> Subscription {
     let from = LogFrom::Place { subagent: subagent.cloned(), place: Place::new(1) };
-    client.follow(Follow::Session { id: id.clone(), from: Some(from) }).unwrap()
+    client.follow(Subject::Session { id: id.clone(), from: Some(from) }).unwrap()
 }
 
 #[test]

@@ -28,18 +28,18 @@ impl Request for Subscribe {
 pub struct Subscription {
     pub subscription_id: u64,
     #[serde(flatten)]
-    pub follow: Follow,
+    pub subject: Subject,
 }
 
 impl Subscription {
-    pub fn new(subscription_id: u64, follow: Follow) -> Self {
-        Self { subscription_id, follow }
+    pub fn new(subscription_id: u64, subject: Subject) -> Self {
+        Self { subscription_id, subject }
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "level", rename_all = "snake_case")]
-pub enum Follow {
+pub enum Subject {
     /// Sends a [`Listed::Hub`](super::listed::Listed::Hub), then every notice at the hub's level.
     Hub,
     /// Sends a [`Listed::Workspace`](super::listed::Listed::Workspace), queued before the reply, then every notice at
@@ -64,15 +64,15 @@ pub enum Follow {
     Unknown,
 }
 
-impl Follow {
+impl Subject {
     pub fn level(&self) -> Level {
         match self {
-            Follow::Hub => Level::Hub,
-            Follow::Workspace { id } => Level::Workspace { id: id.clone() },
-            Follow::Session { id, .. } => Level::Session { id: id.clone() },
-            Follow::Terminal { id } => Level::Terminal { id: id.clone() },
-            Follow::Reference { reference } => Level::Reference { reference: reference.clone() },
-            Follow::Unknown => Level::Unknown,
+            Subject::Hub => Level::Hub,
+            Subject::Workspace { id } => Level::Workspace { id: id.clone() },
+            Subject::Session { id, .. } => Level::Session { id: id.clone() },
+            Subject::Terminal { id } => Level::Terminal { id: id.clone() },
+            Subject::Reference { reference } => Level::Reference { reference: reference.clone() },
+            Subject::Unknown => Level::Unknown,
         }
     }
 }

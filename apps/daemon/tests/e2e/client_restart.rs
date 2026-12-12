@@ -189,7 +189,7 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
             stop: Vec::new(),
             start: vec![subscriptions::Subscription::new(
                 7,
-                subscriptions::Follow::Session {
+                subscriptions::Subject::Session {
                     id: session.id.clone(),
                     from: Some(subscriptions::LogFrom::Seq { seq: Seq::new(1) }),
                 },
