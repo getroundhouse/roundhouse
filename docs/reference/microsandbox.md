@@ -33,6 +33,10 @@ Until the hub's settings name providers, its `providers.json` does, as `crates/h
 }
 ```
 
+An entry can name the published provider in place of a program, with the same `args`: `"provider": "microsandbox"`. The hub then fetches the newest one published for its platform that speaks its version of the provider protocol, each time it starts the provider, and keeps it in `providers` in its data directory. Where it can't look, or can't fetch or run what it found, it runs the one it kept, and says why in its log as `provider.kept`. Only a Linux release publishes the provider so far, so a hub on a Mac names a program.
+
+Nothing updates a program an entry names. An adapter built before its hub can lack what the hub would ask of it, such as keeping base images, and the hub then goes without. So after the hub updates, build the adapter again from the hub's commit, and restart the hub.
+
 A hub from a release needs no more: each sandbox fetches the Linux worker its hub's release published. A hub built from a checkout has none published, so its file also names the Linux worker of the same build, for the hub's processor, which the adapter writes into each sandbox: `"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]`.
 
 A worker of another build than the hub's fails the workspace's start, saying which build each is. In the sandbox, the worker's log is `/home/roundhouse/.roundhouse/worker.log`.

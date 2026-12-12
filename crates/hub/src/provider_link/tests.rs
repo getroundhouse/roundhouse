@@ -24,7 +24,8 @@ where
         let (hub_end, adapter_end) = tokio::io::duplex(64 * 1024);
         tokio::spawn(adapter(opens.fetch_add(1, Ordering::SeqCst), adapter_end));
         let (reader, writer) = tokio::io::split(hub_end);
-        Ok(Opened { reader: Box::new(reader), writer: Box::new(writer), process: None })
+        let opened = Opened { reader: Box::new(reader), writer: Box::new(writer), process: None };
+        Box::pin(async move { io::Result::Ok(opened) })
     })
 }
 
@@ -112,7 +113,8 @@ pub(crate) fn adapter_making(name: &str, targets: Vec<protocol::model::WorkerTar
 }
 
 pub(crate) fn adapter_that_cant_start(name: &str) -> Arc<AdapterProvider> {
-    Arc::new(adapter(name, HELLO_WITHIN, Box::new(|| Err(io::Error::other("no such program")))))
+    let open: Open = Box::new(|| Box::pin(async { Err::<Opened, _>(io::Error::other("no such program")) }));
+    Arc::new(adapter(name, HELLO_WITHIN, open))
 }
 
 #[tokio::test]
@@ -281,7 +283,7 @@ fn script(dir: &Path, then: &str) -> Open {
     let pid = dir.join("pid");
     let script = format!("echo $$ > {}; read -r hello; printf '%s' '{reply}'; {then}", pid.display());
     process(
-        AdapterCommand { program: "/bin/sh".into(), args: vec!["-c".into(), script] },
+        AdapterCommand { program: Program::At("/bin/sh".into()), args: vec!["-c".into(), script] },
         MachineEnvironment::only(&[]),
     )
 }

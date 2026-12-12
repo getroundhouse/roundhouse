@@ -16,7 +16,8 @@ use super::worker_builds::{WorkerEntry, with_checksums};
 use crate::error::JsonProblem;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_link;
-use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider};
+use crate::provider_link::{ADAPTER_GRACE, AdapterCommand, AdapterProvider, Program};
+use crate::published_providers::PublishedProviders;
 use crate::published_workers::PublishedWorkers;
 
 pub(crate) struct ProviderSet {
@@ -42,7 +43,12 @@ struct ProvidersFile {
 #[serde(deny_unknown_fields)]
 struct Entry {
     pub(super) name: ProviderName,
-    pub(super) program: String,
+    /// The published provider to run, by its name, which the hub fetches. An entry names this or a program.
+    #[serde(default)]
+    pub(super) provider: Option<String>,
+    /// The path of the program to run.
+    #[serde(default)]
+    pub(super) program: Option<String>,
     #[serde(default)]
     pub(super) args: Vec<String>,
     /// On unless the entry says otherwise, since a machine made for a workspace rarely has a login for GitHub.
@@ -52,6 +58,31 @@ struct Entry {
 
 fn sets_up_github() -> bool {
     true
+}
+
+impl Entry {
+    /// The provider it names, whose program starts when first needed. `None` for an entry that names both a published
+    /// provider and a program, or neither.
+    fn made(&self, making: &Making<'_>) -> Option<AdapterProvider> {
+        let program = match (&self.provider, &self.program) {
+            (Some(name), None) => Program::Published { name: name.clone(), providers: Arc::clone(making.providers) },
+            (None, Some(path)) => Program::At(path.clone()),
+            (Some(_), Some(_)) | (None, None) => return None,
+        };
+        let open = provider_link::process(AdapterCommand { program, args: self.args.clone() }, making.machine.clone());
+        let (name, hub_id, workers) = (self.name.to_string(), making.hub_id.clone(), Arc::clone(making.workers));
+        Some(AdapterProvider::new(name, hub_id, making.build, making.adapter_hello_within, open, workers))
+    }
+}
+
+/// What a hub's providers are made with.
+pub(crate) struct Making<'a> {
+    pub hub_id: &'a HubId,
+    pub build: Build,
+    pub adapter_hello_within: Duration,
+    pub machine: &'a MachineEnvironment,
+    pub workers: &'a Arc<PublishedWorkers>,
+    pub providers: &'a Arc<PublishedProviders>,
 }
 
 impl ProviderSet {
@@ -109,17 +140,9 @@ impl ProviderSet {
         Ok((name, provider))
     }
 
-    /// Adapters start when first needed. A file that can't be read or parsed leaves only `local` and no provider for
-    /// new workspaces, so they fail with why rather than quietly go somewhere else.
-    pub(crate) fn load(
-        local: Arc<dyn Provider>,
-        file: &Path,
-        hub_id: &HubId,
-        build: Build,
-        adapter_hello_within: Duration,
-        machine: &MachineEnvironment,
-        published: &Arc<PublishedWorkers>,
-    ) -> Self {
+    /// A file that can't be read or parsed leaves only `local` and no provider for new workspaces, so they fail with
+    /// why rather than quietly go somewhere else.
+    pub(crate) fn load(local: Arc<dyn Provider>, file: &Path, making: &Making<'_>) -> Self {
         let local_name = ProviderName::from(local.name());
         let mut set = Self::only(local);
         set.left_to_machine.insert(local_name);
@@ -152,15 +175,18 @@ impl ProviderSet {
                 );
                 continue;
             }
+            let Some(adapter) = entry.made(making) else {
+                error!(
+                    name: "provider.names_no_program",
+                    provider = %entry.name,
+                    "Leaving out a provider whose entry should name either a published provider or a program"
+                );
+                continue;
+            };
             if !entry.set_up_github {
                 set.left_to_machine.insert(entry.name.clone());
             }
-            let command = AdapterCommand { program: entry.program, args: entry.args };
-            let open = provider_link::process(command, machine.clone());
-            let (name, hub_id) = (entry.name.to_string(), hub_id.clone());
-            let published = Arc::clone(published);
-            let adapter = Arc::new(AdapterProvider::new(name, hub_id, build, adapter_hello_within, open, published));
-            set.add(entry.name, adapter);
+            set.add(entry.name, Arc::new(adapter));
         }
         if let Some(default) = parsed.default {
             if !set.by_name.contains_key(&default) {

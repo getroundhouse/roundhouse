@@ -12,6 +12,6 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub use unix::{create_dir_all, file_options, restrict};
+pub use unix::{create_dir_all, file_options, program_options, restrict};
 #[cfg(windows)]
-pub use windows::{create_dir_all, file_options, restrict};
+pub use windows::{create_dir_all, file_options, program_options, restrict};

@@ -9,6 +9,8 @@ use super::*;
 use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_link::tests::{adapter_making, adapter_that_cant_start};
+use crate::published_providers::PublishedProviders;
+use crate::published_providers::tests::nowhere;
 use crate::published_workers::PublishedWorkers;
 use crate::published_workers::tests::{AMD, ARM};
 
@@ -26,11 +28,16 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
 }
 
 fn adapter(dir: &Path, name: &str) -> PathBuf {
+    adapter_with(dir, name, Capabilities::default())
+}
+
+/// A program that says hello with `capabilities`, and answers nothing after.
+fn adapter_with(dir: &Path, name: &str, capabilities: Capabilities) -> PathBuf {
     let hello = ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION,
         provider: name.into(),
         build: "test".into(),
-        capabilities: Capabilities::default(),
+        capabilities,
         environment: providers::WorkerEnvironment::default(),
     });
     let reply = frame::encode(&ProviderFrame::Reply { id: 1, outcome: ProviderOutcome::Response(hello) }).unwrap();
@@ -49,9 +56,19 @@ fn loaded(dir: &Path, file: Option<String>) -> ProviderSet {
     if let Some(file) = file {
         std::fs::write(&path, file).unwrap();
     }
-    let (within, machine) = (Timers::DEFAULT.adapter_hello_within, MachineEnvironment::only(&[]));
-    let published = Arc::new(PublishedWorkers::none());
-    ProviderSet::load(local(dir), &path, &"h".into(), Build::UNSTAMPED, within, &machine, &published)
+    load(dir, &path, &Arc::new(PublishedProviders::new(nowhere(), None, dir.join("providers"))))
+}
+
+fn load(dir: &Path, file: &Path, providers: &Arc<PublishedProviders>) -> ProviderSet {
+    let making = Making {
+        hub_id: &"h".into(),
+        build: Build::UNSTAMPED,
+        adapter_hello_within: Timers::DEFAULT.adapter_hello_within,
+        machine: &MachineEnvironment::only(&[]),
+        workers: &Arc::new(PublishedWorkers::none()),
+        providers,
+    };
+    ProviderSet::load(local(dir), file, &making)
 }
 
 fn default_name(set: &ProviderSet) -> Result<String, ApiError> {
@@ -110,6 +127,44 @@ async fn a_provider_whose_adapter_wont_start_is_kept_and_fails_until_it_does() {
     assert_eq!(default_name(&set).unwrap(), "vms", "new workspaces don't go local instead");
     let listed = set.get(&"vms".into()).unwrap().list().await;
     assert!(matches!(listed, Err(ProviderError::Io { .. })), "{listed:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches() {
+    use crate::published_providers::tests::{Publishing, kept_in, stand_in};
+
+    let dir = tempfile::tempdir().unwrap();
+    let at = adapter_with(dir.path(), "vm", Capabilities { targets: vec![ARM.into()], features: Vec::new() });
+    let runs = format!("exec '{}'", at.display());
+    let published = Publishing::new().provider("vm", "0.1.5", PROVIDER_PROTOCOL_VERSION, &stand_in("vm", &runs));
+    let (server, released) = published.serve();
+    let path = dir.path().join("providers.json");
+    let file = serde_json::json!({"default": "vms", "providers": [{"name": "vms", "provider": "vm"}]});
+    std::fs::write(&path, file.to_string()).unwrap();
+    let set = load(dir.path(), &path, &Arc::new(kept_in(released, &dir.path().join("providers"))));
+    assert!(server.asked().is_empty(), "nothing is fetched until the provider starts");
+
+    let targets = set.machine_targets().await;
+
+    assert_eq!(targets, [ARM.into()], "as the provider the hub fetched said in its hello");
+    assert!(server.asked().iter().any(|asked| asked.ends_with("-provider-vm.tar.gz")), "{:?}", server.asked());
+    set.shut_down().await;
+}
+
+#[tokio::test]
+async fn an_entry_that_names_both_a_published_provider_and_a_program_or_neither_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = serde_json::json!({"default": "vms", "providers": [
+        {"name": "both", "provider": "vm", "program": "/bin/vm"},
+        {"name": "neither"},
+    ]});
+    let set = loaded(dir.path(), Some(file.to_string()));
+
+    assert!(set.get(&"both".into()).is_none());
+    assert!(set.get(&"neither".into()).is_none());
+    assert!(set.adapters.is_empty());
+    assert!(default_name(&set).is_err(), "new workspaces go nowhere, since their provider isn't set up");
 }
 
 #[tokio::test]

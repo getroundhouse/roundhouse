@@ -10,6 +10,11 @@ pub fn file_options() -> OpenOptions {
     OpenOptions::new()
 }
 
+/// Windows runs a file by its name's extension.
+pub fn program_options() -> OpenOptions {
+    OpenOptions::new()
+}
+
 /// Nothing, since a file this process has just made has only the permissions it takes from its folder. A copy there
 /// doesn't take its file's permissions.
 pub fn restrict(_path: &Path) -> io::Result<()> {

@@ -7,6 +7,8 @@ const FILE_MODE: u32 = 0o600;
 
 const DIR_MODE: u32 = 0o700;
 
+const PROGRAM_MODE: u32 = 0o700;
+
 /// One that's there already keeps its mode, since `ROUNDHOUSE_HOME` can point anywhere, and changing an existing
 /// directory's permissions could break something unrelated.
 pub fn create_dir_all(path: &Path) -> io::Result<()> {
@@ -17,6 +19,13 @@ pub fn create_dir_all(path: &Path) -> io::Result<()> {
 pub fn file_options() -> OpenOptions {
     let mut options = OpenOptions::new();
     options.mode(FILE_MODE);
+    options
+}
+
+/// As [`file_options`], for a file its user can run too.
+pub fn program_options() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.mode(PROGRAM_MODE);
     options
 }
 

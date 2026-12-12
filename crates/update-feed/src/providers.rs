@@ -38,6 +38,13 @@ pub enum BadProviders {
     Unreadable(#[from] serde_json::Error),
 }
 
+/// Whether `name` is lowercase words joined by hyphens, starting with a letter, as a channel and a provider are named.
+/// Each is part of a published file's name, and a provider's is part of a path where a hub keeps it.
+pub fn names_a_file(name: &str) -> bool {
+    let word = |word: &str| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    name.starts_with(|first: char| first.is_ascii_lowercase()) && name.split('-').all(word)
+}
+
 impl PublishedProvider {
     /// Whether this one takes `other`'s place in a list, which keeps one of each name for each version spoken.
     pub fn replaces(&self, other: &Self) -> bool {

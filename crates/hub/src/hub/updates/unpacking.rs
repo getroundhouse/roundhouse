@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
@@ -87,22 +87,9 @@ impl Held {
 
 /// Only the hub's user can open it, as everything else in its data directory.
 fn write(holds: &mut impl io::Read, to: &Path, runs: bool) -> io::Result<()> {
-    let mut options = private_files::file_options();
-    options.write(true).create_new(true);
-    if runs {
-        let_run(&mut options);
-    }
-    io::copy(holds, &mut options.open(to)?).map(drop)
+    let mut options = if runs { private_files::program_options() } else { private_files::file_options() };
+    io::copy(holds, &mut options.write(true).create_new(true).open(to)?).map(drop)
 }
-
-#[cfg(unix)]
-fn let_run(options: &mut OpenOptions) {
-    std::os::unix::fs::OpenOptionsExt::mode(options, 0o700);
-}
-
-/// Windows runs a file by its name's extension.
-#[cfg(windows)]
-fn let_run(_options: &mut OpenOptions) {}
 
 #[cfg(test)]
 mod tests {
