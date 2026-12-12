@@ -5,13 +5,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::capability::approvals::{Asks, Decision, Request};
+use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::calls::Call;
 use protocol::capability::settings::Settings;
 use protocol::fixtures::{plan_mode, typed_command};
 use protocol::model::{AgentKind, SessionStatus};
-use test_hub::TestHub;
-use test_hub::events::typed_call;
+use test_hub::{TestHub, ask_about_call};
 
 use crate::support::{Diff, TIMEOUT, TestDaemon, Ui};
 
@@ -167,9 +166,7 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
         let ran = Arc::clone(&ran_in_turn);
         async move {
             let call = Call::Command(typed_command("echo answered > answered.txt"));
-            turn.event(typed_call("msg-1", "call-1", call.clone()));
-            let request = Request { asks: Asks::Call { call }, suggested: Vec::new(), always: false, why: None };
-            let decision = turn.ask_approval("approval-1".into(), Some("call-1".into()), None, request).await;
+            let (_, decision) = ask_about_call(&mut turn, call.clone(), Asks::Call { call }).await;
             if matches!(decision, Some(Decision::Allow { .. })) {
                 ran.store(true, Ordering::SeqCst);
                 turn.say("answered");

@@ -121,14 +121,7 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_eac
     let typed = ui.events().iter().any(|e| matches!(e.body, EventBody::UserPrompt { .. } if e.seq > Seq::new(2)));
     assert!(!typed, "it isn't a prompt");
 
-    let done = hub.gate();
-    let hold = done.clone();
-    hub.queue_turn(move |mut turn| {
-        let hold = hold.clone();
-        async move {
-            turn.wait(&hold).await;
-        }
-    });
+    hub.hold_turn();
     ui.paste_text("hang");
     ui.press("enter");
     ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));

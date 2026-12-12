@@ -5,13 +5,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use client_core::this_device::Preferences;
+use client_dial::PairedHub;
 use gpui_kit::{ElementId, TestAppContext};
 use mobile::{MemoryVault, Vault as _};
 use protocol::model::{HubKey, SessionStatus, Workspace, WorkspaceId};
 use test_hub::TestHub;
 use test_hub::events::{first_turn, text, user_prompt};
 
-use crate::support::{Phone, TIMEOUT, TestDaemon, den, paired, paired_vault};
+use crate::support::{Phone, TIMEOUT, TestDaemon, a_workspace, den, paired, paired_vault};
 
 fn row(workspace: &Workspace) -> ElementId {
     ElementId::Name(format!("workspace-{}", workspace.id).into())
@@ -21,9 +22,9 @@ fn kept_in(dir: &Path) -> Preferences {
     Preferences::in_dir(dir, |failure| panic!("{failure}"))
 }
 
-fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preferences {
+fn left_on(workspace: &Workspace, hub: &HubKey, dir: &Path) -> Preferences {
     let mut preferences = kept_in(dir);
-    preferences.left_on(Some(&shown(vault)), Some(&workspace.id));
+    preferences.left_on(Some(hub), Some(&workspace.id));
     preferences.saved().recv_timeout(TIMEOUT).unwrap();
     preferences
 }
@@ -68,12 +69,12 @@ fn the_app_opens_on_the_chat_it_was_left_on_until_someone_goes_back_to_the_list(
 
 #[gpui_kit::test]
 fn an_app_left_on_a_workspace_archived_since_opens_on_the_list(cx: &mut TestAppContext) {
-    let (daemon, dir) = (TestDaemon::new(), tempfile::tempdir().unwrap());
-    let (vault, workspace) = (paired_vault(&daemon), daemon.workspace());
-    let preferences = left_on(&workspace, &vault, dir.path());
-    daemon.client().workspace_archive(&workspace.id, false).unwrap();
+    let (hub, dir) = (TestHub::new(), tempfile::tempdir().unwrap());
+    let workspace = a_workspace(&hub);
+    let preferences = left_on(&workspace, &paired().hub_key, dir.path());
+    hub.connect("desktop").unwrap().workspace_archive(&workspace.id, false).unwrap();
 
-    let mut phone = Phone::open(cx, vault, preferences);
+    let mut phone = Phone::open_on_kept(cx, &hub, &[paired()], preferences, |_| true);
 
     phone.wait("the list", |phone| phone.is_connected() && phone.has("hub"));
     assert!(!phone.has("composer"));
@@ -81,19 +82,23 @@ fn an_app_left_on_a_workspace_archived_since_opens_on_the_list(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn what_someone_opened_before_the_hub_was_reached_stays_open(cx: &mut TestAppContext) {
-    let (mut daemon, dir) = (TestDaemon::new(), tempfile::tempdir().unwrap());
-    let (vault, workspace) = (paired_vault(&daemon), daemon.workspace());
-    let preferences = left_on(&workspace, &vault, dir.path());
-    daemon.stop_hub();
-    let mut phone = Phone::open(cx, vault, preferences);
+    let (hub, dir) = (TestHub::new(), tempfile::tempdir().unwrap());
+    let workspace = a_workspace(&hub);
+    let preferences = left_on(&workspace, &paired().hub_key, dir.path());
+    let reachable = Arc::new(AtomicBool::new(false));
+    let reaches = {
+        let reachable = reachable.clone();
+        move |_: &PairedHub| reachable.load(Ordering::Relaxed)
+    };
+    let mut phone = Phone::open_on_kept(cx, &hub, &[paired()], preferences, reaches);
     phone.tap("hub");
 
-    daemon.start_hub();
+    reachable.store(true, Ordering::Relaxed);
     phone.wait("the connection", |phone| phone.is_connected());
 
     assert!(phone.has("forget"), "the hub's own screen");
     phone.tap("back");
-    let made_since = daemon.client().workspace_create(&workspace.repo_id, None, None, None).unwrap();
+    let made_since = hub.workspace_record(&hub.workspace(&workspace.repo_id, "made-since"));
     phone.wait("the list, with one made since", |phone| phone.has(row(&made_since)));
     assert!(!phone.has("composer"), "nor does the records changing open the chat once it's put away");
 }
@@ -110,13 +115,13 @@ fn forgetting_a_hub_forgets_where_the_app_was_left_on_it_and_pairing_with_anothe
     let hub = shown(&vault);
     daemon.stop_hub();
 
-    let preferences = left_on(&workspace, &vault, dir.path());
+    let preferences = left_on(&workspace, &hub, dir.path());
     let mut phone = Phone::open(forgetting, vault, preferences);
     phone.tap("hub");
     phone.tap("forget");
     wait_until_kept(&mut phone, &hub, dir.path(), None);
 
-    let preferences = left_on(&workspace, &kept, dir.path());
+    let preferences = left_on(&workspace, &shown(&kept), dir.path());
     let mut phone = Phone::open(pairing, kept, preferences);
     phone.links.send(other.pairing_link()).unwrap();
     phone.wait("the other hub", |phone| phone.hub_shown() != Some(hub.clone()) && phone.is_connected());

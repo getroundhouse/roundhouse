@@ -84,14 +84,7 @@ fn open_the_menu(ui: &mut Ui<'_>, slot: &str) {
 #[gpui_kit::test]
 fn moving_a_chat_whose_agent_is_working_asks_first_and_moves_it_only_if_told_to(cx: &mut TestAppContext) {
     let (hub, mut ui, work, personal) = under_work(cx);
-    let done = hub.gate();
-    let gate = done.clone();
-    hub.queue_turn(move |mut turn| {
-        let gate = gate.clone();
-        async move {
-            turn.wait(&gate).await;
-        }
-    });
+    hub.hold_turn();
     ui.paste_text("hang");
     ui.press("enter");
     ui.wait("the agent to start working", |ui| ui.session_status() == Some(SessionStatus::Running));

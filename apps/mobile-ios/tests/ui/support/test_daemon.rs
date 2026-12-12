@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Stdio};
 use std::time::Duration;
 
@@ -39,11 +39,6 @@ impl TestDaemon {
 
     pub(crate) fn add_repo(&self) -> Repo {
         self.client().repo_add(self.dir.path().join("repo").to_str().unwrap()).unwrap()
-    }
-
-    /// A file the fake agent's `hang-until:` waits for, until it's made.
-    pub(crate) fn gate(&self, name: &str) -> PathBuf {
-        self.dir.path().join(name)
     }
 
     pub(crate) fn workspace(&self) -> Workspace {

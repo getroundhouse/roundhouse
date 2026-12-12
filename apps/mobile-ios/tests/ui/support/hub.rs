@@ -8,19 +8,14 @@ use client_core::{ClientError, Introduction};
 use client_dial::PairedHub;
 use gpui_kit::TestAppContext;
 use mobile::MemoryVault;
+use protocol::model::Workspace;
 use test_hub::TestHub;
 
 use super::Phone;
 
 impl<'a> Phone<'a> {
     pub(crate) fn open_on(cx: &'a mut TestAppContext, hub: &TestHub) -> Phone<'a> {
-        let vault = Arc::new(MemoryVault::default());
-        vault.keep(paired());
-        let connector = hub.connector();
-        let connect = move |_: &PairedHub| connector(&Introduction::from("roundhouse-ios"));
-        Phone::opening(cx, vault, |vault, opened, options, cx| {
-            mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx)
-        })
+        Phone::open_on_kept(cx, hub, &[paired()], Preferences::in_memory(), |_| true)
     }
 
     /// Opens the phone paired to two hubs, [`paired`] shown and [`den`] after it. The phone reaches the one shown only
@@ -31,12 +26,27 @@ impl<'a> Phone<'a> {
         preferences: Preferences,
         first_reachable: Arc<AtomicBool>,
     ) -> Phone<'a> {
+        let reaches =
+            move |kept: &PairedHub| kept.hub_key != paired().hub_key || first_reachable.load(Ordering::Relaxed);
+        Phone::open_on_kept(cx, hub, &[den(), paired()], preferences, reaches)
+    }
+
+    /// Opens the phone paired with each of `kept`, the last shown. Each is `hub` while `reaches` says so, and times out
+    /// otherwise, as a hub whose computer is asleep does.
+    pub(crate) fn open_on_kept(
+        cx: &'a mut TestAppContext,
+        hub: &TestHub,
+        kept: &[PairedHub],
+        preferences: Preferences,
+        reaches: impl Fn(&PairedHub) -> bool + Send + Sync + 'static,
+    ) -> Phone<'a> {
         let vault = Arc::new(MemoryVault::default());
-        vault.keep(den());
-        vault.keep(paired());
+        for paired in kept {
+            vault.keep(paired.clone());
+        }
         let connector = hub.connector();
-        let connect = move |hub: &PairedHub| {
-            if hub.hub_key == paired().hub_key && !first_reachable.load(Ordering::Relaxed) {
+        let connect = move |paired: &PairedHub| {
+            if !reaches(paired) {
                 return Err(ClientError::Io(std::io::Error::from(std::io::ErrorKind::TimedOut)));
             }
             connector(&Introduction::from("roundhouse-ios"))
@@ -45,6 +55,13 @@ impl<'a> Phone<'a> {
             mobile::open_window_connecting(vault, preferences, opened, connect, options, cx)
         })
     }
+}
+
+/// A repository with one ready workspace in it.
+pub(crate) fn a_workspace(hub: &TestHub) -> Workspace {
+    let repo = hub.repo("signals");
+    let id = hub.workspace(&repo, "ledger");
+    hub.workspace_record(&id)
 }
 
 pub(crate) fn paired() -> PairedHub {

@@ -12,14 +12,7 @@ use crate::queue::queued;
 use crate::support::{Ui, scripted_workspace, top, wait_until};
 
 pub(crate) fn working(hub: &TestHub, ui: &mut Ui) -> AgentGate {
-    let done = hub.gate();
-    let turn_done = done.clone();
-    hub.queue_turn(move |mut turn| {
-        let done = turn_done.clone();
-        async move {
-            turn.wait(&done).await;
-        }
-    });
+    let done = hub.hold_turn();
     start_working(ui);
     done
 }

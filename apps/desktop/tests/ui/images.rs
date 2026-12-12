@@ -343,15 +343,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
 
     hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 500)));
     ui.show_chat(&chat);
-    let done = hub.gate();
-    let hold = done.clone();
-    hub.queue_turn(move |mut turn| {
-        let hold = hold.clone();
-        async move {
-            assert!(turn.wait(&hold).await);
-            turn.say("second");
-        }
-    });
+    let done = hub.hold_turn_then_say("second");
     ui.paste_text("second turn");
     ui.press("enter");
     ui.wait("the turn to start", |ui| ui.session_status() != Some(SessionStatus::Idle));

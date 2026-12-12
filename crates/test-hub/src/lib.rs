@@ -21,6 +21,7 @@ mod stand_ins;
 mod tool_servers;
 pub mod wire;
 
+pub use agent::ask_about_call;
 pub use attachments::AttachmentsHandle;
 pub use builder::{BUILD, BUILD_NUMBER, HOUR_MS, HubBuild, NOW_MS, TestHubBuilder};
 pub use harness::TestHub;
