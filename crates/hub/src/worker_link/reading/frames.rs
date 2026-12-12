@@ -9,7 +9,7 @@ use protocol::worker::{AskAnswer, AskId, WorkerAsk, WorkerFrame};
 use providers::Provider;
 use tracing::{Instrument as _, debug, error_span, info, warn};
 
-use super::super::WorkerLink;
+use super::super::{Serves, WorkerLink};
 use crate::error::JsonProblem;
 use crate::frames::FrameReader;
 use crate::hub::Hub;
@@ -43,6 +43,16 @@ fn start_answering(
     );
 }
 
+/// Refuses an ask from a worker that serves no workspace, whose agents are the only ones the hub answers.
+fn refuse_unserved(link: &Arc<WorkerLink>, id: AskId) {
+    let refused =
+        ApiError::new(ErrorCode::Unsupported, "a worker that builds a base image has no workspace to ask for");
+    let link = link.clone();
+    tokio::spawn(
+        async move { link.answer(AskAnswer { answer: id, outcome: Outcome::Error(refused) }).await }.in_current_span(),
+    );
+}
+
 /// Refuses an ask this hub can't read, so the agent that called the tool hears why at once.
 fn refuse_unreadable(hub: &Hub, link: &Arc<WorkerLink>, id: AskId, error: &serde_json::Error) {
     let outcome = Outcome::Error(hub.unsupported(Some(error)));
@@ -54,7 +64,7 @@ pub(in super::super) async fn read_frames(
     hub: Arc<Hub>,
     provider: Arc<dyn Provider>,
     link: Arc<WorkerLink>,
-    workspace_id: WorkspaceId,
+    serves: Serves,
     instance_id: InstanceId,
     reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
 ) {
@@ -90,30 +100,43 @@ pub(in super::super) async fn read_frames(
             link.calls.reply(id, outcome.into_result());
             continue;
         }
-        // Taken at once, even while what the worker sends is held, since neither an ask, the branches nor the changes
-        // are about which agent a session has.
-        if let WorkerFrame::Ask { id, session_id, ask } = parsed {
-            start_answering(&hub, &link, &workspace_id, id, session_id, ask);
-            continue;
-        }
-        let Some(parsed) = hub.branches_frame(&workspace_id, &link, parsed).await else { continue };
-        let Some(parsed) = hub.changes_frame(&workspace_id, &link, parsed).await else { continue };
-        // Taken at once too, since a terminal isn't an agent's.
-        if let WorkerFrame::Terminal { terminal, update } = parsed {
-            hub.terminal_update(&link, terminal, &update);
-            continue;
-        }
-        if let WorkerFrame::TerminalPicture { terminal, picture } = parsed {
-            hub.terminal_picture(&link, &terminal, picture);
-            continue;
-        }
-        let mut held = link.held.lock().await;
-        match held.as_mut() {
-            Some(held) => held.push(parsed),
-            None => route(&hub, &link, parsed).await,
-        }
+        take(&hub, &link, &serves, parsed).await;
     }
-    connection_ended(&hub, provider.as_ref(), &link, &workspace_id, &instance_id).await;
+    connection_ended(&hub, provider.as_ref(), &link, &serves, &instance_id).await;
+}
+
+/// Takes what a worker sent that answers no call of the hub's.
+async fn take(hub: &Arc<Hub>, link: &Arc<WorkerLink>, serves: &Serves, frame: WorkerFrame) {
+    // One that builds a base image has no workspace to tell of and runs no agent, so nothing it sends but its replies
+    // is anyone's.
+    let Some(workspace_id) = serves.workspace() else {
+        if let WorkerFrame::Ask { id, .. } = frame {
+            refuse_unserved(link, id);
+        }
+        return;
+    };
+    // Taken at once, even while what the worker sends is held, since neither an ask, the branches nor the changes are
+    // about which agent a session has.
+    if let WorkerFrame::Ask { id, session_id, ask } = frame {
+        start_answering(hub, link, workspace_id, id, session_id, ask);
+        return;
+    }
+    let Some(frame) = hub.branches_frame(workspace_id, link, frame).await else { return };
+    let Some(frame) = hub.changes_frame(workspace_id, link, frame).await else { return };
+    // Taken at once too, since a terminal isn't an agent's.
+    if let WorkerFrame::Terminal { terminal, update } = frame {
+        hub.terminal_update(link, terminal, &update);
+        return;
+    }
+    if let WorkerFrame::TerminalPicture { terminal, picture } = frame {
+        hub.terminal_picture(link, &terminal, picture);
+        return;
+    }
+    let mut held = link.held.lock().await;
+    match held.as_mut() {
+        Some(held) => held.push(frame),
+        None => route(hub, link, frame).await,
+    }
 }
 
 /// A newer worker's, as after a rollback.
@@ -137,11 +160,20 @@ async fn connection_ended(
     hub: &Arc<Hub>,
     provider: &dyn Provider,
     link: &Arc<WorkerLink>,
-    workspace_id: &WorkspaceId,
+    serves: &Serves,
     instance_id: &InstanceId,
 ) {
     debug!(name: "worker.connection_ended", %instance_id, "Worker connection ended");
     let dropped = !link.left.load(Ordering::SeqCst) && link.connection_dropped();
+    let Some(workspace_id) = serves.workspace() else {
+        // Whatever is building the image hears its call fail, and ends the build. No workspace waits for this worker.
+        if dropped {
+            link.note_dropped();
+        }
+        link.calls.end();
+        link.closed.send_replace(true);
+        return;
+    };
     // Before its calls fail and it looks closed, so nothing that finds it so finds its workspace not disconnected yet,
     // and starts a worker where this one may be running.
     let disconnecting = if dropped {

@@ -101,6 +101,8 @@ pub struct ProviderAsked {
     state_asks: AtomicUsize,
     state_answer: Mutex<Option<WorkerLiveness>>,
     on_destroy: Mutex<Option<DestroyHook>>,
+    made: Mutex<Vec<(InstanceId, Option<InstanceId>)>>,
+    base_images: Mutex<Vec<InstanceId>>,
 }
 
 impl ProviderAsked {
@@ -114,6 +116,16 @@ impl ProviderAsked {
 
     pub fn instances_destroyed(&self) -> usize {
         self.destroys.load(Ordering::SeqCst)
+    }
+
+    /// Each instance it was asked to make, in order, with the base image it's a copy of.
+    pub fn instances_made(&self) -> Vec<(InstanceId, Option<InstanceId>)> {
+        self.made.lock().clone()
+    }
+
+    /// Each instance it was asked to keep as a base image, in order.
+    pub fn base_images_made(&self) -> Vec<InstanceId> {
+        self.base_images.lock().clone()
     }
 
     pub fn fail_environment_reads(&self) {
@@ -147,6 +159,7 @@ pub struct InMemoryProvider {
     connect: ConnectWorker,
     registry: WorkerRegistry,
     instances: Mutex<BTreeSet<InstanceId>>,
+    keeps_base_images: bool,
     asked: Arc<ProviderAsked>,
 }
 
@@ -159,6 +172,7 @@ impl InMemoryProvider {
             connect,
             registry,
             instances: Mutex::new(BTreeSet::new()),
+            keeps_base_images: false,
             asked: Arc::new(ProviderAsked::default()),
         }
     }
@@ -166,6 +180,13 @@ impl InMemoryProvider {
     #[must_use]
     pub fn with_environment(mut self, environment: WorkerEnvironment) -> Self {
         self.environment = environment;
+        self
+    }
+
+    /// Keeps an instance as a base image when asked, and makes one from it.
+    #[must_use]
+    pub fn keeping_base_images(mut self) -> Self {
+        self.keeps_base_images = true;
         self
     }
 
@@ -189,7 +210,11 @@ impl Provider for InMemoryProvider {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { targets: Vec::new(), features: vec![Feature::FilesystemSurvivesStop] }
+        let mut features = vec![Feature::FilesystemSurvivesStop];
+        if self.keeps_base_images {
+            features.push(Feature::BaseImages);
+        }
+        Capabilities { targets: Vec::new(), features }
     }
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
@@ -209,10 +234,11 @@ impl Provider for InMemoryProvider {
         from: Option<&InstanceId>,
         _size: Option<Size>,
     ) -> Result<(), ProviderError> {
-        if from.is_some() {
+        if from.is_some() && !self.keeps_base_images {
             return Err(ProviderError::Unsupported("make an instance from a base image"));
         }
         self.asked.creates.fetch_add(1, Ordering::SeqCst);
+        self.asked.made.lock().push((instance_id.clone(), from.cloned()));
         self.instances.lock().insert(instance_id.clone());
         Ok(())
     }
@@ -275,7 +301,11 @@ impl Provider for InMemoryProvider {
         (*self.asked.state_answer.lock()).ok_or(ProviderError::Unsupported("say whether a worker runs"))
     }
 
-    async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
-        Err(ProviderError::Unsupported("make a base image"))
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+        if !self.keeps_base_images {
+            return Err(ProviderError::Unsupported("make a base image"));
+        }
+        self.asked.base_images.lock().push(instance_id.clone());
+        Ok(())
     }
 }

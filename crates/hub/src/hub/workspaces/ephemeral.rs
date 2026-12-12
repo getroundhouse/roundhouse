@@ -80,7 +80,9 @@ impl Hub {
         }
         let (instance_id, provider_name) = (workspace.instance_id.clone(), workspace.provider.clone());
         self.blocking(move |store| store.instance_creating(&instance_id, &provider_name)).await?;
-        if let Err(e) = self.make_workspace_instance(workspace, provider.as_ref()).await {
+        // A plain instance, and no copy of the project's base image: a worker takes an image's worktree over only as
+        // it prepares a new workspace, and not as it puts an archived one back.
+        if let Err(e) = self.make_workspace_instance(workspace, provider.as_ref(), None).await {
             self.destroy_instance_best_effort(provider.as_ref(), &workspace.instance_id).await;
             return Err(e);
         }

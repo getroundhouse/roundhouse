@@ -29,6 +29,11 @@ pub(crate) fn worker(workspace_id: &WorkspaceId, instance_id: &InstanceId) -> Sp
     error_span!(parent: None, "worker", %workspace_id, %instance_id)
 }
 
+/// One that builds a base image, on an instance no workspace has.
+pub(crate) fn base_image_worker(instance_id: &InstanceId) -> Span {
+    error_span!(parent: None, "base_image_worker", %instance_id)
+}
+
 #[cfg(test)]
 mod tests {
     use logging::testing::Logs;
