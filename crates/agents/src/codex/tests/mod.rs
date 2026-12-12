@@ -1,5 +1,6 @@
 #![cfg(test)]
 mod approvals;
+mod background;
 mod commands;
 mod compaction;
 mod decisions;

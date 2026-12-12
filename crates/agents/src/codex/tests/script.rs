@@ -34,6 +34,12 @@ pub(super) fn command(thread: &str, turn: &str, call: &str, done: bool) -> Value
     )
 }
 
+pub(super) fn terminal(thread: &str, turn: &str, call: &str, process: &str) -> Value {
+    let mut start = command(thread, turn, call, false);
+    start["params"]["item"]["processId"] = json!(process);
+    start
+}
+
 /// Where `actions` don't take the prompt, it's taken just after the root turn starts, so no test sees it dropped.
 pub(super) async fn play(mut actions: Vec<Value>) -> Vec<AgentOutput> {
     assert_eq!(actions.first(), Some(&turn("thread", "root-turn", "inProgress")), "the root turn starts first");

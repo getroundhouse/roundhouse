@@ -1,10 +1,12 @@
 //! A cancelled turn's yielded commands must be gone before its outcome becomes visible.
 use std::time::Duration;
 
+use protocol::model::ToolUseId;
+use serde::Deserialize;
 use serde_json::json;
 
 use super::running::Shared;
-use super::state::ThreadId;
+use super::state::{ProcessId, Terminal, ThreadId};
 use crate::AgentError;
 
 #[expect(
@@ -12,7 +14,7 @@ use crate::AgentError;
     reason = "the pace a cancelled turn's commands are looked at again until they've gone"
 )]
 pub(super) async fn stop(shared: &Shared, thread: Option<&ThreadId>) -> Result<(), AgentError> {
-    let mut terminals: Vec<_> = shared.state.lock().work(None).terminals.values().cloned().collect();
+    let mut terminals = this_turn(shared, thread).await?;
     terminals.sort();
     for terminal in &terminals {
         shared.rpc.ask("thread/backgroundTerminals/terminate", json!({"threadId":thread,"processId":terminal})).await?;
@@ -21,7 +23,7 @@ pub(super) async fn stop(shared: &Shared, thread: Option<&ThreadId>) -> Result<(
         return Ok(());
     }
     let stopped = async {
-        while any_running(shared, thread, &terminals).await? {
+        while listed(shared, thread).await?.iter().any(|running| terminals.contains(&running.process_id)) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         Ok(())
@@ -29,21 +31,46 @@ pub(super) async fn stop(shared: &Shared, thread: Option<&ThreadId>) -> Result<(
     tokio::time::timeout(Duration::from_secs(5), stopped).await.map_err(|_| AgentError::NoAnswer)?
 }
 
-async fn any_running(shared: &Shared, thread: Option<&ThreadId>, terminals: &[String]) -> Result<bool, AgentError> {
-    let ours = |id: &str| terminals.iter().any(|t| t == id);
-    any_listed(shared, thread, ours).await
+async fn this_turn(shared: &Shared, thread: Option<&ThreadId>) -> Result<Vec<ProcessId>, AgentError> {
+    let mut processes = Vec::new();
+    let mut approved = Vec::new();
+    for (id, terminal) in &shared.state.lock().work(None).terminals {
+        match terminal {
+            Terminal::Started(process) => processes.push(process.clone()),
+            Terminal::Approved => approved.push(id.clone()),
+        }
+    }
+    if !approved.is_empty() {
+        for terminal in listed(shared, thread).await? {
+            if terminal.item_id.is_some_and(|call| approved.contains(&call)) {
+                processes.push(terminal.process_id);
+            }
+        }
+    }
+    Ok(processes)
 }
 
 /// Whether the thread has a command running in the background, whichever turn started it.
 pub(super) async fn any_at_all(shared: &Shared, thread: &ThreadId) -> Result<bool, AgentError> {
-    any_listed(shared, Some(thread), |_| true).await
+    Ok(!listed(shared, Some(thread)).await?.is_empty())
 }
 
-async fn any_listed(
-    shared: &Shared,
-    thread: Option<&ThreadId>,
-    counts: impl Fn(&str) -> bool,
-) -> Result<bool, AgentError> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Listed {
+    item_id: Option<ToolUseId>,
+    process_id: ProcessId,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Page {
+    data: Vec<Listed>,
+    next_cursor: Option<String>,
+}
+
+async fn listed(shared: &Shared, thread: Option<&ThreadId>) -> Result<Vec<Listed>, AgentError> {
+    let mut terminals = Vec::new();
     let mut cursor = None;
     loop {
         let mut params = json!({"threadId":thread});
@@ -51,14 +78,11 @@ async fn any_listed(
             params["cursor"] = json!(cursor);
         }
         let response = shared.rpc.ask("thread/backgroundTerminals/list", params).await?;
-        let running =
-            response["data"].as_array().ok_or_else(|| AgentError::Refused("Codex returned no terminal list".into()))?;
-        if running.iter().any(|p| p["processId"].as_str().is_some_and(&counts)) {
-            return Ok(true);
-        }
-        cursor = response["nextCursor"].as_str().map(str::to_owned);
+        let page: Page = serde_json::from_value(response)?;
+        terminals.extend(page.data);
+        cursor = page.next_cursor;
         if cursor.is_none() {
-            return Ok(false);
+            return Ok(terminals);
         }
     }
 }

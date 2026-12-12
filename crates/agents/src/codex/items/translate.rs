@@ -10,6 +10,8 @@ use serde_json::Value;
 use super::native::{Item, Status};
 use super::{images, patches};
 use crate::codex::running::Shared;
+use crate::codex::state::Terminal;
+use crate::codex::tasks;
 use crate::sent_images::{self, Taken};
 use crate::{AgentError, AgentOutput, browser_summary};
 
@@ -118,6 +120,18 @@ impl Reader<'_> {
     async fn command_item(&self, command: super::native::CommandExecution, completed: bool, raw: String) {
         let super::native::CommandExecution { id, command, cwd, process_id, output, exit_code, duration_ms, status } =
             command;
+        let id: ToolUseId = id.into();
+        if completed {
+            let output = CallOutput::Command(CommandOutput {
+                output: output.unwrap_or_default(),
+                exit_code,
+                ended: Ended::Exited,
+                took_ms: duration_ms,
+                truncated: None,
+            });
+            self.settled(id, output, Vec::new(), status, raw).await;
+            return;
+        }
         let parts = crate::command_parts::of(&command);
         let call = Call::Command(Command {
             command,
@@ -128,23 +142,11 @@ impl Reader<'_> {
             parts,
             unsandboxed: None,
         });
-        if let Some(process) = process_id
-            && !completed
-        {
-            self.shared.state.lock().work(self.scope.parent.as_ref()).terminals.insert(id.clone().into(), process);
+        if let Some(process) = process_id {
+            let mut state = self.shared.state.lock();
+            state.work(self.scope.parent.as_ref()).terminals.insert(id.clone(), Terminal::Started(process));
         }
-        let output = CallOutput::Command(CommandOutput {
-            output: output.unwrap_or_default(),
-            exit_code,
-            ended: if self.scope.parent.is_none() && self.shared.state.lock().cancelling {
-                Ended::Stopped
-            } else {
-                Ended::Exited
-            },
-            took_ms: duration_ms,
-            truncated: None,
-        });
-        self.tool(id, call, output, status, completed, raw).await;
+        self.started(id, call, raw).await;
     }
 
     async fn message(&self, id: String, text: String, thinking: bool, completed: bool, raw: String) {
@@ -262,20 +264,31 @@ impl Reader<'_> {
     async fn settled(
         &self,
         id: ToolUseId,
-        output: CallOutput,
+        mut output: CallOutput,
         images: Vec<NewAttachment>,
         status: Status,
         raw: String,
     ) {
-        let existed = {
+        let background = {
             let mut state = self.shared.state.lock();
             let work = state.work(self.scope.parent.as_ref());
             work.terminals.remove(&id);
-            work.calls.remove(&id).is_some()
+            let background = work.background.remove(&id).is_some();
+            if !background && work.calls.remove(&id).is_none() {
+                // A duplicate result, or a cancelled call the adapter already settled.
+                return;
+            }
+            // Codex reports a stopped command as failed. An earlier turn's command can exit during this cancel too.
+            if !background
+                && self.scope.parent.is_none()
+                && state.cancelling
+                && matches!(status, Status::Failed)
+                && let CallOutput::Command(command) = &mut output
+            {
+                command.ended = Ended::Stopped;
+            }
+            background
         };
-        if !existed {
-            return;
-        } // A cancelled call was already settled; its delayed native completion cannot settle it again.
         let denied = matches!(status, Status::Declined).then_some(Denied { said: None });
         let body = EventBody::AgentUser {
             subagent: self.scope.parent.clone(),
@@ -288,6 +301,9 @@ impl Reader<'_> {
             }],
         };
         self.shared.run.emit(AgentOutput::Event { body, raw: Some(raw), attachments: images }).await;
+        if background {
+            tasks::changed(self.shared).await;
+        }
     }
 }
 

@@ -92,7 +92,7 @@ pub(super) struct CommandExecution {
     pub(super) command: String,
     pub(super) cwd: String,
     #[serde(rename = "processId")]
-    pub(super) process_id: Option<String>,
+    pub(super) process_id: Option<crate::codex::state::ProcessId>,
     #[serde(rename = "aggregatedOutput")]
     pub(super) output: Option<String>,
     #[serde(rename = "exitCode")]

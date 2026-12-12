@@ -14,6 +14,7 @@ mod running;
 mod state;
 mod subagents;
 mod supervise;
+mod tasks;
 mod terminals;
 mod tool_servers;
 mod turn;

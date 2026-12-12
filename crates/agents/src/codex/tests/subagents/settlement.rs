@@ -1,13 +1,13 @@
 use protocol::capability::Control;
 use protocol::capability::approvals::{Decision, Remember};
 use protocol::event::{AgentRunState, ContentBlock, EventBody};
-use protocol::model::Seq;
+use protocol::model::{Seq, SubagentId};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::super::harness::Harness;
 use super::fixtures::activity;
-use crate::codex::tests::script::{bodies, command, play, turn};
+use crate::codex::tests::script::{bodies, command, play, terminal, turn};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
@@ -38,6 +38,55 @@ async fn a_late_child_tool_result_is_recorded_once_with_its_subagent() {
         })
         .collect();
     assert_eq!(results, ["child"], "a child is one subagent however many turns it takes");
+}
+
+#[tokio::test]
+async fn a_subagents_command_moves_to_the_chat_when_it_ends_and_keeps_its_result_in_the_subagent() {
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        terminal("thread", "root-turn", "build", "1"),
+        activity("thread", "root-turn", "child", "spawn", "started", true),
+        turn("child", "first", "inProgress"),
+        terminal("child", "first", "tests", "2"),
+        turn("thread", "root-turn", "completed"),
+        turn("child", "first", "completed"),
+        turn("child", "second", "inProgress"),
+        command("thread", "root-turn", "build", true),
+        turn("child", "second", "completed"),
+        command("child", "first", "tests", true),
+    ])
+    .await;
+
+    let events = bodies(&output);
+    let tasks: Vec<_> = events
+        .iter()
+        .filter_map(|event| {
+            let EventBody::AgentTasks { tasks, .. } = event else { return None };
+            Some(
+                tasks
+                    .iter()
+                    .map(|task| (task.id.as_str(), task.part_of.as_ref().map(SubagentId::as_str)))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    let (build, child, tests) = (("build", None), ("spawn", None), ("tests", None));
+    let in_tab = ("tests", Some("child"));
+    assert_eq!(
+        tasks,
+        [
+            vec![child],
+            vec![build, child],
+            vec![build, tests],
+            vec![build, child, in_tab],
+            vec![child, in_tab],
+            vec![tests],
+            vec![],
+        ]
+    );
+    assert!(events.iter().any(|event| matches!(event, EventBody::AgentUser { subagent: Some(child), blocks }
+        if child.as_str() == "child" && matches!(blocks.as_slice(), [ContentBlock::CallResult { tool_use_id, .. }]
+            if tool_use_id.as_str() == "tests"))));
 }
 
 fn waiting_child() -> Vec<Value> {

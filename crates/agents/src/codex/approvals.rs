@@ -5,7 +5,7 @@ use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
 use super::running::Shared;
-use super::state::{NativeRequest, Waiting};
+use super::state::{NativeRequest, Terminal, Waiting};
 use super::{control, notifications};
 use crate::AgentError;
 
@@ -24,7 +24,7 @@ pub(super) async fn requested(
             let call = shared.state.lock().work(scope.parent.as_ref()).calls.get(&id).cloned();
             let Some(call) = call else { return unsupported(shared, native_id, method).await };
             let native = if method.contains("commandExecution") {
-                NativeRequest::Command(native_id.clone())
+                NativeRequest::Command { id: native_id.clone(), call: id.clone() }
             } else {
                 NativeRequest::File(native_id.clone())
             };
@@ -127,7 +127,7 @@ pub(super) fn can_answer(native: &NativeRequest, decision: &Decision) -> bool {
         (native, decision),
         (NativeRequest::Plan, Decision::ApprovePlan { context: PlanContext::Kept, .. } | Decision::KeepPlanning { .. })
             | (
-                NativeRequest::Command(_) | NativeRequest::File(_),
+                NativeRequest::Command { .. } | NativeRequest::File(_),
                 Decision::Allow { remember: Remember::Once | Remember::Conversation }
                     | Decision::Deny { words: None, keep: None, then: AfterDenial::Continue | AfterDenial::Stop }
             )
@@ -148,15 +148,26 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
             shared.run.event(EventBody::AgentMode { mode: super::claims::plan() }, None).await;
             control::turn(shared, vec![json!({"type":"text","text":words.as_deref().unwrap_or("Keep planning; the plan is not approved."),"text_elements":[]})]).await
         }
-        (NativeRequest::Command(id) | NativeRequest::File(id), Decision::Allow { remember }) => {
+        (NativeRequest::Command { id, .. } | NativeRequest::File(id), Decision::Allow { remember }) => {
             let decision = match remember {
                 Remember::Once => "accept",
                 Remember::Conversation => "acceptForSession",
                 Remember::Rule(_) | Remember::Unknown => return Err(unsupported_decision()),
             };
+            if let NativeRequest::Command { call, .. } = &waiting.native {
+                // Register before replying, since Codex can finish the turn as soon as it reads the answer.
+                let mut state = shared.state.lock();
+                let work = state.work(waiting.parent.as_ref());
+                if work.calls.contains_key(call) {
+                    work.terminals.entry(call.clone()).or_insert(Terminal::Approved);
+                }
+            }
             shared.rpc.write(&json!({"id":id,"result":{"decision":decision}})).await
         }
-        (NativeRequest::Command(id) | NativeRequest::File(id), Decision::Deny { words: None, then, keep: None }) => {
+        (
+            NativeRequest::Command { id, .. } | NativeRequest::File(id),
+            Decision::Deny { words: None, then, keep: None },
+        ) => {
             shared
                 .rpc
                 .write(
