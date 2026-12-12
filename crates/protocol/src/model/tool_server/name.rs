@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::capability::setup::ServerName;
-use crate::worker::{BROWSER_SERVER, TOOLS_SERVER};
+use crate::worker::{BROWSER_SERVER, COMPUTER_SERVER, TOOLS_SERVER};
 
 /// Whatever the person likes, such as `Linear (Northwind)`. Agents call it [`ToolServerName::for_agents`].
 ///
@@ -33,7 +33,7 @@ const MOST_FOR_AGENTS: usize = 32;
 const NOTHING_TO_TAKE: &str = "server";
 
 /// The names agents have the worker's servers under, which none of the hub's is given.
-const THE_WORKERS: [&str; 2] = [TOOLS_SERVER, BROWSER_SERVER];
+const THE_WORKERS: [&str; 3] = [TOOLS_SERVER, BROWSER_SERVER, COMPUTER_SERVER];
 
 /// Added to what agents would call one of the hub's servers that a hub stored before its name was one of
 /// [`THE_WORKERS`], so it's still given to agents beside the worker's. *Unconfirmed.*

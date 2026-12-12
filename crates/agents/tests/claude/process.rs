@@ -37,6 +37,7 @@ pub(crate) fn spec(dir: &Path) -> AgentSpec {
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
+        computer: false,
     }
 }
 

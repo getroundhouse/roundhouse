@@ -98,6 +98,7 @@ mod tests {
             repository: None,
             interaction: crate::model::InteractionMode::Typing,
             browser: false,
+            computer: false,
         }
     }
 

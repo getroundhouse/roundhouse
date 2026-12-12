@@ -86,6 +86,7 @@ mod tool_server_edits;
 mod tool_servers;
 #[cfg(unix)]
 mod tools;
+mod using_apps;
 mod worker_state;
 mod worker_versions;
 #[cfg(unix)]

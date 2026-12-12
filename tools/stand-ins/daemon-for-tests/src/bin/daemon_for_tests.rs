@@ -1,6 +1,6 @@
 //! The daemon, with another `main` that gives it what a test says in its environment: timers, where GitHub is, where
-//! the hub's browser reads its builds, the build it is, and the test to stop with. Everything else about it is the
-//! product's.
+//! the hub's browser reads its builds, the program each chat's helper runs, the build it is, and the test to stop with.
+//! Everything else about it is the product's.
 
 use std::process::ExitCode;
 
@@ -13,12 +13,19 @@ fn main() -> anyhow::Result<ExitCode> {
     let build = var(protocol::testing::ENV_TEST_BUILD)
         .and_then(|version| StampedBuild::new(version.leak(), 1))
         .map_or(Build::UNSTAMPED, Build::from);
+    // Never the real helper, which would show a display on the screen of whoever runs the tests. A test that uses apps
+    // names the stand-in, and in any other a chat's helper is a program that isn't there, so it fails to start.
+    let computer_helper = match var(protocol::testing::ENV_TEST_COMPUTER_HELPER) {
+        Some(program) => process::Program::new(program, ["ready"]),
+        None => process::Program::new("no-computer-helper-in-tests", std::iter::empty::<&str>()),
+    };
     daemon::run(Config {
         hub_timers: hub::Timers::from_env(var),
         hub_watchers: hub::Watchers::from_env(var),
         worker_timers: worker::Timers::from_env(var),
         github: hub::GithubConfig::from_env(var),
         browser_builds: hub::BrowserBuilds::from_env(var),
+        computer_helper: Some(computer_helper),
         endpoint_ports: match var(protocol::testing::ENV_TEST_ENDPOINT_PORTS) {
             Some(first) => first
                 .parse()

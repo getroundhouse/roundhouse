@@ -36,6 +36,10 @@ pub struct AgentSpec {
     /// on. An older worker gives none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub browser: bool,
+    /// Whether the agent is given [`COMPUTER_SERVER`](super::COMPUTER_SERVER), which the hub sets while computer use is
+    /// on. An older worker gives none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub computer: bool,
 }
 
 impl Request for AgentSpec {

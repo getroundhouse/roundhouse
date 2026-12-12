@@ -13,7 +13,8 @@ fn for_agents(text: &str) -> String {
 
 #[test]
 fn a_name_is_whatever_a_person_types_trimmed_but_for_none_a_long_one_one_with_control_characters_and_the_workers() {
-    for name in ["Linear (Northwind)", "Café.docs", "日本語", "a__b", "roundhouse 2", "browser tools"] {
+    for name in ["Linear (Northwind)", "Café.docs", "日本語", "a__b", "roundhouse 2", "browser tools", "computer use"]
+    {
         assert_eq!(named(&format!(" {name}\n")), Ok(name.to_owned()));
     }
     assert_eq!(named(&"é".repeat(64)), Ok("é".repeat(64)), "counted in characters");
@@ -22,7 +23,7 @@ fn a_name_is_whatever_a_person_types_trimmed_but_for_none_a_long_one_one_with_co
     for broken in ["two\nlines", "a\ttab", "a\u{7f}delete", "next\u{85}line"] {
         assert_eq!(named(broken), Err(ToolServerNameError::ControlCharacter), "{broken:?}");
     }
-    for own in ["roundhouse", "Roundhouse", "(Roundhouse)", "browser", "Browser", "(Browser)"] {
+    for own in ["roundhouse", "Roundhouse", "(Roundhouse)", "browser", "Browser", "(Browser)", "computer", "Computer"] {
         assert_eq!(named(own), Err(ToolServerNameError::RoundhousesOwn), "{own}");
     }
 }
@@ -44,6 +45,7 @@ fn agents_call_a_server_by_what_every_cli_takes_of_its_name() {
         ("abcdefghijklmnopqrstuvwxyz12345 rest", "abcdefghijklmnopqrstuvwxyz12345"),
         // Stored before the name was the worker's, so it's still given beside the worker's server.
         ("Browser", "Browser_mcp"),
+        ("Computer", "Computer_mcp"),
         ("(roundhouse)", "roundhouse_mcp"),
     ];
 

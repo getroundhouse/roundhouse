@@ -1,6 +1,6 @@
 # A chat's helper takes actions we define, one at a time, ends with the chat's agent, and leaves the apps it opened
 
-**Status:** Decided. Partly built: the helper, its actions, and the worker that starts one for each chat. No agent is given the `computer` server yet, which #3631 builds.
+**Status:** Decided. Built.
 **First recorded:** 2026-12-11, in #3630.
 
 A worker and the helper it runs for a chat, as [computer-use-through-cua-driver.md](computer-use-through-cua-driver.md) says, write a line of JSON each way on the helper's stdin and stdout. The helper's first line says it's ready, or why it can't use apps. Each line after is an action of ours, one for each of the `computer` server's tools, such as opening an app with files in it, reading a window's elements or typing. Each answer has the agent's text, a sentence for the chat's step, whether it failed, and for a screenshot, the picture. Each read of a window numbers its elements, and an action names an element by its number. The types are in `crates/computer`, not in `protocol`, since a worker starts its helpers from the copy of the daemon it runs from, so both ends are one build.

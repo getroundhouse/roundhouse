@@ -9,6 +9,7 @@ fn tools(config: &Path) -> ToolServers {
     ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
         browser_url: Some("http://127.0.0.1:50123/browser".into()),
+        computer_url: Some("http://127.0.0.1:50123/computer".into()),
         hubs: vec![HubToolServer {
             id: "t-1".into(),
             name: "linear".into(),
@@ -35,8 +36,12 @@ fn the_cli_is_given_a_file_naming_each_server_and_the_token_which_only_its_user_
             "headers": { "Authorization": "Bearer token-s" },
         })
     };
-    let servers =
-        json!({ "roundhouse": server("mcp"), "browser": server("browser"), "linear": server("tool-servers/t-1") });
+    let servers = json!({
+        "roundhouse": server("mcp"),
+        "browser": server("browser"),
+        "computer": server("computer"),
+        "linear": server("tool-servers/t-1"),
+    });
     assert_eq!(written, json!({ "mcpServers": servers }));
     #[cfg(unix)]
     {

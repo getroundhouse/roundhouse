@@ -7,7 +7,6 @@ use protocol::attachment::MediaType;
 use protocol::capability::settings::Settings;
 use protocol::client::ErrorCode;
 use protocol::model::{AgentKind, AskKey, HubSettingsChange, Session, SessionId, Workspace, WorkspaceId};
-use protocol::prompt::Prompt;
 use protocol::worker::{
     AskReply, BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection, UseBrowser,
     WorkerAsk,
@@ -16,7 +15,7 @@ use serde_json::Value;
 
 use super::super::Hub;
 use crate::browser_sessions::tests::stand_in::{Record, stopped, with_a_stand_in};
-use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::worker_link::WorkerLink;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -344,22 +343,4 @@ async fn a_call_asked_again_with_its_key_is_sent_to_chrome_once() {
     assert_eq!(keys, 2, "the key pressed once, down and up");
     assert!(pressed.text.starts_with("The tab still shows"), "{}", pressed.text);
     assert_eq!([pressed_again.text, pressed_after.text], [(); 2].map(|()| pressed.text.clone()));
-}
-
-/// A running agent keeps the tools it was launched with, so only one launched after the setting changed has them or
-/// not. *Unconfirmed:* the decision record leaves giving them to agents already running to later.
-#[tokio::test]
-async fn an_agent_is_given_the_browsers_tools_only_if_its_launched_while_the_browser_is_on() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let mut given = Vec::new();
-
-    for on in [false, true, false] {
-        turn_browser(&hub, on).await;
-        let (_, chat) = a_chat(&hub).await;
-        given.push(a_turn(&hub, &asked, &chat.id, Prompt::new("hi"), None).await.browser);
-    }
-    hub.browser.stop().await;
-
-    assert_eq!(given, [false, true, false]);
 }

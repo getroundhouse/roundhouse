@@ -202,5 +202,6 @@ mod tests {
         assert_eq!(allowed("docs", &claims), [true, true]);
         assert_eq!(allowed(TOOLS_SERVER, &claims), [false, false]);
         assert_eq!(allowed(crate::worker::BROWSER_SERVER, &claims), [true, true], "it has no tasks to strand");
+        assert_eq!(allowed(crate::worker::COMPUTER_SERVER, &claims), [true, true], "nor has it");
     }
 }

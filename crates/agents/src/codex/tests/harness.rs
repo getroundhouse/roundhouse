@@ -57,6 +57,7 @@ impl Harness {
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,
             browser: false,
+            computer: false,
         };
         let options = AgentOptions { pid_file: Some(room.path().join("pid")), ..options };
         let (tx, rx) = mpsc::channel(1024);

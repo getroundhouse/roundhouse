@@ -43,6 +43,7 @@ async fn a_thread_is_started_with_each_tool_server_under_its_name_and_the_enviro
     let servers = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
         browser_url: Some("http://127.0.0.1:50123/browser".into()),
+        computer_url: Some("http://127.0.0.1:50123/computer".into()),
         hubs: vec![HubToolServer {
             id: "t-1".into(),
             name: "linear".into(),
@@ -66,6 +67,8 @@ async fn a_thread_is_started_with_each_tool_server_under_its_name_and_the_enviro
     assert_eq!(config["mcp_servers.roundhouse"], tools);
     let browser = json!({ "url": "http://127.0.0.1:50123/browser", "http_headers": headers });
     assert_eq!(config["mcp_servers.browser"], browser);
+    let computer = json!({ "url": "http://127.0.0.1:50123/computer", "http_headers": headers });
+    assert_eq!(config["mcp_servers.computer"], computer);
     let linear = json!({ "url": "http://127.0.0.1:50123/tool-servers/t-1", "http_headers": headers });
     assert_eq!(config["mcp_servers.linear"], linear);
     for (name, value) in variables {

@@ -165,6 +165,7 @@ fn title_spec(cwd: &Path) -> AgentSpec {
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
+        computer: false,
     }
 }
 

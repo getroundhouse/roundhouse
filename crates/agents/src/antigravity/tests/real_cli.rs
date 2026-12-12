@@ -104,6 +104,7 @@ pub(super) async fn spawn_real_agy(
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
+        computer: false,
     };
     let (tx, rx) = mpsc::channel(512);
     let agent = super::super::spawn_at(find_agy(), spec, tx, AgentOptions::default()).await.unwrap();

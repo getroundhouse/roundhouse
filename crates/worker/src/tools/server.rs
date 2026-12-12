@@ -49,6 +49,7 @@ pub(crate) struct Caller {
 pub(crate) struct Addresses {
     pub(crate) tools: String,
     pub(crate) browser: String,
+    pub(crate) computer: String,
     pub(crate) servers: Vec<HubToolServer>,
 }
 
@@ -103,7 +104,7 @@ impl Tools {
         let at = |path: &str| format!("http://{}:{port}{path}", Ipv4Addr::LOCALHOST);
         let servers = self.proxy.paths().into_iter();
         let servers = servers.map(|(id, name, path)| HubToolServer { id, name, url: at(&path) }).collect();
-        Some(Addresses { tools: at(PATH), browser: at(BROWSER_PATH), servers })
+        Some(Addresses { tools: at(PATH), browser: at(BROWSER_PATH), computer: at(COMPUTER_PATH), servers })
     }
 
     pub(super) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {
