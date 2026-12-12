@@ -164,7 +164,7 @@ On a Mac, `platform-macos` captures the screen with `screencapturekit`, which bu
 
 ### Checking a change
 
-CI builds the copy on a Mac, with `computer-helper` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. A change to `platform-macos` is checked by hand on a Mac with the daemon's ignored tests of a chat's helper, which make displays on the screen and type into TextEdit, as their docs say:
+CI builds the copy on a Mac, with `computer-helper` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. The daemon's tests of a chat's helper, which make displays and use TextEdit and Calculator through the copy, run in CI's `macos` job for each PR that changes the copy, `computer-helper`, `computer` or those tests, since the job's VMs allow Accessibility. On a Mac they're ignored, since each makes a display on the screen. Run them by hand in a Mac VM rather than on your own Mac, since once their displays have come and gone, macOS can stall the screen every 5 seconds until it restarts:
 
 ```sh
 cargo test -p daemon --test e2e computer -- --ignored
@@ -174,7 +174,7 @@ The program that runs them needs Accessibility, and Screen Recording for the one
 
 ### Taking a new release
 
-Renovate's pull request changes only `CUA_VERSION`. Once the sync is done, run the hand tests on a Mac, as "Checking a change" says, and the full checks.
+Renovate's pull request changes only `CUA_VERSION`. Once the sync is done, run the full checks. CI's `macos` job runs the tests of a chat's helper on the new copy, as "Checking a change" says.
 
 ### Our changes
 

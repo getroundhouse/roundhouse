@@ -49,6 +49,7 @@ jobs:
       publish: ${{ steps.diff.outputs.publish }}
       x86: ${{ steps.diff.outputs.x86 }}
       macos: ${{ steps.diff.outputs.macos }}
+      apps: ${{ steps.diff.outputs.apps }}
       tree: ${{ steps.diff.outputs.tree }}
     steps:
       # Uses the GitHub API rather than checking out the repository. An error, or a 300-file compare that GitHub
@@ -61,7 +62,8 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const out = {
-              run: true, guide: true, kit: true, steps: true, publish: true, x86: true, macos: true, tree: '',
+              run: true, guide: true, kit: true, steps: true, publish: true, x86: true, macos: true, apps: true,
+              tree: '',
             };
             const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
             const isDocOrSite = (p) => p.endsWith('.md') || under(p, 'site') || under(p, 'tools/site');
@@ -93,7 +95,9 @@ jobs:
                   (a) => !a.expired && a.workflow_run?.head_repository_id === repoId,
                 );
                 if (match?.workflow_run?.id) {
-                  for (const key of ['run', 'guide', 'kit', 'steps', 'publish', 'x86', 'macos']) out[key] = false;
+                  for (const key of ['run', 'guide', 'kit', 'steps', 'publish', 'x86', 'macos', 'apps']) {
+                    out[key] = false;
+                  }
                   core.notice(
                     `${context.serverUrl}/${owner}/${repo}/actions/runs/${match.workflow_run.id} passed this tree on its PR`,
                   );
@@ -138,6 +142,10 @@ jobs:
                   // On push to main, macos still refreshes only on dependency, toolchain or CI changes so normal
                   // landings don't compete for the Mac Studio's two VM slots.
                   out.macos = context.eventName === 'push' ? any(isMacPushCacheFile) : out.run;
+                  // The tests of a chat's helper, which take longer than a test may, as docs/standards/testing.md says.
+                  out.apps = any((p) =>
+                    under(p, 'third_party/cua') || under(p, 'crates/computer-helper') || under(p, 'crates/computer') ||
+                    p === 'apps/daemon/tests/e2e/computer.rs' || p === '.github/workflows/ci.yml');
                 }
               }
             } catch (error) {
@@ -495,6 +503,12 @@ jobs:
           -E "($(target/debug/mac-tests)) & not test(/^gallery::/)"
       - if: ${{ !cancelled() && hashFiles('target/nextest/mac/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/mac/junit.xml
+      # The tests of a chat's helper, which use TextEdit and Calculator through Cua's driver, and need Accessibility,
+      # which the VM's image allows. Opening an app takes seconds, so they run apart from the limit above, and only
+      # when what they check changes, as docs/standards/testing.md says. Built for the whole workspace, as the tests
+      # above are, so they reuse that build.
+      - if: ${{ !cancelled() && needs.changes.outputs.apps == 'true' }}
+        run: cargo test --workspace --test e2e --locked -- --ignored 'computer::'
       # Fails the job for each hub or worker the tests left running.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh
