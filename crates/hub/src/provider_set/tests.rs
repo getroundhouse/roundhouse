@@ -28,7 +28,7 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
 fn adapter(dir: &Path, name: &str) -> PathBuf {
     let hello = ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION,
-        adapter: name.into(),
+        provider: name.into(),
         build: "test".into(),
         capabilities: Capabilities::default(),
         environment: providers::WorkerEnvironment::default(),

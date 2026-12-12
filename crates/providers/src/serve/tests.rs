@@ -117,7 +117,7 @@ async fn hello_names_the_adapter_and_what_it_can_do() {
     let reply = hub.hello("h").await;
     assert_eq!(
         reply,
-        json!({"frame": "reply", "id": 0, "response": {"result": "hello", "protocol_version": 1, "adapter": "fake",
+        json!({"frame": "reply", "id": 0, "response": {"result": "hello", "protocol_version": 1, "provider": "fake",
             "build": "test", "capabilities": {"targets": [], "features": ["base_images"]}}})
     );
 

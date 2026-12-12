@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use protocol::provider::PROVIDER_PROTOCOL_VERSION;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod base_image;
@@ -19,6 +20,9 @@ mod naming;
 mod provider;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod sandbox;
+
+/// What a hub's configuration and a release's list of providers call this one.
+const NAME: &str = "microsandbox";
 
 #[derive(Parser)]
 #[command(version)]
@@ -35,6 +39,9 @@ struct Args {
 enum Command {
     /// Serve the provider protocol to a hub on stdin and stdout.
     Serve,
+    /// Say which provider this is and which version of the provider protocol it speaks, as a line of JSON, which a
+    /// release lists it by.
+    Describe,
 }
 
 fn main() -> ExitCode {
@@ -46,7 +53,14 @@ fn main() -> ExitCode {
     if let Err(e) = log {
         eprintln!("roundhouse-microsandbox: starting its log: {e}");
     }
-    match run(&args) {
+    let done = match args.command {
+        Command::Serve => serve(&args),
+        Command::Describe => {
+            println!("{}", description());
+            Ok(ExitCode::SUCCESS)
+        }
+    };
+    match done {
         Ok(code) => code,
         Err(e) => {
             eprintln!("roundhouse-microsandbox: {e}");
@@ -55,8 +69,13 @@ fn main() -> ExitCode {
     }
 }
 
+/// As `tools/publish` reads it, in `built.rs`.
+fn description() -> String {
+    format!(r#"{{"name":"{NAME}","providerVersion":{PROVIDER_PROTOCOL_VERSION}}}"#)
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn run(args: &Args) -> Result<ExitCode, String> {
+fn serve(args: &Args) -> Result<ExitCode, String> {
     use std::sync::Arc;
 
     use providers::Provider;
@@ -65,7 +84,6 @@ fn run(args: &Args) -> Result<ExitCode, String> {
         microsandbox::config::set_sdk_msb_path(msb);
     }
     let runtime = tokio::runtime::Runtime::new().map_err(|e| format!("starting: {e}"))?;
-    let Command::Serve = args.command;
     let make: providers::serve::MakeProvider =
         Box::new(move |hello| Ok(Arc::new(provider::Microsandbox::new(hello)) as Arc<dyn Provider>));
     let build = protocol::this_build!().version();
@@ -77,6 +95,18 @@ fn run(args: &Args) -> Result<ExitCode, String> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn run(_args: &Args) -> Result<ExitCode, String> {
+fn serve(_args: &Args) -> Result<ExitCode, String> {
     Err("microsandbox runs only on macOS and Linux".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_describes_itself_by_its_name_and_the_provider_version_it_speaks() {
+        let described = format!(r#"{{"name":"microsandbox","providerVersion":{PROVIDER_PROTOCOL_VERSION}}}"#);
+
+        assert_eq!(description(), described);
+    }
 }

@@ -136,7 +136,7 @@ async fn hello_outcome(
     };
     ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
         protocol_version: chosen,
-        adapter: provider.name().to_string(),
+        provider: provider.name().to_string(),
         build: build.to_string(),
         capabilities: provider.capabilities(),
         environment,
