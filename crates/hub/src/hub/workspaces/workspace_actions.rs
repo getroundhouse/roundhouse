@@ -3,8 +3,8 @@ use std::sync::Arc;
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, ClientRequestId, GithubRepositoryName, ProviderName, RecordKey, Repo, RepoId, Rev,
-    SetupStatus, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
+    AgentKind, BranchName, ClientRequestId, GithubRepositoryName, InstanceId, ProviderName, RecordKey, Repo, RepoId,
+    Rev, SetupStatus, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -69,12 +69,14 @@ impl Hub {
         made
     }
 
+    /// `from` is the base image it's a copy of, or `None` for a plain instance.
     pub(super) async fn make_workspace_instance(
         &self,
         workspace: &Workspace,
         provider: &dyn Provider,
+        from: Option<&InstanceId>,
     ) -> Result<(), ApiError> {
-        provider.create(&workspace.instance_id, None, None).await.map_err(|e| provider_failed(&e))?;
+        provider.create(&workspace.instance_id, from, None).await.map_err(|e| provider_failed(&e))?;
         let instance_id = workspace.instance_id.clone();
         self.blocking(move |store| store.instance_made(&instance_id)).await
     }
@@ -145,7 +147,8 @@ impl Hub {
         base_ref: Option<String>,
         provider: &dyn Provider,
     ) -> Result<Workspace, ApiError> {
-        self.make_workspace_instance(&workspace, provider).await?;
+        let image = self.base_image_for(&workspace.repo_id, &workspace.provider).await?;
+        self.make_workspace_instance(&workspace, provider, image.as_ref()).await?;
         let link = self.ensure_worker(&workspace.id).await?;
         let reply = loop {
             let prepare = PrepareWorkspace {

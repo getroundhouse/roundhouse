@@ -8,6 +8,7 @@ mod accounts;
 mod agents;
 mod attachments;
 mod awake;
+mod base_images;
 mod branches;
 mod builds;
 mod bundles;

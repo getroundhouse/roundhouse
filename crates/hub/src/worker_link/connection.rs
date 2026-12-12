@@ -7,7 +7,7 @@ use std::time::Duration;
 use acks::Acks;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::{InstanceId, RepoId, RunId, SessionId, WorkspaceId};
+use protocol::model::{InstanceId, RunId, SessionId, WorkspaceId};
 use protocol::worker::{
     AskAnswer, Reply, Request, RunningAgent, RunningAgents, Stop, WorkerCall, WorkerFrame, WorkerResponse,
 };
@@ -20,13 +20,12 @@ use tracing::{Instrument as _, warn};
 
 use super::carrier::Carrier;
 use super::greeting::Followings;
-use super::{WorkerLinkId, acks, reaching, reading};
+use super::{Serves, WorkerLinkId, acks, reaching, reading};
 use crate::calls::{Calls, NotSent};
 #[cfg(test)]
 use crate::child_process::ChildProcess;
 use crate::error::internal;
 use crate::hub::Hub;
-use crate::spans;
 use crate::tool_servers::ServersAsSent;
 
 /// How long a worker gets to stop its agents after its stdin closes. Agents get 3 s each.
@@ -70,27 +69,26 @@ fn unexpected(reply: &WorkerResponse) -> ApiError {
 }
 
 impl WorkerLink {
-    /// On failure nothing is left running, so the next attempt starts clean. `project` is the workspace's.
+    /// On failure nothing is left running, so the next attempt starts clean.
     pub(crate) async fn open(
         hub: Arc<Hub>,
         provider: Arc<dyn Provider>,
-        workspace_id: WorkspaceId,
-        project: RepoId,
+        serves: Serves,
         instance_id: InstanceId,
         log: Option<&std::path::Path>,
         opening: Opening,
     ) -> Result<Arc<WorkerLink>, ApiError> {
         let Reached { carrier, reader, writer } = reach(&hub, provider.as_ref(), &instance_id, log, opening).await?;
         let link = Self::reached(carrier, writer, opening);
-        let followings = Followings::of(&link, &hub, provider.as_ref(), project);
-        let span = spans::worker(&workspace_id, &instance_id);
+        let followings = Followings::of(&link, &hub, provider.as_ref(), &serves);
+        let span = serves.span(&instance_id);
         tokio::spawn(acks::acknowledge(hub.clone(), link.clone()).instrument(span.clone()));
         tokio::spawn(
             reading::read_frames(
                 hub.clone(),
                 provider.clone(),
                 link.clone(),
-                workspace_id.clone(),
+                serves.clone(),
                 instance_id.clone(),
                 reader,
             )
@@ -101,8 +99,10 @@ impl WorkerLink {
         let failure = match link.greet(hub.timers.hello_within, followings).await {
             Ok(followings) => {
                 ungreeted.greeted();
-                followings.follow(&hub, &link, &workspace_id, &span);
-                tokio::spawn(Arc::clone(&hub).read_repo_urls(workspace_id, Arc::clone(&link)).instrument(span));
+                followings.follow(&hub, &link, &serves, &span);
+                if let Serves::Workspace { id, .. } = serves {
+                    tokio::spawn(Arc::clone(&hub).read_repo_urls(id, Arc::clone(&link)).instrument(span));
+                }
                 return Ok(link);
             }
             Err(failure) => failure,
