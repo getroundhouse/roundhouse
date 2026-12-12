@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui_kit::component::h_flex;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{Corner, Shaped as _, Space, Type, Typeset as _};
 
@@ -11,7 +11,6 @@ const COLUMNS: Columns = Columns { name: 130.0, sample: 520.0, written: 60.0, ro
 /// Neither is a change from one value to another, so `look::motion::ALL` has neither.
 const WAIT: (&str, Duration) = ("REST", look::motion::REST);
 const PACE: (&str, Duration) = ("WORKING", look::motion::WORKING);
-const CURVE_ROW: f32 = 132.0;
 const PLOT_WIDE: f32 = 200.0;
 const PLOT_TALL: f32 = 100.0;
 const DOT: f32 = 2.0;
@@ -24,7 +23,7 @@ fn bar(time: Duration) -> Div {
 }
 
 /// How far a change has gone, upward, against how much of its time has passed, across.
-fn curve(cx: &App) -> Div {
+fn plot(cx: &App) -> Div {
     let colors = look::colors(cx);
     let dot = |step: u16| {
         let share = f32::from(step) / f32::from(DOTS);
@@ -48,10 +47,10 @@ fn curve(cx: &App) -> Div {
         .children((0..=DOTS).map(dot))
 }
 
-pub(super) fn drawn(window: &Window, cx: &App) -> Div {
+/// Every duration as a bar a pixel long for each millisecond, then the wait and the pace.
+pub(super) fn durations(window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let sample = || h_flex().w(px(COLUMNS.sample)).flex_none().gap(Space::Large);
-    let said = |says: &'static str| div().typeset(Type::Detail, window).text_color(colors.text_faint).child(says);
     let change = |&motion: &(&str, Duration)| {
         let [name, time] = look::motion::written(motion);
         COLUMNS.row(name, sample().child(bar(motion.1).bg(colors.current)), time, window, cx)
@@ -60,10 +59,22 @@ pub(super) fn drawn(window: &Window, cx: &App) -> Div {
     let [name, time] = look::motion::written(WAIT);
     let wait = COLUMNS.row(name, sample().child(bar(WAIT.1).border_1().border_color(colors.current)), time, window, cx);
     let [name, time] = look::motion::written(PACE);
-    let pace =
-        COLUMNS.row(name, sample().child(said("One full turn, too long to draw at this scale")), time, window, cx);
-    let plot =
-        sample().child(curve(cx)).child(said("Progress against time: fast at first, then slowing as it arrives"));
-    let curve = COLUMNS.row_as_tall_as(CURVE_ROW, "The curve", plot, "", window, cx);
-    COLUMNS.of(look::motion::ALL.iter().map(change).chain([wait, pace, curve]), cx)
+    let pace = COLUMNS.row(
+        name,
+        sample().child(said("One full turn, too long to draw at this scale", window, cx)),
+        time,
+        window,
+        cx,
+    );
+    COLUMNS.of(look::motion::ALL.iter().map(change).chain([wait, pace]), cx)
+}
+
+/// The one curve every change follows, over a line saying what it plots.
+pub(super) fn curve(window: &Window, cx: &App) -> Div {
+    v_flex().gap(Space::Small).child(plot(cx)).child(said("How far it's gone, against the time passed", window, cx))
+}
+
+/// Faint words saying what a sample shows, or why there's none.
+fn said(says: &'static str, window: &Window, cx: &App) -> Div {
+    div().typeset(Type::Detail, window).text_color(look::colors(cx).text_faint).child(says)
 }

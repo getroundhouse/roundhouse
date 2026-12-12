@@ -36,7 +36,7 @@ fn a_board_laid_out_by_its_author_draws_with_nothing_to_warn_of() {
     assert!(rendered.image.width() > 2 * 1000, "its two columns are side by side: {}", rendered.image.width());
 }
 
-const VALUES: [&str; 14] = [
+const VALUES: [&str; 15] = [
     "colours",
     "greys",
     "text-colours",
@@ -50,7 +50,8 @@ const VALUES: [&str; 14] = [
     "controls",
     "heights",
     "icons",
-    "motions",
+    "durations",
+    "curve",
 ];
 
 fn every_value() -> Board {
@@ -68,7 +69,8 @@ fn every_value() -> Board {
         frame("controls", values::controls()),
         frame("heights", values::heights()),
         frame("icons", values::icons()),
-        frame("motions", values::motions()),
+        frame("durations", values::durations()),
+        frame("curve", values::curve()),
     ])])
 }
 
