@@ -9,7 +9,7 @@ use protocol::model::{Seq, SessionStatus};
 use test_hub::events::{next_seq, replied, taken, text, user_prompt};
 use test_hub::{BUILD, TestHub};
 
-use super::frame::{CHAT, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
+use super::frame::{CHAT, Frame, Part, SIDEBAR, SIDEBAR_MENU};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{chat_world, conversation, diff, finishing_update, hub_update_found, own_hub};
@@ -159,18 +159,6 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::Click("help")],
     },
     Screen { name: "updated", hub: Some(updated), frame: CHAT, steps: &[Step::Select(FOCUS)] },
-    Screen {
-        name: "workspace-card",
-        hub: Some(under_a_home_folder),
-        frame: WORKSPACE_CARD,
-        steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id(TITLE), shows: Region::WorkspaceCard.id() }],
-    },
-    Screen {
-        name: "workspace-card-moving",
-        hub: Some(on_the_older_build),
-        frame: WORKSPACE_CARD,
-        steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id(TITLE), shows: Region::WorkspaceCard.id() }],
-    },
 ];
 
 const BUILD_LINE_CARD: Frame = Frame::Around(Part::Region(Region::LeftSidebar), &[Part::Region(Region::BuildLineCard)]);
@@ -179,29 +167,9 @@ fn newer_hub() -> OlderSide {
     OlderSide::Client { hub_version: "1.1.0".to_string() }
 }
 
-const TITLE: &str = "workspace-title";
-
 fn comment_on_its_way() -> TestHub {
     let hub = diff();
     hub.wire().hold_forever(|req| matches!(req, ClientRequest::WorkspaceCommentDraft(_)));
-    hub
-}
-
-/// The workspace showing is under a home folder, as a workspace is outside the gallery, with a path too long for the
-/// card.
-fn under_a_home_folder() -> TestHub {
-    let hub = conversation();
-    let shown = hub.find_workspace(FOCUS).unwrap();
-    hub.update_workspace(&shown, |workspace| {
-        workspace.path = Some(format!("/Users/sam/Developer/roundhouse/workspaces/signals/{FOCUS}"));
-    });
-    hub
-}
-
-fn on_the_older_build() -> TestHub {
-    let hub = under_a_home_folder();
-    let workspace_id = hub.find_workspace(FOCUS).unwrap();
-    hub.observe(protocol::fixtures::observed::worker_build(workspace_id, Some("0.9.0")));
     hub
 }
 

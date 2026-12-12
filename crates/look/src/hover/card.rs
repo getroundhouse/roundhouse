@@ -5,11 +5,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::base::motion::{Presence, PresenceSample, Transition};
 use gpui_kit::base::{Popup, StyledExt as _, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, Bounds, ClickEvent, Div, ElementId, Half as _, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled as _, TestSupportExt as _, Window, canvas, div,
+    Anchor, AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, Half as _,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TestSupportExt as _, Window, canvas,
+    div,
 };
 
 use super::keys::{KEY_CONTEXT, TabBack, TabOn};
@@ -44,6 +46,8 @@ pub struct HoverCard {
     on_open_change: Option<OpenChange>,
     on_focus: Option<Focusable>,
     flips: bool,
+    fades: bool,
+    dismissible: bool,
 }
 
 /// What assistive apps read out as what the card is for takes the focus.
@@ -66,6 +70,8 @@ impl HoverCard {
             on_open_change: None,
             on_focus: None,
             flips: false,
+            fades: false,
+            dismissible: false,
         }
     }
 
@@ -84,6 +90,12 @@ impl HoverCard {
     }
 
     #[must_use]
+    pub fn fades(mut self) -> Self {
+        self.fades = true;
+        self
+    }
+
+    #[must_use]
     pub fn trigger(mut self, trigger: impl IntoElement) -> Self {
         self.trigger = Some(trigger.into_any_element());
         self
@@ -92,6 +104,13 @@ impl HoverCard {
     #[must_use]
     pub fn trigger_style(mut self, style: StyleRefinement) -> Self {
         self.trigger_style = style;
+        self
+    }
+
+    /// Escape and a press outside can dismiss a card whose buttons have focus.
+    #[must_use]
+    pub fn dismissible(mut self) -> Self {
+        self.dismissible = true;
         self
     }
 
@@ -145,6 +164,11 @@ impl RenderOnce for HoverCard {
         // Measured only for a card that flips, or under touch, to tell a tap on it, so every other is laid out as it
         // was.
         let trigger = if self.flips || touch { trigger.relative().child(measuring(trigger_at)) } else { trigger };
+        let trigger = if self.dismissible && open {
+            trigger.capture_key_down(window.listener_for(&shown, Shown::escape))
+        } else {
+            trigger
+        };
         let trigger = match (focus, self.on_focus) {
             (Some(focus), Some(said)) => trigger
                 .role(said.role)
@@ -157,28 +181,16 @@ impl RenderOnce for HoverCard {
                 .into_any_element(),
             _ => trigger.into_any_element(),
         };
+        let presence = self.fades.then(|| {
+            let duration = if open { motion::OPENS } else { motion::CLOSES };
+            Presence::new(self.id.clone(), open).transition(Transition::new(duration)).sample(window, cx)
+        });
         let popup = Popup::new(self.id, trigger).refine_style(&self.trigger_style).anchor(anchor);
-        let Some(content) = self.content.filter(|_| open) else { return popup };
-        let on_card = window.listener_for(&shown, |shown, on: &bool, window, cx| shown.on_card(*on, window, cx));
+        let showing = presence.map_or(open, PresenceSample::should_render);
+        let Some(content) = self.content.filter(|_| showing) else { return popup };
         let hold = HoldOpen { shown: shown.downgrade(), opening };
-        let around = around_content(anchor).on_hover(on_card);
-        let around = if touch {
-            around.on_mouse_down_out(window.listener_for(&shown, |shown, event: &MouseDownEvent, window, cx| {
-                shown.pressed_off_the_card(event.position, window, cx);
-            }))
-        } else {
-            around
-        };
-        let around = match in_card {
-            Some(focus) => around
-                .track_focus(&focus)
-                .key_context(KEY_CONTEXT)
-                // A press on the card leaves the focus where it is, as one on a button does.
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .on_action(window.listener_for(&shown, |shown, _: &TabOn, window, cx| shown.tab_on(window, cx)))
-                .on_action(window.listener_for(&shown, |shown, _: &TabBack, window, cx| shown.tab_back(window, cx))),
-            None => around,
-        };
+        let around = around_content(anchor, &shown, in_card, self.dismissible && open, window)
+            .opacity(presence.map_or(1.0, |frame| frame.progress));
         popup.content(around.child(content(&hold, window, cx)))
     }
 }
@@ -205,8 +217,32 @@ fn measuring(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
 }
 
 /// What holds a card's content, in front of what's under it, so the pointer on the card isn't on that too.
-fn around_content(anchor: Anchor) -> gpui_kit::Stateful<Div> {
-    let around = v_flex().id("content").occlude().tab_group();
+fn around_content(
+    anchor: Anchor,
+    shown: &Entity<Shown>,
+    in_card: Option<FocusHandle>,
+    dismissible: bool,
+    window: &mut Window,
+) -> gpui_kit::Stateful<Div> {
+    let on_card = window.listener_for(shown, |shown, on: &bool, window, cx| shown.on_card(*on, window, cx));
+    let mut around = v_flex().id("content").occlude().tab_group().on_hover(on_card);
+    if dismissible {
+        around = around.capture_key_down(window.listener_for(shown, Shown::escape));
+    }
+    if dismissible || Input::of(window) == Input::Touch {
+        around = around.on_mouse_down_out(window.listener_for(shown, |shown, event: &MouseDownEvent, window, cx| {
+            shown.pressed_off_the_card(event.position, window, cx);
+        }));
+    }
+    if let Some(focus) = in_card {
+        around = around
+            .track_focus(&focus)
+            .key_context(KEY_CONTEXT)
+            // A press on the card leaves the focus where it is, as one on a button does.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_action(window.listener_for(shown, |shown, _: &TabOn, window, cx| shown.tab_on(window, cx)))
+            .on_action(window.listener_for(shown, |shown, _: &TabBack, window, cx| shown.tab_back(window, cx)));
+    }
     match anchor {
         Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => around.bottom(Space::XSmall),
         Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight | Anchor::LeftCenter | Anchor::RightCenter => {

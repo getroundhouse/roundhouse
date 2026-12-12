@@ -5,15 +5,91 @@ use protocol::client::ClientRequest;
 use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
 use test_hub::TestHub;
 
-use super::frame::{Frame, Part, SIDEBAR, SIDEBAR_MENU};
+use super::frame::{Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
 use super::screens::FOCUS;
-use super::steps::{Screen, Step};
+use super::steps::{Screen, Step, Target};
+use super::unseen_screens::unseen;
 use super::worlds::{conversation, sidebar, titled};
 
 /// What's typed for a workspace the screen's hub never finishes making.
 const TASK: &str = "Keep the PR badge at its own width when the sidebar is narrow";
 
+const EUSTON: &str = "euston";
+const WORKSPACE: Step = Step::Hover { on: Target::Id("workspace-title"), shows: Region::WorkspaceCard.id() };
+
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "workspace-card",
+        hub: Some(|| at_station(conversation(), EUSTON)),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(EUSTON), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-moving",
+        hub: Some(on_the_older_build),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(EUSTON), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-warning",
+        hub: Some(|| at_station(unseen(), EUSTON)),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(EUSTON), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-train",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-card-copy-name",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Point("workspace-name-row")],
+    },
+    Screen {
+        name: "workspace-card-copy-path",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Point("workspace-path-row")],
+    },
+    Screen {
+        name: "workspace-card-station-name",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Point("station")],
+    },
+    Screen {
+        name: "workspace-card-station",
+        hub: Some(at_sants),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("sants-4"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-long-station",
+        hub: Some(|| at_station(some_titled(), "ogilvie-2")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("ogilvie-2"), WORKSPACE, Step::Point("station")],
+    },
+    Screen {
+        name: "workspace-card-ogilvie",
+        hub: Some(|| at_station(some_titled(), "ogilvie-2")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("ogilvie-2"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-retiro",
+        hub: Some(|| at_station(some_titled(), "retiro")),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select("retiro"), WORKSPACE, Step::Click("station"), Step::WaitFor("station-back")],
+    },
+    Screen {
+        name: "workspace-card-no-path",
+        hub: Some(without_path),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Click("workspace-ws-4"), WORKSPACE],
+    },
     Screen {
         name: "new-workspace-projects",
         hub: Some(titled),
@@ -182,5 +258,39 @@ fn long_titled() -> TestHub {
         "Let the workspace's name shrink and end in an ellipsis when the sidebar is narrow, and keep the badge whole";
     let focus = hub.find_workspace(FOCUS).unwrap();
     hub.update_workspace(&focus, |workspace| workspace.title = Title::tidied(long));
+    hub
+}
+
+pub(super) fn at_sants() -> TestHub {
+    at_station(some_titled(), "sants-4")
+}
+
+/// Use the same station in the title, the worktree path and any branch still named after the workspace.
+fn at_station(hub: TestHub, name: &str) -> TestHub {
+    let id = hub.find_workspace(FOCUS).unwrap();
+    hub.update_workspace(&id, |workspace| {
+        if workspace.branch.as_str() == workspace.name {
+            workspace.branch = format!("{name}/start").into();
+        }
+        workspace.name = name.into();
+        workspace.path = Some(format!("/Users/developer/roundhouse/workspaces/roundhouse/{name}"));
+    });
+    hub
+}
+
+fn on_the_older_build() -> TestHub {
+    let hub = at_station(conversation(), EUSTON);
+    let id = hub.find_workspace(EUSTON).unwrap();
+    hub.observe(protocol::fixtures::observed::worker_build(id, Some("0.9.0")));
+    hub
+}
+
+fn without_path() -> TestHub {
+    let hub = at_station(conversation(), EUSTON);
+    let id = hub.find_workspace(EUSTON).unwrap();
+    hub.update_workspace(&id, |workspace| {
+        workspace.path = None;
+        workspace.port_base = 0;
+    });
     hub
 }

@@ -11,8 +11,8 @@ use test_hub::TestHub;
 
 use crate::support::{MORE_THAN_FIT, Ui, home_row, pencil, sidebar_row as row, with_a_chat};
 
-/// Off every row, for the pointer to wait on.
-const ELSEWHERE: &str = "workspace-title";
+/// Off every row and the title, whose card would start to fade in while the pointer waits.
+const ELSEWHERE: &str = look::Region::Transcript.id();
 
 fn archive_button(id: &WorkspaceId) -> ElementId {
     ElementId::Name(SharedString::from(format!("archive-{id}")))

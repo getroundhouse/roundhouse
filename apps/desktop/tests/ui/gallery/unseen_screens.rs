@@ -4,31 +4,20 @@ use look::Region;
 use protocol::model::{GithubLoginKind, GithubRepositoryName, RepositoryUnseen};
 use test_hub::TestHub;
 
-use super::frame::{Frame, Part, WORKSPACE_CARD};
+use super::frame::{Frame, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::diff;
 
-pub(crate) const SCREENS: &[Screen] = &[
-    Screen {
-        name: "workspace-card-warning",
-        hub: Some(unseen),
-        frame: WORKSPACE_CARD,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::Hover { on: Target::Id("workspace-title"), shows: Region::WorkspaceCard.id() },
-        ],
-    },
-    Screen {
-        name: "pull-request-unseen",
-        hub: Some(unseen),
-        frame: Frame::Exactly(Part::Region(Region::RightSidebar), &[Part::Region(Region::WarningsCard)]),
-        steps: &[
-            Step::Select(FOCUS),
-            Step::Hover { on: Target::Id("pull-request-unseen"), shows: Region::WarningsCard.id() },
-        ],
-    },
-];
+pub(crate) const SCREENS: &[Screen] = &[Screen {
+    name: "pull-request-unseen",
+    hub: Some(unseen),
+    frame: Frame::Exactly(Part::Region(Region::RightSidebar), &[Part::Region(Region::WarningsCard)]),
+    steps: &[
+        Step::Select(FOCUS),
+        Step::Hover { on: Target::Id("pull-request-unseen"), shows: Region::WarningsCard.id() },
+    ],
+}];
 
 pub(crate) fn signed_in_unseen() -> RepositoryUnseen {
     RepositoryUnseen {
@@ -41,7 +30,7 @@ pub(crate) fn signed_in_unseen() -> RepositoryUnseen {
     }
 }
 
-fn unseen() -> TestHub {
+pub(super) fn unseen() -> TestHub {
     let hub = diff();
     let focus = hub.find_workspace(FOCUS).unwrap();
     hub.set_repository_unseen(&focus, signed_in_unseen());

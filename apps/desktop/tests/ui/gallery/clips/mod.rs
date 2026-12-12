@@ -7,4 +7,5 @@ mod chat;
 mod finding;
 mod folder;
 mod pointer;
+mod station;
 mod video;

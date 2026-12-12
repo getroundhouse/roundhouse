@@ -1,41 +1,36 @@
 //! One worker does all of a workspace's work, every chat's included, so this card is the workspace's, not a chat's.
 
 use client_core::records::{Snapshot, WorkerBuild};
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{
-    Anchor, AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role, SharedString,
-    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Window, div, px,
-};
-use look::{HoverCard, Region, Typeset as _};
+use client_ui::WorkspaceDetails;
+use gpui_kit::{Anchor, IntoElement, Role, SharedString, StyleRefinement, Styled as _};
+use look::HoverCard;
 use protocol::model::{PORTS_PER_WORKSPACE, Workspace};
 
 use crate::warnings::{self, OpenGit, Warning};
-
-/// As wide as the widest label, so the values line up.
-const LABEL: Pixels = px(56.0);
 
 /// A warning's Open Settings does what `open_git` does.
 pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenGit) -> HoverCard {
     // It holds a button, so it waits a moment for the pointer to cross from the name to it.
     look::hover_card_with_a_button("workspace-card-hover")
         .anchor(Anchor::TopLeft)
+        .fades()
+        .dismissible()
         // So the name can still give way to the button beside it, and end in an ellipsis.
         .trigger_style(StyleRefinement::default().min_w_0().overflow_hidden())
+        .on_focus(Role::Group, said.details.name.clone(), "Workspace details")
         .trigger(name)
-        .content(move |_, window, cx| said.card(&open_git, window, cx))
+        .content(move |_, window, cx| {
+            let warnings =
+                said.warnings.iter().map(|warning| warnings::drawn(warning, &open_git, window, cx)).collect::<Vec<_>>();
+            said.details.popover(warnings, window, cx)
+        })
 }
 
 /// The path, the version and the ports are each left out while they aren't known.
 pub(super) struct Said {
     /// First, since they're what needs doing.
     warnings: Vec<Warning>,
-    path: Option<SharedString>,
-    /// The worker's build, while it's another than the hub's.
-    version: Option<SharedString>,
-    /// The hub moves the worker to its build once nothing in it is at work.
-    moving_to: Option<SharedString>,
-    runs_on: SharedString,
-    ports: Option<SharedString>,
+    details: WorkspaceDetails,
 }
 
 impl Said {
@@ -56,59 +51,16 @@ impl Said {
         });
         Self {
             warnings: warnings.to_vec(),
-            path: workspace.path.clone().map(SharedString::from),
-            version,
-            moving_to,
-            runs_on: crate::names::runs_on(workspace),
-            ports,
+            details: WorkspaceDetails {
+                name: workspace.name.clone().into(),
+                path: workspace.path.clone().map(SharedString::from),
+                version,
+                moving_to,
+                runs_on: crate::names::runs_on(workspace),
+                ports,
+            },
         }
     }
-
-    fn card(&self, open_git: &OpenGit, window: &Window, cx: &App) -> AnyElement {
-        let colors = look::colors(cx);
-        let path = self.path.clone().map(|path| {
-            // Cut at its start, if it's too long, since its end is the workspace's own folder.
-            let text = div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis_start();
-            let text = text.typeset_code(window, cx).child(path.clone());
-            let copy = look::copy_button("copy-workspace-path", path, "Copy path", window, cx);
-            h_flex().gap(look::Space::Small).text_color(colors.text_muted).child(text).child(copy)
-        });
-        let version = self.version.clone().map(|version| {
-            let moving = self.moving_to.clone().map(|to| {
-                div().text_color(colors.text_faint).child(format!("Moves to {to} once nothing in it is at work"))
-            });
-            let said = match &self.moving_to {
-                Some(to) => format!("Version {version}, moves to {to} once nothing in it is at work"),
-                None => format!("Version {version}"),
-            };
-            row("Version", said, v_flex().child(version).children(moving), cx)
-        });
-        let ports = self.ports.clone().map(|ports| row("Ports", format!("Ports {ports}"), div().child(ports), cx));
-        let rows = v_flex()
-            .gap(look::Space::XSmall)
-            .typeset(look::Type::Detail, window)
-            .text_color(colors.text_muted)
-            .children(version)
-            .child(row("Runs on", format!("Runs on {}", self.runs_on), div().child(self.runs_on.clone()), cx))
-            .children(ports);
-        let mut card = look::card(look::CardKind::Over, look::CardWidth::Regular).region(Region::WorkspaceCard);
-        for warning in &self.warnings {
-            card = card.child(warnings::drawn(warning, open_git, window, cx)).rule();
-        }
-        match path {
-            Some(path) => card.child(path).rule(),
-            None => card,
-        }
-        .child(rows)
-        .into_any_element()
-    }
-}
-
-/// Read out as `said`, since a screen reader would read the two apart.
-fn row(label: &'static str, said: String, value: Div, cx: &App) -> Stateful<Div> {
-    let row = h_flex().id(label).role(Role::Label).aria_label(said).items_start().gap(look::Space::Medium);
-    row.child(div().flex_none().w(LABEL).text_color(look::colors(cx).text_faint).child(label))
-        .child(value.flex_1().min_w_0())
 }
 
 #[cfg(test)]
@@ -122,7 +74,7 @@ mod tests {
         Workspace { path: Some("/workspaces/aspen".into()), port_base: 4000, ..protocol::fixtures::workspace("w") }
     }
 
-    fn said_of(workspace: &Workspace, other: Option<OtherBuild>, hub_version: &str) -> Said {
+    fn said_of(workspace: &Workspace, other: Option<OtherBuild>, hub_version: &str) -> WorkspaceDetails {
         let observations = other.map(|other| Observation::WorkspaceWorkerBuild {
             workspace_id: workspace.id.clone(),
             build: Observed::Current { value: other },
@@ -136,7 +88,7 @@ mod tests {
             ..Records::default()
         };
         held.apply_list(listed);
-        Said::of(&held.snapshot(), workspace, hub_version, &[])
+        Said::of(&held.snapshot(), workspace, hub_version, &[]).details
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.

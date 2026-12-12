@@ -45,6 +45,7 @@ gpui_kit::assets::icon_assets!(
         Plug,
         Split,
         Terminal,
+        TrainFront,
         Trash,
         Volume2,
         VolumeX,
