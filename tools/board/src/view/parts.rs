@@ -16,7 +16,7 @@ const STATUS_HEIGHT: f32 = 20.0;
 pub(super) const NOTE_WIDTH: f32 = 240.0;
 /// The rail's, unless it's given a width.
 const RAIL_WIDTH: f32 = 400.0;
-/// A section's name and what it says, in the column before what it holds, when sections are set out that way.
+/// A section's name and what it says, in the column before what it holds, when it's named beside it.
 const GUTTER: f32 = 400.0;
 
 pub(super) fn status(status: Status, colors: &Colors, window: &Window) -> AnyElement {
@@ -50,10 +50,20 @@ pub(super) fn head(board: &Board, address: &Address, colors: &Colors, window: &W
         .into_any_element()
 }
 
+/// Where a section's name goes.
+#[derive(Clone, Copy)]
+pub(super) enum Named {
+    /// In a column before what it holds, so the names run down the board's left edge.
+    Beside,
+    /// Over what it holds, for a section beside another, so its name isn't between it and the section before it.
+    Above,
+}
+
 pub(super) fn section(
     section: &Section,
     address: &Address,
     pins: &Pins,
+    named: Named,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -69,10 +79,14 @@ pub(super) fn section(
         .when_some(section.says.as_ref(), |drawn, says| {
             drawn.child(said(says, SAYS_WIDTH, &address.then(Step::Says), &colors, window).mt(Space::Small))
         });
-    // Its name and what it says in a column before what it holds, so the names run down the board's left edge.
-    let heading = heading.flex_none().w(px(GUTTER)).pr(Space::XXLarge);
     let rule = div().w_full().h(look::EDGE).bg(colors.edge);
-    let drawn = v_flex().child(rule).child(h_flex().items_start().pt(Space::XLarge).child(heading).child(shows));
+    let drawn = match named {
+        Named::Beside => {
+            let heading = heading.flex_none().w(px(GUTTER)).pr(Space::XXLarge);
+            v_flex().child(rule).child(h_flex().items_start().pt(Space::XLarge).child(heading).child(shows))
+        }
+        Named::Above => v_flex().child(rule).child(heading.pt(Space::XLarge).pb(Space::XXLarge)).child(shows),
+    };
     placed(sized(drawn, section.sizing), section.sizing).into_any_element()
 }
 

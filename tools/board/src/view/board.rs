@@ -1,19 +1,20 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point,
+    AnyElement, App, Context, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point,
     Render, Size, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{Colors, DrawnFor as _, Space};
 
-use super::canvas::{MARGIN, SECTION_GAP};
+use super::canvas::{COLUMN_GAP, MARGIN, SECTION_GAP};
 use super::measured::holding;
 use super::nodes::{frame, node};
-use super::parts::{head, note_box, rail, section};
+use super::parts::{Named, head, note_box, rail, section};
 use super::pins::Pins;
 use super::question::{option_alone, question};
 use crate::id::Id;
 use crate::model::{
-    Address, Board, Build, Decided, DrawnAt, Element, Node, Part, Question, Scope, Status, Step, find, scopes_around,
+    Address, Board, BoxKind, Boxed, Build, Decided, DrawnAt, Element, Node, Part, Question, Scope, Status, Step,
+    elements, find, scopes_around,
 };
 use crate::outline::Checked;
 
@@ -59,7 +60,7 @@ impl BoardView {
             if in_a_column {
                 continue;
             }
-            let Some(drawn) = self.part(board, each, &address, window, cx) else { continue };
+            let Some(drawn) = self.part(board, each, &address, Named::Beside, window, cx) else { continue };
             if at_a_point(each) { over.push((Some(address), drawn)) } else { column.push((Some(address), drawn)) }
         }
         let column = holding(v_flex().gap(px(SECTION_GAP)), column).into_any_element();
@@ -105,26 +106,38 @@ impl BoardView {
         drawn
     }
 
-    fn part(&self, board: &Board, each: &Part, at: &Address, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    fn part(
+        &self,
+        board: &Board,
+        each: &Part,
+        at: &Address,
+        named: Named,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
         let colors = look::colors(cx).clone();
         Some(match each {
-            Part::Section(each) => section(each, at, &self.pins, window, cx),
+            Part::Section(each) => section(each, at, &self.pins, named, window, cx),
             Part::Question(each) => question(each, at, &self.pins, window, cx),
             Part::Note(note) => note_box(note, at, &colors, window),
             Part::Rail(_) if settled(board) => return None,
             Part::Rail(each) => rail(board, Some(each), &colors, window),
             Part::Arranged(arranged) => {
+                let sections = arranged.parts.iter().any(Part::holds_a_section);
+                let named = if sections && side_by_side(arranged.frame.kind) { Named::Above } else { named };
                 let parts = arranged
                     .parts
                     .iter()
                     .enumerate()
                     .filter_map(|(index, each)| {
                         let address = at.then(Step::Part(index));
-                        let drawn = self.part(board, each, &address, window, cx)?;
+                        let drawn = self.part(board, each, &address, named, window, cx)?;
                         Some((Some(address), drawn))
                     })
                     .collect();
-                holding(frame(&arranged.frame, window, cx), parts).into_any_element()
+                let laid = frame(&arranged.frame, window, cx);
+                let laid = if sections { sections_apart(laid, &arranged.frame) } else { laid };
+                holding(laid, parts).into_any_element()
             }
             Part::Decided(_) => return None,
         })
@@ -147,17 +160,55 @@ impl BoardView {
                 }
                 drawn
             }
-            Element::Section(each) => section(each, &address, &self.pins, window, cx),
+            Element::Section(each) => section(each, &address, &self.pins, named_at(board, &address), window, cx),
             Element::Question(each) => question(each, &address, &self.pins, window, cx),
             Element::Choice(each) => option_alone(board, each, &address, &self.pins, window, cx),
             Element::Note(note) => note_box(note, &address, &colors, window),
             Element::Rail(each) => rail(board, Some(each), &colors, window),
             Element::Arranged(arranged) => {
                 let part = Part::Arranged(arranged.clone());
-                self.part(board, &part, &address, window, cx).unwrap_or_else(|| div().into_any_element())
+                let named = named_at(board, &address);
+                self.part(board, &part, &address, named, window, cx).unwrap_or_else(|| div().into_any_element())
             }
         };
         self.ground(vec![(Some(address), drawn)], &colors)
+    }
+}
+
+/// How a section at `address` is named, as the arrangements round it set it out.
+fn named_at(board: &Board, address: &Address) -> Named {
+    let beside = elements(board).into_iter().any(|walked| {
+        let Element::Arranged(arranged) = walked.element else { return false };
+        walked.address.holds(address)
+            && side_by_side(arranged.frame.kind)
+            && arranged.parts.iter().any(Part::holds_a_section)
+    });
+    if beside { Named::Above } else { Named::Beside }
+}
+
+/// Whether it sets what it holds side by side.
+fn side_by_side(kind: BoxKind) -> bool {
+    match kind {
+        BoxKind::Across => true,
+        BoxKind::Grid(columns) => columns > 1,
+        BoxKind::Stack | BoxKind::Panel | BoxKind::Rule | BoxKind::Each { .. } => false,
+    }
+}
+
+/// Sections set out as the board sets them, where it doesn't say otherwise: side by side with their tops level and a
+/// column's gap apart, and one under another a section's gap apart.
+fn sections_apart(laid: Div, boxed: &Boxed) -> Div {
+    let laid = match (boxed.kind, boxed.layout.align) {
+        (BoxKind::Across, None) => laid.items_start(),
+        _ => laid,
+    };
+    if boxed.layout.gap.is_some() {
+        return laid;
+    }
+    match boxed.kind {
+        BoxKind::Across => laid.gap(px(COLUMN_GAP)),
+        BoxKind::Grid(_) => laid.gap_x(px(COLUMN_GAP)).gap_y(px(SECTION_GAP)),
+        BoxKind::Stack | BoxKind::Panel | BoxKind::Rule | BoxKind::Each { .. } => laid.gap(px(SECTION_GAP)),
     }
 }
 

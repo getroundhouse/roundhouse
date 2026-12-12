@@ -36,7 +36,7 @@ pub fn chip_kinds() -> Board {
 |---|---|
 | `board("Title")` | The board. `.status(Status::…)` is `Exploring` unless it says. It holds a `says` first, then the parts below |
 | `says("…")` | One sentence of what the board, a section, a part or a question is for, first in what holds it |
-| `section("Title")` | A part of the board under a rule, with its heading and what it says in a column at its left. Sections are one under another, never side by side |
+| `section("Title")` | A part of the board under a rule, with its heading and what it says in a column at its left, or over what it holds when it's beside another part |
 | `part("Title")` | A part of a section, under a smaller heading |
 | `question("Q1", "Title")` | An open question, drawn as a small board. It holds a `says`, what the options are judged against, two to four options and one `recommend` |
 | `option("id", "Title")` | One of a question's options. It holds what shows it and one `cost("…")`, which says what choosing it costs |
@@ -44,7 +44,7 @@ pub fn chip_kinds() -> Board {
 | `decided("when", "…")` | An entry of the rail's Decided log. `.name("…")` says what was decided |
 | `note("id", "…")` | A note pinned to the element with that ID, with a line to it. Written straight in the board, it's drawn beside what holds that element. Anywhere else, it's drawn where it's written |
 | `rail()` | Where To decide and Decided go. A board without one has the rail at its top right |
-| `stack()`, `across()`, `grid(n)`, `panel()` | Written straight in the board, a column, a row or a grid of sections and questions. Sections are never side by side, so a row, or a grid of more than one column, has them in one of its parts at most |
+| `stack()`, `across()`, `grid(n)`, `panel()` | Written straight in the board, a column, a row or a grid of sections and questions. Unless it says otherwise, sections side by side start level, 192 points apart, and one under another are 96 apart, as sections written straight in the board are |
 
 The rail is drawn from the board's questions and decisions, so it can't disagree with them. A question that's decided is taken off the board and leaves a `decided`. A ready board can't have a `decided`, since its log is removed as it's marked ready and the issue keeps the record. It has no rail while nothing on it is open.
 
