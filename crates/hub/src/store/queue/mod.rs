@@ -6,4 +6,4 @@ mod tests;
 
 mod queued_rows;
 pub use queued_rows::{Changed, Queued, Queuing, Unqueued};
-pub(super) use queued_rows::{queue_on, take_out_recorded};
+pub(super) use queued_rows::{push_on, queue_on, take_out_recorded};

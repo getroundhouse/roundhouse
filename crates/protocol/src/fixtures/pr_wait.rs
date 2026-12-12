@@ -1,7 +1,7 @@
 use crate::model::{
     About, CheckState, Checks, Follow, FollowUntil, GitHubRepository, GithubRepositoryName, History, MergeState,
     Mergeability, ObservedCheck, PrState, PullRequest, PullRequestNumber, PullRequestSelection, PullRequestWatch,
-    PullRequestsSnapshot, Read, Review, Stack, Summary,
+    PullRequestsSnapshot, Read, Review, Stack, Summary, ToldBy,
 };
 
 /// Open pull request `number` of example/project, mergeable, with every facet, read at 1, and one required check
@@ -96,5 +96,6 @@ pub fn pull_request_wait(id: &str) -> Follow {
             last_attempt_at_ms: 1,
             affected: Vec::new(),
         })),
+        told_by: ToldBy::Task,
     }
 }

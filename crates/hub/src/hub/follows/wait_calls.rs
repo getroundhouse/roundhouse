@@ -2,11 +2,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowId, Session, SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{AskKey, Follow, FollowEnd, FollowEnded, FollowId, Session, SessionId, ToolUseId, WorkspaceId};
 use protocol::worker::WaitAnswer;
 use tracing::{error, info, warn};
 
 use super::super::Hub;
+use crate::store::Told;
 
 /// Well within the minute a worker waits for its hub to answer an ask, so a follow is never recorded after the agent
 /// that asked for it has stopped waiting to hear of it, which would leave it for nobody.
@@ -23,27 +24,36 @@ impl Hub {
         self.blocking(move |store| store.follow_of_call(&session_id, &call)).await
     }
 
+    /// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
     pub(crate) async fn wait_of(&self, session_id: &SessionId, id: FollowId) -> Result<WaitAnswer, ApiError> {
         let follow = self.own_follow(session_id, id).await?;
         self.with_pull_request(follow).await
     }
 
+    /// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
     pub(crate) async fn cancel_wait(&self, session_id: &SessionId, id: FollowId) -> Result<WaitAnswer, ApiError> {
-        let mut follow = self.own_follow(session_id, id).await?;
-        if follow.ended.is_none() {
-            let (id, ended) = (follow.id.clone(), FollowEnded { at_ms: self.now_ms(), how: FollowEnd::Cancelled });
-            match self.blocking(move |store| store.end_follow(&id, ended)).await? {
-                Some(cancelled) => {
-                    info!(name: "wait.cancelled", wait = %cancelled.id, "An agent cancelled its wait");
-                    self.wait_reads_settled().await;
-                    self.announce_chat_of(&cancelled).await;
-                    follow = self.own_follow(session_id, cancelled.id).await?;
-                }
-                // A read ended it meanwhile.
-                None => follow = self.own_follow(session_id, follow.id).await?,
-            }
-        }
+        let follow = self.end_own_follow(session_id, id).await?;
         self.with_pull_request(follow).await
+    }
+
+    /// As its agent asks, which is told nothing of it. One that has ended stays as it ended.
+    pub(super) async fn end_own_follow(&self, session_id: &SessionId, id: FollowId) -> Result<Follow, ApiError> {
+        let follow = self.own_follow(session_id, id).await?;
+        if follow.ended.is_some() {
+            return Ok(follow);
+        }
+        let (id, ended) = (follow.id.clone(), FollowEnded { at_ms: self.now_ms(), how: FollowEnd::Cancelled });
+        match self.blocking(move |store| store.end_follow(&id, ended)).await? {
+            Some(cancelled) => {
+                info!(name: "wait.cancelled", wait = %cancelled.id, "An agent cancelled its wait");
+                self.wait_reads_settled().await;
+                self.announce_chat_of(&cancelled).await;
+                self.work_changed();
+                self.own_follow(session_id, cancelled.id).await
+            }
+            // A read ended it meanwhile.
+            None => self.own_follow(session_id, follow.id).await,
+        }
     }
 
     pub(crate) async fn session_call_off_wait(
@@ -60,6 +70,9 @@ impl Hub {
         let (id, at_ms) = (workspace_id.clone(), self.now_ms());
         let called_off = self.blocking(move |store| store.call_off_workspace_follows(&id, at_ms)).await?;
         self.wait_reads_settled().await;
+        if !called_off.is_empty() {
+            self.work_changed();
+        }
         for follow in called_off {
             info!(
                 name: "wait.called_off_by_archive",
@@ -80,9 +93,15 @@ impl Hub {
         Ok(follow)
     }
 
-    /// Starts `follow`, or finds the one an earlier try of the same call started, and tells clients of its chat.
-    pub(in crate::hub) async fn start_follow_told(&self, follow: Follow) -> Result<Follow, ApiError> {
-        let follow = self.start_follow(follow).await?;
+    /// Starts `follow`, knowing `told`, or finds the one an earlier try of the same call, or ask with `key`, started,
+    /// and tells clients of its chat.
+    pub(in crate::hub) async fn start_follow_told(
+        &self,
+        follow: Follow,
+        told: Told,
+        key: Option<AskKey>,
+    ) -> Result<Follow, ApiError> {
+        let follow = self.start_follow_asked(follow, told, key).await?;
         self.announce_chat_of(&follow).await;
         Ok(follow)
     }
@@ -108,7 +127,8 @@ impl Hub {
     }
 
     /// The worker that read the pull request is kept for it, rather than stopped as one started only for a read is,
-    /// since the agent can only pick its task up again where its tools were. *Unconfirmed:* without asking.
+    /// since the agent can only pick its task up again where its tools were. *Unconfirmed:* without asking. Only for a
+    /// follow told by its task, since the agent of one told through the queue hears it in a prompt.
     pub(super) async fn wake_for(self: &Arc<Self>, follow: &Follow) {
         let _kept = self.existing_worker(&follow.workspace_id);
         match self.live_session(&follow.session_id).await {

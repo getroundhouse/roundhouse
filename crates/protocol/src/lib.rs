@@ -24,6 +24,7 @@ pub mod find;
 pub mod fixtures;
 pub mod frame;
 mod hub_copies;
+pub mod link;
 pub mod markdown_path;
 pub mod model;
 pub mod pairing;
@@ -33,6 +34,7 @@ pub mod prompt;
 pub mod provider;
 mod service_builds;
 pub mod short_text;
+mod skipped;
 pub mod tail;
 pub mod terminal;
 #[cfg(any(test, feature = "testing"))]

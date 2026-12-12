@@ -4,16 +4,18 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::capability::{context, settings, turns};
 use protocol::client::ApiError;
-use protocol::model::{CacheTtl, InstanceId, ProviderName};
+use protocol::model::{CacheTtl, InstanceId, ProviderName, RepoUrl};
 use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit, WorkerRequest, WorkerResponse};
-use providers::{WorkerEnvironment, WorkerLiveness, WorkerReach};
+use providers::{Provider, WorkerEnvironment, WorkerLiveness, WorkerReach};
 use test_worker::{
     ConnectWorker, InMemoryProvider, ProviderAsked, RequestHook, WorkerAnswer, WorkerConfig, WorkerRegistry,
 };
 
 use super::super::Hub;
 use super::super::doubles::in_memory_dial;
-use super::super::tests::{claimed, described, hub_provided_in_memory};
+use super::super::tests::{claimed, described, hub_provided_in_memory, hub_reading_in_memory, reading_as_ada};
+use crate::hub::read_and_linked;
+use crate::worker_dial::InMemoryDial;
 
 pub(in super::super) fn hub_with_stand_in_workers(dir: &Path) -> (Arc<Hub>, Arc<Asked>) {
     hub_whose_stand_ins_answer_first(dir, vec![described()], |_| None)
@@ -32,6 +34,33 @@ pub(in super::super) fn hub_with_environment(
     environment: WorkerEnvironment,
     agents: Vec<protocol::model::AgentDescription>,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+) -> (Arc<Hub>, Arc<Asked>) {
+    stand_ins(environment, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, agents))
+}
+
+/// As [`hub_whose_stand_ins_answer_first`], reading GitHub at `api` as ada, with its repository `r` example/project on
+/// github.com. `again` opens the hub `dir` has, as a restart does, with stand-ins that have been asked nothing yet, and
+/// ada's login heard of again, as a hub hears of each as it starts.
+pub(in super::super) fn hub_with_stand_in_workers_reading(
+    dir: &Path,
+    api: &str,
+    again: bool,
+    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+) -> (Arc<Hub>, Arc<Asked>) {
+    let made = |provider, dial| hub_reading_in_memory(dir, provider, dial, api.to_string(), again);
+    let (hub, asked) = stand_ins(WorkerEnvironment::HUB_MACHINE, first, made);
+    if !again {
+        let address = RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
+        read_and_linked(&hub, &address);
+    }
+    reading_as_ada(&hub);
+    (hub, asked)
+}
+
+fn stand_ins(
+    environment: WorkerEnvironment,
+    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+    made: impl FnOnce(Arc<dyn Provider>, InMemoryDial) -> Hub,
 ) -> (Arc<Hub>, Arc<Asked>) {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let hook: RequestHook = Arc::new(move |request| first(request).map(WorkerAnswer::Now));
@@ -54,7 +83,7 @@ pub(in super::super) fn hub_with_environment(
     let provider = InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone())
         .with_environment(environment);
     let asked = Arc::new(Asked { provider: provider.asked(), registry, requests });
-    let hub = Arc::new(hub_provided_in_memory(dir, Arc::new(provider), dial, agents));
+    let hub = Arc::new(made(Arc::new(provider), dial));
     (hub, asked)
 }
 

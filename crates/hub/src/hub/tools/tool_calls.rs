@@ -65,6 +65,10 @@ impl Hub {
             }
             WorkerAsk::Wait(ReadWait { wait }) => self.wait_of(&session_id, wait).await.map(AskReply::Wait),
             WorkerAsk::CancelWait(CancelWait { wait }) => self.cancel_wait(&session_id, wait).await.map(AskReply::Wait),
+            WorkerAsk::StartFollow(asked) => {
+                self.start_queue_follow(workspace_id, session_id, asked).await.map(AskReply::Follow)
+            }
+            WorkerAsk::StopFollow(asked) => self.stop_follow(&session_id, asked).await.map(AskReply::Follow),
             WorkerAsk::CreateWorktree(CreateWorktree { on, key }) => {
                 self.create_child(workspace_id, link, session_id, on, key).await.map(AskReply::WorktreeCreated)
             }

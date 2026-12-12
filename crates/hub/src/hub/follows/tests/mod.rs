@@ -10,6 +10,7 @@ use crate::store::{SessionChange, StatusChange};
 mod announced;
 mod call_off;
 mod observed;
+mod told;
 
 mod waiting;
 pub(super) use waiting::follow;

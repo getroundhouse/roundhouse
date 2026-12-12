@@ -6,7 +6,10 @@ use protocol::client::queue::SessionQueue;
 use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::EventBody;
 use protocol::frame;
-use protocol::model::{AttachmentId, Place, PromptLine, QueuedCompaction, QueuedPrompt, RevisionNumber, Seq};
+use protocol::model::{
+    AttachmentId, FollowNews, FollowUntil, Place, PromptLine, PullRequestNumber, QueuedCompaction, QueuedPrompt,
+    RevisionNumber, Seq,
+};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -170,4 +173,99 @@ fn a_prompt_line_says_who_wrote_it_but_for_the_person() {
         &answer,
         &line("I chose B", PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST }),
     );
+}
+
+fn seven() -> PullRequestNumber {
+    PullRequestNumber::try_from(7).unwrap()
+}
+
+/// The log keeps what happened as the hub told it, so each kind of news keeps its form.
+#[test]
+fn the_news_of_a_follow_keeps_its_form() {
+    let pull_request = seven;
+    let every = [
+        (
+            FollowNews::ChecksFailed { pull_request: pull_request(), checks: vec!["test".into(), "lint".into()] },
+            json!({"happened": "checks_failed", "pull_request": 7, "checks": ["test", "lint"]}),
+        ),
+        (FollowNews::Conflicts { pull_request: pull_request() }, json!({"happened": "conflicts", "pull_request": 7})),
+        (
+            FollowNews::ChangesRequested { pull_request: pull_request() },
+            json!({"happened": "changes_requested", "pull_request": 7}),
+        ),
+        (FollowNews::LeftQueue { pull_request: pull_request() }, json!({"happened": "left_queue", "pull_request": 7})),
+        (FollowNews::Draft { pull_request: pull_request() }, json!({"happened": "draft", "pull_request": 7})),
+        (
+            FollowNews::NeedsRebase { pull_request: pull_request() },
+            json!({"happened": "needs_rebase", "pull_request": 7}),
+        ),
+        (
+            FollowNews::StackChanged { pull_request: pull_request() },
+            json!({"happened": "stack_changed", "pull_request": 7}),
+        ),
+        (
+            FollowNews::Unavailable { pull_request: Some(pull_request()) },
+            json!({"happened": "unavailable", "pull_request": 7}),
+        ),
+        (FollowNews::Unavailable { pull_request: None }, json!({"happened": "unavailable"})),
+        (
+            FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![pull_request()] },
+            json!({"happened": "reached", "until": "required_checks", "pull_requests": [7]}),
+        ),
+        (FollowNews::Closed { pull_request: pull_request() }, json!({"happened": "closed", "pull_request": 7})),
+        (FollowNews::Gone { pull_request: pull_request() }, json!({"happened": "gone", "pull_request": 7})),
+        (
+            FollowNews::TimedOut { pull_requests: vec![pull_request()] },
+            json!({"happened": "timed_out", "pull_requests": [7]}),
+        ),
+        (
+            FollowNews::StoppedByPerson { pull_requests: vec![pull_request()] },
+            json!({"happened": "stopped_by_person", "pull_requests": [7]}),
+        ),
+    ];
+
+    for (news, form) in every {
+        let from = PromptFrom::Follow { follow: "f".into(), news };
+        keeps_its_json_form(&json!({"from": "follow", "follow": "f", "news": form}), &from);
+    }
+}
+
+/// As the hub queues the prompt that tells the news, and records it as it's sent. News a newer hub told, of a kind or
+/// with a value this build doesn't know, still reads as news of its follow, in both.
+#[test]
+fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
+    let gone = json!({"from": "follow", "follow": "f", "news": {"happened": "gone", "pull_request": 7}});
+    let from = || PromptFrom::Follow { follow: "f".into(), news: FollowNews::Gone { pull_request: seven() } };
+    let text = "#7 is gone from GitHub, which ended roundhouse://follow/f";
+    let queued = json!({"client_msg_id": "m", "text": text, "from": gone});
+    keeps_its_json_form(
+        &queued,
+        &QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new(text), from: from(), compaction: None },
+    );
+    let recorded = json!({"type": "user_prompt", "client_msg_id": "m", "text": text, "from": gone});
+    keeps_its_json_form(
+        &recorded,
+        &EventBody::UserPrompt { client_msg_id: Some("m".into()), prompt: Prompt::new(text), from: from() },
+    );
+
+    let newer = [
+        (json!({"happened": "reverted", "pull_request": 7, "by": "a"}), FollowNews::Unknown),
+        (
+            json!({"happened": "reached", "until": "deployed"}),
+            FollowNews::Reached { until: FollowUntil::Unknown, pull_requests: Vec::new() },
+        ),
+    ];
+    for (news, reads_as) in newer {
+        let newer = json!({"from": "follow", "follow": "f", "news": news});
+        let queued: QueuedPrompt =
+            serde_json::from_value(json!({"client_msg_id": "m", "text": text, "from": newer})).unwrap();
+        let recorded: EventBody =
+            serde_json::from_value(json!({"type": "user_prompt", "client_msg_id": "m", "text": text, "from": newer}))
+                .unwrap();
+
+        let told = PromptFrom::Follow { follow: "f".into(), news: reads_as };
+        assert_eq!(queued.from, told, "{news} reads, queued");
+        let EventBody::UserPrompt { from, .. } = recorded else { panic!("a prompt") };
+        assert_eq!(from, told, "{news} reads, recorded");
+    }
 }

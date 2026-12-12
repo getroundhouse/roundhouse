@@ -355,7 +355,7 @@ pub(super) fn prompted(from: &PromptFrom, text: &str, attachments: &[Attachment]
     let who = match from {
         PromptFrom::Person => "you",
         PromptFrom::ProposalResponse { .. } => "hub, with your response",
-        PromptFrom::Unknown => "hub",
+        PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub",
     };
     format!("{who}: {text}{carried}")
 }

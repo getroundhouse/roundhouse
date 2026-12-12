@@ -45,7 +45,7 @@ pub(super) fn how(follow: &Follow) -> Option<FollowEnd> {
 async fn a_worker_reads_a_follow_with_the_pull_requests_as_last_read_and_only_for_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.start_follow(follow()).await.unwrap();
+    hub.start_follow_asked(follow(), crate::store::Told::default(), None).await.unwrap();
     let mut other = idle_session(1);
     other.session.id = "t".into();
     hub.store.insert_session(&other, None).unwrap();

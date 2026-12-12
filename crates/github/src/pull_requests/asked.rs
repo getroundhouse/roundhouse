@@ -37,12 +37,19 @@ pub struct PullRequestsRead {
     pub refused: bool,
 }
 
-/// `affected` is the pull request GitHub didn't answer for and those above it in its stack, or empty when it's about
-/// the whole ask, such as its repository.
+/// `about` is the pull request GitHub didn't answer for, and `affected` it and those above it in its stack. `None` and
+/// empty when it's about the whole ask, such as its repository.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unread {
     pub error: ApiError,
+    pub about: Option<PullRequestNumber>,
     pub affected: Vec<PullRequestNumber>,
+}
+
+impl Unread {
+    pub fn whole(error: ApiError) -> Self {
+        Self { error, about: None, affected: Vec::new() }
+    }
 }
 
 #[derive(Debug)]

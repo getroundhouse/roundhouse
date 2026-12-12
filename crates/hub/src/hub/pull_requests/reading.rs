@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use github::{Leaving, Unread};
+use github::Leaving;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{OwnPullRequest, PullRequestFound, Workspace, WorkspaceId};
@@ -253,9 +253,7 @@ impl Hub {
         for WaitsRead { repository, read } in waits {
             match read {
                 Ok(snapshot) => self.observe_remote_follows(id, &snapshot).await,
-                Err(Unread { error, affected }) => {
-                    self.remote_follows_failed(id, Some(&repository), &error, &affected).await;
-                }
+                Err(unread) => self.remote_follows_failed(id, Some(&repository), unread).await,
             }
         }
         // What's known once it's recorded, which is no longer the none known before where GitHub showed no repository.

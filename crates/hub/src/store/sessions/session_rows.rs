@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use super::super::accounts::name_account;
 use super::super::drafts::forget_drafts;
+use super::super::follows::call_off_chat_follows_on;
 use super::super::made::{Made, inserted, made_by};
 use super::super::{
     ByColumn, Columns, OneValue, Store, StoreError, StoredSession, columns, current_rev, json_at, lock, maybe_text_at,
@@ -32,7 +33,8 @@ columns! {
         reply_outcome, agent_capabilities, account_source, placed_automatically, needs_an_account, conversation,
     } then {
         follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
-            'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch)))
+            'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch),
+            'told_by', told_by))
             FROM (SELECT * FROM follows WHERE follows.session_id = sessions.id AND ended_at_ms IS NULL
                 ORDER BY started_at_ms, id))",
         rev,
@@ -272,7 +274,9 @@ impl Store {
 
     /// Closes the session, or opens it again with `None`. Its draft goes as it closes, with any answer being typed, and
     /// each file the draft named that nothing else will send, which this returns, so the caller lets go of their bytes
-    /// too. One transaction, so a draft kept meanwhile either comes first and goes too, or finds the session closed.
+    /// too. Its follows are called off, and its agent hears of each told through the queue if it goes on, once it's
+    /// opened again. One transaction, so a draft kept meanwhile either comes first and goes too, or finds the session
+    /// closed.
     pub fn set_session_closed(
         &self,
         id: &SessionId,
@@ -280,6 +284,9 @@ impl Store {
     ) -> Result<Vec<AttachmentId>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(at_ms) = closed_at_ms {
+            call_off_chat_follows_on(&tx, id, at_ms)?;
+        }
         tx.execute("UPDATE sessions SET closed_at_ms = ? WHERE id = ?", params![closed_at_ms, id.as_str()])?;
         let let_go_of = if closed_at_ms.is_some() { forget_drafts(&tx, id)? } else { Vec::new() };
         tx.commit()?;

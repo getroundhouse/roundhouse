@@ -38,3 +38,13 @@ pub(super) const WAITS_AS_FOLLOWS: &str = r"
         UPDATE sessions SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.session_id;
     END;
 ";
+
+/// Every follow kept so far was told by its task, as an older worker's wait is, and has told nothing through the queue.
+/// `ask_key` is unique within the chat that asked, so asking again starts one. What a follow has told is the hub's, and
+/// no part of the chat's record, so telling moves the chat's revision only by what it queues.
+pub(super) const TOLD_THROUGH_THE_QUEUE: &str = r"
+    ALTER TABLE follows ADD COLUMN told_by TEXT NOT NULL DEFAULT 'task';
+    ALTER TABLE follows ADD COLUMN told TEXT NOT NULL DEFAULT '{}';
+    ALTER TABLE follows ADD COLUMN ask_key TEXT;
+    CREATE UNIQUE INDEX follows_by_ask ON follows (session_id, ask_key) WHERE ask_key IS NOT NULL;
+";

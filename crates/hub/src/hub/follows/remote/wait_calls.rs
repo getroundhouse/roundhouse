@@ -1,8 +1,16 @@
 use super::{
-    ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowUntil, GitHubRepository, HashSet, Hub,
-    PullRequestNumber, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
-    SessionId, StartPullRequestWait, WaitAnswer, WorkspaceId, new_id, remote_rules,
+    ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowUntil, GitHubRepository, Hub,
+    PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
+    SessionId, StartPullRequestWait, Told, ToldBy, ToolUseId, Unread, WaitAnswer, WorkspaceId, new_id, remote_rules,
 };
+
+/// What an agent asks to follow, however it asks.
+pub(super) struct Asked {
+    pub(super) pull_requests: PullRequestSelection,
+    pub(super) until: PullRequestWaitUntil,
+    pub(super) timeout_seconds: Option<u64>,
+    pub(super) call: Option<ToolUseId>,
+}
 
 impl Hub {
     pub(crate) async fn remote_for_agent(
@@ -16,6 +24,9 @@ impl Hub {
         Ok(snapshot)
     }
 
+    /// Starts a follow told by its task.
+    ///
+    /// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
     pub(crate) async fn start_remote_wait(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -25,6 +36,23 @@ impl Hub {
         if let Some(started) = self.started_by(&session_id, asked.call.as_ref()).await? {
             return self.with_pull_request(started).await;
         }
+        let StartPullRequestWait { pull_requests, until, timeout_seconds, call } = asked;
+        let asked = Asked { pull_requests, until, timeout_seconds, call };
+        let (mut follow, _) = self.new_follow(id, session_id, asked, ToldBy::Task).await?;
+        let at_ms = follow.started_at_ms;
+        remote_rules::judge(&mut follow, at_ms);
+        let follow = self.start_follow_told(follow, Told::default(), None).await?;
+        self.with_pull_request(follow).await
+    }
+
+    /// A follow of what was asked, as just read, before it's judged.
+    pub(super) async fn new_follow(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        session_id: SessionId,
+        asked: Asked,
+        told_by: ToldBy,
+    ) -> Result<(Follow, PullRequestsSnapshot), ApiError> {
         let timeout_ms = timeout_ms(asked.timeout_seconds)?;
         let read = self.read_remote_for_agent(id, asked.pull_requests.clone());
         let (snapshot, _held) = tokio::time::timeout(START_WITHIN, read).await.map_err(|_| too_long())??;
@@ -48,7 +76,7 @@ impl Hub {
             PullRequestWaitUntil::AllChecks => FollowUntil::AllChecks,
             PullRequestWaitUntil::Merged => FollowUntil::Merged,
         };
-        let mut follow = Follow {
+        let follow = Follow {
             id: new_id().into(),
             session_id,
             workspace_id: id.clone(),
@@ -59,17 +87,17 @@ impl Hub {
             ended: None,
             watch: Some(Box::new(PullRequestWatch {
                 requested: asked.pull_requests,
-                baseline: remote_rules::baseline(&snapshot),
+                // What a follow told by its task tells news from. One told through the queue keeps what it has told.
+                baseline: if told_by == ToldBy::Task { remote_rules::baseline(&snapshot) } else { Vec::new() },
                 snapshot: snapshot.clone(),
                 deadline_at_ms,
                 read_error: None,
                 last_attempt_at_ms: at_ms,
                 affected: Vec::new(),
             })),
+            told_by,
         };
-        remote_rules::judge(&mut follow, at_ms);
-        let follow = self.start_follow_told(follow).await?;
-        self.with_pull_request(follow).await
+        Ok((follow, snapshot))
     }
 
     pub(in crate::hub) async fn observe_remote_follows(
@@ -78,65 +106,65 @@ impl Hub {
         snapshot: &PullRequestsSnapshot,
     ) {
         let (kept, at_ms) = (self.as_kept(snapshot), self.now_ms());
-        let changed = self
-            .judge_follows(id, move |follow| {
-                remote_rules::expire(follow, at_ms);
-                remote_rules::observe(follow, &kept, at_ms);
+        let judged = self
+            .judge_follows(id, move |follow, told| match follow.told_by {
+                // Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
+                ToldBy::Task => {
+                    remote_rules::expired(follow, at_ms);
+                    remote_rules::observe(follow, &kept, at_ms);
+                    Vec::new()
+                }
+                ToldBy::Queue => remote_rules::follow_on(follow, told, &kept, at_ms),
+                // A newer hub's, which this one can't judge, and only its deadline ends.
+                ToldBy::Unknown => remote_rules::expired(follow, at_ms).into_iter().collect(),
             })
             .await;
-        self.announce_remote_changes(changed).await;
+        self.after_judging(judged).await;
     }
 
-    /// Notes that reading failed with `error` on the follows watching any of `affected`, or every pull request when
-    /// it's empty. An error that may pass leaves them waiting, and one that says they're gone ends them.
+    /// Notes that a read failed, as `unread` says, on the follows watching any of the pull requests it affected, or
+    /// every pull request when it names none. An error that may pass leaves them waiting, and one that says they're
+    /// gone ends them. One told through the queue tells an error that may pass once, and goes on.
     pub(in crate::hub) async fn remote_follows_failed(
         self: &Arc<Self>,
         id: &WorkspaceId,
         repository: Option<&GitHubRepository>,
-        error: &ApiError,
-        affected: &[PullRequestNumber],
+        Unread { error, about, affected }: Unread,
     ) {
-        let affected = affected.to_vec();
-        let (repository, error, at_ms) = (repository.cloned(), error.clone(), self.now_ms());
-        let changed = self
-            .judge_follows(id, move |follow| {
-                remote_rules::expire(follow, at_ms);
-                if follow.ended.is_some() {
-                    return;
+        let (repository, at_ms) = (repository.cloned(), self.now_ms());
+        let judged = self
+            .judge_follows(id, move |follow, told| {
+                if let Some(timed_out) = remote_rules::expired(follow, at_ms) {
+                    return vec![timed_out];
                 }
-                let Some(watch) = &mut follow.watch else { return };
+                let Some(watch) = &mut follow.watch else { return Vec::new() };
                 if repository.as_ref().is_some_and(|repository| watch.snapshot.repository != *repository) {
-                    return;
+                    return Vec::new();
                 }
                 // Those it watches, which are those it was asked for while it has read none, as after an update
                 // emptied what an older hub kept.
                 let watched = watch.numbers();
                 let ours: Vec<_> = affected.iter().copied().filter(|number| watched.contains(number)).collect();
                 if !affected.is_empty() && ours.is_empty() {
-                    return;
+                    return Vec::new();
                 }
                 watch.read_error = Some(error.message.clone());
                 watch.last_attempt_at_ms = at_ms;
-                if matches!(error.code, ErrorCode::Unavailable | ErrorCode::Unsupported | ErrorCode::NotFound) {
-                    watch.affected = ours;
-                    follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::Unavailable });
+                match follow.told_by {
+                    // Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
+                    ToldBy::Task => {
+                        if matches!(error.code, ErrorCode::Unavailable | ErrorCode::Unsupported | ErrorCode::NotFound) {
+                            watch.affected = ours;
+                            follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::Unavailable });
+                        }
+                        Vec::new()
+                    }
+                    ToldBy::Queue => remote_rules::unread(follow, told, error.code, about, &ours, at_ms),
+                    ToldBy::Unknown => Vec::new(),
                 }
             })
             .await;
-        self.announce_remote_changes(changed).await;
-    }
-
-    async fn announce_remote_changes(self: &Arc<Self>, follows: Vec<Follow>) {
-        let mut announced = HashSet::new();
-        let mut woken = HashSet::new();
-        for follow in follows.iter().filter(|follow| follow.ended.is_some()) {
-            if announced.insert(follow.session_id.clone()) {
-                self.announce_chat_of(follow).await;
-            }
-            if woken.insert(follow.session_id.clone()) {
-                self.wake_for(follow).await;
-            }
-        }
+        self.after_judging(judged).await;
     }
 
     /// Separate from GitHub reads so a stuck network call or a spent limit cannot postpone a deadline.
@@ -144,12 +172,12 @@ impl Hub {
     pub(crate) async fn watch_follow_deadlines(self: Arc<Self>) {
         loop {
             let at_ms = self.now_ms();
-            let changed = self.blocking(move |store| store.expire_remote_follows(at_ms)).await;
-            if let Ok(follows) = changed
-                && !follows.is_empty()
+            let expired = self.blocking(move |store| store.expire_remote_follows(at_ms)).await;
+            if let Ok(judged) = expired
+                && !judged.changed.is_empty()
             {
                 self.wait_reads_settled().await;
-                self.announce_remote_changes(follows).await;
+                self.after_judging(judged).await;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }

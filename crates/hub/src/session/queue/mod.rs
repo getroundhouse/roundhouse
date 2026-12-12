@@ -12,5 +12,6 @@ use protocol::model::Seq;
 pub(super) mod tests;
 
 mod delivery;
+mod the_hubs;
 
 pub(super) use delivery::{IfOneIsQueued, QueueWatch};

@@ -1,4 +1,5 @@
-//! Aggregate follows: one blocker ends the task; success requires every watched PR on its observed revision.
+//! Aggregate follows. One told by its task ends at the first blocker. One told through the queue tells each and goes
+//! on. Success requires every watched PR on its observed revision.
 
 use std::collections::BTreeSet;
 
@@ -10,4 +11,8 @@ use protocol::model::{
 mod tests;
 
 mod outcomes;
-pub(super) use outcomes::{baseline, expire, judge, observe};
+pub(super) use outcomes::{baseline, judge, observe};
+
+mod told;
+pub(super) use told::{already, expired, follow_on, start as start_told, unread};
+mod told_problems;

@@ -8,7 +8,7 @@ use super::asked::{FacetsRead, PullRequestsAsk, PullRequestsRead, RulesRead, Sum
 use super::graphql::NoAnswer;
 use super::query::{self, Asked, Part};
 use super::reading::Reading;
-use super::said::{RateLimit, failed, incomplete, usage};
+use super::said::{RateLimit, failed, failed_about, incomplete, usage};
 use crate::Github;
 
 /// Each part asks for up to a hundred checks and a hundred of its stack, and GitHub counts a query's points and time by
@@ -103,7 +103,7 @@ impl Github {
                 break;
             }
         }
-        let unanswered = || Err(Unread { error: incomplete(), affected: Vec::new() });
+        let unanswered = || Err(Unread::whole(incomplete()));
         let answers = answers.into_iter().map(|answer| answer.unwrap_or_else(unanswered)).collect();
         PullRequestsRead { answers, summaries, rules, facets, rate_limit: spent.rate_limit, refused: spent.refused }
     }
@@ -173,7 +173,8 @@ fn take(answer: &Value, batch: &[(usize, Vec<Part>)], reading: &mut [(usize, Rea
         match asked.and_then(|at| batch.iter().find(|(asked, _)| *asked == at)) {
             Some((at, parts)) => {
                 let part = path.get(1).and_then(|alias| parts.iter().find(|part| part.alias() == *alias));
-                reading[*at].1.fail(failed(error), part.and_then(Part::about));
+                let about = part.and_then(Part::about);
+                reading[*at].1.fail(failed_about(error, about), about);
             }
             None => batch.iter().for_each(|(at, _)| reading[*at].1.fail(failed(error), None)),
         }

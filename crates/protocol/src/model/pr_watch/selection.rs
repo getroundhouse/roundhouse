@@ -18,6 +18,11 @@ impl PullRequestNumber {
     pub fn get(self) -> u64 {
         self.0
     }
+
+    /// As in "#6, #7".
+    pub fn named(numbers: &[PullRequestNumber]) -> String {
+        numbers.iter().map(|number| format!("#{}", number.0)).collect::<Vec<_>>().join(", ")
+    }
 }
 
 impl TryFrom<u64> for PullRequestNumber {

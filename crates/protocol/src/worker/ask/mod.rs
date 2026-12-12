@@ -3,6 +3,7 @@
 
 mod browser;
 mod comments;
+mod follows;
 mod pr_watch;
 mod proposals;
 mod pull_requests;
@@ -14,6 +15,7 @@ pub use browser::{
     ScrollDirection, UseBrowser,
 };
 pub use comments::{DiffComments, ReadDiffComments};
+pub use follows::{FollowAnswer, StartFollow, StopFollow};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
 pub use tool_servers::{AskForToolAccess, RenewToolServer, ToolAccess};

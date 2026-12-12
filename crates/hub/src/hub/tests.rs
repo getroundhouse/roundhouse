@@ -164,7 +164,24 @@ pub(super) fn hub_provided_in_memory(
     dial: crate::worker_dial::InMemoryDial,
     agents: Vec<AgentDescription>,
 ) -> Hub {
-    let mut hub = hub_provided_by(dir, provider, agents);
+    dialing_in_memory(hub_provided_by(dir, provider, agents), dial)
+}
+
+/// As [`hub_provided_in_memory`], reading GitHub at `api` as often as a test's hub does. `again` opens the store `dir`
+/// has, as a restart does, rather than making one.
+pub(super) fn hub_reading_in_memory(
+    dir: &Path,
+    provider: Arc<dyn Provider>,
+    dial: crate::worker_dial::InMemoryDial,
+    api: String,
+    again: bool,
+) -> Hub {
+    let store = if again { open_in(dir) } else { store_with_session(dir) };
+    let github = Github::new(GithubConfig::at(api));
+    dialing_in_memory(hub_on(store, dir, provider, vec![described()], github, Timers::FOR_TESTS, &[]), dial)
+}
+
+fn dialing_in_memory(mut hub: Hub, dial: crate::worker_dial::InMemoryDial) -> Hub {
     hub.dial = Arc::new(crate::worker_dial::WorkerDial::in_memory(Arc::clone(&hub.store), dial));
     hub
 }

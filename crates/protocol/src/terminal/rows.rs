@@ -70,7 +70,7 @@ pub struct Span {
     #[serde(rename = "g", default, skip_serializing_if = "is_false")]
     pub cluster: bool,
     /// How many cells with no text it covers, which only a background or a line under them shows.
-    #[serde(rename = "n", default, skip_serializing_if = "is_zero")]
+    #[serde(rename = "n", default, skip_serializing_if = "crate::skipped::is_zero")]
     pub blank: u16,
     /// Its text, a character to each cell, or two cells to each if it's `wide`, or one cell's if it's a `cluster`.
     /// Empty for `blank` cells.
@@ -179,9 +179,4 @@ pub enum Underline {
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
 pub(super) const fn is_false(value: &bool) -> bool {
     !*value
-}
-
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes a reference")]
-const fn is_zero(value: &u16) -> bool {
-    *value == 0
 }

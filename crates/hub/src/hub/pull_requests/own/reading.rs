@@ -69,7 +69,7 @@ impl Hub {
         let answers = if asks.is_empty() {
             Vec::new()
         } else if let Some(error) = asked.leaving().stops_at(rate_limit) {
-            asks.iter().map(|_| Err(Unread { error: error.clone(), affected: Vec::new() })).collect()
+            asks.iter().map(|_| Err(Unread::whole(error.clone()))).collect()
         } else {
             jobs::step(format!("waiting for GitHub to answer for {} pull requests", asks.len()));
             let read = self.read_pull_requests(token, asks, asked.leaving()).await;
@@ -156,7 +156,7 @@ impl Reading {
         let mut own = self.settled.take();
         let mut waits = std::mem::take(&mut self.waits);
         for scope in std::mem::take(&mut self.scopes) {
-            let answer = answers.next().unwrap_or_else(|| Err(Unread { error: couldnt_read(), affected: Vec::new() }));
+            let answer = answers.next().unwrap_or_else(|| Err(Unread::whole(couldnt_read())));
             if let (Some(number), Some((into, on))) = (scope.own, self.own.clone()) {
                 own = Some(self.own_found(&answer, number, into, on, uncommitted).map_err(OwnUnread::from));
             }

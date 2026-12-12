@@ -1,9 +1,14 @@
 use github::{Answer, PullRequestState, Script, StandIn};
 use protocol::fixtures::pull_request_wait;
-use protocol::model::{CheckState, Standing};
+use protocol::model::{CheckState, PullRequestNumber, Standing};
 
 use super::*;
 use crate::hub::tests::{hub_on_github, hub_reading_github, hub_with_worktree};
+
+/// A read that failed with `code`, on `affected`, about none of them in particular.
+fn unread(code: ErrorCode, message: &str, affected: &[PullRequestNumber]) -> Unread {
+    Unread { error: ApiError::new(code, message), about: None, affected: affected.to_vec() }
+}
 
 fn request(call: &str) -> StartPullRequestWait {
     StartPullRequestWait {
@@ -61,7 +66,7 @@ async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let follow = pull_request_wait("a");
-    hub.start_follow(follow.clone()).await.unwrap();
+    hub.start_follow_asked(follow.clone(), crate::store::Told::default(), None).await.unwrap();
     let change = crate::store::SessionChange { queue_held: Some(true), ..crate::store::SessionChange::default() };
     hub.store
         .append(
@@ -79,17 +84,11 @@ async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
         .unwrap();
     let repository = follow.watch.as_ref().unwrap().snapshot.repository.clone();
 
-    hub.remote_follows_failed(&"w".into(), Some(&repository), &ApiError::new(ErrorCode::Worker, "offline"), &[]).await;
+    hub.remote_follows_failed(&"w".into(), Some(&repository), unread(ErrorCode::Worker, "offline", &[])).await;
     let pending = hub.as_read(hub.store.follow(&follow.id).unwrap());
     assert_eq!(pending.ended, None);
     assert_eq!(pending.watch.as_ref().unwrap().snapshot, follow.watch.as_ref().unwrap().snapshot);
-    hub.remote_follows_failed(
-        &"w".into(),
-        Some(&repository),
-        &ApiError::new(ErrorCode::Unavailable, "access lost"),
-        &[],
-    )
-    .await;
+    hub.remote_follows_failed(&"w".into(), Some(&repository), unread(ErrorCode::Unavailable, "access lost", &[])).await;
 
     let ended = hub.store.follow(&follow.id).unwrap();
     assert_eq!(ended.ended.unwrap().how, FollowEnd::Unavailable);
@@ -130,11 +129,11 @@ async fn a_shared_reads_pr_access_failure_ends_each_follow_on_it_and_no_unrelate
         )
         .unwrap();
 
+    let seven = [PullRequestNumber::try_from(7).unwrap()];
     hub.remote_follows_failed(
         &"w".into(),
         Some(&repository),
-        &ApiError::new(ErrorCode::Unavailable, "PR inaccessible"),
-        &[PullRequestNumber::try_from(7).unwrap()],
+        unread(ErrorCode::Unavailable, "PR inaccessible", &seven),
     )
     .await;
 

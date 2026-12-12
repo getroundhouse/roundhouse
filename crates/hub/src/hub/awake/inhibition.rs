@@ -15,6 +15,7 @@ use tracing::warn;
 
 use super::super::Hub;
 use super::timing;
+use crate::store::Store;
 
 const DELAYS: Delays = Delays {
     // Work often stops for a moment, such as just before a queued prompt is sent, so the machine is kept awake across
@@ -97,27 +98,43 @@ impl Stimulant {
 }
 
 impl Hub {
-    pub(super) fn at_work(&self) -> bool {
+    /// Work goes on while a setup runs, an agent works unattended, or a chat follows pull requests through its queue,
+    /// whose news comes with no agent running.
+    pub(super) async fn at_work(&self) -> bool {
         !self.setup_gates.lock().is_empty()
             || self.sessions.lock().live.values().any(|session| session.works_unattended())
+            || self.blocking(Store::followed_through_the_queue).await.unwrap_or(false)
     }
 
     pub(crate) fn keep_awake(self: &Arc<Self>) -> Option<JoinHandle<()>> {
         let stimulant = Stimulant::for_this_machine()?;
         let hub = Arc::downgrade(self);
-        let at_work = move || hub.upgrade().is_some_and(|hub| hub.at_work());
+        let at_work = move || {
+            let hub = hub.upgrade();
+            async move {
+                match hub {
+                    Some(hub) => hub.at_work().await,
+                    None => false,
+                }
+            }
+        };
         Some(tokio::spawn(hold_while(self.awake.clone(), at_work, stimulant, DELAYS)))
     }
 }
 
 /// Only this starts and stops the program, so two changes at once can't leave it running with no work, or stopped with
 /// some.
-pub(super) async fn hold_while(awake: Arc<Awake>, at_work: impl Fn() -> bool, stimulant: Stimulant, delays: Delays) {
+pub(super) async fn hold_while<F: Future<Output = bool>>(
+    awake: Arc<Awake>,
+    at_work: impl Fn() -> F,
+    stimulant: Stimulant,
+    delays: Delays,
+) {
     let mut held: Option<Child> = None;
     let mut timing = Timing::default();
     let mut trouble = Trouble::default();
     loop {
-        match timing.step(awake.hold(at_work()), held.is_some(), Instant::now(), delays) {
+        match timing.step(awake.hold(at_work().await), held.is_some(), Instant::now(), delays) {
             Step::Start => match stimulant.start() {
                 Ok(child) => held = Some(child),
                 Err(e) => {

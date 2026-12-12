@@ -18,6 +18,7 @@ pub(in crate::tools) fn waiting() -> Follow {
         watch: None,
         started_at_ms: 1_000,
         ended: None,
+        told_by: protocol::model::ToldBy::Task,
     }
 }
 

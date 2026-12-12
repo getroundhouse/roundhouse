@@ -10,7 +10,6 @@ use protocol::model::{
     RevisionNumber, Round,
 };
 use protocol::prompt::Prompt;
-use tracing::warn;
 
 use super::super::{Hub, new_id};
 use crate::store::{AnswerToKeep, Answering};
@@ -43,7 +42,6 @@ impl Hub {
         // since.
         let session = self.live_session(&proposal.session_id).await?;
         let message = ClientMessageId::from(new_id());
-        let queued_as = message.clone();
         let (answering, _) = session
             .queue_with(move |store| {
                 let told = |proposal: &Proposal, response: &Response| Prompt::new(told(proposal, response));
@@ -63,16 +61,9 @@ impl Hub {
         let (proposal, new) = answering?;
         if new {
             self.notify(HubNotice::Proposal(proposal.clone()));
-            // The agent's to have it at its next chance, steering it as the person's own prompt would, and only a held
-            // queue keeps it there. It's queued first, with the answer, so it's sent even if this hub goes away now.
-            if let Err(e) = session.send_now_unless_held(queued_as).await {
-                warn!(
-                    name: "proposal.answer_unsent",
-                    session_id = %proposal.session_id,
-                    error = e.message,
-                    "Couldn't send the answer to a proposal now"
-                );
-            }
+            // The agent's to have it at its next chance, steering it as the person's own prompt would. It's queued
+            // first, with the answer, so it's sent even if this hub goes away now.
+            session.send_the_hubs_soon();
         }
         Ok(proposal)
     }

@@ -16,7 +16,7 @@ pub struct ChangeSummary {
     /// the agent's ten edits.
     pub files: Vec<ChangedFile>,
     /// A client says how many there are, and reads none of them. 0 from a worker from before the bound.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "crate::skipped::is_zero")]
     pub left_out: u64,
 }
 
@@ -34,11 +34,6 @@ impl ChangeSummary {
         let (files, left_out) = first_in_order(files, most);
         Self { base_commit, lines, files, left_out }
     }
-}
-
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's `skip_serializing_if` passes a reference")]
-fn is_zero(count: &u64) -> bool {
-    *count == 0
 }
 
 /// Read from the worktree as it is when it's asked for, so it can be newer than the summary it follows.

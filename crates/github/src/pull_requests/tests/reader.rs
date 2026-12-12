@@ -194,7 +194,7 @@ async fn a_read_whose_pull_requests_moved_under_it_reads_again_and_fails_once_th
 }
 
 #[tokio::test]
-async fn a_pull_request_under_it_that_cant_be_seen_fails_the_read_about_it_and_those_above_it() {
+async fn a_pull_request_under_it_that_github_doesnt_have_fails_the_read_about_it_and_those_above_it() {
     let mut answers = rounds(unmoved());
     let not_found = json!({"type":"NOT_FOUND","path":["r0","p3"],"message":"Could not resolve to a PullRequest."});
     answers[2] = answer_with(json!({"r0":{"nameWithOwner":"example/project","url":"u","p3":null}}), 4900, &[not_found]);
@@ -202,6 +202,7 @@ async fn a_pull_request_under_it_that_cant_be_seen_fails_the_read_about_it_and_t
     let (read, queries) = read(answers, vec![ask("project", &[7])]).await;
 
     let unread = read.answers.into_iter().next().unwrap().unwrap_err();
-    assert_eq!((unread.error.code, unread.affected), (ErrorCode::Unavailable, vec![number(3), number(7)]));
+    assert_eq!((unread.error.code, unread.about), (ErrorCode::NotFound, Some(number(3))));
+    assert_eq!(unread.affected, [number(3), number(7)]);
     assert_eq!(queries.len(), 3, "nothing more once it failed");
 }

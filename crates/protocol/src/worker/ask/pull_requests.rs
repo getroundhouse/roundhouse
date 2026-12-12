@@ -27,6 +27,7 @@ impl Answer for PullRequestAnswer {
     }
 }
 
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ReadWait {
     pub wait: FollowId,
@@ -41,6 +42,8 @@ impl Ask for ReadWait {
 }
 
 /// Ends one of the session's waits, as cancelled, unless it has ended already.
+///
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows asks it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct CancelWait {
     pub wait: FollowId,
@@ -54,6 +57,7 @@ impl Ask for CancelWait {
     }
 }
 
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows asks for it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WaitAnswer {
     pub wait: Follow,

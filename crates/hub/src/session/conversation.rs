@@ -17,23 +17,30 @@ pub(crate) enum Sending<'a> {
     /// A prompt from the queue, or written by the hub, which leaves the mode as it is. One said out loud that waited
     /// until the mode was off goes as typed, since nobody's listening for a reply.
     Queued,
+    /// A prompt the hub wrote, sent at the agent's next chance as one from the queue is, and refused while the agent
+    /// can't take it, which is decided in order with what's recorded, so an approval recorded first holds it.
+    TheHubs,
 }
 
 impl Sending<'_> {
     pub(super) fn admit<F>(
         self,
-        interaction: &Interaction,
+        state: &LiveState,
         prompt: Prompt<F>,
     ) -> Result<(Prompt<F>, Option<Interaction>), ApiError> {
+        let interaction = &state.interaction;
         match self {
             Sending::Sent { device } if prompt.spoken => {
                 has_the_conversation(interaction, device).map(|()| (prompt, None))
             }
             Sending::Sent { .. } => Ok((prompt, (!interaction.is_typing()).then_some(Interaction::Typing))),
-            Sending::Queued if prompt.spoken && interaction.is_typing() => {
+            Sending::TheHubs if !state.takes_the_hubs() => {
+                Err(ApiError::new(ErrorCode::Conflict, "the agent can't take the hub's prompts now"))
+            }
+            Sending::Queued | Sending::TheHubs if prompt.spoken && interaction.is_typing() => {
                 Ok((Prompt { spoken: false, ..prompt }, None))
             }
-            Sending::Queued => Ok((prompt, None)),
+            Sending::Queued | Sending::TheHubs => Ok((prompt, None)),
         }
     }
 }

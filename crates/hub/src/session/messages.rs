@@ -105,6 +105,8 @@ pub(crate) enum Command {
     },
     /// Sends the first queued prompt, if the agent is ready for it by the time this runs.
     SendQueued,
+    /// Sends each prompt the hub queued now, unless the agent can't take them yet.
+    SendTheHubs,
     /// Sends the queued prompt with this ID now, whether or not the agent is ready for it.
     SendQueuedNow {
         client_msg_id: ClientMessageId,

@@ -134,10 +134,11 @@ impl LiveSession {
     /// so they read them together.
     async fn after_commit(&self, hub: &Arc<Hub>, recorded: Vec<(Origin, &Appended, Next)>, made: Made) {
         let appended: Vec<&Appended> = recorded.iter().map(|(_, appended, _)| *appended).collect();
-        let (ready, turn_ended, between_turns, left, mode_changed) = {
+        let (ready, turn_ended, between_turns, left, mode_changed, answered) = {
             let mut state = self.state.lock();
             let was_ready = state.ready_for_queue();
             let (was_in_turn, stood) = (state.progress.status.in_turn(), state.stands());
+            let asked = !state.progress.approvals.is_empty();
             let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
             take_all(&mut state, recorded);
             if let Some(settings) = &made.settings {
@@ -148,7 +149,8 @@ impl LiveSession {
             let mode_changed = state.interaction.mode() != was;
             let ready = !was_ready && state.ready_for_queue();
             let after_the_turn = turn_ended && !state.after_the_turn.is_empty();
-            (ready, after_the_turn, state.stands().between_turns_since(stood), left, mode_changed)
+            let answered = asked && state.progress.approvals.is_empty() && state.progress.status.in_turn();
+            (ready, after_the_turn, state.stands().between_turns_since(stood), left, mode_changed, answered)
         };
         if mode_changed {
             self.wake_the_mode();
@@ -162,6 +164,10 @@ impl LiveSession {
             self.clear_finished_todos(hub).await;
         }
         self.wake_between_turns(between_turns, turn_ended, ready);
+        // What the hub queued while the agent waited on the person goes once they've answered.
+        if answered {
+            self.send_the_hubs_soon();
+        }
         if made.waits {
             self.wait_for_pickup();
         }
@@ -169,10 +175,21 @@ impl LiveSession {
             hub.work_changed();
             self.tell_cache_unless_working().await;
         }
+        self.announce_recorded(hub, &appended, made.changed).await;
+        self.tell_subagents(hub, &appended).await;
+        if made.turn_ended {
+            hub.read_pull_request_after_turn(&self.workspace_id);
+            hub.read_lines_after_turn(&self.workspace_id);
+        }
+    }
+
+    /// Tells clients of the session as `appended` left it, when it `changed` its status or more, of when the person
+    /// was last active in its workspace, and of the accounts it used.
+    async fn announce_recorded(&self, hub: &Arc<Hub>, appended: &[&Appended], changed: bool) {
         let by_the_person = appended.iter().any(|appended| appended.by_the_person);
         // A prompt sent while the agent works changes no status, but it does change when the person was last active.
         // The feed leaves out a copy whose revision didn't move, so one that took none costs only the read.
-        if (made.changed || by_the_person || changed_beside_status(&appended))
+        if (changed || by_the_person || changed_beside_status(appended))
             && let Err(e) = self.announce(hub).await
         {
             error!(
@@ -187,11 +204,6 @@ impl LiveSession {
         }
         for account in appended.iter().filter_map(|appended| appended.account.clone()) {
             hub.notify(HubNotice::Account(account));
-        }
-        self.tell_subagents(hub, &appended).await;
-        if made.turn_ended {
-            hub.read_pull_request_after_turn(&self.workspace_id);
-            hub.read_lines_after_turn(&self.workspace_id);
         }
     }
 

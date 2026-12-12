@@ -89,7 +89,7 @@ impl Hub {
 
     /// Starts the wait as an agent's asking for it does, with what it was given as its first read.
     pub async fn seed_wait(&self, wait: Follow) -> Result<Follow, ApiError> {
-        self.start_follow_told(wait).await
+        self.start_follow_told(wait, crate::store::Told::default(), None).await
     }
 
     pub async fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, ApiError> {

@@ -54,6 +54,7 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
                 let _ = reply.send(session.handle_stop().await);
             }
             Command::SendQueued => session.send_queued().await,
+            Command::SendTheHubs => session.send_the_hubs().await,
             Command::SendQueuedNow { client_msg_id, reply } => session.send_queued_now(client_msg_id, reply).await,
             // What reaches the agent is the delivery task's, after whatever was handed on before it.
             Command::WakeAgent => session.hand_over(Outgoing::WakeAgent),
@@ -139,7 +140,7 @@ impl LiveSession {
         let (event, duplicate, prompt) = {
             let _in_order = self.recording.lock().await;
             // Decided in order with what's recorded, which is all that turns the mode on or off.
-            let admitted = sending.admit(&self.state.lock().interaction, prompt);
+            let admitted = sending.admit(&self.state.lock(), prompt);
             let (prompt, interaction) = match admitted {
                 Ok(admitted) => admitted,
                 Err(refusal) => return self.sent_before(hub, client_msg_id, refusal).await,
