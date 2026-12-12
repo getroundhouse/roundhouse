@@ -7,9 +7,10 @@ use protocol::worker::FollowAnswer;
 use crate::tools::mcp::Called;
 use crate::tools::pull_requests::describe;
 
-/// What it follows and until what, with its link, then the problems its pull requests have, which it tells only if
-/// they clear and come back, and where they stand. Or, for one that has stopped, how.
-pub(super) fn started(FollowAnswer { follow, already }: &FollowAnswer) -> Called {
+/// What it follows and until what, with its link, or the `until` it had if the chat was already following them, and
+/// that it covers what's pushed to them. Then the problems its pull requests have, which it tells only if they clear
+/// and come back, and where they stand. Or, for one that has stopped, how.
+pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) -> Called {
     let link = Link::Follow(follow.id.clone());
     let asked = follow.followed();
     let Some(watch) = &follow.watch else {
@@ -18,10 +19,10 @@ pub(super) fn started(FollowAnswer { follow, already }: &FollowAnswer) -> Called
             PullRequestNumber::named(&asked)
         ));
     };
-    let read = format!("As Roundhouse read them:\n{}", describe(&watch.snapshot));
+    let listed = describe(&watch.snapshot);
     if follow.ended.is_some() {
         let stopped = format!("It has stopped following {}.{}", PullRequestNumber::named(&asked), how(follow));
-        return Called::text(format!("{stopped}\n\n{read}"));
+        return Called::text(format!("{stopped}\n\nAs Roundhouse read them:\n{listed}"));
     }
     let below: Vec<PullRequestNumber> = watch.numbers().into_iter().filter(|number| !asked.contains(number)).collect();
     let followed = match below.as_slice() {
@@ -30,10 +31,22 @@ pub(super) fn started(FollowAnswer { follow, already }: &FollowAnswer) -> Called
             format!("{} and {} below in its stack", PullRequestNumber::named(&asked), PullRequestNumber::named(below))
         }
     };
+    let how_many = asked.len() + below.len();
+    let now = until(follow.until, how_many);
+    let following = match earlier {
+        None => format!("Now following {followed} until {now}: {link}."),
+        Some(earlier) if *earlier == follow.until => {
+            format!("You were already following {followed} until {now}: {link}. Nothing changed.")
+        }
+        Some(earlier) => format!(
+            "You were already following {followed} until {}: {link}. It now follows until {now}.",
+            until(*earlier, how_many)
+        ),
+    };
+    let them = if how_many == 1 { "it" } else { "them" };
     let mut said = vec![format!(
-        "Following {followed} until {}: {link}. Roundhouse tells you here, as a prompt, of each problem once and of its \
-         stopping, so you may end your turn. To stop it, give stop_following that link.",
-        until(follow.until, asked.len() + below.len()),
+        "{following} Until it ends, it covers whatever you push to {followed}, so you don't need another follow of \
+         {them}. To end it early, give stop_following its link."
     )];
     if !already.is_empty() {
         let problems: Vec<String> = already.iter().map(FollowNews::said).collect();
@@ -42,7 +55,7 @@ pub(super) fn started(FollowAnswer { follow, already }: &FollowAnswer) -> Called
             problems.join("\n")
         ));
     }
-    said.push(read);
+    said.push(format!("Where {followed} stood just now:\n{listed}"));
     Called::text(said.join("\n\n"))
 }
 

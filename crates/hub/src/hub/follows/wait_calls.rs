@@ -2,12 +2,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AskKey, Follow, FollowEnd, FollowEnded, FollowId, Session, SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{Follow, FollowEnd, FollowEnded, FollowId, Session, SessionId, ToolUseId, WorkspaceId};
 use protocol::worker::WaitAnswer;
 use tracing::{error, info, warn};
 
 use super::super::Hub;
-use crate::store::Told;
 
 /// Well within the minute a worker waits for its hub to answer an ask, so a follow is never recorded after the agent
 /// that asked for it has stopped waiting to hear of it, which would leave it for nobody.
@@ -93,15 +92,9 @@ impl Hub {
         Ok(follow)
     }
 
-    /// Starts `follow`, knowing `told`, or finds the one an earlier try of the same call, or ask with `key`, started,
-    /// and tells clients of its chat.
-    pub(in crate::hub) async fn start_follow_told(
-        &self,
-        follow: Follow,
-        told: Told,
-        key: Option<AskKey>,
-    ) -> Result<Follow, ApiError> {
-        let follow = self.start_follow_asked(follow, told, key).await?;
+    /// Starts `follow`, or finds the one an earlier try of the same call started, and tells clients of its chat.
+    pub(in crate::hub) async fn start_follow_told(&self, follow: Follow) -> Result<Follow, ApiError> {
+        let follow = self.start_follow(follow).await?;
         self.announce_chat_of(&follow).await;
         Ok(follow)
     }

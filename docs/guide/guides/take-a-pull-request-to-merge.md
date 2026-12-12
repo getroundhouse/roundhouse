@@ -42,7 +42,7 @@ While it's waiting on GitHub or on someone else, such as checks running or a rev
 
 ## Let the agent wait for you
 
-An agent starts a follow on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to follow the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive.
+An agent starts a follow on its own when what it does next depends on a pull request, such as merging once its checks pass, since Roundhouse tells it to, so you can go on talking to it meanwhile. You can also ask it to follow the PR numbers you want. It can wait for required checks, all checks currently reported, or merging. A stack's lower PRs are included automatically, so a conflict below your PR wakes the agent while CI is still running. New pushed commits are followed as they arrive. Asking it to follow the same pull requests again changes what that follow waits for, rather than starting another.
 
 Each follow has its own line and `Stop` button in the chat. A follow for checks counts the ones it waits for, such as `2 required checks running`, which can be fewer than the bar counts, since the bar counts every check. A follow for merging says what the bar would say of the pull request holding it, such as `Running checks in the queue`. You can have several at once. Stopping one leaves the others following; closing the chat or archiving the workspace stops them all.
 

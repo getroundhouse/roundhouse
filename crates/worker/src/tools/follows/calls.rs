@@ -13,13 +13,10 @@ pub(in crate::tools) const FOLLOW: &str = "follow_pull_requests";
 pub(in crate::tools) const STOP: &str = "stop_following";
 
 /// *Unconfirmed:* the words.
-const FOLLOW_DESCRIPTION: &str = "Follows explicit pull requests and their open lower stack dependencies until a \
-    condition, and returns at once with the follow's link. From then on Roundhouse tells you in this chat, as a \
-    prompt, of each problem once, such as a check failing, a conflict, a request for changes or leaving the merge \
-    queue, and of its stopping: at the condition, when a pull request closes or is gone, at the timeout, or when the \
-    person stops it. It goes on following past a problem, so you can fix it and push, or stop following with \
-    stop_following. Follows new pushed revisions without switching branches. You may end your turn: use this instead of polling GitHub or sleeping. \
-    Each call starts another follow. It never rebases, pushes, queues or merges anything.";
+const FOLLOW_DESCRIPTION: &str = "Follows pull requests across pushes until their checks pass or they merge, as \
+    until says, so you don't poll GitHub or sleep. It returns at once with the follow's link, and you can end your \
+    turn or carry on. Roundhouse tells you in this chat, as a prompt, of each problem, such as a failing check, and \
+    when the follow ends. Open pull requests below them in their stacks are followed too.";
 
 /// *Unconfirmed:* the words.
 const STOP_DESCRIPTION: &str = "Stops one of this chat's follows, by the link follow_pull_requests returned, which \

@@ -4,11 +4,13 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, PullRequestWaitUntil, WorkerAsk};
-use crate::model::{AskKey, Follow, FollowId, FollowNews, PullRequestSelection, ToolUseId};
+use crate::model::{AskKey, Follow, FollowId, FollowNews, FollowUntil, PullRequestSelection, ToolUseId};
 
 /// Starts a follow of the pull requests, with the lower ones of each one's stack, and answers with it, saying the
-/// problems they have as it starts, which it doesn't tell again. Asked again with the same `key`, as a new hub is asked
-/// whatever the last didn't answer, it answers with the follow it started, whether or not it has ended.
+/// problems they have as it starts, which it doesn't tell again. Where the chat has an open follow of the same pull
+/// requests, told through its queue, that follow takes this ask's `until` and timeout instead. Asked again with the
+/// same `key`, as a new hub is asked whatever the last didn't answer, it answers with the follow it started or changed,
+/// whether or not it has ended.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StartFollow {
     pub pull_requests: PullRequestSelection,
@@ -52,6 +54,10 @@ pub struct FollowAnswer {
     /// asked again. None for a stop.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub already: Vec<FollowNews>,
+    /// Set when the chat was already following these pull requests, to the `until` that follow had before this
+    /// ask, which now has this ask's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<FollowUntil>,
 }
 
 impl Answer for FollowAnswer {

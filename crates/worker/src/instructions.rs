@@ -53,7 +53,7 @@ mod tests {
         let told = instructions(None);
 
         assert!(told.starts_with(FOR_EVERY_AGENT) && told.contains(".\n\nWhen Roundhouse serves you tools"), "{told}");
-        assert!(told.contains(".\n\nWhen what you do next waits on a pull request"), "{told}");
+        assert!(told.contains(".\n\nWhen your next step waits on a pull request"), "{told}");
         assert!(told.ends_with("the agent that started it follows it.\n"), "{told}");
     }
 

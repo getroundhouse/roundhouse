@@ -249,8 +249,11 @@ async fn following_asks_the_hub_to_start_a_follow_and_answers_at_once_with_its_l
     let said = headers("tools/call", Some(follows::FOLLOW));
     let calling = answered(&asks, &said, &call);
     let following = Follow { told_by: ToldBy::Queue, ..pull_request_wait("f1") };
-    let hub =
-        hub_answers(&asks, &mut sent, Ok(AskReply::Follow(FollowAnswer { follow: following, already: Vec::new() })));
+    let hub = hub_answers(
+        &asks,
+        &mut sent,
+        Ok(AskReply::Follow(FollowAnswer { follow: following, already: Vec::new(), earlier: None })),
+    );
 
     let (answer, asked) = tokio::join!(calling, hub);
 
@@ -263,7 +266,7 @@ async fn following_asks_the_hub_to_start_a_follow_and_answers_at_once_with_its_l
     let result = &answer.to_json()["result"];
     assert_eq!((&result["resultType"], &result["isError"]), (&json!("complete"), &json!(false)));
     let text = result["content"][0]["text"].as_str().unwrap_or_default();
-    assert!(text.starts_with("Following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
+    assert!(text.starts_with("Now following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
 }
 
 #[tokio::test]
@@ -275,8 +278,11 @@ async fn stopping_asks_the_hub_to_stop_the_follow_its_link_names() {
     let calling = answered(&asks, &said, &call);
     let ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::Cancelled });
     let stopped = Follow { told_by: ToldBy::Queue, ended, ..pull_request_wait("f1") };
-    let hub =
-        hub_answers(&asks, &mut sent, Ok(AskReply::Follow(FollowAnswer { follow: stopped, already: Vec::new() })));
+    let hub = hub_answers(
+        &asks,
+        &mut sent,
+        Ok(AskReply::Follow(FollowAnswer { follow: stopped, already: Vec::new(), earlier: None })),
+    );
 
     let (answer, asked) = tokio::join!(calling, hub);
 

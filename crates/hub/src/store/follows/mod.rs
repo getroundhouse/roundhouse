@@ -12,6 +12,8 @@ use super::{OneValue, Store, StoreError, lock, text_of};
 #[cfg(test)]
 mod tests;
 
+mod asked;
+pub use asked::FollowAsked;
 mod follow_rows;
 pub(super) use follow_rows::call_off_chat_follows_on;
 use follow_rows::{FollowColumns, follow_from_row, told_from_row};

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use protocol::client::ApiError;
-use protocol::model::{AskKey, Follow, FollowId, FollowNews, IssueNumber, PullRequestsSnapshot, ToldBy, WorkspaceId};
+use protocol::model::{Follow, FollowId, FollowNews, IssueNumber, PullRequestsSnapshot, ToldBy, WorkspaceId};
 use tracing::warn;
 
 use super::{Arc, Hub};
@@ -39,16 +39,10 @@ impl Hub {
         judged
     }
 
-    /// Starts `follow`, knowing `told`, or returns the one an earlier try of the same call, or ask with `key`, already
-    /// started.
-    pub(crate) async fn start_follow_asked(
-        &self,
-        follow: Follow,
-        told: Told,
-        key: Option<AskKey>,
-    ) -> Result<Follow, ApiError> {
+    /// Starts `follow`, or returns the one an earlier try of the same call already started.
+    pub(crate) async fn start_follow(&self, follow: Follow) -> Result<Follow, ApiError> {
         let asked = follow.clone();
-        let recorded = self.blocking(move |store| store.start_follow_asked(&asked, &told, key.as_ref())).await?;
+        let recorded = self.blocking(move |store| store.start_follow(&asked)).await?;
         if recorded.id == follow.id {
             self.keep_wait_read(&follow).await;
             // Work that goes on with no agent running, as long as it's open.
@@ -59,7 +53,7 @@ impl Hub {
         Ok(self.as_read(recorded))
     }
 
-    async fn keep_wait_read(&self, follow: &Follow) {
+    pub(super) async fn keep_wait_read(&self, follow: &Follow) {
         let Some(watch) = &follow.watch else { return };
         let of = key_of(follow);
         if follow.ended.is_some() {

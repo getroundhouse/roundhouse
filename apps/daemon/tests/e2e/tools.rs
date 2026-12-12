@@ -154,7 +154,7 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     let events = wait_for_turn_end(&client, &chat.id, 3);
 
     let link = format!("roundhouse://follow/{}", follow.id);
-    assert!(said.starts_with(&format!("Following #7 until its required checks pass: {link}.")), "{said}");
+    assert!(said.starts_with(&format!("Now following #7 until its required checks pass: {link}.")), "{said}");
     assert_eq!((follow.told_by, following.status), (ToldBy::Queue, SessionStatus::Idle), "answered with no task");
     assert!(following.background_tasks.is_empty());
     let each_once = [
