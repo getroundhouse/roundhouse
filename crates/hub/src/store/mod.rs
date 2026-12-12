@@ -76,7 +76,7 @@ pub use follows::{Judged, StackPlace, Told, ToldOf, ToldProblem};
 pub(crate) use github_accounts::{GithubConnected, GithubConnecting, GithubRemoved};
 pub(crate) use github_apps::GithubAppMaking;
 pub(crate) use github_sign_ins::{GithubApproved, GithubApproving, StartedSignIn};
-pub use instances::{InstanceStage, RecordedInstance};
+pub use instances::{BaseImage, InstanceStage, RecordedInstance};
 pub(crate) use logins::{Connected, Connecting, Held, IdFrom};
 pub use made::{Made, MadeByRequest};
 pub use proposals::{AnswerToKeep, Answering, NewRevision, Revising, Withdrawing};

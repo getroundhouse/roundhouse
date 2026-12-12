@@ -13,6 +13,7 @@ use test_worker::{
 };
 
 use super::super::Hub;
+use super::super::base_images::Ages;
 use super::super::doubles::in_memory_dial;
 use super::super::tests::{claimed, described, hub_provided_in_memory, hub_reading_in_memory, reading_as_ada};
 use crate::hub::read_and_linked;
@@ -43,6 +44,7 @@ pub(in super::super) fn hub_with_environment(
 /// Its provider gives each workspace a machine that goes as the workspace is archived, and keeps base images.
 pub(in super::super) fn hub_keeping_base_images(
     dir: &Path,
+    ages: Ages,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
     let separate = WorkerEnvironment {
@@ -51,7 +53,11 @@ pub(in super::super) fn hub_keeping_base_images(
         machines: WorkerMachines::PerWorkspace,
     };
     let set_up = |provider: InMemoryProvider| provider.with_environment(separate).keeping_base_images();
-    stand_ins(set_up, first, |provider, dial| hub_provided_in_memory(dir, provider, dial, vec![described()]))
+    stand_ins(set_up, first, |provider, dial| {
+        let mut hub = hub_provided_in_memory(dir, provider, dial, vec![described()]);
+        hub.base_image_ages = ages;
+        hub
+    })
 }
 
 /// As [`hub_whose_stand_ins_answer_first`], reading GitHub at `api` as ada, with its repository `r` example/project on

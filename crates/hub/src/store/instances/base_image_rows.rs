@@ -1,8 +1,36 @@
 use protocol::model::{CommitId, InstanceId, ProviderName, RepoId};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Row, params};
 
-use super::super::{OneValue, Store, StoreError, lock, text_of};
+use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, text_of};
 use super::instance_rows::{InstanceStage, record_instance};
+
+/// A project's base image that was built.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BaseImage {
+    pub id: InstanceId,
+    /// The newest of the project's default branch as the image was built.
+    pub commit: CommitId,
+    pub built_at_ms: i64,
+}
+
+columns! {
+    struct BaseImageColumns { id = "b.instance_id", commit = "b.commit_id", built_at_ms = "b.built_at_ms" }
+}
+
+fn base_image_from_row(row: &Row<'_>) -> rusqlite::Result<BaseImage> {
+    let c = BaseImageColumns::at(0);
+    Ok(BaseImage {
+        id: row.at::<String>(c.id)?.into(),
+        commit: row.at::<String>(c.commit)?.into(),
+        built_at_ms: row.at(c.built_at_ms)?,
+    })
+}
+
+/// The project's on the provider that were built, the newest first. Two built in the same millisecond are in the
+/// order their builds began, which is the order of their rows.
+const BUILT: &str = "FROM base_images AS b JOIN instances AS i ON i.id = b.instance_id \
+                     WHERE b.repo_id = ?1 AND i.provider = ?2 AND i.stage = ?3 AND b.built_at_ms IS NOT NULL \
+                     ORDER BY b.built_at_ms DESC, b.rowid DESC";
 
 impl Store {
     /// Records the instance a project's base image is to be built on, as being made, before its provider is asked for
@@ -44,14 +72,26 @@ impl Store {
         &self,
         project: &RepoId,
         provider: &ProviderName,
-    ) -> Result<Option<InstanceId>, StoreError> {
+    ) -> Result<Option<BaseImage>, StoreError> {
         let conn = lock(&self.reader);
-        let sql = "SELECT b.instance_id FROM base_images AS b JOIN instances AS i ON i.id = b.instance_id \
-                   WHERE b.repo_id = ?1 AND i.provider = ?2 AND i.stage = ?3 AND b.built_at_ms IS NOT NULL \
-                   ORDER BY b.built_at_ms DESC, b.instance_id DESC LIMIT 1";
+        let sql = format!("SELECT {} {BUILT} LIMIT 1", BaseImageColumns::LIST);
         let ready = text_of(&InstanceStage::Ready);
-        let current: Option<String> =
-            conn.query_row(sql, params![project.as_str(), provider.as_str(), ready], OneValue::read).optional()?;
-        Ok(current.map(InstanceId::from))
+        let current = conn.query_row(&sql, params![project.as_str(), provider.as_str(), ready], base_image_from_row);
+        Ok(current.optional()?)
+    }
+
+    /// The project's on the provider that were built, but for the newest two: the one a new workspace is a copy of,
+    /// and the one before it, kept to go back to.
+    pub fn base_images_past_keeping(
+        &self,
+        project: &RepoId,
+        provider: &ProviderName,
+    ) -> Result<Vec<InstanceId>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!("SELECT b.instance_id {BUILT} LIMIT -1 OFFSET 2"))?;
+        let ready = text_of(&InstanceStage::Ready);
+        let rows = statement.query_map(params![project.as_str(), provider.as_str(), ready], OneValue::read)?;
+        let past: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(past.into_iter().map(InstanceId::from).collect())
     }
 }

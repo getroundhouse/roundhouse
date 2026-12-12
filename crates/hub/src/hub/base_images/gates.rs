@@ -7,13 +7,17 @@ use tokio::sync::Mutex as AsyncMutex;
 
 type Key = (RepoId, ProviderName);
 
-/// One for each project on a provider, held while its base image there is looked for and, where there's none, built.
-/// So workspaces made together wait for the one image.
+/// Held while a base image is built. What it holds is when the last build of another image, in place of one the
+/// project had, failed, by the hub's clock, and `None` once one is built.
+pub(super) type Gate = Arc<AsyncMutex<Option<i64>>>;
+
+/// One for each project on a provider, so only one image is built there at a time, and workspaces made together
+/// before the project has one wait for the one image.
 #[derive(Default)]
-pub(in super::super) struct Gates(Mutex<HashMap<Key, Arc<AsyncMutex<()>>>>);
+pub(in super::super) struct Gates(Mutex<HashMap<Key, Gate>>);
 
 impl Gates {
-    pub(super) fn of(&self, project: &RepoId, provider: &ProviderName) -> Arc<AsyncMutex<()>> {
+    pub(super) fn of(&self, project: &RepoId, provider: &ProviderName) -> Gate {
         self.0.lock().entry((project.clone(), provider.clone())).or_default().clone()
     }
 }
