@@ -147,7 +147,7 @@ With more than four, each kind with several has one line, such as `6 subagents`,
 - **A command the agent didn't describe** shows `Run` and the first line of the command.
 - **What a subagent has in the background** is at the end of its subagent tab, rather than in the chat. Once the subagent ends, what it left going moves to the chat.
 - **The mark shows something is running:** a slower light on its inner row, or the light still sweeping the whole fan while a subagent is going.
-- **Each follow of pull requests has its own line,** listing the PRs, what it waits for and its progress. `Stop` calls off only that follow. A stack follow includes its lower PRs, and several follows can run together.
+- **Each follow of pull requests has its own line,** listing the PRs, what it waits for and its progress. Each PR's chip, on the line, on the follow's news and in the queue, works as [one in a reply](#issues-and-pull-requests-in-a-reply) does: a click opens it, and resting the pointer on it shows its card. `Stop` calls off only that follow. A stack follow includes its lower PRs, and several follows can run together.
 - **The agent picks up again by itself** when the work finishes, and the chat says what it picked up after: a line for each task that ended, with how it ended and when, before what the agent did about it. A turn started by what a monitor watches for happening has no line, since nothing says why until the turn is over.
 - **Closing the chat asks first,** while something is running.
 

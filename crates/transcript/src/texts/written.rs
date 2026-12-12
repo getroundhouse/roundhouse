@@ -1,3 +1,4 @@
+use client_ui::references::{References, Waiter};
 use gpui_kit::base::text::editor_host::FlowPosition;
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{ElementId, ImageSource, SharedUri};
@@ -5,8 +6,7 @@ use protocol::event::LinkedImage;
 
 use super::{Marked, Place, Style, TextAt};
 use crate::find::{FindLook, TextId, view_id};
-use crate::linked_images::{LinkedImages, Waiter};
-use crate::references::References;
+use crate::linked_images::LinkedImages;
 
 pub(super) type ImageResolver = Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>;
 

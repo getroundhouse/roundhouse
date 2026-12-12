@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
+use client_ui::references::References;
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::v_flex;
@@ -17,7 +18,6 @@ use super::answering::{Answering, Choosing, ProposalEvent};
 use super::document::{self, Part, Writing};
 use crate::DictationHints;
 use crate::linked_images::{LinkedImages, ReadFrom};
-use crate::references::References;
 use crate::selection::{Scrolled, Selection, Way};
 use crate::step_keys::{Steps, with_step_keys};
 use crate::stops::{Within, stop_beside};

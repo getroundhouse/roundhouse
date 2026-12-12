@@ -3,9 +3,12 @@
 use std::sync::Arc;
 
 use gpui_kit::{SharedString, TestAppContext};
+use look::Region;
 use parking_lot::Mutex;
-use protocol::model::{PullRequestNumber, PullRequestSelection, SessionStatus};
+use protocol::model::{Level, PullRequestNumber, PullRequestSelection, SessionStatus};
 use protocol::worker::{PullRequestWaitUntil, StartFollow};
+use spec_screens::{chats, follow_chats};
+use test_hub::TestHub;
 
 use crate::support::{Ui, open_on_the_chat};
 use crate::waits::hub_reading_github;
@@ -69,4 +72,97 @@ fn the_persons_stop_ends_a_follow_and_the_agent_hears_of_it_as_its_news_line_say
     let news = format!("follow-news/prompt/follow:{}:1", follow.id);
     ui.wait("the news's line to say so", |ui| ui.shows_label(&news, "Stopped following #7 \u{b7}\u{a0}by you"));
     ui.wait("the agent's reply", |ui| ui.assistant_text().contains("I've stopped following #7"));
+}
+
+/// A pull request chip on a line is the one a reply draws: once the hub has said what it is, resting on it shows its
+/// card alone, and a click opens it. Until then it's the plain chip, so nothing on the line moves as it's read. The
+/// follow's line and its news each draw one.
+#[gpui_kit::test]
+fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let repository = hub.link_to_github(&repo);
+    let chat = hub.chat(&workspace, SessionStatus::Idle, follow_chats::following());
+    hub.add_wait(&follow_chats::follow(chat.clone(), workspace));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let url = format!("https://github.com/{repository}/pull/{}", follow_chats::PULL_REQUEST);
+    let id = follow_chats::ID;
+    let line = SharedString::from(format!("reference/#182/follow/{id}"));
+    let news = SharedString::from(format!("reference/#182/prompt/follow:{id}:1"));
+    let words = SharedString::from(format!("follow-text/{id}"));
+    ui.wait("the follow's line", |ui| ui.has(words.clone()));
+    let unread = ui.bounds(words.clone());
+
+    hub.add_reference(follow_chats::on_github(&repository, false));
+    ui.wait("the line's chip, once the hub has said what #182 is", |ui| ui.has(line.clone()));
+    assert_eq!(ui.bounds(words.clone()), unread, "nothing on the line moves as it's read");
+
+    for chip in [line, news] {
+        ui.wait("the chip", |ui| ui.has(chip.clone()));
+        ui.hover(chip.clone());
+        ui.wait_out_a_tooltip();
+        assert!(ui.visible(Region::ReferenceCard.id()), "{chip}: resting on it shows its card");
+        assert!(!ui.has("tooltip-words"), "{chip}: and nothing else over it");
+
+        ui.click(chip.clone());
+        assert_eq!(ui.cx.opened_url(), Some(url.clone()), "{chip}: a click opens it");
+
+        // Forgets what was opened, so the next chip's click is seen to open it, and moves off the card, so the next
+        // chip's is the only one.
+        ui.cx.update(|cx| cx.open_url(""));
+        ui.hover("send");
+        ui.wait_out_a_tooltip();
+        ui.wait("the card to go", |ui| !ui.has(Region::ReferenceCard.id()));
+    }
+}
+
+/// The chip a follow's news has in the chat's queue is the one a reply draws too: resting on it shows its card, and a
+/// click opens it. The row still shows its buttons under the pointer, and nothing in it moves as #182 is read. The hub
+/// reads #182 while the queue shows it, and not while another chat or Home is in front. Nothing else in the chat names
+/// #182.
+#[gpui_kit::test]
+fn a_pull_request_chip_in_the_queue_shows_its_card_and_opens_it_and_its_row_its_buttons(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let repo = hub.repo("signals");
+    let workspace = hub.workspace(&repo, "ledger");
+    let repository = hub.link_to_github(&repo);
+    let chat = hub.chat(&workspace, SessionStatus::Idle, chats::stopped());
+    let other = hub.chat(&workspace, SessionStatus::Idle, chats::stopped());
+    let queued = follow_chats::queued(1);
+    hub.update_session(&chat, |session| {
+        session.queued = vec![queued.clone()];
+        session.queue_held = true;
+    });
+    let following = hub.following();
+    let shows_it =
+        move || following.any(|level| matches!(level, Level::Reference { reference } if reference.number.get() == 182));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let url = format!("https://github.com/{repository}/pull/{}", follow_chats::PULL_REQUEST);
+    let named = |name: &str| SharedString::from(format!("{name}{}", queued.client_msg_id));
+    let (row, chip) = (named("queued-"), named("reference/#182/queued/"));
+    let (remove, send) = (named("remove-queued-"), named("send-queued-"));
+    ui.wait("the news in the queue", |ui| ui.visible(row.clone()));
+    let unread = ui.bounds(row.clone());
+
+    hub.add_reference(follow_chats::on_github(&repository, false));
+    ui.wait("its chip, once the hub has said what #182 is", |ui| ui.has(chip.clone()));
+    assert_eq!(ui.bounds(row.clone()), unread, "nothing in the row moves as it's read");
+    assert!(!ui.visible(send.clone()), "its buttons only with the pointer over it");
+
+    ui.hover(chip.clone());
+    ui.wait_out_a_tooltip();
+    assert!(ui.visible(Region::ReferenceCard.id()), "resting on it shows its card");
+    assert!(ui.visible(remove) && ui.visible(send), "and its row's buttons");
+
+    ui.click(chip);
+    assert_eq!(ui.cx.opened_url(), Some(url), "a click opens it");
+    assert!(shows_it(), "the hub reads it while it's shown");
+
+    ui.activate_chat(&other);
+    ui.wait("#182 to be read no more, with another chat's queue in front", |_| !shows_it());
+    ui.activate_chat(&chat);
+    ui.wait("#182 to be read again", |_| shows_it());
+    ui.click("home");
+    ui.wait("#182 to be read no more, with Home in front", |_| !shows_it());
 }

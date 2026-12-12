@@ -5,6 +5,7 @@ use std::sync::Arc;
 use client_core::hints::Around;
 use client_core::session_log::{RecordedApprovals, SessionLog};
 use client_core::{Hub, OpenSession, RecordsFeed, Round, View};
+use client_ui::references::References;
 use events::TranscriptEvent;
 use find::Finding;
 use gpui_kit::{
@@ -26,7 +27,6 @@ use crate::item_key::ItemKey;
 use crate::linked_images::LinkedImages;
 use crate::list::TranscriptList;
 use crate::questions::QuestionPanel;
-use crate::references::References;
 use crate::selection::{Asked, Selection};
 use crate::texts::{Of, Texts};
 
@@ -113,7 +113,7 @@ impl Transcript {
         let list = TranscriptList::new(selection.clone(), cx);
         list.set_rows(rows, loaded);
         let linked = LinkedImages::of_transcript(hub.clone(), session.id.clone(), cx.weak_entity());
-        let references = References::of_transcript(session.workspace_id.clone(), cx.weak_entity());
+        let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
         references.follow_records(records.clone());
         let ticking = tick(&at_work, cx);
         let approvals = RecordedApprovals::of(session);

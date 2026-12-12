@@ -1,3 +1,4 @@
+use client_core::records::Tie;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -6,8 +7,8 @@ use gpui_kit::{
 use look::{CardKind, CardWidth, GithubState, IssueState, Menu, PullRequestState, Region, Space, Type, Typeset as _};
 use protocol::model::{About, ChecksRollup, QueueState, ReferenceSaid, Review};
 
-use super::kept::{References, Tie};
-use crate::linked_images::Waiter;
+use super::Waiter;
+use super::kept::References;
 
 pub(super) fn card<W: Waiter>(
     reference: &ReferenceSaid,

@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use client_core::calls::first_line;
+use client_ui::references::PullRequestChip;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -17,6 +18,7 @@ use super::parts::{Part, runs};
 use crate::calls::lines::Counts;
 use crate::find::{self, Marks, Part as Text};
 use crate::rows::tools::Toggle;
+use crate::texts::Of;
 
 /// The most of its row a title takes when something follows it there, so what follows has room.
 const TITLE_BESIDE_PARTS: f32 = 0.7;
@@ -109,7 +111,12 @@ impl CallLine {
 
     /// It gives way once the summary has, cutting off its name.
     pub fn chip(self, chip: look::Chip) -> Self {
-        self.part(Part::Chip(chip.gives_way()))
+        self.part(Part::Chip(chip.gives_way().into_any_element()))
+    }
+
+    /// A pull request it names, as a reply's link to it is drawn, which gives way as a chip does.
+    pub(in crate::rows) fn pull_request(self, chip: PullRequestChip<Of>) -> Self {
+        self.part(Part::Chip(chip.on_a_line().into_any_element()))
     }
 
     pub fn badge(self, badge: look::Badge) -> Self {

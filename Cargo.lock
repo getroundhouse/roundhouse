@@ -2098,8 +2098,10 @@ dependencies = [
  "gpui-kit",
  "look",
  "model-asr-nemotron",
+ "parking_lot",
  "protocol",
  "tracing",
+ "written-counts",
 ]
 
 [[package]]
@@ -15171,6 +15173,7 @@ name = "transcript"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "client-ui",
  "dictation-ui",
  "flume",
  "gpui-kit",

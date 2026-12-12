@@ -15,7 +15,8 @@ const SUMMARY_GIVES_WAY: f32 = 1000.0;
 
 pub(super) enum Part {
     Pill(SharedString, Marks),
-    Chip(look::Chip),
+    /// A chip, such as `look`'s or the one a reference is drawn as, which gives way once the summary has.
+    Chip(AnyElement),
     Badge(look::Badge),
     Code(SharedString),
     Note(SharedString),
@@ -100,7 +101,7 @@ impl Part {
             Part::Pill(text, marks) => {
                 look::pill(look::PillKind::Plain, find::marked(text, &marks, &[], None)).into_any_element()
             }
-            Part::Chip(chip) => chip.into_any_element(),
+            Part::Chip(chip) => chip,
             Part::Badge(badge) => badge.into_any_element(),
             Part::Code(text) => line_text
                 .code

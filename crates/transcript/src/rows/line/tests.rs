@@ -120,7 +120,9 @@ fn a_title_alone_on_its_row_takes_the_row_and_one_with_something_after_it_leaves
 /// which needs no dot. On one row, it has its dot.
 #[test]
 fn a_compact_line_keeps_what_it_names_together_and_a_note_set_apart_starting_a_row_has_no_dot() {
-    let chip = |number: &str| Part::Chip(look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, number));
+    let chip = |number: &str| {
+        Part::Chip(look::chip(look::ChipKind::PullRequest, look::ChipSize::Regular, number).into_any_element())
+    };
     let stopped = || vec![chip("#6"), chip("#7"), Part::SetApart("by you".into())];
 
     let (first, under) = rows_of(stopped());

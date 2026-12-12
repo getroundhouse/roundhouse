@@ -86,7 +86,7 @@ crates/
   hint-words/      The words a dictation is biased toward, and what they were picked from
   kept-recordings/ The files a dictation someone chose to keep is written as
   transcript/      A chat's history and live snapshot, in GPUI
-  client-ui/       What every app draws of workspaces and chats but the transcript, such as their marks, in GPUI
+  client-ui/       What every app draws of workspaces and chats, such as their marks and a pull request's chip, in GPUI
   terminal-state/  The worker's copy of each terminal, on Ghostty's terminal core
   terminal-view/   A terminal, in GPUI
   code-view/       Lines of code, in GPUI: numbered, coloured, selected, copied and found in, alone or two side by side with what a host draws between them, for every place that shows them, and typed in where a host saves them

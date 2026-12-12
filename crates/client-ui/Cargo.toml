@@ -1,6 +1,6 @@
 [package]
 name = "client-ui"
-description = "What every app draws of a hub's workspaces and chats, other than a chat's transcript: their marks, a workspace's menu, and the picker of a chat's model."
+description = "What every app draws of a hub's workspaces and chats: their marks, a workspace's menu, the picker of a chat's model, and the chip of an issue or a pull request."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -13,7 +13,11 @@ dictation.workspace = true
 model-asr-nemotron.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
+# Keeps what's known of the references a view draws, which the kit's drawing of a text reads from any thread.
+parking_lot.workspace = true
 tracing.workspace = true
+# Writes a count as every client writes it, such as how many comments a reference's card says it has.
+written-counts.workspace = true
 
 [dev-dependencies]
 protocol = { workspace = true, features = ["testing"] }

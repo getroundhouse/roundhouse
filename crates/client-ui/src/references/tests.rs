@@ -2,7 +2,7 @@ use look::{ChipKind, GithubState, PullRequestState};
 use protocol::model::{PrState, PullRequestSaid, QueueState, ReferenceSaid};
 
 use super::card::said_of;
-use super::drawing::kind_and_state;
+use super::chip::kind_and_state;
 
 fn pull_request(state: PrState, is_draft: bool, queue: Option<QueueState>) -> ReferenceSaid {
     let mut pull_request = PullRequestSaid::of(&protocol::fixtures::pull_request(1021));

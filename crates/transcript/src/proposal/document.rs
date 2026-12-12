@@ -1,3 +1,4 @@
+use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -10,7 +11,6 @@ use protocol::model::{OptionLetter, OptionPlace, ProposalOption, ProposalQuestio
 use super::answering::Choosing;
 use crate::find::{Marks, marked_with_layout};
 use crate::linked_images::LinkedImages;
-use crate::references::References;
 use crate::selection::{Pieces, Selection};
 use crate::texts::{Draws, Plain, TextAt, Texts, Written};
 

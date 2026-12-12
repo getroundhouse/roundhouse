@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use client_ui::references::Waiter;
 use gpui_kit::base::text::editor_host::{BlockNode, CodeBlock, FlowPosition};
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{MarkdownNode, MarkdownParseContext};
@@ -15,7 +16,6 @@ use look::Space;
 use parking_lot::Mutex;
 
 use super::super::LinkedImages;
-use super::super::loading::Waiter;
 use super::super::sources::Source;
 use super::placement::Reading;
 use crate::diagrams::{self, NotDrawn, Palette};
