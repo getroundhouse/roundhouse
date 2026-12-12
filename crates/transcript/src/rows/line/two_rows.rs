@@ -3,7 +3,7 @@
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, Stateful, Styled, Window, div, relative};
+use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, Stateful, Styled, Window, div};
 use look::LineText;
 
 use super::call_line::{CallLine, Part, grouped, runs, together};
@@ -36,13 +36,13 @@ impl CallLine {
         let mut parts = self.parts;
         let rest: Vec<AnyElement> =
             grouped(parts.split_off(named)).into_iter().map(|run| on_a_row(on_rows(run, line_text, cx))).collect();
-        let title = div().flex_none().max_w(relative(0.7)).overflow_hidden().text_ellipsis().child(title);
+        let title = super::call_line::title(title, !parts.is_empty(), line_text);
         let first = h_flex()
             .h(height)
             .min_w_0()
             .overflow_hidden()
             .gap(look::Space::Small)
-            .child(line_text.body.set(title))
+            .child(title)
             .children(runs(parts, line_text, cx));
         let following = (!rest.is_empty())
             .then(|| div().flex().flex_row().flex_wrap().gap_x(look::Space::Small.size()).children(rest));

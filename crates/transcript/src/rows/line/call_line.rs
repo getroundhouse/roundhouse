@@ -21,6 +21,9 @@ use crate::rows::tools::Toggle;
 /// or code, only once it's gone.
 const SUMMARY_GIVES_WAY: f32 = 1000.0;
 
+/// The most of its row a title takes when something follows it there, so what follows has room.
+const TITLE_BESIDE_PARTS: f32 = 0.7;
+
 /// More than a line has room for, so a long first line isn't copied to be cut off.
 pub(in crate::rows) const START_CHARS: usize = 160;
 
@@ -207,8 +210,8 @@ impl CallLine {
     }
 
     /// The title and the parts give way to the button rather than pushing it off, since it always shows: the parts
-    /// first, and then the title, which still takes at most most of what's left. In a compact layout, what follows
-    /// what the line names goes on the rows under it.
+    /// first, and then the title, which still takes at most most of what's left, as [`title`] says. In a compact
+    /// layout, what follows what the line names goes on the rows under it.
     fn fill(
         self,
         frame: Stateful<Div>,
@@ -221,8 +224,7 @@ impl CallLine {
         if look::Width::of(window) == look::Width::Compact {
             return self.fill_two_rows(frame, lead, title, line_text, window, cx);
         }
-        let title = div().flex_none().max_w(relative(0.7)).overflow_hidden().text_ellipsis().child(title);
-        let title = line_text.body.set(title);
+        let title = self::title(title, !self.parts.is_empty(), line_text);
         let parts = runs(self.parts, line_text, cx);
         let frame = frame.child(lead);
         match self.action {
@@ -260,6 +262,14 @@ impl RenderOnce for CallLine {
         };
         self.fill(frame, lead, title, &line_text, window, cx).test_support().copied_by_a_long_press(copies, window)
     }
+}
+
+/// The title, cut off with an ellipsis where it doesn't fit. When something follows it on its row, it takes at most
+/// most of the row, so what follows has room, and alone, the whole row.
+pub(super) fn title(title: impl IntoElement, followed: bool, line_text: &LineText) -> impl IntoElement {
+    let title = div().id("title").overflow_hidden().text_ellipsis().child(title);
+    let title = if followed { title.flex_none().max_w(relative(TITLE_BESIDE_PARTS)) } else { title.min_w_0() };
+    line_text.body.set(title).test_support()
 }
 
 /// Each part, with words beside words a word's space apart rather than a part's, so they read as one sentence.

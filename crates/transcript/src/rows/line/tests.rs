@@ -70,3 +70,46 @@ fn a_compact_line_has_what_follows_what_it_names_under_it_and_only_open_s_icon(c
     let gives_way = compact.chip_ends.is_some_and(|ends| ends <= compact.open.left());
     assert!(gives_way, "the chip gives way rather than run under Open: {:?}", compact.chip_ends);
 }
+
+/// More than a phone's chat has room for.
+const LONG: &str = "Typed 94110 into the Location field of the forecast window in Tides";
+
+/// A long title alone on its line, and the same title with a command's pill after it, which stays on the title's row
+/// at every width, in a column as wide as a phone's chat, drawn for each width.
+struct LongTitles;
+
+impl Render for LongTitles {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().children(Width::ALL.map(|width| {
+            width.around(move |_, _| {
+                let alone = call_line(format!("{}-alone", width.name()), IconName::AppWindow, LONG);
+                let followed = call_line(format!("{}-followed", width.name()), IconName::AppWindow, LONG).pill("rg -n");
+                div().w(px(340.0)).child(alone).child(followed)
+            })
+        }))
+    }
+}
+
+#[gpui_kit::test]
+fn a_title_alone_on_its_row_takes_the_row_and_one_with_something_after_it_leaves_room(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(Combination::PHONE, cx));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        LongTitles
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+
+    cx.update(|window, _| {
+        for width in Width::ALL {
+            let mut drawn = |which: &str| {
+                let id = format!("{}-{which}", width.name());
+                (window.find(id.clone()).bounds(), window.within(id).find("title").bounds())
+            };
+            let ((line, alone), (_, followed)) = (drawn("alone"), drawn("followed"));
+            let most = line.size.width * 0.7;
+            assert!(alone.size.width > most, "{}: alone, it takes the row: {alone:?} in {line:?}", width.name());
+            assert!(followed.size.width < most, "{}: followed, it leaves room: {followed:?}", width.name());
+        }
+    });
+}
