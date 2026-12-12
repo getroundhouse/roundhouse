@@ -228,4 +228,4 @@ The hub looks each up on GitHub with the account the workspace's pull request is
 
 ![A pull request's card](../../../spec/screens/reference-card-pull-request.png)
 
-See [a page for this trial](trial-page-not-there.md).
+See [a page for this trial](questions-and-approvals.md).
