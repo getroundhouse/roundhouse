@@ -47,6 +47,11 @@ pub struct Timers {
     /// How often the hub looks for a newer Stable build of Chrome while its browser is on, after the look as it's
     /// turned on, or as the hub starts with it on.
     pub look_for_browser_builds_every: Duration,
+    /// How old a project's base image is before a workspace made from it has another built, where the project's
+    /// default branch has moved since. A build of another that failed isn't tried again sooner than this either.
+    pub base_image_behind_after: Duration,
+    /// How old a project's base image is before a workspace made from it has another built, whatever has changed.
+    pub base_image_old_after: Duration,
 }
 
 impl Timers {
@@ -92,6 +97,12 @@ impl Timers {
         look_for_updates_every: Duration::from_mins(10),
         // Google puts out a Stable build about once a week, and a security fix sooner. *Unconfirmed:* once a day.
         look_for_browser_builds_every: Duration::from_hours(24),
+        // Each workspace fetches as it starts, so an older image costs it only what it builds again. A day keeps that
+        // small without a build for every commit. *Unconfirmed.*
+        base_image_behind_after: Duration::from_hours(24),
+        // So what an image holds besides the project, such as the agents' command lines, stays current. The owner
+        // chose a week.
+        base_image_old_after: Duration::from_hours(7 * 24),
     };
 }
 
@@ -146,7 +157,7 @@ mod tests {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform15(duration())) {
+        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform17(duration())) {
             let [
                 agent_spacing,
                 picks_up_within,
@@ -163,6 +174,8 @@ mod tests {
                 check_tool_sign_ins_every,
                 look_for_updates_every,
                 look_for_browser_builds_every,
+                base_image_behind_after,
+                base_image_old_after,
             ] = times;
             let given = Timers {
                 agent_spacing,
@@ -180,6 +193,8 @@ mod tests {
                 check_tool_sign_ins_every,
                 look_for_updates_every,
                 look_for_browser_builds_every,
+                base_image_behind_after,
+                base_image_old_after,
             };
             let (name, value) = given.env();
 

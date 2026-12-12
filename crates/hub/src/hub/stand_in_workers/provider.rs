@@ -15,6 +15,7 @@ use test_worker::{
 use super::super::Hub;
 use super::super::doubles::in_memory_dial;
 use super::super::tests::{claimed, described, hub_provided_in_memory};
+use crate::timers::Timers;
 
 pub(in super::super) fn hub_with_stand_in_workers(dir: &Path) -> (Arc<Hub>, Arc<Asked>) {
     hub_whose_stand_ins_answer_first(dir, vec![described()], |_| None)
@@ -34,12 +35,13 @@ pub(in super::super) fn hub_with_environment(
     agents: Vec<protocol::model::AgentDescription>,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
-    hub_with_provider(dir, agents, first, |provider| provider.with_environment(environment))
+    hub_with_provider(dir, agents, Timers::DEFAULT, first, |provider| provider.with_environment(environment))
 }
 
 /// Its provider gives each workspace a machine that goes as the workspace is archived, and keeps base images.
 pub(in super::super) fn hub_keeping_base_images(
     dir: &Path,
+    timers: Timers,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
     let separate = WorkerEnvironment {
@@ -47,7 +49,7 @@ pub(in super::super) fn hub_keeping_base_images(
         clones: ClonePersistence::Ephemeral,
         machines: WorkerMachines::PerWorkspace,
     };
-    hub_with_provider(dir, vec![described()], first, |provider| {
+    hub_with_provider(dir, vec![described()], timers, first, |provider| {
         provider.with_environment(separate).keeping_base_images()
     })
 }
@@ -55,6 +57,7 @@ pub(in super::super) fn hub_keeping_base_images(
 fn hub_with_provider(
     dir: &Path,
     agents: Vec<protocol::model::AgentDescription>,
+    timers: Timers,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
     set_up: impl FnOnce(InMemoryProvider) -> InMemoryProvider,
 ) -> (Arc<Hub>, Arc<Asked>) {
@@ -78,8 +81,9 @@ fn hub_with_provider(
     let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial_for_provider.arrive(instance_id, stream));
     let provider = set_up(InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone()));
     let asked = Arc::new(Asked { provider: provider.asked(), registry, requests });
-    let hub = Arc::new(hub_provided_in_memory(dir, Arc::new(provider), dial, agents));
-    (hub, asked)
+    let mut hub = hub_provided_in_memory(dir, Arc::new(provider), dial, agents);
+    hub.timers = timers;
+    (Arc::new(hub), asked)
 }
 
 pub(in super::super) struct Asked {
