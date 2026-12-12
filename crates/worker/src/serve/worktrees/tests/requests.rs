@@ -3,8 +3,8 @@ use std::path::Path;
 use protocol::client::ErrorCode;
 use protocol::model::{BranchName, Head};
 use protocol::worker::{
-    ArchiveScript, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RepoSource,
-    Request as _, RestoreWorkspace, SetupDone, SetupWorkspace, WorkerResponse, WorktreeFolder,
+    ArchiveScript, CaptureArchive, NamesGitHas, NamesGitHasReply, PrepareBaseImage, PrepareWorkspace, RemoveWorkspace,
+    RepoSource, Request as _, RestoreWorkspace, SetupDone, SetupLog, SetupWorkspace, WorkerResponse, WorktreeFolder,
 };
 
 use super::super::add_child;
@@ -127,4 +127,63 @@ async fn capture_archive_and_restore_requests_wire_through_the_worker() {
         .await
         .unwrap();
     assert_eq!(run(worktree, &["rev-parse", "HEAD"]), work);
+}
+
+#[tokio::test]
+async fn a_base_image_is_prepared_by_the_script_the_hub_sends_and_a_workspace_takes_its_worktree_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = new_repo(dir.path());
+    let remote = dir.path().join("remote.git");
+    run(dir.path(), &["clone", "-q", "--bare", origin.to_str().unwrap(), remote.to_str().unwrap()]);
+    let worker = Worker::new(config(dir.path()));
+    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let source = RepoSource::Clone { url: remote.to_string_lossy().into_owned() };
+    let preparing = PrepareBaseImage {
+        repo_name: "repo".into(),
+        source: source.clone(),
+        script: Some("echo $WARM > built; exit 3".into()),
+        env: vec![("WARM".into(), "yes".into())],
+    };
+    let making = PrepareWorkspace {
+        repo_name: "repo".into(),
+        source,
+        workspace_name: "alder".into(),
+        branch: "alder/start".into(),
+        base_ref: None,
+        folder: WorktreeFolder::Repository,
+    };
+
+    let prepared = ask(preparing.into_request()).await;
+    let log = ask(SetupLog { path: String::new() }.into_request()).await;
+    let ready = ask(making.into_request()).await;
+
+    let worktree = dir.path().join("ws").join("repo");
+    let Ok(WorkerResponse::BaseImagePrepared(prepared)) = prepared else { panic!("not prepared: {prepared:?}") };
+    assert_eq!((prepared.code, prepared.base_ref.as_str()), (Some(3), "origin/main"), "what the script exited with");
+    assert_eq!(prepared.commit.as_str(), run(&origin, &["rev-parse", "HEAD"]));
+    assert_eq!(std::fs::read_to_string(worktree.join("built")).unwrap().trim(), "yes");
+    let Ok(WorkerResponse::SetupLog(log)) = log else { panic!("no log: {log:?}") };
+    assert!(log.text.contains("The image script exited with 3"), "{}", log.text);
+    let Ok(WorkerResponse::WorkspaceReady(ready)) = ready else { panic!("not made: {ready:?}") };
+    assert_eq!(Path::new(&ready.path), worktree, "the workspace has the worktree the script built in");
+    assert_eq!(run(&worktree, &["branch", "--show-current"]), "alder/start");
+    assert!(worktree.join("built").exists(), "with what the script built");
+}
+
+#[tokio::test]
+async fn a_base_image_with_no_script_still_has_its_clone_and_its_worktree() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = new_repo(dir.path());
+    let remote = dir.path().join("remote.git");
+    run(dir.path(), &["clone", "-q", "--bare", origin.to_str().unwrap(), remote.to_str().unwrap()]);
+    let worker = Worker::new(config(dir.path()));
+    let source = RepoSource::Clone { url: remote.to_string_lossy().into_owned() };
+    let preparing = PrepareBaseImage { repo_name: "repo".into(), source, script: None, env: vec![] };
+
+    let prepared = handle(&worker.state, &worker.forwarders, Ok(preparing.into_request())).await;
+
+    let Ok(WorkerResponse::BaseImagePrepared(prepared)) = prepared else { panic!("not prepared: {prepared:?}") };
+    assert_eq!(prepared.code, Some(0));
+    let worktree = dir.path().join("ws").join("repo");
+    assert_eq!(run(&worktree, &["rev-parse", "HEAD"]), prepared.commit.as_str());
 }

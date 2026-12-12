@@ -1,6 +1,7 @@
 //! Worktrees and git state, by running the `git` binary, so local config, credentials and hooks behave as they do for
 //! the user.
 
+mod base_image;
 pub(crate) mod blob;
 pub(crate) mod branches;
 mod changes;
@@ -21,6 +22,7 @@ mod repository_variables;
 pub(crate) mod tests;
 mod worktrees;
 
+pub use base_image::{BaseImageWorktree, make_base_image_worktree};
 pub(crate) use changes::ChangeSummaries;
 #[cfg(test)]
 pub(crate) use changes::version_now;

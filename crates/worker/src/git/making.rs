@@ -3,13 +3,13 @@ use std::time::Duration;
 
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::BranchName;
+use protocol::model::{BranchName, CommitId};
 use protocol::worker::WorkspaceReady;
 
 use super::removal::locked_part_made;
 use super::{
-    Changing, GitOutput, Place, Worktrees, branches, commit_of, exists, git, git_error, no_branch_in_the_way,
-    off_thread, ref_exists, reject_option_like, valid_branch_name,
+    Changing, GitOutput, Place, Worktrees, base_image, branches, commit_of, exists, git, git_error,
+    no_branch_in_the_way, off_thread, ref_exists, reject_option_like, valid_branch_name,
 };
 
 /// Long enough for a fetch over a slow connection, and short enough that a hung remote doesn't stall making a worktree.
@@ -24,11 +24,14 @@ pub async fn prepare_workspace(
 ) -> Result<WorkspaceReady, ApiError> {
     let path = place.path();
     valid_branch_name(given, repo, branch).await?;
-    if exists(&path).await {
-        return Err(place.taken(&path));
-    }
     let mut warnings = Vec::new();
-    let base = make_on_new_branch(given, repo, branch, base_ref, &path, &mut warnings).await?;
+    let base = if !exists(&path).await {
+        make_on_new_branch(given, repo, branch, base_ref, &path, &mut warnings).await?
+    } else if base_image::waits_at(given, &path).await {
+        base_image::take_over(given, repo, branch, base_ref, &path, &mut warnings).await?
+    } else {
+        return Err(place.taken(&path));
+    };
     let branches = branches::read_now(given, &path).await.ok();
     let path = path.to_string_lossy().into_owned();
     Ok(WorkspaceReady { path, branch: branch.clone(), base_ref: base, warnings, branches })
@@ -45,6 +48,38 @@ pub(super) async fn make_on_new_branch(
     path: &Path,
     warnings: &mut Vec<String>,
 ) -> Result<String, ApiError> {
+    let NewBranch { base, commit, changing } = new_branch_start(given, cwd, branch, base, warnings).await?;
+    // --no-track: otherwise a branch made from origin/main tracks it, and a bare `git push` or `git pull` there acts
+    // on main. From `base` by name so the branch's reflog records which remote branch it started from.
+    let args = ["--no-track", "-b", branch.as_str(), &path.to_string_lossy(), &base];
+    let (was_there, added) = add_worktree(&changing, path, &args).await?;
+    let branch_taken = added.stderr.contains("a branch named");
+    let settled = finish_add(given, cwd, path, branch, was_there, added, warnings).await;
+    // Git makes the branch before it looks at the path or checks files out, so it's there unless git refused the
+    // branch itself. Deleted only at the commit it was made at, so one moved since stays.
+    if settled.is_err() && !branch_taken {
+        let _ = git(given, cwd, &["update-ref", "-d", &format!("refs/heads/{branch}"), commit.as_str()]).await;
+    }
+    settled.map(|()| base)
+}
+
+/// What a new branch starts from, settled before anything is made, with the hold on the repository's worktrees to make
+/// it under.
+pub(super) struct NewBranch {
+    pub(super) base: String,
+    pub(super) commit: CommitId,
+    pub(super) changing: Changing,
+}
+
+/// Refuses a `branch` git can't have beside what's there, and fetches `base`, or the repository's default base where
+/// it's `None`.
+pub(super) async fn new_branch_start(
+    given: &Environment,
+    cwd: &Path,
+    branch: &BranchName,
+    base: Option<&str>,
+    warnings: &mut Vec<String>,
+) -> Result<NewBranch, ApiError> {
     let base = async {
         match base {
             Some(base) => Ok(base.to_string()),
@@ -58,24 +93,25 @@ pub(super) async fn make_on_new_branch(
     let base = base?;
     reject_option_like(&base, "a base ref")?;
     clear?;
-    let worktrees = worktrees?;
-    fetch_if_remote(&worktrees, &base, warnings).await?;
+    let (changing, commit) = fetched(given, cwd, &worktrees?, &base, warnings).await?;
+    Ok(NewBranch { base, commit, changing })
+}
+
+/// Fetches `base` where it's one of `origin`'s branches, and gives its commit, with the hold on the repository's
+/// worktrees to make one at it under.
+pub(super) async fn fetched(
+    given: &Environment,
+    cwd: &Path,
+    worktrees: &Worktrees,
+    base: &str,
+    warnings: &mut Vec<String>,
+) -> Result<(Changing, CommitId), ApiError> {
+    fetch_if_remote(worktrees, base, warnings).await?;
     let changing = worktrees.changing().await?;
-    let Some(commit) = commit_of(given, cwd, &base).await? else {
+    let Some(commit) = commit_of(given, cwd, base).await? else {
         return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{base} isn't a branch, tag or commit here")));
     };
-    // --no-track: otherwise a branch made from origin/main tracks it, and a bare `git push` or `git pull` there acts
-    // on main. From `base` by name so the branch's reflog records which remote branch it started from.
-    let args = ["--no-track", "-b", branch.as_str(), &path.to_string_lossy(), &base];
-    let (was_there, added) = add_worktree(&changing, path, &args).await?;
-    let branch_taken = added.stderr.contains("a branch named");
-    let settled = finish_add(given, cwd, path, branch, was_there, added, warnings).await;
-    // Git makes the branch before it looks at the path or checks files out, so it's there unless git refused the
-    // branch itself. Deleted only at the commit it was made at, so one moved since stays.
-    if settled.is_err() && !branch_taken {
-        let _ = git(given, cwd, &["update-ref", "-d", &format!("refs/heads/{branch}"), commit.as_str()]).await;
-    }
-    settled.map(|()| base)
+    Ok((changing, commit))
 }
 
 /// Takes a worktree git made anyway for made, with a warning.
@@ -113,7 +149,11 @@ pub(super) async fn made_there(given: &Environment, cwd: &Path, path: &Path, bra
     theirs == ours.stdout.trim() && head == *branch && !locked_part_made(Path::new(record)).await
 }
 
-async fn add_worktree(changing: &Changing, path: &Path, args: &[&str]) -> Result<(bool, GitOutput), ApiError> {
+pub(super) async fn add_worktree(
+    changing: &Changing,
+    path: &Path,
+    args: &[&str],
+) -> Result<(bool, GitOutput), ApiError> {
     make_parent(path).await?;
     changing.prune().await?;
     let was_there = exists(path).await;
@@ -123,7 +163,7 @@ async fn add_worktree(changing: &Changing, path: &Path, args: &[&str]) -> Result
 
 /// Settles what `git worktree add` did: fine, with a warning, if it made the worktree at `path` anyway, as when a
 /// `post-checkout` hook fails after the checkout, and an error for why git refused otherwise.
-async fn finish_add(
+pub(super) async fn finish_add(
     given: &Environment,
     cwd: &Path,
     path: &Path,
@@ -158,7 +198,7 @@ async fn make_parent(path: &Path) -> Result<(), ApiError> {
     made.map_err(|e| git_error(format!("creating {}: {e}", parent.display())))
 }
 
-async fn default_base(given: &Environment, repo: &Path) -> Result<String, ApiError> {
+pub(super) async fn default_base(given: &Environment, repo: &Path) -> Result<String, ApiError> {
     let head = git(given, repo, &["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).await?;
     if head.status.success() && !head.stdout.trim().is_empty() {
         return Ok(head.stdout.trim().to_string());

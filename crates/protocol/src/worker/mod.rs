@@ -3,6 +3,7 @@
 mod agents;
 mod archived;
 mod ask;
+mod base_images;
 mod children;
 mod connection;
 mod frames;
@@ -28,6 +29,7 @@ pub use ask::{
     UseBrowser, WaitAnswer, Withdraw, WorkerAsk, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees,
     WouldLose,
 };
+pub use base_images::{BaseImagePrepared, PrepareBaseImage};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};
 pub use connection::{Hello, HelloReply, Received, RunningAgent, RunningAgents, RunningAgentsReply, Stop};
 pub use frames::WorkerFrame;

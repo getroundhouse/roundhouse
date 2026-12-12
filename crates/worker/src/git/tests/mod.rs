@@ -1,3 +1,4 @@
+mod base_image;
 mod failures;
 mod making;
 mod support;

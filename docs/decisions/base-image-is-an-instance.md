@@ -1,13 +1,15 @@
 # A base image is an instance, built through a worker
 
-**Status:** Decided, not built.
+**Status:** Decided, built in part: a worker sets a machine up when asked, and no hub asks.
 **First recorded:** 2026-11-11, when the provider protocol was settled. Written down in #2002.
 
-A base image is an ordinary instance that has been set up and then turned into something other instances are copied from. The hub creates a plain instance and has its worker clone the repository and run the repository's base image script, the way it runs a setup script, with a log. The hub then stops the instance and asks the provider's adapter to make it a base image, with `make_base_image`. For Incus that's a snapshot, and for EC2 it's `CreateImage`. A base image can't start again.
+A base image is an ordinary instance that has been set up and then turned into something other instances are copied from. The hub creates a plain instance and has its worker clone the project's repository and run the project's image script, with a log, the way a setup script runs. The hub keeps that script for the project on that provider, and sends it. The hub then asks the provider's adapter to make the instance a base image, with `make_base_image`. The adapter ends what runs there, copies the disk and removes the machine, so the hub never stops one. For Incus that's a snapshot, and for EC2 it's `CreateImage`. A base image can't start again.
 
-The hub keeps a record of each base image: its repository, its provider, the commit, and a hash of the script. The newest one that finished building is the current one, and a new workspace is a copy of it. For each repository and provider the hub keeps the current one and the one before it, so there's one to go back to, and destroys older ones.
+No workspace on such a provider starts before its project has a base image. Roundhouse needs things on a machine whether or not a project has a script, so a project with none still gets one, which holds its clone.
 
-`make_base_image` is in the provider protocol. The rest isn't built: no script runs, and the hub keeps no record of a base image.
+The hub keeps a record of each base image: its project, its provider, the commit, and a hash of the script. The newest one that finished building is the current one, and a new workspace is a copy of it. For each project and provider the hub keeps the current one and the one before it, so there's one to go back to, and destroys older ones.
+
+`make_base_image` is in the provider protocol, and `PrepareBaseImage` in the worker's, which clones and runs the script. The rest isn't built: the hub sends neither, and keeps no record of a base image.
 
 ## Chosen over
 

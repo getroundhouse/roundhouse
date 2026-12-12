@@ -14,7 +14,12 @@ pub struct Place<'a> {
     pub folder: WorktreeFolder,
 }
 
-impl Place<'_> {
+impl<'a> Place<'a> {
+    /// The repository's folder itself, which a base image's worktree takes before any workspace is named.
+    pub fn of_repository(root: &'a Path, repo_name: &'a str) -> Self {
+        Self { root, repo_name, workspace_name: "", folder: WorktreeFolder::Repository }
+    }
+
     pub(super) fn path(&self) -> PathBuf {
         let repository = self.root.join(self.repo_name);
         match self.folder {
