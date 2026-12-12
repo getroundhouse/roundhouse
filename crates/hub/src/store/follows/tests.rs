@@ -324,6 +324,7 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
         "follows_by_ask",
         "follows_end_with_chat",
         "follows_end_with_workspace",
+        "follows_move_session_on_change",
         "follows_move_session_on_end",
         "follows_move_session_on_start",
         "follows_open",
@@ -353,7 +354,7 @@ fn a_follow_kept_before_the_queue_told_any_is_told_by_its_task_and_one_told_thro
     let mut told = Told::default();
     told.of_mut(PullRequestNumber::try_from(7).unwrap()).keep(ToldProblem::Draft);
 
-    store.start_follow_asked(&queued, &told, None).unwrap();
+    store.follow_asked(&queued, &"k".into(), |_, kept| *kept = told.clone()).unwrap();
 
     assert_eq!(store.follow(&"kept".into()).unwrap(), follow("kept"));
     assert_eq!(store.follow(&"told".into()).unwrap(), queued);

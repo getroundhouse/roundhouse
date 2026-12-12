@@ -25,51 +25,14 @@ impl Store {
     /// Starts `follow` in an open chat. Retrying a tool call returns its original follow, even after it ends. One
     /// that's open keeps none of what it read, which the hub keeps apart, as `Store::revise_remote_follows` says.
     pub fn start_follow(&self, follow: &Follow) -> Result<Follow, StoreError> {
-        self.start_follow_asked(follow, &Told::default(), None)
-    }
-
-    /// As [`Store::start_follow`], knowing `told` as it starts, and asking again with the same `key` returns the follow
-    /// it started, as for a call.
-    pub fn start_follow_asked(&self, follow: &Follow, told: &Told, key: Option<&AskKey>) -> Result<Follow, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        let earlier = match (key, &follow.call) {
-            (Some(key), _) => follow_by_key(&tx, &follow.session_id, key)?,
-            (None, Some(call)) => follow_by_call(&tx, &follow.session_id, call)?,
-            (None, None) => None,
-        };
-        if let Some(earlier) = earlier {
+        if let Some(call) = &follow.call
+            && let Some(earlier) = follow_by_call(&tx, &follow.session_id, call)?
+        {
             return Ok(earlier);
         }
-        let open: bool = tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM sessions JOIN workspaces ON workspaces.id = sessions.workspace_id
-                 WHERE sessions.id = ? AND workspaces.id = ? AND sessions.closed_at_ms IS NULL AND workspaces.status = ?)",
-            params![follow.session_id.as_str(), follow.workspace_id.as_str(), text_of(&WorkspaceStatus::Ready)],
-            OneValue::read,
-        )?;
-        if !open {
-            return Err(StoreError::NotFound {
-                kind: "open chat in a ready workspace",
-                id: follow.session_id.to_string(),
-            });
-        }
-        let kept = Follow { watch: kept_watch(follow).map(Box::new), ..follow.clone() };
-        let values = FollowValues {
-            id: &follow.id.as_str(),
-            session_id: &follow.session_id.as_str(),
-            workspace_id: &follow.workspace_id.as_str(),
-            number: &follow.number,
-            call: &follow.call.as_ref().map(ToolUseId::as_str),
-            until: &text_of(&follow.until),
-            started_at_ms: &follow.started_at_ms,
-            ended_at_ms: &follow.ended.map(|ended| ended.at_ms),
-            ended: &follow.ended.map(|ended| text_of(&ended.how)),
-            watch: &kept.watch.as_ref().map(serde_json::to_string).transpose()?,
-            told_by: &text_of(&follow.told_by),
-            told: &serde_json::to_string(told)?,
-            ask_key: &key.map(AskKey::as_str),
-        };
-        tx.prepare_cached(&format!("INSERT INTO follows {}", FollowValues::INSERT))?.execute(values.params())?;
+        let kept = insert_on(&tx, follow, &Told::default(), None)?;
         tx.commit()?;
         Ok(kept)
     }
@@ -112,7 +75,7 @@ impl Store {
         follow.ok_or_else(|| StoreError::NotFound { kind: "wait", id: id.to_string() })
     }
 
-    /// The follow the chat's ask with `key` started, whether or not it has ended.
+    /// The follow the chat's ask with `key` started or last changed, whether or not it has ended.
     pub fn follow_of_key(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<Follow>, StoreError> {
         follow_by_key(&lock(&self.reader), session_id, key)
     }
@@ -157,6 +120,42 @@ impl Store {
     }
 }
 
+/// Inserts `follow`, knowing `told`, on `tx`, if its chat is open in a ready workspace, and returns it as it's kept.
+pub(super) fn insert_on(
+    tx: &Connection,
+    follow: &Follow,
+    told: &Told,
+    key: Option<&AskKey>,
+) -> Result<Follow, StoreError> {
+    let open: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sessions JOIN workspaces ON workspaces.id = sessions.workspace_id
+             WHERE sessions.id = ? AND workspaces.id = ? AND sessions.closed_at_ms IS NULL AND workspaces.status = ?)",
+        params![follow.session_id.as_str(), follow.workspace_id.as_str(), text_of(&WorkspaceStatus::Ready)],
+        OneValue::read,
+    )?;
+    if !open {
+        return Err(StoreError::NotFound { kind: "open chat in a ready workspace", id: follow.session_id.to_string() });
+    }
+    let kept = Follow { watch: kept_watch(follow).map(Box::new), ..follow.clone() };
+    let values = FollowValues {
+        id: &follow.id.as_str(),
+        session_id: &follow.session_id.as_str(),
+        workspace_id: &follow.workspace_id.as_str(),
+        number: &follow.number,
+        call: &follow.call.as_ref().map(ToolUseId::as_str),
+        until: &text_of(&follow.until),
+        started_at_ms: &follow.started_at_ms,
+        ended_at_ms: &follow.ended.map(|ended| ended.at_ms),
+        ended: &follow.ended.map(|ended| text_of(&ended.how)),
+        watch: &kept.watch.as_ref().map(serde_json::to_string).transpose()?,
+        told_by: &text_of(&follow.told_by),
+        told: &serde_json::to_string(told)?,
+        ask_key: &key.map(AskKey::as_str),
+    };
+    tx.prepare_cached(&format!("INSERT INTO follows {}", FollowValues::INSERT))?.execute(values.params())?;
+    Ok(kept)
+}
+
 /// Calls off the chat's open follows, on `tx`, as it's closed.
 pub(in crate::store) fn call_off_chat_follows_on(
     tx: &Connection,
@@ -190,7 +189,11 @@ fn call_off_on(
 }
 
 /// Those open `which` picks, with what each has told.
-fn open_follows_on(tx: &Connection, which: &str, params: impl Params) -> Result<Vec<(Follow, Told)>, StoreError> {
+pub(super) fn open_follows_on(
+    tx: &Connection,
+    which: &str,
+    params: impl Params,
+) -> Result<Vec<(Follow, Told)>, StoreError> {
     let mut query = tx.prepare_cached(&format!(
         "SELECT {} FROM follows WHERE ended_at_ms IS NULL AND {which} ORDER BY started_at_ms, id",
         FollowColumns::LIST
@@ -199,7 +202,7 @@ fn open_follows_on(tx: &Connection, which: &str, params: impl Params) -> Result<
 }
 
 /// None of what it read while it's open.
-fn kept_watch(follow: &Follow) -> Option<PullRequestWatch> {
+pub(super) fn kept_watch(follow: &Follow) -> Option<PullRequestWatch> {
     let watch = follow.watch.as_deref()?;
     Some(if follow.ended.is_some() { watch.clone() } else { watch.recorded() })
 }
@@ -238,7 +241,11 @@ fn follow_by_call(conn: &Connection, session_id: &SessionId, call: &ToolUseId) -
     Ok(query.query_row([session_id.as_str(), call.as_str()], follow_from_row).optional()?)
 }
 
-fn follow_by_key(conn: &Connection, session_id: &SessionId, key: &AskKey) -> Result<Option<Follow>, StoreError> {
+pub(super) fn follow_by_key(
+    conn: &Connection,
+    session_id: &SessionId,
+    key: &AskKey,
+) -> Result<Option<Follow>, StoreError> {
     let mut query = conn
         .prepare_cached(&format!("SELECT {} FROM follows WHERE session_id = ? AND ask_key = ?", FollowColumns::LIST))?;
     Ok(query.query_row([session_id.as_str(), key.as_str()], follow_from_row).optional()?)

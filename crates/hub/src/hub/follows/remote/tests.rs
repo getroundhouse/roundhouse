@@ -66,7 +66,7 @@ async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let follow = pull_request_wait("a");
-    hub.start_follow_asked(follow.clone(), crate::store::Told::default(), None).await.unwrap();
+    hub.start_follow(follow.clone()).await.unwrap();
     let change = crate::store::SessionChange { queue_held: Some(true), ..crate::store::SessionChange::default() };
     hub.store
         .append(

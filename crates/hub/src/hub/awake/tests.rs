@@ -138,7 +138,7 @@ async fn a_chat_following_through_its_queue_is_work_until_its_follow_ends() {
     let by_its_task = hub.at_work().await;
     let queued = Follow { told_by: ToldBy::Queue, call: None, ..protocol::fixtures::pull_request_wait("b") };
     said_work_changed(&hub);
-    hub.start_follow_asked(queued, crate::store::Told::default(), None).await.unwrap();
+    hub.start_follow(queued).await.unwrap();
     let through_the_queue = (said_work_changed(&hub), hub.at_work().await);
 
     let seven = PullRequestNumber::try_from(7).unwrap();

@@ -48,3 +48,14 @@ pub(super) const TOLD_THROUGH_THE_QUEUE: &str = r"
     ALTER TABLE follows ADD COLUMN ask_key TEXT;
     CREATE UNIQUE INDEX follows_by_ask ON follows (session_id, ask_key) WHERE ask_key IS NOT NULL;
 ";
+
+/// A change to an open follow, as when its chat asks again to follow the same pull requests, moves its chat's record,
+/// which shows its `until`, as its start and end do.
+pub(super) const CHANGES_MOVE_THE_CHAT: &str = r"
+    CREATE TRIGGER follows_move_session_on_change AFTER UPDATE OF until, watch ON follows
+        WHEN OLD.ended_at_ms IS NULL AND NEW.ended_at_ms IS NULL
+    BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE sessions SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.session_id;
+    END;
+";

@@ -1,7 +1,7 @@
 use super::{
     ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowUntil, GitHubRepository, Hub,
     PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
-    SessionId, StartPullRequestWait, Told, ToldBy, ToolUseId, Unread, WaitAnswer, WorkspaceId, new_id, remote_rules,
+    SessionId, StartPullRequestWait, ToldBy, ToolUseId, Unread, WaitAnswer, WorkspaceId, new_id, remote_rules,
 };
 
 /// What an agent asks to follow, however it asks.
@@ -41,7 +41,7 @@ impl Hub {
         let (mut follow, _) = self.new_follow(id, session_id, asked, ToldBy::Task).await?;
         let at_ms = follow.started_at_ms;
         remote_rules::judge(&mut follow, at_ms);
-        let follow = self.start_follow_told(follow, Told::default(), None).await?;
+        let follow = self.start_follow_told(follow).await?;
         self.with_pull_request(follow).await
     }
 

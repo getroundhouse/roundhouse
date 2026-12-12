@@ -46,22 +46,24 @@ async fn the_agent_stopping_its_own_follow_is_told_nothing() {
     assert_eq!((following.hears().await, following.said()), (Vec::new(), Vec::new()));
 }
 
-/// As a new hub is asked whatever the last didn't answer, by a worker whose agent's CLI may not name its calls.
+/// As a new hub is asked whatever the last didn't answer, by a worker whose agent's CLI may not name its calls. The key
+/// of a later call that changed the follow finds it too, even once it has ended.
 #[tokio::test]
-async fn asking_to_follow_again_with_the_same_key_starts_one_follow() {
+async fn asking_to_follow_again_with_the_same_key_answers_with_the_follow_it_started_or_changed() {
     let dir = tempfile::tempdir().unwrap();
     let following = Following::new(dir.path()).await;
     let unnamed = || StartFollow { call: None, ..asked("k", PullRequestWaitUntil::RequiredChecks) };
 
     let first = following.start_asked(unnamed()).await;
     let again = following.start_asked(unnamed()).await;
-    let named = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
-    let named_again = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
+    let changed = following.start("toolu_2", PullRequestWaitUntil::Merged).await;
+    following.github.set(7, PullRequestState::Merged);
+    following.read().await;
+    let changed_again = following.start("toolu_2", PullRequestWaitUntil::Merged).await;
 
     assert_eq!(again, first);
-    assert_eq!(named_again.id, named.id);
-    assert_ne!(named.id, first.id, "another key");
-    assert_eq!(following.hub.store.get_session(&following.chat).unwrap().session.follows.len(), 2);
+    assert_eq!([&changed.id, &changed_again.id], [&first.id; 2]);
+    assert_eq!(changed_again.ended.map(|ended| ended.how), Some(FollowEnd::Merged), "as it ended");
 }
 
 /// GitHub showing no repository says nothing of what's in it, so the follow goes on, told once that it can't read it.
@@ -98,17 +100,17 @@ async fn a_followed_pull_request_github_no_longer_has_ends_the_follow_as_gone_to
 async fn an_end_about_every_pull_request_names_those_it_was_asked_to_follow() {
     let dir = tempfile::tempdir().unwrap();
     let following = Following::new(dir.path()).await;
-    let reaching = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
-    let stopped = following.start("toolu_2", PullRequestWaitUntil::Merged).await;
-    let timing_out = StartFollow { timeout_seconds: Some(1), ..asked("toolu_3", PullRequestWaitUntil::Merged) };
-    let timing_out = following.start_asked(timing_out).await;
 
+    let stopped = following.start("toolu_1", PullRequestWaitUntil::Merged).await;
     following.hub.session_call_off_wait(following.chat.clone(), stopped.id.clone()).await.unwrap();
     following.caught_up().await;
     following.hears().await;
+    let reaching = following.start("toolu_2", PullRequestWaitUntil::RequiredChecks).await;
     following.github.set(7, PullRequestState::Passed);
     following.read().await;
     following.hears().await;
+    let timing_out = StartFollow { timeout_seconds: Some(1), ..asked("toolu_3", PullRequestWaitUntil::Merged) };
+    let timing_out = following.start_asked(timing_out).await;
     // Its second may not have gone by at the first read.
     let (reading, open) = (&following, &timing_out);
     waiting::task::until_ok_async(TIMEOUT, || async move {

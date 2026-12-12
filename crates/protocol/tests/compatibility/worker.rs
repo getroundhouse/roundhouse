@@ -99,7 +99,7 @@ fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
 
 /// A worker follows with these, and an older one waits with those above.
 #[test]
-fn what_a_worker_asks_of_a_follow_and_its_hubs_answer_keep_their_form() {
+fn what_a_worker_asks_of_a_follow_keeps_its_form() {
     let keeps_its_form = |ask: WorkerAsk, wire: &str| {
         assert_eq!(serde_json::to_string(&ask).unwrap(), wire);
         assert_eq!(serde_json::from_str::<WorkerAsk>(wire).unwrap(), ask);
@@ -134,7 +134,11 @@ fn what_a_worker_asks_of_a_follow_and_its_hubs_answer_keep_their_form() {
         WorkerAsk::StopFollow(StopFollow { follow: "f".into() }),
         r#"{"method":"stop_follow","follow":"f"}"#,
     );
+}
 
+/// An older hub sends no `earlier`, which reads as a follow it just started.
+#[test]
+fn a_hubs_answer_to_a_follow_keeps_its_form() {
     let answer = br#"{"answer":4,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","number":7,"until":"required_checks","started_at_ms":5,"told_by":"queue"},"already":[{"happened":"draft","pull_request":7}]}}"#;
     let follow = Follow {
         id: "f".into(),
@@ -152,9 +156,20 @@ fn what_a_worker_asks_of_a_follow_and_its_hubs_answer_keep_their_form() {
         panic!("an answer reads as an answer");
     };
     let already = vec![FollowNews::Draft { pull_request: PullRequestNumber::try_from(7).unwrap() }];
-    let outcome = AskOutcome::Response(AskReply::Follow(FollowAnswer { follow, already }));
+    let started = FollowAnswer { follow, already, earlier: None };
+    let outcome = AskOutcome::Response(AskReply::Follow(started.clone()));
     assert_eq!(answered, AskAnswer { answer: AskId::new(4), outcome });
     assert_eq!(serde_json::to_vec(&answered).unwrap(), answer, "and it's written the way it's read");
+
+    // The same follow, which the chat was following until it merged, as a hub that changed it answers.
+    let changed = br#"{"answer":5,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","number":7,"until":"required_checks","started_at_ms":5,"told_by":"queue"},"already":[{"happened":"draft","pull_request":7}],"earlier":"merged"}}"#;
+    let ToWorker::Answer(answered) = ToWorker::decode(changed).unwrap() else {
+        panic!("an answer reads as an answer");
+    };
+    let outcome =
+        AskOutcome::Response(AskReply::Follow(FollowAnswer { earlier: Some(FollowUntil::Merged), ..started }));
+    assert_eq!(answered, AskAnswer { answer: AskId::new(5), outcome });
+    assert_eq!(serde_json::to_vec(&answered).unwrap(), changed, "and it's written the way it's read");
 }
 
 #[test]

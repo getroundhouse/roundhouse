@@ -93,7 +93,8 @@ async fn a_legacy_client_follows_and_stops_through_the_same_hub_asks() {
     let following = Follow { told_by: ToldBy::Queue, ..pull_request_wait("f1") };
     let ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::Cancelled });
     let stopped = Follow { ended, ..following.clone() };
-    let (headers, reply) = (said(), |follow| Ok(AskReply::Follow(FollowAnswer { follow, already: Vec::new() })));
+    let (headers, reply) =
+        (said(), |follow| Ok(AskReply::Follow(FollowAnswer { follow, already: Vec::new(), earlier: None })));
 
     let (followed, started) =
         tokio::join!(answered(&asks, &headers, &follow), hub_answers(&asks, &mut sent, reply(following)));
@@ -106,7 +107,7 @@ async fn a_legacy_client_follows_and_stops_through_the_same_hub_asks() {
     let (followed, unfollowed) = (followed.to_json(), unfollowed.to_json());
     assert!(followed["result"].get("resultType").is_none());
     let text = followed["result"]["content"][0]["text"].as_str().unwrap_or_default();
-    assert!(text.starts_with("Following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
+    assert!(text.starts_with("Now following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
     assert_eq!(unfollowed["result"]["content"][0]["text"], "Stopped following #7: roundhouse://follow/f1.");
 }
 

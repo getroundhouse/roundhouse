@@ -1,9 +1,9 @@
 use protocol::fixtures::{pull_request, pull_request_wait};
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, PullRequestNumber, ToldBy};
+use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, PullRequestNumber, ToldBy};
 use protocol::worker::FollowAnswer;
 use serde_json::{Value, json};
 
-use super::calls::{arguments, linked};
+use super::calls::{FOLLOW, arguments, definitions, linked};
 use super::said::{started, stopped};
 
 fn number(n: u64) -> PullRequestNumber {
@@ -43,7 +43,7 @@ fn what_following_takes_is_refused_before_the_hub_is_asked_unless_its_schema_all
     let unnamed = || arguments(&params(&json!({"pull_requests":[7],"until":"merged"}))).unwrap();
     let (first, second) = (unnamed(), unnamed());
     assert_eq!(first.call, None, "as Codex's CLI asks");
-    assert_ne!(first.key, second.key, "each call is another follow");
+    assert_ne!(first.key, second.key, "each call is its own ask");
 }
 
 #[test]
@@ -69,22 +69,52 @@ fn starting_says_its_link_until_what_and_the_problems_it_wont_tell_with_where_th
         FollowNews::Conflicts { pull_request: number(7) },
     ];
 
-    let said = started(&FollowAnswer { follow, already });
+    let said = started(&FollowAnswer { follow, already, earlier: None });
 
     assert!(!said.is_error);
     let text = said.text;
     assert!(
         text.starts_with(
-            "Following #7 and #6 below in its stack until their required checks pass: roundhouse://follow/f1. \
-             Roundhouse tells you here, as a prompt, of each problem once and of its stopping, so you may end your \
-             turn. To stop it, give stop_following that link.\n\n\
+            "Now following #7 and #6 below in its stack until their required checks pass: roundhouse://follow/f1. \
+             Until it ends, it covers whatever you push to #7 and #6 below in its stack, so you don't need another \
+             follow of them. To end it early, give stop_following its link.\n\n\
              Problems they have, which Roundhouse tells you of only if they clear and come back:\n\
              #7's checks failed: lint\n\
              #7 conflicts with its base\n\n\
-             As Roundhouse read them:\nexample/project — read at"
+             Where #7 and #6 below in its stack stood just now:\nexample/project — read at"
         ),
         "{text}"
     );
+}
+
+/// As when the chat was already following #7, until it merged or until the same as now.
+#[test]
+fn following_again_says_the_chat_already_was_and_what_changed() {
+    let changed = "You were already following #7 until it merges: roundhouse://follow/f1. It now follows until its \
+                   required checks pass.";
+    let unchanged =
+        "You were already following #7 until its required checks pass: roundhouse://follow/f1. Nothing changed.";
+
+    for (earlier, opening) in [(FollowUntil::Merged, changed), (FollowUntil::RequiredChecks, unchanged)] {
+        let text = started(&FollowAnswer { follow: following(), already: Vec::new(), earlier: Some(earlier) }).text;
+
+        let said = format!(
+            "{opening} Until it ends, it covers whatever you push to #7, so you don't need another follow of it. To \
+             end it early, give stop_following its link.\n\nWhere #7 stood just now:\nexample/project — read at"
+        );
+        assert!(text.starts_with(&said), "{text}");
+    }
+}
+
+/// So the agent doesn't follow again after it pushes.
+#[test]
+fn following_is_described_as_going_on_across_pushes() {
+    let tools = definitions();
+    let follow = tools.iter().find(|tool| tool["name"] == FOLLOW).unwrap();
+
+    let described = follow["description"].as_str().unwrap();
+
+    assert!(described.starts_with("Follows pull requests across pushes until their checks pass or they merge"));
 }
 
 /// As when it was asked again after it stopped, or it stopped as it started.
@@ -92,7 +122,7 @@ fn starting_says_its_link_until_what_and_the_problems_it_wont_tell_with_where_th
 fn starting_one_that_has_stopped_says_how_and_promises_nothing() {
     let follow = Follow { ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed }), ..following() };
 
-    let text = started(&FollowAnswer { follow, already: Vec::new() }).text;
+    let text = started(&FollowAnswer { follow, already: Vec::new(), earlier: None }).text;
 
     assert!(
         text.starts_with(
