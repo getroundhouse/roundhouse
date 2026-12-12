@@ -1,16 +1,14 @@
 use std::future::ready;
 
-use cua_driver_contract::WindowInfo;
-
-use crate::driver::Driver;
+use crate::driver::{AppWindow, Driver};
 
 /// The person's desktop, where the apps a chat opens put their windows, since Cua makes a separate display for a chat
-/// only on a Mac.
+/// only on a Mac. Pretend apps, which a test uses on any system, put theirs nowhere.
 pub(crate) struct Screen;
 
 impl Screen {
     /// Ready at once, where a Mac's waits for the chat's display.
-    pub(crate) fn make(_driver: &Driver) -> impl Future<Output = Result<Self, String>> {
+    pub(crate) fn make(_driver: &impl Driver) -> impl Future<Output = Result<Self, String>> {
         ready(Ok(Self))
     }
 
@@ -19,7 +17,12 @@ impl Screen {
         clippy::unused_self,
         reason = "it takes the place of a Mac's, which moves windows onto the chat's display"
     )]
-    pub(crate) fn hold(&self, _driver: &Driver, _pid: u32, _windows: &mut [WindowInfo]) -> impl Future<Output = ()> {
+    pub(crate) fn hold(
+        &self,
+        _driver: &impl Driver,
+        _pid: u32,
+        _windows: &mut [AppWindow],
+    ) -> impl Future<Output = ()> {
         ready(())
     }
 }

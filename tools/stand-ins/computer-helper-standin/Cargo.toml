@@ -1,6 +1,6 @@
 [package]
 name = "computer-helper-standin"
-description = "Stands in for a chat's helper, which a worker gives actions to use apps, in tests of running one."
+description = "Stands in for the daemon as a chat's helper: the helper as it ships, with pretend apps in place of Cua's driver, for tests on any system."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -14,11 +14,11 @@ required-features = ["testing"]
 # Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
 # skips stand-ins and stays as it ships.
 [features]
-testing = ["dep:serde_json", "dep:waiting"]
+testing = ["dep:computer-helper", "computer-helper/testing", "dep:tokio"]
 
 [dependencies]
-serde_json = { workspace = true, optional = true }
-waiting = { workspace = true, optional = true }
+computer-helper = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 
 [lints]
 workspace = true

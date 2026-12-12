@@ -2284,19 +2284,21 @@ dependencies = [
  "computer",
  "cua-driver-contract",
  "cua-driver-sdk",
+ "parking_lot",
  "process",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "waiting",
 ]
 
 [[package]]
 name = "computer-helper-standin"
 version = "0.1.0"
 dependencies = [
- "serde_json",
- "waiting",
+ "computer-helper",
+ "tokio",
 ]
 
 [[package]]

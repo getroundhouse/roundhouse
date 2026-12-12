@@ -2,9 +2,8 @@
 
 //! A chat's helper, as `roundhoused` runs one. Using apps needs Accessibility for the program that runs the tests, and
 //! each helper shows a display on the person's screen while it runs, so these are ignored. CI's `macos` job runs them
-//! when what they check changes, as `third_party/README.md` says. Run by hand, they go in a Mac VM rather than on your
-//! own Mac until #3731 is settled, since with some monitors attached, each display they make or remove can leave macOS
-//! stalling the screen every 5 seconds for an hour or more: `cargo test -p daemon --test e2e computer -- --ignored`.
+//! when what they check changes, as `third_party/README.md` says, and by hand with
+//! `cargo test -p daemon --test e2e computer -- --ignored`.
 
 use std::path::Path;
 use std::process::Command;

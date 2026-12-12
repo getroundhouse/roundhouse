@@ -164,7 +164,7 @@ On a Mac, `platform-macos` captures the screen with `screencapturekit`, which bu
 
 ### Checking a change
 
-CI builds the copy on a Mac, with `computer-helper` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. The daemon's tests of a chat's helper, which make displays and use TextEdit and Calculator through the copy, run in CI's `macos` job for each PR that changes the copy, `computer-helper`, `computer` or those tests, since the job's VMs allow Accessibility. On a Mac they're ignored, since each makes a display on the screen. Run them by hand in a Mac VM rather than on your own Mac, since with some monitors attached, each display they make or remove can leave macOS stalling the screen every 5 seconds for an hour or more:
+CI builds the copy on a Mac, with `computer-helper` and its tests, and checks it with clippy on Windows. It runs none of the tests that come with Cua's crates. The daemon's tests of a chat's helper, which make displays and use TextEdit and Calculator through the copy, run in CI's `macos` job for each PR that changes the copy, `computer-helper`, `computer` or those tests, since the job's VMs allow Accessibility. On a Mac they're ignored, since each makes a display on the screen, and run by hand with:
 
 ```sh
 cargo test -p daemon --test e2e computer -- --ignored

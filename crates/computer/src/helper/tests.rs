@@ -5,7 +5,7 @@ use process::ProcessRecord;
 use process::testing::WholeEnvironment;
 
 use super::{Failed, Helper, Limits};
-use crate::lines::{Action, WindowId};
+use crate::lines::Action;
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
 const WAIT: Duration = Duration::from_secs(10);
@@ -24,9 +24,9 @@ fn open(app: &str) -> Action {
     Action::Open { app: app.to_owned(), files: Vec::new() }
 }
 
-/// A read the stand-in answers only once there's an `answer` in `folder`, making `asked` there when it's given it.
-fn read_held_in(folder: &Path) -> Action {
-    Action::Read { window: WindowId(1), find: Some(folder.to_string_lossy().into_owned()) }
+/// An app the stand-in opens only once there's an `answer` in `folder`, making `asked` there when it's given it.
+fn held_in(folder: &Path) -> Action {
+    open(&format!("held {}", folder.display()))
 }
 
 #[tokio::test]
@@ -37,16 +37,16 @@ async fn a_helper_that_doesnt_answer_is_ended_at_its_limit_and_another_chats_car
     let other = start(dir.path(), "other", &["ready"], Limits::PRODUCT).await.unwrap();
     let record = ProcessRecord::read(&dir.path().join("held-up.pid")).unwrap();
 
-    let typing = held_up.act(Action::Type { window: WindowId(1), text: "hang".to_owned(), into: None });
-    tokio::pin!(typing);
+    let hanging = held_up.act(open("hang"));
+    tokio::pin!(hanging);
     let opened = tokio::select! {
-        typed = &mut typing => panic!("the other chat waited for the one held up, which got {typed:?}"),
+        hung = &mut hanging => panic!("the other chat waited for the one held up, which got {hung:?}"),
         opened = other.act(open("TextEdit")) => opened,
     };
-    let typed = typing.await;
+    let hung = hanging.await;
 
-    assert_eq!(opened.unwrap().summary, "open");
-    assert!(matches!(typed, Err(Failed::Unanswered(limit)) if limit == limits.action), "{typed:?}");
+    assert_eq!(opened.unwrap().summary, "Opened TextEdit");
+    assert!(matches!(hung, Err(Failed::Unanswered(limit)) if limit == limits.action), "{hung:?}");
     waiting::task::until(WAIT, "the helper held up went", || held_up.is_gone() && !record.is_running()).await;
     assert!(matches!(held_up.act(open("TextEdit")).await, Err(Failed::Gone)));
     assert!(!dir.path().join("held-up.pid").exists(), "its record outlived it");
@@ -72,18 +72,18 @@ async fn a_helper_that_doesnt_start_is_ended_at_its_limit() {
 async fn an_abandoned_action_leaves_the_next_its_own_answer() {
     let dir = tempfile::tempdir().unwrap();
     let helper = std::sync::Arc::new(start(dir.path(), "helper", &["ready"], Limits::PRODUCT).await.unwrap());
-    let read = read_held_in(dir.path());
+    let held = held_in(dir.path());
 
     let asking = tokio::spawn({
         let helper = helper.clone();
-        async move { helper.act(read).await }
+        async move { helper.act(held).await }
     });
-    waiting::task::until(WAIT, "the helper was asked to read", || dir.path().join("asked").exists()).await;
+    waiting::task::until(WAIT, "the helper was asked to open", || dir.path().join("asked").exists()).await;
     asking.abort();
     std::fs::write(dir.path().join("answer"), "").unwrap();
     let listed = helper.act(Action::Windows { app: None }).await;
 
-    assert_eq!(listed.unwrap().summary, "windows");
+    assert_eq!(listed.unwrap().summary, "Listed the windows");
 }
 
 #[tokio::test]
@@ -96,22 +96,22 @@ async fn an_action_given_up_on_before_its_turn_is_never_asked() {
     std::fs::write(second.join("answer"), "").unwrap();
     let helper = std::sync::Arc::new(start(dir.path(), "helper", &["ready"], Limits::PRODUCT).await.unwrap());
 
-    let read = read_held_in(&first);
+    let held = held_in(&first);
 
     let asking = tokio::spawn({
         let helper = helper.clone();
-        async move { helper.act(read).await }
+        async move { helper.act(held).await }
     });
     waiting::task::until(WAIT, "the helper was asked the first", || dir.path().join("first/asked").exists()).await;
     // Asked once, so it's waiting its turn, then given up on.
-    let given_up = tokio::time::timeout(Duration::ZERO, helper.act(read_held_in(&second))).await;
+    let given_up = tokio::time::timeout(Duration::ZERO, helper.act(held_in(&second))).await;
     std::fs::write(dir.path().join("first/answer"), "").unwrap();
     let first_answer = asking.await.unwrap();
     let listed = helper.act(Action::Windows { app: None }).await;
 
     assert!(given_up.is_err(), "the second was answered before the first: {given_up:?}");
-    assert_eq!(first_answer.unwrap().summary, "read");
-    assert_eq!(listed.unwrap().summary, "windows");
+    assert_eq!(first_answer.unwrap().summary, format!("Opened held {}", first.display()));
+    assert_eq!(listed.unwrap().summary, "Listed the windows");
     assert!(!second.join("asked").exists(), "the helper was asked what its caller gave up on");
 }
 

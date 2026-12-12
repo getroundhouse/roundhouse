@@ -4,14 +4,14 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use computer::{Action, Answer, Element, Png, ScrollDirection, Spot, WindowId};
-use cua_driver_contract::WindowInfo;
 
-use crate::chat::{Chat, Named};
-use crate::driver::{At, Opened};
+use crate::chat::Chat;
+use crate::driver::{AppWindow, At, Driver, Named, Opened};
 
-impl Chat {
+impl<D: Driver> Chat<D> {
     pub(crate) async fn act(&mut self, action: Action) -> Answer {
-        self.opened.retain(Opened::is_running);
+        let driver = &self.driver;
+        self.opened.retain(|opened| driver.is_running(opened));
         match action {
             Action::Open { app, files } => self.open(&app, &files).await,
             Action::Windows { app } => self.list(app.as_deref()).await,
@@ -74,22 +74,15 @@ impl Chat {
             Ok(found) => found,
             Err(answer) => return answer,
         };
-        let state = match self.driver.read(window, find).await {
-            Ok(state) => state,
+        let read = match self.driver.read(window, find).await {
+            Ok(read) => read,
             Err(e) => return Answer::failed(format!("Couldn't read a window of {app}"), e.to_string()),
         };
-        let title = state.window_title.filter(|title| !title.is_empty()).unwrap_or_else(|| format!("window {}", id.0));
-        let named = (state.elements.unwrap_or_default().into_iter())
-            .filter_map(|element| {
-                let token = element.element_token?;
-                Some((element.element_index, Named { token, name: element.label.filter(|label| !label.is_empty()) }))
-            })
-            .collect();
-        self.elements.insert(id, named);
-        let tree = state.tree_markdown.unwrap_or_default();
+        let title = read.title.filter(|title| !title.is_empty()).unwrap_or_else(|| format!("window {}", id.0));
+        self.elements.insert(id, read.elements);
         Answer::done(
             format!("Read {title} in {app}"),
-            format!("{title} in {app}, each element with its number in brackets:\n{tree}"),
+            format!("{title} in {app}, each element with its number in brackets:\n{}", read.tree),
         )
     }
 
@@ -172,10 +165,10 @@ impl Chat {
             Err(answer) => return answer,
         };
         let way = match direction {
-            ScrollDirection::Up => cua_driver_contract::ScrollDirection::Up,
-            ScrollDirection::Down => cua_driver_contract::ScrollDirection::Down,
-            ScrollDirection::Left => cua_driver_contract::ScrollDirection::Left,
-            ScrollDirection::Right => cua_driver_contract::ScrollDirection::Right,
+            ScrollDirection::Up => "up",
+            ScrollDirection::Down => "down",
+            ScrollDirection::Left => "left",
+            ScrollDirection::Right => "right",
         };
         let failed = format!("Couldn't scroll in {app}");
         let at = match at {
@@ -189,8 +182,8 @@ impl Chat {
                 Err(e) => return Answer::failed(failed, e.to_string()),
             },
         };
-        let summary = format!("Scrolled {} in {app}", way.as_str());
-        match self.driver.scroll(window, way, at).await {
+        let summary = format!("Scrolled {way} in {app}");
+        match self.driver.scroll(window, direction, at).await {
             Ok(()) => Answer::done(&summary, format!("{summary}.")),
             Err(e) => Answer::failed(failed, e.to_string()),
         }
@@ -232,12 +225,12 @@ impl Chat {
     }
 }
 
-fn listed(windows: &[WindowInfo]) -> String {
+fn listed(windows: &[AppWindow]) -> String {
     let mut text = String::new();
     for window in windows {
         let title = if window.title.is_empty() { "untitled".to_owned() } else { format!("\"{}\"", window.title) };
-        let (width, height) = (window.bounds.width, window.bounds.height);
-        _ = writeln!(text, "- window {}: {title}, {width:.0} by {height:.0}", window.window_id);
+        let (width, height) = (window.frame.width, window.frame.height);
+        _ = writeln!(text, "- window {}: {title}, {width:.0} by {height:.0}", window.id.0);
     }
     text
 }
