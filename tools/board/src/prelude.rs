@@ -1,6 +1,7 @@
 //! Everything a board names, so its file starts `use board::prelude::*;` and names nothing else: the board's parts,
-//! `look` and `transcript` for their components, and the tokens each part takes.
+//! `look`, `client_ui` and `transcript` for their components, and the tokens each part takes.
 
+pub use client_ui;
 // So a component that holds others, such as a list row, is given words or a component with `.child(…)`.
 pub use gpui_kit::ParentElement as _;
 pub use gpui_kit::assets::IconName as Lucide;
