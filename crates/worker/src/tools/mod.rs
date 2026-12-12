@@ -16,6 +16,7 @@ use crate::asks::Asks;
 mod browser;
 mod calls;
 mod diff_comments;
+mod follows;
 mod http;
 mod mcp;
 mod proposals;

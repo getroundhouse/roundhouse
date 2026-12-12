@@ -132,7 +132,7 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     let worktree = dir.path().file_name().unwrap().to_string_lossy();
     assert_eq!(Path::new(&path), state.join(format!("agents/{worktree}.s-1.mcp.json")), "named for its worktree");
     assert_eq!(Path::new(&file), state.join(format!("agents/{worktree}.s-1.instructions.txt")));
-    assert!(prompt.contains("`roundhouse`") && prompt.contains("`gh run watch`"), "told to wait with them: {prompt}");
+    assert!(prompt.contains("`roundhouse`") && prompt.contains("`gh run watch`"), "told to follow with them: {prompt}");
     let told: serde_json::Value = serde_json::from_str(&told).unwrap();
     let server = &told["mcpServers"]["roundhouse"];
     assert_eq!(server["url"], format!("http://127.0.0.1:{port}/mcp"));

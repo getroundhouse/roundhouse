@@ -56,7 +56,7 @@ pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest
         None => {
             if let Some(watch) = &wait.watch {
                 task["status"] = "working".into();
-                task["statusMessage"] = crate::tools::pull_requests::progress(watch).into();
+                task["statusMessage"] = super::watched::progress(watch).into();
                 return task;
             }
             let standing = pull_request.map_or(Standing::NoPullRequest, |own| {
@@ -69,21 +69,17 @@ pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest
         // agent stopped itself. So it says who called it off, which says whether to start another.
         Some(ended) if ended.how.called_off() => {
             if wait.watch.is_some() {
-                task["result"] = crate::tools::pull_requests::result(wait);
+                task["result"] = super::watched::result(wait);
             }
             ("cancelled", called_off(ended.how).to_string())
         }
         Some(ended) => {
             task["result"] = if wait.watch.is_some() {
-                crate::tools::pull_requests::result(wait)
+                super::watched::result(wait)
             } else {
                 Called::text(ended_text(wait, ended.how, pull_request)).to_json()
             };
-            let reason = if wait.watch.is_some() {
-                crate::tools::pull_requests::ending(wait, ended.how)
-            } else {
-                how(ended.how)
-            };
+            let reason = if wait.watch.is_some() { super::watched::ending(wait, ended.how) } else { how(ended.how) };
             ("completed", format!("The wait ended: {reason}"))
         }
     };
@@ -126,7 +122,7 @@ fn called_off(how: FollowEnd) -> &'static str {
     }
 }
 
-pub(in crate::tools) fn how(ended: FollowEnd) -> &'static str {
+pub(super) fn how(ended: FollowEnd) -> &'static str {
     match ended {
         FollowEnd::Merged => "it's merged.",
         FollowEnd::Closed => "it was closed without being merged.",

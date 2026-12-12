@@ -1,14 +1,14 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{DiffComment, DiffSide, FollowEnd, Rev};
+use protocol::fixtures::pull_request_wait;
+use protocol::model::{DiffComment, DiffSide, Follow, FollowEnd, FollowEnded, Rev, ToldBy};
 use protocol::worker::{
-    AskAnswer, AskOutcome, AskReply, CancelWait, DiffComments, PullRequestAnswer, ReadWait, WaitAnswer, WorkerAsk,
-    WorkerFrame,
+    AskAnswer, AskOutcome, AskReply, CancelWait, DiffComments, FollowAnswer, PullRequestAnswer, PullRequestWaitUntil,
+    ReadWait, StopFollow, WAITS_TOOL, WaitAnswer, WorkerAsk, WorkerFrame,
 };
 use serde_json::{Value, json};
 
 use super::support::{answered, asks, caller, code, headers, hub_answers, offering_tasks, request};
 use super::*;
-use crate::tools::pull_requests;
 use crate::tools::wait::tests::{ended, waiting};
 
 #[tokio::test]
@@ -25,6 +25,7 @@ async fn discovering_says_which_version_it_speaks_and_that_it_has_tools() {
     assert_eq!(json["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "roundhouse");
 }
 
+/// Alike whether the client takes tasks, since none of them starts one.
 #[tokio::test]
 async fn the_tools_listed_are_the_ones_it_answers() {
     let (asks, _) = asks();
@@ -43,7 +44,8 @@ async fn the_tools_listed_are_the_ones_it_answers() {
     };
     let all = [
         pull_requests::READ,
-        pull_requests::WAIT,
+        follows::FOLLOW,
+        follows::STOP,
         diff_comments::NAME,
         proposals::PROPOSE,
         proposals::REVISE,
@@ -51,27 +53,23 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         proposals::GET,
     ];
     assert_eq!(names(&answer), all);
+    assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
     for name in all {
         assert!(Tool::named(name).is_some(), "{name} is answered");
     }
     let tools = answer.to_json()["result"]["tools"].clone();
     for tool in tools.as_array().unwrap() {
-        let changes = [proposals::PROPOSE, proposals::REVISE, proposals::WITHDRAW];
+        let changes = [follows::FOLLOW, follows::STOP, proposals::PROPOSE, proposals::REVISE, proposals::WITHDRAW];
         let reads = !changes.iter().any(|name| tool["name"] == *name);
         assert_eq!(
             tool["annotations"]["readOnlyHint"], reads,
-            "only proposing, revising and withdrawing change anything: {}",
+            "only following and proposing change what the hub keeps: {}",
             tool["name"]
         );
     }
-    assert_eq!(
-        names(&without_tasks),
-        all.iter().filter(|name| **name != pull_requests::WAIT).copied().collect::<Vec<_>>()
-    );
-    let read_only = without_tasks.to_json()["result"]["tools"].clone();
-    assert!(!read_only[0]["description"].as_str().unwrap_or_default().contains(pull_requests::WAIT));
-    assert!(discover_with.to_json()["result"]["instructions"].as_str().unwrap_or_default().contains("waiting"));
-    assert!(!discover_without.to_json()["result"]["instructions"].as_str().unwrap_or_default().contains("waiting"));
+    let instructions = |answer: &Answer| answer.to_json()["result"]["instructions"].clone();
+    assert_eq!(instructions(&discover_with), instructions(&discover_without));
+    assert!(instructions(&discover_with).as_str().unwrap_or_default().contains("following them"));
 }
 
 #[tokio::test]
@@ -249,20 +247,74 @@ async fn a_call_the_hub_cant_answer_is_the_tools_failure_not_mcps() {
     assert_eq!(result["content"][0]["type"], "text", "{result}");
 }
 
+/// As Antigravity's CLI calls, taking no tasks, and with no task to answer: the follow is told through the chat's
+/// queue.
 #[tokio::test]
-async fn a_client_that_doesnt_take_tasks_is_told_a_wait_needs_them() {
+async fn following_asks_the_hub_to_start_a_follow_and_answers_at_once_with_its_link() {
+    let (asks, mut sent) = asks();
+    let arguments = json!({ "pull_requests": [7], "until": "required_checks", "timeout_seconds": 600 });
+    let call = request("tools/call", &json!({ "name": follows::FOLLOW, "arguments": arguments }));
+    let said = headers("tools/call", Some(follows::FOLLOW));
+    let calling = answered(&asks, &said, &call);
+    let following = Follow { told_by: ToldBy::Queue, ..pull_request_wait("f1") };
+    let hub =
+        hub_answers(&asks, &mut sent, Ok(AskReply::Follow(FollowAnswer { follow: following, already: Vec::new() })));
+
+    let (answer, asked) = tokio::join!(calling, hub);
+
+    let WorkerAsk::StartFollow(asked) = asked else { panic!("asked {asked:?}") };
+    assert_eq!(asked.pull_requests.numbers().iter().map(|n| n.get()).collect::<Vec<_>>(), [7]);
+    assert_eq!(
+        (asked.until, asked.timeout_seconds, asked.call),
+        (PullRequestWaitUntil::RequiredChecks, Some(600), None)
+    );
+    let result = &answer.to_json()["result"];
+    assert_eq!((&result["resultType"], &result["isError"]), (&json!("complete"), &json!(false)));
+    let text = result["content"][0]["text"].as_str().unwrap_or_default();
+    assert!(text.starts_with("Following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
+}
+
+#[tokio::test]
+async fn stopping_asks_the_hub_to_stop_the_follow_its_link_names() {
+    let (asks, mut sent) = asks();
+    let call =
+        request("tools/call", &json!({ "name": follows::STOP, "arguments": { "follow": "roundhouse://follow/f1" } }));
+    let said = headers("tools/call", Some(follows::STOP));
+    let calling = answered(&asks, &said, &call);
+    let ended = Some(FollowEnded { at_ms: 2, how: FollowEnd::Cancelled });
+    let stopped = Follow { told_by: ToldBy::Queue, ended, ..pull_request_wait("f1") };
+    let hub =
+        hub_answers(&asks, &mut sent, Ok(AskReply::Follow(FollowAnswer { follow: stopped, already: Vec::new() })));
+
+    let (answer, asked) = tokio::join!(calling, hub);
+
+    assert_eq!(asked, WorkerAsk::StopFollow(StopFollow { follow: "f1".into() }));
+    assert_eq!(answer.to_json()["result"]["content"][0]["text"], "Stopped following #7: roundhouse://follow/f1.");
+}
+
+/// A worker of this build starts no wait, so a CLI that still has the old tool's name is told there's none.
+#[tokio::test]
+async fn the_old_wait_is_no_tool_and_the_hub_isnt_asked() {
+    let (asks, mut sent) = asks();
+    let arguments = json!({ "pull_requests": [7], "until": "merged" });
+    let call = offering_tasks("tools/call", &json!({ "name": WAITS_TOOL, "arguments": arguments }));
+
+    let refused = answered(&asks, &headers("tools/call", Some(WAITS_TOOL)), &call).await;
+
+    assert_eq!(code(&refused), Code::InvalidParams);
+    assert!(sent.try_recv().is_err(), "refused before the hub is asked");
+}
+
+#[tokio::test]
+async fn a_client_that_doesnt_take_tasks_is_told_asking_after_one_needs_them() {
     let (asks, _) = asks();
-    let call = request("tools/call", &json!({ "name": pull_requests::WAIT }));
     let get = request("tasks/get", &json!({ "taskId": "w1" }));
 
-    let started = answered(&asks, &headers("tools/call", Some(pull_requests::WAIT)), &call).await;
-    let asked = answered(&asks, &headers("tasks/get", Some("w1")), &get).await;
+    let refused = answered(&asks, &headers("tasks/get", Some("w1")), &get).await;
 
-    for refused in [started, asked] {
-        assert_eq!(code(&refused), Code::MissingCapability);
-        let data = &refused.to_json()["error"]["data"];
-        assert_eq!(data["requiredCapabilities"]["extensions"], json!({ TASKS: {} }));
-    }
+    assert_eq!(code(&refused), Code::MissingCapability);
+    let data = &refused.to_json()["error"]["data"];
+    assert_eq!(data["requiredCapabilities"]["extensions"], json!({ TASKS: {} }));
 }
 
 #[tokio::test]

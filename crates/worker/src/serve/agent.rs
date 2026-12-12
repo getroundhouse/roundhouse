@@ -103,7 +103,7 @@ pub(crate) async fn start_agent(
         pid_file: Some(agent_file("pid")),
         tools: tools_for(state, &mut spec, agent_file("mcp.json")).await?,
         instructions: Some(Instructions {
-            text: instructions(spec.agent, spec.repository.as_ref()),
+            text: instructions(spec.repository.as_ref()),
             file: agent_file("instructions.txt"),
         }),
         // Taken out of the spec, so the agent's options hold the one copy.

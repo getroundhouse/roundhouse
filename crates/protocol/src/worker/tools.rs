@@ -43,9 +43,9 @@ pub const TOOLS_SERVER: &str = "roundhouse";
 /// None of the hub's tool servers is called it either.
 pub const BROWSER_SERVER: &str = "browser";
 
-/// The name of the tool that waits on pull requests, by which an adapter tells a wait from the agent's other work in
-/// the background.
+/// The tool by which older workers waited on pull requests, before they followed them. A CLI resumed from then can
+/// still list a task it started, which an adapter tells from the agent's other work in the background by this name.
 pub const WAITS_TOOL: &str = "wait_for_pull_requests";
 
-/// Older workers served it. A CLI resumed from then can still list a task it started, which is a wait all the same.
+/// Served before that one, and told apart the same way.
 pub const WAIT_TOOL: &str = "wait_for_pull_request";

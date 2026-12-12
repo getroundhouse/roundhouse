@@ -1,5 +1,5 @@
 //! A chat whose agent follows #7 of example/project through the chat's queue, with a stand-in for GitHub and a stand-in
-//! worker in place of the agent's CLI. No worker offers the tools to follow yet, so the test asks as one will.
+//! worker in place of the agent's CLI, which asks as the worker's `follow_pull_requests` does.
 
 use std::path::Path;
 use std::sync::Arc;

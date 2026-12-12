@@ -1,19 +1,19 @@
 #![cfg(test)]
 
-use client_core::{IdleStop, stop_hub_if_idle};
-use hub::GithubPullRequestState::{Merged, Open};
-use hub::Watchers;
-use protocol::event::{EventBody, ExitReason, TaskKind};
-use protocol::model::{DiffSide, SessionStatus};
+use client_core::{Connection, IdleStop, stop_hub_if_idle};
+use hub::GithubPullRequestState::{Failed, Open, Passed};
+use protocol::event::{EventBody, SessionEvent};
+use protocol::model::{DiffSide, Follow, SessionId, SessionStatus, ToldBy, WorkspaceId};
+use protocol::prompt::PromptFrom;
 
 use crate::support::github::{StandInGithub, workspace_on_github};
 use crate::support::{
-    TestDaemon, assistant_text, calls, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
+    TestDaemon, calls, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
     wait_for_turn_end, wait_until,
 };
 
 const READ: &str = r#"mcp:get_pull_requests {"pull_requests":[7]}"#;
-const WAIT: &str = r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#;
+const FOLLOW: &str = r#"mcp:follow_pull_requests {"pull_requests":[7],"until":"required_checks"}"#;
 
 /// Read rather than compared as text, since a hub started again in a run of every package's tests can be a build with
 /// other features, which writes the same file with its keys in another order.
@@ -98,130 +98,166 @@ fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
     assert_eq!(latest_started_pid(&read_all(&client, &chat.id)), Some(agent), "the agent the last hub started");
 }
 
+/// The hub reads the workspace's follows with its own pull request. Returns once it has asked GitHub.
+fn read_github(github: &StandInGithub, client: &Connection, workspace: &WorkspaceId) {
+    let asked = github.queries();
+    client.workspace_pull_request(workspace).unwrap();
+    assert!(github.queries() > asked, "the hub asked GitHub");
+}
+
+/// What the chat's follows told its agent, each with how many times the agent took it.
+fn told(events: &[SessionEvent]) -> Vec<(String, usize)> {
+    let taken = |seq| {
+        events.iter().filter(move |event| matches!(event.body, EventBody::PromptTaken { prompt } if prompt == seq))
+    };
+    let told = events.iter().filter_map(|event| match &event.body {
+        EventBody::UserPrompt { prompt, from: PromptFrom::Follow { .. }, .. } => {
+            Some((prompt.text.clone(), taken(event.seq).count()))
+        }
+        _ => None,
+    });
+    told.collect()
+}
+
+/// What the call said, and the follow it started.
+fn follow(client: &Connection, chat: &SessionId) -> (String, Follow) {
+    let answered = calls::run(client, chat, FOLLOW, 1);
+    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
+    let [follow] = client.session_get(chat).unwrap().follows.try_into().unwrap();
+    (text.clone(), follow)
+}
+
+/// The hub keeps what it told, so the read after the restart, which finds what the last one did, tells nothing. A hub
+/// that dies leaves the agent running, so the next hub tells that one.
 #[test]
-fn an_agent_waiting_on_its_pull_request_hears_once_it_has_merged() {
+fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_hears_each_once_across_a_restart() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (daemon, _gh) = github.daemon();
+    let (mut daemon, _gh) = github.daemon();
     let client = daemon.client();
-    let (_, chat) = workspace_on_github(&daemon, &client);
+    let (workspace, chat) = workspace_on_github(&daemon, &client);
 
-    client.session_prompt(&chat.id, WAIT, None).unwrap();
-    let mut answered = Vec::new();
-    wait_until("the call to come back", || {
-        answered = calls::results(&read_all(&client, &chat.id));
-        !answered.is_empty()
-    });
-    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("moved to the background"), "it was answered with a task: {text}");
-    wait_for_status(&client, &chat.id, SessionStatus::Background);
-    let waiting = client.session_get(&chat.id).unwrap();
-    let listed: Vec<_> = waiting.background_tasks.into_iter().map(|t| (t.description, t.kind)).collect();
-    assert_eq!(listed, [(Some("roundhouse/wait_for_pull_requests".to_string()), TaskKind::Wait)]);
-    assert_eq!(waiting.follows.first().map(|wait| wait.number), Some(7), "the chat's record has the hub's wait");
-    // The next hub keeps the wait, so it doesn't keep the hub from stopping to update it.
-    assert_eq!(client.hub_status().unwrap().running_sessions, 0);
-    github.say(7, Merged);
-    client.session_prompt(&chat.id, READ, None).unwrap();
-
+    let (said, follow) = follow(&client, &chat.id);
+    let following = client.session_get(&chat.id).unwrap();
+    let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
+    github.say(7, Failed);
+    read_github(&github, &client, &workspace.id);
+    wait_for_turn_end(&client, &chat.id, 2);
+    drop(client);
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
+    let carried_on = client.session_get(&chat.id).unwrap();
+    read_github(&github, &client, &workspace.id);
+    github.say(7, Passed);
+    read_github(&github, &client, &workspace.id);
     let events = wait_for_turn_end(&client, &chat.id, 3);
-    let said = assistant_text(&events);
-    assert!(said.contains("every watched PR has merged"), "{said}");
+
+    let link = format!("roundhouse://follow/{}", follow.id);
+    assert!(said.starts_with(&format!("Following #7 until its required checks pass: {link}.")), "{said}");
+    assert_eq!((follow.told_by, following.status), (ToldBy::Queue, SessionStatus::Idle), "answered with no task");
+    assert!(following.background_tasks.is_empty());
+    let each_once = [
+        (format!("#7's checks failed: checks ({link})."), 1),
+        (format!("The required checks passed on #7, which ended {link}."), 1),
+    ];
+    assert_eq!(told(&events), each_once);
+    let open: Vec<_> = carried_on.follows.iter().map(|open| &open.id).collect();
+    assert_eq!((open, carried_on.queue_held), (vec![&follow.id], false), "nothing was cut off");
+    assert_eq!(latest_started_pid(&events), Some(agent), "the agent that was running");
     assert_eq!(client.session_get(&chat.id).unwrap().follows, [], "and none once it has ended");
 }
 
 #[test]
-fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
+fn an_agent_whose_follow_the_person_stops_is_told_so() {
     let github = StandInGithub::start();
     github.say(7, Open);
     let (daemon, _gh) = github.daemon();
     let client = daemon.client();
     let (_, chat) = workspace_on_github(&daemon, &client);
-    client.session_prompt(&chat.id, WAIT, None).unwrap();
-    wait_for_status(&client, &chat.id, SessionStatus::Background);
-    let [wait] = client.session_get(&chat.id).unwrap().follows.try_into().unwrap();
+    let (_, follow) = follow(&client, &chat.id);
 
-    let called_off = client.session_call_off_wait(&chat.id, &wait.id).unwrap();
+    let stopped = client.session_call_off_wait(&chat.id, &follow.id).unwrap();
     let events = wait_for_turn_end(&client, &chat.id, 2);
 
-    assert_eq!(
-        called_off.follows,
-        [],
-        "the hub's wait is over at once, and the CLI takes its copy off the list once it hears"
-    );
-    let said = assistant_text(&events);
-    assert!(said.contains("The person stopped this wait."), "{said}");
+    assert_eq!(stopped.follows, [], "the follow is over at once");
+    let link = format!("roundhouse://follow/{}", follow.id);
+    assert_eq!(told(&events), [(format!("The person stopped following #7, which ended {link}."), 1)]);
     wait_for_status(&client, &chat.id, SessionStatus::Idle);
-    assert!(client.session_get(&chat.id).unwrap().background_tasks.is_empty());
 }
 
-/// A hub that dies leaves the agent running, so the next hub carries on with it. One that stops, or goes with the
-/// machine, takes the agent with it, so the next hub starts it again.
-fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon), carried_on: bool) {
+#[test]
+fn an_agent_stopping_its_follow_by_its_link_isnt_told_of_it() {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut daemon, _gh) = github.daemon_watching(Watchers { pull_requests: true, ..Watchers::NONE });
+    let (daemon, _gh) = github.daemon();
     let client = daemon.client();
     let (_, chat) = workspace_on_github(&daemon, &client);
-    client.session_prompt(&chat.id, WAIT, None).unwrap();
-    wait_for_status(&client, &chat.id, SessionStatus::Background);
+    let (_, follow) = follow(&client, &chat.id);
+    let link = format!("roundhouse://follow/{}", follow.id);
+
+    let answered = calls::run(&client, &chat.id, &format!(r#"mcp:stop_following {{"follow":"{link}"}}"#), 2);
+    wait_for_status(&client, &chat.id, SessionStatus::Idle);
+
+    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
+    assert_eq!(text, &format!("Stopped following #7: {link}."));
+    assert_eq!(client.session_get(&chat.id).unwrap().follows, []);
+    assert_eq!(told(&read_all(&client, &chat.id)), []);
+}
+
+/// A hub that stops, or goes with the machine, takes the agent with it, so the next hub starts it again to tell it.
+fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) {
+    let github = StandInGithub::start();
+    github.say(7, Open);
+    let (mut daemon, _gh) = github.daemon();
+    let client = daemon.client();
+    let (workspace, chat) = workspace_on_github(&daemon, &client);
+    let (_, follow) = follow(&client, &chat.id);
     let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
     drop(client);
 
-    // Merged only once the last hub has gone, since a read it began as the turn ended would end the wait, and, held,
-    // would keep its worker from stopping for 15 s. Held from then, so the new hub reads it merged by itself, as the
-    // first it reads.
     stop(&mut daemon);
-    github.hold();
-    github.say(7, Merged);
+    github.say(7, Passed);
     daemon.start_hub();
     let client = daemon.client();
-    let waiting = client.session_get(&chat.id).unwrap();
-    let still = (waiting.status, waiting.background_tasks.len(), waiting.queue_held);
-    assert_eq!(still, (SessionStatus::Background, 1, false), "nothing it was doing was cut off");
-    github.release();
-
+    let following = client.session_get(&chat.id).unwrap();
+    read_github(&github, &client, &workspace.id);
     let events = wait_for_turn_end(&client, &chat.id, 2);
-    let said = assistant_text(&events);
-    assert!(said.contains("every watched PR has merged"), "{said}");
-    let went =
-        events.iter().any(|event| matches!(event.body, EventBody::AgentExited { reason: ExitReason::HubRestart, .. }));
-    let same = latest_started_pid(&events) == Some(agent);
-    assert_eq!((went, same), (!carried_on, carried_on), "whether the agent went with the hub");
+
+    assert_eq!((following.follows, following.queue_held), (vec![follow.clone()], false), "nothing was cut off");
+    let link = format!("roundhouse://follow/{}", follow.id);
+    assert_eq!(told(&events), [(format!("The required checks passed on #7, which ended {link}."), 1)]);
+    let told_by = latest_started_pid(&events);
+    assert!(told_by.is_some_and(|told_by| told_by != agent), "the agent went with the hub, so another tells");
 }
 
 #[test]
-fn a_wait_lasts_across_the_hub_dying_and_starting_again() {
-    a_wait_lasts_across_a_restart(TestDaemon::kill_hub, true);
+fn a_follow_lasts_across_the_hub_going_with_its_workers() {
+    a_follow_lasts_across_a_restart(TestDaemon::kill_hub_and_workers);
 }
 
 #[test]
-fn a_wait_lasts_across_the_hub_going_with_its_workers() {
-    a_wait_lasts_across_a_restart(TestDaemon::kill_hub_and_workers, false);
-}
-
-#[test]
-fn a_wait_lasts_across_the_hub_stopping_and_starting_again() {
+fn a_follow_lasts_across_the_hub_stopping_and_starting_again() {
     let stop = |daemon: &mut TestDaemon| {
         daemon.client().hub_shutdown().unwrap();
         let mut hub = daemon.hub.take().unwrap();
         wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
     };
-    a_wait_lasts_across_a_restart(stop, false);
+    a_follow_lasts_across_a_restart(stop);
 }
 
-/// The app stops an older hub to update it only if that cuts nothing off, which a chat whose only work is a wait
+/// The app stops an older hub to update it only if that cuts nothing off, which a chat whose only work is a follow
 /// doesn't.
 #[test]
-fn a_wait_lasts_across_the_hub_stopping_for_an_update() {
+fn a_follow_lasts_across_the_hub_stopping_for_an_update() {
     let stop = |daemon: &mut TestDaemon| {
         let client = daemon.client();
         // The previous client's connection has closed, but the hub may not have seen it go yet. Wait only for that,
-        // so the assertion below still catches a wait being counted as work that would keep the hub running.
+        // so the assertion below still catches a follow being counted as work that would keep the hub running.
         wait_until("the previous client to disconnect", || client.hub_status().unwrap().clients == 1);
         let stopped = stop_hub_if_idle(&client).unwrap();
-        assert_eq!(stopped, IdleStop::Stopped, "a wait holds up no update");
+        assert_eq!(stopped, IdleStop::Stopped, "a follow holds up no update");
         daemon.hub.take().unwrap().wait().unwrap();
     };
-    a_wait_lasts_across_a_restart(stop, false);
+    a_follow_lasts_across_a_restart(stop);
 }
