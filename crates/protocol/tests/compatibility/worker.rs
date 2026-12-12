@@ -1,9 +1,13 @@
 use protocol::frame;
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowUntil, Local, OwnPullRequest};
+use protocol::model::{
+    Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, Local, OwnPullRequest, PullRequestNumber,
+    PullRequestSelection, ToldBy,
+};
 use protocol::worker::{
-    AskAnswer, AskId, AskOutcome, AskReply, CancelWait, PrepareWorkspace, PullRequestAnswer, ReadWait, RepoSource,
-    Request as _, RestoreWorkspace, ServeTools, ToWorker, ToolsServing, WaitAnswer, WorkerAsk, WorkerCall, WorkerFrame,
-    WorkerOutcome, WorkerRequest, WorkerResponse, WorkspaceReady, WorktreeFolder, WorktreeThere, WorktreeThereReply,
+    AskAnswer, AskId, AskOutcome, AskReply, CancelWait, FollowAnswer, PrepareWorkspace, PullRequestAnswer,
+    PullRequestWaitUntil, ReadWait, RepoSource, Request as _, RestoreWorkspace, ServeTools, StartFollow, StopFollow,
+    ToWorker, ToolsServing, WaitAnswer, WorkerAsk, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest,
+    WorkerResponse, WorkspaceReady, WorktreeFolder, WorktreeThere, WorktreeThereReply,
 };
 
 use super::every_facet::{EVERY_FACET, every_facet};
@@ -78,6 +82,7 @@ fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
         watch: None,
         started_at_ms: 5,
         ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::Merged }),
+        told_by: ToldBy::Task,
     };
     let ToWorker::Answer(answered) = ToWorker::decode(answer).unwrap() else {
         panic!("an answer reads as an answer");
@@ -89,6 +94,66 @@ fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
             outcome: AskOutcome::Response(AskReply::Wait(WaitAnswer { wait, pull_request: None }))
         }
     );
+    assert_eq!(serde_json::to_vec(&answered).unwrap(), answer, "and it's written the way it's read");
+}
+
+/// A worker follows with these, and an older one waits with those above.
+#[test]
+fn what_a_worker_asks_of_a_follow_and_its_hubs_answer_keep_their_form() {
+    let keeps_its_form = |ask: WorkerAsk, wire: &str| {
+        assert_eq!(serde_json::to_string(&ask).unwrap(), wire);
+        assert_eq!(serde_json::from_str::<WorkerAsk>(wire).unwrap(), ask);
+    };
+    let numbers = |numbers: &[u64]| {
+        let numbers = numbers.iter().map(|number| PullRequestNumber::try_from(*number).unwrap()).collect::<Vec<_>>();
+        PullRequestSelection::try_from(numbers).unwrap()
+    };
+    let start = StartFollow {
+        pull_requests: numbers(&[6, 7]),
+        until: PullRequestWaitUntil::RequiredChecks,
+        timeout_seconds: Some(600),
+        call: Some("toolu_1".into()),
+        key: "toolu_1".into(),
+    };
+    keeps_its_form(
+        WorkerAsk::StartFollow(start),
+        r#"{"method":"start_follow","pull_requests":[6,7],"until":"required_checks","timeout_seconds":600,"call":"toolu_1","key":"toolu_1"}"#,
+    );
+    let bare = StartFollow {
+        pull_requests: numbers(&[7]),
+        until: PullRequestWaitUntil::Merged,
+        timeout_seconds: None,
+        call: None,
+        key: "k".into(),
+    };
+    keeps_its_form(
+        WorkerAsk::StartFollow(bare),
+        r#"{"method":"start_follow","pull_requests":[7],"until":"merged","key":"k"}"#,
+    );
+    keeps_its_form(
+        WorkerAsk::StopFollow(StopFollow { follow: "f".into() }),
+        r#"{"method":"stop_follow","follow":"f"}"#,
+    );
+
+    let answer = br#"{"answer":4,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","number":7,"until":"required_checks","started_at_ms":5,"told_by":"queue"},"already":[{"happened":"draft","pull_request":7}]}}"#;
+    let follow = Follow {
+        id: "f".into(),
+        session_id: "s".into(),
+        workspace_id: "v".into(),
+        number: 7,
+        call: None,
+        until: FollowUntil::RequiredChecks,
+        watch: None,
+        started_at_ms: 5,
+        ended: None,
+        told_by: ToldBy::Queue,
+    };
+    let ToWorker::Answer(answered) = ToWorker::decode(answer).unwrap() else {
+        panic!("an answer reads as an answer");
+    };
+    let already = vec![FollowNews::Draft { pull_request: PullRequestNumber::try_from(7).unwrap() }];
+    let outcome = AskOutcome::Response(AskReply::Follow(FollowAnswer { follow, already }));
+    assert_eq!(answered, AskAnswer { answer: AskId::new(4), outcome });
     assert_eq!(serde_json::to_vec(&answered).unwrap(), answer, "and it's written the way it's read");
 }
 

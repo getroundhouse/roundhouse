@@ -1,4 +1,4 @@
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowUntil, PullRequestSelection, PullRequestWatch};
+use protocol::model::{Follow, FollowEnd, FollowEnded, FollowUntil, PullRequestSelection, PullRequestWatch, ToldBy};
 use protocol::worker::WorkerAsk;
 use serde_json::json;
 
@@ -93,4 +93,24 @@ fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
     for (how, name) in endings {
         keeps_its_form(&how, &format!("\"{name}\""));
     }
+}
+
+/// One told through the queue says so, and one told by its task leaves it out, as every wait from before did, as above.
+/// The names are also how the store keeps them, in the `told_by` column of `follows`, and a newer hub's still reads.
+#[test]
+fn how_a_follow_is_told_keeps_its_form() {
+    let told = Follow { call: None, watch: None, told_by: ToldBy::Queue, ..protocol::fixtures::pull_request_wait("a") };
+
+    keeps_its_form(
+        &told,
+        concat!(
+            r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"required_checks","started_at_ms":1,"#,
+            r#""told_by":"queue"}"#,
+        ),
+    );
+    for (told_by, name) in [(ToldBy::Task, "task"), (ToldBy::Queue, "queue")] {
+        keeps_its_form(&told_by, &format!("\"{name}\""));
+    }
+    let newer = r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"done","started_at_ms":1,"told_by":"a_monitor"}"#;
+    assert_eq!(serde_json::from_str::<Follow>(newer).unwrap().told_by, ToldBy::Unknown);
 }

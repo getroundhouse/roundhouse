@@ -151,12 +151,11 @@ impl LiveSession {
             let _not_while_sending = self.queue_lock.lock().await;
             hub.blocking(write).await?
         };
-        let Some(Queuing { reading, account }) = queued else { return Ok((written, None)) };
-        // Queuing it moved when the person last did something in its workspace, if it changed the queue, and maybe
-        // when its account was last used.
-        let moved = reading.changed;
+        let Some(Queuing { reading, noted_active, account }) = queued else { return Ok((written, None)) };
+        // Queuing the person's prompt moved when they last did something in its workspace, if it changed the queue,
+        // and maybe when its account was last used.
         let session = self.changed_queue(reading);
-        if moved {
+        if noted_active {
             hub.announce_workspace(&self.workspace_id).await;
         }
         if let Some(account) = account {
@@ -237,7 +236,7 @@ impl LiveSession {
                     );
                 }
             };
-            match self.send_from_queue(&hub, next).await {
+            match self.send_from_queue(&hub, next, Sending::Queued).await {
                 Ok(to_deliver) => to_deliver,
                 Err(e) => {
                     return warn!(
@@ -272,7 +271,7 @@ impl LiveSession {
             let _no_changes_meanwhile = self.queue_lock.lock().await;
             let (id, wanted) = (self.id.clone(), client_msg_id);
             match hub.blocking(move |store| store.queued_prompt(&id, &wanted)).await {
-                Ok(Some(prompt)) => self.send_from_queue(&hub, prompt).await,
+                Ok(Some(prompt)) => self.send_from_queue(&hub, prompt, Sending::Queued).await,
                 // Sent already, or taken out.
                 Ok(None) => Ok(None),
                 Err(e) => Err(e),
@@ -292,25 +291,15 @@ impl LiveSession {
         }
     }
 
-    /// Sends the queued prompt now, unless the queue waits for the person. For a prompt the hub wrote that the agent
-    /// should have at its next chance, such as the person's answer to a proposal.
-    pub(crate) async fn send_now_unless_held(&self, client_msg_id: ClientMessageId) -> Result<(), ApiError> {
-        if self.state.lock().progress.queue.is_held() {
-            return Ok(());
-        }
-        let (reply, sent) = oneshot::channel();
-        self.command(Command::SendQueuedNow { client_msg_id, reply }).await?;
-        sent.await.map_err(|_| crate::error::internal("the session has stopped"))?.map(drop)
-    }
-
     /// The caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
     /// Returns nothing if the prompt was recorded already. A compaction is refused while the agent is on a turn, and
     /// stays queued. One with nothing to compact, since the agent never opened a conversation, is taken out, so the
-    /// queue goes on past it.
+    /// queue goes on past it. A prompt goes as `sending` says.
     pub(super) async fn send_from_queue(
         &self,
         hub: &Arc<Hub>,
         prompt: QueuedPrompt,
+        sending: Sending<'_>,
     ) -> Result<Option<Delivery>, ApiError> {
         let QueuedPrompt { client_msg_id, prompt, from, compaction } = prompt;
         if let Some(compaction) = compaction {
@@ -327,7 +316,7 @@ impl LiveSession {
                 }
             };
         }
-        let (seq, prompt) = self.record_carrying(hub, Some(client_msg_id), prompt, from, Sending::Queued).await?;
+        let (seq, prompt) = self.record_carrying(hub, Some(client_msg_id), prompt, from, sending).await?;
         Ok(prompt.map(|_| seq))
     }
 

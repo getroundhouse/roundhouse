@@ -22,7 +22,7 @@ fn recorded(hub: &Hub) -> PullRequestWatch {
 async fn what_an_open_follow_read_is_kept_across_a_restart_as_of_its_read() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.start_follow(follow()).await.unwrap();
+    hub.start_follow_asked(follow(), crate::store::Told::default(), None).await.unwrap();
     hub.observations_written().await;
     drop(hub);
 
@@ -43,7 +43,7 @@ async fn what_an_open_follow_read_is_kept_across_a_restart_as_of_its_read() {
 async fn an_ended_follows_record_keeps_its_last_read_and_the_hub_forgets_it() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.start_follow(follow()).await.unwrap();
+    hub.start_follow_asked(follow(), crate::store::Told::default(), None).await.unwrap();
 
     hub.cancel_wait(&"s".into(), "a".into()).await.unwrap();
 
@@ -51,7 +51,7 @@ async fn an_ended_follows_record_keeps_its_last_read_and_the_hub_forgets_it() {
     assert_eq!(recorded(&hub).read(), follow().watch.unwrap().read(), "the last read, frozen");
     let mut other = follow();
     other.id = "b".into();
-    hub.start_follow(other).await.unwrap();
+    hub.start_follow_asked(other, crate::store::Told::default(), None).await.unwrap();
     hub.observations_written().await;
     drop(hub);
     let db = Connection::open(dir.path().join("hub.db")).unwrap();

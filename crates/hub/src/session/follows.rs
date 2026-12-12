@@ -1,33 +1,39 @@
 use protocol::capability::turns::OwnTurn;
 use protocol::client::ApiError;
 use protocol::event::{EventBody, TaskKind};
-use protocol::model::{EndedWait, FollowId, Session};
+use protocol::model::{EndedWait, FollowId, Session, ToldBy};
 use tokio::sync::MutexGuard;
 use tracing::{info, warn};
 
 use super::{LiveSession, Origin};
 
 impl LiveSession {
-    /// A running CLI hears as it next asks after its task, and takes a turn to tell the agent. With no agent running,
-    /// its waits are taken off the list here, and the agent hears once it next starts, since its CLI lists the task
-    /// again then.
+    /// For a follow told by its task, a running CLI hears as it next asks after its task, and takes a turn to tell the
+    /// agent. With no agent running, its waits are taken off the list here, and the agent hears once it next starts,
+    /// since its CLI lists the task again then. One told through the queue tells the agent so at its next chance.
     pub(crate) async fn call_off_follow(&self, follow: FollowId) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        {
+        let told = {
             let starts = self.configuring.lock().await;
             let (id, at_ms) = (self.id.clone(), hub.now_ms());
-            if let Some(follow) = hub.blocking(move |store| store.call_off_session_follow(&id, &follow, at_ms)).await? {
-                info!(name: "wait.called_off", wait = %follow, session_id = %self.id, "The person called off a wait");
+            let called_off = hub.blocking(move |store| store.call_off_session_follow(&id, &follow, at_ms)).await?;
+            if let Some(follow) = &called_off {
+                info!(name: "wait.called_off", wait = %follow.id, session_id = %self.id, "The person called off a wait");
                 hub.wait_reads_settled().await;
+                hub.work_changed();
             }
             self.unlist_waits_holding(&starts).await?;
+            called_off.is_some_and(|follow| follow.told_by == ToldBy::Queue)
+        };
+        if told {
+            self.send_the_hubs_soon();
         }
         self.announce(&hub).await
     }
 
     /// Takes the waits off the list of the agent's tasks, so the chat is left idle if they were all it had there,
-    /// rather than at work, keeping the machine awake, until the next hub starts. Not while the hub has a follow open,
-    /// which they may be the CLI's copy of, since the list has its own IDs for them.
+    /// rather than at work, keeping the machine awake, until the next hub starts. Not while the hub has a follow told
+    /// by its task open, which they may be the CLI's copy of, since the list has its own IDs for them.
     pub(crate) async fn unlist_waits(&self) -> Result<(), ApiError> {
         let starts = self.configuring.lock().await;
         self.unlist_waits_holding(&starts).await
@@ -41,7 +47,8 @@ impl LiveSession {
             return Ok(());
         }
         let (hub, id) = (self.hub()?, self.id.clone());
-        if hub.blocking(move |store| store.get_session(&id)).await?.session.follows.is_empty() {
+        let follows = hub.blocking(move |store| store.get_session(&id)).await?.session.follows;
+        if !follows.iter().any(|follow| follow.told_by.is_task()) {
             self.record(Origin::Hub, EventBody::AgentTasks { tasks: left, stopped: Vec::new() }, None).await?;
         }
         Ok(())

@@ -118,7 +118,17 @@ impl PullRequests {
         self.0.lock().stacks.push(numbers.to_vec());
     }
 
+    /// Takes every pull request out of the stack it was put in, as when each is retargeted onto `main`.
+    pub fn unstack(&self) {
+        self.0.lock().stacks.clear();
+    }
+
     /// Its pull requests are then found only by its name, as once GitHub deletes it as its pull request merges.
+    /// GitHub no longer has `number`, as for one it deleted, so it answers that there's none.
+    pub fn remove(&self, number: u64) {
+        self.0.lock().states.remove(&number);
+    }
+
     pub fn delete_branch(&self, branch: &str) {
         self.0.lock().deleted.push(branch.to_string());
     }

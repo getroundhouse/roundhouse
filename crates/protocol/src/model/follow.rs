@@ -1,9 +1,10 @@
-//! What the hub keeps of an agent following pull requests. Each is told by the task of the wait tool that started it,
-//! so it ends once, as against a monitor, which wakes the agent each time. A chat can have several open.
+//! What the hub keeps of an agent following pull requests. One told by the task of the wait tool that started it ends
+//! at the first problem. One told through its chat's queue tells each event once, and goes on past a problem until its
+//! condition. A chat can have several open.
 
 use serde::{Deserialize, Serialize};
 
-use super::{FollowId, SessionId, ToolUseId, WorkspaceId};
+use super::{CheckState, FollowId, PrState, PullRequest, SessionId, ToolUseId, WorkspaceId};
 
 /// Its serialized form is the one a wait had, since a worker's wait asks carry it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -26,6 +27,32 @@ pub struct Follow {
     /// request.
     #[serde(default, rename = "watching", skip_serializing_if = "Option::is_none")]
     pub watch: Option<Box<super::PullRequestWatch>>,
+    /// Left out for one told by its task, so every wait kept from before follows were told any other way reads as one.
+    #[serde(default, skip_serializing_if = "ToldBy::is_task")]
+    pub told_by: ToldBy,
+}
+
+/// How what happens on a follow reaches its agent, which is one way only, since an agent told both ways would hear it
+/// twice.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ToldBy {
+    /// The MCP task of the wait tool an older worker gave its agent, which the agent asks after. It ends at the first
+    /// problem, as that tool says.
+    #[default]
+    Task,
+    /// A prompt the hub writes into the following chat's queue for each event. It keeps going past a problem until its
+    /// `until`.
+    Queue,
+    /// One a newer hub wrote.
+    #[serde(other)]
+    Unknown,
+}
+
+impl ToldBy {
+    pub fn is_task(&self) -> bool {
+        matches!(self, ToldBy::Task)
+    }
 }
 
 /// What ends a follow, beyond the pull request being done or needing the agent, which always do.
@@ -44,6 +71,24 @@ pub enum FollowUntil {
     /// One a newer worker sent, which waits as `Done` does.
     #[serde(other)]
     Unknown,
+}
+
+impl FollowUntil {
+    /// The checks of `pull_request` that failed which a follow until this goes by: every check for one until all of
+    /// them pass, and otherwise the required ones. None while it isn't open, or while the merge queue has it, since the
+    /// queue owns one it's merging.
+    pub fn failed_checks(self, pull_request: &PullRequest) -> Vec<&str> {
+        let summary = pull_request.said();
+        if summary.state != PrState::Open || summary.queue.is_some_and(super::QueueState::holds) {
+            return Vec::new();
+        }
+        let every = self == FollowUntil::AllChecks;
+        let checks = pull_request.checks_said().into_iter().flat_map(|checks| &checks.checks);
+        checks
+            .filter(|check| (every || check.required) && check.state == CheckState::Failed)
+            .map(|check| check.name.as_str())
+            .collect()
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,9 +118,11 @@ pub enum FollowEnd {
     NeedsRebase,
     TimedOut,
     Unavailable,
-    /// Called off by its agent, or by closing its chat or archiving its workspace.
+    /// Called off by its agent. One told by its task is also called off this way by closing its chat or archiving its
+    /// workspace.
     Cancelled,
-    /// Called off by the person, with Stop on its line.
+    /// Called off by the person, with Stop on its line. One told through its chat's queue is also called off this way
+    /// by closing its chat or archiving its workspace, which the person does too.
     CalledOffByPerson,
     /// Called off by a subsequent wait on a hub that allows one active wait per chat.
     Replaced,
@@ -134,6 +181,14 @@ impl From<&Follow> for EndedWait {
 }
 
 impl Follow {
+    /// Those it was asked to follow, rather than the ones below them in their stacks, which it reads too.
+    pub fn followed(&self) -> Vec<super::PullRequestNumber> {
+        match &self.watch {
+            Some(watch) => watch.requested.numbers().to_vec(),
+            None => super::PullRequestNumber::try_from(self.number).into_iter().collect(),
+        }
+    }
+
     pub fn watching(&self) -> Watching {
         match &self.watch {
             Some(watch) => Watching::PullRequests {
@@ -170,6 +225,37 @@ impl Follow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{checked, pull_request};
+    use crate::model::QueueState;
+
+    /// The fixture's checks are all required, so one optional failure is added to tell the two kinds of follow apart.
+    #[test]
+    fn a_follow_goes_by_the_failed_checks_it_counts_while_its_pull_request_is_open_and_out_of_the_queue() {
+        let mut failing = checked(pull_request(7), 1, 1, 0);
+        let optional = |checks: &mut crate::model::Checks| {
+            let mut extra = checks.checks[1].clone();
+            (extra.name, extra.required) = ("lint".into(), false);
+            checks.checks.push(extra);
+        };
+        optional(&mut failing.checks.as_mut().unwrap().said);
+        let with = |change: &dyn Fn(&mut crate::model::Summary)| {
+            let mut pr = failing.clone();
+            change(&mut pr.summary.said);
+            pr
+        };
+        let (queued, merged) =
+            (with(&|pr| pr.queue = Some(QueueState::Queued)), with(&|pr| pr.state = PrState::Merged));
+        let left = with(&|pr| pr.queue = Some(QueueState::Unmergeable));
+        let required = FollowUntil::RequiredChecks.failed_checks(&failing);
+
+        assert_eq!(FollowUntil::AllChecks.failed_checks(&failing).len(), required.len() + 1, "and the optional one");
+        assert_eq!(required.len(), 1);
+        assert_eq!(FollowUntil::Merged.failed_checks(&failing), required);
+        assert_eq!(FollowUntil::RequiredChecks.failed_checks(&left), required, "the queue gave it up");
+        for held in [&queued, &merged] {
+            assert_eq!(FollowUntil::AllChecks.failed_checks(held), Vec::<&str>::new());
+        }
+    }
 
     #[test]
     fn a_follow_reads_back_as_itself_and_one_from_a_newer_hub_reads_as_unknown() {
@@ -183,12 +269,14 @@ mod tests {
             started_at_ms: 5,
             watch: None,
             ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::LeftQueue }),
+            told_by: ToldBy::Queue,
         };
         let json = serde_json::to_string(&follow).unwrap();
 
         assert_eq!(serde_json::from_str::<Follow>(&json).unwrap(), follow);
         let newer: FollowEnd = serde_json::from_str(r#""reverted""#).unwrap();
         let until: FollowUntil = serde_json::from_str(r#""review""#).unwrap();
-        assert_eq!((newer, until), (FollowEnd::Unknown, FollowUntil::Unknown));
+        let told_by: ToldBy = serde_json::from_str(r#""a_monitor""#).unwrap();
+        assert_eq!((newer, until, told_by), (FollowEnd::Unknown, FollowUntil::Unknown, ToldBy::Unknown));
     }
 }

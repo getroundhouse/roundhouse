@@ -354,7 +354,7 @@ pub(super) fn interrupt(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Res
     }
     let exited =
         EventBody::AgentExited { reason: ExitReason::HubRestart, code: None, signal: None, stderr_tail: vec![] };
-    progress.outlive_this_hub(store.sessions_following()?.contains(id));
+    progress.outlive_this_hub(store.sessions_following_by_task()?.contains(id));
     progress.record_in(store, id, exited)
 }
 

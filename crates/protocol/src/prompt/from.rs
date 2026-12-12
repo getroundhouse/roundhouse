@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ProposalId, RevisionNumber};
+use crate::model::{FollowId, FollowNews, ProposalId, RevisionNumber};
 
 /// A client draws a prompt the hub wrote for what it is, and the hub doesn't count it as the person's words, such as
 /// when it names a chat. The person's prompts are sent without it, so a prompt from before it was said is theirs.
@@ -12,6 +12,8 @@ pub enum PromptFrom {
     /// The hub telling the agent the person's response to a proposal. The revision says its kind, so a prompt for any
     /// kind is written alike.
     ProposalResponse { proposal: ProposalId, revision: RevisionNumber },
+    /// The hub telling the agent what happened on one of the chat's follows told through its queue.
+    Follow { follow: FollowId, news: FollowNews },
     /// One this build doesn't know, from a newer hub, which isn't the person's.
     #[serde(other)]
     Unknown,
@@ -30,7 +32,21 @@ impl PromptFrom {
 #[cfg(test)]
 mod tests {
     use super::PromptFrom;
-    use crate::model::RevisionNumber;
+    use crate::model::{FollowNews, PullRequestNumber, RevisionNumber};
+
+    #[test]
+    fn the_hubs_news_of_a_follow_says_which_follow_and_isnt_the_persons() {
+        let news = FollowNews::Gone { pull_request: PullRequestNumber::try_from(7).unwrap() };
+        let told = PromptFrom::Follow { follow: "f".into(), news };
+
+        let sent = serde_json::to_value(&told).unwrap();
+
+        let form =
+            serde_json::json!({"from": "follow", "follow": "f", "news": {"happened": "gone", "pull_request": 7}});
+        assert_eq!(sent, form);
+        assert_eq!(serde_json::from_value::<PromptFrom>(sent).unwrap(), told);
+        assert_eq!((told.is_person(), told.responds_to()), (false, None));
+    }
 
     #[test]
     fn the_hubs_answer_says_its_proposal_and_one_from_a_newer_hub_isnt_the_persons() {

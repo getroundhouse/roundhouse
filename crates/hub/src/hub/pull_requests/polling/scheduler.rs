@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use github::BRANCHES_A_QUERY;
+use github::{BRANCHES_A_QUERY, Unread};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{PullRequestFound, Workspace};
 use tokio::time::Instant;
@@ -125,7 +125,7 @@ impl Hub {
             if let Some(error) = unfinished(&ended, limits) {
                 for (id, before) in before {
                     hub.pull_requests.wait_longer_than(&id, before);
-                    hub.remote_follows_failed(&id, None, &error, &[]).await;
+                    hub.remote_follows_failed(&id, None, Unread::whole(error.clone())).await;
                     hub.github_read_ended(&id, ReadWent::Failed, Heard::Nothing);
                 }
             }

@@ -1,9 +1,9 @@
-use protocol::model::FollowUntil;
+use protocol::model::{FollowUntil, PullRequestNumber, ToldBy};
 
 use super::*;
 use crate::store::columns::OneValue;
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Ended, Move};
+use crate::store::{Ended, Move, Told, ToldProblem};
 
 fn archive(store: &Store) -> protocol::model::Workspace {
     store.start_move(&"w".into(), Move::Archive).unwrap().expect("it was ready");
@@ -21,6 +21,7 @@ fn follow(id: &str) -> Follow {
         watch: None,
         started_at_ms: 1,
         ended: None,
+        told_by: ToldBy::Task,
     }
 }
 
@@ -122,7 +123,10 @@ fn a_chats_open_follow_is_called_off_by_its_id_and_no_other() {
     store.end_follow(&"a".into(), FollowEnded { at_ms: 2, how: FollowEnd::Merged }).unwrap();
     store.start_follow(&Follow { call: Some("toolu_2".into()), ..follow("b") }).unwrap();
     store.start_follow(&Follow { session_id: "t".into(), ..follow("c") }).unwrap();
-    let call_off = |follow: &str, at_ms| store.call_off_session_follow(&"s".into(), &follow.into(), at_ms).unwrap();
+    let call_off = |follow: &str, at_ms| {
+        let called_off = store.call_off_session_follow(&"s".into(), &follow.into(), at_ms).unwrap();
+        called_off.map(|follow| follow.id)
+    };
 
     let (ended, elsewhere, called_off) = (call_off("a", 3), call_off("c", 3), call_off("b", 3));
     store.start_follow(&Follow { call: Some("toolu_3".into()), ..follow("d") }).unwrap();
@@ -317,6 +321,7 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
     assert_eq!(named("%waits%"), Vec::<String>::new(), "nothing by the old names");
     let made_again = [
         "follows",
+        "follows_by_ask",
         "follows_end_with_chat",
         "follows_end_with_workspace",
         "follows_move_session_on_end",
@@ -328,4 +333,35 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
     assert_eq!(named("follows%"), made_again);
     assert_eq!(how(&store, "open"), Some(FollowEnded { at_ms: 9, how: FollowEnd::Cancelled }));
     assert_eq!(how(&store, "ended").map(|ended| ended.how), Some(FollowEnd::ChecksPassed), "as it ended");
+}
+
+/// As every one kept before follows were told any other way was, having told nothing. One told through the queue reads
+/// back so, in its record and in its chat's, which the store reads apart, and keeps what it has told beside it.
+#[test]
+fn a_follow_kept_before_the_queue_told_any_is_told_by_its_task_and_one_told_through_the_queue_keeps_what_it_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let rows = format!(
+        "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
+             VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);
+         INSERT INTO follows (id, session_id, workspace_id, number, call, until, started_at_ms)
+             VALUES ('kept', 's', 'w', 7, 'toolu_kept', 'checks', 1);"
+    );
+    let before = crate::store::schema::BEFORE_TOLD_THROUGH_THE_QUEUE;
+    let store = crate::store::older::store_from_before(dir.path(), before, &rows);
+    let queued = Follow { told_by: ToldBy::Queue, started_at_ms: 2, ..follow("told") };
+    let mut told = Told::default();
+    told.of_mut(PullRequestNumber::try_from(7).unwrap()).keep(ToldProblem::Draft);
+
+    store.start_follow_asked(&queued, &told, None).unwrap();
+
+    assert_eq!(store.follow(&"kept".into()).unwrap(), follow("kept"));
+    assert_eq!(store.follow(&"told".into()).unwrap(), queued);
+    assert_eq!(store.get_session(&"s".into()).unwrap().session.follows, [follow("kept"), queued]);
+    let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
+    let kept = |id: &str| -> Told {
+        let json: String = conn.query_row("SELECT told FROM follows WHERE id = ?", [id], OneValue::read).unwrap();
+        serde_json::from_str(&json).unwrap()
+    };
+    assert_eq!((kept("kept"), kept("told")), (Told::default(), told));
 }

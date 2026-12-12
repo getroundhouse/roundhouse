@@ -33,27 +33,54 @@ pub(in crate::hub::follows) fn baseline(snapshot: &PullRequestsSnapshot) -> Vec<
         .collect()
 }
 
+/// For a follow told by its task, which ends at the first problem.
+///
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
 pub(in crate::hub::follows) fn observe(follow: &mut Follow, snapshot: &PullRequestsSnapshot, at_ms: i64) {
+    let Some(scoped) = rescoped(follow, snapshot) else { return };
     let Some(watch) = &mut follow.watch else { return };
+    let changed = topology(watch, &scoped, snapshot);
+    keep_read(watch, scoped, snapshot, at_ms, |_| true);
+    if let Some(affected) = changed {
+        watch.affected = affected;
+        follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::StackChanged });
+    } else {
+        judge(follow, at_ms);
+    }
+}
+
+/// The read as the follow's scope has it now, unless it says nothing newer than what the follow has.
+pub(super) fn rescoped(follow: &Follow, snapshot: &PullRequestsSnapshot) -> Option<PullRequestsSnapshot> {
+    let watch = follow.watch.as_ref()?;
     // One read before the snapshot the follow has, which can finish after it, as a read in the background that began
     // before a follow's start read, says nothing newer.
     if follow.ended.is_some()
         || watch.snapshot.repository != snapshot.repository
         || snapshot.observed_at_ms < watch.snapshot.observed_at_ms
     {
-        return;
+        return None;
     }
     // A foreground read may omit a lower PR that has left the stack. Only a read covering the prior scope
     // can distinguish an expected merge from a changed dependency; scheduled reads include that history.
     if watch.snapshot.pull_requests.iter().any(|row| snapshot.get(row.number).is_none()) {
-        return;
+        return None;
     }
-    let Some(mut scoped) = scope(snapshot, &watch.requested) else { return };
-    let changed = topology(watch, &scoped, snapshot);
+    scope(snapshot, &watch.requested)
+}
+
+/// What the follow last read, `scoped`, with each it watched before that has left its scope and is `kept`, as
+/// `snapshot` has it.
+pub(super) fn keep_read(
+    watch: &mut PullRequestWatch,
+    mut scoped: PullRequestsSnapshot,
+    snapshot: &PullRequestsSnapshot,
+    at_ms: i64,
+    kept: impl Fn(&PullRequest) -> bool,
+) {
     // Keep merged lower entries in the result, and record the current state of removed entries for diagnosis.
     for previous in &watch.snapshot.pull_requests {
         if scoped.get(previous.number).is_none()
-            && let Some(now) = snapshot.get(previous.number)
+            && let Some(now) = snapshot.get(previous.number).filter(|now| kept(now))
         {
             scoped.pull_requests.push(now.clone());
         }
@@ -61,12 +88,6 @@ pub(in crate::hub::follows) fn observe(follow: &mut Follow, snapshot: &PullReque
     watch.snapshot = scoped;
     watch.last_attempt_at_ms = at_ms;
     watch.read_error = None;
-    if let Some(affected) = changed {
-        watch.affected = affected;
-        follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::StackChanged });
-    } else {
-        judge(follow, at_ms);
-    }
 }
 
 fn topology(
@@ -92,6 +113,9 @@ fn topology(
     (!changed.is_empty()).then_some(changed)
 }
 
+/// Ends a follow told by its task at its first problem, as [`blocker`] finds them.
+///
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
 pub(in crate::hub::follows) fn judge(follow: &mut Follow, at_ms: i64) {
     if follow.ended.is_some() {
         return;
@@ -118,6 +142,10 @@ pub(in crate::hub::follows) fn judge(follow: &mut Follow, at_ms: i64) {
     }
 }
 
+/// The problems a follow told through the queue tells are found apart from these, in `told_problems`, since it goes on
+/// past each.
+///
+/// Goes at worker protocol 8: a worker of protocol 6 from before follows starts one told by its task.
 fn blocker(row: &PullRequest, seen: Option<&WaitBaseline>, until: FollowUntil) -> Option<FollowEnd> {
     let pr = row.said();
     let history = row.history_said();
@@ -151,14 +179,10 @@ fn blocker(row: &PullRequest, seen: Option<&WaitBaseline>, until: FollowUntil) -
     if until == FollowUntil::Merged && pr.is_draft {
         return Some(FollowEnd::Draft);
     }
-    let all = until == FollowUntil::AllChecks;
-    (row.checks_said().iter())
-        .flat_map(|checks| &checks.checks)
-        .any(|check| (all || check.required) && check.state == CheckState::Failed)
-        .then_some(FollowEnd::ChecksFailed)
+    (!until.failed_checks(row).is_empty()).then_some(FollowEnd::ChecksFailed)
 }
 
-fn satisfied(row: &PullRequest, until: FollowUntil) -> bool {
+pub(super) fn satisfied(row: &PullRequest, until: FollowUntil) -> bool {
     let pr = row.said();
     if pr.state == PrState::Merged {
         return true;
@@ -182,22 +206,11 @@ fn satisfied(row: &PullRequest, until: FollowUntil) -> bool {
     }
 }
 
-pub(in crate::hub::follows) fn expire(follow: &mut Follow, at_ms: i64) {
-    if follow.ended.is_none()
-        && follow.watch.as_ref().is_some_and(|watch| watch.deadline_at_ms.is_some_and(|deadline| deadline <= at_ms))
-    {
-        follow.ended = Some(FollowEnded { at_ms, how: FollowEnd::TimedOut });
-    }
-}
-
 /// Whether the one under it is an ancestor of its head, where its stack was read.
-fn linear(row: &PullRequest) -> Option<bool> {
+pub(super) fn linear(row: &PullRequest) -> Option<bool> {
     row.stack_said().and_then(|stack| stack.linear)
 }
 
-fn queued(row: &PullRequest) -> bool {
-    matches!(
-        row.said().queue,
-        Some(QueueState::AwaitingChecks | QueueState::Locked | QueueState::Mergeable | QueueState::Queued)
-    )
+pub(super) fn queued(row: &PullRequest) -> bool {
+    row.said().queue.is_some_and(QueueState::holds)
 }

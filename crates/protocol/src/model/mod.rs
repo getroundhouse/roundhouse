@@ -11,6 +11,7 @@ mod draft;
 mod file_patches;
 mod files;
 mod follow;
+mod follow_news;
 mod git;
 mod github_account;
 mod heard_limits;
@@ -61,7 +62,8 @@ pub use files::{
     ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, MAX_TEXT_BYTES, OpenedText,
     PageLine, WorktreeFiles,
 };
-pub use follow::{EndedWait, Follow, FollowEnd, FollowEnded, FollowUntil, Watching};
+pub use follow::{EndedWait, Follow, FollowEnd, FollowEnded, FollowUntil, ToldBy, Watching};
+pub use follow_news::FollowNews;
 pub use git::{GitDiff, GitFile, GitStatus};
 pub use github_account::{
     GhLogin, GhLoginWorks, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
