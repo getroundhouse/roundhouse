@@ -2,10 +2,10 @@
 //! installed.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use process::Program;
 use protocol::worker::GithubCredential;
 
 use super::files::ANSWER;
@@ -16,20 +16,7 @@ const UNREADABLE: &str =
 /// The program and arguments, after which the helper is given the worker's directory of files, and then git's action.
 /// The worker's own binary, whose hidden command runs [`answer_credential_request`].
 #[derive(Clone, Debug)]
-pub struct CredentialHelper {
-    pub(super) program: PathBuf,
-    pub(super) args: Vec<OsString>,
-}
-
-impl CredentialHelper {
-    pub fn new(program: impl Into<PathBuf>, args: impl IntoIterator<Item = impl Into<OsString>>) -> Self {
-        Self { program: program.into(), args: args.into_iter().map(Into::into).collect() }
-    }
-
-    pub(super) fn words(&self) -> Vec<OsString> {
-        std::iter::once(self.program.clone().into_os_string()).chain(self.args.iter().cloned()).collect()
-    }
-}
+pub struct CredentialHelper(pub Program);
 
 /// For `get` of `https://github.com`, answers with the account the worker was given, whatever username the remote
 /// names. For a block, says why on `said` and tells git to stop, so git asks no other helper and prompts for nothing.

@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::process::Command;
 
-use process::Environment;
 use process::testing::git;
+use process::{Environment, Program};
 use protocol::worker::GithubCredential;
 
 use super::super::{CredentialHelper, GitEnvironment, required_environment};
@@ -10,7 +10,7 @@ use super::ada;
 use crate::testing::given;
 
 fn git_environment(state: &Path, machine: Environment) -> GitEnvironment {
-    GitEnvironment::new(state, &CredentialHelper::new("/opt/roundhoused", ["git-credential", "--"]), machine)
+    GitEnvironment::new(state, &CredentialHelper(Program::new("/opt/roundhoused", ["git-credential", "--"])), machine)
 }
 
 /// What git run with `given` has for `key`, outside any repository.

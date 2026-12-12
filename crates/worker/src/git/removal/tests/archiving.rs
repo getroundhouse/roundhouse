@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use process::Program;
 use protocol::worker::{RemoveWorkspace, RepoSource};
 
 use super::super::*;
@@ -21,7 +22,7 @@ impl Drop for Release {
 
 /// Deletes as the product's own command does, without needing its binary.
 pub(super) fn deleter() -> Deleter {
-    Deleter::new("/bin/rm", ["-rf", "--"])
+    Deleter(Program::new("/bin/rm", ["-rf", "--"]))
 }
 
 pub(super) struct Archived {
@@ -128,7 +129,7 @@ fn archiving_returns_before_the_files_are_deleted_and_they_go_after_the_worker_h
     let released = archived.dir.path().join("released");
     // It gives up once the test's directory has gone too, which a failed test deletes as it lets the deleter go.
     let script = "until [ -f \"$0\" ] || [ ! -d \"${0%/*}\" ]; do sleep 0.01; done; exec /bin/rm -rf -- \"$@\"";
-    let held = Deleter::new("/bin/sh", ["-c", script, released.to_str().unwrap()]);
+    let held = Deleter(Program::new("/bin/sh", ["-c", script, released.to_str().unwrap()]));
     let release = Release(released);
 
     let returned =

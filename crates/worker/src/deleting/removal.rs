@@ -1,29 +1,21 @@
-use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use process::Environment;
+use process::{Environment, Program};
 use tokio::process::Command;
 use tracing::warn;
 
 /// The program that deletes trees, given their paths after its own arguments.
 #[derive(Clone, Debug)]
-pub struct Deleter {
-    pub(super) program: PathBuf,
-    pub(super) args: Vec<OsString>,
-}
+pub struct Deleter(pub Program);
 
 impl Deleter {
-    pub fn new(program: impl Into<PathBuf>, args: impl IntoIterator<Item = impl Into<OsString>>) -> Self {
-        Self { program: program.into(), args: args.into_iter().map(Into::into).collect() }
-    }
-
     /// Returns without waiting. In a new process group, so nothing that stops this worker's group stops it.
     /// *Unconfirmed:* giving it what every process is given.
     pub(crate) fn start(&self, given: &Environment, paths: &[PathBuf]) {
-        let mut command = Command::new(&self.program);
-        command.args(&self.args).args(paths).stdin(Stdio::null()).stdout(Stdio::null());
+        let mut command = Command::from(self.0.command());
+        command.args(paths).stdin(Stdio::null()).stdout(Stdio::null());
         process::own_group(command.as_std_mut());
         given.apply(command.as_std_mut());
         match command.spawn() {
@@ -50,7 +42,7 @@ impl Deleter {
             Err(e) => {
                 warn!(
                     name: "worktree.delete_unstarted",
-                    program = %self.program.display(),
+                    program = %self.0.path.display(),
                     error = %e,
                     "Couldn't start deleting worktrees moved aside"
                 );

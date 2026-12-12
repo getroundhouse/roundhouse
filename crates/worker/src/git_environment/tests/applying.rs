@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use process::Program;
 use protocol::client::ErrorCode;
 use protocol::worker::GithubCredential;
 
@@ -10,7 +11,7 @@ use super::settings::git_config;
 use crate::testing::given;
 
 fn git_environment(state: &Path) -> GitEnvironment {
-    GitEnvironment::new(state, &CredentialHelper::new("/opt/roundhoused", ["git-credential", "--"]), given())
+    GitEnvironment::new(state, &CredentialHelper(Program::new("/opt/roundhoused", ["git-credential", "--"])), given())
 }
 
 fn config_given(git_environment: &GitEnvironment) -> Option<String> {
