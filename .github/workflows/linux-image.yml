@@ -18,6 +18,8 @@ on:
       - .github/install-linux-packages.sh
       - .github/workflows/linux-image.yml
       - tools/ci/warm-linux-image.sh
+      - tools/ci/linux-packages.sh
+      - tools/ci/pinned-zig.sh
       - tools/ci/linux-image/**
   workflow_dispatch:
 
