@@ -7,19 +7,16 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AnyView, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, relative,
+    AnyView, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, relative,
 };
 use look::{LineText, RightClickMenu as _, Tooltipped as _};
 
 use super::frame::{frame, glyph, lead, opening, still_icon};
+use super::parts::{Part, runs};
 use crate::calls::lines::Counts;
 use crate::find::{self, Marks, Part as Text};
 use crate::rows::tools::Toggle;
-
-/// How readily a summary shrinks, against 1 for the rest of a line, so it's cut off first, and a chip that gives way,
-/// or code, only once it's gone.
-const SUMMARY_GIVES_WAY: f32 = 1000.0;
 
 /// The most of its row a title takes when something follows it there, so what follows has room.
 const TITLE_BESIDE_PARTS: f32 = 0.7;
@@ -86,17 +83,6 @@ type OnToggle = Rc<dyn Fn(&mut App)>;
 /// scrolled.
 pub(in crate::rows) type Preview = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
-pub(super) enum Part {
-    Pill(SharedString, Marks),
-    Chip(look::Chip),
-    Badge(look::Badge),
-    Code(SharedString),
-    Note(SharedString),
-    /// Faint, cut off with an ellipsis where the line ends.
-    Summary(SharedString),
-    Counts(Counts),
-}
-
 impl CallLine {
     /// Open, so what the call did shows under it, with its chevron down and no preview.
     pub fn open(mut self, open: bool) -> Self {
@@ -138,6 +124,12 @@ impl CallLine {
     /// Faint, and never cut off, such as when it happened.
     pub fn note(self, text: impl Into<SharedString>) -> Self {
         self.part(Part::Note(text.into()))
+    }
+
+    /// A note set apart from what's before it, such as who did what the line says, with a dot the line draws only where
+    /// something is before it on its row.
+    pub fn set_apart(self, text: impl Into<SharedString>) -> Self {
+        self.part(Part::SetApart(text.into()))
     }
 
     /// Faint, cut off with an ellipsis where the line ends.
@@ -202,7 +194,7 @@ impl CallLine {
     fn still_label(&self) -> String {
         let mut parts = vec![self.title.as_ref()];
         for part in &self.parts {
-            if let Part::Note(note) = part {
+            if let Part::Note(note) | Part::SetApart(note) = part {
                 parts.push(note.as_ref());
             }
         }
@@ -270,78 +262,6 @@ pub(super) fn title(title: impl IntoElement, followed: bool, line_text: &LineTex
     let title = div().id("title").overflow_hidden().text_ellipsis().child(title);
     let title = if followed { title.flex_none().max_w(relative(TITLE_BESIDE_PARTS)) } else { title.min_w_0() };
     line_text.body.set(title).test_support()
-}
-
-/// Each part, with words beside words a word's space apart rather than a part's, so they read as one sentence.
-pub(super) fn runs(parts: Vec<Part>, line_text: &LineText, cx: &App) -> Vec<AnyElement> {
-    grouped(parts).into_iter().map(|run| together(run, line_text, cx)).collect()
-}
-
-/// The parts, with words beside words in one run.
-pub(super) fn grouped(parts: Vec<Part>) -> Vec<Vec<Part>> {
-    let mut runs: Vec<Vec<Part>> = Vec::new();
-    for part in parts {
-        match runs.last_mut() {
-            Some(run) if part.is_words() && run.last().is_some_and(Part::is_words) => run.push(part),
-            _ => runs.push(vec![part]),
-        }
-    }
-    runs
-}
-
-/// A part on its own, or words beside each other, which give way as a summary among them does.
-pub(super) fn together(mut run: Vec<Part>, line_text: &LineText, cx: &App) -> AnyElement {
-    if run.len() == 1 {
-        return run.remove(0).render(line_text, cx);
-    }
-    let gives_way = run.iter().any(|part| matches!(part, Part::Summary(_)));
-    h_flex()
-        .gap(look::Space::XSmall)
-        .min_w_0()
-        .map(|words| if gives_way { words.flex_shrink(SUMMARY_GIVES_WAY) } else { words.flex_none() })
-        .children(run.into_iter().map(|part| part.render(line_text, cx)))
-        .into_any_element()
-}
-
-impl Part {
-    /// Words, which read on into words beside them.
-    fn is_words(&self) -> bool {
-        matches!(self, Part::Note(_) | Part::Summary(_))
-    }
-
-    /// Code, a note, a summary and counts go on the title's baseline. A pill and a chip are shapes, so they're centred.
-    pub(super) fn render(self, line_text: &LineText, cx: &App) -> AnyElement {
-        let colors = look::colors(cx);
-        match self {
-            Part::Pill(text, marks) => {
-                look::pill(look::PillKind::Plain, find::marked(text, &marks, &[], None)).into_any_element()
-            }
-            Part::Chip(chip) => chip.into_any_element(),
-            Part::Badge(badge) => badge.into_any_element(),
-            Part::Code(text) => line_text
-                .code
-                .set(div().min_w_0().overflow_hidden().text_ellipsis().text_color(colors.text_faint).child(text))
-                .into_any_element(),
-            Part::Note(text) => {
-                line_text.body.set(div().flex_none().text_color(colors.text_faint).child(text)).into_any_element()
-            }
-            Part::Summary(text) => line_text
-                .body
-                .set(
-                    div()
-                        .flex_shrink(SUMMARY_GIVES_WAY)
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .text_color(colors.text_faint)
-                        .child(text),
-                )
-                .into_any_element(),
-            Part::Counts(Counts { added, removed }) => {
-                look::lines_changed(look::LinesKind::Plain, added, removed).placed(&line_text.code).into_any_element()
-            }
-        }
-    }
 }
 
 /// The start of the first line of `text`, without the marks for code and emphasis, which the line can't draw.

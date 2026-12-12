@@ -18,7 +18,7 @@ use super::super::around::{Around, Heard};
 use super::super::line::{SIZE, still_icon};
 use super::super::prompt::{Prompt, prompt_bubble};
 use super::super::{Shared, empty, from_blocks, render_event, row, thinking, turn_times};
-use super::background;
+use super::{background, following};
 use crate::attachments::Carried;
 use crate::find::{FindLook, Part};
 use crate::folds::Folds;
@@ -70,8 +70,7 @@ pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, window: &W
     }
     // Left going by a turn, or started during one.
     after.extend(background::lines(&at_work.background, folds, tool_servers, shared, window, cx));
-    let wait = at_work.waits.iter().map(|open| background::wait_line(open, shared, window, cx));
-    after.extend(wait.map(IntoElement::into_any_element));
+    after.extend(at_work.follows.iter().map(|open| following::line(open, shared, window, cx)));
     if waiting.is_empty() {
         if written.is_empty() && after.is_empty() {
             return empty();
@@ -156,7 +155,7 @@ fn thought(text: String, window: &Window, cx: &App) -> Div {
     tail_line(window, cx).child(still_icon(thinking::ICON, window, cx)).child(clipped(text))
 }
 
-pub(crate) fn clipped(text: String) -> Div {
+pub(super) fn clipped(text: String) -> Div {
     div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(text)
 }
 

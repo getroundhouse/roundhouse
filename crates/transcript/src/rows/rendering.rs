@@ -11,15 +11,17 @@ use gpui_kit::{
 use look::{LineText, MovingMarks, Typeset as _};
 use notices::{agent_exited, notice};
 use prompt::{Prompt, prompt_bubble};
+use protocol::attachment::Attachment;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::Seq;
+use protocol::model::{ClientMessageId, PromptFrom, Seq};
+use protocol::prompt::Prompt as SentPrompt;
 use protocol::tail::Tail;
 use tail::{EndOfChat, Waiting, render_tail};
 
 use super::{
-    alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, message, mode, notices,
-    own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
+    alone, around, asked, cache_rule, column, compaction, conversation_rule, failed_request, follow_news, message,
+    mode, notices, own_turn, plan_card, prompt, tail, tools, turn_end, update_rule,
 };
 use crate::find::{FindLook, Marks};
 use crate::item_key::ItemKey;
@@ -230,13 +232,8 @@ pub(super) fn render_event(
             update_rule::line(seq, from, build, window, cx)
         }
         EventBody::ConversationStarted { .. } => conversation_rule::line(seq, event.ts_ms, window, cx),
-        EventBody::UserPrompt { .. } if let Some(answers) = &around.answers => {
-            tools::proposal::answered(seq, answers, around.prompt, shared, window, cx)
-        }
-        EventBody::UserPrompt { client_msg_id, prompt, .. } => {
-            let key = ItemKey::prompt(seq, client_msg_id.as_ref());
-            let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at: prompt_at };
-            prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
+        EventBody::UserPrompt { client_msg_id, prompt, from } => {
+            prompted((seq, client_msg_id.as_ref(), prompt, from), around, prompt_at, shared, find, window, cx)
         }
         EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
             message::draw(seq, blocks, around, shared, find, window, cx)
@@ -273,6 +270,28 @@ pub(super) fn render_event(
         | EventBody::ApprovalResolved { .. }
         | EventBody::Unknown => empty(),
     }
+}
+
+/// What the hub wrote to tell the agent the person's answer to a proposal, or news of a follow, is drawn as a line
+/// saying so, and anything else as what the person said, at `at`.
+fn prompted(
+    (seq, client_msg_id, prompt, from): (Seq, Option<&ClientMessageId>, &SentPrompt<Attachment>, &PromptFrom),
+    around: &Around,
+    at: TextAt,
+    shared: &Shared,
+    find: &FindLook,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    if let Some(answers) = &around.answers {
+        return tools::proposal::answered(seq, answers, around.prompt, shared, window, cx);
+    }
+    let key = ItemKey::prompt(seq, client_msg_id);
+    if let PromptFrom::Follow { news, .. } = from {
+        return follow_news::line(seq, &key, news, &prompt.text, around.prompt, shared);
+    }
+    let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at };
+    prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
 }
 
 pub(super) fn colored_line(text: String, color: Hsla, window: &Window) -> AnyElement {

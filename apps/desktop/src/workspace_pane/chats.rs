@@ -178,7 +178,7 @@ impl WorkspacePane {
     }
 
     pub fn close_chat(&mut self, id: SessionId, window: &mut Window, cx: &mut Context<Self>) {
-        let working = self.shown.session(&id).is_some_and(|s| s.status.is_active());
+        let working = self.shown.session(&id).is_some_and(Session::has_work_going_on);
         if !working {
             self.finish_closing(id, cx);
             return;

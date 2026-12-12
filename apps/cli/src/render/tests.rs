@@ -7,7 +7,9 @@ use protocol::event::{
     Again, AgentTask, ContentBlock, Denied, EndedTask, FailureKind, RequestFailure, TaskKind, TaskOutcome, TaskTool,
 };
 use protocol::fixtures;
-use protocol::model::{EndedWait, FollowEnd, FollowEnded, RevisionNumber, Seq, ToolServer, ToolServerName};
+use protocol::model::{
+    EndedWait, FollowEnd, FollowEnded, FollowNews, PullRequestNumber, RevisionNumber, Seq, ToolServer, ToolServerName,
+};
 use protocol::prompt::PromptFrom;
 use serde_json::json;
 
@@ -177,4 +179,18 @@ fn a_prompt_says_whether_the_person_wrote_it_or_the_hub_did() {
     assert_eq!(prompted(&PromptFrom::Person, "Fix it", &[]), "you: Fix it");
     assert_eq!(prompted(&answer, "I chose B", &[]), "hub, with your response: I chose B");
     assert_eq!(prompted(&PromptFrom::Unknown, "Go on", &[]), "hub: Go on", "one a newer hub wrote");
+}
+
+#[test]
+fn a_follows_news_is_printed_in_the_apps_words_or_as_the_hub_wrote_it_where_this_build_doesnt_know_it() {
+    let numbered = PullRequestNumber::try_from(12).unwrap();
+    let failed = FollowNews::ChecksFailed { pull_request: numbered, checks: vec!["lint".into()] };
+    let from = |news| PromptFrom::Follow { follow: "f".into(), news };
+    let told = "#12's checks failed: lint (roundhouse://follow/f).";
+
+    assert_eq!(prompted(&from(failed), told, &[]), "hub: Checks failed #12: lint");
+    let stopped = FollowNews::StoppedByPerson { pull_requests: vec![numbered] };
+    let ended = "The person stopped following #12, which ended roundhouse://follow/f.";
+    assert_eq!(prompted(&from(stopped), ended, &[]), "hub: Stopped following #12 \u{b7}\u{a0}by you");
+    assert_eq!(prompted(&from(FollowNews::Unknown), "Something new", &[]), "hub: Something new");
 }

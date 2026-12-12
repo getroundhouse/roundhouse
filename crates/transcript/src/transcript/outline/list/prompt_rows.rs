@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -91,7 +92,7 @@ pub(in super::super) fn draw(
                 Kind::Compaction(compaction) => {
                     compaction_row(lines[ix].row, compaction, &jumps, &line_text, window, cx)
                 }
-                Kind::Answer { said, .. } => answer_row(lines[ix].row, said, &jumps, &line_text, window, cx),
+                Kind::Told { icon, said, .. } => told_row(lines[ix].row, *icon, said, &jumps, &line_text, window, cx),
             })
             .into_any_element()
     })
@@ -174,15 +175,24 @@ fn compaction_row(
         .into_any_element()
 }
 
-/// Faint and on one line, as a compaction is, so the row is as tall whether or not the proposal's title has come.
-fn answer_row(row: usize, said: &str, jumps: &Jumps, line_text: &LineText, window: &Window, cx: &App) -> AnyElement {
+/// Faint and on one line, as a compaction is, so an answer's row is as tall whether or not the proposal's title has
+/// come.
+fn told_row(
+    row: usize,
+    icon: IconName,
+    said: &str,
+    jumps: &Jumps,
+    line_text: &LineText,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     let said = SharedString::from(said.to_string());
-    let icon = Icon::new(crate::PROPOSAL_ICON).sized(RULE_ICON, window).text_color(colors.text_faint);
+    let icon = Icon::new(icon).sized(RULE_ICON, window).text_color(colors.text_faint);
     let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
     let text = div().flex_1().min_w_0().truncate().text_color(colors.text_faint).child(said.clone());
     let text = line_text.detail.set(text);
-    look::list_row(ElementId::Name(format!("outline-answer/{row}").into()), ROW_SIZE)
+    look::list_row(ElementId::Name(format!("outline-told/{row}").into()), ROW_SIZE)
         .listed(said)
         .on_click(jumps.to(row))
         .child(icon)

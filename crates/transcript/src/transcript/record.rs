@@ -28,8 +28,9 @@ pub(crate) struct AtWork {
     /// In the order it started them, but for what's part of the work of a subagent at work, which that subagent's tab
     /// shows. Its waits on the pull request are among them, and have no line, since `wait` is one of the hub's tools.
     pub(crate) background: Vec<AgentTask>,
-    /// As the hub keeps it. The CLI's list of tasks only has a copy, which can still list one that has ended.
-    pub(crate) waits: Vec<OpenWait>,
+    /// As the hub keeps them. The CLI's list of tasks only has a copy of one told by its task, which can still list
+    /// one that has ended.
+    pub(crate) follows: Vec<OpenFollow>,
     /// 0 until one has.
     pub(crate) reply_seq: Seq,
     /// Whether the turn failed, so the agent is stopped short on it, and the request it failed on can be tried again.
@@ -47,22 +48,22 @@ pub(crate) struct IdleCache {
     pub(crate) worth_telling: bool,
 }
 
-/// An open wait, and what it reads, as [`Snapshot::wait_read`] says.
+/// An open follow, and what it reads, as [`Snapshot::wait_read`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct OpenWait {
-    pub(crate) wait: Follow,
+pub(crate) struct OpenFollow {
+    pub(crate) follow: Follow,
     pub(crate) read: Option<WaitRead>,
 }
 
 impl AtWork {
     pub(crate) fn of(records: &Snapshot, session: &Session) -> Self {
         let cache = records.conversation_cache(session);
-        let open = |wait: &Follow| OpenWait { wait: wait.clone(), read: records.wait_read(wait) };
+        let open = |follow: &Follow| OpenFollow { follow: follow.clone(), read: records.wait_read(follow) };
         AtWork {
             working: session.status.is_working(),
             turn_started_at_ms: session.turn_started_at_ms,
             background: part_of(None, session),
-            waits: session.follows.iter().map(open).collect(),
+            follows: session.follows.iter().map(open).collect(),
             reply_seq: session.reply_seq,
             failed: session.turn_failed(),
             cache: idle_cache(session, cache).filter(|_| !session.status.in_turn()).map(|held| IdleCache {
@@ -78,7 +79,7 @@ impl AtWork {
             working: subagent.status == SubagentStatus::Working,
             turn_started_at_ms: Some(subagent.started_at_ms),
             background: session.map_or_else(Vec::new, |session| part_of(Some(&subagent.id), session)),
-            waits: Vec::new(),
+            follows: Vec::new(),
             reply_seq: Seq::default(),
             failed: false,
             cache: None,

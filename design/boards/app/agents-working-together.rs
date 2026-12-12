@@ -204,7 +204,7 @@ fn answered_by_words(width: u16) -> Part {
             transcript::call_line("its-question", Lucide::MessageCircleQuestionMark, "Asked")
                 .badge(look::badge(BadgeKind::Plain, "Errors"))
                 .summary("Split in two")
-                .note("·\u{a0}answered by")
+                .set_apart("answered by")
                 .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers")),
         ),
         case("A proposal it made"),
@@ -213,7 +213,7 @@ fn answered_by_words(width: u16) -> Part {
             transcript::call_line("its-proposal", Lucide::Split, "Answered")
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
                 .note("Chose A, Split in two")
-                .note("·\u{a0}by")
+                .set_apart("by")
                 .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
                 .action(transcript::open_button("open-proposal")),
         ),
@@ -223,7 +223,7 @@ fn answered_by_words(width: u16) -> Part {
             transcript::call_line("its-proposal-noted", Lucide::Split, "Answered")
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
                 .note("Chose A, Split in two · with a note")
-                .note("·\u{a0}by")
+                .set_apart("by")
                 .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
                 .action(transcript::open_button("open-proposal-noted")),
         ),
@@ -240,7 +240,7 @@ fn followed_by_chip(width: u16) -> Part {
             reply("I've opened #12, and I'm following it until its required checks pass."),
             frame(
                 "line",
-                transcript::on_boards::follow_line(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open), "· 2 required checks running"),
+                transcript::follow_line("line", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
             ),
         ]),
         case("A check fails, and it keeps following"),
@@ -255,7 +255,7 @@ fn followed_by_chip(width: u16) -> Part {
             reply("The lint check failed on an unused import. I've removed it and pushed again."),
             frame(
                 "line-again",
-                transcript::on_boards::follow_line(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open), "· 2 required checks running"),
+                transcript::follow_line("line-again", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
             ),
         ]),
         case("A check fails, and it leaves the fix to you"),
@@ -270,7 +270,7 @@ fn followed_by_chip(width: u16) -> Part {
             reply("The lint check failed on a rule that was turned on today, so I've left it for you to decide."),
             frame(
                 "line-failed",
-                transcript::on_boards::follow_line(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open), "· lint failed"),
+                transcript::follow_line("line-failed", "lint failed").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
             ),
         ]),
         case("Its required checks pass, which is what it followed until"),
@@ -279,7 +279,6 @@ fn followed_by_chip(width: u16) -> Part {
                 "passed",
                 transcript::call_line("passed", Lucide::GitPullRequest, "Checks passed")
                     .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
-                    .note("·\u{a0}following ended")
                     .opens(false),
             ),
             reply("#12's required checks passed, so I've added it to the merge queue."),
@@ -290,7 +289,7 @@ fn followed_by_chip(width: u16) -> Part {
                 "stopped",
                 transcript::call_line("stopped", Lucide::BellOff, "Stopped following")
                     .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
-                    .note("·\u{a0}by you")
+                    .set_apart("by you")
                     .opens(false),
             ),
             reply("I've stopped following #12, and left it as it is."),
@@ -298,7 +297,7 @@ fn followed_by_chip(width: u16) -> Part {
         case("A chat it follows, whose line #3677 adds"),
         chat(width).id("chat").of([frame(
             "chat-line",
-            transcript::on_boards::follow_line(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"), "· until its turn ends"),
+            transcript::follow_line("chat-line", "until its turn ends").chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers")),
         )]),
     ])
 }
@@ -366,7 +365,7 @@ fn stopped(width: u16) -> Part {
             "by-you",
             transcript::call_line("by-you", Lucide::MessagesSquare, "Stopped")
                 .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
-                .note("·\u{a0}by you")
+                .set_apart("by you")
                 .action(transcript::open_button("open-by-you")),
         ),
         case("Stopped by another chat's agent"),
@@ -374,7 +373,7 @@ fn stopped(width: u16) -> Part {
             "by-a-chat",
             transcript::call_line("by-a-chat", Lucide::MessagesSquare, "Stopped")
                 .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
-                .note("·\u{a0}by")
+                .set_apart("by")
                 .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
                 .action(transcript::open_button("open-by-a-chat")),
         ),

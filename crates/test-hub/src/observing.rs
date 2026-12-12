@@ -1,6 +1,7 @@
 use protocol::model::{
-    Level, Observation, ObservationKey, Observed, OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary,
-    PullRequestDetail, Reference, ReferenceAsk, ReferenceSaid, RepositoryUnseen, Rev, WorkspaceId,
+    AddressForm, GithubRepositoryId, GithubRepositoryName, Level, Linking, Observation, ObservationKey, Observed,
+    OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, Reference, ReferenceAsk,
+    ReferenceSaid, RepoId, RepoLink, RepoOrigin, RepositoryUnseen, Rev, WorkspaceId,
 };
 
 use crate::builder::NOW_MS;
@@ -9,6 +10,26 @@ use crate::runtime;
 
 #[expect(clippy::unwrap_used, reason = "in-memory test harness panics loudly on synthetic fixture failures")]
 impl TestHub {
+    /// Links the repository to GitHub as `example/<its name>`, as GitHub last read it, so a chip names a pull request
+    /// in a chat's repository by its number alone. Returns the name.
+    pub fn link_to_github(&self, repo: &RepoId) -> GithubRepositoryName {
+        let repo = self.repos().into_iter().find(|listed| listed.id == *repo).unwrap();
+        let path = repo.origin.checkout().unwrap_or_default().to_string();
+        let said = protocol::fixtures::github_repository_said(&format!("example/{}", repo.name));
+        let id = GithubRepositoryId::from(format!("R_{}", repo.name));
+        self.update_repo(&repo.id, |r| {
+            r.origin = RepoOrigin::Linked { path, url: said.https.clone() };
+            r.link = Linking::Linked { link: RepoLink::Github { id: id.clone(), by: AddressForm::Https } };
+        });
+        let named = said.repository.clone();
+        self.observe(Observation::GithubRepository {
+            id,
+            said: Observed::AsOf { value: said, as_of_ms: NOW_MS },
+            rev: Rev::new(1),
+        });
+        named
+    }
+
     /// Publishes `observation` on the hub's real observation cache and broadcasts it to matching subscribers.
     pub fn observe(&self, observation: Observation) {
         if let Observation::WorkspaceLines { workspace_id, lines: Observed::Current { value }, .. } = &observation {
