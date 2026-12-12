@@ -104,6 +104,16 @@ impl TestDaemon {
         self.path("agent-state")
     }
 
+    /// The servers the agent was last launched with, by name.
+    pub(crate) fn last_given_servers(&self) -> Vec<String> {
+        let told = std::fs::read(self.agent_state().join("last-mcp-config")).unwrap();
+        let told: serde_json::Value = serde_json::from_slice(&told).unwrap();
+        let mut given: Vec<_> = told["mcpServers"].as_object().unwrap().keys().cloned().collect();
+        // Sorted, since a hub of a build with other features can write them in another order.
+        given.sort();
+        given
+    }
+
     pub(crate) fn command(&self) -> Command {
         self.command_at(crate::support::daemon())
     }

@@ -100,6 +100,7 @@ impl Dialing {
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,
             browser: false,
+            computer: false,
         })
     }
 

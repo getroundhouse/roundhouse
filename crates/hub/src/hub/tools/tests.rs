@@ -3,11 +3,13 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{DiffComment, DiffSide, Rev, Seq, Workspace};
+use protocol::model::{DiffComment, DiffSide, HubSettingsChange, Rev, Seq, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::{AskReply, DiffComments, ServeTools, ToolsServing, WorkerAsk, WorkerRequest, WorkerResponse};
 
-use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_whose_stand_ins_answer_first};
+use crate::hub::stand_in_workers::{
+    TIMEOUT, a_chat, a_turn, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers,
+};
 use crate::hub::tests::{described, hub_in};
 use crate::store::Made;
 use crate::worker_link::WorkerLink;
@@ -155,4 +157,26 @@ async fn a_chat_whose_worker_doesnt_serve_its_tools_says_why_its_agent_didnt_sta
     }
     assert_eq!(served(), 2, "asked again for the next prompt");
     assert!(asked.launches(&chat.id).is_empty(), "no agent started without its tools");
+}
+
+/// A running agent keeps the tools it was launched with, so only one launched after a setting changed has them or not.
+/// Turning computer use off reaches one still running through the ask before each call. *Unconfirmed:* the browser's
+/// decision record leaves giving its tools to agents already running to later.
+#[tokio::test]
+async fn an_agent_is_given_the_browsers_and_the_computers_tools_only_if_its_launched_while_each_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let turned = [(false, false), (true, false), (false, true), (false, false)];
+    let mut given = Vec::new();
+
+    for (browser, computer) in turned {
+        let on = HubSettingsChange { browser_on: Some(browser), computer_on: Some(computer), ..Default::default() };
+        hub.hub_configure(on).await.unwrap();
+        let (_, chat) = a_chat(&hub).await;
+        let spec = a_turn(&hub, &asked, &chat.id, Prompt::new("hi"), None).await;
+        given.push((spec.browser, spec.computer));
+    }
+    hub.browser.stop().await;
+
+    assert_eq!(given, turned);
 }

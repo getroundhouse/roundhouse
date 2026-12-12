@@ -36,16 +36,6 @@ fn browser(on: bool) -> HubSettingsChange {
     HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
 }
 
-/// The servers the agent was last launched with, by name.
-fn last_given(daemon: &TestDaemon) -> Vec<String> {
-    let told: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(daemon.agent_state().join("last-mcp-config")).unwrap()).unwrap();
-    let mut given: Vec<_> = told["mcpServers"].as_object().unwrap().keys().cloned().collect();
-    // Sorted, since a hub of a build with other features can write them in another order.
-    given.sort();
-    given
-}
-
 /// The images a result holds.
 type Shown = Vec<(AttachmentId, MediaType)>;
 
@@ -91,7 +81,7 @@ fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_o
     let (_, chat) = daemon.workspace(&client);
 
     let shot = calls::run(&client, &chat.id, SCREENSHOT, 1);
-    let given_while_on = last_given(&daemon);
+    let given_while_on = daemon.last_given_servers();
     let started = browsers(&record);
     client.hub_configure(browser(false)).unwrap();
     let refused = calls::run(&client, &chat.id, SCREENSHOT, 2);

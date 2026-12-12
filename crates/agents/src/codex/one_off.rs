@@ -65,6 +65,7 @@ pub async fn title_for(
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
+        computer: false,
     };
     let (tx, mut rx) = mpsc::channel(128);
     let options = AgentOptions { tools: None, ..options.clone() };

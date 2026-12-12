@@ -33,6 +33,7 @@ async fn title_for_returns_title_in_plan_mode_without_asking_and_cleans_up_sessi
         tools: Some(ToolServers {
             tools_url: "http://127.0.0.1:9/mcp".into(),
             browser_url: None,
+            computer_url: None,
             hubs: vec![HubToolServer {
                 id: "t-1".into(),
                 name: "linear".into(),
@@ -90,6 +91,7 @@ async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_
     let tools = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
         browser_url: Some("http://127.0.0.1:50123/browser".into()),
+        computer_url: Some("http://127.0.0.1:50123/computer".into()),
         hubs: vec![HubToolServer {
             id: "t-1".into(),
             name: "linear".into(),
@@ -113,27 +115,17 @@ async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_
     assert_eq!(session_new["params"]["mcpServers"], json!([]));
     assert_eq!(resume["params"]["sessionId"], "session-1");
     assert_eq!(resume["params"]["_meta"], session_new["params"]["_meta"], "it's told the same");
+    let server = |name: &str, path: &str| {
+        let headers = json!([{"name": "Authorization", "value": "Bearer tok-123"}]);
+        json!({"type": "http", "name": name, "url": format!("http://127.0.0.1:50123/{path}"), "headers": headers})
+    };
     assert_eq!(
         resume["params"]["mcpServers"],
         json!([
-            {
-                "type": "http",
-                "name": "roundhouse",
-                "url": "http://127.0.0.1:50123/mcp",
-                "headers": [{"name": "Authorization", "value": "Bearer tok-123"}]
-            },
-            {
-                "type": "http",
-                "name": "browser",
-                "url": "http://127.0.0.1:50123/browser",
-                "headers": [{"name": "Authorization", "value": "Bearer tok-123"}]
-            },
-            {
-                "type": "http",
-                "name": "linear",
-                "url": "http://127.0.0.1:50123/tool-servers/t-1",
-                "headers": [{"name": "Authorization", "value": "Bearer tok-123"}]
-            }
+            server("roundhouse", "mcp"),
+            server("browser", "browser"),
+            server("computer", "computer"),
+            server("linear", "tool-servers/t-1"),
         ])
     );
     let init_version = loop {

@@ -9,6 +9,8 @@ pub struct Config {
     pub worker_timers: worker::Timers,
     pub github: hub::GithubConfig,
     pub browser_builds: hub::BrowserBuilds,
+    /// The program each chat's helper runs. `None` runs this one, in [`computer::HELPER_MODE`].
+    pub computer_helper: Option<process::Program>,
     /// Used where `ROUNDHOUSE_RELAYS` names none.
     pub relays: hub::Relays,
     /// Bound where the hub's endpoints have no relays.
@@ -30,6 +32,7 @@ impl Config {
             worker_timers: worker::Timers::DEFAULT,
             github: hub::GithubConfig::github(),
             browser_builds: hub::BrowserBuilds::googles(),
+            computer_helper: None,
             relays: hub::Relays::Roundhouse,
             endpoint_ports: hub::EndpointPorts::PRODUCT,
             stops_with: Box::pin(std::future::pending()),

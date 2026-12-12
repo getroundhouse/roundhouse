@@ -42,6 +42,7 @@ async fn a_set_resumes_the_session_between_turns_and_waits_for_a_turn_to_end() {
     let tools = ToolServers {
         tools_url,
         browser_url: None,
+        computer_url: None,
         hubs: vec![hub("t-1", "Linear")],
         token,
         config: "mcp.json".into(),

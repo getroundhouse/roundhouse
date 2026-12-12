@@ -1,0 +1,66 @@
+//! The `computer` server's tools on a real hub and worker, with each chat's helper using pretend apps, as
+//! `computer-helper-standin` says.
+
+use std::path::PathBuf;
+
+use protocol::model::{HubSettingsChange, Workspace};
+use protocol::paths::AGENTS_DIR;
+
+use crate::support::{TestDaemon, calls, wait_until};
+
+const OPEN: &str = r#"mcp:computer/open_app {"app":"TextEdit"}"#;
+
+fn with_a_stand_in() -> TestDaemon {
+    let stand_in = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
+    TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_COMPUTER_HELPER, stand_in.to_owned())])
+}
+
+fn computer(on: bool) -> HubSettingsChange {
+    HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }
+}
+
+/// The records of the workspace's helpers that are running, which the worker keeps beside its agents'.
+fn helpers(daemon: &TestDaemon, workspace: &Workspace) -> Vec<PathBuf> {
+    let agents = daemon.paths().instances_dir.join(workspace.instance_id.as_str()).join(AGENTS_DIR);
+    let records = std::fs::read_dir(agents).into_iter().flatten().map(|entry| entry.unwrap().path());
+    records.filter(|record| record.file_name().unwrap().to_string_lossy().starts_with("computer-")).collect()
+}
+
+/// A running agent keeps the servers it was launched with, so one launched while computer use was on still calls once
+/// it's off, and is told why it can't, which also ends the chat's helper.
+#[test]
+fn an_agent_launched_while_computer_use_is_on_uses_an_app_and_once_its_off_is_told_why_not() {
+    let daemon = with_a_stand_in();
+    let client = daemon.client();
+    client.hub_configure(computer(true)).unwrap();
+    let (workspace, chat) = daemon.workspace(&client);
+
+    let opened = calls::run(&client, &chat.id, OPEN, 1);
+    let given_while_on = daemon.last_given_servers();
+    let helpers_while_on = helpers(&daemon, &workspace);
+    client.hub_configure(computer(false)).unwrap();
+    let refused = calls::run(&client, &chat.id, OPEN, 2);
+
+    assert_eq!(given_while_on, ["computer", "roundhouse"]);
+    let [(said, false)] = opened.as_slice() else { panic!("one call that worked: {opened:?}") };
+    assert!(said.contains("Opened TextEdit"), "the helper's answer: {said}");
+    assert_eq!(helpers_while_on.len(), 1, "{helpers_while_on:?}");
+    let [(said, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
+    assert!(said.contains("Computer use is off, so agents can't use apps"), "{said}");
+    wait_until("the chat's helper to end once it's off", || helpers(&daemon, &workspace).is_empty());
+}
+
+/// No test runs the real helper, which would show a display on the screen of whoever runs it, so in one that names no
+/// stand-in a chat's helper isn't there to start.
+#[test]
+fn a_chat_in_a_test_that_names_no_stand_in_starts_no_helper() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    client.hub_configure(computer(true)).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+
+    let called = calls::run(&client, &chat.id, OPEN, 1);
+
+    let [(said, true)] = called.as_slice() else { panic!("one call that failed: {called:?}") };
+    assert!(said.contains("couldn't be started"), "{said}");
+}

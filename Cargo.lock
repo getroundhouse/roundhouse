@@ -3039,6 +3039,7 @@ dependencies = [
  "client-endpoint",
  "computer",
  "computer-helper",
+ "computer-helper-standin",
  "daemon-for-tests",
  "dialing",
  "fake-claude",

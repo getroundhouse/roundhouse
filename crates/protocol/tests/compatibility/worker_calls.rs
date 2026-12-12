@@ -213,14 +213,15 @@ fn every_request_about_an_agent_keeps_its_form() {
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
+        computer: false,
     };
     asked(
         WorkerRequest::AgentStart(spec.clone()),
         r#"{"method":"agent_start","session_id":"s","run":4,"agent":"claude","cwd":"/w","start":"resume","conversation":"a","settings":{"model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"high","speed":null,"thinking":null,"persona":null,"style":null,"verbosity":null,"advisor":null,"budget":null},"env":[],"tools_token":"t"}"#,
     );
     asked(
-        WorkerRequest::AgentStart(AgentSpec { browser: true, ..spec.clone() }),
-        r#"{"method":"agent_start","session_id":"s","run":4,"agent":"claude","cwd":"/w","start":"resume","conversation":"a","settings":{"model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"high","speed":null,"thinking":null,"persona":null,"style":null,"verbosity":null,"advisor":null,"budget":null},"env":[],"tools_token":"t","browser":true}"#,
+        WorkerRequest::AgentStart(AgentSpec { browser: true, computer: true, ..spec.clone() }),
+        r#"{"method":"agent_start","session_id":"s","run":4,"agent":"claude","cwd":"/w","start":"resume","conversation":"a","settings":{"model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"high","speed":null,"thinking":null,"persona":null,"style":null,"verbosity":null,"advisor":null,"budget":null},"env":[],"tools_token":"t","browser":true,"computer":true}"#,
     );
     let in_a_repository_on_github =
         AgentSpec { repository: Some(GithubRepositoryName::named("cli/cli")), tools_token: None, ..spec.clone() };

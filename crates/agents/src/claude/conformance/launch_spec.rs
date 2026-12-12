@@ -36,6 +36,7 @@ pub(super) fn spec(
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
+        computer: false,
     })
 }
 

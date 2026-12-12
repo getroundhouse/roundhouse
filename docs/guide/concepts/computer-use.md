@@ -47,7 +47,7 @@ Each project's settings list the apps it always allows, where you can remove one
 
 ## Limitations
 
-- **Mac and Windows only.**
-- **Only workspaces on your computer.** An agent uses the apps of the machine its workspace runs on, so a workspace on another machine's hub, or in a sandbox, can't use yours.
+- **Computer use isn't supported on Linux,** so a workspace in a sandbox, which runs Linux, can't use apps.
+- **An agent uses the apps of the computer its workspace runs on,** so someone has to be logged in there, with the permissions above on a Mac. Where it can't use apps, the agent's first try says why.
 - **On Windows there's no separate screen.** An agent's apps open on your desktop, and one can come in front of your window, so what you type goes to it.
 - **Some apps can be used by only one chat at a time,** such as one that has a single project open at once. A second chat waits until the first is done with it.

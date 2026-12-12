@@ -22,8 +22,12 @@ pub const ENV_TEST_ENDPOINT_PORTS: &str = "ROUNDHOUSE_TEST_ENDPOINT_PORTS";
 /// Google's.
 pub const ENV_TEST_BROWSER_LISTING: &str = "ROUNDHOUSE_TEST_BROWSER_LISTING";
 
+/// The program each chat's helper runs in a test's daemon, such as `computer-helper-standin`, given `ready`. Without
+/// it, a chat's helper is a program that isn't there, so it fails to start rather than run the real one.
+pub const ENV_TEST_COMPUTER_HELPER: &str = "ROUNDHOUSE_TEST_COMPUTER_HELPER";
+
 /// Nothing in a workspace gets these.
-pub const ENV_TEST: [&str; 9] = [
+pub const ENV_TEST: [&str; 10] = [
     ENV_TEST_HUB_TIMERS,
     ENV_TEST_HUB_WATCHERS,
     ENV_TEST_WORKER_TIMERS,
@@ -33,4 +37,5 @@ pub const ENV_TEST: [&str; 9] = [
     ENV_TEST_NO_RELAYS,
     ENV_TEST_ENDPOINT_PORTS,
     ENV_TEST_BROWSER_LISTING,
+    ENV_TEST_COMPUTER_HELPER,
 ];

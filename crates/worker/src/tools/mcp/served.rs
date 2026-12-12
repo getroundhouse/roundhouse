@@ -6,7 +6,8 @@ pub(in super::super) enum Served {
     Roundhouse,
     /// [`protocol::worker::BROWSER_SERVER`], which only an agent launched while the hub's browser is on is given.
     Browser,
-    /// [`protocol::worker::COMPUTER_SERVER`], whose tools use the apps on the worker's machine.
+    /// [`protocol::worker::COMPUTER_SERVER`], whose tools use the apps on the worker's machine, which only an agent
+    /// launched while computer use is on is given.
     Computer,
 }
 
