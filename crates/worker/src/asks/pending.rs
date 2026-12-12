@@ -98,6 +98,7 @@ impl Asks {
             | WorkerAsk::ReadProposal(_)
             | WorkerAsk::RenewToolServer(_)
             | WorkerAsk::AskForToolAccess(_)
+            | WorkerAsk::Computer(_)
             | WorkerAsk::Unknown => self.patience,
         }
     }

@@ -25,6 +25,7 @@ mod change_summaries;
 mod client_calls;
 mod comments;
 mod compactions;
+mod computer;
 mod cover_lines;
 mod dialing;
 mod events;

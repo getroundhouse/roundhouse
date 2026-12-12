@@ -15,6 +15,10 @@ pub struct HubSettings {
     /// client shows no switch for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser_on: Option<bool>,
+    /// Whether agents may use the apps of the machine their workspace's worker runs on, through the `computer` server.
+    /// `None` from a hub from before they could, which a client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_on: Option<bool>,
     /// `None` where they're not known, which shows no row to choose them in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_defaults: Option<Vec<AccountDefault>>,
@@ -66,6 +70,8 @@ pub struct HubSettingsChange {
     pub allow_asked_in_full_access: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_on: Option<bool>,
 }
 
 /// The account a chat of one agent kind on none is put on as its agent first launches.

@@ -26,6 +26,11 @@ pub(super) fn browser(store: &Store) -> Said {
     Said::record(&store.change_hub_settings(&on).unwrap())
 }
 
+pub(super) fn computer(store: &Store) -> Said {
+    let on = HubSettingsChange { computer_on: Some(true), ..HubSettingsChange::default() };
+    Said::record(&store.change_hub_settings(&on).unwrap())
+}
+
 pub(super) fn sent(store: &Store) -> Said {
     let sent = SentCredential::NoAccount { reason: "Connect one".into() };
     Said::Changed(store.record_github_sent(&sent).unwrap().is_some())

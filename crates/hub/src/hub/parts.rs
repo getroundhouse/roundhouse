@@ -128,6 +128,7 @@ impl Hub {
             github_checks_stopped: watch::Sender::new(false),
             awake: Arc::new(Awake::default()),
             allows_asked_in_full_access: AtomicBool::new(false),
+            computer_on: AtomicBool::new(false),
             configuring: AsyncMutex::new(()),
             feed: Feed::new(),
             shutdown: Notify::new(),

@@ -3,6 +3,9 @@
 #[cfg(test)]
 mod browser_tests;
 #[cfg(test)]
+mod computer_tests;
+#[cfg(test)]
 mod tests;
 
+mod computer;
 mod tool_calls;

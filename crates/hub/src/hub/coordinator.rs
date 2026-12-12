@@ -110,6 +110,8 @@ pub struct Hub {
     pub(super) github_checks_stopped: watch::Sender<bool>,
     pub(super) awake: Arc<Awake>,
     pub(super) allows_asked_in_full_access: AtomicBool,
+    /// As the settings say, which a chat's worker asks before each use of an app.
+    pub(super) computer_on: AtomicBool,
     pub(super) configuring: AsyncMutex<()>,
     pub(super) feed: Feed,
     pub(super) start: HubStart,

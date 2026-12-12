@@ -315,6 +315,7 @@ fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys
         keep_awake: false,
         allow_asked_in_full_access: None,
         browser_on: None,
+        computer_on: None,
         account_defaults: None,
         github: Some(github),
         rev: Rev::new(1),

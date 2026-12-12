@@ -5,7 +5,7 @@ use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{SessionId, WorkspaceId};
 use protocol::worker::{
     AskReply, CancelWait, CreateWorktree, DiffComments, PullRequestAnswer, ReadWait, RemoveWorktree, ServeTools,
-    ToolsServing, ToolsToken, UseBrowser, WorkerAsk,
+    ToolsServing, ToolsToken, UseBrowser, UseComputer, WorkerAsk,
 };
 
 use super::super::{Hub, new_id};
@@ -99,6 +99,7 @@ impl Hub {
                 Err(NotACall::Answered(answer)) => Ok(AskReply::Browser(answer)),
                 Err(NotACall::Unknown) => Err(self.unsupported(None)),
             },
+            WorkerAsk::Computer(UseComputer {}) => self.computer_allowed().map(AskReply::Computer),
             WorkerAsk::Unknown => Err(self.unsupported(None)),
         }
     }

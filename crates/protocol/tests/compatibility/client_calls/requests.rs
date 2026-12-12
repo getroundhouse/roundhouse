@@ -36,6 +36,11 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
         ClientRequest::HubConfigure(admin::HubConfigure { settings }),
         r#"{"method":"hub_configure","browser_on":true}"#,
     );
+    let settings = HubSettingsChange { computer_on: Some(true), ..HubSettingsChange::default() };
+    asked(
+        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
+        r#"{"method":"hub_configure","computer_on":true}"#,
+    );
     let settings = HubSettingsChange::default();
     asked(ClientRequest::HubConfigure(admin::HubConfigure { settings }), r#"{"method":"hub_configure"}"#);
     asked(ClientRequest::AgentList, r#"{"method":"agent_list"}"#);

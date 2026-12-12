@@ -47,3 +47,5 @@ pub(crate) const BEFORE_PROJECT_TOOL_SERVERS: usize = 115;
 pub(crate) const BEFORE_FOLLOWS: usize = 116;
 
 pub(crate) const BEFORE_TOLD_THROUGH_THE_QUEUE: usize = 117;
+
+pub(crate) const BEFORE_COMPUTER_ON: usize = 119;

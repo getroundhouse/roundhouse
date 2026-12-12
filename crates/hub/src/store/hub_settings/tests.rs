@@ -16,6 +16,10 @@ fn browser(on: bool) -> HubSettingsChange {
     HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
 }
 
+fn computer(on: bool) -> HubSettingsChange {
+    HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }
+}
+
 /// The store [`store_with_session`] opened in `dir`, opened again as the next hub opens it.
 fn reopened(dir: &std::path::Path) -> Store {
     Store::open(&dir.join("hub.db"), &dir.join("backups"), HubBrowser::of_a_test_in(dir)).unwrap()
@@ -84,6 +88,28 @@ fn a_hubs_browser_is_off_new_or_updated_until_someone_turns_it_on_and_then_remem
     assert_eq!((at_first.browser_on, updated.browser_on), (off, off));
     assert_eq!(on.browser_on, off.map(|_| true));
     assert!(on.keep_awake && on.allow_asked_in_full_access == Some(false), "the other settings are left as they were");
+    assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
+    drop(store);
+    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
+}
+
+/// Agents would use the person's own apps, so it's off on every hub, new or updated, until someone turns it on.
+#[test]
+fn computer_use_is_off_new_or_updated_until_someone_turns_it_on_and_then_remembers() {
+    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let store = store_with_session(dir.path());
+    let at_first = store.hub_settings().unwrap();
+    let updated = older::store_from_before(updated_dir.path(), schema::BEFORE_COMPUTER_ON, "").hub_settings().unwrap();
+
+    let on = store.change_hub_settings(&computer(true)).unwrap();
+
+    assert_eq!((at_first.computer_on, updated.computer_on), (Some(false), Some(false)));
+    assert_eq!(on.computer_on, Some(true));
+    assert_eq!(
+        (on.keep_awake, on.browser_on),
+        (at_first.keep_awake, at_first.browser_on),
+        "the others are as they were"
+    );
     assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
     drop(store);
     assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
