@@ -5,7 +5,7 @@ use std::path::Path;
 use protocol::client::ErrorCode;
 use protocol::model::BranchName;
 
-use super::super::{Place, make_base_image_worktree, prepare_workspace};
+use super::super::{Place, make_base_image_worktree, prepare_workspace, restore_workspace};
 use super::support::{changes, cloned, run};
 use crate::testing::given;
 
@@ -38,5 +38,27 @@ async fn a_workspace_takes_over_a_base_image_s_worktree_and_keeps_what_was_built
     assert_eq!(run(worktree, &["rev-parse", "HEAD"]), later, "fetched, so it starts at the newest commit");
     assert_eq!(std::fs::read_to_string(worktree.join("ignored/built")).unwrap(), "warm\n");
     assert_eq!(changes(worktree), "", "what the script changed in a file git tracks is dropped");
+    assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::Conflict), "it's a workspace's now, and no image's");
+}
+
+#[tokio::test]
+async fn a_workspace_put_back_takes_over_a_base_image_s_worktree_on_its_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_origin, clone) = cloned(dir.path());
+    let root = dir.path().join("ws");
+    let built = make_base_image_worktree(&given(), Place::of_repository(&root, "repo"), &clone).await.unwrap();
+    std::fs::create_dir(built.path.join("ignored")).unwrap();
+    std::fs::write(built.path.join("ignored/built"), "warm\n").unwrap();
+    std::fs::write(built.path.join("a.txt"), "changed by the script\n").unwrap();
+    // The branch an archive's bundle puts back before the worktree is.
+    run(&clone, &["branch", "alder/start", "origin/main"]);
+    let (path, branch) = (built.path.to_string_lossy().into_owned(), BranchName::from("alder/start"));
+
+    restore_workspace(&given(), &clone, &path, &branch).await.unwrap();
+    let again = restore_workspace(&given(), &clone, &path, &branch).await;
+
+    assert_eq!(run(&built.path, &["branch", "--show-current"]), "alder/start");
+    assert_eq!(std::fs::read_to_string(built.path.join("ignored/built")).unwrap(), "warm\n");
+    assert_eq!(changes(&built.path), "", "what the script changed in a file git tracks is dropped");
     assert_eq!(again.err().map(|e| e.code), Some(ErrorCode::Conflict), "it's a workspace's now, and no image's");
 }

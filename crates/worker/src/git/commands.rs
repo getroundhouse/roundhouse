@@ -6,7 +6,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{BranchName, CommitId, GitDiff, GitFile, GitStatus};
 use tokio::process::Command;
 
-use super::{Worktrees, nul_separated};
+use super::{Worktrees, base_image, nul_separated};
 
 /// Keeps a diff response bounded when an agent leaves build output untracked and unignored.
 const MAX_UNTRACKED_FILES: usize = 200;
@@ -166,11 +166,17 @@ pub async fn restore_workspace(
     path: &str,
     branch: &BranchName,
 ) -> Result<(), ApiError> {
-    if Path::new(path).exists() {
+    let there = Path::new(path);
+    // On a machine made as a copy of a base image, the image's worktree is there for the workspace to take over.
+    let image_waits = there.exists() && base_image::waits_at(given, there).await;
+    if there.exists() && !image_waits {
         return Err(ApiError::new(ErrorCode::Conflict, format!("{path} already exists")));
     }
     if !ref_exists(given, repo, &format!("refs/heads/{branch}")).await? {
         return Err(ApiError::new(ErrorCode::Conflict, format!("branch {branch} no longer exists")));
+    }
+    if image_waits {
+        return base_image::take_over_on(given, repo, there, branch).await;
     }
     let changing = Worktrees::of(given, repo).await?.changing().await?;
     // A worktree deleted outside this app stays registered, and would block re-adding this path.
