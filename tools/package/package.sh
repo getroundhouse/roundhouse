@@ -20,7 +20,8 @@
 #
 # Writes `releases/` and `Roundhouse.app`, unzipped from the portable zip. The default directory's `releases/` starts
 # empty. Another directory's keeps what's there, and a package from an earlier version gets a delta to this one.
-# With `--providers`, it writes only the archives, into whatever `releases/` holds.
+# With `--providers`, it writes only the archives, into whatever `releases/` holds, and DIR's `providers.json` beside
+# `releases/`.
 #
 # To try updating from a feed other than the published one, package with ROUNDHOUSE_UPDATE_URL and
 # ROUNDHOUSE_UPDATE_KEY set, and publish to it with `publish.py`.
@@ -307,6 +308,8 @@ package_providers() {
     [ "$held" = "roundhouse-$name" ] || die "$(basename "$archive") holds more than the provider: $held"
     echo "  $archive"
   done
+  # What the providers said of themselves, which `roundhouse-publish` lists them by, beside their archives.
+  cp "$built/providers.json" "$out/providers.json"
 }
 
 [ "$(uname)" = Darwin ] || die "packaging is macOS only"

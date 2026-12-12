@@ -120,3 +120,18 @@ fn a_file_is_described_by_its_name_its_size_and_its_sha_256_in_lowercase() {
     assert_eq!(described.size, 18);
     assert_eq!(described.sha256, "f11610e9ecbb9db5af6f07e0b19e899dbcc8fd7b97338223247a9f5c11d4dd1e");
 }
+
+#[test]
+fn a_release_that_one_as_new_was_listed_before_has_no_list_to_sign() {
+    let bench = Bench::new();
+    bench.release("0.1.2", MICROSANDBOX);
+
+    for overtaken in ["0.1.1", "0.1.2"] {
+        let work = bench.start(overtaken, &built(&[("microsandbox", 2)]));
+
+        let list = providers::list(&work, overtaken, &built(&[("microsandbox", 2)])).unwrap();
+
+        assert_eq!(list, None, "{overtaken}");
+    }
+    assert_eq!(bench.listed(MAC), these(&[("microsandbox", "0.1.2", 1)]));
+}

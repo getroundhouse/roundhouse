@@ -9,7 +9,8 @@
 #   tools/package/package-linux.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
 #   tools/package/package-linux.sh --prebuilt DIR --out DIR    Write to DIR rather than target/package-linux-ARCH
 #   tools/package/package-linux.sh --providers DIR             Make the archive of each provider in DIR, with the
-#                                                              binaries' package or without it
+#                                                              binaries' package or without it, and copy DIR's
+#                                                              providers.json beside `releases/`
 #   tools/package/package-linux.sh --print-version             Print the version this commit packages as, and stop
 #
 # Writes `releases/`. The default directory's `releases/` starts empty. Another directory's keeps what's there, and a
@@ -136,6 +137,8 @@ package_providers() {
     provider_archive "$provider_staging/roundhouse-$name" "$out/releases/$(provider_archive_name "$CHANNEL" "$name")"
     echo "  $out/releases/$(provider_archive_name "$CHANNEL" "$name")"
   done
+  # What the providers said of themselves, which `roundhouse-publish` lists them by, beside their archives.
+  cp "$built/providers.json" "$out/providers.json"
 }
 
 out="" prebuilt="" providers="" ARCH=amd64
