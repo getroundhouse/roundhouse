@@ -181,6 +181,8 @@ pub(crate) enum PageId {
     Git,
     Providers,
     ToolServers,
+    Project,
+    OtherProject,
 }
 
 impl PageId {
@@ -194,6 +196,8 @@ impl PageId {
             PageId::Git => "settings-page-git",
             PageId::Providers => "settings-page-providers",
             PageId::ToolServers => "settings-page-mcp",
+            PageId::Project => "settings-page-project",
+            PageId::OtherProject => "settings-page-other-project",
         }
     }
 }
@@ -245,7 +249,11 @@ pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     pages.push(notifications::page());
     pages.extend(permissions::page());
     pages.extend([agents::page(hub), git::page(hub), providers::page(hub), tool_servers::page(hub)]);
-    vec![Section { heading: "Personal", pages }]
+    let mut sections = vec![Section { heading: "Personal", pages }];
+    if crate::design_cast::on() {
+        sections.push(Section { heading: "Projects", pages: super::project::pages() });
+    }
+    sections
 }
 
 /// A page with nothing left on it goes, and so does a heading with no page left under it.

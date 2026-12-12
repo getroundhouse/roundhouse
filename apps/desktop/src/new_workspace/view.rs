@@ -47,14 +47,18 @@ impl NewWorkspaceDialog {
     fn header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let repos = &self.offer.repos;
         let name = repos.iter().find(|(id, _)| *id == self.repo).map_or_default(|(_, name)| name.clone());
+        let several = crate::design_cast::several(&name);
+        let name = crate::design_cast::project(&name);
         let (choices, current, this) = (repos.clone(), self.repo.clone(), cx.weak_entity());
         let menu = move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
             for (id, name) in &choices {
                 let (this, id) = (this.clone(), id.clone());
                 let checked = id == current;
-                menu = menu.row(look::menu_row(name.clone()).chosen(checked).on_choose(move |_, cx| {
-                    let _ = this.update(cx, |t, cx| t.set_repo(id.clone(), cx));
-                }));
+                menu = menu.row(look::menu_row(crate::design_cast::project(name)).chosen(checked).on_choose(
+                    move |_, cx| {
+                        let _ = this.update(cx, |t, cx| t.set_repo(id.clone(), cx));
+                    },
+                ));
             }
             menu
         };
@@ -71,6 +75,23 @@ impl NewWorkspaceDialog {
                     .stands_out(&[look::Side::Left])
                     .menu(Anchor::TopLeft, menu),
             )
+            .children(several.then(|| {
+                look::button(
+                    "new-workspace-repository",
+                    look::ButtonKind::Borderless,
+                    look::ControlSize::Regular,
+                    crate::design_cast::IN,
+                )
+                .menu(
+                    Anchor::TopLeft,
+                    |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
+                        for (icon, _, short, _) in crate::design_cast::REPOSITORIES {
+                            menu = menu.row(look::menu_row(short).icon(icon).chosen(short == crate::design_cast::IN));
+                        }
+                        menu
+                    },
+                )
+            }))
     }
 
     fn prompt_field(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {

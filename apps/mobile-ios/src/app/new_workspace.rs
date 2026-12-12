@@ -27,7 +27,20 @@ impl MobileApp {
             chrome::empty("No repositories", "Add one on the hub's computer, with roundhouse repo add.")
         } else {
             let bottom = safe_area::insets(window, cx).safe_area.bottom;
-            let rows = repos.iter().map(|repo| Self::repo_row(repo, creating, window, cx));
+            let mut rows: Vec<AnyElement> = Vec::new();
+            for repo in &repos {
+                if several(&repo.name) {
+                    rows.push(heading(&project(&repo.name), window, cx));
+                    for (icon, name, at) in REPOSITORIES {
+                        rows.push(Self::repository_row(icon, name, at, window, cx));
+                    }
+                } else {
+                    if several_shown() {
+                        rows.push(heading("Other projects", window, cx));
+                    }
+                    rows.push(Self::repo_row(repo, creating, window, cx));
+                }
+            }
             let list = v_flex().px(look::ROWS_INSET).pb(bottom).children(rows);
             div().id("repos").flex_1().min_h_0().overflow_y_scroll().child(list).into_any_element()
         };
@@ -60,6 +73,20 @@ impl MobileApp {
             .child(Icon::new(icon).sized(IconSize::Large, window).text_color(muted))
             .child(names)
             .on_click(cx.listener(move |app, _, window, cx| app.create_workspace(id.clone(), window, cx)))
+            .into_any_element()
+    }
+
+    /// One of a project's repositories, in the design build's made-up cast.
+    fn repository_row(icon: IconName, name: &'static str, at: &'static str, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let muted = look::colors(cx).text_muted;
+        let names = v_flex()
+            .flex_1()
+            .min_w_0()
+            .child(div().typeset(Type::Body, window).truncate().child(name))
+            .child(div().typeset(Type::Detail, window).text_color(muted).truncate().child(at));
+        look::list_row(ElementId::Name(format!("repository-{name}").into()), RowSize::Large)
+            .child(Icon::new(icon).sized(IconSize::Large, window).text_color(muted))
+            .child(names)
             .into_any_element()
     }
 
@@ -110,4 +137,38 @@ impl MobileApp {
             self.open_chat(chat, window, cx);
         }
     }
+}
+
+/// The design build's made-up cast: the made-up hub's first project, drawn as Northwind with three repositories.
+fn several_shown() -> bool {
+    std::env::var("ROUNDHOUSE_BUILT").is_ok_and(|built| built.starts_with("p-"))
+}
+
+fn several(project: &str) -> bool {
+    several_shown() && project == "roundhouse"
+}
+
+pub(super) fn project(name: &str) -> String {
+    if several(name) { "Northwind".to_owned() } else { name.to_owned() }
+}
+
+const REPOSITORIES: [(IconName, &str, &str); 3] = [
+    (IconName::Github, "ledger", "~/code/ledger"),
+    (IconName::Github, "signals", "~/code/signals"),
+    (IconName::Folder, "northwind-ios", "~/code/northwind-ios"),
+];
+
+fn heading(name: &str, window: &Window, cx: &gpui_kit::App) -> AnyElement {
+    use look::Space;
+    div()
+        .h(RowSize::Small.height(window))
+        .flex()
+        .items_end()
+        .px(Space::Medium)
+        .pb(Space::XSmall)
+        .typeset(Type::Detail, window)
+        .emphasis()
+        .text_color(look::colors(cx).text_muted)
+        .child(name.to_owned())
+        .into_any_element()
 }

@@ -11,6 +11,14 @@ use crate::mark::{Size, still};
 use crate::typography::{Type, Typeset as _};
 use crate::{Chip, ChipKind, ChipSize, Signal, Work};
 
+mod picking;
+
+pub use picking::{
+    Does, Ends, Held, Made, Pictured, Says, Slot, adding_row, captioned, checkbox, chosen_line, doing_row,
+    doing_row_that, held_row, held_rows, owned_by, pick_row, pictured_row, plain_row, project_row, row_failed, row_of,
+    said_line, said_row, search_row, searching, select, select_opening, well, well_rows, well_rule,
+};
+
 type Build = Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>;
 
 /// A piece built as it's drawn, so what it asks the window, such as its reach, is what the board draws it for.

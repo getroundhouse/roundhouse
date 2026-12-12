@@ -15,6 +15,7 @@ pub mod changes;
 pub mod checkout;
 mod composing;
 pub mod conversing;
+mod design_cast;
 pub mod dictating;
 mod dock;
 #[cfg(test)]

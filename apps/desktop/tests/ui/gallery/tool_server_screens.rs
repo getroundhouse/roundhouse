@@ -31,6 +31,16 @@ const fn mcp(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -
 pub(crate) const SCREENS: &[Screen] = &[
     mcp("settings-mcp", tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, SERVERS]),
     mcp(
+        "settings-project",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-project")],
+    ),
+    mcp(
+        "settings-project-one",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-other-project")],
+    ),
+    mcp(
         "settings-mcp-more-access",
         chat_servers_wanting_more_access,
         &[Step::Select(FOCUS), Step::OpenSettings, SERVERS],

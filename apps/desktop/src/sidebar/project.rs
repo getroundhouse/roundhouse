@@ -52,7 +52,7 @@ pub(super) fn row(
         })
         .when(!empty, |row| {
             row.role(Role::Button)
-                .aria_label(repo.name.clone())
+                .aria_label(crate::design_cast::project(&repo.name))
                 .aria_expanded(!collapsed)
                 .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
         })
@@ -62,7 +62,12 @@ pub(super) fn row(
         .gap(look::Space::Small)
         .child(row_icon(IconName::Folder, faint, window))
         .child(
-            h_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(name.child(repo.name.clone())).children(chevron),
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(look::Space::XSmall)
+                .child(name.child(crate::design_cast::project(&repo.name)))
+                .children(chevron),
         )
         .children(to_look_at)
         .child(new_workspace(app, repo, cx))

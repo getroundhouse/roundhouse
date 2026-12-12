@@ -21,6 +21,18 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-repo")],
     },
     Screen {
+        name: "new-workspace-repository",
+        hub: Some(titled),
+        frame: Frame::Dialog,
+        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-repository")],
+    },
+    Screen {
+        name: "new-workspace-chosen",
+        hub: Some(titled),
+        frame: Frame::Dialog,
+        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::MoveAway],
+    },
+    Screen {
         name: "new-workspace-menu",
         hub: Some(titled),
         frame: Frame::Dialog,

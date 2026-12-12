@@ -10,8 +10,7 @@ use protocol::model::GithubRepositoryId;
 use super::drawn;
 
 const SEARCH: &str = "Search your repositories on GitHub";
-/// An address of the kind it takes.
-const ADDRESS: &str = "https://gitlab.com/owner/repository.git";
+const NAME: &str = "Project name";
 
 pub(crate) type InPlace = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -29,8 +28,12 @@ pub(crate) struct Adding {
     pub(super) search: Entity<InputState>,
     pub(super) address: Entity<InputState>,
     pub(super) connect: InPlace,
+    /// Whether the hub is on this computer, so its folders can be chosen.
+    pub(super) local: bool,
     /// Moving the pick with the keys keeps the picked row in sight of it.
     pub(super) scroll: UniformListScrollHandle,
+    /// The build the owner tries out in the app, where the settled design's clicks work.
+    pub(super) trial: Option<super::trial::Trial>,
     _typing: [Subscription; 2],
 }
 
@@ -38,9 +41,21 @@ pub(crate) struct Adding {
 pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Window, cx: &mut App) -> Entity<Adding> {
     let Opened { folder, connect } = opened;
     let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
-    let address = cx.new(|cx| InputState::new(window, cx).placeholder(ADDRESS));
+    let case = super::design::case();
+    let (says, typed) = match super::design::settled() {
+        Some(settled) => (settled.placeholder(), settled.name),
+        None => (case.named_for().unwrap_or(NAME), case.name),
+    };
+    let address = cx.new(|cx| InputState::new(window, cx).placeholder(says).default_value(typed));
     let fields = (search.clone(), address);
+    let local = folder.is_some();
     let adding = cx.new(|cx| Adding::new(hub, records, connect, fields, cx));
+    adding.update(cx, |adding, cx| {
+        adding.local = local;
+        if super::design::trial() {
+            adding.trial = Some(super::trial::Trial::new(window, cx));
+        }
+    });
     let drawn = adding.clone();
     look::open_dialog(window, cx, move |_, cx| drawn::dialog(&drawn, folder.clone(), cx));
     // After opening, which focuses the dialog itself.
@@ -70,18 +85,24 @@ impl Adding {
                 if let Some(pause) = this.state.search_typed(&typed) {
                     Self::wait_out(pause, cx);
                 }
-            }
-        });
-        let typing = cx.subscribe(&address, |this, address, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                let typed = address.read(cx).value().to_string();
-                this.state.address_typed(&typed);
                 cx.notify();
             }
         });
+        let typing = cx.subscribe(&address, |_, _, _: &InputEvent, cx| cx.notify());
         let (state, first) = AddProject::open(accounts_connected(&records));
         let scroll = UniformListScrollHandle::new();
-        let adding = Self { hub, records, state, search, address, connect, scroll, _typing: [searching, typing] };
+        let adding = Self {
+            hub,
+            records,
+            state,
+            search,
+            address,
+            connect,
+            local: true,
+            scroll,
+            trial: None,
+            _typing: [searching, typing],
+        };
         if let Some(first) = first {
             adding.ask(first, cx);
         }
@@ -130,7 +151,7 @@ impl Adding {
     /// Empties the address, which would be added in its place.
     pub(super) fn choose(&mut self, id: GithubRepositoryId, window: &mut Window, cx: &mut Context<Self>) {
         self.state.choose(id);
-        self.address.update(cx, |address, cx| address.set_value("", window, cx));
+        let _ = window;
         cx.notify();
     }
 

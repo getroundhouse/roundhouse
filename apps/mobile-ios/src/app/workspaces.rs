@@ -132,6 +132,6 @@ fn heading(repo: &Repo, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
         .typeset(Type::Detail, window)
         .emphasis()
         .text_color(muted)
-        .child(repo.name.clone())
+        .child(super::new_workspace::project(&repo.name))
         .into_any_element()
 }

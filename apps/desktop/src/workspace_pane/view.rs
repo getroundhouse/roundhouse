@@ -200,6 +200,11 @@ impl WorkspacePane {
             .child(title)
             .child(div().flex_none().child(self.regenerate_title_button(cx)))
             .child(body.set(div().flex_none().text_color(faint).child("/")))
+            .children(
+                crate::design_cast::on()
+                    .then(|| body.set(div().flex_none().text_color(muted).child(crate::design_cast::IN))),
+            )
+            .children(crate::design_cast::on().then(|| body.set(div().flex_none().text_color(faint).child("/"))))
             .child(code.set(branch))
             .child(detail.set(base))
     }

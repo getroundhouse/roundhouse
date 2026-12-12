@@ -90,5 +90,8 @@ pub(crate) fn empty(heading: impl Into<SharedString>, says: impl Into<SharedStri
 
 pub(crate) fn branch_under_name(workspace: &Workspace) -> Option<SharedString> {
     let branch = workspace.branch.to_string();
+    if std::env::var("ROUNDHOUSE_BUILT").is_ok_and(|built| built.starts_with("p-")) {
+        return Some(format!("signals / {branch}").into());
+    }
     (branch != workspace.label()).then(|| branch.into())
 }
