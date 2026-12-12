@@ -2,14 +2,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ProviderName, RepoId, WorkspaceId};
+use protocol::model::ProviderName;
 use protocol::worker::{Hello, HelloReply};
 use providers::Provider;
 use tokio::time::Instant;
 use tracing::{Instrument as _, Span};
 
-use super::WorkerLink;
 use super::following::{Credential, Following, SET_WITHIN, Servers};
+use super::{Serves, WorkerLink};
 use crate::hub::Hub;
 use crate::versions;
 
@@ -19,22 +19,29 @@ pub(super) struct Followings {
 }
 
 impl Followings {
-    /// `project` is the link's workspace's, whose tool servers are the ones its worker is sent.
-    pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider, project: RepoId) -> Self {
+    /// A workspace's worker is sent its project's tool servers, and one that builds a base image none. Each is sent
+    /// the credential, since each clones.
+    pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider, serves: &Serves) -> Self {
         let left_to_machine = hub.leaves_github_to_machine(&ProviderName::from(provider.name()));
         let credential = Credential((!left_to_machine).then(|| hub.git_credential()));
+        let servers = match serves {
+            Serves::Workspace { project, .. } => Servers::new(hub.sent_tool_servers(), project.clone()),
+            Serves::BaseImage => Servers::none(),
+        };
         Self {
             credential: Following::new(Arc::clone(link), credential),
-            tool_servers: Following::new(Arc::clone(link), Servers::new(hub.sent_tool_servers(), project)),
+            tool_servers: Following::new(Arc::clone(link), servers),
         }
     }
 
-    /// Has `hub` look at its agents again each time `link` has a tool server as it wasn't before.
-    pub(super) fn follow(self, hub: &Arc<Hub>, link: &Arc<WorkerLink>, workspace_id: &WorkspaceId, span: &Span) {
+    /// Has `hub` look at a workspace's agents again each time `link` has a tool server as it wasn't before.
+    pub(super) fn follow(self, hub: &Arc<Hub>, link: &Arc<WorkerLink>, serves: &Serves, span: &Span) {
         tokio::spawn(self.credential.follow().instrument(span.clone()));
-        // Before the servers are followed, so it misses none.
-        let reconnecting = Arc::clone(hub).reconnect_as_changed(workspace_id.clone(), Arc::clone(link));
-        tokio::spawn(reconnecting.instrument(span.clone()));
+        if let Some(workspace_id) = serves.workspace() {
+            // Before the servers are followed, so it misses none.
+            let reconnecting = Arc::clone(hub).reconnect_as_changed(workspace_id.clone(), Arc::clone(link));
+            tokio::spawn(reconnecting.instrument(span.clone()));
+        }
         tokio::spawn(self.tool_servers.follow().instrument(span.clone()));
     }
 }

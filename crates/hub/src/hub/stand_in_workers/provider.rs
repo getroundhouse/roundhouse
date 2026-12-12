@@ -5,6 +5,7 @@ use parking_lot::Mutex;
 use protocol::capability::{context, settings, turns};
 use protocol::client::ApiError;
 use protocol::model::{CacheTtl, InstanceId, ProviderName};
+use protocol::provider::ClonePersistence;
 use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit, WorkerRequest, WorkerResponse};
 use providers::{WorkerEnvironment, WorkerLiveness, WorkerReach};
 use test_worker::{
@@ -33,6 +34,26 @@ pub(in super::super) fn hub_with_environment(
     agents: Vec<protocol::model::AgentDescription>,
     first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
 ) -> (Arc<Hub>, Arc<Asked>) {
+    hub_with_provider(dir, agents, first, |provider| provider.with_environment(environment))
+}
+
+/// Its provider gives each workspace a machine, and keeps base images.
+pub(in super::super) fn hub_keeping_base_images(
+    dir: &Path,
+    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+) -> (Arc<Hub>, Arc<Asked>) {
+    let separate = WorkerEnvironment { clones: ClonePersistence::Persistent, ..WorkerEnvironment::default() };
+    hub_with_provider(dir, vec![described()], first, |provider| {
+        provider.with_environment(separate).keeping_base_images()
+    })
+}
+
+fn hub_with_provider(
+    dir: &Path,
+    agents: Vec<protocol::model::AgentDescription>,
+    first: impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync + 'static,
+    set_up: impl FnOnce(InMemoryProvider) -> InMemoryProvider,
+) -> (Arc<Hub>, Arc<Asked>) {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let hook: RequestHook = Arc::new(move |request| first(request).map(WorkerAnswer::Now));
     let config = WorkerConfig {
@@ -51,8 +72,7 @@ pub(in super::super) fn hub_with_environment(
     let dial = in_memory_dial();
     let dial_for_provider = dial.clone();
     let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial_for_provider.arrive(instance_id, stream));
-    let provider = InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone())
-        .with_environment(environment);
+    let provider = set_up(InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone()));
     let asked = Arc::new(Asked { provider: provider.asked(), registry, requests });
     let hub = Arc::new(hub_provided_in_memory(dir, Arc::new(provider), dial, agents));
     (hub, asked)
@@ -80,6 +100,14 @@ impl Asked {
 
     pub(in super::super) fn instances_destroyed(&self) -> usize {
         self.provider.instances_destroyed()
+    }
+
+    pub(in super::super) fn instances_made(&self) -> Vec<(InstanceId, Option<InstanceId>)> {
+        self.provider.instances_made()
+    }
+
+    pub(in super::super) fn base_images_made(&self) -> Vec<InstanceId> {
+        self.provider.base_images_made()
     }
 
     pub(in super::super) fn fail_environment_reads(&self) {

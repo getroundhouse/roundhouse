@@ -111,3 +111,26 @@ fn what_the_last_run_left_part_way_is_taken_to_be_destroyed_until_it_is() {
     assert_eq!(again, unfinished, "still there until they're destroyed");
     assert_eq!(stages(&store)[0], ("w".into(), InstanceStage::Ready), "one that's made is left alone");
 }
+
+#[test]
+fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroyed_by_the_next_hub() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let (project, provider) = ("r".into(), "incus".into());
+
+    store.base_image_building(&"old".into(), &project, &provider).unwrap();
+    let while_building = store.current_base_image(&project, &provider).unwrap();
+    store.base_image_built(&"old".into(), &"abc123".into()).unwrap();
+    store.base_image_building(&"new".into(), &project, &provider).unwrap();
+    let with_another_building = store.current_base_image(&project, &provider).unwrap();
+    let elsewhere = store.current_base_image(&project, &"ec2".into()).unwrap();
+    let unfinished: Vec<_> = store.take_unfinished_instances().unwrap().into_iter().map(|i| i.id.to_string()).collect();
+    store.instance_destroyed(&"old".into()).unwrap();
+    let once_destroyed = store.current_base_image(&project, &provider).unwrap();
+
+    assert_eq!(while_building, None, "one being built is no workspace's to copy");
+    assert_eq!(with_another_building, Some("old".into()), "the newest that was built");
+    assert_eq!(elsewhere, None, "an image is one provider's");
+    assert_eq!(unfinished, ["new"], "the build an earlier hub left, and not the image it built");
+    assert_eq!(once_destroyed, None);
+}

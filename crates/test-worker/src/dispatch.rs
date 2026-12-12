@@ -6,10 +6,10 @@ use protocol::capability::Capabilities;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentAccount, ChangedFilesPage, GitStatus, RunId, SessionId};
 use protocol::worker::{
-    AgentControl, AgentSpec, AgentStarted, ArchivedGit, AttachmentWritten, HelloReply, NamesGitHasReply,
-    PrepareWorkspace, RepoUrlReply, RunningAgent, RunningAgentsReply, RunningTerminalsReply, SetupDone, SetupLogReply,
-    TitleReply, ToolsServing, WORKER_PROTOCOL_VERSION, WorkerFrame, WorkerRequest, WorkerResponse, WorkspaceReady,
-    WorktreeThereReply,
+    AgentControl, AgentSpec, AgentStarted, ArchivedGit, AttachmentWritten, BaseImagePrepared, HelloReply,
+    NamesGitHasReply, PrepareWorkspace, RepoUrlReply, RunningAgent, RunningAgentsReply, RunningTerminalsReply,
+    SetupDone, SetupLogReply, TitleReply, ToolsServing, WORKER_PROTOCOL_VERSION, WorkerFrame, WorkerRequest,
+    WorkerResponse, WorkspaceReady, WorktreeThereReply,
 };
 
 use crate::handle::{WorkerAnswer, WorkerState};
@@ -135,7 +135,11 @@ fn sync_dispatch(
         }))),
         R::WorktreeThere(_) => Ok(W::WorktreeThere(WorktreeThereReply { there: true })),
         R::AddChildWorktree(_) => Err(ApiError::new(ErrorCode::Unsupported, "child worktree creation not scripted")),
-        R::PrepareBaseImage(_) => Err(ApiError::new(ErrorCode::Unsupported, "preparing a base image not scripted")),
+        R::PrepareBaseImage(_) => Ok(W::BaseImagePrepared(BaseImagePrepared {
+            code: Some(0),
+            base_ref: "origin/main".into(),
+            commit: "0000000".into(),
+        })),
         R::GitStatus(_) => Ok(W::GitStatus(GitStatus::default())),
         R::GitDiff(_) => Ok(W::GitDiff(worker.files.whole_diff())),
         R::SummarizeChanges(_) => Ok(W::ChangeSummary(worker.files.summarize_changes())),
