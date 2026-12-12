@@ -23,7 +23,7 @@ Open the project's settings, and choose a provider under **Machines**:
 | **Setup script** | Runs in each new workspace, once its branch is checked out, as [Set up your repository](../get-started/set-up-your-repository.md) says |
 | **Archive script** | Runs as a workspace is archived, to clean up what setup started |
 
-A provider that runs workspaces on a machine you already use, such as this Mac, has no size and no image, since the machine is yours.
+A provider that runs workspaces on a machine you already use, such as this Mac, has no size and no image, since the machine is yours. Its setup and archive scripts are set here too.
 
 ## Every workspace starts from an image
 
@@ -58,10 +58,13 @@ Don't put a key or a login in an image. Every workspace of the project starts fr
 
 Roundhouse builds a new image:
 
-- **When you add the project,** so the first image is usually ready before the first workspace.
 - **When you save an image script,** or change the size.
-- **Once a day,** if the default branch has moved since the last one.
 - **When you ask,** with **Rebuild** in the project's settings.
+- **When the project's first workspace on a provider is made,** if nothing has built one there yet.
+- **Once a day,** if the default branch has moved since the last one.
+- **Once a week,** whatever has changed, so the agents' command lines in it stay current.
+
+Nothing is built as you add a project, so you can choose its providers and set them up first.
 
 A new workspace is a copy of the newest image that finished building, and never waits for a newer one that's building. Until the project's first image has built there's none to copy, so a workspace made by then waits for it, and its chat shows the build's log.
 
@@ -78,7 +81,3 @@ roundhouse repo machines roundhouse --provider studio --rebuild
 ```
 
 The first prints the project's settings on that provider, and how its newest image stands. The second saves a size and an image script, which builds a new image. The third builds one as things are.
-
-## A repository with a committed setup script
-
-If the repository commits a `.conductor/settings.toml`, its setup and archive scripts run on every provider where you've set none.
