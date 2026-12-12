@@ -21,7 +21,7 @@ mod table;
 mod widths;
 
 pub use every::{
-    CodeLineSpacings, Colours, Controls, Corners, Greys, Heights, Icons, KindsOfText, MadeColours, Markdown, Marks,
-    Motions, Shadow, Spaces, Strengths, Widths, code_lines, colours, controls, corners, greys, heights, icons,
-    kinds_of_text, made_colours, markdown, marks, motions, shadow, spaces, strengths, widths,
+    CodeLineSpacings, Colours, Controls, Corners, Greys, Heights, Icons, KindsOfText, Markdown, Marks, Motions, Shadow,
+    Spaces, Strengths, TextColours, Tints, Washes, Widths, code_lines, colours, controls, corners, greys, heights,
+    icons, kinds_of_text, markdown, marks, motions, shadow, spaces, strengths, text_colours, tints, washes, widths,
 };

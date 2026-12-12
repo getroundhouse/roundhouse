@@ -36,11 +36,22 @@ value!(
     super::made_colours::greys
 );
 value!(
-    /// Every role made to a number, by the way it's made: text and the brand's tints by the contrast each reaches on
-    /// the pane, and a wash by its share.
-    MadeColours,
-    made_colours,
-    super::made_colours::made
+    /// Every text role, from the faintest, with the contrast against the pane it's set to.
+    TextColours,
+    text_colours,
+    super::made_colours::text
+);
+value!(
+    /// Every tint of the brand's copper, with the contrast against the pane it's blended to.
+    Tints,
+    tints,
+    super::made_colours::tints
+);
+value!(
+    /// Every wash of copper over the pane, with how much copper is in it.
+    Washes,
+    washes,
+    super::made_colours::washes
 );
 value!(
     /// Every `look::Strength` from the faintest, over five roles.
