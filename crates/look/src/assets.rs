@@ -26,6 +26,7 @@ gpui_kit::assets::icon_assets!(
         FilePlus,
         Files,
         FoldVertical,
+        FolderPlus,
         GitBranch,
         GitMerge,
         GitPullRequest,

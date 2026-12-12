@@ -24,6 +24,7 @@ These are part of the design, and the app is built to take them. None is built.
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.
 - **Computer use,** agents working in the apps on your computer.
 - **Agents working together,** agents starting workspaces and chats, following them, and sending them prompts.
+- **A project with several repositories,** such as an app and the API behind it.
 
 ## Smaller things that aren't built
 
