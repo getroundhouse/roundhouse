@@ -23,7 +23,7 @@ fn calls(width: u16) -> Part {
         frame(
             "start-workspace",
             transcript::call_line("start-workspace", Lucide::AppWindow, "Started")
-                .chip(look::on_boards::chip_with_signal(Signal::SettingUp, Work::NoPr, "Move the JSON parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::SettingUp, Work::NoPr))
                 .summary("Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else.")
                 .action(transcript::open_button("open-workspace")),
         ),
@@ -31,7 +31,7 @@ fn calls(width: u16) -> Part {
         frame(
             "start-chat",
             transcript::call_line("start-chat", Lucide::MessagesSquare, "Started")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr))
                 .summary("Codex · Review what changed in the four parsers, and send what you find to their chats.")
                 .action(transcript::open_button("open-chat")),
         ),
@@ -39,7 +39,7 @@ fn calls(width: u16) -> Part {
         frame(
             "message",
             transcript::call_line("message", Lucide::MessagesSquare, "Message")
-                .chip(look::on_boards::chip_with_signal(Signal::Failed, Work::NoPr, "Move the TOML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the TOML parser").doing(Signal::Failed, Work::NoPr))
                 .summary("Keep the old error's name as an alias until the CLI moves too.")
                 .action(transcript::open_button("open-message")),
         ),
@@ -47,7 +47,7 @@ fn calls(width: u16) -> Part {
         frame(
             "follow-turn",
             transcript::call_line("follow-turn", Lucide::Bell, "Following")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the JSON parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Working, Work::NoPr))
                 .note("until its turn ends")
                 .action(transcript::open_button("open-follow-turn")),
         ),
@@ -55,7 +55,7 @@ fn calls(width: u16) -> Part {
         frame(
             "follow-on",
             transcript::call_line("follow-on", Lucide::Bell, "Following")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr))
                 .note("until it's cancelled")
                 .action(transcript::open_button("open-follow-on")),
         ),
@@ -63,14 +63,14 @@ fn calls(width: u16) -> Part {
         frame(
             "unfollow",
             transcript::call_line("unfollow", Lucide::BellOff, "Stopped following")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
                 .action(transcript::open_button("open-unfollow")),
         ),
         case("Answering a chat's question"),
         frame(
             "answer",
             transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
                 .summary("Chose Split it in two")
                 .action(transcript::open_button("open-answer")),
         ),
@@ -78,20 +78,20 @@ fn calls(width: u16) -> Part {
         frame(
             "stop",
             transcript::call_line("stop", Lucide::MessagesSquare, "Stopped")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
                 .action(transcript::open_button("open-stopped")),
         ),
         case("Closing a chat, which stops its agent"),
         frame(
             "close",
             transcript::call_line("close", Lucide::MessagesSquare, "Closed")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
                 .action(transcript::open_button("open-closed")),
         ),
         case("Archiving a workspace, whose branch and chats are kept"),
         frame(
             "archive",
-            transcript::call_line("archive", Lucide::AppWindow, "Archived").chip(look::on_boards::chip_with_signal(Signal::Idle, Work::Merged, "Move the JSON parser")),
+            transcript::call_line("archive", Lucide::AppWindow, "Archived").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Idle, Work::Merged)),
         ),
     ])
 }
@@ -120,14 +120,14 @@ fn prompts_with_who_inside_outlined(width: u16) -> Part {
         frame(
             "brief",
             transcript::on_boards::outlined_bubble_with_who_inside(
-                look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"),
+                look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr),
                 "Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else. Done means its tests pass and its pull request is open.",
             ),
         ),
         frame(
             "later",
             transcript::on_boards::outlined_bubble_with_who_inside(
-                look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"),
+                look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr),
                 "The CLI moves in a separate workspace, so drop the alias once your tests pass.",
             ),
         ),
@@ -142,7 +142,7 @@ fn what_the_hub_tells(width: u16) -> Part {
         frame(
             "finished",
             transcript::call_line("finished", Lucide::MessagesSquare, "Finished")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::Open, "Move the JSON parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Idle, Work::Open))
                 .summary("The old name stays as an alias. The tests pass, and the pull request is open.")
                 .action(transcript::open_button("open-finished")),
         ),
@@ -150,7 +150,7 @@ fn what_the_hub_tells(width: u16) -> Part {
         frame(
             "asked",
             transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
                 .summary("Should the YAML parser's errors stay one type, or split in two?")
                 .action(transcript::open_button("open-asked")),
         ),
@@ -158,7 +158,7 @@ fn what_the_hub_tells(width: u16) -> Part {
         frame(
             "proposed",
             transcript::call_line("proposed", Lucide::MessagesSquare, "Proposed")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
                 .summary("Splitting the YAML parser's errors")
                 .action(transcript::open_button("open-proposed")),
         ),
@@ -166,7 +166,7 @@ fn what_the_hub_tells(width: u16) -> Part {
         frame(
             "failed",
             transcript::call_line("failed", Lucide::MessagesSquare, "Failed")
-                .chip(look::on_boards::chip_with_signal(Signal::Failed, Work::NoPr, "Move the TOML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the TOML parser").doing(Signal::Failed, Work::NoPr))
                 .summary("The agent exited before its turn ended.")
                 .action(transcript::open_button("open-failed")),
         ),
@@ -179,7 +179,7 @@ fn answering_a_question(width: u16) -> Part {
         frame(
             "asked",
             transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
                 .summary("Should the YAML parser's errors stay one type, or split in two?")
                 .action(transcript::open_button("open-asked")),
         ),
@@ -187,7 +187,7 @@ fn answering_a_question(width: u16) -> Part {
         frame(
             "answer",
             transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the YAML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Working, Work::NoPr))
                 .summary("Split in two")
                 .action(transcript::open_button("open-answer")),
         ),
@@ -205,7 +205,7 @@ fn answered_by_words(width: u16) -> Part {
                 .badge(look::badge(BadgeKind::Plain, "Errors"))
                 .summary("Split in two")
                 .set_apart("answered by")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers")),
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr)),
         ),
         case("A proposal it made"),
         frame(
@@ -214,7 +214,7 @@ fn answered_by_words(width: u16) -> Part {
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
                 .note("Chose A, Split in two")
                 .set_apart("by")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr))
                 .action(transcript::open_button("open-proposal")),
         ),
         case("A proposal it made, answered with a note"),
@@ -224,7 +224,7 @@ fn answered_by_words(width: u16) -> Part {
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
                 .note("Chose A, Split in two · with a note")
                 .set_apart("by")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr))
                 .action(transcript::open_button("open-proposal-noted")),
         ),
     ])
@@ -297,7 +297,7 @@ fn followed_by_chip(width: u16) -> Part {
         case("A chat it follows, whose line #3677 adds"),
         chat(width).id("chat").of([frame(
             "chat-line",
-            transcript::follow_line("chat-line", "until its turn ends").chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers")),
+            transcript::follow_line("chat-line", "until its turn ends").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr)),
         )]),
     ])
 }
@@ -314,7 +314,7 @@ fn waiting_for_you(width: u16) -> Part {
         frame(
             "plan",
             transcript::call_line("plan", Lucide::MessagesSquare, "Waiting for you")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Move the YAML parser"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
                 .summary("to approve its plan, Split the YAML parser's errors in two")
                 .action(transcript::open_button("open-plan")),
         ),
@@ -322,7 +322,7 @@ fn waiting_for_you(width: u16) -> Part {
         frame(
             "command",
             transcript::call_line("command", Lucide::MessagesSquare, "Waiting for you")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::Open, "Release the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Release the parsers").doing(Signal::Idle, Work::Open))
                 .summary("to run cargo publish -p parsers --dry-run")
                 .action(transcript::open_button("open-command")),
         ),
@@ -330,7 +330,7 @@ fn waiting_for_you(width: u16) -> Part {
         frame(
             "network",
             transcript::call_line("network", Lucide::MessagesSquare, "Waiting for you")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Update the lockfile"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Update the lockfile").doing(Signal::Idle, Work::NoPr))
                 .summary("to let it reach crates.io")
                 .action(transcript::open_button("open-network")),
         ),
@@ -338,7 +338,7 @@ fn waiting_for_you(width: u16) -> Part {
         frame(
             "file",
             transcript::call_line("file", Lucide::MessagesSquare, "Waiting for you")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Update the lockfile"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Update the lockfile").doing(Signal::Idle, Work::NoPr))
                 .summary("to let it write to ~/.cargo/config.toml")
                 .action(transcript::open_button("open-file")),
         ),
@@ -346,7 +346,7 @@ fn waiting_for_you(width: u16) -> Part {
         frame(
             "server",
             transcript::call_line("server", Lucide::MessagesSquare, "Waiting for you")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "File the parser bugs"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "File the parser bugs").doing(Signal::Idle, Work::NoPr))
                 .summary("to answer Linear: Which team should the issues go in?")
                 .action(transcript::open_button("open-server")),
         ),
@@ -364,7 +364,7 @@ fn stopped(width: u16) -> Part {
         frame(
             "by-you",
             transcript::call_line("by-you", Lucide::MessagesSquare, "Stopped")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
                 .set_apart("by you")
                 .action(transcript::open_button("open-by-you")),
         ),
@@ -372,9 +372,9 @@ fn stopped(width: u16) -> Part {
         frame(
             "by-a-chat",
             transcript::call_line("by-a-chat", Lucide::MessagesSquare, "Stopped")
-                .chip(look::on_boards::chip_with_signal(Signal::Idle, Work::NoPr, "Review the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
                 .set_apart("by")
-                .chip(look::on_boards::chip_with_signal(Signal::Working, Work::NoPr, "Move the parsers"))
+                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr))
                 .action(transcript::open_button("open-by-a-chat")),
         ),
     ])
@@ -400,12 +400,18 @@ fn reply_with_links(width: u16) -> Part {
     chat(width).id("reply").of([
         reply_line().of([
             words("I started"),
-            among(frame("workspace", look::on_boards::small_chip_with_signal(Signal::Working, Work::NoPr, "Move the JSON parser"))),
+            among(frame(
+                "workspace",
+                look::chip(ChipKind::WorkspaceOrChat, ChipSize::Small, "Move the JSON parser").doing(Signal::Working, Work::NoPr),
+            )),
             words(","),
         ]),
         reply_line().of([
             words("and"),
-            among(frame("chat", look::on_boards::small_chip_with_signal(Signal::Working, Work::NoPr, "Review the parsers"))),
+            among(frame(
+                "chat",
+                look::chip(ChipKind::WorkspaceOrChat, ChipSize::Small, "Review the parsers").doing(Signal::Working, Work::NoPr),
+            )),
             words("reviews it."),
         ]),
         case("Waiting for your answer"),

@@ -3,7 +3,7 @@ use gpui_kit::{
 };
 
 use super::{ChipKind, ChipSize, IssueState, PullRequestState, chip};
-use crate::{Combination, spec_table};
+use crate::{Combination, Signal, Work, spec_table};
 
 #[test]
 fn the_specs_table_has_every_kind_of_chip_in_order() {
@@ -72,6 +72,9 @@ fn a_chip_says_what_it_cant_be_drawn_with() {
     assert!(chip(ChipKind::File, ChipSize::Small, "src/model.rs").changed(12, 3).fault().is_some());
     assert!(issue.state(PullRequestState::Open).fault().is_some());
     assert!(small.state(IssueState::Open).fault().is_some());
+    let doing = |kind| chip(kind, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::Open);
+    assert_eq!(doing(ChipKind::WorkspaceOrChat).fault(), None);
+    assert!(doing(ChipKind::Subagent).fault().is_some(), "only a workspace's or a chat's agents are doing anything");
 }
 
 const TOO_NARROW: f32 = 120.0;

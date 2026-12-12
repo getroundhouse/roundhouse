@@ -8,6 +8,7 @@ extern crate gpui_kit as gpui;
 mod composer_tray;
 pub mod dictation_model;
 pub mod dictation_status;
+mod live_chips;
 mod model_lookup;
 mod model_picker;
 mod needs_updating;
@@ -21,6 +22,7 @@ mod workspace_menu;
 mod workspace_popover;
 
 pub use composer_tray::{StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, steps_tray};
+pub use live_chips::LiveChip;
 pub use model_lookup::FollowedModels;
 pub use model_picker::{Picked, model_label, model_picker};
 pub use needs_updating::{NeedsUpdating, needs_updating};
