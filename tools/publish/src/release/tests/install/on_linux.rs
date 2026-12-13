@@ -29,7 +29,7 @@ fn list_what_the_bucket_holds(bench: &Bench, signer: &Bench) {
     let version = version_of(newest_full(&assets).unwrap().unwrap()).unwrap().to_owned();
     let held = described(&bench.in_bucket(&bench.hub_name(&version))).unwrap();
     let newest = assets.iter_mut().find(|asset| is_full(asset).unwrap() && version_of(asset).unwrap() == version);
-    newest.unwrap().set(HUB, held);
+    newest.unwrap()[HUB] = held;
     fs::write(&feed, feed_of(assets).unwrap()).unwrap();
     signer.sign_file(&feed);
 }
