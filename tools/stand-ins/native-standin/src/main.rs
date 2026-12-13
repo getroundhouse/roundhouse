@@ -35,39 +35,43 @@ fn main() {
                 act(action, &request);
             }
         } else {
-            match method {
-                "initialize"
-                | "thread/settings/update"
-                | "session/close"
-                | "session/set_mode"
-                | "session/set_config_option" => {
-                    say(&json!({"id":request["id"],"result":{}}));
-                }
-                "thread/start" => {
-                    say(&json!({"id":request["id"],"result":{"thread":{"id":"thread"},"model":"gpt-6-luna"}}));
-                }
-                "session/new" | "session/resume" => {
-                    let session_id = request["params"]["sessionId"].as_str().unwrap_or("session-1");
-                    say(&json!({
-                        "id": request["id"],
-                        "result": {
-                            "sessionId": session_id,
-                            "configOptions": [{
-                                "id": "thought_level",
-                                "currentValue": "medium",
-                                "options": [
-                                    {"value": "low", "name": "Low"},
-                                    {"value": "medium", "name": "Medium"},
-                                    {"value": "high", "name": "High"},
-                                    {"value": "xhigh", "name": "Extra High"}
-                                ]
-                            }]
-                        }
-                    }));
-                }
-                _ => {}
-            }
+            default_reply(method, &request);
         }
+    }
+}
+
+fn default_reply(method: &str, request: &Value) {
+    match method {
+        "initialize"
+        | "thread/settings/update"
+        | "session/close"
+        | "session/set_mode"
+        | "session/set_config_option" => {
+            say(&json!({"id":request["id"],"result":{}}));
+        }
+        "thread/start" => {
+            say(&json!({"id":request["id"],"result":{"thread":{"id":"thread"},"model":"gpt-6-luna"}}));
+        }
+        "session/new" | "session/resume" => {
+            let session_id = request["params"]["sessionId"].as_str().unwrap_or("session-1");
+            say(&json!({
+                "id": request["id"],
+                "result": {
+                    "sessionId": session_id,
+                    "configOptions": [{
+                        "id": "thought_level",
+                        "currentValue": "medium",
+                        "options": [
+                            {"value": "low", "name": "Low"},
+                            {"value": "medium", "name": "Medium"},
+                            {"value": "high", "name": "High"},
+                            {"value": "xhigh", "name": "Extra High"}
+                        ]
+                    }]
+                }
+            }));
+        }
+        _ => {}
     }
 }
 

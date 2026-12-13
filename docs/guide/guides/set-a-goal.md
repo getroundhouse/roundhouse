@@ -20,7 +20,7 @@ You can set a token budget before you send, or change it while you work. A budge
 
 Open the goal or type `/goal` on its own to read the full objective, see how much time and how many tokens Codex has used, or change the budget.
 
-[Steer](steer-or-queue.md#steer) to correct course while Codex works. [Queue](steer-or-queue.md#queue) a prompt to give it a turn of its own. The next queued prompt goes through when the chat is ready, even if the goal is still open.
+[Steer](steer-or-queue.md#steer) to correct course while Codex works. [Queue](steer-or-queue.md#queue) a prompt to send it in a separate turn. The next queued prompt goes through when the chat is ready, even if the goal is still open.
 
 When Codex reports **Goal met**, you can check the total time and tokens used, then dismiss the summary.
 
