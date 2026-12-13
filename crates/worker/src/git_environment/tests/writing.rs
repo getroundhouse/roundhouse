@@ -29,7 +29,7 @@ fn config(dir: &Path) -> String {
     )
 }
 
-/// The file is removed for a credential that has none.
+/// The include stays readable when a credential has no identity.
 #[test]
 fn a_commit_identity_is_in_a_file_the_config_includes_only_on_github() {
     let state = tempfile::tempdir().unwrap();
@@ -46,7 +46,7 @@ fn a_commit_identity_is_in_a_file_the_config_includes_only_on_github() {
          [user]\n\tname = \"{bot}\"\n\temail = \"41+{bot}@users.noreply.github.com\"\n"
     );
     assert_eq!(written, (config(&dir), identity));
-    assert!(!dir.join("identity").exists(), "a credential without one removes it");
+    assert_eq!(read(dir.join("identity")), "");
 }
 
 #[test]

@@ -59,7 +59,7 @@ impl Files {
     }
 
     /// The git config goes last, after the files it sends git to, and each is renamed over the one it replaces, so a
-    /// process never reads part of one. Git passes over an include of a file that isn't there.
+    /// process never reads part of one.
     pub(super) fn write(&self, handed: &Handed) -> io::Result<()> {
         let gh = self.dir.join(GH);
         private_files::create_dir_all(&gh)?;
@@ -83,10 +83,9 @@ impl Files {
                 None
             }
         };
-        match identity {
-            Some(identity) => replace(&self.dir.join(IDENTITY), &identity_config(identity), None)?,
-            None => remove_file(&self.dir.join(IDENTITY))?,
-        }
+        // Git can reject the config if an include disappears between checking the file and opening it.
+        let identity = identity.map(identity_config).unwrap_or_default();
+        replace(&self.dir.join(IDENTITY), &identity, None)?;
         replace(&self.dir.join(CONFIG), &self.config(), None)
     }
 
