@@ -3049,7 +3049,6 @@ dependencies = [
  "libc",
  "local-hub",
  "logging",
- "misbehaving-worker",
  "native-standin",
  "private-files",
  "process",
@@ -3071,10 +3070,13 @@ name = "daemon-for-tests"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "client-endpoint",
  "daemon",
+ "dialing",
  "hub",
  "process",
  "protocol",
+ "tokio",
  "worker",
 ]
 
@@ -8801,18 +8803,6 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "misbehaving-worker"
-version = "0.1.0"
-dependencies = [
- "client-endpoint",
- "dialing",
- "process",
- "protocol",
- "tokio",
- "worker",
 ]
 
 [[package]]

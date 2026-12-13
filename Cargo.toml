@@ -71,7 +71,6 @@ members = [
     "tools/stand-ins/environment-printer",
     "tools/stand-ins/fake-claude",
     "tools/stand-ins/login-standin",
-    "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
     "tools/stand-ins/chrome-standin",
     "tools/stand-ins/computer-helper-standin",
@@ -137,7 +136,6 @@ default-members = [
     "tools/stand-ins/environment-printer",
     "tools/stand-ins/fake-claude",
     "tools/stand-ins/login-standin",
-    "tools/stand-ins/misbehaving-worker",
     "tools/stand-ins/native-standin",
     "tools/stand-ins/chrome-standin",
     "tools/stand-ins/computer-helper-standin",
@@ -224,7 +222,6 @@ daemon-for-tests = { path = "tools/stand-ins/daemon-for-tests", artifact = "bin"
 environment-printer = { path = "tools/stand-ins/environment-printer", artifact = "bin" }
 fake-claude = { path = "tools/stand-ins/fake-claude", artifact = "bin" }
 login-standin = { path = "tools/stand-ins/login-standin", artifact = "bin" }
-misbehaving-worker = { path = "tools/stand-ins/misbehaving-worker", artifact = "bin" }
 native-standin = { path = "tools/stand-ins/native-standin", artifact = "bin" }
 recording-provider = { path = "tools/stand-ins/recording-provider", artifact = "bin" }
 session-starter = { path = "tools/stand-ins/session-starter", artifact = "bin" }

@@ -1,6 +1,8 @@
 //! The daemon, with another `main` that gives it what a test says in its environment: timers, where GitHub is, where
 //! the hub's browser reads its builds, the program each chat's helper runs, the build it is, and the test to stop with.
-//! Everything else about it is the product's.
+//! A test can also ask a particular instance's worker to misbehave once it dials.
+
+mod misbehaving;
 
 use std::process::ExitCode;
 
@@ -9,6 +11,9 @@ use process::testing::TestProcess;
 use protocol::{Build, StampedBuild};
 
 fn main() -> anyhow::Result<ExitCode> {
+    if misbehaving::run_if_asked()? {
+        return Ok(ExitCode::SUCCESS);
+    }
     let var = |name: &str| std::env::var(name).ok();
     let build = var(protocol::testing::ENV_TEST_BUILD)
         .and_then(|version| StampedBuild::new(version.leak(), 1))

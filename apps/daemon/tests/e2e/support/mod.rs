@@ -7,9 +7,9 @@ pub(crate) use observed::{Observing, at_the_hub, branches_once, known};
 pub(crate) use processes::is_alive;
 #[cfg(unix)]
 pub(crate) use processes::{parent_of, signal, terminate};
+pub(crate) use stand_ins::daemon;
 #[cfg(unix)]
 pub(crate) use stand_ins::earlier_worker;
-pub(crate) use stand_ins::{daemon, misbehaving_worker};
 
 mod approvals;
 pub(crate) mod calls;
