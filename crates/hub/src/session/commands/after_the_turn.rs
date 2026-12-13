@@ -42,7 +42,7 @@ impl LiveState {
     pub(in super::super) fn on_a_turn(&self) -> bool {
         let kept = |seq: &Seq| self.after_the_turn.iter().any(|prompt| prompt.seq == *seq);
         let handed = |seq: &Seq| self.handed_through.is_some_and(|through| *seq <= through);
-        self.in_turn() || self.progress.queue.untaken().iter().any(|seq| handed(seq) && !kept(seq))
+        self.progress.agent_started_turn() || self.progress.queue.untaken().iter().any(|seq| handed(seq) && !kept(seq))
     }
 
     pub(in super::super) fn stands(&self) -> Stands {
