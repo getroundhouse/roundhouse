@@ -1,6 +1,6 @@
 # Commands
 
-Every command for building, testing, running and packaging Roundhouse from a checkout. `AGENTS.md` has the few every session uses, and `docs/standards/merging.md` says which checks a pull request needs.
+`docs/standards/merging.md` says which checks to run.
 
 Building needs Zig 0.17 on the PATH, which builds Ghostty's terminal core: `brew install zig` on a Mac. Building for x86, on an Intel or AMD machine or with `cargo xwin` below, needs nasm on the PATH too, which assembles libvpx's fast paths for the `video` crate, and the build fails without it: `brew install nasm` on a Mac, `apt install nasm` on Ubuntu, and on Windows the `win64` zip from nasm's releases at nasm.us, as `.github/actions/nasm` installs it.
 
@@ -9,9 +9,8 @@ The galleries need Git LFS, which holds the gallery's screens, as `docs/decision
 A workspace in a microsandbox sandbox starts from a stock Ubuntu with none of this. Running `tools/sandbox/install.sh` there, as the sandbox's user, installs the packages CI's Linux jobs do, a C compiler, Rust, Zig, `gh` and Git LFS, and fetches the screens.
 
 ```sh
-cargo test                        # The backend, with a fake agent. Needs no GPUI, so it runs on Linux too
-cargo test --workspace            # Also the transcript and the desktop app's UI tests
-cargo nextest run --profile mac --workspace -E "$(cargo run --quiet --locked -p mac-tests)"   # The tests CI runs on a Mac: those near code that compiles differently there, and the desktop app's UI tests. Needs cargo-nextest
+cargo test --locked -p PACKAGE FILTER   # Tests whose names contain FILTER
+cargo test --locked               # The backend, with a fake agent. Needs no GPUI
 cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
 cargo run -p desktop --example look -- <workspace> diff --note "What it shows"   # The app, opened on a view, for screenshots
 cargo test -p desktop --test ui gallery   # Every screen, from made-up data, against its image in docs/spec/screens, and every size of both styles of the app icon. No hub, no window
@@ -20,7 +19,7 @@ cargo test -p desktop --test ui gallery::clips:: -- --ignored   # Records every 
 ROUNDHOUSE_WINDOWS=request-failed,retrying cargo test -p desktop --test ui gallery::windows -- --ignored   # Draws those screens' whole windows, before the gallery crops them, into .context/gallery/windows/, for a design board to show, as docs/reference/boards.md says. With ROUNDHOUSE_BUILT=red set too, into .context/gallery/built/red/, for a checkout with a change a board shows as an option
 cargo test -p mobile-ios --test ui gallery   # Every screen of the iPhone app, and the handheld's components, against its image in docs/spec/screens/phone. Accepted the same way
 cargo test -p boards gallery                  # What each ready board frames, against its image in docs/spec/screens/boards, as docs/reference/boards.md says. Accepted the same way
-cargo run -p guide -- OUT         # Builds docs/guide as the site's /docs/ pages in OUT, which mustn't exist, and refuses a link or a picture that isn't there. Run it after changing a page, as tools/guide/README.md says, since CI does
+cargo run -p guide -- OUT         # Builds docs/guide in a new directory. Fails on missing links or pictures
 cargo run -p boards -- render components/chip-kinds OUT.png   # Draws a board, a Rust file in design/boards, named by its folder and file, into a PNG as the app draws it, at two pixels to a point. On a Mac. Written over a picture, it says which elements changed
 cargo run -p boards -- check components/chip-kinds   # Says what's wrong with a board without drawing it, each as file:line:column, on any machine. `outline`, `look`, `overview` and `compare` read a board a part at a time, as docs/reference/boards.md says
 tools/install.sh                  # Installs this commit as the app to use every day, outside target/. Run it by hand
@@ -53,6 +52,22 @@ cargo run -p conversation --release --example voice -- DIR "TEXT"   # Fetches Ph
 cargo run -p browser --example chrome_for_tests   # Brings the build of Chrome for Testing that the real browser's test starts, in `target/tmp/chrome-for-testing`, up to Google's Stable, and starts it once, as CI does before the tests. The test fetches the build itself when it's missing
 cargo xwin clippy --workspace --locked --target x86_64-pc-windows-msvc -- -D warnings   # Windows, from a Mac: lints the product's code as built for it, and runs nothing. Needs cargo-xwin, LLVM and the rustup target
 docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.100.0 sh -c 'v=0.17.1; z=zig-$(uname -m)-linux-$v; curl -sSfL https://ziglang.org/download/$v/$z.tar.xz | tar -xJ -C /opt && export PATH=/opt/$z:$PATH; apt-get update -qq && apt-get install -y -qq lld nasm; git config --global user.name t; git config --global user.email t@example.com; cargo test --locked'   # Linux, with the Zig that builds Ghostty's terminal core, the lld that links on ARM64, and the nasm x86 builds need. rustup in the image installs the nightly `rust-toolchain.toml` pins the first time
+```
+
+## The full checks
+
+Linux needs the GPUI packages listed under `LINUX_PACKAGES` in `.github/workflows/ci.yml`. On a Mac, `cargo test --workspace` includes all three galleries.
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+```sh
+# Mac CI's selection of tests, with cargo-nextest
+cargo nextest run --profile mac --workspace --locked -E "($(cargo run --quiet --locked -p mac-tests)) & not test(/^gallery::/)"
 ```
 
 ## A checkout's own data

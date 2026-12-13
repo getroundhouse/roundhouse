@@ -1,41 +1,30 @@
 # Roundhouse
 
-An open source app for running many coding agents in parallel, each in its own workspace.
-
-This file holds what every session needs. `README.md` says what the product is, and `docs/README.md` lists every doc.
+An open source app for running coding agents in parallel, each in its own workspace. `docs/README.md` indexes the docs.
 
 ## Rules
 
 - **Commit only when the user asks,** and add a PR to the merge queue only when the owner asks.
 - **Report only what you've verified,** and say what's unverified. "Running" only means an agent hasn't exited, so check processes and file timestamps before describing what it's doing.
-- **Ask the owner before building on a decision that's theirs,** with the agent's question tool: one decision to a question, two to four options with what each costs, and the one you recommend first. `docs/standards/who-decides.md` says which decisions are theirs, and dropping a requirement to make the work simpler is one. Don't ask about anything else, or for leave to carry on.
-- **Put what the owner must see where they'll see it.** What needs an answer is a question, which stops the turn and marks the chat in the sidebar. Anything else goes in the turn's last message, never earlier in the turn, since the owner may be in another workspace.
-- **Put what you learn and decide in a doc or an issue,** as part of the same work, where `docs/standards/documentation.md` says. Not in agent memory, and not only in chat.
-- **Owner docs, and the files that enforce the standards, change only with the owner's approval.** Propose a change whenever you see a better way, as `docs/standards/who-decides.md` says.
-- **Update `docs/guide/` when a change alters a user-facing concept or workflow,** and `README.md` or the site where they say it, in the same PR. Most changes belong in tests alone. Nothing fails when a guide page goes stale, so search the guide and build it.
-- **Check git history before changing behaviour that looks odd or deliberate.** Commit messages hold local reasoning (`git log -L`, `git blame`), and `docs/decisions/` holds consequential choices.
-- **Leave the code the way you'd want to find it.** Agents copy what they find here, so a workaround becomes the pattern the next change follows. Restructure what's in the way, and don't copy a workaround you find. `docs/standards/workarounds.md` says what counts as one.
+- **Ask only about the owner's decisions** in `docs/standards/who-decides.md`, including dropping a requirement. Ask before acting. Use the question tool with one decision per question and two to four options with costs, recommendation first.
+- **Put everything else the owner needs to see in the final message.** They may be in another workspace.
+- **Owner docs and files enforcing standards need the owner's approval.** Propose changes when you see a better way.
+- **Record findings and decisions in a doc or issue** as part of the work, per `docs/standards/documentation.md`. Keep them out of agent memory.
+- **Update `docs/guide/` when a change alters a user-facing concept or workflow,** and `README.md` or the site where they say it, in the same PR. Search the guide for stale pages and build it if you change one.
+- **Check git history before changing behaviour that looks odd or deliberate.** `docs/decisions/` records consequential choices.
+- **Restructure what's in the way.** Don't copy a workaround you find. See `docs/standards/workarounds.md`.
 - **Keep client data, credentials and private matters out of the repo.** Fixtures are synthetic, and docs use aggregate numbers only. `docs/standards/documentation.md` says what's private.
 - **Conductor is an inspiration, not a spec.** Describe this product on its own terms. Don't copy Conductor's code, icons or other assets, use its name, or call this a clone or a replacement.
 
 ## Running things
 
-Building needs Zig 0.17 on the PATH: `brew install zig` on a Mac.
+**Run the narrowest tests that cover the change, even before pushing.** For example, `cargo test --locked -p tool-sign-in chatgpt`. Reuse passing results until inputs change. Leave broad checks to CI. On a Mac, run the galleries the change could affect.
 
-```sh
-cargo test                        # The backend, with a fake agent
-cargo test --workspace            # Also the transcript and both apps' UI tests
-cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app
-cargo test -p desktop --test ui gallery      # Every screen, against its image in docs/spec/screens
-cargo test -p mobile-ios --test ui gallery   # Every screen of the iPhone app, against docs/spec/screens/phone
-cargo run -p guide -- OUT         # Builds docs/guide, refusing a missing link or picture
-```
+Building needs Zig 0.17 on the PATH. See `docs/reference/commands.md` for commands and prerequisites.
 
-`docs/reference/commands.md` has other commands, and `docs/standards/merging.md` the checks before pushing.
-
-- **Say why with `--note` whenever you open the app,** since copies from several checkouts can be open at once. As it quits, it says why on stderr. "Quit by whoever had it open" means they've finished with it, so don't look into it, and don't open it again unless they ask.
-- **Nothing run from a checkout reaches the installed app's hub.** `cargo run` and `cargo test` use this checkout's hub, in `.context/dev`, as `docs/reference/commands.md` says.
-- **Leave `dev`, `gallery`, `clips` and `site` in `.context/` to the tools that write them.** Add, move or delete nothing there.
+- **Say why with `--note` whenever you open the app** so people can tell copies apart. If stderr says "Quit by whoever had it open", don't investigate or reopen unless asked.
+- **`cargo run` and `cargo test` use a separate hub** in `.context/dev`, isolated from the installed app.
+- **Leave `dev`, `gallery`, `clips` and `site` in `.context/` to the tools that write them.**
 
 ## Read before you…
 
