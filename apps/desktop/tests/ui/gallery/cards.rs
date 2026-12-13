@@ -44,6 +44,15 @@ fn of_kind(kind: CardKind, window: &Window, cx: &App) -> look::Card {
             .heading(look::card_heading("Roundhouse 1.0.0 is ready"))
             .under_heading(muted("Restart to use it. What you haven't sent stays where it is.", cx))
             .child(h_flex().child(answer("restart", ButtonKind::Outlined, ControlSize::Regular, "Restart"))),
+        CardKind::Inset => look::card(kind, CardWidth::Fills)
+            .roomy()
+            .heading(look::card_heading("Finish signing in with ChatGPT"))
+            .child(h_flex().justify_end().child(answer(
+                "cancel-sign-in",
+                ButtonKind::Outlined,
+                ControlSize::Regular,
+                "Cancel",
+            ))),
         CardKind::Chat => look::card(kind, CardWidth::Fills)
             .under_heading(
                 div()
@@ -119,7 +128,12 @@ impl Render for Sheet {
             .p(px(MARGIN))
             .bg(colors.pane)
             .text_color(colors.text)
-            .child(column(300.0).child(kind(CardKind::Over, cx)).child(kind(CardKind::InPlace, cx)))
+            .child(
+                column(300.0)
+                    .child(kind(CardKind::Over, cx))
+                    .child(kind(CardKind::InPlace, cx))
+                    .child(kind(CardKind::Inset, cx)),
+            )
             .child(
                 column(COLUMN)
                     .child(kind(CardKind::Chat, cx))

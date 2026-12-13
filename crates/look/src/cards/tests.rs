@@ -23,5 +23,5 @@ fn only_a_card_over_the_rest_casts_the_shadow_and_none_in_the_chat_has_an_edge()
     let edged: Vec<CardKind> = CardKind::ALL.iter().copied().filter(|kind| kind.edged()).collect();
 
     assert_eq!(shadowed, [CardKind::Over]);
-    assert_eq!(edged, [CardKind::Over, CardKind::InPlace]);
+    assert_eq!(edged, [CardKind::Over, CardKind::InPlace, CardKind::Inset]);
 }
