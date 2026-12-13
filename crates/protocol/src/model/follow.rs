@@ -1,35 +1,69 @@
-//! What the hub keeps of an agent following pull requests. One told by the task of the wait tool that started it ends
-//! at the first problem. One told through its chat's queue tells each event once, and goes on past a problem until its
-//! condition. A chat can have several open.
+//! What the hub keeps of an agent following something, of one of a few kinds. One told by the task of the wait tool
+//! that started it ends at the first problem. One told through its chat's queue tells each event once, and goes on past
+//! a problem until its condition. A chat can have several open.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{CheckState, FollowId, PrState, PullRequest, SessionId, ToolUseId, WorkspaceId};
 
-/// Its serialized form is the one a wait had, since a worker's wait asks carry it.
+/// Its serialized form is the one a wait had, with `kind` and that kind's fields after the rest, since a worker's wait
+/// asks carry it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Follow {
     pub id: FollowId,
+    /// The chat following, and its workspace.
     pub session_id: SessionId,
     pub workspace_id: WorkspaceId,
-    /// The legacy branch PR, or the first explicitly requested number. `watch` carries an explicit follow's scope.
-    pub number: u64,
     /// The call that started it, so the same call asking again, as a CLI does when it reconnects, gets the follow it
     /// started. `None` when the CLI didn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
-    pub until: FollowUntil,
     pub started_at_ms: i64,
     /// `None` while it's open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<FollowEnded>,
+    /// Left out for one told by its task, so every wait kept from before follows were told any other way reads as one.
+    #[serde(default, skip_serializing_if = "ToldBy::is_task")]
+    pub told_by: ToldBy,
+    #[serde(flatten)]
+    pub of: FollowOf,
+}
+
+/// What a follow follows, and until when, named by `kind`.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FollowOf {
+    PullRequests(PullRequestFollow),
+    /// One a newer hub follows.
+    Unknown,
+}
+
+/// One without a kind follows pull requests, as every follow did before kinds, so a hub from before them is read.
+impl<'de> Deserialize<'de> for FollowOf {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(remote = "FollowOf", tag = "kind", rename_all = "snake_case")]
+        enum Named {
+            PullRequests(PullRequestFollow),
+            #[serde(other)]
+            Unknown,
+        }
+        let mut fields = serde_json::Map::deserialize(deserializer)?;
+        fields.entry("kind").or_insert_with(|| "pull_requests".into());
+        Named::deserialize(serde_json::Value::Object(fields)).map_err(serde::de::Error::custom)
+    }
+}
+
+/// What a follow of pull requests follows, which was all of a follow before kinds.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestFollow {
+    /// The legacy branch PR, or the first explicitly requested number. `watch` carries an explicit follow's scope.
+    pub number: u64,
+    pub until: FollowUntil,
     /// `None` for an ended follow the singular `wait_for_pull_request` tool started on the workspace's own pull
     /// request.
     #[serde(default, rename = "watching", skip_serializing_if = "Option::is_none")]
     pub watch: Option<Box<super::PullRequestWatch>>,
-    /// Left out for one told by its task, so every wait kept from before follows were told any other way reads as one.
-    #[serde(default, skip_serializing_if = "ToldBy::is_task")]
-    pub told_by: ToldBy,
 }
 
 /// How what happens on a follow reaches its agent, which is one way only, since an agent told both ways would hear it
@@ -176,11 +210,15 @@ pub struct EndedWait {
 
 impl From<&Follow> for EndedWait {
     fn from(follow: &Follow) -> Self {
-        EndedWait { id: follow.id.clone(), watching: follow.watching(), ended: follow.ended }
+        let watching = match &follow.of {
+            FollowOf::PullRequests(followed) => followed.watching(),
+            FollowOf::Unknown => Watching::Unknown,
+        };
+        EndedWait { id: follow.id.clone(), watching, ended: follow.ended }
     }
 }
 
-impl Follow {
+impl PullRequestFollow {
     /// Those it was asked to follow, rather than the ones below them in their stacks, which it reads too.
     pub fn followed(&self) -> Vec<super::PullRequestNumber> {
         match &self.watch {
@@ -199,8 +237,8 @@ impl Follow {
         }
     }
 
-    pub fn result(&self) -> Option<super::PullRequestWaitResult> {
-        let ended = self.ended?;
+    /// What a wait that `ended` so reports, if it watched explicit pull requests.
+    pub fn result(&self, ended: FollowEnded) -> Option<super::PullRequestWaitResult> {
         let watch = *self.watch.clone()?;
         let outcome = match ended.how {
             FollowEnd::Merged | FollowEnd::ChecksPassed => super::WaitOutcome::Reached,
@@ -263,13 +301,11 @@ mod tests {
             id: "w".into(),
             session_id: "s".into(),
             workspace_id: "v".into(),
-            number: 12,
             call: Some("toolu_1".into()),
-            until: FollowUntil::Checks,
             started_at_ms: 5,
-            watch: None,
             ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::LeftQueue }),
             told_by: ToldBy::Queue,
+            of: FollowOf::PullRequests(PullRequestFollow { number: 12, until: FollowUntil::Checks, watch: None }),
         };
         let json = serde_json::to_string(&follow).unwrap();
 

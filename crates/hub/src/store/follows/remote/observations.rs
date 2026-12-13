@@ -1,8 +1,9 @@
 use super::super::super::Columns;
 use super::super::telling::{Chats, Judged, tell_end_on, tell_on};
 use super::{
-    Follow, FollowColumns, FollowId, FollowNews, HashMap, HashSet, OneValue, OptionalExtension, Store, StoreError,
-    Told, WaitRead, WorkspaceId, follow_from_row, lock, params, text_of, told_from_row,
+    Follow, FollowColumns, FollowId, FollowNews, FollowOf, HashMap, HashSet, OneValue, OptionalExtension,
+    PullRequestFollow, Store, StoreError, Told, WaitRead, WorkspaceId, follow_from_row, lock, params, text_of,
+    told_from_row,
 };
 
 impl Store {
@@ -59,7 +60,9 @@ impl Store {
             .query_map([workspace.map(WorkspaceId::as_str)], told_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
         let (mut changed, mut chats) = (Vec::new(), Chats::default());
         for (mut follow, mut told) in follows {
-            if let (Some(watch), Some(read)) = (follow.watch.as_mut(), reads.get(&follow.id)) {
+            if let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of
+                && let Some(read) = reads.get(&follow.id)
+            {
                 **watch = watch.recorded().with_read(read.clone());
             }
             let (was, had_told) = (follow.clone(), told.clone());
@@ -75,10 +78,11 @@ impl Store {
             if follow.ended.is_none() {
                 continue;
             }
+            let FollowOf::PullRequests(followed) = &follow.of else { continue };
             tx.execute(
                 "UPDATE follows SET watch = ?, ended_at_ms = ?, ended = ? WHERE id = ? AND ended_at_ms IS NULL",
                 params![
-                    serde_json::to_string(&follow.watch)?,
+                    serde_json::to_string(&followed.watch)?,
                     follow.ended.map(|end| end.at_ms),
                     follow.ended.map(|end| text_of(&end.how)),
                     follow.id.as_str()
@@ -103,7 +107,7 @@ impl Store {
             ))?
             .query_row([id.as_str()], follow_from_row)
             .optional()?;
-        if let Some(watch) = ended.and_then(|follow| follow.watch) {
+        if let Some(Follow { of: FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }), .. }) = ended {
             let frozen = watch.with_read(read.clone());
             tx.execute(
                 "UPDATE follows SET watch = ? WHERE id = ?",

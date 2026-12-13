@@ -1,6 +1,6 @@
 use github::{Answer, Script, StandIn};
 use protocol::client::github_accounts::GithubAccountConnect;
-use protocol::fixtures::{pull_request, pull_request_wait};
+use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of, pull_requests_of_mut};
 use protocol::model::{Follow, GithubToken, PullRequestNumber};
 
 use super::*;
@@ -9,7 +9,7 @@ use crate::timers::Timers;
 
 fn wait(id: &str, numbers: &[u64]) -> Follow {
     let mut wait = pull_request_wait(id);
-    let watch = wait.watch.as_mut().unwrap();
+    let watch = pull_requests_of_mut(&mut wait).watch.as_mut().unwrap();
     watch.requested = PullRequestSelection::try_from(
         numbers.iter().map(|n| PullRequestNumber::try_from(*n).unwrap()).collect::<Vec<_>>(),
     )
@@ -49,7 +49,7 @@ async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
     };
     let github = StandIn::with(script).await;
     let hub = hub_without_account(dir.path(), github.api(), Timers::FOR_TESTS);
-    let selection = pull_request_wait("a").watch.unwrap().requested;
+    let selection = pull_requests_of(&pull_request_wait("a")).watch.clone().unwrap().requested;
 
     let as_nobody = hub.read_remote_for_agent(&"w".into(), selection.clone()).await.map(|read| read.0);
     let connect = GithubAccountConnect { token: GithubToken::new("an-accounts"), id: None };
@@ -69,7 +69,7 @@ async fn a_read_github_refuses_the_defaults_token_for_may_work_later() {
     let dir = tempfile::tempdir().unwrap();
     let github = StandIn::with(Script { graphql: vec![Answer::status(401, Vec::new())], ..Script::default() }).await;
     let hub = hub_reading_github(dir.path(), github.api());
-    let selection = pull_request_wait("a").watch.unwrap().requested;
+    let selection = pull_requests_of(&pull_request_wait("a")).watch.clone().unwrap().requested;
 
     let refused = hub.read_remote_for_agent(&"w".into(), selection).await.map(|read| read.0);
 

@@ -60,4 +60,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::computer::COMPUTER_ON),
     Sql(super::follows::CHANGES_MOVE_THE_CHAT),
     Sql(super::started_by::STARTED_BY),
+    Sql(super::follows::KINDS),
 ];

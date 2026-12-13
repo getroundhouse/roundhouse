@@ -1,7 +1,7 @@
 use crate::model::{
-    About, CheckState, Checks, Follow, FollowUntil, GitHubRepository, GithubRepositoryName, History, MergeState,
-    Mergeability, ObservedCheck, PrState, PullRequest, PullRequestNumber, PullRequestSelection, PullRequestWatch,
-    PullRequestsSnapshot, Read, Review, Stack, Summary, ToldBy,
+    About, CheckState, Checks, Follow, FollowOf, FollowUntil, GitHubRepository, GithubRepositoryName, History,
+    MergeState, Mergeability, ObservedCheck, PrState, PullRequest, PullRequestFollow, PullRequestNumber,
+    PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, Read, Review, Stack, Summary, ToldBy,
 };
 
 /// Open pull request `number` of example/project, mergeable, with every facet, read at 1, and one required check
@@ -75,27 +75,41 @@ pub fn pull_request_wait(id: &str) -> Follow {
         id: id.into(),
         session_id: "s".into(),
         workspace_id: "w".into(),
-        number: 7,
         call: Some(id.into()),
-        until: FollowUntil::RequiredChecks,
         started_at_ms: 1,
         ended: None,
-        watch: Some(Box::new(PullRequestWatch {
-            requested,
-            snapshot: PullRequestsSnapshot {
-                repository: GitHubRepository {
-                    url: "https://github.com/example/project".into(),
-                    name_with_owner: "example/project".into(),
-                },
-                observed_at_ms: 1,
-                pull_requests: vec![pull_request(7)],
-            },
-            baseline: Vec::new(),
-            deadline_at_ms: None,
-            read_error: None,
-            last_attempt_at_ms: 1,
-            affected: Vec::new(),
-        })),
         told_by: ToldBy::Task,
+        of: FollowOf::PullRequests(PullRequestFollow {
+            number: 7,
+            until: FollowUntil::RequiredChecks,
+            watch: Some(Box::new(PullRequestWatch {
+                requested,
+                snapshot: PullRequestsSnapshot {
+                    repository: GitHubRepository {
+                        url: "https://github.com/example/project".into(),
+                        name_with_owner: "example/project".into(),
+                    },
+                    observed_at_ms: 1,
+                    pull_requests: vec![pull_request(7)],
+                },
+                baseline: Vec::new(),
+                deadline_at_ms: None,
+                read_error: None,
+                last_attempt_at_ms: 1,
+                affected: Vec::new(),
+            })),
+        }),
     }
+}
+
+/// What `follow` follows, which a test of a follow of pull requests knows it is.
+pub fn pull_requests_of(follow: &Follow) -> &PullRequestFollow {
+    let FollowOf::PullRequests(followed) = &follow.of else { panic!("a follow of pull requests: {follow:?}") };
+    followed
+}
+
+/// The same, to change.
+pub fn pull_requests_of_mut(follow: &mut Follow) -> &mut PullRequestFollow {
+    let FollowOf::PullRequests(followed) = &mut follow.of else { panic!("a follow of pull requests") };
+    followed
 }

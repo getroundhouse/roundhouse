@@ -1,7 +1,8 @@
 use super::{
-    ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowUntil, GitHubRepository, Hub,
-    PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot, ReadPullRequests, START_WITHIN,
-    SessionId, StartPullRequestWait, ToldBy, ToolUseId, Unread, WaitAnswer, WorkspaceId, new_id, remote_rules,
+    ApiError, Arc, Duration, ErrorCode, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, GitHubRepository, Hub,
+    PullRequestFollow, PullRequestSelection, PullRequestWaitUntil, PullRequestWatch, PullRequestsSnapshot,
+    ReadPullRequests, START_WITHIN, SessionId, StartPullRequestWait, ToldBy, ToolUseId, Unread, WaitAnswer,
+    WorkspaceId, new_id, remote_rules,
 };
 
 /// What an agent asks to follow, however it asks.
@@ -76,26 +77,25 @@ impl Hub {
             PullRequestWaitUntil::AllChecks => FollowUntil::AllChecks,
             PullRequestWaitUntil::Merged => FollowUntil::Merged,
         };
+        let watch = PullRequestWatch {
+            requested: asked.pull_requests,
+            // What a follow told by its task tells news from. One told through the queue keeps what it has told.
+            baseline: if told_by == ToldBy::Task { remote_rules::baseline(&snapshot) } else { Vec::new() },
+            snapshot: snapshot.clone(),
+            deadline_at_ms,
+            read_error: None,
+            last_attempt_at_ms: at_ms,
+            affected: Vec::new(),
+        };
         let follow = Follow {
             id: new_id().into(),
             session_id,
             workspace_id: id.clone(),
-            number,
             call: asked.call,
-            until,
             started_at_ms: at_ms,
             ended: None,
-            watch: Some(Box::new(PullRequestWatch {
-                requested: asked.pull_requests,
-                // What a follow told by its task tells news from. One told through the queue keeps what it has told.
-                baseline: if told_by == ToldBy::Task { remote_rules::baseline(&snapshot) } else { Vec::new() },
-                snapshot: snapshot.clone(),
-                deadline_at_ms,
-                read_error: None,
-                last_attempt_at_ms: at_ms,
-                affected: Vec::new(),
-            })),
             told_by,
+            of: FollowOf::PullRequests(PullRequestFollow { number, until, watch: Some(Box::new(watch)) }),
         };
         Ok((follow, snapshot))
     }
@@ -137,7 +137,9 @@ impl Hub {
                 if let Some(timed_out) = remote_rules::expired(follow, at_ms) {
                     return vec![timed_out];
                 }
-                let Some(watch) = &mut follow.watch else { return Vec::new() };
+                let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of else {
+                    return Vec::new();
+                };
                 if repository.as_ref().is_some_and(|repository| watch.snapshot.repository != *repository) {
                     return Vec::new();
                 }

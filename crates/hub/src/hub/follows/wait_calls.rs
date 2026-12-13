@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowId, Session, SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{
+    Follow, FollowEnd, FollowEnded, FollowId, FollowOf, PullRequestFollow, Session, SessionId, ToolUseId, WorkspaceId,
+};
 use protocol::worker::WaitAnswer;
 use tracing::{error, info, warn};
 
@@ -112,9 +114,11 @@ impl Hub {
 
     pub(super) async fn with_pull_request(&self, follow: Follow) -> Result<WaitAnswer, ApiError> {
         let follow = self.as_read(follow);
-        let pull_request = match &follow.watch {
-            Some(_) => None,
-            None => self.known_of(&self.workspace(&follow.workspace_id).await?).and_then(|found| found.pull_request),
+        let pull_request = match &follow.of {
+            FollowOf::PullRequests(PullRequestFollow { watch: None, .. }) => {
+                self.known_of(&self.workspace(&follow.workspace_id).await?).and_then(|found| found.pull_request)
+            }
+            FollowOf::PullRequests(PullRequestFollow { watch: Some(_), .. }) | FollowOf::Unknown => None,
         };
         Ok(WaitAnswer { wait: follow, pull_request })
     }

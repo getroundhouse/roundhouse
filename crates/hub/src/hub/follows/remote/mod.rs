@@ -4,8 +4,8 @@ use std::time::Duration;
 use github::Unread;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    Follow, FollowEnd, FollowEnded, FollowUntil, GitHubRepository, PullRequestSelection, PullRequestWatch,
-    PullRequestsSnapshot, SessionId, ToldBy, ToolUseId, WorkspaceId,
+    Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, GitHubRepository, PullRequestFollow, PullRequestSelection,
+    PullRequestWatch, PullRequestsSnapshot, SessionId, ToldBy, ToolUseId, WorkspaceId,
 };
 use protocol::worker::{PullRequestWaitUntil, ReadPullRequests, StartPullRequestWait, WaitAnswer};
 

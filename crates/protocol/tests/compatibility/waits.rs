@@ -1,4 +1,7 @@
-use protocol::model::{Follow, FollowEnd, FollowEnded, FollowUntil, PullRequestSelection, PullRequestWatch, ToldBy};
+use protocol::fixtures::{pull_requests_of, pull_requests_of_mut};
+use protocol::model::{
+    Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestSelection, PullRequestWatch, ToldBy,
+};
 use protocol::worker::WorkerAsk;
 use serde_json::json;
 
@@ -17,36 +20,43 @@ fn explicit_wait_instructions_refuse_invalid_conditions_and_selections() {
 #[test]
 fn a_follows_pull_requests_go_out_as_watching_and_are_kept_in_their_facets() {
     let mut wait = protocol::fixtures::pull_request_wait("a");
-    wait.watch.as_mut().unwrap().snapshot.pull_requests = vec![super::every_facet::every_facet()];
+    pull_requests_of_mut(&mut wait).watch.as_mut().unwrap().snapshot.pull_requests =
+        vec![super::every_facet::every_facet()];
 
     let written = serde_json::to_value(&wait).unwrap();
     assert!(written.get("watching").is_some() && written.get("watch").is_none(), "sent as `watching`");
+    let line = serde_json::to_string(&wait).unwrap();
+    assert_eq!(serde_json::from_str::<Follow>(&line).unwrap(), wait, "read back whole, beside the follow's own fields");
 
     // As it's written, and as the store keeps it, in the `watch` column of `follows`.
     let every_facet = super::every_facet::EVERY_FACET;
     let kept = format!(
         r#"{{"requested":[7],"snapshot":{{"repository":{{"url":"https://github.com/example/project","name_with_owner":"example/project"}},"observed_at_ms":1,"pull_requests":[{every_facet}]}},"baseline":[],"deadline_at_ms":null,"read_error":null,"last_attempt_at_ms":1,"affected":[]}}"#
     );
-    assert_eq!(serde_json::to_string(wait.watch.as_deref().unwrap()).unwrap(), kept);
-    assert_eq!(serde_json::from_str::<PullRequestWatch>(&kept).unwrap(), **wait.watch.as_ref().unwrap());
+    let watch = pull_requests_of(&wait).watch.as_deref().unwrap();
+    assert_eq!(serde_json::to_string(watch).unwrap(), kept);
+    assert_eq!(serde_json::from_str::<PullRequestWatch>(&kept).unwrap(), *watch);
 }
 
-/// A worker's wait asks carry a follow, so it's written as a wait was, to the byte, with what it started from and how
-/// it ended, and with neither.
+/// A worker's wait asks carry a follow, so one of pull requests is written as a wait was, to the byte, with its kind
+/// after the follow's own fields, with what it started from and how it ended, and with neither. One of a kind this
+/// build doesn't know reads as one, and one with no kind, as a hub from before kinds sends, follows pull requests.
 #[test]
-fn a_follow_keeps_the_form_a_wait_had() {
+fn a_follow_of_pull_requests_keeps_the_form_a_wait_had_with_its_kind() {
     let mut ended = protocol::fixtures::pull_request_wait("a");
-    if let Some(watch) = ended.watch.as_mut() {
+    if let Some(watch) = pull_requests_of_mut(&mut ended).watch.as_mut() {
         **watch = watch.recorded();
     }
     ended.ended = Some(FollowEnded { at_ms: 9, how: FollowEnd::ChecksPassed });
-    let open = Follow { call: None, ended: None, watch: None, ..ended.clone() };
+    let mut open = Follow { call: None, ended: None, ..ended.clone() };
+    pull_requests_of_mut(&mut open).watch = None;
 
     keeps_its_form(
         &ended,
         concat!(
-            r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"call":"a","until":"required_checks","#,
-            r#""started_at_ms":1,"ended":{"at_ms":9,"how":"checks_passed"},"watching":{"requested":[7],"#,
+            r#"{"id":"a","session_id":"s","workspace_id":"w","call":"a","started_at_ms":1,"#,
+            r#""ended":{"at_ms":9,"how":"checks_passed"},"kind":"pull_requests","number":7,"#,
+            r#""until":"required_checks","watching":{"requested":[7],"#,
             r#""snapshot":{"repository":{"url":"https://github.com/example/project","#,
             r#""name_with_owner":"example/project"},"observed_at_ms":1,"pull_requests":[]},"baseline":[],"#,
             r#""deadline_at_ms":null,"read_error":null,"last_attempt_at_ms":1,"affected":[]}}"#,
@@ -54,8 +64,17 @@ fn a_follow_keeps_the_form_a_wait_had() {
     );
     keeps_its_form(
         &open,
-        r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"required_checks","started_at_ms":1}"#,
+        concat!(
+            r#"{"id":"a","session_id":"s","workspace_id":"w","started_at_ms":1,"kind":"pull_requests","number":7,"#,
+            r#""until":"required_checks"}"#,
+        ),
     );
+    let newer = r#"{"id":"a","session_id":"s","workspace_id":"w","started_at_ms":1,"told_by":"queue","kind":"start","workspace":"w-lisbon"}"#;
+    let unknown = Follow { call: None, told_by: ToldBy::Queue, of: FollowOf::Unknown, ..open.clone() };
+    assert_eq!(serde_json::from_str::<Follow>(newer).unwrap(), unknown);
+    let before =
+        r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"required_checks","started_at_ms":1}"#;
+    assert_eq!(serde_json::from_str::<Follow>(before).unwrap(), open, "one with no kind");
 }
 
 /// As a wait's were, which are also how the store keeps them, in the `until` and `ended` columns of `follows`.
@@ -99,13 +118,14 @@ fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
 /// The names are also how the store keeps them, in the `told_by` column of `follows`, and a newer hub's still reads.
 #[test]
 fn how_a_follow_is_told_keeps_its_form() {
-    let told = Follow { call: None, watch: None, told_by: ToldBy::Queue, ..protocol::fixtures::pull_request_wait("a") };
+    let mut told = Follow { call: None, told_by: ToldBy::Queue, ..protocol::fixtures::pull_request_wait("a") };
+    pull_requests_of_mut(&mut told).watch = None;
 
     keeps_its_form(
         &told,
         concat!(
-            r#"{"id":"a","session_id":"s","workspace_id":"w","number":7,"until":"required_checks","started_at_ms":1,"#,
-            r#""told_by":"queue"}"#,
+            r#"{"id":"a","session_id":"s","workspace_id":"w","started_at_ms":1,"told_by":"queue","#,
+            r#""kind":"pull_requests","number":7,"until":"required_checks"}"#,
         ),
     );
     for (told_by, name) in [(ToldBy::Task, "task"), (ToldBy::Queue, "queue")] {

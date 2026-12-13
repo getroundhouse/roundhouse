@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 
 use protocol::client::ApiError;
-use protocol::model::{Follow, FollowId, FollowNews, IssueNumber, PullRequestsSnapshot, ToldBy, WorkspaceId};
+use protocol::model::{
+    Follow, FollowId, FollowNews, FollowOf, IssueNumber, PullRequestFollow, PullRequestsSnapshot, ToldBy, WorkspaceId,
+};
 use tracing::warn;
 
 use super::{Arc, Hub};
@@ -54,7 +56,7 @@ impl Hub {
     }
 
     pub(super) async fn keep_wait_read(&self, follow: &Follow) {
-        let Some(watch) = &follow.watch else { return };
+        let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return };
         let of = key_of(follow);
         if follow.ended.is_some() {
             self.observation_gone::<WaitRead>(of).await;
@@ -80,7 +82,9 @@ impl Hub {
             session_id: follow.session_id.clone(),
             wait: follow.id.clone(),
         };
-        if let (Some(watch), Some(read)) = (follow.watch.as_mut(), self.observations.value_of::<WaitRead>(&of)) {
+        if let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of
+            && let Some(read) = self.observations.value_of::<WaitRead>(&of)
+        {
             **watch = watch.recorded().with_read(read);
         }
         follow

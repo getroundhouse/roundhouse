@@ -30,11 +30,13 @@ const SESSION: &str = concat!(
     r#""beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":0,"created_at_ms":0,"updated_at_ms":0,"#,
     r#""title":null,"closed_at_ms":null,"reply_seq":0,"turn_started_at_ms":null,"user_active_at_ms":null,"#,
     r#""read_seq":0,"background_tasks":[],"follows":[{"id":"open","session_id":"s","workspace_id":"w","#,
-    r#""number":7,"call":"open","until":"required_checks","started_at_ms":1,"watching":{"requested":[7],"#,
+    r#""call":"open","started_at_ms":1,"kind":"pull_requests","number":7,"until":"required_checks","#,
+    r#""watching":{"requested":[7],"#,
     r#""snapshot":{"repository":{"url":"https://github.com/example/project","name_with_owner":"example/project"},"#,
     r#""observed_at_ms":1,"pull_requests":[]},"baseline":[],"deadline_at_ms":null,"read_error":null,"#,
-    r#""last_attempt_at_ms":1,"affected":[]}},{"id":"ended","session_id":"s","workspace_id":"w","number":7,"#,
-    r#""call":"ended","until":"required_checks","started_at_ms":1,"ended":{"at_ms":2,"how":"checks_passed"},"#,
+    r#""last_attempt_at_ms":1,"affected":[]}},{"id":"ended","session_id":"s","workspace_id":"w","#,
+    r#""call":"ended","started_at_ms":1,"ended":{"at_ms":2,"how":"checks_passed"},"kind":"pull_requests","#,
+    r#""number":7,"until":"required_checks","#,
     r#""watching":{"requested":[7],"snapshot":{"repository":{"url":"https://github.com/example/project","#,
     r#""name_with_owner":"example/project"},"observed_at_ms":1,"pull_requests":[{"repository":"example/project","#,
     r#""number":7,"summary":{"said":{"about":{"url":"https://github.com/example/project/pull/7","title":"Change 7","#,
@@ -205,7 +207,7 @@ fn workspace() -> Workspace {
 
 fn session() -> Session {
     let mut open = fixtures::pull_request_wait("open");
-    if let Some(watch) = open.watch.as_mut() {
+    if let Some(watch) = fixtures::pull_requests_of_mut(&mut open).watch.as_mut() {
         **watch = watch.recorded();
     }
     session_following(open)
@@ -269,7 +271,8 @@ fn a_record_keeps_the_form_a_client_of_version_5_reads() {
 }
 
 /// These types skip a field they don't know, so a client of this build can follow that hub, which speaks version 6 too.
-/// All but the open wait's watch, which that hub fills with what the wait last read. Its `waits` read as `follows`.
+/// All but the open wait's watch, which that hub fills with what the wait last read. Its `waits` read as `follows`, of
+/// pull requests, since that hub gives them no kind.
 #[test]
 fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_fields() {
     // That build's hub says nothing of links.

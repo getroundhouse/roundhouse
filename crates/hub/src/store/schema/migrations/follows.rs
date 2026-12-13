@@ -49,6 +49,15 @@ pub(super) const TOLD_THROUGH_THE_QUEUE: &str = r"
     CREATE UNIQUE INDEX follows_by_ask ON follows (session_id, ask_key) WHERE ask_key IS NOT NULL;
 ";
 
+/// What each follow follows, by its kind, so every one kept so far follows pull requests. `followed` is what one of
+/// another kind follows, such as the workspace a chat starts in #3759, NULL for pull requests. It has no foreign key,
+/// since a follow outlives a workspace that failed to start, to tell of it. Each end of one finds it by its index.
+pub(super) const KINDS: &str = r"
+    ALTER TABLE follows ADD COLUMN kind TEXT NOT NULL DEFAULT 'pull_requests';
+    ALTER TABLE follows ADD COLUMN followed TEXT;
+    CREATE INDEX follows_followed ON follows (kind, followed) WHERE ended_at_ms IS NULL;
+";
+
 /// A change to an open follow, as when its chat asks again to follow the same pull requests, moves its chat's record,
 /// which shows its `until`, as its start and end do.
 pub(super) const CHANGES_MOVE_THE_CHAT: &str = r"

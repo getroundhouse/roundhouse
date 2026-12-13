@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
 use protocol::model::{
-    AskKey, Follow, FollowEnd, FollowEnded, FollowId, PullRequestWatch, SessionId, ToldBy, ToolUseId, WorkspaceId,
-    WorkspaceStatus,
+    AskKey, Follow, FollowEnd, FollowEnded, FollowId, FollowOf, PullRequestFollow, PullRequestWatch, SessionId, ToldBy,
+    ToolUseId, WorkspaceId, WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, json_from, lock, required_json_at, text_at, text_from,
-    text_of,
+    ByColumn, Columns, OneValue, Store, StoreError, columns, lock, required_json_at, text_at, text_from, text_of,
 };
+use super::kinds::{KindColumns, followed_at, kind_columns};
 use super::telling::tell_end_on;
 use super::told::Told;
 
@@ -17,6 +17,7 @@ columns! {
     /// `ask_key` is written but never read, since only finding a follow by it needs it.
     pub(super) struct FollowColumns {
         id, session_id, workspace_id, number, call, until, started_at_ms, ended_at_ms, ended, watch, told_by, told,
+        kind,
     }
     written as FollowValues with { ask_key }
 }
@@ -111,10 +112,12 @@ impl Store {
         Ok(conn.prepare_cached(query)?.query_row([text_of(&ToldBy::Queue)], OneValue::read)?)
     }
 
-    /// Workspaces with an open follow, whose pull request is read at the soonest.
+    /// Workspaces with an open follow of pull requests, whose pull request is read at the soonest.
     pub fn workspaces_with_follows(&self) -> Result<HashSet<WorkspaceId>, StoreError> {
         let conn = lock(&self.reader);
-        let mut query = conn.prepare_cached("SELECT DISTINCT workspace_id FROM follows WHERE ended_at_ms IS NULL")?;
+        let mut query = conn.prepare_cached(
+            "SELECT DISTINCT workspace_id FROM follows WHERE ended_at_ms IS NULL AND kind = 'pull_requests'",
+        )?;
         let ids = query.query_map([], OneValue::read::<String>)?;
         Ok(ids.map(|id| id.map(WorkspaceId::from)).collect::<rusqlite::Result<_>>()?)
     }
@@ -136,23 +139,29 @@ pub(super) fn insert_on(
     if !open {
         return Err(StoreError::NotFound { kind: "open chat in a ready workspace", id: follow.session_id.to_string() });
     }
-    let kept = Follow { watch: kept_watch(follow).map(Box::new), ..follow.clone() };
+    let watch = kept_watch(follow);
+    let KindColumns { kind, number, until } = kind_columns(follow);
     let values = FollowValues {
         id: &follow.id.as_str(),
         session_id: &follow.session_id.as_str(),
         workspace_id: &follow.workspace_id.as_str(),
-        number: &follow.number,
+        number: &number,
         call: &follow.call.as_ref().map(ToolUseId::as_str),
-        until: &text_of(&follow.until),
+        until: &text_of(&until),
         started_at_ms: &follow.started_at_ms,
         ended_at_ms: &follow.ended.map(|ended| ended.at_ms),
         ended: &follow.ended.map(|ended| text_of(&ended.how)),
-        watch: &kept.watch.as_ref().map(serde_json::to_string).transpose()?,
+        watch: &watch.as_ref().map(serde_json::to_string).transpose()?,
         told_by: &text_of(&follow.told_by),
         told: &serde_json::to_string(told)?,
+        kind: &text_of(&kind),
         ask_key: &key.map(AskKey::as_str),
     };
     tx.prepare_cached(&format!("INSERT INTO follows {}", FollowValues::INSERT))?.execute(values.params())?;
+    let mut kept = follow.clone();
+    if let FollowOf::PullRequests(followed) = &mut kept.of {
+        followed.watch = watch.map(Box::new);
+    }
     Ok(kept)
 }
 
@@ -203,8 +212,8 @@ pub(super) fn open_follows_on(
 
 /// None of what it read while it's open.
 pub(super) fn kept_watch(follow: &Follow) -> Option<PullRequestWatch> {
-    let watch = follow.watch.as_deref()?;
-    Some(if follow.ended.is_some() { watch.clone() } else { watch.recorded() })
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return None };
+    Some(if follow.ended.is_some() { (**watch).clone() } else { watch.recorded() })
 }
 
 pub(super) fn follow_from_row(row: &Row<'_>) -> rusqlite::Result<Follow> {
@@ -217,13 +226,11 @@ pub(super) fn follow_from_row(row: &Row<'_>) -> rusqlite::Result<Follow> {
         id: row.at::<String>(c.id)?.into(),
         session_id: row.at::<String>(c.session_id)?.into(),
         workspace_id: row.at::<String>(c.workspace_id)?.into(),
-        number: row.at(c.number)?,
         call: row.at::<Option<String>>(c.call)?.map(Into::into),
-        until: text_at(row, c.until)?,
         started_at_ms: row.at(c.started_at_ms)?,
         ended,
-        watch: row.at::<Option<String>>(c.watch)?.map(|json| json_from(c.watch, &json)).transpose()?,
         told_by: text_at(row, c.told_by)?,
+        of: followed_at(row, &c)?,
     })
 }
 

@@ -1,5 +1,6 @@
 //! The parts of a follow and its pull requests that a test reads or changes.
 
+use protocol::fixtures::pull_requests_of;
 use protocol::model::{Checks, History, ObservedCheck, Stack, Summary};
 
 use super::super::{Follow, FollowEnd, PullRequest, PullRequestNumber, PullRequestsSnapshot};
@@ -8,7 +9,7 @@ pub(super) fn number(n: u64) -> PullRequestNumber {
     PullRequestNumber::try_from(n).unwrap()
 }
 pub(super) fn snapshot(follow: &Follow) -> PullRequestsSnapshot {
-    follow.watch.as_ref().unwrap().snapshot.clone()
+    pull_requests_of(follow).watch.as_ref().unwrap().snapshot.clone()
 }
 pub(super) fn ended(follow: &Follow) -> Option<FollowEnd> {
     follow.ended.map(|e| e.how)

@@ -1,6 +1,7 @@
 use super::{
-    BTreeSet, CheckState, Follow, FollowEnd, FollowEnded, FollowUntil, MergeState, Mergeability, PrState, PullRequest,
-    PullRequestNumber, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, QueueState, WaitBaseline,
+    BTreeSet, CheckState, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, MergeState, Mergeability, PrState,
+    PullRequest, PullRequestFollow, PullRequestNumber, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot,
+    QueueState, WaitBaseline,
 };
 
 pub(in crate::hub::follows) fn scope(
@@ -38,7 +39,7 @@ pub(in crate::hub::follows) fn baseline(snapshot: &PullRequestsSnapshot) -> Vec<
 /// Goes at worker protocol 8: a worker of protocol 6 from before follows starts one.
 pub(in crate::hub::follows) fn observe(follow: &mut Follow, snapshot: &PullRequestsSnapshot, at_ms: i64) {
     let Some(scoped) = rescoped(follow, snapshot) else { return };
-    let Some(watch) = &mut follow.watch else { return };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of else { return };
     let changed = topology(watch, &scoped, snapshot);
     keep_read(watch, scoped, snapshot, at_ms, |_| true);
     if let Some(affected) = changed {
@@ -51,7 +52,7 @@ pub(in crate::hub::follows) fn observe(follow: &mut Follow, snapshot: &PullReque
 
 /// The read as the follow's scope has it now, unless it says nothing newer than what the follow has.
 pub(super) fn rescoped(follow: &Follow, snapshot: &PullRequestsSnapshot) -> Option<PullRequestsSnapshot> {
-    let watch = follow.watch.as_ref()?;
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return None };
     // One read before the snapshot the follow has, which can finish after it, as a read in the background that began
     // before a follow's start read, says nothing newer.
     if follow.ended.is_some()
@@ -120,24 +121,22 @@ pub(in crate::hub::follows) fn judge(follow: &mut Follow, at_ms: i64) {
     if follow.ended.is_some() {
         return;
     }
-    let Some(watch) = &follow.watch else { return };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), until, .. }) = &mut follow.of else { return };
     let mut blockers = Vec::new();
     let mut done = true;
     for row in &watch.snapshot.pull_requests {
         let number = row.number;
         let seen = watch.baseline.iter().find(|seen| seen.number == number);
-        if let Some(how) = blocker(row, seen, follow.until) {
+        if let Some(how) = blocker(row, seen, *until) {
             blockers.push((number, how));
         }
-        done &= satisfied(row, follow.until);
+        done &= satisfied(row, *until);
     }
     if let Some((_, how)) = blockers.first() {
         follow.ended = Some(FollowEnded { at_ms, how: *how });
-        if let Some(watch) = &mut follow.watch {
-            watch.affected = blockers.iter().filter(|(_, reason)| reason == how).map(|(n, _)| *n).collect();
-        }
+        watch.affected = blockers.iter().filter(|(_, reason)| reason == how).map(|(n, _)| *n).collect();
     } else if done && !watch.snapshot.pull_requests.is_empty() {
-        let how = if follow.until == FollowUntil::Merged { FollowEnd::Merged } else { FollowEnd::ChecksPassed };
+        let how = if *until == FollowUntil::Merged { FollowEnd::Merged } else { FollowEnd::ChecksPassed };
         follow.ended = Some(FollowEnded { at_ms, how });
     }
 }

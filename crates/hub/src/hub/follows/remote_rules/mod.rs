@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 
 use protocol::model::{
-    CheckState, Follow, FollowEnd, FollowEnded, FollowUntil, MergeState, Mergeability, PrState, PullRequest,
-    PullRequestNumber, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, QueueState, WaitBaseline,
+    CheckState, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, MergeState, Mergeability, PrState, PullRequest,
+    PullRequestFollow, PullRequestNumber, PullRequestSelection, PullRequestWatch, PullRequestsSnapshot, QueueState,
+    WaitBaseline,
 };
 #[cfg(test)]
 mod tests;

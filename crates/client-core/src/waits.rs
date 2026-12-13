@@ -1,4 +1,6 @@
-use protocol::model::{CheckState, Follow, FollowEnd, FollowUntil, PrState, PullRequest, Standing, WaitRead, Watching};
+use protocol::model::{
+    CheckState, FollowEnd, FollowUntil, PrState, PullRequest, PullRequestFollow, Standing, WaitRead, Watching,
+};
 
 use crate::standing;
 
@@ -16,7 +18,7 @@ pub fn watched(watching: &Watching) -> String {
 
 /// A wait until checks counts only the checks it goes by, since the bar counts every check. A wait until a merge says
 /// where its pull request stands instead, since in the merge queue its checks run on the queue's commit.
-pub fn waiting(wait: &Follow, read: Option<&WaitRead>) -> String {
+pub fn waiting(wait: &PullRequestFollow, read: Option<&WaitRead>) -> String {
     let watching = watches(wait, read);
     let what = watched(&watching);
     let Some(read) = read else { return format!("Waiting on {what}") };
@@ -50,7 +52,7 @@ pub fn progress(until: FollowUntil, pull_requests: &[PullRequest]) -> Option<Str
 
 /// Those in `read`'s scope, which takes in the ones below them in their stacks. An open wait's record keeps none of
 /// what it read, so without `read` it names only those it was asked about.
-fn watches(wait: &Follow, read: Option<&WaitRead>) -> Watching {
+fn watches(wait: &PullRequestFollow, read: Option<&WaitRead>) -> Watching {
     let scope = read.map(|read| &read.pull_requests).filter(|scope| !scope.is_empty());
     match (wait.watching(), scope) {
         (Watching::PullRequests { until, .. }, Some(scope)) => {
@@ -149,17 +151,17 @@ pub fn why_it_ended(how: FollowEnd) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use protocol::fixtures::{pull_request, pull_request_wait};
+    use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of};
     use protocol::model::{
-        CheckState, Follow, FollowUntil, PrState, PullRequest, PullRequestNumber, QueueState, Review, WaitRead,
-        Watching,
+        CheckState, FollowUntil, PrState, PullRequest, PullRequestFollow, PullRequestNumber, QueueState, Review,
+        WaitRead, Watching,
     };
 
     use super::{waiting, watched};
 
     /// `w1` as its record keeps it, which is none of what it read.
-    fn recorded() -> Follow {
-        let mut wait = pull_request_wait("w1");
+    fn recorded() -> PullRequestFollow {
+        let mut wait = pull_requests_of(&pull_request_wait("w1")).clone();
         if let Some(watch) = wait.watch.as_mut() {
             **watch = watch.recorded();
         }
@@ -171,7 +173,7 @@ mod tests {
     }
 
     fn line(until: FollowUntil, read: &WaitRead) -> String {
-        waiting(&Follow { until, ..recorded() }, Some(read))
+        waiting(&PullRequestFollow { until, ..recorded() }, Some(read))
     }
 
     fn passed(pr: &mut PullRequest) {
@@ -232,10 +234,10 @@ mod tests {
 
     #[test]
     fn a_wait_with_no_reading_says_only_what_it_waits_on() {
-        let wait = Follow { watch: None, until: FollowUntil::Checks, ..pull_request_wait("w1") };
+        let wait = PullRequestFollow { watch: None, until: FollowUntil::Checks, ..recorded() };
 
         assert_eq!(waiting(&wait, None), "Waiting on #7's checks");
-        assert_eq!(waiting(&Follow { until: FollowUntil::Done, ..wait }, None), "Waiting on #7");
+        assert_eq!(waiting(&PullRequestFollow { until: FollowUntil::Done, ..wait }, None), "Waiting on #7");
     }
 
     #[test]

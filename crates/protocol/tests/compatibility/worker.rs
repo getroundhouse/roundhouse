@@ -1,7 +1,7 @@
 use protocol::frame;
 use protocol::model::{
-    Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, Local, OwnPullRequest, PullRequestNumber,
-    PullRequestSelection, ToldBy,
+    Follow, FollowEnd, FollowEnded, FollowNews, FollowOf, FollowUntil, Local, OwnPullRequest, PullRequestFollow,
+    PullRequestNumber, PullRequestSelection, ToldBy,
 };
 use protocol::worker::{
     AskAnswer, AskId, AskOutcome, AskReply, CancelWait, FollowAnswer, PrepareWorkspace, PullRequestAnswer,
@@ -71,18 +71,16 @@ fn what_a_worker_asks_of_a_wait_and_its_hubs_answer_keep_their_form() {
     keeps_its_form(WorkerAsk::Wait(ReadWait { wait: "w".into() }), r#"{"method":"wait","wait":"w"}"#);
     keeps_its_form(WorkerAsk::CancelWait(CancelWait { wait: "w".into() }), r#"{"method":"cancel_wait","wait":"w"}"#);
 
-    let answer = br#"{"answer":4,"response":{"result":"wait","wait":{"id":"w","session_id":"s","workspace_id":"v","number":12,"until":"done","started_at_ms":5,"ended":{"at_ms":9,"how":"merged"}},"pull_request":null}}"#;
+    let answer = br#"{"answer":4,"response":{"result":"wait","wait":{"id":"w","session_id":"s","workspace_id":"v","started_at_ms":5,"ended":{"at_ms":9,"how":"merged"},"kind":"pull_requests","number":12,"until":"done"},"pull_request":null}}"#;
     let wait = Follow {
         id: "w".into(),
         session_id: "s".into(),
         workspace_id: "v".into(),
-        number: 12,
         call: None,
-        until: FollowUntil::Done,
-        watch: None,
         started_at_ms: 5,
         ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::Merged }),
         told_by: ToldBy::Task,
+        of: FollowOf::PullRequests(PullRequestFollow { number: 12, until: FollowUntil::Done, watch: None }),
     };
     let ToWorker::Answer(answered) = ToWorker::decode(answer).unwrap() else {
         panic!("an answer reads as an answer");
@@ -139,18 +137,16 @@ fn what_a_worker_asks_of_a_follow_keeps_its_form() {
 /// An older hub sends no `earlier`, which reads as a follow it just started.
 #[test]
 fn a_hubs_answer_to_a_follow_keeps_its_form() {
-    let answer = br#"{"answer":4,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","number":7,"until":"required_checks","started_at_ms":5,"told_by":"queue"},"already":[{"happened":"draft","pull_request":7}]}}"#;
+    let answer = br#"{"answer":4,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","started_at_ms":5,"told_by":"queue","kind":"pull_requests","number":7,"until":"required_checks"},"already":[{"happened":"draft","pull_request":7}]}}"#;
     let follow = Follow {
         id: "f".into(),
         session_id: "s".into(),
         workspace_id: "v".into(),
-        number: 7,
         call: None,
-        until: FollowUntil::RequiredChecks,
-        watch: None,
         started_at_ms: 5,
         ended: None,
         told_by: ToldBy::Queue,
+        of: FollowOf::PullRequests(PullRequestFollow { number: 7, until: FollowUntil::RequiredChecks, watch: None }),
     };
     let ToWorker::Answer(answered) = ToWorker::decode(answer).unwrap() else {
         panic!("an answer reads as an answer");
@@ -162,7 +158,7 @@ fn a_hubs_answer_to_a_follow_keeps_its_form() {
     assert_eq!(serde_json::to_vec(&answered).unwrap(), answer, "and it's written the way it's read");
 
     // The same follow, which the chat was following until it merged, as a hub that changed it answers.
-    let changed = br#"{"answer":5,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","number":7,"until":"required_checks","started_at_ms":5,"told_by":"queue"},"already":[{"happened":"draft","pull_request":7}],"earlier":"merged"}}"#;
+    let changed = br#"{"answer":5,"response":{"result":"follow","follow":{"id":"f","session_id":"s","workspace_id":"v","started_at_ms":5,"told_by":"queue","kind":"pull_requests","number":7,"until":"required_checks"},"already":[{"happened":"draft","pull_request":7}],"earlier":"merged"}}"#;
     let ToWorker::Answer(answered) = ToWorker::decode(changed).unwrap() else {
         panic!("an answer reads as an answer");
     };

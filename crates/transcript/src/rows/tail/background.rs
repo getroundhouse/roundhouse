@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use look::{Moving, TaskRing, Tooltipped as _};
 use protocol::event::AgentTask;
-use protocol::model::{FollowId, FollowUntil, ToldBy};
+use protocol::model::{FollowId, FollowUntil, PullRequestFollow, ToldBy, WaitRead};
 
 use super::{clipped, tail_line};
 use crate::folds::{Fold, Folds};
@@ -118,8 +118,14 @@ fn going(
 
 /// A follow told by its task, which an older worker's wait tool started, with the ring a monitor has, held still,
 /// since nothing runs for it here. Pointing at it says what ends it.
-pub(super) fn wait_line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> Div {
-    let (text, pointed_at) = wait_words(open);
+pub(super) fn wait_line(
+    open: &OpenFollow,
+    followed: &PullRequestFollow,
+    shared: &Shared,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    let (text, pointed_at) = wait_words(followed, open.read.as_ref());
     let wait = &open.follow;
     let stop = stop_waiting(&wait.id, &shared.this);
     let mark = ring(TaskRing::Watching, cx);
@@ -128,7 +134,7 @@ pub(super) fn wait_line(open: &OpenFollow, shared: &Shared, window: &Window, cx:
 
 /// A wait with no reading says only what it waits on: any wait until the hub has read it, and one the singular tool
 /// started, which nothing reads, and which is open only where an earlier hub's calling it off failed.
-fn wait_words(OpenFollow { follow: wait, read }: &OpenFollow) -> (String, &'static str) {
+fn wait_words(wait: &PullRequestFollow, read: Option<&WaitRead>) -> (String, &'static str) {
     let pointed_at = match (read, wait.until) {
         (Some(_), _) => {
             "Until every watched pull request reaches the condition, or one needs the agent; Stop ends only this wait"
@@ -140,7 +146,7 @@ fn wait_words(OpenFollow { follow: wait, read }: &OpenFollow) -> (String, &'stat
             "Until it's merged or closed, or needs the agent"
         }
     };
-    (waits::waiting(wait, read.as_ref()), pointed_at)
+    (waits::waiting(wait, read), pointed_at)
 }
 
 /// Its line goes as the hub records that. The agent's CLI hears as it next asks after its task, or with no agent

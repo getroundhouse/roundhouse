@@ -1,6 +1,6 @@
 use protocol::event::{AgentTask, TaskKind};
 use protocol::fixtures;
-use protocol::model::{Follow, FollowUntil, SessionStatus};
+use protocol::model::{Follow, FollowOf, FollowUntil, PullRequestFollow, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::*;
@@ -81,13 +81,11 @@ fn wait() -> Follow {
         id: "a".into(),
         session_id: "s".into(),
         workspace_id: "w".into(),
-        number: 7,
         call: None,
-        until: FollowUntil::Done,
-        watch: None,
         started_at_ms: 1,
         ended: None,
         told_by: protocol::model::ToldBy::Task,
+        of: FollowOf::PullRequests(PullRequestFollow { number: 7, until: FollowUntil::Done, watch: None }),
     }
 }
 

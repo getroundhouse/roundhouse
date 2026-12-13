@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Follow, FollowEnd, OwnPullRequest, SessionId, Standing};
+use protocol::model::{Follow, FollowEnd, FollowOf, OwnPullRequest, PullRequestFollow, SessionId, Standing};
 use protocol::worker::{CancelWait, ReadWait, WaitAnswer};
 use serde_json::{Value, json};
 
@@ -19,7 +19,11 @@ pub(in super::super) async fn get(
 ) -> Result<Value, RpcError> {
     let asked = asks.ask(session_id.clone(), ReadWait { wait: task_id.into() }).await;
     let WaitAnswer { wait, pull_request } = asked.map_err(|e| not_said(&e))?;
-    Ok(task(&wait, pull_request.as_ref(), wait_poll))
+    // A wait is of pull requests, so the hub answering with another kind hasn't said how it stands.
+    let FollowOf::PullRequests(followed) = &wait.of else {
+        return Err(RpcError::new(Code::Internal, "Roundhouse's wait isn't of pull requests"));
+    };
+    Ok(task(&wait, followed, pull_request.as_ref(), wait_poll))
 }
 
 /// `tasks/cancel`: ends the wait, unless it has ended already.
@@ -39,9 +43,14 @@ fn not_said(e: &ApiError) -> RpcError {
 }
 
 /// The CLI is told to ask after it every `wait_poll`.
-pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest>, wait_poll: Duration) -> Value {
+pub(in crate::tools) fn task(
+    wait: &Follow,
+    followed: &PullRequestFollow,
+    pull_request: Option<&OwnPullRequest>,
+    wait_poll: Duration,
+) -> Value {
     let updated_at_ms = wait.ended.map_or_else(
-        || wait.watch.as_ref().map_or(wait.started_at_ms, |watch| watch.last_attempt_at_ms),
+        || followed.watch.as_ref().map_or(wait.started_at_ms, |watch| watch.last_attempt_at_ms),
         |ended| ended.at_ms,
     );
     let mut task = json!({
@@ -54,7 +63,7 @@ pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest
     });
     let (status, message) = match wait.ended {
         None => {
-            if let Some(watch) = &wait.watch {
+            if let Some(watch) = &followed.watch {
                 task["status"] = "working".into();
                 task["statusMessage"] = super::watched::progress(watch).into();
                 return task;
@@ -63,23 +72,24 @@ pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest
                 Standing::of(own.pull_request.said(), own.local, own.pull_request.checks_said())
             });
             let standing = pull_request::standing(standing);
-            ("working", format!("Waiting on pull request #{}. {standing}", wait.number))
+            ("working", format!("Waiting on pull request #{}. {standing}", followed.number))
         }
         // The CLI says a task called off failed, and takes a turn to tell the agent what this says, but for one the
         // agent stopped itself. So it says who called it off, which says whether to start another.
         Some(ended) if ended.how.called_off() => {
-            if wait.watch.is_some() {
-                task["result"] = super::watched::result(wait);
+            if followed.watch.is_some() {
+                task["result"] = super::watched::result(followed, ended);
             }
             ("cancelled", called_off(ended.how).to_string())
         }
         Some(ended) => {
-            task["result"] = if wait.watch.is_some() {
-                super::watched::result(wait)
+            task["result"] = if followed.watch.is_some() {
+                super::watched::result(followed, ended)
             } else {
-                Called::text(ended_text(wait, ended.how, pull_request)).to_json()
+                Called::text(ended_text(followed, ended.how, pull_request)).to_json()
             };
-            let reason = if wait.watch.is_some() { super::watched::ending(wait, ended.how) } else { how(ended.how) };
+            let reason =
+                if followed.watch.is_some() { super::watched::ending(followed, ended.how) } else { how(ended.how) };
             ("completed", format!("The wait ended: {reason}"))
         }
     };
@@ -90,7 +100,7 @@ pub(in crate::tools) fn task(wait: &Follow, pull_request: Option<&OwnPullRequest
 
 /// Where the pull request stands is as last read, which for a task asked after again can be later than the read that
 /// ended it.
-fn ended_text(wait: &Follow, how_it_ended: FollowEnd, pull_request: Option<&OwnPullRequest>) -> String {
+fn ended_text(wait: &PullRequestFollow, how_it_ended: FollowEnd, pull_request: Option<&OwnPullRequest>) -> String {
     format!(
         "The wait on pull request #{} has ended: {}\n\nAs Roundhouse last read it:\n{}",
         wait.number,

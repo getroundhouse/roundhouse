@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use protocol::fixtures::pull_request_wait;
-use protocol::model::{CheckState, FollowEnded};
+use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_mut};
+use protocol::model::{CheckState, FollowEnded, FollowOf, PullRequestFollow};
 
 use super::*;
 use crate::tools::pull_request::tests::{checked, open_pr, with};
@@ -13,13 +13,11 @@ pub(in crate::tools) fn waiting() -> Follow {
         id: "w1".into(),
         session_id: "s".into(),
         workspace_id: "v".into(),
-        number: 605,
         call: Some("toolu_1".into()),
-        until: FollowUntil::Done,
-        watch: None,
         started_at_ms: 1_000,
         ended: None,
         told_by: protocol::model::ToldBy::Task,
+        of: FollowOf::PullRequests(PullRequestFollow { number: 605, until: FollowUntil::Done, watch: None }),
     }
 }
 
@@ -31,7 +29,8 @@ pub(in crate::tools) fn ended(how: FollowEnd) -> Follow {
 fn a_wait_still_waiting_is_a_working_task_saying_where_the_pull_request_stands() {
     let running = checked(open_pr(), 1, 0, 3);
 
-    let task = task(&waiting(), Some(&running), Duration::from_millis(1_250));
+    let wait = waiting();
+    let task = task(&wait, pull_requests_of(&wait), Some(&running), Duration::from_millis(1_250));
 
     assert_eq!(task["resultType"], "complete");
     assert_eq!((&task["taskId"], &task["status"]), (&json!("w1"), &json!("working")));
@@ -45,7 +44,8 @@ fn a_wait_still_waiting_is_a_working_task_saying_where_the_pull_request_stands()
 fn an_ended_wait_is_a_completed_task_whose_result_says_how_and_where_the_pull_request_stands() {
     let merged = with(open_pr(), |said| said.state = protocol::model::PrState::Merged);
 
-    let task = task(&ended(FollowEnd::Merged), Some(&merged), POLL);
+    let wait = ended(FollowEnd::Merged);
+    let task = task(&wait, pull_requests_of(&wait), Some(&merged), POLL);
 
     assert_eq!((&task["resultType"], &task["status"]), (&json!("complete"), &json!("completed")));
     assert_eq!(task["lastUpdatedAt"], "1970-01-01T00:01:01.000Z");
@@ -62,7 +62,8 @@ fn an_ended_wait_is_a_completed_task_whose_result_says_how_and_where_the_pull_re
 #[test]
 fn a_wait_called_off_is_a_cancelled_task_with_no_result_that_says_who_called_it_off() {
     let said = |how| {
-        let task = task(&ended(how), Some(&open_pr()), POLL);
+        let wait = ended(how);
+        let task = task(&wait, pull_requests_of(&wait), Some(&open_pr()), POLL);
         assert_eq!(task["status"], "cancelled", "{how:?}");
         assert!(task.get("result").is_none(), "{task}");
         task["statusMessage"].as_str().unwrap().to_string()
@@ -78,7 +79,7 @@ fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instructio
     let wait =
         Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::CalledOffByPerson }), ..pull_request_wait("a") };
 
-    let task = task(&wait, None, POLL);
+    let task = task(&wait, pull_requests_of(&wait), None, POLL);
 
     assert_eq!(task["status"], "cancelled");
     assert!(task["statusMessage"].as_str().unwrap().contains("Don't start another"));
@@ -90,11 +91,11 @@ fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instructio
 fn required_check_success_does_not_claim_optional_checks_passed() {
     let mut wait =
         Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::ChecksPassed }), ..pull_request_wait("a") };
-    let row = &mut wait.watch.as_mut().unwrap().snapshot.pull_requests[0];
+    let row = &mut pull_requests_of_mut(&mut wait).watch.as_mut().unwrap().snapshot.pull_requests[0];
     let check = &mut row.checks.as_mut().unwrap().said.checks[0];
     (check.required, check.state) = (false, CheckState::Failed);
 
-    let task = task(&wait, None, POLL);
+    let task = task(&wait, pull_requests_of(&wait), None, POLL);
 
     assert!(task["statusMessage"].as_str().unwrap().contains("required checks are satisfied"));
     let text = task["result"]["content"][0]["text"].as_str().unwrap();

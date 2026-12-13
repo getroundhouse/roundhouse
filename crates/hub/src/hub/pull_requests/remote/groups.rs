@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use protocol::model::{Follow, GitHubRepository, PullRequestNumber, PullRequestSelection, WorkspaceId};
+use protocol::model::{
+    Follow, FollowOf, GitHubRepository, PullRequestFollow, PullRequestNumber, PullRequestSelection, WorkspaceId,
+};
 
 /// The pull requests waited for in one repository, with every wait whose scope meets another's taken together.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,7 +16,7 @@ pub(in crate::hub::pull_requests) struct Waited {
 pub(in crate::hub::pull_requests) fn waited(waits: Vec<Follow>) -> HashMap<WorkspaceId, Vec<Waited>> {
     let mut groups: HashMap<WorkspaceId, Vec<(GitHubRepository, BTreeSet<PullRequestNumber>)>> = HashMap::new();
     for wait in waits {
-        let Some(watch) = wait.watch else { continue };
+        let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = wait.of else { continue };
         let mut numbers: BTreeSet<_> = watch.requested.numbers().iter().copied().collect();
         numbers.extend(watch.snapshot.pull_requests.iter().map(|pr| pr.number));
         let theirs = groups.entry(wait.workspace_id).or_default();

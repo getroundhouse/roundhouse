@@ -1,6 +1,6 @@
 //! A follow's line while it's open.
 
-use protocol::model::{Follow, FollowUntil, PullRequest, PullRequestNumber, WaitRead};
+use protocol::model::{FollowUntil, PullRequest, PullRequestFollow, PullRequestNumber, WaitRead};
 
 use super::APART;
 use crate::waits;
@@ -8,7 +8,7 @@ use crate::waits;
 /// What its line says after what it follows: the checks that failed while they stand, since it follows on past them,
 /// or else how far it has got, as a wait's line says. Until there's a reading to say either from, what it follows
 /// until.
-pub fn stands(follow: &Follow, read: Option<&WaitRead>) -> String {
+pub fn stands(follow: &PullRequestFollow, read: Option<&WaitRead>) -> String {
     let Some(read) = read else { return until(follow.until).to_string() };
     if read.read_error.is_some() {
         return "couldn't refresh GitHub".to_string();

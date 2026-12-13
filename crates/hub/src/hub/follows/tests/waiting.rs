@@ -1,5 +1,6 @@
 use github::PullRequestState;
 use protocol::event::{AgentTask, EventBody, ExitReason, NoticeLevel, TaskKind};
+use protocol::fixtures::pull_requests_of;
 use protocol::model::{OwnPullRequest, Seq, SessionStatus, Workspace};
 use protocol::worker::{
     Answer as _, CancelWait, PullRequestWaitUntil, ReadWait, StartPullRequestWait, WaitAnswer, WorkerAsk,
@@ -29,7 +30,7 @@ pub(super) async fn ask(
 
 pub(super) fn start(call: &str) -> WorkerAsk {
     WorkerAsk::StartPullRequestWait(StartPullRequestWait {
-        pull_requests: protocol::fixtures::pull_request_wait("a").watch.unwrap().requested,
+        pull_requests: pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap().requested,
         until: PullRequestWaitUntil::Merged,
         timeout_seconds: None,
         call: Some(call.into()),
@@ -56,7 +57,7 @@ async fn a_worker_reads_a_follow_with_the_pull_requests_as_last_read_and_only_fo
     let refused = hub.answer_ask(&"w".into(), &link, "t".into(), read()).await.unwrap_err();
 
     assert_eq!((follow.id.as_str(), follow.ended, pull_request), ("a", None, None));
-    assert_eq!(follow.watch, self::follow().watch, "as last read");
+    assert_eq!(pull_requests_of(&follow).watch, pull_requests_of(&self::follow()).watch, "as last read");
     assert_eq!(refused.code, ErrorCode::NotFound, "another chat's wait: {refused:?}");
 }
 

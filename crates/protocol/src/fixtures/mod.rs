@@ -4,7 +4,7 @@
 
 mod pr_wait;
 mod proposal;
-pub use pr_wait::{checked, pull_request, pull_request_wait};
+pub use pr_wait::{checked, pull_request, pull_request_wait, pull_requests_of, pull_requests_of_mut};
 pub use proposal::proposal;
 
 mod references;
