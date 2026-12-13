@@ -44,7 +44,7 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     hub.observe(observed::tool_servers(chat, vec![failed]));
     ui.hover("mcp");
     ui.wait_out_a_tooltip();
-    ui.wait("what the agent says", |ui| ui.shows_label("mcp-card", "Linear (Northwind), Can't be reached"));
+    ui.wait("what the agent says", |ui| ui.shows_label("mcp-card", "Linear (Northwind), Couldn’t connect"));
     assert_eq!(called(&ui, "Linear_Northwind"), "Linear (Northwind)");
 
     let t2 = named("Docs", tool_server("t-2"));
@@ -53,10 +53,8 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     hub.tool_servers().add(&t1_renamed);
     hub.tool_servers().set_for_project(&project, &[t1_renamed.id.clone(), t2.id.clone()]);
 
-    ui.wait("the server added", |ui| {
-        ui.shows_label("mcp-card", "Docs, Not connected, Connects once the agent is idle, or on reload")
-    });
-    ui.wait("the server renamed", |ui| ui.shows_label("mcp-card", "Linear, Can't be reached"));
+    ui.wait("the server added", |ui| ui.shows_label("mcp-card", "Docs, Connects when idle"));
+    ui.wait("the server renamed", |ui| ui.shows_label("mcp-card", "Linear, Couldn’t connect"));
     ui.wait("the chat's calls to it", |ui| called(ui, "Linear_Northwind") == "Linear");
     assert_eq!(called(&ui, "Linear"), "Linear", "as agents are given it from now on");
 }
@@ -110,7 +108,7 @@ fn the_plugs_card_shows_once_the_pointer_rests_and_the_plug_says_whats_to_be_sig
         "Linear, Needs you to sign in",
         "Sign in to Linear",
         "Notion, 14 tools",
-        "docs, Can't be reached, Connection refused",
+        "docs, Couldn’t connect, Connection refused",
         "tickets, Sign in from its CLI",
     ] {
         assert!(ui.shows_label("mcp-card", server), "{server}");

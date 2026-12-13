@@ -2,7 +2,7 @@
 
 mod accounts;
 mod add_project;
-mod chat_servers;
+pub(super) mod chat_servers;
 mod github;
 mod github_apps;
 mod github_gh;

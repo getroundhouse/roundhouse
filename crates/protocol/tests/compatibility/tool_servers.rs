@@ -1,5 +1,7 @@
 use protocol::capability::Report;
-use protocol::capability::setup::{BuiltInServer, ServerIcon, ServerState, ServerTool, ToolInput, ToolServerState};
+use protocol::capability::setup::{
+    BuiltInServer, ListsTools, ServerIcon, ServerState, ServerTool, ToolInput, ToolServerState,
+};
 use protocol::model::{ToolScopes, ToolServerName, ToolServerUrl};
 use protocol::worker::{
     Ask as _, AskForToolAccess, AskReply, ProxiedServer, RenewToolServer, ServerHeader, ServerSignIn, TokenNumber,
@@ -37,6 +39,18 @@ fn catalogs_keep_their_form_whether_they_arrive_with_the_servers_or_afterwards()
     keeps_its_form(&details, &format!(r#"{{"report":"tool_server_details",{payload}}}"#));
     assert_eq!(whole.needs(), details.needs());
     assert_eq!(whole.keeper(), details.keeper());
+}
+
+#[test]
+fn a_connected_server_says_when_to_expect_its_tools_only_where_known() {
+    let mut server = ToolServerState::new("docs".into(), ServerState::Connected);
+    keeps_its_form(&server, r#"{"name":"docs","state":"connected"}"#);
+    server.lists_tools = Some(ListsTools::NextTurn);
+    keeps_its_form(&server, r#"{"name":"docs","state":"connected","lists_tools":"next_turn"}"#);
+
+    let newer = r#"{"name":"docs","state":"connected","lists_tools":"made_up"}"#;
+    let read: ToolServerState = serde_json::from_str(newer).unwrap();
+    assert_eq!(read.lists_tools, Some(ListsTools::Unknown));
 }
 
 fn server(header: Option<ServerHeader>, sign_in: Option<ServerSignIn>) -> ProxiedServer {

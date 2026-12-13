@@ -76,6 +76,9 @@ pub struct ToolServerState {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<u32>,
+    /// When the agent expects to list this connection's tools. An absent list alone says nothing about when.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lists_tools: Option<ListsTools>,
     /// Only the worker knows which built-in servers it gave the agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<BuiltInServer>,
@@ -99,6 +102,7 @@ impl ToolServerState {
             hubs: None,
             error: None,
             tools: None,
+            lists_tools: None,
             built_in: None,
             catalog: Arc::default(),
             icons: Arc::default(),
@@ -113,6 +117,15 @@ pub enum BuiltInServer {
     Roundhouse,
     Browser,
     Computer,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ListsTools {
+    /// At the start of the agent's next turn.
+    NextTurn,
     #[serde(other)]
     Unknown,
 }

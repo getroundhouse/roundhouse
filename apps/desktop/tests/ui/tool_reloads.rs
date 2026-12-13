@@ -3,10 +3,10 @@
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
+use protocol::capability::setup::{ConnectsAgain, ListsTools, ServerState, ServerTool, ToolServerState};
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::fixtures::{observed, tool_server};
-use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId};
+use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId, SessionStatus};
 use test_hub::{Asked, TestHub};
 
 use crate::support::{Ui, open_on_the_chat};
@@ -15,18 +15,9 @@ use crate::tool_servers::{chat, named, open_card, plug_says, said};
 /// More than there are stops for Tab in a chat's window before its plug.
 const MOST_TABS: usize = 60;
 
-fn with_servers() -> (TestHub, SessionId) {
+fn with_notion() -> (TestHub, SessionId) {
     let (hub, chat) = chat();
-    for name in ["Notion", "Runbooks"] {
-        hub.tool_servers().add(&named(name, tool_server(&name.to_lowercase())));
-    }
-    let notion = ToolServerState { tools: Some(14), ..said("Notion", Some("notion"), ServerState::Connected) };
-    let runbooks = ToolServerState {
-        error: Some("Connection refused".into()),
-        ..said("Runbooks", Some("runbooks"), ServerState::Failed)
-    };
-    let docs = said("docs-search", None, ServerState::NeedsSignIn);
-    hub.observe(observed::tool_servers(chat.clone(), vec![notion, runbooks, docs]));
+    hub.tool_servers().add(&named("Notion", tool_server("notion")));
     let description =
         agents::descriptions().into_iter().find(|description| description.kind == AgentKind::Claude).unwrap();
     hub.update_session(&chat, |session| {
@@ -36,33 +27,144 @@ fn with_servers() -> (TestHub, SessionId) {
     (hub, chat)
 }
 
+fn with_servers() -> (TestHub, SessionId) {
+    let (hub, chat) = with_notion();
+    hub.tool_servers().add(&named("Runbooks", tool_server("runbooks")));
+    let notion = ToolServerState { tools: Some(14), ..said("Notion", Some("notion"), ServerState::Connected) };
+    let runbooks = ToolServerState {
+        error: Some("Connection refused".into()),
+        ..said("Runbooks", Some("runbooks"), ServerState::Failed)
+    };
+    let docs = said("docs-search", None, ServerState::NeedsSignIn);
+    hub.observe(observed::tool_servers(chat.clone(), vec![notion, runbooks, docs]));
+    (hub, chat)
+}
+
 fn open<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
     let mut ui = open_on_the_chat(cx, hub, chat);
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers"));
     ui
 }
 
+fn notion(tool: &str) -> ToolServerState {
+    ToolServerState {
+        catalog: ServerTool::catalog(&[serde_json::json!({"name":tool,"description":"Search the docs."})]),
+        tools: Some(1),
+        ..said("Notion", Some("notion"), ServerState::Connected)
+    }
+}
+
 #[gpui_kit::test]
-fn one_to_be_connected_to_once_the_turn_ends_says_so_under_its_reload(cx: &mut TestAppContext) {
+fn a_saved_edit_keeps_the_tools_available_and_a_pending_connection_has_an_arrow(cx: &mut TestAppContext) {
     let (hub, chat) = with_servers();
-    let waits = |name: &str, state| ToolServerState {
-        error: Some("Connection refused".into()),
-        connects_again: Some(ConnectsAgain::WhenItsTurnEnds),
-        ..said(name, Some(&name.to_lowercase()), state)
-    };
-    let servers = vec![waits("Notion", ServerState::Connected), waits("Runbooks", ServerState::Failed)];
+    let waits = |server| ToolServerState { connects_again: Some(ConnectsAgain::WhenItsTurnEnds), ..server };
+    let servers = vec![waits(notion("find")), waits(said("Runbooks", Some("runbooks"), ServerState::Failed))];
     hub.observe(observed::tool_servers(chat.clone(), servers));
     let asked: Asked = hub.asked();
     let mut ui = open(cx, &hub, &chat);
-
     open_card(&mut ui);
 
-    for server in ["Notion", "Runbooks"] {
-        assert!(ui.shows_label("mcp-card", &format!("{server}, When its turn ends")), "{server}");
-    }
-    assert!(ui.visible("mcp-reload-Notion") && ui.visible("mcp-reload-Runbooks"), "with no row pointed at");
+    assert!(ui.shows_label("mcp-card", "Notion, Updates after this turn"));
+    assert!(ui.shows_label("mcp-card", "Runbooks, Connects after this turn"));
+    assert!(ui.visible("mcp-reload-Runbooks") && ui.shows_label("mcp-card", "Connect Runbooks now"));
+    ui.hover("mcp-hubs-0");
+    assert!(!ui.has("mcp-reload-Notion"), "the list has the only Reload for this server");
+    ui.click("mcp-hubs-0");
+    assert!(ui.shows_label("mcp-card", "find, Search the docs."));
     ui.click("mcp-reload-Notion");
     ui.wait("the hub to be asked", |_| asked.count("session_reload_tool_server") == 1);
+    assert_eq!(asked.last("session_reload_tool_server").unwrap()["server"], "Notion");
+}
+
+#[gpui_kit::test]
+fn reload_keeps_the_tool_list_open_until_claude_lists_the_new_tools(cx: &mut TestAppContext) {
+    let (hub, chat) = with_notion();
+    let show = |server| hub.observe(observed::tool_servers(chat.clone(), vec![server]));
+    show(notion("old"));
+    let asked: Asked = hub.asked();
+    let mut ui = open(cx, &hub, &chat);
+    ui.bring_to_front();
+    open_card(&mut ui);
+    ui.click("mcp-hubs-0");
+    ui.press("tab");
+    assert!(focused(&mut ui, "mcp-tool-0"));
+    ui.press("tab");
+    assert!(focused(&mut ui, "mcp-reload-Notion"));
+    ui.press("enter");
+    ui.wait("the hub to be asked", |_| asked.count("session_reload_tool_server") == 1);
+
+    show(said("Notion", Some("notion"), ServerState::Starting));
+    ui.wait("the old list to go", |ui| ui.has("mcp-reloading"));
+    ui.hover("new-tab");
+    ui.wait_out_a_tooltip();
+    assert!(focused(&mut ui, "mcp-back"));
+    assert!(!ui.has("mcp-tools") && !ui.has("mcp-reload-Notion"));
+    show(ToolServerState {
+        lists_tools: Some(ListsTools::NextTurn),
+        ..said("Notion", Some("notion"), ServerState::Connected)
+    });
+    ui.wait("when the tools will be known", |ui| ui.has("mcp-next-turn"));
+    assert!(!ui.has("mcp-reloading") && ui.visible("mcp-back"));
+    assert!(ui.bounds("mcp-next-turn").size.height > ui.bounds("mcp-back").size.height, "the explanation wraps");
+    show(notion("new"));
+    ui.wait("the new tools", |ui| ui.shows_label("mcp-card", "new, Search the docs."));
+    assert!(ui.visible("mcp-reload-Notion") && !ui.has("mcp-next-turn"));
+    ui.press("enter");
+    assert!(ui.has("mcp-listed"));
+}
+
+#[gpui_kit::test]
+fn the_open_list_uses_the_report_for_timing_and_the_description_for_the_agents_name(cx: &mut TestAppContext) {
+    let mut agents = agents::descriptions();
+    let agent = agents.iter_mut().find(|agent| agent.kind == AgentKind::Codex).unwrap();
+    agent.name = "Atlas".to_string();
+    let run = RunCapabilities::new(RunId::new(1), agent.capabilities.clone());
+    let hub = TestHub::builder().agents(agents).build();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.update_session(&chat, |session| {
+        session.agent = AgentKind::Codex;
+        session.agent_capabilities = Some(run);
+    });
+    hub.tool_servers().add(&named("Notion", tool_server("notion")));
+    let show = |server| hub.observe(observed::tool_servers(chat.clone(), vec![server]));
+    show(notion("find"));
+    let mut ui = open(cx, &hub, &chat);
+    ui.bring_to_front();
+    open_card(&mut ui);
+    ui.click("mcp-hubs-0");
+    assert!(ui.has("mcp-tools"), "{:?}", ui.labels_in("mcp-card"));
+
+    let connected = said("Notion", Some("notion"), ServerState::Connected);
+    show(ToolServerState { lists_tools: Some(ListsTools::NextTurn), ..connected.clone() });
+    ui.wait("the notice about the next turn", |ui| ui.has("mcp-next-turn"));
+    assert!(
+        ui.shows_label("mcp-card", "Atlas will list the tools at the start of its next turn."),
+        "{:?}",
+        ui.labels_in("mcp-card")
+    );
+
+    show(connected);
+    ui.wait("the report no longer promises a list", |ui| ui.has("mcp-listed") && !ui.has("mcp-next-turn"));
+}
+
+#[gpui_kit::test]
+fn a_failed_reload_leaves_the_reason_and_a_way_to_try_again(cx: &mut TestAppContext) {
+    let (hub, chat) = with_notion();
+    let show = |server| hub.observe(observed::tool_servers(chat.clone(), vec![server]));
+    show(notion("find"));
+    let mut ui = open(cx, &hub, &chat);
+    open_card(&mut ui);
+    ui.click("mcp-hubs-0");
+    ui.click("mcp-reload-Notion");
+    show(said("Notion", Some("notion"), ServerState::Starting));
+    ui.wait("reloading", |ui| ui.has("mcp-reloading"));
+    ui.click("mcp-back");
+    assert!(ui.shows_label("mcp-card", "Notion, Connecting…") && !ui.has("mcp-reload-Notion"));
+    show(ToolServerState { error: Some("Refused".into()), ..said("Notion", Some("notion"), ServerState::Failed) });
+    ui.wait("the failure", |ui| ui.shows_label("mcp-card", "Notion, Couldn’t connect, Refused"));
+    assert!(ui.visible("mcp-reload-Notion") && ui.shows_label("mcp-card", "Connect Notion now"));
 }
 
 /// An observation is forgotten as its run ends, so it's the hub's record of what the run claims that's left.
@@ -84,11 +186,11 @@ fn a_press_asks_the_hub_to_have_the_agent_connect_to_that_server_again(cx: &mut 
     let mut ui = open(cx, &hub, &chat);
     open_card(&mut ui);
     for server in
-        ["Notion, 14 tools", "Runbooks, Can't be reached, Connection refused", "docs-search, Sign in from its CLI"]
+        ["Notion, 14 tools", "Runbooks, Couldn’t connect, Connection refused", "docs-search, Sign in from its CLI"]
     {
         assert!(ui.shows_label("mcp-card", server), "{server}");
     }
-    assert!(ui.shows_label("mcp-card", "Reload Notion") && ui.shows_label("mcp-card", "Reload Runbooks"));
+    assert!(ui.shows_label("mcp-card", "Reload Notion") && ui.shows_label("mcp-card", "Connect Runbooks now"));
 
     ui.hover("new-tab");
     assert!(ui.has("mcp-card"), "the pointer can be on its way to a button");
@@ -121,7 +223,7 @@ fn what_the_hub_refuses_is_said_as_the_panes_other_refusals_are(cx: &mut TestApp
     let refused = "Couldn't reload it: the chat's agent isn't running";
     ui.wait("why", |ui| ui.view().error.as_deref() == Some(refused));
     assert!(ui.visible("mcp-card") && ui.on("mcp-reload-Runbooks"), "it can be pressed again");
-    assert!(ui.shows_label("mcp-card", "Runbooks, Can't be reached, Connection refused"), "the row says nothing of it");
+    assert!(ui.shows_label("mcp-card", "Runbooks, Couldn’t connect, Connection refused"), "the row says nothing of it");
 }
 
 #[gpui_kit::test]

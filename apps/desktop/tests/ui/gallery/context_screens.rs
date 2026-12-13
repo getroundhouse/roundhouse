@@ -1,10 +1,13 @@
 #![cfg(test)]
 
 use look::Region;
+use protocol::capability::setup::ServerState::{Connected, Failed, Starting};
+use test_hub::TestHub;
 
 use super::frame::{CONTEXT, Frame, Part, TOOL_SERVERS};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
+use super::worlds::chat_servers::{claude_tools, connecting, reloaded, reloading};
 use super::worlds::{
     chat_servers, chat_servers_background, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_turn_ends,
     chat_servers_wanting_more_access, context, context_capped, context_held_login, context_in_reserve,
@@ -12,25 +15,81 @@ use super::worlds::{
     every_account_out, needs_an_account, tool_sign_in_refused,
 };
 
+const CARD: Frame = Frame::Around(Part::Region(Region::ToolServersCard), &[]);
+const OPEN: Step = Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() };
+const FIGMA: Step = Step::Click("mcp-hubs-0");
+
+const fn servers(name: &'static str, hub: fn() -> TestHub) -> Screen {
+    Screen { name, hub: Some(hub), frame: CARD, steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN] }
+}
+
+const fn tools(name: &'static str, hub: fn() -> TestHub) -> Screen {
+    Screen {
+        name,
+        hub: Some(hub),
+        frame: CARD,
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN, FIGMA, Step::WaitFor("mcp-tools"), Step::MoveAway],
+    }
+}
+
 pub(crate) const SCREENS: &[Screen] = &[
+    servers("mcp-servers-waiting", || connecting(None, Failed)),
+    servers("mcp-servers-connecting", || connecting(None, Starting)),
+    servers("mcp-servers-connected", || connecting(None, Connected)),
+    servers("mcp-servers-failed", || connecting(Some(Failed), Failed)),
+    servers("mcp-servers-retrying", || connecting(Some(Starting), Starting)),
+    servers("mcp-servers-retried", || connecting(Some(Connected), Connected)),
+    servers("mcp-servers-deferred", || claude_tools(true)),
+    tools("mcp-tools-deferred", || claude_tools(true)),
+    tools("mcp-tools-reload", || claude_tools(false)),
+    Screen {
+        name: "mcp-tools-reloading",
+        hub: Some(|| claude_tools(false)),
+        frame: CARD,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor("usage"),
+            OPEN,
+            FIGMA,
+            Step::WaitFor("mcp-tools"),
+            Step::Click("mcp-reload-Figma"),
+            Step::ChangeHub(reloading),
+            Step::WaitFor("mcp-reloading"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "mcp-tools-next-turn",
+        hub: Some(|| claude_tools(false)),
+        frame: CARD,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor("usage"),
+            OPEN,
+            FIGMA,
+            Step::WaitFor("mcp-tools"),
+            Step::Click("mcp-reload-Figma"),
+            Step::ChangeHub(reloading),
+            Step::WaitFor("mcp-reloading"),
+            Step::ChangeHub(reloaded),
+            Step::WaitFor("mcp-next-turn"),
+            Step::MoveAway,
+        ],
+    },
     Screen {
         name: "mcp-servers",
         hub: Some(chat_servers),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN],
     },
     Screen {
         name: "mcp-tools",
         hub: Some(chat_servers),
-        frame: Frame::Around(Part::Region(Region::ToolServersCard), &[]),
+        frame: CARD,
         steps: &[
             Step::Select(FOCUS),
             Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+            OPEN,
             Step::Click("mcp-built-in-0"),
             Step::WaitFor("mcp-tools"),
             Step::MoveAway,
@@ -39,11 +98,11 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "mcp-tool-names",
         hub: Some(chat_servers),
-        frame: Frame::Around(Part::Region(Region::ToolServersCard), &[]),
+        frame: CARD,
         steps: &[
             Step::Select(FOCUS),
             Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+            OPEN,
             Step::Click("mcp-own-0"),
             Step::WaitFor("mcp-tools"),
             Step::MoveAway,
@@ -52,11 +111,11 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "mcp-tool",
         hub: Some(chat_servers),
-        frame: Frame::Around(Part::Region(Region::ToolServersCard), &[]),
+        frame: CARD,
         steps: &[
             Step::Select(FOCUS),
             Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+            OPEN,
             Step::Click("mcp-built-in-0"),
             Step::WaitFor("mcp-tools"),
             Step::Click("mcp-tool-3"),
@@ -68,42 +127,25 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "mcp-servers-turn-ends",
         hub: Some(chat_servers_turn_ends),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN],
     },
     Screen {
         name: "mcp-servers-background",
         hub: Some(chat_servers_background),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN],
     },
     Screen {
         name: "mcp-servers-sign-in",
         hub: Some(chat_servers_to_sign_in_to),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN],
     },
     Screen {
         name: "mcp-servers-reload",
         hub: Some(chat_servers_to_sign_in_to),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-            Step::Point("mcp-hubs-1"),
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN, Step::Point("mcp-hubs-1")],
     },
     Screen {
         name: "mcp-servers-signing-in",
@@ -112,7 +154,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[
             Step::Select(FOCUS),
             Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+            OPEN,
             Step::Click("mcp-sign-in-linear"),
             Step::Point("mcp"),
         ],
@@ -123,7 +165,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: TOOL_SERVERS,
         steps: &[
             Step::Select(FOCUS),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
+            OPEN,
             Step::Click("mcp-sign-in-linear"),
             Step::WaitFor("mcp-why"),
             Step::Point("mcp"),
@@ -133,21 +175,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "mcp-servers-more-access",
         hub: Some(chat_servers_wanting_more_access),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN],
     },
     Screen {
         name: "mcp-servers-edited",
         hub: Some(chat_servers_edited),
         frame: TOOL_SERVERS,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::WaitFor("usage"),
-            Step::Hover { on: Target::Id("mcp"), shows: Region::ToolServersCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN],
     },
     Screen {
         name: "context",

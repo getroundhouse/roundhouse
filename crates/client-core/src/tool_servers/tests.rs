@@ -1,5 +1,5 @@
 use protocol::capability::Claimed;
-use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
+use protocol::capability::setup::{ConnectsAgain, ListsTools, ServerState, ToolServerState};
 use protocol::client::listed::SessionRecords;
 use protocol::fixtures::{self, observed};
 use protocol::model::{
@@ -9,7 +9,7 @@ use protocol::model::{
 
 use super::{
     ChatToolServer, ChatToolServers, OwnToolServers, ReloadRequest, SignIn, SignInFor, SignInStands, Stands, Tone,
-    ToolServerNames,
+    ToolServerNames, WaitingForTools,
 };
 use crate::records::{HubRecords, Snapshot};
 
@@ -109,7 +109,7 @@ fn a_chat_has_the_hubs_servers_its_project_has_by_the_persons_names_and_its_clis
         "by which they are, so one renamed since is itself, and a sign-in is the record's to say. Another project's \
          isn't there, but for one the agent still has, which is removed as one the hub no longer has is"
     );
-    assert_eq!(servers.hubs[0].said(), "Docs, Not connected, Connects once the agent is idle, or on reload");
+    assert_eq!(servers.hubs[0].said(), "Docs, Connects when idle");
     let OwnToolServers::Listed(own) = &servers.own else { panic!("{servers:?}") };
     assert_eq!(listed(own), [("Browser", Stands::Tools(3)), ("zebra", Stands::SignInFromItsCli)]);
     assert!(servers.needs_sign_in());
@@ -142,9 +142,8 @@ fn one_the_agent_is_to_connect_to_again_once_its_turn_ends_says_so_unless_its_to
     let failed = ToolServerState { error: Some("refused".into()), ..said("Docs", Some("t-1"), ServerState::Failed) };
     let connected = said("Docs", Some("t-1"), ServerState::Connected);
 
-    for said in [failed.clone(), connected] {
-        assert_eq!(says(named("t-1", "Docs"), said), ("Docs, When its turn ends".into(), Tone::Coming));
-    }
+    assert_eq!(says(named("t-1", "Docs"), failed.clone()), ("Docs, Connects after this turn".into(), Tone::Coming));
+    assert_eq!(says(named("t-1", "Docs"), connected), ("Docs, Updates after this turn".into(), Tone::Coming));
     let needing = says(needing_sign_in("t-1", "Docs"), failed);
     assert_eq!(needing, ("Docs, Needs you to sign in".into(), Tone::Problem));
 }
@@ -255,15 +254,15 @@ fn each_state_is_said_in_a_few_words_and_only_whats_in_the_way_is_a_problem() {
         (of(ServerState::Connected, Some(1)), Some("1 tool"), Tone::Plain),
         (of(ServerState::Connected, Some(0)), Some("0 tools"), Tone::Plain),
         (of(ServerState::Connected, None), Some("Connected"), Tone::Plain),
-        (of(ServerState::Starting, None), Some("Starting"), Tone::Plain),
+        (of(ServerState::Starting, None), Some("Connecting…"), Tone::Coming),
         (of(ServerState::NeedsSignIn, None), Some("Sign in from its CLI"), Tone::Problem),
-        (of(ServerState::Failed, None), Some("Can't be reached"), Tone::Problem),
+        (of(ServerState::Failed, None), Some("Couldn’t connect"), Tone::Problem),
         (of(ServerState::Disabled, None), Some("Turned off"), Tone::Plain),
         (of(ServerState::Unknown, None), None, Tone::Plain),
         (to_sign_in_to(None), Some("Needs you to sign in"), Tone::Problem),
         (to_sign_in_to(Some(SignInStands::UnderWay)), Some("Signing in"), Tone::Coming),
         (to_sign_in_to(Some(came_to_nothing())), Some("Needs you to sign in"), Tone::Problem),
-        (Stands::NotConnected, Some("Not connected"), Tone::Coming),
+        (Stands::NotConnected, Some("Connects when idle"), Tone::Coming),
         (Stands::Removed, Some("Removed"), Tone::Plain),
     ];
 
@@ -344,4 +343,21 @@ fn a_servers_origin_is_independent_of_its_name_and_its_tools_are_only_available_
     assert!(cli.catalog.is_empty());
     assert!(servers.offers());
     assert!(servers.each_said().starts_with("browser, 1 tool. Renamed, 1 tool. roundhouse,"));
+}
+
+#[test]
+fn an_open_list_only_waits_for_the_next_turn_when_the_agent_says_so() {
+    let waiting = |state, lists_tools, tools| {
+        let server = ToolServerState { lists_tools, tools, ..said("docs", Some("t"), state) };
+        let records = held(vec![named("t", "Docs")], Some(vec![server]));
+        let servers = ChatToolServers::of(&records, &chat(true), None, ReloadRequest::Known).unwrap();
+        servers.hubs[0].waiting_for_tools
+    };
+    let next = Some(ListsTools::NextTurn);
+    assert_eq!(waiting(ServerState::Starting, None, None), Some(WaitingForTools::Reconnecting));
+    assert_eq!(waiting(ServerState::Connected, next, None), Some(WaitingForTools::NextTurn));
+    assert_eq!(waiting(ServerState::Connected, None, None), None);
+    assert_eq!(waiting(ServerState::Connected, Some(ListsTools::Unknown), None), None);
+    assert_eq!(waiting(ServerState::Connected, next, Some(0)), None);
+    assert_eq!(waiting(ServerState::Failed, next, None), None);
 }

@@ -5,11 +5,13 @@ use gpui_kit::{
     AnyElement, App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
-use look::{CardKind, IconSize, LineText, Lined as _, Region, RowSize, Space, Type, Typeset as _};
+use look::{
+    ButtonKind, CardKind, ControlSize, IconSize, LineText, Lined as _, Region, RowSize, Side, Space, Type, Typeset as _,
+};
 
 use super::super::card::surface;
 use super::inspector::{Inspector, Open};
-use super::plug::{MOST_HEIGHT, Offers};
+use super::plug::{MOST_HEIGHT, Offers, ReloadAt};
 use super::{icons, tools};
 
 pub(super) fn servers(
@@ -32,10 +34,11 @@ pub(super) fn servers(
         OwnToolServers::NeverSaid => Some(&[][..]),
         OwnToolServers::NotKnown => None,
     };
+    let from = format!("From {}", offers.agent_name.as_deref().unwrap_or("the agent"));
     let parts = [
         ("Built in", "mcp-built-in", Some(all.built_in.as_slice())),
         ("Added in Roundhouse", "mcp-hubs", Some(all.hubs.as_slice())),
-        (offers.from.as_str(), "mcp-own", agent),
+        (from.as_str(), "mcp-own", agent),
     ];
     let mut list = list;
     let mut index = 0;
@@ -77,8 +80,6 @@ fn row(
 ) -> AnyElement {
     let icon = icons::mark(server, offers, &id, window, cx);
     let name = line.body.set(div()).min_w_0().truncate().child(server.name.clone());
-    let sign_in = server.stands.to_sign_in_to().map(|to| offers.sign_in(to, &server.name));
-    let reload = server.reload.as_ref().map(|reload| (reload.offered, offers.reload(reload, &server.name, &id)));
     let words = status(&server.stands, line, cx);
     if !server.catalog.is_empty() {
         let button = look::list_row(id.clone(), RowSize::Small)
@@ -88,36 +89,38 @@ fn row(
             .children(words)
             .child(tools::arrow(window, cx));
         let button = Open::Server(server.id.clone()).on(index, button, state, window, cx);
-        let open = div().flex_1().min_w_0().mx(-Space::Small.size()).child(button);
-        return h_flex()
-            .flex_none()
-            .group(id)
-            .child(open)
-            .children(reload.map(|(_, button)| button))
-            .into_any_element();
+        return div().flex_none().mx(-Space::Small.size()).child(button).into_any_element();
     }
     let mut body = h_flex().min_h(RowSize::Small.height(window)).gap(Space::Small).child(icon).child(name.flex_1());
-    let below = match (sign_in, reload) {
-        (Some(button), _) => {
-            body = body.child(button);
-            None
+    if let Some(to) = server.stands.to_sign_in_to() {
+        body = body.child(offers.sign_in(to, &server.name));
+    } else if let Some(reload) = &server.reload {
+        let button = offers.reload(reload, &server.name, ReloadAt::Row(id.clone()));
+        body = match reload.offered {
+            Offered::Reload => body.child(button).children(words),
+            Offered::ConnectNow | Offered::Retry => body.children(words).child(button),
+        };
+    } else {
+        body = body.children(words);
+        if server.stands == Stands::Starting {
+            body = body.child(
+                look::icon_button("mcp-connecting", ButtonKind::Quiet, ControlSize::Small, IconName::RotateCw)
+                    .stands_out(&[Side::Left, Side::Right])
+                    .accessibility_label(format!("Connecting to {}", server.name))
+                    .waiting(true),
+            );
         }
-        (None, Some((Offered::Plainly, button))) => {
-            body = body.child(button);
-            words
-        }
-        (None, reload) => {
-            body = body.children(reload.map(|(_, button)| button)).children(words);
-            server
-                .stands
-                .when_it_connects()
-                .map(|when| line.detail.set(div()).flex_none().text_color(look::colors(cx).text_faint).child(when))
-        }
-    };
-    if server.stands == Stands::NotConnected {
-        body = body.text_color(look::colors(cx).text_faint);
     }
-    let under = under(below, server.stands.why(), window, cx);
+    let under = server.stands.why().map(|why| {
+        div()
+            .id("mcp-why")
+            .pl(IconSize::Large.size(window) + Space::Small.size())
+            .typeset(Type::Detail, window)
+            .text_color(look::colors(cx).text_faint)
+            .truncate()
+            .child(why.to_owned())
+            .test_support()
+    });
     v_flex()
         .flex_none()
         .id(id.clone())
@@ -139,18 +142,4 @@ fn status(stands: &Stands, line: &LineText, cx: &App) -> Option<Div> {
         Tone::Problem => colors.warning,
     };
     Some(line.detail.set(div()).flex_none().text_color(color).child(words))
-}
-
-fn under(stands: Option<Div>, why: Option<&str>, window: &Window, cx: &App) -> Option<impl IntoElement> {
-    if stands.is_none() && why.is_none() {
-        return None;
-    }
-    let why = why.map(|why| if stands.is_some() { format!(". {why}") } else { why.to_string() });
-    let why = why.map(|why| div().min_w_0().truncate().child(why));
-    let line = h_flex()
-        .id("mcp-why")
-        .pl(IconSize::Large.size(window) + Space::Small.size())
-        .typeset(Type::Detail, window)
-        .text_color(look::colors(cx).text_faint);
-    Some(line.children(stands).children(why).test_support())
 }

@@ -4,10 +4,10 @@ use client_core::tool_servers::{ChatToolServers, Offered, Reload, ReloadBy, Relo
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;
 use gpui_kit::{
-    Context, InteractiveElement as _, MouseButton, ParentElement as _, Pixels, Role, SharedString,
+    Context, FocusHandle, InteractiveElement as _, MouseButton, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, WeakEntity, Window, div, px,
 };
-use look::IconSizing as _;
+use look::{ButtonKind, ControlSize, IconSizing as _, Side};
 use protocol::capability::setup::ServerName;
 use protocol::client::agent::SessionReloadToolServer;
 use protocol::model::{RunId, ToolServerId};
@@ -42,7 +42,7 @@ impl WorkspacePane {
             pane: cx.weak_entity(),
             off: self.hub == Hub::Away,
             records: self.shown.all().clone(),
-            from: self.agent().map_or_else(|| "From the agent".to_string(), |agent| format!("From {}", agent.name)),
+            agent_name: self.agent().map(|agent| agent.name),
         };
         let kind = if servers.offers() { look::hover_card_with_a_button } else { look::hover_card };
         let hover = card_over(kind("mcp-hover"), plug)
@@ -87,14 +87,19 @@ pub(super) struct Offers {
     pane: WeakEntity<WorkspacePane>,
     off: bool,
     pub(super) records: Snapshot,
-    pub(super) from: String,
+    pub(super) agent_name: Option<String>,
+}
+
+pub(super) enum ReloadAt {
+    Row(SharedString),
+    Tools { back: FocusHandle },
 }
 
 impl Offers {
     pub(super) fn sign_in(&self, server: &ToolServerId, name: &str) -> look::Button {
         let (pane, to) = (self.pane.clone(), server.clone());
         let id = SharedString::from(format!("mcp-sign-in-{server}"));
-        look::button(id, look::ButtonKind::Outlined, look::ControlSize::Small, "Sign in")
+        look::button(id, ButtonKind::Outlined, ControlSize::Small, "Sign in")
             .accessibility_label(format!("Sign in to {name}"))
             .off(self.off)
             .on_click(move |_, _, cx| {
@@ -102,24 +107,35 @@ impl Offers {
             })
     }
 
-    pub(super) fn reload(&self, reload: &Reload, name: &str, row: &SharedString) -> look::Button {
+    pub(super) fn reload(&self, reload: &Reload, name: &str, at: ReloadAt) -> look::Button {
         let (pane, by, name) = (self.pane.clone(), reload.by.clone(), name.to_string());
         let id = SharedString::from(match &by {
             ReloadBy::Connecting(server) => format!("mcp-reload-{server}"),
             ReloadBy::Restarting(_) => format!("mcp-reload-{name}"),
         });
-        let arrow = || {
-            look::icon_button(id.clone(), look::ButtonKind::Quiet, look::ControlSize::Small, IconName::RotateCw)
-                .tooltip("Reload")
-        };
+        let arrow = |icon| look::icon_button(id.clone(), ButtonKind::Quiet, ControlSize::Small, icon);
         let button = match reload.offered {
-            Offered::Plainly => {
-                look::button(id.clone(), look::ButtonKind::Outlined, look::ControlSize::Small, "Reload")
+            Offered::Reload => {
+                let button = match &at {
+                    ReloadAt::Row(row) => arrow(IconName::RotateCw).tooltip("Reload").shown_while_over(row.clone()),
+                    ReloadAt::Tools { .. } => look::button(id, ButtonKind::Outlined, ControlSize::Small, "Reload"),
+                };
+                button.accessibility_label(format!("Reload {name}"))
             }
-            Offered::Quietly => arrow().shown_while_over(row.clone()),
-            Offered::Always => arrow(),
+            Offered::ConnectNow | Offered::Retry => {
+                let icon =
+                    if reload.offered == Offered::ConnectNow { IconName::ArrowRight } else { IconName::RotateCw };
+                arrow(icon)
+                    .stands_out(&[Side::Left, Side::Right])
+                    .tooltip("Connect now")
+                    .accessibility_label(format!("Connect {name} now"))
+            }
         };
-        button.accessibility_label(format!("Reload {name}")).off(self.off).on_click(move |_, window, cx| {
+        button.off(self.off).on_click(move |_, window, cx| {
+            // The footer disappears while the agent reconnects. Keep keyboard focus in the card.
+            if let ReloadAt::Tools { back } = &at {
+                back.focus(window, cx);
+            }
             let _ = pane.update(cx, |pane, cx| match &by {
                 ReloadBy::Connecting(server) => pane.reload_tool_server(server.clone(), cx),
                 ReloadBy::Restarting(run) => pane.restart_for(name.clone(), *run, window, cx),

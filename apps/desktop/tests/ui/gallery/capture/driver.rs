@@ -83,6 +83,7 @@ impl Driver {
             Step::WheelDown(id, down) => self.wheel_down(id, *down),
             Step::StartComment(line) => self.start_comment(*line),
             Step::Click(id) => self.click(*id),
+            Step::ChangeHub(change) => change(self.live_hub.as_ref().expect("a screen on a hub")),
             Step::ProposalRevised(revise) => self.proposal_revised(*revise),
             Step::MoveAway => self.move_away(),
             Step::HoverTab(position) => self.hover_tab(*position),

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::capability::setup::{BuiltInServer, ServerIcon, ServerName, ServerTool, ToolServerState};
+use protocol::capability::setup::{BuiltInServer, ListsTools, ServerIcon, ServerName, ServerTool, ToolServerState};
 use protocol::model::{Session, ToolServerId};
 
 use super::{Reload, ReloadRequest, SignIn, SignInFor, Stands};
@@ -22,10 +22,18 @@ pub enum ChatServerId {
     Cli(ServerName),
 }
 
+/// What to show in an open tool list while the agent gets the tools again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitingForTools {
+    Reconnecting,
+    NextTurn,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatToolServer {
     pub id: ChatServerId,
     pub catalog: Arc<[ServerTool]>,
+    pub waiting_for_tools: Option<WaitingForTools>,
     pub icons: Arc<[ServerIcon]>,
     pub name: String,
     pub stands: Stands,
@@ -36,7 +44,7 @@ impl ChatToolServer {
     /// Its name, how it stands and why, as they're read out.
     pub fn said(&self) -> String {
         let words = self.stands.words();
-        let said = [Some(self.name.as_str()), words.as_deref(), self.stands.when_it_connects(), self.stands.why()];
+        let said = [Some(self.name.as_str()), words.as_deref(), self.stands.why()];
         let said: Vec<&str> = said.into_iter().flatten().collect();
         said.join(", ")
     }
@@ -64,10 +72,25 @@ impl ChatToolServers {
         let row = |id, name: String, agents: Option<&ToolServerState>, stands: Stands| {
             let reload = Reload::of(session, agents.map(|said| &said.name), &stands, request);
             let catalog = agents
-                .filter(|_| matches!(stands, Stands::Connected | Stands::Tools(1..)))
+                .filter(|_| {
+                    matches!(
+                        stands,
+                        Stands::Connected | Stands::Tools(1..) | Stands::WhenItsTurnEnds { connected: true }
+                    )
+                })
                 .map_or_else(Arc::default, |said| said.catalog.clone());
+            let waiting_for_tools = if stands == Stands::Starting {
+                Some(WaitingForTools::Reconnecting)
+            } else if stands == Stands::Connected
+                && catalog.is_empty()
+                && agents.and_then(|server| server.lists_tools) == Some(ListsTools::NextTurn)
+            {
+                Some(WaitingForTools::NextTurn)
+            } else {
+                None
+            };
             let icons = agents.map_or_else(Arc::default, |said| said.icons.clone());
-            ChatToolServer { id, catalog, icons, name, stands, reload }
+            ChatToolServer { id, catalog, waiting_for_tools, icons, name, stands, reload }
         };
         let hubs = hubs(records, session, said, sign_in, &row);
         let (built_in, own) = reported(records, session, said, &row);

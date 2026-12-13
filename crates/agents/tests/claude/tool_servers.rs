@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use agents::claude::spawn_at;
 use agents::{AgentOptions, AgentOutput, HubToolServer, ToolServers};
-use protocol::capability::setup::{ServerState, ServerTool, ToolServerState};
+use protocol::capability::setup::{ListsTools, ServerState, ServerTool, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
 use protocol::worker::ToolsToken;
@@ -71,7 +71,11 @@ printf '{{"type":"control_response","response":{{{answer}}}}}\n' "$id""#
         // The one asked for has no tools known from then on, and the other is as it was.
         let with_it = |state| {
             let one = |one: &ToolServerState| {
-                if one.name == *server { ToolServerState::new(server.clone(), state) } else { one.clone() }
+                if one.name != *server {
+                    return one.clone();
+                }
+                let lists_tools = (state == ServerState::Connected).then_some(ListsTools::NextTurn);
+                ToolServerState { lists_tools, ..ToolServerState::new(server.clone(), state) }
             };
             listed.iter().map(one).collect::<Vec<_>>()
         };

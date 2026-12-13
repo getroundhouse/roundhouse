@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ServerState, ServerTool, ToolServerState};
+use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ListsTools, ServerState, ServerTool, ToolServerState};
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
@@ -185,6 +185,7 @@ pub(super) fn running(agent: AgentKind) -> Option<RunCapabilities> {
 fn named(name: &str, mut server: ToolServer) -> ToolServer {
     server.name = ToolServerName::stored(name.into());
     match name {
+        "Figma" => server.url = ToolServerUrl::stored("https://mcp.figma.com/mcp".into()),
         "Linear" => server.url = ToolServerUrl::stored("https://mcp.linear.app/mcp".into()),
         "Notion" => server.url = ToolServerUrl::stored("https://mcp.notion.com/mcp".into()),
         _ => {}
@@ -198,4 +199,80 @@ fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolServerState {
 
 fn with_tools(name: &str, hubs: Option<&str>, tools: u32) -> ToolServerState {
     ToolServerState { tools: Some(tools), ..said(name, hubs, ServerState::Connected) }
+}
+
+/// Codex leaves a new server for later and retries all failures together.
+pub(in super::super) fn connecting(figma: Option<ServerState>, notion: ServerState) -> TestHub {
+    let hub = connections(AgentKind::Codex);
+    report(&hub, figma, notion, false);
+    hub
+}
+
+pub(in super::super) fn claude_tools(edited: bool) -> TestHub {
+    let hub = connections(AgentKind::Claude);
+    report(&hub, Some(ServerState::Connected), ServerState::Connected, edited);
+    hub
+}
+
+pub(in super::super) fn reloading(hub: &TestHub) {
+    report(hub, Some(ServerState::Starting), ServerState::Connected, false);
+}
+
+pub(in super::super) fn reloaded(hub: &TestHub) {
+    let figma = ToolServerState {
+        lists_tools: Some(ListsTools::NextTurn),
+        ..said("Figma", Some("figma"), ServerState::Connected)
+    };
+    hub.observe(observed::tool_servers(hub.last_session_id().unwrap(), vec![figma]));
+}
+
+fn connections(agent: AgentKind) -> TestHub {
+    let hub = codex_hub();
+    context_in(&hub);
+    if agent == AgentKind::Codex {
+        on_codex(&hub);
+    }
+    for name in ["Figma", "Linear", "Notion"] {
+        hub.tool_servers().add(&named(name, tool_server(&name.to_lowercase())));
+    }
+    hub.update_session(&hub.last_session_id().unwrap(), |session| {
+        session.agent = agent;
+        session.agent_capabilities = running(agent);
+        session.status = SessionStatus::Running;
+    });
+    hub
+}
+
+fn report(hub: &TestHub, figma: Option<ServerState>, notion: ServerState, edited: bool) {
+    let listed = |name, id, total| {
+        let mut server = with_tools(name, id, total);
+        server.catalog = ServerTool::collect((1..=total).map(|n| ServerTool::named(&format!("tool_{n}"))));
+        server
+    };
+    let mut browser = with_tools("browser", None, BrowserToolName::ALL.len().try_into().unwrap());
+    browser.built_in = Some(BuiltInServer::Browser);
+    browser.catalog = ServerTool::collect(BrowserToolName::ALL.into_iter().map(browser_tool));
+    let mut roundhouse = listed("roundhouse", None, 8);
+    roundhouse.built_in = Some(BuiltInServer::Roundhouse);
+    let notion = if notion == ServerState::Connected {
+        listed("Notion", Some("notion"), 14)
+    } else {
+        said("Notion", Some("notion"), notion)
+    };
+    let mut servers =
+        vec![browser, roundhouse, listed("Linear", Some("linear"), 16), notion, listed("docs-search", None, 4)];
+    if let Some(state) = figma {
+        let mut server = said("Figma", Some("figma"), state);
+        if state == ServerState::Connected {
+            server.tools = Some(3);
+            server.connects_again = edited.then_some(ConnectsAgain::WhenItsTurnEnds);
+            server.catalog = ServerTool::catalog(&[
+                json!({"name":"get_design_context","description":"Read the layout of a selected frame."}),
+                json!({"name":"get_metadata","description":"List the layers in a file."}),
+                json!({"name":"get_screenshot","description":"Preview a frame as an image."}),
+            ]);
+        }
+        servers.push(server);
+    }
+    hub.observe(observed::tool_servers(hub.last_session_id().unwrap(), servers));
 }
