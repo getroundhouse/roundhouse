@@ -89,6 +89,14 @@ impl Fetcher {
         Ok(body)
     }
 
+    /// How long the file at `url` is, as its host says without sending it, and `None` where it says no length.
+    pub fn size(&self, url: &str) -> Result<Option<u64>, FetchError> {
+        let request = self.agent.head(url).config().https_only(url.starts_with("https://")).build();
+        let response = answer(url, request, |status| status == 200)?;
+        let length = response.headers().get("content-length").and_then(|length| length.to_str().ok());
+        Ok(length.and_then(|length| length.parse().ok()))
+    }
+
     /// What's written of a body that isn't `size_bytes` long is left for the caller to remove.
     pub fn to_file(&self, url: &str, to: &Path, size_bytes: u64) -> Result<(), FetchError> {
         let response = self.call(url)?;

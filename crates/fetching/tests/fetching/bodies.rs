@@ -59,6 +59,16 @@ fn a_body_as_long_as_the_limit_is_taken() {
 }
 
 #[test]
+fn a_size_is_what_the_host_says_of_a_file_it_doesnt_send() {
+    let server = serve(vec![("archive".to_string(), vec![Reply::file("an archive")])]).unwrap();
+
+    assert_eq!(fetcher().size(&format!("{}/archive", server.base)).unwrap(), Some(10));
+    assert!(server.requests()[0].starts_with("HEAD /archive "), "{:?}", server.requests());
+    let missing = fetcher().size(&format!("{}/missing", server.base));
+    assert!(matches!(missing, Err(FetchError::Status { status: 404, .. })), "{missing:?}");
+}
+
+#[test]
 fn a_range_asks_for_its_bytes_and_takes_them() {
     let server = serve(vec![("archive".to_string(), vec![Reply::partial("clip")])]).unwrap();
 

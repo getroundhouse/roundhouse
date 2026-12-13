@@ -1,0 +1,80 @@
+use std::fs;
+
+use super::bench::{another_key, each, refused};
+use crate::release::Run;
+
+#[test]
+fn the_check_reads_what_apps_read() {
+    each(|bench| {
+        bench.release("0.1.1");
+        let run = bench.release("0.1.2");
+
+        let served = bench.check(&run, "0.1.2", 1).unwrap();
+
+        let mut expected = Vec::new();
+        for (version, kinds) in [("0.1.1", &["Full"][..]), ("0.1.2", &["Full", "Delta"][..])] {
+            for kind in kinds {
+                let size = if *kind == "Full" { 19 } else { 20 };
+                expected.push(format!("{version} {kind} {} {size}", bench.package_name(version, kind)));
+                if *kind == "Full" && bench.channel.hub {
+                    expected.push(format!("{version} Hub {} 18", bench.hub_name(version)));
+                }
+            }
+        }
+        assert_eq!(served, expected);
+    });
+}
+
+#[test]
+fn the_check_refuses_a_feed_or_package_apps_wouldn_t_get() {
+    each(|bench| {
+        let first = bench.release("0.1.1");
+        let run = bench.release("0.1.2");
+        let pair = [bench.feed(), bench.signature()];
+        let put = |from: &Run, folder: &str, name: &str| {
+            fs::copy(from.dir.join(folder).join(name), bench.in_bucket(name)).unwrap();
+        };
+
+        // Such as a cache still serving the last feed.
+        pair.iter().for_each(|name| put(&first, "feed", name));
+        refused(bench.check(&run, "0.1.2", 2), "doesn't serve the feed this run published");
+
+        pair.iter().for_each(|name| put(&run, "feed", name));
+        let package = bench.package_name("0.1.2", "Full");
+        fs::remove_file(bench.in_bucket(&package)).unwrap();
+        refused(bench.check(&run, "0.1.2", 1), &format!("{package} is missing"));
+
+        fs::write(bench.in_bucket(&package), "cut short").unwrap();
+        refused(bench.check(&run, "0.1.2", 1), &format!("{package} is 9 bytes"));
+
+        put(&run, "releases", &package);
+        bench.check(&run, "0.1.2", 1).unwrap();
+        let with_another_key = Run { dir: run.dir.clone(), channel: run.channel.clone(), key: another_key() };
+        refused(bench.check(&with_another_key, "0.1.2", 1), "doesn't match the app's key");
+        refused(bench.check(&run, "0.1.3", 1), "the published feed doesn't list 0.1.3");
+        refused(bench.check(&bench.work(), "0.1.2", 1), "so this run published nothing to check");
+    });
+}
+
+#[test]
+fn the_check_refuses_a_hub_archive_or_its_record_a_hub_wouldn_t_get() {
+    each(|bench| {
+        if !bench.channel.hub {
+            return;
+        }
+        bench.release("0.1.1");
+        let run = bench.release("0.1.2");
+        let (archive, record) = (bench.hub_name("0.1.2"), bench.record_name("0.1.2"));
+
+        fs::remove_file(bench.in_bucket(&archive)).unwrap();
+        refused(bench.check(&run, "0.1.2", 1), &format!("{archive} is missing"));
+
+        fs::copy(run.releases().join(&archive), bench.in_bucket(&archive)).unwrap();
+        fs::remove_file(bench.in_bucket(&record)).unwrap();
+        let unrecorded = bench.check(&run, "0.1.2", 2);
+        refused(unrecorded, "doesn't serve the record of the hub's archive this run published");
+
+        fs::copy(run.feed().join(&record), bench.in_bucket(&record)).unwrap();
+        bench.check(&run, "0.1.2", 1).unwrap();
+    });
+}

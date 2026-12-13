@@ -6,10 +6,14 @@ use std::process::{Command, Output};
 use std::{fs, io};
 
 use anyhow::Context as _;
+use serde::Deserialize;
 
 pub(crate) trait Store {
     /// `None` where nothing is published under `key`.
     fn get(&self, key: &str) -> anyhow::Result<Option<Vec<u8>>>;
+
+    /// How long what's published under `key` is, without reading it, and `None` where nothing is.
+    fn size(&self, key: &str) -> anyhow::Result<Option<u64>>;
 
     fn put(&self, key: &str, from: &Path, content_type: &str) -> anyhow::Result<()>;
 
@@ -35,6 +39,15 @@ impl Store for Folder {
             Ok(held) => Ok(Some(held)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+        }
+    }
+
+    fn size(&self, key: &str) -> anyhow::Result<Option<u64>> {
+        let path = self.0.join(key);
+        match fs::metadata(&path) {
+            Ok(held) => Ok(Some(held.len())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("looking up {}", path.display())),
         }
     }
 
@@ -78,6 +91,13 @@ impl Bucket {
     }
 }
 
+/// What `head-object` prints of an object, of which this reads only its length.
+#[derive(Deserialize)]
+struct Head {
+    #[serde(rename = "ContentLength")]
+    content_length: u64,
+}
+
 fn said(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).trim().to_owned()
 }
@@ -97,8 +117,22 @@ impl Store for Bucket {
         fs::read(&path).map(Some).with_context(|| format!("reading what was downloaded of {key}"))
     }
 
+    fn size(&self, key: &str) -> anyhow::Result<Option<u64>> {
+        let done = self.aws("head-object", |command| {
+            command.args(["--key", key]);
+        })?;
+        if !done.status.success() {
+            let why = said(&done);
+            anyhow::ensure!(why.contains("(404)") || why.contains("(NoSuchKey)"), "couldn't look up {key}: {why}");
+            return Ok(None);
+        }
+        let head: Head =
+            serde_json::from_slice(&done.stdout).with_context(|| format!("reading what the AWS CLI said of {key}"))?;
+        Ok(Some(head.content_length))
+    }
+
     fn put(&self, key: &str, from: &Path, content_type: &str) -> anyhow::Result<()> {
-        // Not cached, since a list changes in place.
+        // Not cached, since a run that stopped early uploads a package again, and a feed or a list changes in place.
         let done = self.aws("put-object", |command| {
             command.args(["--key", key, "--body"]).arg(from);
             command.args(["--content-type", content_type, "--cache-control", "no-cache"]);
