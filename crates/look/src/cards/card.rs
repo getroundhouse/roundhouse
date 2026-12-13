@@ -16,11 +16,22 @@ use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
 pub fn card(kind: CardKind, width: CardWidth) -> Card {
-    Card { kind, width, roomy: false, heading: None, under: Vec::new(), parts: Vec::new(), id: None }
+    Card { kind, width, spacing: Spacing::Regular, heading: None, under: Vec::new(), parts: Vec::new(), id: None }
+}
+
+/// A full-width inset with more room at the sides for the chat's requests and failures.
+pub fn transcript_card() -> Card {
+    Card { spacing: Spacing::Transcript, ..card(CardKind::Inset, CardWidth::Fills) }
 }
 
 pub fn card_heading(words: impl Into<SharedString>) -> CardHeading {
     CardHeading { words: words.into(), mark: None, after: Vec::new(), end: None, control: None }
+}
+
+enum Spacing {
+    Regular,
+    Roomy,
+    Transcript,
 }
 
 enum Part {
@@ -38,7 +49,7 @@ enum Known {
 pub struct Card {
     kind: CardKind,
     width: CardWidth,
-    roomy: bool,
+    spacing: Spacing,
     heading: Option<CardHeading>,
     under: Vec<AnyElement>,
     parts: Vec<Part>,
@@ -76,7 +87,7 @@ impl Card {
     /// Gives the card more room around and between its parts, as a dialog has, for a form set in place, such as a panel
     /// in Settings.
     pub fn roomy(mut self) -> Self {
-        self.roomy = true;
+        self.spacing = Spacing::Roomy;
         self
     }
 }
@@ -91,7 +102,11 @@ impl RenderOnce for Card {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = colors(cx);
         let kind = self.kind;
-        let (around, between) = if self.roomy { (Space::XLarge, Space::Large) } else { (Space::Medium, Space::Medium) };
+        let (sides, ends, between) = match self.spacing {
+            Spacing::Regular => (Space::Medium, Space::Medium, Space::Medium),
+            Spacing::Roomy => (Space::XLarge, Space::XLarge, Space::Large),
+            Spacing::Transcript => (Space::Large, Space::Medium, Space::Medium),
+        };
         let heading = self.heading.map(|heading| heading.drawn(kind, window, cx));
         let top = (heading.is_some() || !self.under.is_empty())
             .then(|| v_flex().gap(Space::XSmall).children(heading).children(self.under).into_any_element());
@@ -99,7 +114,8 @@ impl RenderOnce for Card {
             .flex_none()
             .when_some(self.width.width(), gpui_kit::Styled::w)
             .when(self.width == CardWidth::Fills, gpui_kit::Styled::w_full)
-            .p(around)
+            .px(sides)
+            .py(ends)
             .gap(between)
             .corners(Corner::Card)
             .bg(kind.surface(colors))

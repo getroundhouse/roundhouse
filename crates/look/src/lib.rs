@@ -77,7 +77,7 @@ pub use banners::{Banner, BannerKind, banner};
 pub use bars::{Bar, BarKind, bar};
 pub use baseline::{LineText, Placed};
 pub use cache::{CacheMark, cache_mark, expires_in, minutes_left, next_minute_in_ms};
-pub use cards::{Card, CardHeading, CardKind, CardWidth, card, card_heading};
+pub use cards::{Card, CardHeading, CardKind, CardWidth, card, card_heading, transcript_card};
 pub use chips::{Chip, ChipKind, ChipSize, GithubState, IssueState, PullRequestState, chip};
 pub use clock::{
     ago, changes_in_ms, date, date_and_time, day_ago, day_and_time, days_apart, hold_still, local_time, months_apart,
