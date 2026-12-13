@@ -1,5 +1,7 @@
 //! Transport shared by all three endpoints. Each endpoint decides who may connect and how to admit them.
 
+#![warn(clippy::wildcard_enum_match_arm)]
+
 pub mod address_file;
 mod error;
 mod frames;

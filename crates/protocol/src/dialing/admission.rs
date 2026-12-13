@@ -11,7 +11,7 @@ pub const WORKER_ALPN: &[u8] = b"roundhouse/worker";
 /// says nothing before the client protocol's own hello.
 pub const CLIENT_ALPN: &[u8] = b"roundhouse/client";
 
-/// QUIC application error code when the hub doesn't list the client's key or has revoked it.
+/// QUIC application error code for refusing an unlisted key at admission, including a new dial after revocation.
 pub const NOT_LISTED: u32 = 2;
 
 /// What a device that is pairing says it speaks, as iroh's ALPN, which only the hub's endpoint with relays accepts. The

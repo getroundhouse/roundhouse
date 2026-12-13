@@ -175,7 +175,7 @@ impl EndpointHooks for OnTheList {
         if connection.alpn() != CLIENT_ALPN {
             return AfterHandshakeOutcome::Accept;
         }
-        let key = connection.remote_id().to_string();
+        let key = connection_iroh::remote_key(connection);
         let path = self.path.clone();
         let wanted = key.clone();
         let listed = tokio::task::spawn_blocking(move || is_listed(&path, &wanted))

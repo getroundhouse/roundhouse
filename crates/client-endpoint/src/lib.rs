@@ -1,6 +1,8 @@
 //! The key and endpoints a device uses to pair with a hub and connect to it. The device supplies the key,
 //! so a phone can use its Keychain and needn't link the hub's private file handling.
 
+#![warn(clippy::wildcard_enum_match_arm)]
+
 mod client_endpoint;
 mod client_key;
 mod error;
