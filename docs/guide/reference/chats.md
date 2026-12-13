@@ -62,7 +62,7 @@ A server can supply its own icon. If it doesn't, Roundhouse can recognize some s
 
 ![The chat's MCP servers grouped by where they came from](../../spec/screens/mcp-servers.png)
 
-Choose a server with a right arrow to see its tools, in alphabetical order. Choose a tool with an arrow to read what it does and which inputs it takes. This never runs the tool. Some agents give only tool names or a count.
+Choose a server with a chevron (›) to see its tools in alphabetical order. Choose a tool with a chevron to read what it does and which inputs it takes. This never runs the tool. Some agents give only tool names or a count.
 
 ![The browser's tools with a short description of each](../../spec/screens/mcp-tools.png)
 
@@ -70,34 +70,39 @@ Choose a server with a right arrow to see its tools, in alphabetical order. Choo
 
 Click a row or press Enter with the row in focus. **Back** returns to your place. Escape or a click outside closes the card.
 
-| A server says | Which means |
+Choose the right arrow (→) to connect sooner or the circular arrow to try again after a failure. Both say **Connect now** when you point at them. Codex retries every failed server together, whichever one you choose. Each row shows its own progress.
+
+![Figma will connect when idle and Notion has a circular arrow to try again](../../spec/screens/mcp-servers-waiting.png)
+
+| A server says | What it means |
 |---|---|
-| `14 tools`, or `Connected` | The agent has it |
-| `Starting` | Its CLI is still connecting to it, as it does when you've just signed in to it, edited it or reloaded it |
-| `Can't be reached`, with **Reload** | Its CLI couldn't connect. Codex says why, after it |
+| `14 tools` or `Connected` | The agent has it |
+| `Connects when idle` | The server was added after the agent started. Connecting now restarts the agent. Roundhouse asks first if that would stop a turn or background commands. The conversation picks up where it was |
+| `Connects after this turn` | The agent will connect when it finishes this turn. The right arrow connects now without restarting the agent |
+| `Updates after this turn` | The agent can still use the current tools. Open the list and choose **Reload** to apply a saved change now |
+| `Connecting…` | The agent is connecting to the server |
+| `Couldn’t connect` | The reason appears under the name when the agent gives one. Choose the circular arrow to try again |
 | **Sign in** | It's one of the hub's that needs you to sign in to it, and the plug is amber until you do. The button opens its page in your browser, and signs in for every chat |
 | `Wants more access`, with **Sign in** | It's one of the hub's that works, and refused a call that needs more than you allowed. Signing in again asks to be allowed that too |
 | `Signing in` | Its page waits in your browser for you to approve it, as [Settings](settings.md#sign-in) says |
-| `Sign in from its CLI`, with **Reload** | It's one set up in the CLI, which you sign in to there, such as with `codex mcp login`, then reload here |
-| `When its turn ends`, with **Reload** | You've signed in to it or edited it, and the agent connects to it again once its turn ends. **Reload** has it connect now |
-| `Not connected`, with a round arrow | It was added to the hub after the agent started, and a Codex or Antigravity agent connects to it once it's idle, as [Settings](settings.md#add-a-server) says. The arrow restarts the agent, so it connects now |
+| `Sign in from its CLI` | Sign in there, for example with `codex mcp login`, then choose the circular arrow here |
 | `Removed` | It was removed from the hub after the agent started |
 | `Turned off` | The CLI's own settings turn it off |
 | Nothing | The agent hasn't said |
 
-**Reload** has the running agent connect to the server again, in the middle of a turn too, once you've started the server, or fixed what kept it from being reached. Codex tries every server that failed, whichever one you reload.
+To check for new tools on a working server in Claude Code, open its tool list and choose **Reload**. If there's no list, point at the row or Tab to its circular arrow. **Reload** is available only when the running agent can reload that server.
 
-In a Claude chat, a server that works has a round arrow while you point at its row, or come to it with Tab, for when its tools have changed. A call the agent has made to it fails as it's reloaded. Claude takes nothing else while it connects, so **Stop** and what you send wait, for up to 30 seconds. If the server can't be reached by then, the agent loses it until you reload it again.
+![A saved change and the Reload button below Figma's tools](../../spec/screens/mcp-tools-deferred.png)
 
-The round arrow of a server that isn't connected yet asks first if restarting would stop the agent's turn, or commands it has running in the background. The conversation picks up where it was.
+Reloading interrupts any call Claude Code is making to that server. **Stop** and anything you send wait while Claude Code reconnects, for up to 30 seconds. If it connects, the card says `Connected` and the tools appear at the start of the next turn. If it fails, try again from the server list.
 
-There's no **Reload** while the agent isn't running, or in an Antigravity chat, where a server that failed is tried again at your next prompt.
+Antigravity tries a failed server again at your next prompt.
 
 Once you've signed in, an agent that was started with the server connects to it once its turn ends, or at once if it's on none. Antigravity does at your next prompt. An agent connects again by itself to a server you edit, too, as [Settings](settings.md#edit) says.
 
 When a sign-in comes to nothing, why is on the line under the server, and **Sign in** starts it again. Settings › MCP servers shows the sign-in too, with a button that opens its page again and one that cancels it.
 
-An agent says which servers it has as it starts on a turn, so until then the servers in its CLI's settings say `Not known yet`. Antigravity never says, so only the hub's servers are listed there.
+An agent lists its servers when it starts a turn. Until then, the card says `Server list not known yet`. Antigravity never says, so only the hub's servers are listed there.
 
 ## The parts of a chat
 

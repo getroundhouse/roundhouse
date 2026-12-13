@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use protocol::capability::Report;
-use protocol::capability::setup::{ServerIcon, ServerName, ServerState, ServerTool, ToolServerState};
+use protocol::capability::setup::{ListsTools, ServerIcon, ServerName, ServerState, ServerTool, ToolServerState};
 use protocol::event::EventBody;
 use serde_json::Value;
 
@@ -88,8 +88,12 @@ impl ToolServers {
     /// `None` for a server the CLI never listed.
     fn came_to(&mut self, name: ServerName, state: ServerState) -> Option<Report> {
         let server = self.last.iter_mut().find(|server| server.name == name)?;
+        // An init can beat the control response. Keep the tools it already listed in that case.
         if server.state != state {
             *server = ToolServerState::new(name, state);
+            if state == ServerState::Connected {
+                server.lists_tools = Some(ListsTools::NextTurn);
+            }
         }
         Some(Report::ToolServers { servers: self.last.clone() })
     }
@@ -283,6 +287,11 @@ mod tests {
         assert_eq!(counts(&["docs \u{1f5c2}"], &["mcp__docs_____x"]), [Some(1)], "an emoji is two UTF-16 units");
     }
 
+    fn after_answer(name: &str, state: ServerState) -> ToolServerState {
+        let lists_tools = (state == ServerState::Connected).then_some(ListsTools::NextTurn);
+        ToolServerState { lists_tools, ..is(name, state, None) }
+    }
+
     fn asked_for(server: &str, connected: bool) -> [Option<Vec<ToolServerState>>; 2] {
         let mut servers = ToolServers::default();
         servers.listed(vec![is("docs", ServerState::Connected, Some(2)), is("linear", ServerState::Failed, None)]);
@@ -299,11 +308,11 @@ mod tests {
 
     #[test]
     fn a_server_connected_to_again_is_starting_and_then_what_the_cli_answers_until_the_next_init() {
-        let linear = |state| Some(vec![is("docs", ServerState::Connected, Some(2)), is("linear", state, None)]);
+        let linear = |state| Some(vec![is("docs", ServerState::Connected, Some(2)), after_answer("linear", state)]);
 
         assert_eq!(asked_for("linear", true), [linear(ServerState::Starting), linear(ServerState::Connected)]);
         assert_eq!(asked_for("linear", false), [linear(ServerState::Starting), linear(ServerState::Failed)]);
-        let docs = |state| Some(vec![is("docs", state, None), is("linear", ServerState::Failed, None)]);
+        let docs = |state| Some(vec![after_answer("docs", state), is("linear", ServerState::Failed, None)]);
         assert_eq!(asked_for("docs", true), [docs(ServerState::Starting), docs(ServerState::Connected)]);
         assert_eq!(asked_for("docs", false), [docs(ServerState::Starting), docs(ServerState::Failed)], "it's lost");
         assert_eq!(asked_for("nothing", false), [None, None], "a server it doesn't have");
@@ -316,7 +325,7 @@ mod tests {
         servers.listed(vec![is("docs", ServerState::Connected, Some(14))]);
         servers.reconnecting("r".into(), "docs".into());
         servers.answered("r", &Ok(Value::Null));
-        assert_eq!(servers.last, [is("docs", ServerState::Connected, None)]);
+        assert_eq!(servers.last, [after_answer("docs", ServerState::Connected)]);
 
         servers.listed(vec![is("docs", ServerState::Connected, Some(0))]);
 
@@ -354,7 +363,8 @@ mod tests {
         let starting_too =
             [browser.clone(), is("Sentry", ServerState::Starting, None), is("Runbooks", ServerState::Starting, None)];
         assert_eq!(starting, starting_too);
-        let came_out = [browser, is("Sentry", ServerState::Connected, None), is("Runbooks", ServerState::Failed, None)];
+        let came_out =
+            [browser, after_answer("Sentry", ServerState::Connected), is("Runbooks", ServerState::Failed, None)];
         assert_eq!(answered, came_out);
         assert_eq!(servers.answered("set", &answer), None, "answered once");
     }

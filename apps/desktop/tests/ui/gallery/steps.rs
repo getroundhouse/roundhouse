@@ -39,6 +39,8 @@ pub(crate) enum Step {
     WheelDown(&'static str, Pixels),
     OpenSetupLog,
     Click(&'static str),
+    /// Changes the live hub. Use `WaitFor` to wait for the change to reach the window.
+    ChangeHub(fn(&TestHub)),
     /// Revises the shown proposal live on the hub, so the proposal tab updates over the real hub feed.
     ProposalRevised(fn(&TestHub)),
     /// Moves the pointer away, so the picture shows what's open rather than what's under the pointer.

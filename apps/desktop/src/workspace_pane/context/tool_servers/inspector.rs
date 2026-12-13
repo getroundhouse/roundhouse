@@ -45,7 +45,8 @@ impl Inspector {
         let state = window.use_keyed_state(format!("mcp-inspector-{id}"), cx, |_, _| Self::default());
         let selected = state.update(cx, |shown, _| {
             let selected = shown.server.as_ref().and_then(|picked| {
-                let server = servers.server(&picked.key).filter(|s| !s.catalog.is_empty())?;
+                let server =
+                    servers.server(&picked.key).filter(|s| !s.catalog.is_empty() || s.waiting_for_tools.is_some())?;
                 Some((server, picked.focus.clone()))
             });
             let Some((server, focus)) = selected else {
@@ -66,7 +67,7 @@ impl Inspector {
             None => list::servers(servers, offers, &state, window, cx),
             Some((server, focus, None)) => {
                 let back = back("MCP servers", &focus, &state, window);
-                tools::list(server, back, offers, &state, window, cx)
+                tools::list(server, back, focus, offers, &state, window, cx)
             }
             Some((server, _, Some((tool, focus)))) => {
                 let back = back(&server.name, &focus, &state, window);

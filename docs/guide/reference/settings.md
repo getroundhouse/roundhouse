@@ -228,7 +228,7 @@ The hub's MCP servers, each signed in to, with a key or with neither. Every agen
 
 ![Adding an MCP server with a key](../../spec/screens/settings-mcp-key.png)
 
-A Claude agent that's running has the server at once, even while it works. Codex and Antigravity have it once their turn ends, since taking it mid-turn would stop the turn. Taking it also stops the commands Codex left running in the background, so a Codex agent with one running has the server once a turn ends with none. To have it now, press the round arrow beside it on the chat's plug, or choose **Restart agent** in the chat tab's menu, which restarts the agent, as [Chats](chats.md#the-chats-mcp-servers) says.
+A Claude agent that's running has the server at once, even while it works. Codex and Antigravity have it once their turn ends, since taking it mid-turn would stop the turn. Taking it also stops the commands Codex left running in the background, so a Codex agent with one running has the server once a turn ends with none. To have it now, choose the right arrow beside it on the chat's plug, or choose **Restart agent** in the chat tab's menu, which restarts the agent, as [Chats](chats.md#the-chats-mcp-servers) says.
 
 In `Authorization`, a key on its own is sent as `Bearer` and the key. One that names its scheme, such as `Basic`, is sent as it is, and so is a key in any other header.
 
@@ -303,7 +303,7 @@ Choose **Edit** in the row's **…** menu, change what you want in the panel und
 | The rest of the URL, which is another server | Is asked for again | Use the new URL at once. Claude lists its tools again once its turn ends, and other agents at their next start |
 | **Authentication,** or the key | Is forgotten once you've saved another | Use the new one at once |
 
-A running agent that couldn't connect to the server tries again once you've saved anything but its name and its turn has ended. Antigravity does at your next prompt. An agent on no turn connects as you save. To have one connect in the middle of a turn, press **Reload** on [the chat's plug](chats.md#the-chats-mcp-servers).
+A running agent that couldn't connect to the server tries again once you've saved anything but its name and its turn has ended. Antigravity does at your next prompt. An agent on no turn connects as you save. To connect sooner, choose **Connect now** on [the chat's plug](chats.md#the-chats-mcp-servers). To update a working server in Claude Code, choose **Reload** below its tools.
 
 - **To keep the key,** leave its field empty. You can change its header and keep the key.
 - **If the server doesn't list its tools,** nothing is saved, and **Save anyway** does it all the same, as [adding one](#if-the-server-doesnt-list-its-tools) says.

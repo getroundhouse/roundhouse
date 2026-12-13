@@ -19,7 +19,11 @@ pub(in crate::codex) struct ToolServers {
     moves: u64,
 }
 
-#[derive(Clone)]
+struct Retry {
+    moved: u64,
+    before: Vec<Server>,
+}
+
 struct Server {
     report: ToolServerState,
     came_to: CameTo,
@@ -73,7 +77,7 @@ impl Server {
 
 impl ToolServers {
     /// A settled server is shown as it settled until it settles otherwise, since [`reload`] has Codex start every
-    /// failed server again and say each connected one is ready. The one asked for is starting from then.
+    /// failed server again and say each connected one is ready. The failed ones are already starting by then.
     fn moved(&mut self, name: &ServerName, params: &Value) -> Moved {
         let came_to = CameTo::of(params);
         let again = |had: &Server| had.settled() && came_to == CameTo::Starting;
@@ -98,24 +102,30 @@ impl ToolServers {
         if more { Moved::MoreToAsk(self.moves) } else { Moved::Said }
     }
 
-    fn asked_for(&mut self, name: &ServerName) -> Option<Server> {
-        let server = self.servers.get_mut(name)?;
-        match server.report.state {
-            ServerState::Failed | ServerState::NeedsSignIn => {}
-            ServerState::Starting | ServerState::Connected | ServerState::Disabled | ServerState::Unknown => {
-                return None;
+    fn retry_failed(&mut self) -> Retry {
+        self.moves += 1;
+        let mut before = Vec::new();
+        for (name, server) in &mut self.servers {
+            match server.report.state {
+                ServerState::Failed | ServerState::NeedsSignIn => {
+                    before.push(std::mem::replace(server, Server::starting(name, self.moves)));
+                }
+                ServerState::Starting | ServerState::Connected | ServerState::Disabled | ServerState::Unknown => {}
             }
         }
-        self.moves += 1;
-        Some(std::mem::replace(server, Server::starting(name, self.moves)))
+        Retry { moved: self.moves, before }
     }
 
-    fn refused(&mut self, name: &ServerName, was: Server) -> bool {
-        let Some(server) = self.servers.get_mut(name).filter(|server| server.came_to == CameTo::Starting) else {
-            return false;
-        };
-        *server = was;
-        true
+    /// A server can have settled, or even started again, before the refusal reaches us.
+    fn refused(&mut self, retry: Retry) -> bool {
+        let mut restored = false;
+        for was in retry.before {
+            if let Some(server) = self.servers.get_mut(&was.report.name).filter(|s| s.moved == retry.moved) {
+                *server = was;
+                restored = true;
+            }
+        }
+        restored
     }
 
     fn answered(&mut self, name: &ServerName, moved: u64, status: &Value) -> Option<AgentOutput> {
@@ -176,18 +186,18 @@ pub(in crate::codex) async fn moved(shared: &Arc<Shared>, params: &Value, scope:
 
 /// Codex can only be asked to retry every server that failed, as "While an agent runs" in `docs/reference/codex-cli.md`
 /// says.
-pub(in crate::codex) async fn reload(shared: &Shared, server: &ServerName) -> Result<(), AgentError> {
+pub(in crate::codex) async fn reload(shared: &Shared) -> Result<(), AgentError> {
     let mut servers = shared.tool_servers.lock().await;
     // Before it's asked, since it can say what the server comes to before it answers.
-    let was = servers.asked_for(server);
-    if was.is_some() {
+    let retry = servers.retry_failed();
+    if !retry.before.is_empty() {
         shared.run.emit(servers.report()).await;
     }
     drop(servers);
     let reloaded = shared.rpc.ask("config/mcpServer/reload", Value::Null).await;
-    if let (Err(_), Some(was)) = (&reloaded, was) {
+    if reloaded.is_err() {
         let mut servers = shared.tool_servers.lock().await;
-        if servers.refused(server, was) {
+        if servers.refused(retry) {
             shared.run.emit(servers.report()).await;
         }
     }
@@ -337,8 +347,8 @@ mod tests {
             assert_eq!(servers.moved(&docs, &again), Moved::NothingNew, "{again}");
             assert_eq!(kept(&servers), needs);
         }
-        assert!(servers.asked_for(&docs).is_some());
-        assert_eq!(kept(&servers), (ServerState::Starting, None, None), "it's the one asked for");
+        servers.retry_failed();
+        assert_eq!(kept(&servers), (ServerState::Starting, None, None), "a retry includes a sign-in failure");
         assert_eq!(servers.moved(&docs, &json!({"status":"starting"})), Moved::NothingNew, "as it's shown");
         let ready = json!({"status":"ready"});
         let moved = servers.moved(&docs, &ready);
@@ -346,24 +356,40 @@ mod tests {
         servers.answered(&docs, asked(&moved).unwrap(), &connected).unwrap();
         assert_eq!(servers.moved(&docs, &ready), Moved::NothingNew, "a connected server is left alone");
         assert_eq!(kept(&servers), (ServerState::Connected, None, Some(1)), "with its tools");
-        assert!(servers.asked_for(&docs).is_none(), "nor is it starting");
+        assert!(servers.retry_failed().before.is_empty(), "nor is it starting");
         let elsewise = json!({"status":"failed","error":"unreachable"});
         assert!(asked(&servers.moved(&docs, &elsewise)).is_some());
         assert_eq!(kept(&servers), (ServerState::Failed, Some("unreachable"), None));
     }
 
     #[test]
-    fn a_server_asked_for_is_as_it_was_where_codex_refuses_unless_codex_has_said_what_it_came_to() {
+    fn retrying_starts_all_failures_together_and_a_refusal_only_restores_those_still_waiting() {
+        let (mut servers, _) = after("failed", None);
+        let search = ServerName::from("search");
+        let notes = ServerName::from("notes");
+        let ready = json!({"status":"ready"});
+        servers.moved(&search, &json!({"status":"failed", "error":"offline"}));
+        servers.moved(&notes, &ready);
+        let states = |servers: &ToolServers| servers.snapshot().into_iter().map(|s| s.state).collect::<Vec<_>>();
+
+        let retry = servers.retry_failed();
+        assert_eq!(states(&servers), [ServerState::Starting, ServerState::Connected, ServerState::Starting]);
+        servers.moved(&search, &ready);
+
+        assert!(servers.refused(retry));
+        assert_eq!(kept(&servers), (ServerState::Failed, Some("refused"), None));
+        assert_eq!(states(&servers), [ServerState::Failed, ServerState::Connected, ServerState::Connected]);
+    }
+
+    #[test]
+    fn a_refusal_cant_undo_a_later_attempt() {
         let docs = ServerName::from("docs");
         let (mut servers, _) = after("failed", None);
 
-        let was = servers.asked_for(&docs).unwrap();
-        assert!(servers.refused(&docs, was));
-        assert_eq!(kept(&servers), (ServerState::Failed, Some("refused"), None));
-
-        let was = servers.asked_for(&docs).unwrap();
-        servers.moved(&docs, &json!({"status":"ready"}));
-        assert!(!servers.refused(&docs, was));
-        assert_eq!(kept(&servers), (ServerState::Connected, None, None));
+        let was = servers.retry_failed();
+        servers.moved(&docs, &json!({"status":"failed","error":"refused"}));
+        servers.retry_failed();
+        assert!(!servers.refused(was));
+        assert_eq!(kept(&servers), (ServerState::Starting, None, None));
     }
 }

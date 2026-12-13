@@ -1,4 +1,4 @@
-use protocol::capability::Claimed;
+use protocol::capability::Control;
 use protocol::capability::setup::ServerName;
 use protocol::model::{RunId, Session};
 
@@ -20,12 +20,12 @@ pub enum ReloadBy {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Offered {
-    /// Beside how the server stands, until it's pointed at, since it works.
-    Quietly,
-    /// In the place of how it stands, which then goes under it, since it doesn't.
-    Plainly,
-    /// Beside how the server stands, at all times, since the agent doesn't have it yet.
-    Always,
+    /// Connect sooner than the agent would by itself.
+    ConnectNow,
+    /// Try a failed connection again.
+    Retry,
+    /// Ask for fresh tools on a working connection.
+    Reload,
 }
 
 /// A client finds out as the hub refuses the request, and keeps that for as long as it's connected to that hub.
@@ -44,23 +44,24 @@ impl Reload {
         request: ReloadRequest,
     ) -> Option<Self> {
         let run = session.agent_capabilities.as_ref()?;
-        let claims = &run.claims.setup;
-        let connecting = |claim: Option<Claimed>, offered| {
-            let server = server.filter(|_| request == ReloadRequest::Known)?;
-            claim.map(|_| Self { by: ReloadBy::Connecting(server.clone()), offered })
-        };
-        match stands {
-            Stands::Tools(_) | Stands::Connected => connecting(claims.tool_server_reload, Offered::Quietly),
-            Stands::WhenItsTurnEnds { connected: true } => connecting(claims.tool_server_reload, Offered::Plainly),
-            Stands::WhenItsTurnEnds { connected: false } | Stands::CantBeReached { .. } | Stands::SignInFromItsCli => {
-                connecting(claims.tool_server_reconnect, Offered::Plainly)
+        let offered = match stands {
+            Stands::Tools(_) | Stands::Connected | Stands::WhenItsTurnEnds { connected: true } => Offered::Reload,
+            Stands::WhenItsTurnEnds { connected: false } => Offered::ConnectNow,
+            Stands::CantBeReached { .. } | Stands::SignInFromItsCli => Offered::Retry,
+            // A restart gives the run every server, even on a hub without the reload request.
+            Stands::NotConnected => {
+                return Some(Self { by: ReloadBy::Restarting(run.run), offered: Offered::ConnectNow });
             }
-            // Whenever the hub would give it the server by itself, since a restart gives it every one.
-            Stands::NotConnected => Some(Self { by: ReloadBy::Restarting(run.run), offered: Offered::Always }),
             Stands::NotSaid | Stands::Starting | Stands::NeedsSignIn { .. } | Stands::TurnedOff | Stands::Removed => {
-                None
+                return None;
             }
-        }
+        };
+        let server = server.filter(|_| request == ReloadRequest::Known)?;
+        let control = match offered {
+            Offered::Reload => Control::Reload { server: server.clone() },
+            Offered::ConnectNow | Offered::Retry => Control::Reconnect { server: server.clone() },
+        };
+        control.allowed(&run.claims).then(|| Self { by: ReloadBy::Connecting(server.clone()), offered })
     }
 }
 
@@ -136,9 +137,9 @@ mod tests {
 
     #[test]
     fn a_server_is_offered_as_the_run_claims_and_one_the_agent_doesnt_have_yet_always_is() {
-        let quietly = |name: &str| (name.to_string(), Offered::Quietly);
-        let plainly = |name: &str| (name.to_string(), Offered::Plainly);
-        let restarting = ("restarting run 1".to_string(), Offered::Always);
+        let reload = |name: &str| (name.to_string(), Offered::Reload);
+        let retry = |name: &str| (name.to_string(), Offered::Retry);
+        let restarting = ("restarting run 1".to_string(), Offered::ConnectNow);
 
         let known = |session: &Session| offering(session, ReloadRequest::Known);
 
@@ -146,19 +147,19 @@ mod tests {
         assert_eq!(
             claude,
             [
-                plainly("as-t-4"),
-                quietly("as-t-2"),
-                quietly("as-t-1"),
-                plainly("as-t-3"),
+                retry("as-t-4"),
+                reload("as-t-2"),
+                reload("as-t-1"),
+                retry("as-t-3"),
                 restarting.clone(),
-                quietly("own connected"),
-                plainly("own failed"),
-                plainly("own sign in"),
+                reload("own connected"),
+                retry("own failed"),
+                retry("own sign in"),
             ],
             "by the names the agent has them under, in the order they're listed"
         );
         let codex = known(&chat(true, false));
-        assert_eq!(codex, claude.into_iter().filter(|(_, how)| *how != Offered::Quietly).collect::<Vec<_>>());
+        assert_eq!(codex, claude.into_iter().filter(|(_, how)| *how != Offered::Reload).collect::<Vec<_>>());
         let only_restarting = [restarting];
         assert_eq!(known(&chat(false, false)), only_restarting, "a run of an older build, or an agent that can't");
         let none_said = Session { agent_capabilities: None, ..chat(true, true) };
@@ -168,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn one_the_agent_is_to_connect_to_once_its_turn_ends_is_offered_plainly_as_the_run_claims() {
+    fn while_a_change_waits_the_offer_depends_on_whether_the_server_is_connected() {
         let when_it_ends = |state, session: &Session| {
             let when = Some(ConnectsAgain::WhenItsTurnEnds);
             let said = ToolServerState { connects_again: when, ..said("as-t-1", Some("t-1"), state) };
@@ -178,10 +179,19 @@ mod tests {
         };
         let (claude, codex) = (chat(true, true), chat(true, false));
 
-        assert_eq!(when_it_ends(ServerState::Connected, &claude), Some(Offered::Plainly));
-        assert_eq!(when_it_ends(ServerState::Failed, &claude), Some(Offered::Plainly));
+        assert_eq!(when_it_ends(ServerState::Connected, &claude), Some(Offered::Reload));
+        assert_eq!(when_it_ends(ServerState::Failed, &claude), Some(Offered::ConnectNow));
         assert_eq!(when_it_ends(ServerState::Connected, &codex), None);
-        assert_eq!(when_it_ends(ServerState::Failed, &codex), Some(Offered::Plainly));
+        assert_eq!(when_it_ends(ServerState::Failed, &codex), Some(Offered::ConnectNow));
+    }
+
+    #[test]
+    fn the_agent_cant_reconnect_to_roundhouses_task_server() {
+        for state in [ServerState::Connected, ServerState::Failed] {
+            let records = held(Vec::new(), Some(vec![said(protocol::worker::TOOLS_SERVER, None, state)]));
+            let rows = of(&records, &chat(true, true), ReloadRequest::Known);
+            assert_eq!(rows[0].reload, None);
+        }
     }
 
     #[test]
@@ -199,6 +209,6 @@ mod tests {
             ToolServerState { error: Some("Refused".into()), ..said("search", None, ServerState::Failed) },
         ]);
         assert!(failed.offers());
-        assert_eq!(failed.each_said(), "docs, Connected. search, Can't be reached, Refused.");
+        assert_eq!(failed.each_said(), "docs, Connected. search, Couldn’t connect, Refused.");
     }
 }

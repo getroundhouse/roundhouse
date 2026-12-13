@@ -103,17 +103,18 @@ impl Stands {
             Stands::NotSaid => return None,
             Stands::Tools(tools) => return Some(count(usize::try_from(*tools).unwrap_or(usize::MAX), "tool", "tools")),
             Stands::Connected => "Connected",
-            Stands::Starting => "Starting",
+            Stands::Starting => "Connecting…",
             Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. } => "Signing in",
             Stands::NeedsSignIn { wanted, sign_in: None | Some(SignInStands::CameToNothing(_)), .. } => match wanted {
                 SignInFor::Use => "Needs you to sign in",
                 SignInFor::MoreAccess => "Needs you to sign in again",
             },
             Stands::SignInFromItsCli => "Sign in from its CLI",
-            Stands::CantBeReached { .. } => "Can't be reached",
+            Stands::CantBeReached { .. } => "Couldn’t connect",
             Stands::TurnedOff => "Turned off",
-            Stands::WhenItsTurnEnds { .. } => "When its turn ends",
-            Stands::NotConnected => "Not connected",
+            Stands::WhenItsTurnEnds { connected: true } => "Updates after this turn",
+            Stands::WhenItsTurnEnds { connected: false } => "Connects after this turn",
+            Stands::NotConnected => "Connects when idle",
             Stands::Removed => "Removed",
         };
         Some(words.to_string())
@@ -121,24 +122,15 @@ impl Stands {
 
     pub fn tone(&self) -> Tone {
         match self {
-            Stands::NotSaid
-            | Stands::Tools(_)
-            | Stands::Connected
-            | Stands::Starting
-            | Stands::TurnedOff
-            | Stands::Removed => Tone::Plain,
-            Stands::WhenItsTurnEnds { .. }
+            Stands::NotSaid | Stands::Tools(_) | Stands::Connected | Stands::TurnedOff | Stands::Removed => Tone::Plain,
+            Stands::Starting
+            | Stands::WhenItsTurnEnds { .. }
             | Stands::NotConnected
             | Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. } => Tone::Coming,
             Stands::NeedsSignIn { sign_in: None | Some(SignInStands::CameToNothing(_)), .. }
             | Stands::SignInFromItsCli
             | Stands::CantBeReached { .. } => Tone::Problem,
         }
-    }
-
-    /// Said on the line under it, of one the agent doesn't have yet.
-    pub fn when_it_connects(&self) -> Option<&'static str> {
-        matches!(self, Stands::NotConnected).then_some("Connects once the agent is idle, or on reload")
     }
 
     /// One of the hub's that needs it, with no sign-in under way.

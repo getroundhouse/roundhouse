@@ -106,7 +106,7 @@ fn is(name: &str, state: ServerState, error: Option<&str>, names: Option<&[&str]
 }
 
 #[tokio::test]
-async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed() {
+async fn asking_for_one_server_retries_every_failure_and_keeps_connected_tools() {
     let refused = Some("MCP startup failed: Sign in to it in Settings.");
     let said = vec![
         moved("thread", "docs", "ready", None),
@@ -143,19 +143,21 @@ async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed()
     agent.control(&Control::Reconnect { server: "tickets".into() }).await.unwrap();
 
     let (reports, lines) = until_ready(&mut h, &before).await;
-    let tickets = |state| vec![docs.clone(), gone.clone(), is("tickets", state, None, None)];
-    assert_eq!(reports, [ServerState::Starting, ServerState::Connected].map(tickets), "only the one asked for");
-    assert!(lines.is_empty(), "those that failed again are nothing new: {lines:?}");
+    let starting = |name| is(name, ServerState::Starting, None, None);
+    let connected = is("tickets", ServerState::Connected, None, None);
+    let both = vec![docs.clone(), starting("gone"), starting("tickets")];
+    let tickets = |state| vec![docs.clone(), gone.clone(), state];
+    assert_eq!(reports, [both, tickets(starting("tickets")), tickets(connected.clone())]);
+    assert!(lines.is_empty(), "progress stays out of the conversation: {lines:?}");
 
     assert!(agent.control(&Control::Reconnect { server: "gone".into() }).await.is_err());
     let (mut reports, lines) = until_ready(&mut h, &before).await;
     assert!(lines.is_empty(), "a refusal is only answered: {lines:?}");
-    let connected = is("tickets", ServerState::Connected, None, None);
     if reports.len() == 1 {
         reports.push(reported(&mut h).await);
     }
     let of = |gone: &ToolServerState| vec![docs.clone(), gone.clone(), connected.clone()];
-    assert_eq!(reports, [of(&is("gone", ServerState::Starting, None, None)), of(&gone)], "it's as it was");
+    assert_eq!(reports, [of(&starting("gone")), of(&gone)], "it's as it was");
     assert!(agent.control(&Control::Reload { server: "docs".into() }).await.is_err(), "it claims no such thing");
     let sent = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
     let mut sent = sent.lines().map(|line| serde_json::from_str::<Value>(line).unwrap());

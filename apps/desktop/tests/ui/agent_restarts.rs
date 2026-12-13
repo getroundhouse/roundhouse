@@ -79,7 +79,7 @@ fn an_idle_chats_agent_restarts_without_asking_and_one_that_isnt_running_has_no_
 }
 
 #[gpui_kit::test]
-fn the_round_arrow_of_a_server_a_working_codex_agent_doesnt_have_asks_before_restarting_it(cx: &mut TestAppContext) {
+fn connecting_a_new_server_asks_before_restarting_a_working_codex_agent(cx: &mut TestAppContext) {
     let (hub, chat) = running(AgentKind::Codex, SessionStatus::Running);
     let asked = hub.asked();
     hub.tool_servers().add(&named("Linear", tool_server("linear")));
@@ -90,8 +90,9 @@ fn the_round_arrow_of_a_server_a_working_codex_agent_doesnt_have_asks_before_res
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers"));
     open_card(&mut ui);
 
-    let row = "Brilliant, Not connected, Connects once the agent is idle, or on reload";
+    let row = "Brilliant, Connects when idle";
     ui.wait("the Brilliant row", |ui| ui.shows_label("mcp-card", row));
+    assert!(ui.shows_label("mcp-card", "Connect Brilliant now"));
     assert!(ui.visible("mcp-reload-Brilliant"), "with no row pointed at");
     ui.click("mcp-reload-Brilliant");
 
