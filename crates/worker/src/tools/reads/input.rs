@@ -1,16 +1,23 @@
 use protocol::link::Link;
 use protocol::model::{Seq, SessionId, WorkspaceId};
 use protocol::worker::reads::{
-    DiffPosition, FilePosition, ListWorkspaces, ListedStatus, MOST_TURNS, ReadTranscript, ReadWorkspaceDiff,
+    DiffPosition, FilePosition, ListWorkspaces, ListedStatus, MOST_TURNS, ReadPrompts, ReadTranscript,
+    ReadWorkspaceDiff, TranscriptWindow,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 pub(super) struct Input<'a>(Option<&'a Map<String, Value>>);
 
+pub(super) enum Transcript {
+    Prompts(ReadPrompts),
+    Conversation(ReadTranscript),
+}
+
 fn invalid(field: &str) -> Value {
     let message = match field {
         "turns" => "Give a whole number from 1 to 20.",
+        "view" => "Choose prompts, conversation or expanded.",
         "before" => "Use the before value from the previous page.",
         "after" => "Use the after value from the previous page with the same paths.",
         "status" => "Give a list of workspace statuses.",
@@ -91,7 +98,7 @@ impl<'a> Input<'a> {
         })
     }
 
-    pub(super) fn transcript(&self, caller: &SessionId) -> Result<ReadTranscript, Value> {
+    pub(super) fn transcript(&self, caller: &SessionId) -> Result<Transcript, Value> {
         let turns = self.field::<u32>("turns")?.unwrap_or(1);
         let before = self.field::<Seq>("before")?;
         if !(1..=MOST_TURNS).contains(&turns) {
@@ -100,12 +107,13 @@ impl<'a> Input<'a> {
         if before.is_some_and(|n| n.get() == 0 || n.get() > i64::MAX.cast_unsigned()) {
             return Err(invalid("before"));
         }
-        Ok(ReadTranscript {
-            chat: self.chat(caller)?,
-            turns,
-            before,
-            passages: self.field("passages")?.unwrap_or_default(),
-        })
+        let window = TranscriptWindow { chat: self.chat(caller)?, turns, before };
+        match self.field::<&str>("view")? {
+            Some("prompts") => Ok(Transcript::Prompts(ReadPrompts(window))),
+            None | Some("conversation") => Ok(Transcript::Conversation(ReadTranscript { window, passages: false })),
+            Some("expanded") => Ok(Transcript::Conversation(ReadTranscript { window, passages: true })),
+            Some(_) => Err(invalid("view")),
+        }
     }
 
     pub(super) fn diff(&self) -> Result<ReadWorkspaceDiff, Value> {

@@ -6,7 +6,7 @@ use protocol::worker::Ask;
 use protocol::worker::reads::{ReadChat, ReadWorkspace};
 use serde_json::{Map, Value, json};
 
-use super::input::Input;
+use super::input::{Input, Transcript};
 use super::{chats, files, schemas, transcript, workspaces};
 use crate::asks::{Asks, Unheard};
 use crate::tools::mcp::Called;
@@ -70,7 +70,10 @@ impl Read {
                 Ok(chats::chat(&ask(asks, caller, read, "chat").await?))
             }
             Kind::Transcript => {
-                let read = ask(asks, caller, input.transcript(caller)?, "chat").await?;
+                let read = match input.transcript(caller)? {
+                    Transcript::Prompts(request) => ask(asks, caller, request, "chat").await?,
+                    Transcript::Conversation(request) => ask(asks, caller, request, "chat").await?,
+                };
                 transcript::transcript(read).ok_or_else(unsupported)
             }
         }

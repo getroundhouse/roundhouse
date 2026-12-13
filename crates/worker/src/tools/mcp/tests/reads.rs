@@ -32,7 +32,10 @@ async fn either_mcp_version_gives_both_representations_of_the_same_complete_obje
             let record = &result["structuredContent"];
             assert_eq!(content[0], json!({"type":"text","text":record.to_string()}));
             if let WorkerAsk::ReadTranscript(r) = asked {
-                assert_eq!((r.chat.as_str(), r.turns, r.before, r.passages), ("s", 1, None, false));
+                assert_eq!(
+                    (r.window.chat.as_str(), r.window.turns, r.window.before, r.passages),
+                    ("s", 1, None, false)
+                );
                 assert_eq!(record, &json!({"chat":"roundhouse://chat/s","turns":[]}));
             } else {
                 assert!(matches!(asked, WorkerAsk::ListWorkspaces(_)));
@@ -52,7 +55,10 @@ async fn wrong_links_and_invalid_windows_are_refused_before_asking_the_hub() {
         ("get_transcript", json!({"chat":"id"}), "invalid_link"),
         ("get_transcript", json!({"turns":21}), "invalid_input"),
         ("get_transcript", json!({"before":0}), "invalid_input"),
-        ("get_transcript", json!({"passages":null}), "invalid_input"),
+        ("get_transcript", json!({"view":null}), "invalid_input"),
+        ("get_transcript", json!({"view":"summary"}), "invalid_input"),
+        ("get_transcript", json!({"view":{"expanded":null}}), "invalid_input"),
+        ("get_transcript", json!({"passages":true}), "unexpected_input"),
         ("list_workspaces", json!({"status":["archived"]}), "invalid_input"),
         (
             "get_workspace_diff",

@@ -27,7 +27,8 @@ fn standing() -> ChatStanding {
 
 fn one(content: PartContent) -> Option<Value> {
     let p = PartRead { seq: Seq::new(7), at_ms: 1, content };
-    let turn = TurnRead { end: TurnEnd::NotRecorded, end_seq: None, ended_at_ms: None, parts: vec![p] };
+    let turn =
+        TurnRead { end: TurnEnd::NotRecorded, end_seq: None, context_before: None, ended_at_ms: None, parts: vec![p] };
     transcript::transcript(TranscriptRead { chat: "s".into(), title: None, turns: vec![turn], earlier: true })
 }
 
@@ -283,6 +284,7 @@ fn transcript_pages_drop_whole_turns_then_whole_parts_and_keep_conversation_orde
     let turn = |start, count| TurnRead {
         end: TurnEnd::Success,
         end_seq: Some(Seq::new(start + count)),
+        context_before: None,
         ended_at_ms: None,
         parts: (start..start + count)
             .map(|n| PartRead {

@@ -10,16 +10,18 @@ pub(in crate::tools::reads) fn transcript() -> Value {
         json!({
             "chat":chat_input(),
             "turns":{"type":"integer","minimum":1,"maximum":MOST_TURNS,"default":1,
-                     "description":format!("How many turns to read back, from 1 to {MOST_TURNS}. Defaults to 1.")},
-            "before":described(positive(), "The number the previous page returned for reading further back."),
-            "passages":{"type":"boolean","description":"Include what the agent wrote between tool calls in ended turns too."}
+                     "description":format!("Read up to this many matching turns, from 1 to {MOST_TURNS}. Defaults to 1.")},
+            "before":described(positive(), "Pass the page's before to continue in the same view. To open a prompt's exchange, pass its turn's context_before with view conversation and turns 2."),
+            "view":{"type":"string","enum":["prompts","conversation","expanded"],"default":"conversation",
+                    "description":"Use prompts for the person's prompts and responses to proposals, conversation for prompts, replies and progress in unfinished turns, or expanded to include progress in completed turns too."}
         }),
     );
     let turn = object(
         &["end", "parts"],
         json!({
             "end":choices(&["success","cancelled","error","unknown","not_recorded","after_window"]),
-            "parts":{"type":"array","items":part()}, "ended_at":timestamp()
+            "parts":{"type":"array","items":part()}, "ended_at":timestamp(),
+            "context_before":described(positive(), "Pass as before in conversation or expanded to read back from this turn.")
         }),
     );
     let mut output = object(
@@ -33,8 +35,8 @@ pub(in crate::tools::reads) fn transcript() -> Value {
     definition(
         "get_transcript",
         "Get transcript",
-        "Reads a chat's newest turns or older turns with before. Includes prompts and replies, plus passages so far \
-         in an unfinished turn. Excludes tool calls and their output.",
+        "Reads a chat's newest matching turns or older ones with before. Use view prompts to review what the person \
+         asked for. Excludes tool calls and their output.",
         input,
         output,
     )

@@ -60,7 +60,7 @@ fn newest(
 }
 
 fn turn(t: &TurnRead) -> Value {
-    let mut body = optional(json!({"end":t.end,"ended_at":t.ended_at_ms.map(time)}));
+    let mut body = optional(json!({"end":t.end,"ended_at":t.ended_at_ms.map(time),"context_before":t.context_before}));
     body["parts"] = Value::Array(t.parts.iter().map(part).collect());
     body
 }
