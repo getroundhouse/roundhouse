@@ -5,10 +5,11 @@ use std::sync::Arc;
 use gpui_kit::SharedString;
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Table, parse_markdown};
 
+use super::super::ClosedFence;
 use super::leaf::Leaf;
 use super::taken::Taken;
 use crate::parser_panics::unless_it_panics;
-use crate::{linked_images, references};
+use crate::references;
 
 /// What anything drawn inline that isn't text is in a leaf's text, as the kit counts it.
 pub(crate) const ATOM: char = '\u{FFFC}';
@@ -98,7 +99,11 @@ pub(in super::super) fn gone_on(parsed: &Parsed, again: Again, source: String) -
 }
 
 pub(in super::super) fn seen_before(parsed: &Parsed, again: Again) -> HashSet<references::Seen> {
-    if parsed.taken.references { references::seen_in(&parsed.blocks[..again.block]) } else { HashSet::new() }
+    if matches!(parsed.taken, Taken::Agent { .. }) && references::may_link(&parsed.source[..again.byte]) {
+        references::seen_in(&parsed.blocks[..again.block])
+    } else {
+        HashSet::new()
+    }
 }
 
 pub(in super::super) fn rest(
@@ -179,7 +184,7 @@ pub(in super::super) fn read(
     seen: HashSet<references::Seen>,
 ) -> Option<Vec<BlockNode>> {
     let source = &text[from..];
-    unless_it_panics(|| parse_markdown(source, taken.read_with(from, seen)))
+    unless_it_panics(|| parse_markdown(source, taken.read_with(source, from, seen)))
 }
 
 /// As the Markdown standard has it, the first definition of one is the one it goes by, wherever it is, even inside a
@@ -210,7 +215,7 @@ fn defined(blocks: &[BlockNode], links: &mut BTreeMap<SharedString, LinkMark>) {
 }
 
 pub(crate) fn leaves(source: &str) -> Arc<[Leaf]> {
-    parse(source.to_owned(), Taken::NONE).leaves
+    parse(source.to_owned(), Taken::Standard).leaves
 }
 
 pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
@@ -238,9 +243,8 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
             BlockNode::CodeBlock(code.with_leaf_key(key))
         }
         BlockNode::Table(table) => BlockNode::Table(keyed_table(&table, leaves).0),
-        // A diagram is a leaf of its code, as the code block it is for the kit.
         BlockNode::Custom { node, state } => {
-            if let Some(code) = linked_images::diagram_leaf(&node, next_key(leaves)) {
+            if let Some(code) = ClosedFence::leaf(&node, next_key(leaves)) {
                 leaves.push(Leaf::text(code));
             }
             BlockNode::Custom { node, state }

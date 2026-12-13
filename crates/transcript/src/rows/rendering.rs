@@ -41,7 +41,7 @@ pub(crate) struct Item {
 /// Made once for each frame, since it's the same for every row.
 pub(crate) struct Shared {
     pub(crate) this: WeakEntity<Transcript>,
-    pub(crate) linked: LinkedImages<Seq>,
+    pub(crate) linked: LinkedImages<Of>,
     pub(crate) references: References<Of>,
     pub(crate) line_text: LineText,
     pub(crate) texts: Texts,

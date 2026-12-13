@@ -7,9 +7,8 @@ use proptest::test_runner::{Config, RngSeed};
 use super::{ATOM, Leaf, Parsed, Taken, again, gone_on, leaves, parse, parse_shown, top_blocks};
 use crate::{linked_images, references};
 
-const NONE: Taken = Taken::NONE;
-const BOTH: Taken = Taken { file_chips: false, images: true, references: true };
-const REFS: Taken = Taken { file_chips: false, images: false, references: true };
+const NONE: Taken = Taken::Standard;
+const REPLY: Taken = Taken::Agent { file_chips: false };
 
 fn shows(leaves: &[Leaf]) -> Vec<&str> {
     leaves.iter().map(Leaf::shows).collect()
@@ -158,7 +157,7 @@ proptest! {
     #[test]
     fn a_text_has_the_same_leaves_whoever_draws_its_images(bits in vec(select(with(IMAGES)), 1..24)) {
         let text = bits.concat();
-        prop_assert_eq!(parse(text.clone(), BOTH).leaves, parse(text.clone(), NONE).leaves, "{:?}", text);
+        prop_assert_eq!(parse(text.clone(), REPLY).leaves, parse(text.clone(), NONE).leaves, "{:?}", text);
     }
 
     /// The texts it tries have their blocks a blank line apart, as a written document's do. `top_blocks` says where
@@ -249,35 +248,24 @@ fn a_text_s_leaves_are_its_blocks_of_words_in_order_as_they_show() {
 }
 
 #[test]
-fn what_a_text_points_to_is_the_transcripts_to_draw_only_if_it_has_any_and_it_can_be_looked_up() {
-    let images = Taken { file_chips: false, images: true, references: false };
-    assert_eq!(Taken::of("The board, after: ![The board](board.png)", true, true, false), images);
-    assert_eq!(Taken::of("The board, after: ![The board][board]", true, true, false), images, "by reference too");
-    assert_eq!(
-        Taken::of("Fixed in [#12](https://github.com/o/r/pull/12).", true, true, false),
-        REFS,
-        "or a link to one"
-    );
-    assert_eq!(
-        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", true, true, false),
-        BOTH,
-        "both when both are enabled"
-    );
-    assert_eq!(
-        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", false, true, false),
-        REFS,
-        "streaming replies take references without taking images"
-    );
-    assert_eq!(Taken::of("The board is red at stop now, as #12 says.", true, true, false), NONE, "none to draw");
-    assert_eq!(Taken::of("![The board](board.png)", false, false, false), NONE, "none to look up");
-    assert_eq!(Taken::of("notes.md", false, false, true), NONE);
-    assert_eq!(Taken::of("[notes](notes.md)", false, false, true), Taken { file_chips: true, ..NONE });
+fn a_document_draws_its_images_and_a_reply_draws_its_chips_too() {
+    let source = "See [notes](notes.md) and [#12](https://github.com/o/r/pull/12).\n\n![shot](a.png)";
+    for (taken, line, image) in [
+        (NONE, "See notes and #12.".to_owned(), false),
+        (Taken::Document, "See notes and #12.".to_owned(), true),
+        (REPLY, format!("See notes and {ATOM}."), true),
+        (Taken::Agent { file_chips: true }, format!("See {ATOM} and {ATOM}."), true),
+    ] {
+        let parsed = parse(source.to_owned(), taken);
+        assert_eq!(shows(&parsed.leaves), [line], "{taken:?}");
+        assert_eq!(matches!(parsed.blocks.last(), Some(BlockNode::Custom { .. })), image, "{taken:?}");
+    }
 }
 
 #[test]
 fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_parse() {
     let source = "Fixed in [the\nfix](https://github.com/o/r/pull/12), and [#3](https://github.com/o/r/issues/3).";
-    let theirs = parse(source.to_owned(), BOTH);
+    let theirs = parse(source.to_owned(), REPLY);
     assert_eq!(shows(&theirs.leaves), [format!("Fixed in {ATOM}, and {ATOM}.")]);
     let kits = parse(source.to_owned(), NONE);
     assert_eq!(shows(&kits.leaves), ["Fixed in the fix, and #3."]);
@@ -287,7 +275,7 @@ fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_pa
 #[test]
 fn a_filename_in_prose_or_code_stays_text_beside_an_explicit_file_link() {
     let source = "Read notes.md or run `cat notes.md`. See [the notes](notes.md), [PR][pr] and [![shot](shot.png)](notes.md).\n\n[pr]: https://github.com/o/r/pull/12";
-    let reply = parse(source.into(), Taken::of(source, true, true, true));
+    let reply = parse(source.into(), Taken::Agent { file_chips: true });
     assert_eq!(shows(&reply.leaves), [format!("Read notes.md or run cat notes.md. See {ATOM}, {ATOM} and {ATOM}.")]);
     let BlockNode::Paragraph(line) = &reply.blocks[0] else { panic!("the paragraph") };
     assert!(line.children().iter().any(crate::file_links::is_chip));
@@ -302,14 +290,14 @@ fn a_filename_in_prose_or_code_stays_text_beside_an_explicit_file_link() {
 fn a_text_parsed_again_from_near_its_end_knows_its_images_by_where_they_start_in_all_of_it() {
     let was = "The board, before the fix.\n\nAnd";
     let source = format!("{was} after it, ![among words](a.png) and on a line alone:\n\n![alone](b.png)");
-    let was = parse(was.to_owned(), BOTH);
+    let was = parse(was.to_owned(), REPLY);
     let again = again(&was, &source).expect("parsed again from its last block");
 
     let gone = gone_on(&was, again, source.clone());
 
     assert!(again.byte > 0, "from part of the way in");
     assert_eq!(taken(&gone), [source.find("![among"), source.find("![alone")]);
-    assert_eq!(taken(&gone), taken(&parse(source, BOTH)), "as a whole parse has them");
+    assert_eq!(taken(&gone), taken(&parse(source, REPLY)), "as a whole parse has them");
 }
 
 #[test]
@@ -318,7 +306,7 @@ fn a_text_parsed_again_from_near_its_end_keeps_chip_offsets_and_first_mentions()
     let source = format!(
         "{was} mention: [#12](https://github.com/o/r/pull/12), [#7](https://github.com/o/r/issues/7) and [guide](docs/guide.md)."
     );
-    let chips = Taken { file_chips: true, ..REFS };
+    let chips = Taken::Agent { file_chips: true };
     let was = parse(was.to_owned(), chips);
     let again = again(&was, &source).expect("parsed again from its last block");
 

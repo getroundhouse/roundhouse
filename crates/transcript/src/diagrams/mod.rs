@@ -10,6 +10,6 @@ mod palette;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use drawing::{LANGUAGE, is_diagram, svg};
+pub(crate) use drawing::svg;
 pub(crate) use not_drawn::NotDrawn;
 pub(crate) use palette::Palette;

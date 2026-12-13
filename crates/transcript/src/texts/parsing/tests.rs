@@ -7,8 +7,7 @@ use protocol::model::Seq;
 
 use super::super::{AT_ONCE, Leaf, Of, Parsed, Taken, Text, TextAt, TextKey, Texts, parse};
 
-const NONE: Taken = Taken::NONE;
-const IMAGES: Taken = Taken { file_chips: false, images: true, references: false };
+const NONE: Taken = Taken::Standard;
 
 const END: Of = Of::Tail;
 const ROW: Of = Of::Event(Seq::new(1));
@@ -199,19 +198,36 @@ fn a_text_parsed_again_from_its_start_as_it_went_on_is_whole_already() {
 }
 
 #[test]
-fn a_text_parsed_for_the_kit_to_draw_its_images_is_parsed_again_for_the_transcript_to() {
+fn the_first_link_image_and_fence_in_a_long_reply_only_need_the_end_parsed_again() {
+    let reply = Taken::Agent { file_chips: true };
+    let was = paragraphs(2 * AT_ONCE);
+    let texts = with(parse::parse(was.clone(), reply));
+    let source = format!(
+        "{was}See [#12](https://github.com/o/r/issues/12) and [file](guide.md).\n\n![shot](a.png)\n\n```mermaid\ngraph TD\n```"
+    );
+
+    let (parsed, apart) = texts.parsed(&id(), &source, END, reply, None);
+
+    assert!(apart.is_none(), "a short addition");
+    let parsed = parsed.expect("shown at once");
+    assert!(!parsed.whole);
+    assert_eq!(parsed.leaves, parse::parse(source, reply).leaves);
+    assert!(matches!(parsed.blocks.as_slice(), [.., BlockNode::Custom { .. }, BlockNode::Custom { .. }]));
+}
+
+#[test]
+fn a_text_parsed_for_the_kit_to_draw_its_images_is_parsed_again_for_a_document() {
     let source = "The board, after:\n\n![The board](board.png)";
     let texts = with(parse::parse(source.to_owned(), NONE));
-    let (at_the_end, _) = texts.parsed(&id(), source, END, NONE, None);
+    let (standard, _) = texts.parsed(&id(), source, ROW, NONE, None);
+    let (document, apart) = texts.parsed(&id(), source, ROW, Taken::Document, None);
+    let (again, _) = texts.parsed(&id(), source, ROW, Taken::Document, None);
 
-    let (in_its_row, apart) = texts.parsed(&id(), source, ROW, IMAGES, None);
-    let (again, _) = texts.parsed(&id(), source, ROW, IMAGES, None);
-
-    let (at_the_end, in_its_row) = (at_the_end.expect("drawn"), in_its_row.expect("drawn at once"));
+    let (standard, document) = (standard.expect("drawn"), document.expect("drawn at once"));
     let its_image = |parsed: &Parsed| matches!(parsed.blocks.last(), Some(BlockNode::Custom { .. }));
     assert!(apart.is_none(), "a short one where it's drawn");
-    assert!(!its_image(&at_the_end) && its_image(&in_its_row), "its image is the transcript's only in its row");
-    assert!(Rc::ptr_eq(&in_its_row, &again.expect("drawn")), "and it's not parsed again after");
+    assert!(!its_image(&standard) && its_image(&document));
+    assert!(Rc::ptr_eq(&document, &again.expect("drawn")), "and it's not parsed again after");
 }
 
 #[gpui_kit::test]

@@ -10,7 +10,7 @@ use client_core::session_log::{Row, SessionLog};
 use element::ProseElement;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement, SharedString, Task};
 use moves::Places;
-use parse::{Leaf, Parsed, Taken};
+use parse::{Leaf, Parsed};
 
 use super::{Draws, Written, at, dimming, element, moves, parse};
 use crate::images_apart::images_apart;
@@ -206,7 +206,7 @@ impl Texts {
             Some((shown, Cow::Owned(own))) => (Cow::Owned(format!("{own}{}", &written.text[shown..])), Some(own.len())),
             None => (images_apart(written.text), None),
         };
-        let taken = Taken::of(&source, draws.images, draws.chips, draws.chips && selection.file_links.is_some());
+        let taken = draws.taken(selection.file_links.is_some());
         let (parsed, apart) = self.parsed(&known, &source, at.of, taken, shown);
         let marks = (parsed.as_ref().zip(written.found))
             .map_or_default(|(parsed, (id, find))| find.marks_in_leaves(id, &parsed.leaves));
@@ -227,7 +227,7 @@ impl Texts {
             marks,
             marked,
             dimmed,
-            draws: Some(draws),
+            draws,
             texts,
             selection,
         }

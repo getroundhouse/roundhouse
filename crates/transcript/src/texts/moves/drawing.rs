@@ -135,7 +135,7 @@ impl TextKey {
 impl Texts {
     pub(crate) fn drawn_as(&self, id: &TextKey, at: TextAt, text: &str) {
         self.0.borrow_mut().placed(id, at);
-        self.parsed(id, text, at.of, super::super::Taken::NONE, None);
+        self.parsed(id, text, at.of, super::super::Taken::Standard, None);
     }
 
     pub(crate) fn said_as(&self, id: &TextKey, at: TextAt, said: &str) {

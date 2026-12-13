@@ -19,7 +19,12 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 const ASKED: &str = "Look around.";
 
 /// A subagent's call, from its start to its end, with what it `did` between, as the hub records them from Claude.
-fn subagent_that(call: &str, described: &str, did: impl IntoIterator<Item = EventBody>) -> Vec<EventBody> {
+fn subagent_that(
+    call: &str,
+    described: &str,
+    did: impl IntoIterator<Item = EventBody>,
+    report: &str,
+) -> Vec<EventBody> {
     let mut events = vec![
         subagent(&format!("msg-{call}"), call, "Explore", described, ASKED, Runs::Background),
         launched(call),
@@ -27,7 +32,7 @@ fn subagent_that(call: &str, described: &str, did: impl IntoIterator<Item = Even
         subagents_listed(&[(call, described)]),
     ];
     events.extend(did.into_iter().map(|event| within(call, event)));
-    events.extend([subagent_ended(call, "Done.", 1_000), subagents_listed(&[])]);
+    events.extend([subagent_ended(call, report, 1_000), subagents_listed(&[])]);
     events
 }
 
@@ -53,8 +58,8 @@ fn open_on_subagents(cx: &mut TestAppContext, subagents: Vec<EventBody>) -> (Tes
 fn opening_another_subagent_shows_it_in_the_tab_the_first_was_in(cx: &mut TestAppContext) {
     let (first, second) = ("toolu-first", "toolu-second");
     let (listed, read) = ("List what's here", "Read the timetable");
-    let mut subagents = subagent_that(first, "Look around", ran(first, listed));
-    subagents.extend(subagent_that(second, "Check the timetable", ran(second, read)));
+    let mut subagents = subagent_that(first, "Look around", ran(first, listed), "Done.");
+    subagents.extend(subagent_that(second, "Check the timetable", ran(second, read), "Done."));
     let (_hub, mut ui) = open_on_subagents(cx, subagents);
     let chat = ui.active_chat();
     ui.wait("each subagent's button", |ui| ui.has(open_button(first)) && ui.has(open_button(second)));
@@ -73,6 +78,20 @@ fn opening_another_subagent_shows_it_in_the_tab_the_first_was_in(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn a_diagram_in_a_subagents_last_words_shows_once_in_its_report(cx: &mut TestAppContext) {
+    let call = "toolu-plan";
+    let report = "```mermaid\nflowchart LR\n  A[Arrive] --> B[Depart]\n```";
+    let subagent = subagent_that(call, "Draw the route", [text("msg-route", report)], report);
+    let (_hub, mut ui) = open_on_subagents(cx, subagent);
+    ui.wait("the subagent's button", |ui| ui.has(open_button(call)));
+
+    ui.click(open_button(call));
+
+    ui.wait("the diagram in the report", |ui| ui.shown("report/").len() == 1 && ui.shown("diagram/").len() == 1);
+    assert!(ui.shown("code-block-actions").is_empty());
+}
+
+#[gpui_kit::test]
 fn the_subagent_tab_s_band_stays_in_view_however_far_its_work_scrolls(cx: &mut TestAppContext) {
     let call = "toolu-long";
     // More than the window is tall, so the tab has a long way to scroll.
@@ -80,7 +99,7 @@ fn the_subagent_tab_s_band_stays_in_view_however_far_its_work_scrolls(cx: &mut T
         let entry = format!("Entry {n}: the signal box keeps a ledger of every train that passes the junction.");
         text(&format!("msg-entry-{n}"), &entry)
     };
-    let (_hub, mut ui) = open_on_subagents(cx, subagent_that(call, "Read the ledger", (0..80).map(wrote)));
+    let (_hub, mut ui) = open_on_subagents(cx, subagent_that(call, "Read the ledger", (0..80).map(wrote), "Done."));
     ui.wait("the subagent's button", |ui| ui.has(open_button(call)));
     ui.click(open_button(call));
     ui.wait("the subagent tab's band", |ui| showing(ui) == Showing::Subagent && ui.has("subagent-band-chat"));

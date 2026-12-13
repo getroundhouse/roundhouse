@@ -62,13 +62,11 @@ pub(super) fn head(m: &Model, shared: &Shared, window: &Window, cx: &App) -> Opt
     Some(row().child(asked).into_any_element())
 }
 
-/// Drawn in the tail's row, which no event is in, so an image it points to doesn't load, as one in what the agent is
-/// still writing doesn't.
 pub(super) fn foot(m: &Model, shared: &Shared, window: &Window, cx: &App) -> Option<AnyElement> {
     let report = report(m)?;
     let key = ItemKey::Call(shown(m)?.call.clone());
     let element = find::view_id(&(key.clone(), Part::Report));
-    let draws = Draws::default().chips(&shared.references, Of::Foot);
+    let draws = shared.agent_text(Of::Foot, &[]);
     let report = from_blocks(&Written::unfound(TextAt::first_of(Of::Foot), element, report), draws, shared);
     Some(row().child(agent::report_block(&key, report, window, cx)).into_any_element())
 }

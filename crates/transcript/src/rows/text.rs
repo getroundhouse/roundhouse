@@ -19,9 +19,14 @@ pub(super) fn written(toggle: &Toggle, part: Part, text: &str, area: Option<Elem
 pub(super) fn reply(toggle: &Toggle, text: &str, images: &[LinkedImage], unheard_from: Option<usize>) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), Part::Text), toggle.find, toggle.shared);
     let written = Written { dimmed_from: unheard_from, ..Written::found(place(toggle, Part::Text), &id, find, text) };
-    let draws =
-        Draws::default().images(&shared.linked, toggle.seq, images).chips(&shared.references, Of::Event(toggle.seq));
+    let draws = shared.agent_text(Of::Event(toggle.seq), images);
     from_blocks(&written, draws, shared)
+}
+
+impl Shared {
+    pub(super) fn agent_text(&self, of: Of, kept: &[LinkedImage]) -> Draws {
+        Draws::agent(&self.linked, &self.references, of, kept)
+    }
 }
 
 /// Nested in a call's row, it's the next text that call nests, so a row makes its nested texts in the order it shows

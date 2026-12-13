@@ -2,7 +2,7 @@
 //! rows being drawn. `docs/decisions/transcript-keeps-its-texts.md` has why.
 
 pub(crate) use at::{Among, Of, Place, TextAt};
-pub(crate) use code_blocks::code_context;
+pub(crate) use fences::ClosedFence;
 pub(crate) use marked::Marked;
 use parse::Taken;
 pub(crate) use parse::{ATOM, Leaf, Parsed, TableCell, TopBlock, leaves, top_blocks, top_blocks_and_items};
@@ -14,7 +14,9 @@ mod beside;
 mod budget;
 mod code_blocks;
 mod dimming;
+mod draws;
 mod element;
+mod fences;
 mod marked;
 mod moves;
 mod parse;
@@ -29,4 +31,5 @@ mod tests;
 mod cache;
 use cache::{AT_ONCE, Store, Text};
 pub(crate) use cache::{Leaves, TextKey, Texts};
-pub(crate) use written::{Draws, Written};
+pub(crate) use draws::Draws;
+pub(crate) use written::Written;

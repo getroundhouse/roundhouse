@@ -3,37 +3,40 @@ use std::sync::Arc;
 
 use gpui_kit::component::text::MarkdownExtensions;
 
+use super::super::fences;
 use crate::{linked_images, references};
 
-/// Part of how a text is parsed, so a text parsed with one set isn't drawn as another.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(in super::super) struct Taken {
-    pub(in super::super) images: bool,
-    pub(in super::super) file_chips: bool,
-    pub(in super::super) references: bool,
+/// The cache key describes what this text can draw. The first fence, image or link arriving late in a reply
+/// doesn't change the key and force the whole reply to be parsed again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Taken {
+    Standard,
+    Document,
+    Agent { file_chips: bool },
 }
 
 impl Taken {
-    pub(in super::super) const NONE: Self = Self { images: false, references: false, file_chips: false };
-
-    pub(in super::super) fn of(source: &str, images: bool, references: bool, file_chips: bool) -> Self {
-        Self {
-            file_chips: file_chips && source.contains(']'),
-            images: images && linked_images::may_take(source),
-            references: references && references::may_link(source),
+    pub(super) fn read_with(
+        self,
+        source: &str,
+        from: usize,
+        seen: HashSet<references::Seen>,
+    ) -> Arc<MarkdownExtensions> {
+        // Each block of a document is drawn from its own parse, so a footnote is drawn where it's written.
+        let mut extensions = MarkdownExtensions::default().footnotes_in_place();
+        if self != Self::Standard {
+            extensions = fences::reading(extensions, from);
+            if source.contains("![") {
+                extensions = linked_images::to_read(extensions, from);
+            }
         }
-    }
-
-    pub(super) fn read_with(self, from: usize, seen: HashSet<references::Seen>) -> Arc<MarkdownExtensions> {
-        let extensions = if self.images { linked_images::to_read(from) } else { MarkdownExtensions::default() };
-        // Each block of a text is drawn from its own parse, so a footnote is drawn where it's written, rather than
-        // gathered at the end of a parse.
-        let mut extensions = extensions.footnotes_in_place();
-        if self.references {
-            extensions = references::reading(extensions, from, seen);
-        }
-        if self.file_chips {
-            extensions = extensions.plugin(crate::file_links::ReadsFileChips { from });
+        if let Self::Agent { file_chips } = self {
+            if references::may_link(source) {
+                extensions = references::reading(extensions, from, seen);
+            }
+            if file_chips && source.contains(']') {
+                extensions = extensions.plugin(crate::file_links::ReadsFileChips { from });
+            }
         }
         Arc::new(extensions)
     }
