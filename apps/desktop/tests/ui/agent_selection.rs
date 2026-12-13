@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Sandbox;
 use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Stage};
-use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentKind, ModelName, Session, SessionStatus};
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
+use protocol::model::{AccountSource, AgentKind, ModelName, Session, SessionStatus};
 use test_hub::TestHub;
 
 use crate::support::Ui;
@@ -161,6 +161,37 @@ fn codex_models() -> ModelCatalog {
             offer("meadow", "Meadow", vec![Effort::Medium], Effort::Medium),
         ],
     }
+}
+
+#[gpui_kit::test]
+fn identifying_the_machines_login_keeps_the_list_of_models(cx: &mut TestAppContext) {
+    let hub = codex_hub();
+    let project = hub.project("signals");
+    hub.offer_models(AgentKind::Codex, &codex_models());
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.update_session(&chat, |s| {
+        s.agent = AgentKind::Codex;
+        s.model = ModelName::named("orchard");
+        s.effort = Effort::Low;
+    });
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the model from the machine's list", |ui| ui.texts_shown().contains("Orchard"));
+    let next = hub.wire().hold(|request| matches!(request, ClientRequest::ModelsFor(_)));
+
+    hub.update_session(&chat, |s| {
+        s.account_source = Some(AccountSource::Ambient);
+        s.account = Some("personal".into());
+    });
+    let pane = ui.pane().unwrap();
+    ui.wait("the machine's account", |ui| {
+        ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.account.is_some()))
+    });
+    assert!(ui.has("model-picker"), "{}", ui.texts_shown());
+
+    hub.update_session(&chat, |s| s.account_source = Some(AccountSource::Hub));
+    ui.wait("the hub login's list", |ui| next.held() > 0 && ui.has("load-models"));
+    next.let_go();
 }
 
 #[gpui_kit::test]
