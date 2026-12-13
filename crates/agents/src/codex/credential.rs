@@ -4,9 +4,13 @@
 use std::io::{self, Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::Path;
+use std::process::ExitCode;
 use std::time::Duration;
 
-use protocol::model::AgentLogin;
+use protocol::client::ErrorCode;
+use protocol::event::{FailureKind, RequestFailure};
+use protocol::model::{AgentLogin, LoginToken};
+use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
@@ -17,16 +21,57 @@ use crate::{AgentError, AgentOptions, RenewLogin};
 
 const HANDLE: &str = "ROUNDHOUSE_CODEX_CREDENTIAL";
 pub(super) const PROVIDER: &str = "roundhouse_chatgpt";
+// Leave the helper time to report a lost connection before Codex stops it at 30 seconds.
 const WITHIN: Duration = Duration::from_secs(25);
 
-/// The worker binary's hidden command. Never let a partial answer be taken for a credential.
-pub fn print_credential() -> io::Result<()> {
-    let handle = std::env::var(HANDLE).map_err(|_| io::Error::other("missing credential handle"))?;
-    let token = receive(&handle)?;
-    std::io::stdout().lock().write_all(&token)
+/// Codex includes the command's stderr in its turn error. Never pass through the hub's message or a socket error.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(tag = "roundhouse_codex_login", rename_all = "snake_case")]
+enum Failure {
+    Account,
+    Renewal,
+    Unreachable,
 }
 
-fn receive(handle: &str) -> io::Result<Vec<u8>> {
+/// The app-server puts the helper's stderr after the executable path and exit status.
+pub(super) fn failure(message: &str) -> Option<RequestFailure> {
+    let command = message.strip_prefix("provider auth command ")?;
+    let (_, report) = command.rsplit_once(": ")?;
+    let (kind, message) = match serde_json::from_str::<Failure>(report).ok()? {
+        Failure::Account => (
+            FailureKind::SignIn,
+            "Check this chat’s ChatGPT account in Settings → Agents. If it’s disconnected, choose Connect again.",
+        ),
+        Failure::Renewal => (FailureKind::Unknown, "The hub couldn’t renew access to ChatGPT. Try again."),
+        Failure::Unreachable => (FailureKind::Unknown, "Codex couldn’t get a login from the worker. Try again."),
+    };
+    Some(RequestFailure { kind, message: message.into(), resets_at_ms: None })
+}
+
+/// The worker binary's hidden command. Never let a partial answer be taken for a credential.
+pub fn print_credential(env: impl FnOnce(&str) -> Option<String>) -> io::Result<ExitCode> {
+    match receive(&env(HANDLE).unwrap_or_default()) {
+        Ok(token) => {
+            io::stdout().lock().write_all(token.as_str().as_bytes())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(reason) => {
+            serde_json::to_writer(io::stderr().lock(), &reason)?;
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
+fn receive(handle: &str) -> Result<LoginToken, Failure> {
+    let reply = request(handle).map_err(|_| Failure::Unreachable)?;
+    let token = serde_json::from_slice::<Result<LoginToken, Failure>>(&reply).map_err(|_| Failure::Unreachable)??;
+    if token.as_str().is_empty() || !token.as_str().as_bytes().iter().all(u8::is_ascii_graphic) {
+        return Err(Failure::Unreachable);
+    }
+    Ok(token)
+}
+
+fn request(handle: &str) -> io::Result<Vec<u8>> {
     let invalid = || io::Error::other("no credential for this Codex launch");
     let (port, key) = handle.split_once(':').ok_or_else(invalid)?;
     let port = port.parse::<u16>().map_err(|_| invalid())?;
@@ -42,12 +87,9 @@ fn receive(handle: &str) -> io::Result<Vec<u8>> {
     if !(1..=256 * 1024).contains(&length) {
         return Err(invalid());
     }
-    let mut token = vec![0; length];
-    stream.read_exact(&mut token)?;
-    if !token.iter().all(u8::is_ascii_graphic) {
-        return Err(invalid());
-    }
-    Ok(token)
+    let mut reply = vec![0; length];
+    stream.read_exact(&mut reply)?;
+    Ok(reply)
 }
 
 pub(super) struct Credential(JoinHandle<()>);
@@ -58,7 +100,26 @@ impl Drop for Credential {
     }
 }
 
-async fn serve(listener: TcpListener, key: uuid::Uuid, mut login: AgentLogin, renew: Option<mpsc::Sender<RenewLogin>>) {
+async fn renew(login: &mut AgentLogin, worker: &mpsc::Sender<RenewLogin>) -> Result<(), Failure> {
+    let (reply, response) = oneshot::channel();
+    let ask = RenewLogin { refused: login.token.clone(), reply };
+    worker.send(ask).await.map_err(|_| Failure::Unreachable)?;
+    *login = response.await.map_err(|_| Failure::Unreachable)?.map_err(|error| {
+        if matches!(error.code, ErrorCode::Conflict | ErrorCode::NotFound | ErrorCode::Unauthorized) {
+            Failure::Account
+        } else {
+            Failure::Renewal
+        }
+    })?;
+    Ok(())
+}
+
+async fn serve(
+    listener: TcpListener,
+    key: uuid::Uuid,
+    mut login: AgentLogin,
+    worker: Option<mpsc::Sender<RenewLogin>>,
+) {
     let mut given = false;
     while let Ok((mut connection, _)) = listener.accept().await {
         let mut request = [0; 16];
@@ -67,22 +128,23 @@ async fn serve(listener: TcpListener, key: uuid::Uuid, mut login: AgentLogin, re
             continue;
         }
         // With refresh_interval_ms = 0, Codex calls again only after a refusal. A one-off has no run to renew.
-        if given {
-            let Some(renew) = &renew else { return };
-            let (reply, response) = oneshot::channel();
-            if renew.send(RenewLogin { refused: login.token.clone(), reply }).await.is_err() {
-                return;
-            }
-            let Ok(Ok(new)) = response.await else { continue };
-            login = new;
-        }
-        let token = login.token.as_str().as_bytes();
-        let Ok(length) = u32::try_from(token.len()) else { return };
+        let reply = match (given, &worker) {
+            (false, _) => Ok(&login.token),
+            (true, None) => Err(Failure::Account),
+            (true, Some(worker)) => renew(&mut login, worker).await.map(|()| &login.token),
+        };
+        let Ok(bytes) = serde_json::to_vec(&reply) else { return };
+        let Ok(length) = u32::try_from(bytes.len()) else { return };
         let write = async {
             connection.write_u32(length).await?;
-            connection.write_all(token).await
+            connection.write_all(&bytes).await
         };
-        given = matches!(tokio::time::timeout(WITHIN, write).await, Ok(Ok(())));
+        let sent = matches!(tokio::time::timeout(WITHIN, write).await, Ok(Ok(())));
+        if reply.is_ok() {
+            given = sent;
+        } else if worker.is_none() {
+            return;
+        }
     }
 }
 
@@ -127,38 +189,61 @@ pub(super) async fn start(
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::LoginToken;
-
     use super::*;
 
     fn token(value: &str) -> AgentLogin {
         AgentLogin { token: LoginToken::new(value) }
     }
 
-    async fn command(handle: &str) -> io::Result<Vec<u8>> {
+    async fn command(handle: &str) -> Result<LoginToken, Failure> {
         let handle = handle.to_owned();
         tokio::task::spawn_blocking(move || receive(&handle)).await.unwrap()
     }
 
     #[tokio::test]
-    async fn only_this_launch_can_ask_and_only_a_second_call_asks_the_worker_to_renew() {
+    async fn only_this_launch_can_ask_and_a_failed_renewal_never_returns_the_refused_token() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let key = uuid::Uuid::new_v4();
         let handle = format!("{port}:{key}");
         let (renew, mut requests) = mpsc::channel(1);
         let serving = Credential(tokio::spawn(serve(listener, key, token("before"), Some(renew))));
-        assert!(command(&format!("{port}:{}", uuid::Uuid::new_v4())).await.is_err());
-        assert_eq!(command(&handle).await.unwrap(), b"before");
+        assert_eq!(command(&format!("{port}:{}", uuid::Uuid::new_v4())).await, Err(Failure::Unreachable));
+        assert_eq!(command(&handle).await.unwrap().as_str(), "before");
         assert!(requests.try_recv().is_err());
+
+        for (code, reason) in [(ErrorCode::Conflict, Failure::Account), (ErrorCode::Unavailable, Failure::Renewal)] {
+            let (answer, ()) = tokio::join!(command(&handle), async {
+                let next = requests.recv().await.unwrap();
+                assert_eq!(next.refused.as_str(), "before");
+                next.reply.send(Err(protocol::client::ApiError::new(code, "private detail"))).unwrap();
+            });
+            assert_eq!(answer, Err(reason));
+        }
+
         let (answer, ()) = tokio::join!(command(&handle), async {
             let next = requests.recv().await.unwrap();
             assert_eq!(next.refused.as_str(), "before");
             next.reply.send(Ok(token("after"))).unwrap();
         });
-        assert_eq!(answer.unwrap(), b"after");
+        assert_eq!(answer.unwrap().as_str(), "after");
+
+        let (answer, ()) = tokio::join!(command(&handle), async {
+            let next = requests.recv().await.unwrap();
+            assert_eq!(next.refused.as_str(), "after");
+            drop(next.reply);
+        });
+        assert_eq!(answer, Err(Failure::Unreachable));
         drop(serving);
         assert!(requests.recv().await.is_none());
+    }
+
+    #[test]
+    fn unrelated_provider_errors_are_left_to_codex() {
+        let other = "provider auth command `other` exited with status exit status: 1: permission denied";
+        assert!(failure(other).is_none());
+        let unrelated = r#"another command failed: {"roundhouse_codex_login":"account"}"#;
+        assert!(failure(unrelated).is_none());
     }
 
     #[tokio::test]
@@ -167,8 +252,25 @@ mod tests {
         let key = uuid::Uuid::new_v4();
         let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
         let serving = tokio::spawn(serve(listener, key, token("one-off"), None));
-        assert_eq!(command(&handle).await.unwrap(), b"one-off");
-        assert!(command(&handle).await.is_err());
+        assert_eq!(command(&handle).await.unwrap().as_str(), "one-off");
+        assert_eq!(command(&handle).await, Err(Failure::Account));
         serving.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_truncated_reply_never_gives_codex_part_of_a_token() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let key = uuid::Uuid::new_v4();
+        let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
+        let (answer, ()) = tokio::join!(command(&handle), async {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            let mut request = [0; 16];
+            connection.read_exact(&mut request).await.unwrap();
+            assert_eq!(&request, key.as_bytes());
+            let partial = br#"{"Ok":"partial"}"#;
+            connection.write_u32(u32::try_from(partial.len() + 1).unwrap()).await.unwrap();
+            connection.write_all(partial).await.unwrap();
+        });
+        assert_eq!(answer, Err(Failure::Unreachable));
     }
 }

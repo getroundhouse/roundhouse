@@ -112,6 +112,10 @@ impl TurnError {
         let (message, kind) = if let Some(kind) = request_kind(info) {
             (message.to_owned(), kind)
         } else if info == "other"
+            && let Some(failure) = super::credential::failure(message)
+        {
+            return Some(Self::Request(failure));
+        } else if info == "other"
             && let Some(reason) = refusal(message)
         {
             (reason, FailureKind::Refused)

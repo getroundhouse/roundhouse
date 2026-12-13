@@ -229,10 +229,9 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         forget_hub_variables(config.also_forgotten);
     }
     let logs_to_its_file = matches!(args.role, Role::Worker { log: Some(_), .. });
-    // Only a hub says something by how it exits.
     let ran = match args.role {
         Role::Hub { on_demand, service } => return hub_role::run(hub_start(on_demand, service), config),
-        Role::CodexCredential => Ok(agents::codex::print_credential()?),
+        Role::CodexCredential => return Ok(agents::codex::print_credential(|name| std::env::var(name).ok())?),
         Role::GitCredential { dir, action } => Ok(worker::answer_credential_request(
             &dir,
             &action,
