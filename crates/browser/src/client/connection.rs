@@ -60,6 +60,15 @@ pub enum CommandError {
     DialogOpen,
 }
 
+impl CommandError {
+    /// Chrome uses the same server error code for unrelated refusals. Only this reply says
+    /// the document being evaluated went away, and it doesn't say whether the tab survived.
+    pub(crate) fn navigated_or_closed(&self) -> bool {
+        matches!(self, Self::Refused { method, code: -32000, message }
+            if method == "Runtime.evaluate" && message == "Inspected target navigated or closed")
+    }
+}
+
 /// A client of Chrome's debugging protocol over its pipe, where each message is JSON ended by a NUL. Every target's
 /// session shares it, flattened, with the session's ID on each command and event.
 pub struct Client {

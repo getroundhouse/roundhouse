@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::client::{Client, SessionId};
+use crate::{Acted, Challenge, CommandError, Load, Openable, Reading};
 
 /// How long the played browser waits for a command, so one that never comes fails the test rather than hanging it.
 const SENT_WITHIN: Duration = Duration::from_secs(10);
@@ -77,13 +78,11 @@ async fn following() -> (Contexts, Played, Arc<Client>) {
     (contexts, played, client)
 }
 
-/// Chrome has answered the navigation and can read the new page, but the tab hasn't heard
-/// `Page.frameNavigated` by the time it has to read.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_navigation_with_a_new_loader_is_still_loading_until_the_tab_hears_of_the_document() {
-    use crate::{Load, Openable, Reading};
+const ADDRESS: &str = "https://example.org/slow";
+const INTERRUPTED: &str = "Inspected target navigated or closed";
 
-    let (contexts, mut played, _client) = following().await;
+async fn navigating(limit: Duration) -> (Played, Arc<Client>, tokio::task::JoinHandle<Result<Acted, CommandError>>) {
+    let (contexts, mut played, client) = following().await;
     played.attaches("S1", "T1", "page", None);
     for method in ["Page.enable", "Page.setLifecycleEventsEnabled", "Runtime.runIfWaitingForDebugger"] {
         played.answer(method, &json!({}));
@@ -92,37 +91,111 @@ async fn a_navigation_with_a_new_loader_is_still_loading_until_the_tab_hears_of_
         contexts.tab(&TargetId("T1".to_owned())).ok_or("the tab hasn't started")
     })
     .await;
-    let address = "https://example.org/slow";
     let reading = Reading { longest_address: 100 };
-    let to = Openable::parse(address).unwrap();
-
-    let navigating = tokio::spawn(async move {
-        // Give the call only the time it reserves for reading.
-        tab.navigate(&to, reading, tokio::time::Instant::now() + Duration::from_secs(2)).await
-    });
+    let to = Openable::parse(ADDRESS).unwrap();
+    let task = tokio::spawn(async move { tab.navigate(&to, reading, tokio::time::Instant::now() + limit).await });
     played.answer("Network.enable", &json!({}));
     played.answer("Target.getTargetInfo", &json!({"targetInfo": {"url": "about:blank", "title": ""}}));
     played.answer("Page.navigate", &json!({"frameId": "T1", "loaderId": "new"}));
-    let read = json!({
-        "address": address, "title": "Slow", "text": "The start",
-        "status": 200, "challenge": false, "refused": false
-    });
-    loop {
-        let command = played.command();
-        let result = match command["method"].as_str() {
-            Some("Target.getTargetInfo") => json!({"targetInfo": {"url": address, "title": "Slow"}}),
-            Some("Runtime.evaluate") => json!({"result": {"value": read}}),
-            Some("Network.disable") => json!({}),
-            _ => panic!("unexpected command {command}"),
-        };
-        played.say(&json!({"id": command["id"], "result": result}));
-        if command["method"] == "Network.disable" {
-            break;
+    (played, client, task)
+}
+
+impl Played {
+    fn loaded(&mut self, loader: &str) {
+        for (method, params) in [
+            ("Page.frameStartedLoading", json!({"frameId": "T1"})),
+            ("Page.frameNavigated", json!({"frame": {"id": "T1", "loaderId": loader, "url": ADDRESS}})),
+            ("Page.frameStoppedLoading", json!({"frameId": "T1"})),
+            ("Page.lifecycleEvent", json!({"frameId": "T1", "name": "networkAlmostIdle", "loaderId": loader})),
+        ] {
+            self.say(&json!({"sessionId": "S1", "method": method, "params": params}));
         }
     }
-    let page = navigating.await.unwrap().unwrap();
+
+    fn refuse_read(&mut self, read: &Value, message: &str) {
+        assert_eq!(read["method"], "Runtime.evaluate");
+        self.say(&json!({"id": read["id"], "error": {"code": -32000, "message": message}}));
+    }
+
+    fn shows(&mut self, title: &str, text: &str) {
+        let read = json!({
+            "address": ADDRESS, "title": title, "text": text,
+            "status": 200, "challenge": false, "refused": false
+        });
+        self.answer("Runtime.evaluate", &json!({"result": {"value": read}}));
+        self.answer("Target.getTargetInfo", &json!({"targetInfo": {"url": ADDRESS, "title": title}}));
+        self.answer("Network.disable", &json!({}));
+    }
+}
+
+/// Chrome has answered the navigation and can read the new page, but the tab hasn't heard
+/// `Page.frameNavigated` by the time it has to read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_navigation_with_a_new_loader_is_still_loading_until_the_tab_hears_of_the_document() {
+    // Give the call only the time it reserves for reading.
+    let (mut played, _client, task) = navigating(Duration::from_secs(2)).await;
+    played.shows("Slow", "The start");
+    let page = task.await.unwrap().unwrap();
 
     assert_eq!((page.load, page.text.as_deref()), (Load::StillLoading, Some("The start")));
+}
+
+/// The first read and a later check of a challenge can both lose their document. Only the text read
+/// repeats, even when the replacement keeps the same address.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interrupted_read_follows_the_new_document_without_navigating_again() {
+    let (mut played, _client, task) = navigating(SENT_WITHIN).await;
+    played.loaded("new");
+    let first = played.command();
+    played.refuse_read(&first, INTERRUPTED);
+    played.loaded("verification");
+    let challenge = json!({
+        "address": ADDRESS, "title": "Just a moment...", "text": "Verifying",
+        "status": 403, "challenge": true, "refused": false
+    });
+    played.answer("Runtime.evaluate", &json!({"result": {"value": challenge}}));
+    played.loaded("checking");
+    let check = played.command();
+    played.loaded("behind");
+    played.refuse_read(&check, INTERRUPTED);
+    played.shows("Behind", "After");
+    let page = task.await.unwrap().unwrap();
+
+    assert_eq!((page.load, page.challenge, page.refused), (Load::NewPage, Some(Challenge::WaitedOut), None));
+    assert_eq!((page.showing.title.as_str(), page.text.as_deref()), ("Behind", Some("After")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_new_main_document_can_recover_an_interrupted_read() {
+    // No time left to wait for a new document. A frame in the page navigating doesn't count.
+    let (mut played, _client, task) = navigating(Duration::from_secs(2)).await;
+    let read = played.command();
+    played.say(&json!({
+        "sessionId": "S1", "method": "Page.frameNavigated",
+        "params": {"frame": {"id": "child", "parentId": "T1"}}
+    }));
+    played.refuse_read(&read, INTERRUPTED);
+    played.answer("Network.disable", &json!({}));
+    assert!(matches!(task.await.unwrap(), Err(CommandError::Refused { message, .. }) if message == INTERRUPTED));
+
+    let (mut played, _client, task) = navigating(SENT_WITHIN).await;
+    played.loaded("new");
+    let read = played.command();
+    played.loaded("another");
+    played.refuse_read(&read, "Another refusal");
+    played.answer("Network.disable", &json!({}));
+    assert!(matches!(task.await.unwrap(), Err(CommandError::Refused { message, .. }) if message == "Another refusal"));
+
+    let (mut played, _client, task) = navigating(SENT_WITHIN).await;
+    played.loaded("new");
+    let read = played.command();
+    played.refuse_read(&read, INTERRUPTED);
+    played.say(&json!({"method": "Target.detachedFromTarget", "params": {"sessionId": "S1", "targetId": "T1"}}));
+    let error = task.await.unwrap().unwrap_err();
+    assert!(
+        matches!(error, CommandError::Closed)
+            || matches!(error, CommandError::Refused { message, .. } if message == INTERRUPTED)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
