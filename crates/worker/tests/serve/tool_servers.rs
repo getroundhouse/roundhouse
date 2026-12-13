@@ -3,7 +3,6 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use protocol::capability::Report;
-use protocol::capability::setup::ToolServerState;
 use protocol::model::{ToolServerHeader, ToolServerName, ToolServerUrl};
 use protocol::worker::{
     AgentSpec, ProxiedServer, ServeTools, ServerHeader, ServerHeaderValue, ServerSignIn, ToolServersSet, ToolsToken,
@@ -60,7 +59,9 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     ];
     send(&mut hub_write, calls).await;
     let applied = reply(&mut frames, 0).await;
-    let said = servers_said(&mut frames).await;
+    let Report::ToolServers { servers: said } = servers_said(&mut frames).await else {
+        panic!("expected the agent's server list")
+    };
     let told: Value = serde_json::from_str(&given(dir.path()).await.1).unwrap();
     let url = told["mcpServers"]["linear"]["url"].as_str().unwrap().strip_prefix("http://").unwrap().to_string();
     let authorization = told["mcpServers"]["linear"]["headers"]["Authorization"].as_str().unwrap();
@@ -80,7 +81,9 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     assert_eq!(hubs, [("linear", Some("t-1".into())), ("docs", None)]);
     assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(r#""name":"lookup""#), "{answer}");
     assert!(said[0].catalog[0].description.is_none());
-    let listed = servers_said(&mut frames).await;
+    let Report::ToolServerDetails { servers: listed } = servers_said(&mut frames).await else {
+        panic!("a late tools/list response must not complete a reload")
+    };
     let [tool] = &*listed[0].catalog else { panic!("{listed:?}") };
     assert_eq!(listed[0].tools, Some(1));
     assert_eq!(tool.name, "lookup");
@@ -98,15 +101,15 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Vec<ToolServerState> {
+async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Report {
     let said = async {
         loop {
             if let WorkerFrame::AgentReport {
-                report: Report::ToolServers { servers } | Report::ToolServerDetails { servers },
+                report: report @ (Report::ToolServers { .. } | Report::ToolServerDetails { .. }),
                 ..
             } = next_frame(frames).await
             {
-                return servers;
+                return report;
             }
         }
     };

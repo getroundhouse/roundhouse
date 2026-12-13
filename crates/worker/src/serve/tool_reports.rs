@@ -1,5 +1,5 @@
-//! The agent says which tools it can use. Its worker can fill in the definitions and artwork the servers sent
-//! this run, even when the CLI reports only a count or a list of names.
+//! The agent says which tools it can use. Its worker can fill in definitions for those names and artwork
+//! from the servers' replies this run.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -46,22 +46,27 @@ impl ToolReports {
         loop {
             tokio::select! {
                 item = output.recv() => {
-                    let item = item?;
-                    let AgentOutput::Report(Report::ToolServers { servers }) = item else {
-                        if matches!(item, AgentOutput::Exited { .. }) {
-                            self.reported.clear();
-                            self.sent.clear();
+                    let (servers, details) = match item? {
+                        AgentOutput::Report(Report::ToolServers { servers }) => (servers, false),
+                        AgentOutput::Report(Report::ToolServerDetails { servers }) => (servers, true),
+                        other => {
+                            if matches!(other, AgentOutput::Exited { .. }) {
+                                self.reported.clear();
+                                self.sent.clear();
+                            }
+                            return Some(other);
                         }
-                        return Some(item);
                     };
                     self.reported = match &*self.given.lock() {
                         Some(tools) => tools.with_sources(servers),
                         None => servers,
                     };
-                    self.pending();
-                    self.sent = self.details();
-                    let servers = self.sent.clone();
-                    return Some(AgentOutput::Report(Report::ToolServers { servers }));
+                    if !details {
+                        self.pending();
+                        self.sent = self.details();
+                        let servers = self.sent.clone();
+                        return Some(AgentOutput::Report(Report::ToolServers { servers }));
+                    }
                 }
                 Some(listing) = self.listings.recv() => self.observe(listing),
                 Some(()) = self.images.received() => {}
@@ -105,7 +110,11 @@ impl ToolReports {
                 if !offered.icons.is_empty() {
                     server.icons = offered.icons.clone();
                 }
-                if server.state == ServerState::Connected && offered.next.is_none() && !offered.tools.is_empty() {
+                if server.state == ServerState::Connected
+                    && !server.catalog.is_empty()
+                    && offered.next.is_none()
+                    && !offered.tools.is_empty()
+                {
                     offered.describe(server);
                 }
             }
@@ -130,15 +139,7 @@ impl Offered {
     }
 
     fn describe(&self, server: &mut ToolServerState) {
-        if server.catalog.is_empty() {
-            let Ok(count) = u32::try_from(self.tools.len()) else { return };
-            if server.tools.is_none_or(|reported| reported == count) {
-                server.catalog = self.tools.clone();
-                server.tools = Some(count);
-            }
-            return;
-        }
-        // The CLI may expose only some of the tools the server offered.
+        // A reconnect can succeed even if listing tools failed. Only the CLI can confirm the current names.
         let fill = |mut tool: ServerTool| {
             if let Ok(index) = self.tools.binary_search_by(|offered| offered.name.cmp(&tool.name)) {
                 let offered = &self.tools[index];
@@ -189,30 +190,61 @@ mod tests {
     }
 
     #[test]
-    fn only_matching_pages_together_make_a_list_and_only_for_the_count_the_cli_saw() {
+    fn only_matching_pages_together_describe_the_tools_the_cli_saw() {
         let mut reports = reports();
         let mut server = ToolServerState::new("tickets".into(), ServerState::Connected);
         server.hubs = Some("t".into());
+        server.tools = Some(2);
+        server.catalog = ServerTool::collect(["edit", "lookup"].into_iter().map(ServerTool::named));
         reports.reported.push(server);
         let page = |name, cursor, next| Listing::Tools {
             source: Source::Saved("t".into()),
-            tools: Arc::new([ServerTool::named(name).unwrap()]),
+            tools: ServerTool::catalog(&[json!({"name": name, "description": "Find an issue."})]),
             cursor,
             next,
         };
 
         reports.observe(page("lookup", None, Some("next".into())));
-        assert!(reports.details()[0].catalog.is_empty());
+        assert!(reports.details()[0].catalog[1].description.is_none());
         reports.observe(page("remove", Some("wrong".into()), None));
-        assert!(reports.details()[0].catalog.is_empty());
+        assert!(reports.details()[0].catalog[1].description.is_none());
         reports.observe(page("edit", Some("next".into()), None));
 
         let details = reports.details();
         assert_eq!(details[0].tools, Some(2));
         let names = details[0].catalog.iter().map(|tool| tool.name.as_str()).collect::<Vec<_>>();
         assert_eq!(names, ["edit", "lookup"]);
-        reports.reported[0].tools = Some(1);
+        assert!(details[0].catalog.iter().all(|tool| tool.description.is_some()));
+    }
+
+    #[test]
+    fn a_successful_reconnect_with_a_failed_listing_does_not_restore_the_previous_tools() {
+        let mut reports = reports();
+        let mut server = ToolServerState::new("tickets".into(), ServerState::Connected);
+        server.hubs = Some("t".into());
+        server.tools = Some(1);
+        server.catalog = Arc::new([ServerTool::named("lookup").unwrap()]);
+        reports.reported.push(server);
+        reports.observe(Listing::Tools {
+            source: Source::Saved("t".into()),
+            tools: ServerTool::catalog(&[json!({"name":"lookup","description":"Find an issue."})]),
+            cursor: None,
+            next: None,
+        });
+        assert!(reports.details()[0].catalog[0].description.is_some());
+
+        let server = &mut reports.reported[0];
+        server.state = ServerState::Starting;
+        server.tools = None;
+        server.catalog = Arc::default();
         assert!(reports.details()[0].catalog.is_empty());
+        reports.reported[0].state = ServerState::Connected;
+
+        let details = reports.details();
+        assert_eq!(details[0].tools, None);
+        assert!(details[0].catalog.is_empty());
+        reports.reported[0].tools = Some(1);
+        assert!(reports.details()[0].catalog.is_empty(), "a count alone gives no names");
     }
 
     #[tokio::test]
@@ -225,7 +257,7 @@ mod tests {
         server.icons = ServerIcon::at_origin(&sources, origin);
         assert_eq!(server.icons.len(), 2);
         let (tx, mut rx) = mpsc::channel(1);
-        let report = Report::ToolServers { servers: vec![server] };
+        let report = Report::ToolServers { servers: vec![server.clone()] };
         tx.send(AgentOutput::Report(report)).await.unwrap();
 
         let Some(AgentOutput::Report(Report::ToolServers { servers })) = reports.next(&mut rx).await else { panic!() };
@@ -233,5 +265,16 @@ mod tests {
         assert_eq!(servers[0].icons.len(), 1);
         assert_eq!(servers[0].icons[0].src, inline);
         assert!(reports.images.received().await.is_none(), "no download from a private address");
+
+        server.tools = Some(1);
+        server.catalog = Arc::new([ServerTool::named("find").unwrap()]);
+        let details = Report::ToolServerDetails { servers: vec![server] };
+        tx.send(AgentOutput::Report(details)).await.unwrap();
+        let Some(AgentOutput::Report(Report::ToolServerDetails { servers })) = reports.next(&mut rx).await else {
+            panic!("expected a details update")
+        };
+        assert_eq!(servers[0].icons.len(), 1);
+        assert_eq!(servers[0].icons[0].src, inline);
+        assert_eq!(servers[0].catalog[0].name, "find");
     }
 }

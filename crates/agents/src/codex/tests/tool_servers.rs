@@ -37,7 +37,9 @@ fn turn_saying(id: &str, said: Vec<Value>) -> Vec<Value> {
 
 async fn reported(h: &mut Harness) -> Vec<ToolServerState> {
     loop {
-        if let AgentOutput::Report(Report::ToolServers { servers }) = h.next().await {
+        if let AgentOutput::Report(Report::ToolServers { servers } | Report::ToolServerDetails { servers }) =
+            h.next().await
+        {
             return servers;
         }
     }
@@ -206,12 +208,20 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
         moved("thread", "roundhouse", "ready", None),
         moved("thread", "Sentry", "ready", None),
     ];
+    // The two initial status requests can arrive in either order.
+    let original = |at: u32| {
+        let mut rule = answers("roundhouse", "connected", &json!({"propose":{}}));
+        rule["at"] = json!(at);
+        rule
+    };
     let rules = json!([
         {"on":"turn/start","at":1,"actions":turn_saying("first", said)},
         {"on":"thread/backgroundTerminals/list","actions":[{"result":{"data":[],"nextCursor":null}}]},
         {"on":"thread/unsubscribe","actions":[{"result":{"status":"unsubscribed"}}]},
         {"on":"thread/resume","actions":opened_again},
-        answers("roundhouse", "connected", &json!({"propose":{}})),
+        original(1),
+        original(2),
+        answers("roundhouse", "connected", &json!({"review":{}})),
         answers("Linear", "connected", &json!({"find":{},"read":{}})),
         answers("Sentry", "connected", &json!({"issues":{},"events":{}})),
     ]);
@@ -224,18 +234,20 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
 
     agent.set_tool_servers(vec![hub("t-2", "Sentry")]).await.unwrap();
 
-    let mut reports = Vec::new();
-    while reports.len() < 4 {
-        reports.push(reported(&mut h).await);
-    }
-    let with_sentry = |state, tools| vec![is("Sentry", state, None, tools), roundhouse.clone()];
-    let came_out = [
-        vec![roundhouse.clone()],
-        with_sentry(ServerState::Starting, None),
-        with_sentry(ServerState::Connected, None),
-        with_sentry(ServerState::Connected, Some(&["events", "issues"])),
+    let starting = is("roundhouse", ServerState::Starting, None, None);
+    assert_eq!(reported(&mut h).await, [starting.clone()], "the old thread's tools are gone");
+    assert_eq!(reported(&mut h).await, [is("Sentry", ServerState::Starting, None, None), starting]);
+    let resumed = [
+        is("Sentry", ServerState::Connected, None, Some(&["events", "issues"])),
+        is("roundhouse", ServerState::Connected, None, Some(&["review"])),
     ];
-    assert_eq!(reports, came_out);
+    loop {
+        let report = reported(&mut h).await;
+        assert!(!report.contains(&roundhouse), "an old status answer came through");
+        if report == resumed {
+            break;
+        }
+    }
     agent.stop().await;
     let sent = sent(&h);
     let asked: Vec<&str> = sent.iter().filter_map(|request| request["method"].as_str()).collect();

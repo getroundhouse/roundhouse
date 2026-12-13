@@ -18,6 +18,8 @@ use tool_server_http::{Names, Tls, is_private};
 
 /// Bound the worker's open connections, even when many agents are starting at once.
 static CONNECTIONS: Semaphore = Semaphore::const_new(4);
+/// Five seconds lets a slow host serve a small image without tying up a connection for a full MCP request.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(5);
 /// Up to sixteen servers giving four different sizes or themes each.
 const MAX_REQUESTS: usize = 64;
 const MAX_IMAGE_BYTES: usize = (ServerIcon::MAX_SRC_BYTES - 64) * 3 / 4;
@@ -68,16 +70,20 @@ impl Icons {
         self.cache.insert(url.to_owned(), None);
         let (tls, url) = (self.tls.clone(), url.to_owned());
         self.fetching.spawn(async move {
-            let image = tokio::time::timeout(Duration::from_secs(5), fetch(&tls, &url)).await.ok().flatten();
+            let image = download(&CONNECTIONS, fetch(&tls, &url)).await;
             (url, image)
         });
         None
     }
 }
 
+async fn download(connections: &Semaphore, request: impl Future<Output = Option<String>>) -> Option<String> {
+    let _permit = connections.acquire().await.ok()?;
+    tokio::time::timeout(DOWNLOAD_TIMEOUT, request).await.ok()?
+}
+
 /// No server key, cookies, redirects or second DNS lookup. A private address is never an icon source.
 async fn fetch(tls: &Tls, url: &str) -> Option<String> {
-    let _permit = CONNECTIONS.acquire().await.ok()?;
     let request = Request::get(url).body(Full::default()).ok()?;
     if request.uri().scheme() != Some(&Scheme::HTTPS) {
         return None;
@@ -120,6 +126,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn waiting_for_another_servers_icon_does_not_spend_the_download_timeout() {
+        let connections = Semaphore::new(1);
+        let held = connections.acquire().await.unwrap();
+        let image = download(&connections, async { Some("image".to_owned()) });
+        tokio::pin!(image);
+        assert!(tokio::time::timeout(DOWNLOAD_TIMEOUT * 2, &mut image).await.is_err());
+        drop(held);
+        assert_eq!(image.await.as_deref(), Some("image"));
+    }
 
     #[test]
     fn a_downloaded_image_keeps_its_theme_and_size_but_never_its_url() {

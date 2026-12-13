@@ -12,8 +12,8 @@ use tokio::sync::oneshot;
 
 use super::launching::current_run;
 use super::reconnecting::{Answered, Worker, claims_reconnecting, says_of, settled};
-use crate::hub::Hub;
 use crate::hub::tests::{hub_with_worktree, tool_servers_of};
+use crate::hub::{Hub, SessionToolServers};
 use crate::session::{Item, LiveSession};
 use crate::tool_servers::ToolServers;
 use crate::tool_servers::tests::signed_in;
@@ -153,6 +153,8 @@ async fn details_of_the_tools_already_listed_do_not_complete_a_reload() {
     running.live.send_item(Item::Report { run: running.run, report, seq: None }).await;
     settled(&running.live).await;
 
+    let said = running.hub.observation_value::<SessionToolServers>(&running.live.observed_as()).unwrap();
+    assert_eq!(said[0].catalog[0].name, "lookup");
     running.reload("Linear").await.unwrap();
 
     assert_eq!(running.told(), ["reload Linear"]);
