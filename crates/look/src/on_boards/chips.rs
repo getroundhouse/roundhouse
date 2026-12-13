@@ -37,3 +37,10 @@ pub fn proposal_chip(stands: ProposalStands, title: impl Into<SharedString>) -> 
         ProposalStands::Withdrawn => chip.tinted(faint).gone(true),
     }
 }
+
+/// Anything drawn as a chip that can't be resolved, as O14 and O15 on the board for agents working together chose: a
+/// link to nothing on this hub, or to an issue or a pull request the hub can't see. Its mark is a broken chain in the
+/// colour of what went wrong, and its words are muted.
+pub fn unresolved_chip(size: ChipSize, name: impl Into<SharedString>) -> Chip {
+    crate::chip(ChipKind::WorkspaceOrChat, size, name).leads_nowhere()
+}

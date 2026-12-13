@@ -475,7 +475,8 @@ fn reply_line() -> Part {
 }
 
 // An agent's reply, `width` wide, naming a workspace and a chat by their chips, then a proposal by its chip as it waits
-// for your answer, once it's answered and once it's withdrawn, as O13 decided, each beside the pull request it's for.
+// for your answer, once it's answered and once it's withdrawn, as O13 decided, each beside the pull request it's for,
+// then a link to a workspace and to an issue that can't be resolved, as O14 and O15 decided.
 fn reply_with_links(width: u16) -> Part {
     cases().id("reply").of([
         labelled(
@@ -529,6 +530,22 @@ fn reply_with_links(width: u16) -> Part {
                 words("."),
             ])]),
         ),
+        labelled(
+            "A workspace this hub has no record of",
+            chat(width).of([reply_line().of([
+                words("It's in"),
+                among(frame("nowhere", look::on_boards::unresolved_chip(ChipSize::Small, "Move the TOML parser"))),
+                words("."),
+            ])]),
+        ),
+        labelled(
+            "An issue the hub can't see",
+            chat(width).of([reply_line().of([
+                words("That's the bug in"),
+                among(frame("unseen", look::on_boards::unresolved_chip(ChipSize::Small, "#123"))),
+                words("."),
+            ])]),
+        ),
     ])
 }
 
@@ -559,7 +576,7 @@ fn answered_on_a_phone(_: Combination, _: Width) -> Part {
 
 pub fn agents_working_together() -> Board {
     board("Agents working together").status(Status::Ready).of([
-        says("What an agent starts and sends, as the app would show them, at a desk and on a phone. A workspace or chat an agent started shows in the sidebar and a chat's tabs as any other does, as O1 decided, so it isn't drawn. O1 to O13 are the decisions #556 records."),
+        says("What an agent starts and sends, as the app would show them, at a desk and on a phone. A workspace or chat an agent started shows in the sidebar and a chat's tabs as any other does, as O1 decided, so it isn't drawn. O1 to O15 are the decisions #556 records."),
         grid(2).of([
             section("Giving direction").id("giving").of([
                 says("A chat whose agent starts, prompts, follows, answers and stops other chats and workspaces. Any chat can give direction and receive it."),
@@ -625,7 +642,7 @@ pub fn agents_working_together() -> Board {
             stack().of([
                 section("In a reply").id("links").of([stack().of([explained(
                     "A link is a small chip among the words",
-                    "A workspace's and a chat's carry the sidebar's mark, as O4 decided. A proposal's icon is blue while it waits for you and grey once answered, and once withdrawn it's faint and struck through, as O13 decided. The blue is a draft, since no colour is a proposal's yet. #3674 builds it.",
+                    "A workspace's and a chat's carry the sidebar's mark, as O4 decided. A proposal's icon is blue while it waits for you and grey once answered, and once withdrawn it's faint and struck through, as O13 decided. The blue is a draft, since no colour is a proposal's yet. Anything drawn as a chip that can't be resolved, such as a link to nothing on this hub or an issue the hub can't see, has a broken chain in red for its mark and its words muted, as O14 and O15 decided. Pointing at it says why, and a click opens a GitHub one in the browser and nothing else. #3674 builds it.",
                 )
                 .of([and_on_a_phone(reply_with_links(776), phone(reply_with_links_on_a_phone))])])]),
                 section("In the queue").id("queue").of([stack().of([

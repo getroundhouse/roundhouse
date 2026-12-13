@@ -36,6 +36,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         doing: None,
         marks: None,
         tint: None,
+        leads_nowhere: false,
         gives_way: false,
     }
 }
@@ -58,6 +59,8 @@ pub struct Chip {
     marks: Option<MovingMarks>,
     /// The colour a proposal's icon takes for where it stands, so `on_boards` can draw it.
     tint: Option<Ink>,
+    /// What can't be resolved, as `on_boards` draws it.
+    leads_nowhere: bool,
     gives_way: bool,
 }
 
@@ -192,9 +195,19 @@ impl Chip {
         self
     }
 
+    /// What can't be resolved: a broken chain in the colour of what went wrong, and its name muted, as `on_boards`
+    /// draws it.
+    pub(crate) fn leads_nowhere(mut self) -> Self {
+        self.leads_nowhere = true;
+        self
+    }
+
     fn mark(&self, window: &Window, cx: &App) -> AnyElement {
         let mark = self.size.mark();
         let tinted = |name: IconName, color| Icon::new(name).flex_none().sized(mark, window).text_color(color);
+        if self.leads_nowhere {
+            return tinted(IconName::Unlink, colors(cx).error).into_any_element();
+        }
         let icon = |name: IconName| tinted(name, colors(cx).text_muted).into_any_element();
         match self.kind {
             ChipKind::File => file_icon_at(&self.names, mark, window, cx),
@@ -233,6 +246,7 @@ impl RenderOnce for Chip {
             .min_w_0()
             .truncate()
             .when(self.gone, |name| name.line_through().text_color(colors.text_muted))
+            .when(self.leads_nowhere, |name| name.text_color(colors.text_muted))
             .child(name);
         let name = match &text {
             Some(text) => text.body.set(name.relative()),
