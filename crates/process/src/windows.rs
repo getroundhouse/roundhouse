@@ -237,12 +237,19 @@ mod tests {
     use std::process::Stdio;
     use std::time::Duration;
 
-    use windows_sys::Win32::Foundation::GetHandleInformation;
+    use windows_sys::Win32::Foundation::{GetHandleInformation, WAIT_OBJECT_0};
 
     use super::*;
 
-    fn children_of(pid: u32) -> Vec<u32> {
-        parents().into_iter().filter(|(_, parent)| *parent == pid).map(|(child, _)| child).collect()
+    /// An older process can name a previous owner of the leader's PID as its parent. Hold the actual children
+    /// open so a new process can't take a child's PID while the test waits.
+    fn children_of(leader: &Process) -> Vec<Process> {
+        parents()
+            .into_iter()
+            .filter(|(_, parent)| *parent == leader.pid)
+            .filter_map(|(pid, _)| Process::open(pid, 0))
+            .filter(|child| child.started >= leader.started)
+            .collect()
     }
 
     #[test]
@@ -253,16 +260,35 @@ mod tests {
         let mut leader = command.spawn().unwrap();
         // A console's own process can be the leader's child too, so every child counts.
         let mut line = String::new();
-        BufReader::new(leader.stdout.take().unwrap()).read_line(&mut line).unwrap();
-        let started = children_of(leader.id());
-        assert!(!started.is_empty(), "the leader has started nothing, after printing {line:?}");
+        let mut output = BufReader::new(leader.stdout.take().unwrap());
+        output.read_line(&mut line).unwrap();
+        let mut children = children_of(&Process::open(leader.id(), 0).unwrap());
+        let ping = children.iter().any(|child| {
+            child
+                .program()
+                .is_some_and(|path| path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("ping.exe")))
+        });
 
         signal_group(leader.id(), Signal::Terminate);
 
         assert_eq!(leader.wait().unwrap().code(), i32::try_from(ENDED_EXIT_CODE).ok());
-        waiting::thread::until(Duration::from_secs(5), "what the leader started is still running", || {
-            started.iter().all(|child| start_time(*child).is_none())
-        });
+        assert!(ping, "no ping child after printing {line:?}");
+        waiting::thread::until_or_say(
+            Duration::from_secs(5),
+            "the leader's children to exit",
+            &mut children,
+            |left| {
+                left.retain(|child| {
+                    // SAFETY: Each child has an open handle with the right to wait on it.
+                    unsafe { WaitForSingleObject(child.handle.as_raw_handle(), 0) != WAIT_OBJECT_0 }
+                });
+                left.is_empty()
+            },
+            |left| {
+                let running: Vec<_> = left.iter().map(|child| (child.pid, child.started, child.program())).collect();
+                format!("still running (pid, start time, program): {running:?}")
+            },
+        );
     }
 
     #[test]
