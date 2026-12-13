@@ -1,16 +1,29 @@
 # Changing a protocol
 
-These rules say how a protocol's forms change with no new version, so that peers on different builds keep working together. `docs/principles/versions.md` says what a break is, how two sides agree a version, and which versions work together. These rules hold for all three protocols that cross between processes: the client protocol, between clients and a hub, the worker protocol, between a hub and its workers, and the provider protocol, between a hub and its providers. All three have the same problem, so nobody has to remember which rule applies where. *Not built:* the local provider as a separate program. The hub calls it directly.
+The client, worker and provider protocols follow the same [version rules](versions.md).
 
 ## Changes that need no new version
 
-- **Each message type has one serialized form: its serde form in `protocol`, on the wire and in the hub's SQLite columns.** So a change to a type also changes how stored rows deserialize.
-- **A new field is `Option` or `#[serde(default)]`.** A message from an older peer, which lacks the field, still deserializes. So does a row stored before the field existed.
-- **Every enum that's read as data has a `#[serde(other)] Unknown` variant, and an envelope type has none.** Statuses, kinds, events and blocks are read as data. Without the variant, one new value fails the whole frame. Envelope types, such as `HubFrame` and `ClientResponse`, have none, because a reader could do nothing sensible with an unknown one. A client receives a new kind of response only by sending a new request.
-- **Code that receives `Unknown` never treats it as a value this build knows.** It skips the value, shows something neutral or rejects it, and it never panics. It checks that a value is known before comparing it with another that could also be unknown, because two `Unknown`s compare equal whatever they stood for. It doesn't send an unknown value to a peer to act on, because the peer would read only `Unknown`. *Not built:* a launch in an approval mode the hub doesn't know runs with full access, and a new workspace's first chat compares two efforts without checking that either is known.
-- **A new request needs no new version, and its caller handles `ErrorCode::Unsupported`.** A hub, a worker or a provider returns `Unsupported` for a request it doesn't know or can't deserialize, and keeps the connection open. A client checks `is_unsupported()` and hides or disables the feature that needed the request. A hub does without the request, or passes the error to whoever asked. No peer sends a list of what it supports until something needs one. A reply its reader can't deserialize ends the request with an error, so the request doesn't wait until the connection closes. *Unconfirmed:* a reply that can't be read.
-- **A request that changes something is safe to send twice, and its reply reports only what the hub has recorded.** A sender can then retry after a disconnect or a lost reply. The request either has the same effect however often it's applied, such as `session_close`, or carries an ID its sender chose, which the receiver records once, as a prompt carries `client_msg_id`. Whatever happens after the reply reaches clients through the log and the records. A worker's asks to its hub follow the same rule, because a worker that outlives its hub sends each unanswered ask to the next one. What's pressed in a terminal is the one request that's never safe to send twice. *Not built:* cancelling a turn and running setup again carry no ID.
-- **A request that ends with a record removed replies with the record as it last was, and the feed says the record is gone.** The reply keeps the form an older client expects. A client drops the older of the two, whichever arrives first. Sending the request again, or following the record, returns `NotFound`, which a client reads as the record being gone and doesn't report as a failure. For example, `session_close` on a chat nothing was sent in deletes the chat and replies with the session. *Unconfirmed.*
-- **Where clients of one version read a copy in two forms, a newer client says in its request which it reads, in a field an older hub ignores, and the hub sends each subscription one form.**
-- **A field leaves a form once every version the hub speaks reads the form without it, as it reads a field that's empty.** So a hub stops sending a field only once no client it talks to needs it, and a client of an earlier version still reads what it's sent. For example, a workspace's record stopped carrying its branches once the hub spoke only versions that read them as an observation, and whose clients read a record without them. *Unconfirmed.*
-- **A field every peer sends stays optional only where the product can do without it.** Once no peer a build can meet leaves a field out, and no stored row lacks it, what decides is what a reader would do without it. Where it has an honest reading, such as a list that reads as empty, the field keeps its default, which is also what lets it leave the form later. Where it has none, such as an event's place, which a chat's log is held by, the field is required, so a message without it fails to read, where a default would invent a value. A required field can't leave its form without a break. *Unconfirmed.*
+**A message has one serde form in `protocol`.** Changes affect both the wire and SQLite. Check compatibility with stored rows as well as older peers.
+
+### Fields and variants
+
+- Add fields as `Option` or with `#[serde(default)]` so older data still reads.
+- Once every supported peer sends a field and every stored row has it, keep a default only if absence has a valid meaning. Otherwise require it. A required field can only be removed at a break. *Unconfirmed.*
+- Stop sending a field only when every version the hub speaks can read the form without it. *Unconfirmed.*
+- Give data enums `#[serde(other)] Unknown` so a new variant doesn't invalidate a frame. Envelopes such as `HubFrame` and `ClientResponse` have no fallback. Only a new request can elicit a new response type.
+- Skip, reject or display an unknown value neutrally. Never panic or forward it for action. Check that both operands are known before comparing them, since distinct unknowns compare equal. *Not built:* an unknown approval mode can launch with full access, and a new workspace's first chat compares unchecked efforts.
+
+### Requests and replies
+
+**New requests need no version bump.** A hub, worker or provider returns `ErrorCode::Unsupported` for an unrecognized or undecodable request and keeps the connection open. Clients use `is_unsupported()` to hide or disable the feature. The hub can omit the operation or pass the error back. Avoid capability lists until needed.
+
+Fail an unreadable reply's request immediately. Otherwise the caller can wait until disconnection. *Unconfirmed.*
+
+**Make mutations safe to retry.** They must be idempotent or carry a sender-chosen ID that the receiver records once, such as `client_msg_id`. Workers resend unanswered requests to a replacement hub. Never replay terminal input. *Not built:* cancellation and rerunning setup lack IDs.
+
+Replies report only what the hub has recorded. Later outcomes arrive through records and events.
+
+A deletion replies with the last record for compatibility. The feed reports its removal. Clients keep the newer revision regardless of arrival order. On retry or follow, `NotFound` means the record is gone and needs no error message. *Unconfirmed.*
+
+When clients of the same version read different forms, indicate the desired form in a request field older hubs ignore. Send one form per subscription.

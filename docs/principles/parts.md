@@ -1,27 +1,31 @@
 # The parts and what each one does
 
-These rules say which process does which job: hubs, workers, providers and clients. `docs/reference/terms.md` defines each part.
+**Each workspace belongs to one hub.** The hub owns its state, the worker runs its processes and the provider manages the instance.
+
+**Clients talk only to hubs.** A client never accesses git, a terminal or an agent directly.
 
 ## Hubs
 
-- **A hub owns the state, and a worker does the work.** The hub stores workspaces, sessions and their event logs, and serves the API. A worker runs a workspace's agents, terminals and git, and reports events to its hub. For example, when a workspace is created, the hub records it and tells a worker to create the worktree and start the agent. A workspace belongs to one hub.
-- **Every hub runs the same code and serves the same API, wherever it runs.** A local hub, a self-hosted hub and a hosted hub differ only in storage and authentication. Separate local and cloud code would duplicate every feature. *Not built:* the hosted hub.
-- **The hub is a separate process that outlives every client, so whatever must happen with no client connected is the hub's job.** Closing the app stops no agent. For example, the hub sends a queued prompt when a turn ends. When the hub's settings allow a tool use that an agent asks about, the hub approves it itself, because the agent waits on the hub whether or not a client is open.
-- **The hub doesn't know what starts, updates or stops it.** Who does that depends on where the hub runs: a client, for a local hub that was started on demand, and a person, systemd or Docker, for a hub someone runs themselves. The hub only reports its status and shuts down cleanly on `SIGTERM`. It has no desktop mode and doesn't depend on the app.
-- **The hub replies from what it holds without starting a worker, wherever that can say.** Then a workspace nobody is using doesn't keep a worker running. For example, the hub holds a workspace's branches and where each is pushed, as its worker last sent them, so the hub works out which pull request is the workspace's with no worker.
-- **What the hub does by itself never undoes what a person chose.** For example, the hub's checks leave an installation the person disconnected as disconnected, though GitHub still lists it, and only the person changes the default GitHub account once there's one. *Unconfirmed.*
+- Every hub serves the same API and runs the same code. Local, self-hosted and hosted hubs differ only in storage and authentication. *Not built:* hosted hubs.
+- The hub stores workspaces, sessions and event logs. It handles anything that must continue without a client, including queued prompts and automatic approvals. Closing the app stops no agent.
+- The hub runs independently of whatever starts, updates or stops it. It reports status and shuts down cleanly on `SIGTERM`.
+- Answer from stored state whenever possible. Reading an idle workspace shouldn't require starting a worker.
+- Automation preserves explicit choices. For example, discovering a disconnected installation again doesn't reconnect it. Only the user changes an existing default GitHub account. *Unconfirmed.*
 
 ## Workers and providers
 
-- **A worker gets what only its machine has, and the hub gets what comes from people and from GitHub.** A worker reads what git reports about its checkouts and worktrees, their files, its processes and the machine's own `gh` login. The hub runs no git. It calls GitHub itself, so GitHub's data is available with no worker running, and every client and agent reads the same data. The hub reads the `gh` login on its own machine, and on no other, once a person connects it as a GitHub account, since an account's token has to be there with no worker running.
-- **Each workspace has its own worker, in its own process and provider instance.** A crash in one workspace doesn't affect another, and sandbox providers already give each workspace its own machine. The worker is a separate process even on the hub's machine, so a remote worker changes only the transport.
-- **No provider is special, and any hub can use any provider.** The hub reaches the local provider as it reaches any other: over the provider protocol, to a program in a separate process. Then every workspace uses the protocol, and a new provider is only a new program. *Not built:* the hub runs the local provider inside itself, through the `Provider` trait.
-- **Every worker dials its hub, wherever it runs, and no provider sits between them.** The provider puts the worker on its machine with a ticket the hub gives it, and the worker connects to the hub with the ticket, as `docs/decisions/workers-dial-the-hub.md` says. So a provider only makes and ends machines, and its program can stop without stopping its workers.
-- **The hub runs every provider's program itself, and each provider reaches its machines its own way,** as `docs/decisions/providers-reach-their-own-machines.md` says. For example, a cloud provider calls its API, and the hub works the same whether a provider's machines are VMs on the hub's machine or on another.
-- **A provider works only with its own hub's instances.** The hub makes an ID once, keeps it, and gives it in its hello to each provider, so several hubs can share a host. *Not built:* the hub listing a provider's instances as it starts, and reporting any that none of its records names rather than destroying it, since a database restored from a backup has no record of an instance made since, which can hold live work.
-- **A provider declares its capabilities and its workers' environment, and the hub assumes neither.** For example, a provider declares whether its workers share the hub's filesystem. A provider that doesn't declare it gets `WorkerFilesystem::Separate`, so the hub never sends it a path on the hub's disk.
+**Each workspace gets a separate worker process and provider instance**, even on the hub's machine. A crash stays within one workspace.
+
+Workers run agents, terminals and git, report events and read machine-local state, including files and the machine's `gh` login. The hub runs no git. It handles user input and calls GitHub directly, so data stays available without a worker. It reads a connected `gh` login only on its own machine.
+
+**Any hub can use any provider.** The hub runs each provider as a separate program over the provider protocol. The provider decides [how to reach its machines](../decisions/providers-reach-their-own-machines.md). *Not built:* the local provider runs inside the hub through `Provider`.
+
+- Give the provider a ticket to deliver to the worker. The [worker dials the hub](../decisions/workers-dial-the-hub.md) directly, so stopping the provider leaves workers running.
+- Scope instances to the persistent hub ID sent in each hello. On startup, list instances and report unknown ones. Destroying them could lose live work after restoring a backup. *Not built:* startup reconciliation.
+- Use the capabilities and environment the provider declares. Default to `WorkerFilesystem::Separate` so a worker never receives a hub path unless the filesystem is shared.
 
 ## Clients
 
-- **Clients talk only to hubs.** A client never touches git, a terminal or an agent directly. For example, the desktop app requests a diff from the hub, and the hub fetches it from the worker.
-- **A hub treats every client whose key is listed as its user, however the key was listed.** Every client dials the hub over iroh, and the hub admits it by its key, on either of its endpoints, as `docs/decisions/clients-dial-the-hub.md` says. A client on the hub's machine is listed by writing its key to the hub's data directory, which only the hub's user can do, and a device on another machine by pairing, with the single-use code from `roundhouse device pair`. Each is in the same file, and can stop, restart and update the hub and pair and revoke devices, and `hub_status`, `hub_shutdown` and `hub_restart` work for it without a hello. *Built:* the hub admits a client by its key, on its loopback endpoint and on the one with relays, and pairs a device by key. The desktop app and the CLI dial the hub on their machine.
+[Clients dial the hub](../decisions/clients-dial-the-hub.md) over iroh. Both the loopback and relay endpoints admit listed keys. A local client registers its key in the hub's user-only data directory. A remote device pairs with a single-use code from `roundhouse device pair`.
+
+Every listed client acts as the hub's user. It can stop, restart and update the hub and pair or revoke devices. `hub_status`, `hub_shutdown` and `hub_restart` require no hello.
