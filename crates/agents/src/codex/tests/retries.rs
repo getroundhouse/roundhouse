@@ -66,6 +66,19 @@ fn outcomes(output: &[AgentOutput]) -> Vec<&EventBody> {
         .collect()
 }
 
+fn only_failure(output: &[AgentOutput]) -> &RequestFailure {
+    let events = outcomes(output);
+    let [
+        EventBody::RequestFailed { subagent: None, failure, again: None },
+        EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: true, .. },
+    ] = events.as_slice()
+    else {
+        panic!("{events:?}");
+    };
+    assert!(errors.is_empty());
+    failure
+}
+
 #[tokio::test]
 async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
     let problem = |info: Value| json!({"message":"Please try later.","codexErrorInfo":info});
@@ -91,16 +104,30 @@ async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
         }
         actions.push(end);
         let output = play(actions).await;
-        let events = outcomes(&output);
-        let [
-            EventBody::RequestFailed { subagent: None, failure, again: None },
-            EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: true, .. },
-        ] = events.as_slice()
-        else {
-            panic!("{events:?}");
-        };
-        assert!(errors.is_empty());
+        let failure = only_failure(&output);
         assert_eq!(*failure, RequestFailure { message: "Please try later.".into(), kind, resets_at_ms: None });
+    }
+}
+
+#[tokio::test]
+async fn a_failed_credential_command_explains_how_to_recover_once_without_showing_the_command() {
+    for (reason, kind, advice) in [
+        ("account", FailureKind::SignIn, "Connect again"),
+        ("renewal", FailureKind::Unknown, "Try again"),
+        ("unreachable", FailureKind::Unknown, "Try again"),
+    ] {
+        let report = json!({"roundhouse_codex_login":reason});
+        let problem = json!({"codexErrorInfo":"other","message":format!(
+            "provider auth command `/private/roundhoused` exited with status exit status: 1: {report}"
+        )});
+        let output =
+            play(vec![turn("thread", "root-turn", "inProgress"), error(false, &problem), failed(&problem)]).await;
+
+        let failure = only_failure(&output);
+        assert_eq!(failure.kind, kind);
+        assert!(failure.message.contains(advice));
+        assert!(!failure.message.contains("/private"));
+        assert!(!failure.message.contains("roundhouse_codex_login"));
     }
 }
 
