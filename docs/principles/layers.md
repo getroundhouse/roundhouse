@@ -1,21 +1,48 @@
 # Crates and layers
 
-These rules say which crate can depend on which, how code is layered inside the hub and the worker, and how an error crosses the layers. `tools/policy` checks most of the rules about crates against the real dependency graph, so `cargo test` fails when a new dependency breaks one. `docs/standards/rust.md` has the rules that apply to every crate and module.
+`tools/policy/tests/policy/dependencies.rs` checks the dependency graph. See [the parts](parts.md) for process boundaries.
 
-- **`protocol` does no IO and has no UI.** Every crate depends on it, so it has to stay small and stable.
-- **`terminal-state` does no IO and has no UI, and only the worker builds it.** It's the worker's copy of each terminal, from Ghostty's `libghostty-vt`, and no client builds either, so a client shows only the rows the worker sends, and no client needs Zig to build. Dev-only test harnesses may build it, such as `test-worker`'s optional `terminals` feature (enabled by `test-hub`) and `client-core`'s unit tests, never a client crate or client feature.
-- **`test-worker` and `test-hub` are dev-only.** No production crate or binary depends on either. `test-worker` speaks the worker protocol in memory with no dependency on `hub` or `client-core`, and `test-hub` joins `hub` (`testing`), `test-worker` (`terminals`), and `client-core` in memory for tests and galleries without pulling hub or Ghostty code into any client build.
-- **`hub` and `worker` don't depend on each other, and `hub` doesn't depend on `agents`.** A hub and a worker talk only over the worker protocol, so a worker on another machine changes only the transport. Only `apps/daemon` builds both, since `roundhoused` runs as either.
-- **No client depends on `hub`, `github`, `tool-sign-in`, `tool-server-http`, `worker`, `agents` or `providers`.** A client reaches a hub only through `protocol`, so the compiler enforces that clients talk only to hubs, as `docs/principles/parts.md` says.
-- **GPUI stays in `transcript`, `client-ui`, `dictation-ui`, `terminal-view`, `code-view`, `image-view`, `look` and `apps/`.** Nothing under `hub`, `github`, `tool-sign-in`, `tool-server-http`, `worker`, `agents` or `providers` depends on GPUI or gpui-kit, so the hub and the worker build on Linux without it.
-- **`client-core` uses no GPUI and no async runtime.** It's built from blocking calls and channels. That keeps GPUI's executor out of it, and a native mobile client stays possible if GPUI doesn't work out on mobile.
-- **`client-core` and the iPhone app start no process.** Every client builds `client-core`, and a phone never starts a hub. So starting a hub on this machine is in `local-hub`, which only the desktop app and the CLI build. Neither `client-core` nor the iPhone app depends on `local-hub`, `process` or `private-files`.
-- **`dictation`, `model-asr-nemotron`, `speaking`, `phonon`, `models`, `sound`, `fetching` and `now-playing` use no UI, no async runtime and none of the workspace's other crates but each other.** So any client on any device can use them, such as the iPhone app. `dictation` depends only on `model-asr-nemotron`, the engine that hears its recordings, on `models`, for downloading the engine's files, and on `sound`, for the microphone and quieting what's playing. `model-asr-nemotron` depends only on `models`, so it knows nothing of recordings or the microphone. `speaking`, which reads text out, depends only on `phonon`, the engine that speaks, and on `sound`, for the speakers, and `phonon` only on `models`, so it knows nothing of the speakers. `models` depends only on `fetching`, with its `download` feature, to download a model, and `sound` only on `now-playing`, to pause what's playing. *Unconfirmed.*
-- **`video` decodes with no UI, no async runtime and none of the workspace's other crates,** so any client on any device can play a video an agent made, the iPhone app among them. What its build script compiles of libvpx is `libvpx-build`'s, which only that script builds. *Unconfirmed.*
-- **`conversation` joins `client-core`'s conversation mode to `speaking`'s voice, for every client, with no UI and no async runtime.** `client-core` decides which replies to read, tells the hub how far each was heard, and says what the bar shows, with no audio, so the command line never builds a voice. `conversation` reads what it decides with Phonon, and fetches Phonon's files the first time, so the desktop app and the iPhone app share one join rather than each writing it. It depends only on `client-core`, `speaking` and what they build. *Unconfirmed.*
-- **Logic that every client needs is in `client-core`, and a view only draws it and passes input on.** Then the CLI, the desktop app and a mobile app behave the same without each implementing the logic. For example, `client-core`'s `Approval` says what an approval request asks and builds the `Decision` that answers it. `client-core` also words, for a person, what it means when the hub didn't do what was asked. What it holds is named for what the product has, in the words of `docs/reference/terms.md`, not for one client's views, so every client can use it: `hints::Field::Composer` is any client's composer, not the desktop app's text box. What every app keeps on its device, such as its preferences, is there too, with no UI, as `docs/principles/state.md` says. *Unconfirmed:* that it's there, since the CLI keeps none of it.
-- **What every app draws of a hub's workspaces and chats is in `client-ui`,** such as a workspace's mark, a pull request's chip and the picker of a chat's model, so the desktop app and the iPhone app draw each the same way rather than each keeping a copy that drifts from the other. `transcript` keeps what's drawn from a chat's history and its texts, such as a proposal's page and the panel a question is answered in.
-- **Each kind of content is drawn by one viewer, which every place that shows it hosts.** A kind is what's shown, such as an image, a video, lines of code, Markdown, a diff or a command's output. A place is where it's shown, such as a reply, a proposal, the file tab or the diff. The viewer is built once, in a crate that every client showing the kind can depend on. It has two forms where the kind needs them: fitted to where it sits, and opened, with room to zoom or scroll. A place chooses the form, and gives the viewer what only the place knows, such as where the bytes come from. It adds no drawing of the kind. So an image zooms the same way, with the same keys, opened from a file or from a proposal, a fix reaches every place at once, and a new place shows every kind from the day it's added. A video is the model: one `VideoPlayer` plays it in a reply, in a proposal and in the file tab. Two viewers of one kind drift apart, and each ends up lacking what the other has.
-- **Dependencies point inward: handlers call operations, and operations call stores and integrations.** A handler, in `hub::server` or `worker::serve`, parses a request, calls one operation and maps its result. An operation holds the logic, in one module per area. The store, `hub::store`, holds all the SQL. An integration talks to one outside system, as `docs/principles/outside-systems.md` says. A layer returns a lower layer's type where it means the same thing, instead of copying it.
-- **Hub and worker operations return `protocol::client::ApiError`, the error both protocols carry.** Its `ErrorCode` is a closed set of meanings, such as `NotFound` and `Conflict`, and not a set of transport statuses, so a second enum that mapped onto it would only be a copy. Callers and tests match `code`, and `message` is for people. A condition that callers must tell apart gets a new `ErrorCode`.
-- **Each crate converts lower errors to `ApiError` in one place, an `impl From<…> for ApiError`.** The mapping then reads as one table, and that place logs `Internal` failures with their source. A lower layer keeps its own error type when `ApiError` would lose the cause. `hub::store` has its own enum, because `ApiError` holds only text and would discard the SQLite error.
+## Dependencies
+
+- `protocol` and `terminal-state` have no I/O or UI. Only workers and test harnesses build `terminal-state` and Ghostty. Clients render rows without needing Zig.
+- `hub` and `worker` communicate only through the worker protocol. Neither depends on the other. The hub also excludes `agents`. Only `apps/daemon` builds both roles.
+- Clients reach the hub through `protocol`. They never depend on `hub`, `github`, `tool-sign-in`, `tool-server-http`, `worker`, `agents` or `providers`.
+- Keep GPUI and gpui-kit in `transcript`, `client-ui`, `dictation-ui`, `terminal-view`, `code-view`, `image-view`, `look` and the graphical apps.
+- `test-worker` and `test-hub` are development dependencies only. `test-worker` implements the worker protocol in memory without `hub` or `client-core`. `test-hub` connects all three for tests and galleries.
+
+## Clients
+
+**Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input. Blocking calls and channels keep the core independent of GPUI and async runtimes.
+
+Only desktop and the CLI build `local-hub` to start a local hub. Neither `client-core` nor the iPhone app starts processes or depends on `local-hub`, `process` or `private-files`.
+
+Storage shared by apps belongs in `client-core`, even when the CLI doesn't use it. See [device state](state.md). *Unconfirmed.*
+
+`client-ui` draws shared workspace and chat controls. `transcript` draws chat history and its texts, including proposals and questions.
+
+**One viewer per content kind, shared by every host.** A file tab, reply or proposal supplies the source and chooses a fitted or expanded view. The viewer owns rendering and interactions so zoom, scrolling and keys agree everywhere. Put it in a crate every host can use.
+
+## Audio and video
+
+Keep these crates independent of UI and async runtimes so any client can use them. The table lists the allowed direct dependencies within the Cargo workspace. *Unconfirmed.*
+
+| Crate | May depend on |
+|---|---|
+| `dictation` | `model-asr-nemotron`, `models`, `sound` |
+| `speaking` | `phonon`, `sound` |
+| `model-asr-nemotron`, `phonon` | `models` |
+| `models` | `fetching` with `download` |
+| `sound` | `now-playing` |
+| `fetching`, `now-playing` | None |
+
+`client-core` decides which replies to read, reports playback progress and controls the conversation bar. Keep audio out of it so the CLI builds no voice. `conversation` connects this logic to `speaking` and fetches Phonon's files on first use. It depends only on those two crates and their dependencies. *Unconfirmed.*
+
+`video` has no runtime dependency on another workspace crate. Only its build script uses `libvpx-build` to compile libvpx. *Unconfirmed.*
+
+## Hub and worker operations
+
+Handlers in `hub::server` and `worker::serve` parse a request, call one operation and map its result. Operations hold the logic, one module per area. Keep all hub SQL in `hub::store` and calls to outside systems in [integrations](outside-systems.md). Reuse types across layers when the meaning is unchanged.
+
+Operations return `protocol::client::ApiError` on both protocols. Callers and tests match `code`. Reserve `message` for people. Add an `ErrorCode` when callers must distinguish a condition. Codes describe meaning independently of transport.
+
+Keep lower-level errors when conversion would lose the cause. Centralize each crate's mapping in `impl From<…> for ApiError` and log `Internal` failures there with their source.

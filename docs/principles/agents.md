@@ -1,26 +1,39 @@
 # Agents, their adapters and the worker's tools
 
-These rules say how the hub and clients deal with each kind of agent through its adapter, what a chat can ask of an agent, and how an agent uses Roundhouse's own tools. `docs/reference/` has what each agent's CLI does.
-
 ## Adapters
 
-- **Only an agent's adapter knows that agent's protocol and its tools' names.** The adapter records each fact as a typed event or field, and the hub and clients read the typed form. For example, the adapter stores a tool call as a `Call` and its result as a `CallOutput`, so every client draws every agent's calls the same way. A tool that no other variant fits is a `Call::Other`.
-- **An adapter drops a line only by naming its kind and why, never by a pattern.** A dropped line is gone. A line the adapter doesn't recognize becomes an `AgentOther` event with its raw line, for a later build to translate. So `AgentOther` holds only what isn't understood yet.
-- **Agent output is untrusted input.** A normalizer, such as `agents::claude::normalize`, takes any line without panicking. When an agent's text names a file, the worker resolves every symlink before it checks that the file is inside the worktree.
-- **What's specific to one kind of agent is in its adapter's description, and neither the hub nor a client branches on the kind.** The `agents` crate writes each kind's `AgentDescription` beside its adapter. The hub doesn't depend on `agents`, so the daemon's `main` passes the descriptions in, and clients get them from the hub with `agent_list`. No client keeps its own list of what an agent offers. For example, the command a person runs to make an agent's login token is a fact about the agent's CLI, so it's in the description.
-- **An adapter turns off state its agent keeps past its process, where the agent allows it.** An agent's memories and schedules carry from one conversation to the next on the worker's machine. Roundhouse has no record of them, and an instance that's destroyed and created again loses them.
+**Only the adapter knows an agent's protocol and tool names.** Normalize output into typed events and fields. Use `Call` and `CallOutput` for tools, with `Call::Other` for calls that fit no specific variant.
+
+- Treat output as untrusted. Normalizers must accept any line without panicking. The worker resolves symlinks before checking that a referenced file is inside the worktree.
+- Drop a line only by identifying its kind and giving a reason. Never discard by pattern. Preserve unrecognized raw lines in `AgentOther` events for later translation.
+- Describe differences in `AgentDescription` beside the adapter. The daemon supplies descriptions to the hub, and clients get them through `agent_list`. Neither branches on agent kind or maintains a separate catalog.
+- Where possible, disable agent state that outlives the process, such as memories and schedules. Roundhouse can't track it or restore it after an instance is replaced.
 
 ## What a chat asks of an agent
 
-- **The hub checks what a client asks of an agent against what the agent's run claims, and rejects it before sending it.** A request the agent can't take is then rejected, and not lost on its way. For example, each `Control`, which is a request to a running agent, names the capabilities it needs, and the hub rejects one that the run doesn't claim. A client reads a run's claims from the session's record, and offers only what they allow.
-- **What Roundhouse owns isn't a capability.** The queue, how conversations are named, worktrees and signing in to an account are Roundhouse's, so no agent keeps a second record of them.
-- **Every session names its model, approval mode and effort, and every launch passes all three.** None is left to the agent's CLI.
-- **Everything else an agent's CLI reads from its own settings, and Roundhouse keeps no copy of them.** The CLI reads them from the machine it runs on and from the repository. On a person's own machine, every account an agent runs under shares that machine's settings, such as `advisorModel`, which turns on Claude Code's advisor. On a worker the provider manages, a setting someone wants reaches the agent through the repository, such as in its committed `.claude/settings.json`. So each setting is changed in one place, the CLI's settings, and Roundhouse doesn't keep a second copy in step across accounts and machines.
-- **The hub's tool servers are apart from those in a CLI's own settings.** The hub sends each worker the servers its project has, and the worker passes them to each agent at launch. It never copies one from a CLI's settings, changes one there or turns one off, so what a person set up for the CLI works as it does in a terminal. For example, a person who has Linear in both has two servers, and where their names are the same, the CLI decides which it uses. `docs/decisions/hub-holds-tool-servers.md` has the design, and `docs/decisions/project-tool-servers.md` which servers a project has.
-- **A running agent is asked to connect again to one of the hub's servers that's signed in to or edited, if it needs to and its run claims it can be.** Every agent is given each server its project has at launch, signed in to or not, so its CLI has the server. The hub asks once for each change, once the agent's worker has said it has the server as it is, and only for a server its worker says is the hub's. An ask counts as that once only when it reaches the agent, as a person's Reload does: one that doesn't, as where the agent's turn has started or its worker's connection is lost, is asked again the next time the hub looks, and one the agent refuses, or takes and then fails to connect, isn't. A run that says it isn't connected to it needs to whatever changed but its name. One that is, and claims that, needs to for one whose tools may be others: one moved to another URL, one with another query, or one the person saved though the hub couldn't use it. It's asked once its turn ends, whatever changed, or at once if it's on none, since connecting can fail its calls to the server and holds up what the person sends it. Until then, what the hub keeps of its servers says which it's to connect to once its turn ends. Clients show what the hub says, and none works it out for itself. So a renewal, a rename and a key that its calls have already ask nothing, and no prompt waits behind a connection nobody needed. What comes of it is what the run says of its servers, and never an error in the chat. A person can have any of a run's servers connected to again too, and one it's connected to where the run claims that. It's never asked of the worker's server, since where connecting fails, the Claude CLI doesn't ask after its running tasks again until it's connected to. A run that doesn't claim it isn't asked: Antigravity's CLI tries a failed server again by itself. *Unconfirmed:* asking a run once more after the hub restarts, since nothing keeps what it was asked.
+**The current run's claims determine what's available.** Clients offer only what the session record says the run supports. The hub checks each request's required capabilities before forwarding it and rejects unsupported requests. Roundhouse owns queues, conversation names, worktrees and account sign-in independently of agent capabilities.
+
+Every launch specifies the session's model, approval mode and effort. The CLI reads other settings from the machine and repository. Accounts on one machine share machine settings. Use repository settings for managed workers. Roundhouse keeps no second copy.
+
+## Tool servers
+
+The hub sends the worker the full set of [servers assigned to its project](../decisions/project-tool-servers.md) on connection and whenever the set changes. At launch, the worker passes every server to the agent, even before sign-in. Keep [hub-managed servers](../decisions/hub-holds-tool-servers.md) separate from the CLI's configuration. Leave that configuration untouched and let the CLI resolve name collisions.
+
+**The hub decides when a running agent needs to reconnect.** Reconnect automatically only after the worker confirms that the hub manages the server and that the worker has applied the update. A matching name alone is insufficient. Require the run to support reconnecting in its current state.
+
+| Run's connection | When to reconnect automatically |
+|---|---|
+| Disconnected | Sign-in or an edit beyond a rename |
+| Connected | The tools may have changed, as with a new URL or query, or a forced save after a failed check |
+
+A renewal, rename or key already used by the run's calls needs no reconnect. Ask as soon as the agent is between turns because reconnecting can interrupt calls and delay prompts. Clients display the hub's pending reconnects and the run's reported outcome. Keep automatic reconnect errors out of the chat.
+
+Count one delivered request per change. Retry undelivered requests when next eligible. A refusal or failed connection counts as delivery. A manual Reload counts too. *Unconfirmed:* after a hub restart a run may be asked again because delivery isn't persisted.
+
+Users can reload any server the run supports reloading, including a connected one. Never reconnect the worker's tool server. A failed reconnect can prevent Claude from checking running tasks.
 
 ## The worker's tools
 
-- **A tool call reaches only the project of the worker that served it.** The hub knows which project each worker's workspace is in, and replies to an ask only for that project's workspaces and chats. A project's tool servers keep to the same line, so an agent in one project can't read what another's tools returned, or send its chats text they'd act on.
-- **A tool's result is written for the agent, in full, separately from what the app shows.** An agent reads the result as text and misreads what a person wouldn't. For example, an agent reads a pull request that's in the merge queue as merged.
-- **The instructions every agent gets don't depend on which of the worker's tools the agent has.** The system prompt states only what's true with or without the tools, because the Claude CLI keeps a chat's first system prompt until the chat is compacted, and an agent's tools are set at every launch. The system prompt and the instructions each of the worker's servers gives describe its tools as a group, so adding a tool changes neither.
+- Restrict calls to the project of the serving worker's workspace. The hub enforces the same boundary for project tool servers.
+- Write complete results for the agent separately from the app's presentation. In particular, distinguish a queued pull request from a merged one.
+- Keep the shared system prompt valid with or without each tool. Claude can retain the first prompt until compaction while tools change at each launch. Describe tools as a group in the prompt and server instructions.

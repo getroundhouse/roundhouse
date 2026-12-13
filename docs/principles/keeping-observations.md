@@ -1,23 +1,26 @@
 # Keeping observations
 
-These rules cover how an observation, the hub's copy of what others own, reaches the hub, where the hub keeps it, and how a client keeps its copy. `docs/principles/observations.md` says what an observation is, what it holds and how fresh it says it is. It also says that what the hub reads from an outside system is a cache, the one these rules keep observations in. `docs/principles/outside-systems.md` says how the hub reads GitHub.
-
 ## Where it comes from
 
-- **What a worker watches reaches the hub only from the workspace's current worker, and each report replaces the one before it whole.** A report from a worker that's been replaced is dropped, and nothing is merged. For example, a worker sends every branch of its worktree each time one moves. *Unconfirmed.*
-- **What an agent says only part of at a time is merged with what's kept, rather than replacing it, each part as it was last heard, with when.** So a part heard earlier, as one a worker sends again to a hub that connects, never replaces one heard later, and a hearing that says the same again of each part tells no client. For example, an agent says some of its account's usage limits at a time, and each window is kept as it was last said. *Unconfirmed.*
-- **What an agent says outside its log, such as how full its context is, is as of when it said it, and never current, though the run that said it goes on.** Only what the session's current run says counts. *Unconfirmed.*
-- **What's only true of a run, such as which tool servers its agent has, goes as the run ends and as another starts.** It's then not known, until the next run says.
+- **Worker reports replace the previous reading in full.** Accept them only from the workspace's current worker. *Unconfirmed.*
+- **Merge partial agent reports by part and timestamp.** A replay must never overwrite a newer reading. Repeating a value doesn't notify clients. Account usage limits, for instance, can arrive one window at a time. *Unconfirmed.*
+- **Accept a session's reports only from its current run.** Reports outside the log are `AsOf` even while the agent runs. *Unconfirmed.*
+- Clear facts valid only for one run, such as its tool servers, when the run ends or a new one starts. They stay unknown until reported again.
 
 ## Where the hub keeps it
 
-- **The cache is a file apart from the hub's database, which the hub empties rather than migrates.** It has its own version. When the version isn't the hub's, as after an update that changes the cache's form, the hub empties it and reads GitHub again, so the cache needs no migration and no copy before one.
-- **Every observation is kept in that cache, and in memory, each kind under its own version, but what doesn't outlast the hub, such as which build a worker is, which is kept only in memory.** A hub that starts again has each as of when it was read, and a change to one kind's form empties only that kind. What the hub can't ask for again is then not known until its owner next says it, and for good if it never does, as with the email of an account whose login has gone from every machine. *Not built:* a workspace's lines added and removed, its changed files, its branches and its other worktrees', what GitHub says of a chip's issue or pull request and of a workspace's pull request, whether the default GitHub account can push to a repository, what GitHub calls a GitHub account's user and what its profile says, what GitHub says of a GitHub App and where each of its installations is, what an agent offers where a chat would launch, who an agent's account is, an account's usage limits, how full an agent's context is, its to-do list and its tool servers, what the API's cache holds of a conversation, and what each open wait last read, are the only observations the hub keeps in it, and which build a workspace's worker is and the release the update feed offers, the only ones kept just in memory.
-- **An observation of one of the hub's records goes with that record, and is kept only while the database says the record is there, so what's said of it after it's gone is dropped, whoever says it.** It's forgotten as the record goes. A workspace's lines, its changed files and its branches go with its worktree, which goes as the workspace is archived and is back once it's restored. What GitHub says of a workspace goes with the workspace, since Home draws an archived workspace's pull request.
-- **What the hub observes that no view draws is kept by the hub and sent to no client.** For example, the name and email GitHub's profile of a GitHub account's user shows, which reach workers only as git's author for commits. *Unconfirmed.*
-- **What's read from GitHub is kept by what it describes, and each observation of it is worked out from that, kept as its own kind, and gone once what it's worked out from is forgotten.** So a workspace's own pull request that's named in a chip is read once, into GitHub's part of the cache, under that part's version, while each level it's sent at has an observation of it. For example, a chip's observation is worked out from the summary GitHub's part keeps, and goes once that part forgets the summary, as it does what nothing has asked for in a week.
+**The cache is disposable and separate from the hub database.** A file version mismatch empties the cache. A change to one kind's format invalidates only that kind. Neither needs a backup or migration.
+
+Keep observations in memory and in the cache file. On restart, restore each as of its last read. Keep values that expire with the hub only in memory. A discarded value the hub can't request stays unknown until its owner reports it again, possibly forever.
+
+*Not built:* coverage is partial. The types implementing `Kind` in `crates/hub/src/hub/observations/` define what is cached. `IN_MEMORY_ALONE` marks exceptions, including the worker build and offered release.
+
+**Forget observations with their subject.** Check the database before accepting a late report. Archiving a workspace removes worktree observations such as change counts, files and branches until restore. Keep GitHub observations for the archived workspace because Home still shows its pull request.
+
+Cache GitHub data once per subject. Derive separate observations for each use, such as a chip and the workspace's pull request summary. Forget them when their source expires. See [outside systems](outside-systems.md).
+
+Keep observations no view displays off the client feed. GitHub profile names and email addresses used for commit authorship go only to workers. *Unconfirmed.*
 
 ## Keeping a copy
 
-- **A client keeps an observation as it keeps a record: by revision, whichever level sent it.** So `client-core` holds records and observations one way, as `docs/principles/records.md` says of a record.
-- **A client holds each thing in the one form its hub sends it in, and reads it from that.** For example, a workspace's pull request is read from its observations.
+`client-core` keeps the newest revision, just as for a [record](records.md), regardless of subscription level. Clients read each fact in the single form their hub sends it.
