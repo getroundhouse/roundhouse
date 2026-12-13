@@ -10,6 +10,12 @@ use super::support::{
 };
 use crate::support::Ui;
 
+// The composer can show the last sentence while the recording is still ending.
+fn stopped_with(ui: &mut Ui, text: &str) {
+    ui.wait("dictation to stop", |ui| !dictating(ui));
+    assert_eq!(ui.composer_text(), text);
+}
+
 #[gpui_kit::test]
 fn another_app_in_front_while_space_is_held_forgets_it(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat(cx);
@@ -51,7 +57,7 @@ fn another_app_in_front_for_a_moment_while_space_is_held_goes_on_dictating(cx: &
     hearing(&mut ui, "fix the flaky test in");
     on_the_keyboard(&mut ui, false);
     let_go(&mut ui);
-    ui.wait("the final text", |ui| ui.composer_text() == "Please Fix the flaky test in hub.");
+    stopped_with(&mut ui, "Please Fix the flaky test in hub.");
     press_space(&mut ui);
     assert_eq!(ui.composer_text(), "Please Fix the flaky test in hub. ", "Space pressed again types");
 }
@@ -74,8 +80,7 @@ fn without_leave_to_monitor_input_another_app_in_front_stops_dictating_and_held_
     ui.send_to_back();
     ui.bring_to_front();
 
-    ui.wait("the final text", |ui| ui.composer_text() == "Please Fix the flaky test.");
-    assert!(!dictating(&mut ui), "it stops, since it can't tell when Space is let go of");
+    stopped_with(&mut ui, "Please Fix the flaky test.");
     for _ in 0..4 {
         assert!(repeat_space(&mut ui), "the repeats of Space still held type nothing");
     }
@@ -94,7 +99,7 @@ fn the_system_is_asked_to_let_the_app_monitor_input_once_space_held_has_dictated
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
     ui.click(dictation_ui::STOP);
-    ui.wait("the final text", |ui| ui.composer_text() == "Fix the test.");
+    stopped_with(&mut ui, "Fix the test.");
     assert!(!asked(&mut ui), "the microphone button needs no Space held");
 
     hold_space_to_listen(&mut ui);
@@ -103,7 +108,7 @@ fn the_system_is_asked_to_let_the_app_monitor_input_once_space_held_has_dictated
     hearing(&mut ui, "in");
     assert!(!asked(&mut ui), "the system's question would stop what's being dictated");
     let_go(&mut ui);
-    ui.wait("the final text", |ui| ui.composer_text() == "Fix the test. In hub.");
+    stopped_with(&mut ui, "Fix the test. In hub.");
     assert!(asked(&mut ui));
 }
 
@@ -124,8 +129,7 @@ fn space_let_go_of_while_another_app_is_in_front_stops_dictating_as_letting_go_d
     on_the_keyboard(&mut ui, false);
     hold_for(&mut ui, Duration::from_millis(50));
 
-    ui.wait("the final text", |ui| ui.composer_text() == "Please Fix the flaky test.");
-    assert!(!dictating(&mut ui));
+    stopped_with(&mut ui, "Please Fix the flaky test.");
     ui.bring_to_front();
     press_space(&mut ui);
     assert_eq!(ui.composer_text(), "Please Fix the flaky test. ", "Space types as it always has");
