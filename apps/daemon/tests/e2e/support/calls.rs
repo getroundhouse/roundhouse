@@ -2,7 +2,18 @@ use client_core::Connection;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::SessionId;
 
-use super::{read_all, wait_for_turn_end, wait_until};
+use super::{Gate, read_all, wait_for_turn_end, wait_until};
+
+/// A chat can show Running before delivery. Wait for the agent to take this prompt so the
+/// server change happens during its turn. Opening the gate lets it make the call.
+pub(crate) fn hold_before(client: &Connection, chat: &SessionId, gate: &Gate, call: &str) {
+    let (sent, _) = client.session_prompt(chat, &format!("hang-until:{gate}; {call}"), None).unwrap();
+    wait_until("the agent to take the prompt", || {
+        read_all(client, chat)
+            .iter()
+            .any(|event| matches!(event.body, EventBody::PromptTaken { prompt } if prompt == sent))
+    });
+}
 
 pub(crate) fn wait_for_tool(client: &Connection, session_id: &SessionId) {
     wait_until("a tool to start", || {
