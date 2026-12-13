@@ -34,7 +34,10 @@ impl UnderWay {
             SignInTo::Edited(edited) => &edited.was.id,
         };
         let stands = match &self.stands {
-            Stands::Starting(_) | Stands::Waiting(_) | Stands::Finishing(_) => SignInStands::UnderWay,
+            Stands::Starting(_) | Stands::Finishing(_) => {
+                SignInStands::UnderWay { id: self.id.clone(), can_reopen: false }
+            }
+            Stands::Waiting(_) => SignInStands::UnderWay { id: self.id.clone(), can_reopen: true },
             Stands::NoWay(no_page) => SignInStands::CameToNothing(no_page.why().to_string()),
             Stands::Failed(why) => SignInStands::CameToNothing(why.clone()),
         };

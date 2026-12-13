@@ -10,11 +10,13 @@ use crate::{CLIENT_DOCUMENT, RedirectUri};
 /// redirect the document doesn't list, or whose client's address isn't the document's address.
 #[test]
 fn the_client_document_the_site_publishes_is_roundhouses_and_lists_each_redirect_a_client_listens_at() {
-    let path = CLIENT_DOCUMENT.strip_prefix("https://getroundhouse.dev/").unwrap();
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site").join(path);
+    let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+    let published = |url: &str| site.join(url.strip_prefix("https://getroundhouse.dev/").unwrap());
 
-    let document: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let document: Value = serde_json::from_slice(&std::fs::read(published(CLIENT_DOCUMENT)).unwrap()).unwrap();
 
+    let logo = document["logo_uri"].as_str().expect("the sign-in page gets Roundhouse's icon");
+    assert!(published(logo).is_file(), "the site must serve {logo}");
     let mut redirects = vec![format!("http://127.0.0.1{REDIRECT_PATH}")];
     redirects.extend(REDIRECT_PORTS.map(redirect));
     let redirects: Vec<_> = redirects.iter().map(|redirect| RedirectUri::parse(redirect).unwrap()).collect();

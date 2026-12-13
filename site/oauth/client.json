@@ -2,6 +2,7 @@
   "client_id": "https://getroundhouse.dev/oauth/client.json",
   "client_name": "Roundhouse",
   "client_uri": "https://getroundhouse.dev",
+  "logo_uri": "https://getroundhouse.dev/assets/apple-touch-icon.png",
   "application_type": "native",
   "redirect_uris": [
     "http://127.0.0.1/callback",

@@ -172,7 +172,7 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
 
     let page = page_opened(&mut ui, None);
     ui.wait("the row to say so", |ui| ui.shows_label("mcp-card", "Linear, Signing in"));
-    assert!(!ui.has(button()), "there's nothing to press while it's under way");
+    assert!(!ui.has(button()), "the row offers to manage the current sign-in");
     assert!(plug_says(&mut ui, "MCP servers, Linear needs you to sign in"), "as the hub's record does");
     ui.click(sidebar_row(&second));
     ui.wait("the other workspace", |ui| {
@@ -180,6 +180,20 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
     });
     open_card(&mut ui);
     assert!(ui.shows_label("mcp-card", "Linear, Signing in"), "in another workspace's chat");
+    assert!(ui.shows_label("mcp-card", "Open sign-in page for Linear again"));
+    assert!(ui.shows_label("mcp-card", "Cancel sign-in to Linear"));
+    let asked = hub.asked();
+    let starts = asked.count("tool_sign_in_start");
+    ui.cx.update(|cx| cx.open_url(""));
+    ui.click("mcp-reopen");
+    assert_eq!(ui.cx.opened_url().as_deref(), Some(page.as_str()));
+    assert_eq!(asked.count("tool_sign_in_start"), starts);
+
+    ui.click("mcp-end-sign-in");
+    assert!(ui.on(button()) && !ui.has("mcp-reopen") && !ui.has("mcp-end-sign-in"));
+    ui.wait("the hub to cancel the sign-in", |_| asked.count("tool_sign_in_cancel") == 1);
+    ui.click(button());
+    let page = page_opened(&mut ui, Some(&page));
     sent_back_to(&serving, &page).follow();
     let why = "Linear, Needs you to sign in, Couldn't sign in: the sign-in was refused";
     ui.wait("why it came to nothing", |ui| ui.shows_label("mcp-card", why));

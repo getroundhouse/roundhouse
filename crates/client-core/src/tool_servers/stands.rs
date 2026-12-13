@@ -104,7 +104,7 @@ impl Stands {
             Stands::Tools(tools) => return Some(count(usize::try_from(*tools).unwrap_or(usize::MAX), "tool", "tools")),
             Stands::Connected => "Connected",
             Stands::Starting => "Connecting…",
-            Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. } => "Signing in",
+            Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay { .. }), .. } => "Signing in",
             Stands::NeedsSignIn { wanted, sign_in: None | Some(SignInStands::CameToNothing(_)), .. } => match wanted {
                 SignInFor::Use => "Needs you to sign in",
                 SignInFor::MoreAccess => "Needs you to sign in again",
@@ -126,7 +126,7 @@ impl Stands {
             Stands::Starting
             | Stands::WhenItsTurnEnds { .. }
             | Stands::NotConnected
-            | Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. } => Tone::Coming,
+            | Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay { .. }), .. } => Tone::Coming,
             Stands::NeedsSignIn { sign_in: None | Some(SignInStands::CameToNothing(_)), .. }
             | Stands::SignInFromItsCli
             | Stands::CantBeReached { .. } => Tone::Problem,
@@ -137,7 +137,7 @@ impl Stands {
     pub fn to_sign_in_to(&self) -> Option<&ToolServerId> {
         match self {
             Stands::NeedsSignIn { server, sign_in: None | Some(SignInStands::CameToNothing(_)), .. } => Some(server),
-            Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. }
+            Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay { .. }), .. }
             | Stands::NotSaid
             | Stands::Tools(_)
             | Stands::Connected
@@ -176,7 +176,7 @@ impl Stands {
             Stands::NeedsSignIn { sign_in: Some(SignInStands::CameToNothing(why)), .. } => Some(why),
             Stands::NeedsSignIn { wanted: SignInFor::MoreAccess, sign_in: None, .. } => Some("Wants more access"),
             Stands::NeedsSignIn { wanted: SignInFor::Use, sign_in: None, .. }
-            | Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay), .. }
+            | Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay { .. }), .. }
             | Stands::NotSaid
             | Stands::Tools(_)
             | Stands::Connected

@@ -92,6 +92,23 @@ pub fn mcp_servers() -> Board {
                 ]),
             ]),
         ]),
+        section("Signing in").id("recovery").of([
+            says("Closing the card leaves the sign-in running. The card and Settings share the same attempt."),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                part("Opening the page").width(300).of([
+                    screen("mcp-servers-starting-sign-in").id("starting-sign-in").cut(431, 16, 300, 126),
+                    says("Offer Cancel as soon as sign-in starts. There’s no link until the browser has a page to open."),
+                ]),
+                part("Waiting for approval").width(300).of([
+                    screen("mcp-servers-signing-in").id("pending").cut(431, 16, 300, 126),
+                    says("While the page is waiting for approval, the link opens it again. Its tooltip says “Open sign-in page again”."),
+                ]),
+                part("After Cancel").width(300).of([
+                    screen("mcp-servers-sign-in").id("cancelled").cut(431, 16, 300, 126),
+                    says("Cancel ends the attempt and keeps the card open. Choose Sign in on the same row to start again."),
+                ]),
+            ]),
+        ]),
         section("When information is missing").id("availability").of([
             says("Only show a chevron when there’s a view to open. Sign in stays on the server row."),
             across().gap(Space::XXLarge).align(Align::Start).of([

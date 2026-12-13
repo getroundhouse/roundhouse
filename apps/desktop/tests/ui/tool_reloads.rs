@@ -5,9 +5,9 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::setup::{ConnectsAgain, ListsTools, ServerState, ServerTool, ToolServerState};
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
-use protocol::fixtures::{observed, tool_server};
+use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in};
 use protocol::model::{AgentKind, RunCapabilities, RunId, SessionId, SessionStatus};
-use test_hub::{Asked, TestHub};
+use test_hub::{Asked, TestHub, ToolServerScript};
 
 use crate::support::{Ui, open_on_the_chat};
 use crate::tool_servers::{chat, named, open_card, plug_says, said};
@@ -282,17 +282,45 @@ fn focused(ui: &mut Ui<'_>, id: &'static str) -> bool {
     ui.cx.update_window(ui.handle, |_, window, _| window.try_find(id).and_then(|e| e.focused())).unwrap() == Some(true)
 }
 
-#[gpui_kit::test]
-fn the_keyboard_reaches_every_button_of_the_card_through_the_plug(cx: &mut TestAppContext) {
-    let (hub, chat) = with_servers();
-    let asked: Asked = hub.asked();
-    let mut ui = open(cx, &hub, &chat);
+fn tab_to_card(ui: &mut Ui<'_>) {
     ui.bring_to_front();
     let tabs = (1..=MOST_TABS).find(|_| {
         ui.press("tab");
         ui.has("mcp-card")
     });
     assert!(tabs.is_some(), "no stop of Tab's showed the card");
+}
+
+#[gpui_kit::test]
+fn sign_in_and_cancel_keep_the_same_keyboard_stop_while_the_page_can_be_reopened(cx: &mut TestAppContext) {
+    let (hub, chat) = chat();
+    let serving = TestHub::start_tool_server(ToolServerScript::default());
+    let mut server = named("Linear", tool_server_needing_sign_in("linear"));
+    server.url = serving.server();
+    hub.tool_servers().add(&server);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the plug", |ui| ui.has("mcp"));
+    tab_to_card(&mut ui);
+    ui.press("tab");
+    assert!(focused(&mut ui, "mcp-sign-in-linear"));
+
+    ui.press("enter");
+
+    ui.wait("the browser page", |ui| ui.has("mcp-reopen"));
+    assert!(focused(&mut ui, "mcp-end-sign-in"));
+    ui.press("shift-tab");
+    assert!(focused(&mut ui, "mcp-reopen"));
+    ui.press("tab");
+    ui.press("enter");
+    assert!(focused(&mut ui, "mcp-sign-in-linear"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_every_button_of_the_card_through_the_plug(cx: &mut TestAppContext) {
+    let (hub, chat) = with_servers();
+    let asked: Asked = hub.asked();
+    let mut ui = open(cx, &hub, &chat);
+    tab_to_card(&mut ui);
     ui.wait("the agent's servers", |ui| ui.has("mcp-reload-docs-search"));
     for button in ["mcp-reload-Notion", "mcp-reload-Runbooks", "mcp-reload-docs-search"] {
         ui.press("tab");

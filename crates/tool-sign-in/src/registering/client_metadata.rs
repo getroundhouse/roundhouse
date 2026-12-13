@@ -9,6 +9,7 @@ pub(crate) fn client_metadata(redirects: &[RedirectUri]) -> Value {
     json!({
         "client_name": "Roundhouse",
         "client_uri": "https://getroundhouse.dev",
+        "logo_uri": "https://getroundhouse.dev/assets/apple-touch-icon.png",
         "application_type": "native",
         "redirect_uris": redirects,
         "grant_types": ["authorization_code", "refresh_token"],

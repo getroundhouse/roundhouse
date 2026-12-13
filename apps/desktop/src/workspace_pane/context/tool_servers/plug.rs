@@ -10,11 +10,11 @@ use gpui_kit::{
 use look::{ButtonKind, ControlSize, IconSizing as _, Side};
 use protocol::capability::setup::ServerName;
 use protocol::client::agent::SessionReloadToolServer;
-use protocol::model::{RunId, ToolServerId};
+use protocol::model::{RunId, ToolServerId, ToolSignInId};
 
 use super::super::usage::card_over;
 use super::inspector::Inspector;
-use crate::tool_sign_in::{SignInTo, UnderWay};
+use crate::tool_sign_in::{SignInTo, ToolSigningIn, UnderWay};
 use crate::workspace_pane::composer::{Hub, Slot, middle};
 use crate::workspace_pane::{PaneEvent, WorkspacePane};
 
@@ -40,6 +40,7 @@ impl WorkspacePane {
         let said = servers.said();
         let offers = Offers {
             pane: cx.weak_entity(),
+            signing_in: self.tool_sign_in.downgrade(),
             off: self.hub == Hub::Away,
             records: self.shown.all().clone(),
             agent_name: self.agent().map(|agent| agent.name),
@@ -85,6 +86,7 @@ impl WorkspacePane {
 
 pub(super) struct Offers {
     pane: WeakEntity<WorkspacePane>,
+    signing_in: WeakEntity<ToolSigningIn>,
     off: bool,
     pub(super) records: Snapshot,
     pub(super) agent_name: Option<String>,
@@ -105,6 +107,34 @@ impl Offers {
             .on_click(move |_, _, cx| {
                 let _ = pane.update(cx, |pane, cx| pane.sign_in_to(&to, cx));
             })
+    }
+
+    pub(super) fn signing_in(
+        &self,
+        id: &ToolSignInId,
+        can_reopen: bool,
+        name: &str,
+    ) -> (Option<look::Button>, look::Button) {
+        let during = |button: look::Button, act: fn(&mut ToolSigningIn, &mut Context<ToolSigningIn>)| {
+            let (signing_in, id) = (self.signing_in.clone(), id.clone());
+            button.on_click(move |_, _, cx| {
+                let _ = signing_in.update(cx, |signing_in, cx| {
+                    if signing_in.pending(&id) {
+                        act(signing_in, cx);
+                    }
+                });
+            })
+        };
+        let reopen = can_reopen.then(|| {
+            let button = look::icon_button("mcp-reopen", ButtonKind::Quiet, ControlSize::Small, IconName::ExternalLink)
+                .stands_out(&[Side::Left, Side::Right])
+                .tooltip("Open sign-in page again")
+                .accessibility_label(format!("Open sign-in page for {name} again"));
+            during(button, |signing_in, cx| signing_in.open_page(cx))
+        });
+        let cancel = look::button("mcp-end-sign-in", ButtonKind::Outlined, ControlSize::Small, "Cancel")
+            .accessibility_label(format!("Cancel sign-in to {name}"));
+        (reopen, during(cancel, ToolSigningIn::put_away))
     }
 
     pub(super) fn reload(&self, reload: &Reload, name: &str, at: ReloadAt) -> look::Button {

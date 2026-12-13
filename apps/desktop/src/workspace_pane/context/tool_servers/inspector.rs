@@ -97,6 +97,20 @@ fn back(label: &str, focus: &FocusHandle, state: &Entity<Inspector>, window: &Wi
 }
 
 impl Open {
+    pub(super) fn focus(&self, at: usize, state: &Entity<Inspector>, window: &Window, cx: &mut App) -> FocusHandle {
+        state.update(cx, |shown, cx| {
+            let focus = shown.stops.entry(self.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
+            if window.last_input_was_keyboard() && focus.is_focused(window) && shown.tabbed.as_ref() != Some(focus) {
+                match self {
+                    Self::Tool(_) => shown.tools.scroll_to_item(at),
+                    Self::Server(_) => shown.servers.scroll_to_item(at),
+                }
+                shown.tabbed = Some(focus.clone());
+            }
+            focus.clone()
+        })
+    }
+
     pub(super) fn on(
         self,
         at: usize,
@@ -105,17 +119,7 @@ impl Open {
         window: &Window,
         cx: &mut App,
     ) -> look::ListRow {
-        let focus = state.update(cx, |shown, cx| {
-            let focus = shown.stops.entry(self.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
-            if window.last_input_was_keyboard() && focus.is_focused(window) && shown.tabbed.as_ref() != Some(focus) {
-                match &self {
-                    Self::Tool(_) => shown.tools.scroll_to_item(at),
-                    Self::Server(_) => shown.servers.scroll_to_item(at),
-                }
-                shown.tabbed = Some(focus.clone());
-            }
-            focus.clone()
-        });
+        let focus = self.focus(at, state, window, cx);
         row.track_focus(&focus).on_click(window.listener_for(state, move |shown, _: &ClickEvent, window, cx| {
             focus.focus(window, cx);
             match &self {

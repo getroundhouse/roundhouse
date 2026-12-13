@@ -1,4 +1,4 @@
-use client_core::tool_servers::{ChatToolServer, ChatToolServers, Offered, OwnToolServers, Stands, Tone};
+use client_core::tool_servers::{ChatToolServer, ChatToolServers, Offered, OwnToolServers, SignInStands, Stands, Tone};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -93,7 +93,13 @@ fn row(
     }
     let mut body = h_flex().min_h(RowSize::Small.height(window)).gap(Space::Small).child(icon).child(name.flex_1());
     if let Some(to) = server.stands.to_sign_in_to() {
-        body = body.child(offers.sign_in(to, &server.name));
+        let focus = Open::Server(server.id.clone()).focus(index, state, window, cx);
+        body = body.child(offers.sign_in(to, &server.name).track_focus(&focus));
+    } else if let Stands::NeedsSignIn { sign_in: Some(SignInStands::UnderWay { id, can_reopen }), .. } = &server.stands
+    {
+        let focus = Open::Server(server.id.clone()).focus(index, state, window, cx);
+        let (reopen, cancel) = offers.signing_in(id, *can_reopen, &server.name);
+        body = body.children(words).children(reopen).child(cancel.track_focus(&focus));
     } else if let Some(reload) = &server.reload {
         let button = offers.reload(reload, &server.name, ReloadAt::Row(id.clone()));
         body = match reload.offered {

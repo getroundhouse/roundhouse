@@ -25,6 +25,10 @@ impl ToolSigningIn {
         self.under_way.as_ref()
     }
 
+    pub(crate) fn pending(&self, id: &ToolSignInId) -> bool {
+        self.under_way.as_ref().is_some_and(|current| current.id == *id && current.stands.may_wait())
+    }
+
     pub(crate) fn start(&mut self, to: SignInTo, cx: &mut Context<Self>) {
         self.put_away(cx);
         let id = new_tool_sign_in_id();

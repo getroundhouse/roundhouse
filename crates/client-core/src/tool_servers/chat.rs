@@ -50,7 +50,7 @@ impl ChatToolServer {
     }
 
     fn offers(&self) -> bool {
-        !self.catalog.is_empty() || self.reload.is_some() || self.stands.to_sign_in_to().is_some()
+        !self.catalog.is_empty() || self.reload.is_some() || self.stands.sign_in_for().is_some()
     }
 }
 
