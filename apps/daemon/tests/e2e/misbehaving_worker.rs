@@ -24,11 +24,22 @@ fn workers(daemon: &TestDaemon) -> Vec<ProcessRecord> {
     recorded.filter(ProcessRecord::is_running).collect()
 }
 
-fn kill_workers(daemon: &TestDaemon, client: &Connection) {
-    for worker in workers(daemon) {
-        process::signal_group(worker.pid, process::Signal::Kill);
-    }
-    wait_until("the hub to notice", || client.hub_status().unwrap().workers == 0);
+/// Creating the workspaces took real workers. A normal stop leaves the workspaces ready for their next workers
+/// without waiting for a dead worker's connection to time out.
+fn ready_for_stand_ins(daemon: &mut TestDaemon, client: Connection) -> Connection {
+    drop(client);
+    daemon.stop_hub();
+    wait_until("the workers that made the workspaces to stop", || workers(daemon).is_empty());
+    daemon.start_hub();
+    let client = daemon.client();
+    assert_eq!(client.hub_status().unwrap().workers, 0);
+    client
+}
+
+/// Some stand-ins never answer, even when asked to stop.
+fn end_stand_ins(daemon: &mut TestDaemon) {
+    daemon.kill_hub_and_workers();
+    wait_until("the stand-ins to exit", || workers(daemon).is_empty());
 }
 
 /// `None` if it hasn't returned within [`TIMEOUT`].
@@ -42,13 +53,13 @@ fn answer<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Optio
 
 #[test]
 fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
-    let daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env()]);
+    let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
     client.workspace_status(&workspace.id).unwrap();
 
     let instruction = misbehave(&daemon, &workspace, "another-version");
-    kill_workers(&daemon, &client);
+    let client = ready_for_stand_ins(&mut daemon, client);
 
     let err = client.workspace_status(&workspace.id).unwrap_err();
     assert!(err.to_string().contains("another version"), "{err}");
@@ -65,14 +76,14 @@ fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
 #[test]
 fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() {
     let patient = Timers { hello_within: Duration::from_mins(10), ..patient_with_workers() };
-    let daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env(), patient.env()]);
+    let mut daemon = TestDaemon::start_with(vec![patient.env()]);
     let client = daemon.client();
     let (hung, _) = daemon.workspace(&client);
     let (also_hung, _) = daemon.workspace(&client);
     let (fine, _) = daemon.workspace(&client);
     misbehave(&daemon, &hung, "silent");
     misbehave(&daemon, &also_hung, "silent");
-    kill_workers(&daemon, &client);
+    let client = ready_for_stand_ins(&mut daemon, client);
     client.workspace_status(&fine.id).unwrap();
 
     let (answered, answers) = std::sync::mpsc::channel();
@@ -96,21 +107,17 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
     let (paths, fine_id) = (daemon.paths(), fine.id.clone());
     let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_status(&fine_id).unwrap());
     assert!(status.is_some(), "another workspace waited on it");
-    // So the workers that never answer don't outlive the test.
-    kill_workers(&daemon, &client);
+    end_stand_ins(&mut daemon);
 }
 
 #[test]
 fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     // Long enough for a real worker to answer, short enough to see the hub give up within the test.
     let hello = Duration::from_secs(3);
-    let daemon = TestDaemon::start_with(vec![
-        worker::Timers::QUICK_TO_FIND_ONE_GONE.env(),
-        Timers { hello_within: hello, ..patient_with_workers() }.env(),
-    ]);
+    let mut daemon = TestDaemon::start_with(vec![Timers { hello_within: hello, ..patient_with_workers() }.env()]);
     let client = daemon.client();
     let (hung, _) = daemon.workspace(&client);
-    kill_workers(&daemon, &client);
+    let client = ready_for_stand_ins(&mut daemon, client);
 
     let instruction = misbehave(&daemon, &hung, "silent");
     let (paths, hung_id) = (daemon.paths(), hung.id.clone());
@@ -134,7 +141,7 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
     let (workspace, _) = daemon.workspace(&client);
     client.workspace_status(&workspace.id).unwrap();
     let instruction = misbehave(&daemon, &workspace, "drops-when-asked-what-it-runs");
-    kill_workers(&daemon, &client);
+    let client = ready_for_stand_ins(&mut daemon, client);
     // The workspace's next worker is the stand-in, which answers as one running nothing.
     let _ = client.workspace_status(&workspace.id);
     wait_until("the stand-in to be the worker", || client.hub_status().unwrap().workers == 1);
@@ -144,9 +151,8 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
     let logged_before = std::fs::read_to_string(daemon.hub_log()).unwrap_or_default().len();
     daemon.start_hub();
 
-    // What the next hub logged, since the first logged the real worker it found gone.
+    // Only a drop during recovery counts.
     let next_hub_logged = || std::fs::read_to_string(daemon.hub_log()).unwrap_or_default()[logged_before..].to_string();
-    let client = daemon.client();
     wait_until("the worker to be carried on with", || next_hub_logged().contains("recovery.worker_connected"));
     let log = next_hub_logged();
     let until_carried_on = &log[..log.find("recovery.worker_connected").unwrap()];
@@ -157,7 +163,7 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
     );
     assert!(until_carried_on.contains("worker.connection_ended"), "its connection never dropped");
     std::fs::remove_file(instruction).unwrap();
-    kill_workers(&daemon, &client);
+    end_stand_ins(&mut daemon);
 }
 
 /// A worker from before workers said what they hold of an agent's line can't keep a prompt for when it's reached, so a
@@ -165,12 +171,12 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
 #[test]
 #[cfg(unix)]
 fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() {
-    let daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env()]);
+    let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
     client.workspace_status(&workspace.id).unwrap();
     let instruction = misbehave(&daemon, &workspace, "older-and-quiet");
-    kill_workers(&daemon, &client);
+    let client = ready_for_stand_ins(&mut daemon, client);
     // The workspace's next worker is the stand-in, whose hello says nothing of what it holds.
     let _ = client.workspace_status(&workspace.id);
     wait_until("the stand-in to be the worker", || client.hub_status().unwrap().workers == 1);
@@ -187,5 +193,5 @@ fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() 
         crate::support::read_all(&client, &session.id).iter().any(dropped)
     });
     std::fs::remove_file(instruction).unwrap();
-    kill_workers(&daemon, &client);
+    end_stand_ins(&mut daemon);
 }
