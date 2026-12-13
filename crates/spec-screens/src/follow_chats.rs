@@ -110,3 +110,36 @@ fn told(count: u32, news: FollowNews, said: &str) -> EventBody {
         from: PromptFrom::Follow { follow: ID.into(), news },
     }
 }
+
+/// Each PR has its own follow. Give one a failed check to show it first even on a narrow screen.
+pub fn several(
+    chat: &SessionId,
+    workspace: &WorkspaceId,
+    repository: &GithubRepositoryName,
+    count: u64,
+    failed: Option<u64>,
+) -> Vec<(Follow, WaitRead, Reference)> {
+    (1..=count)
+        .map(|at| {
+            let number = 1240 + at;
+            let mut item = follow(chat.clone(), workspace.clone());
+            item.id = format!("follow-{number}").into();
+            item.started_at_ms = i64::try_from(at).unwrap();
+            let of = protocol::fixtures::pull_requests_of_mut(&mut item);
+            of.number = number;
+            let watch = of.watch.as_mut().unwrap();
+            watch.requested = PullRequestSelection::from(PullRequestNumber::try_from(number).unwrap());
+            let mut pr = protocol::fixtures::pull_request(number);
+            pr.repository = repository.clone();
+            pr.summary.said.about.url = format!("https://github.com/{repository}/pull/{number}");
+            if failed == Some(number) {
+                pr = protocol::fixtures::checked(pr, 1, 1, 0);
+                pr.checks.as_mut().unwrap().said.checks[1].name = "lint".into();
+            } else {
+                pr = protocol::fixtures::checked(pr, 1, 0, 1);
+            }
+            let reading = WaitRead { pull_requests: vec![pr.clone()], ..read(0, 1) };
+            (item, reading, Reference::PullRequest(pr))
+        })
+        .collect()
+}

@@ -12,8 +12,8 @@ use gpui_kit::{
 use look::TaskRing;
 use protocol::model::{Follow, FollowOf, PullRequestNumber, ToldBy};
 
-use super::background::{Said, ring, wait_line};
-use super::{clipped, in_the_background};
+use super::background::{BackgroundLine, Said, ring, wait_line};
+use super::clipped;
 use crate::rows::Shared;
 use crate::rows::line::set_apart;
 use crate::texts::Of;
@@ -72,6 +72,12 @@ impl FollowLine {
 
 impl RenderOnce for FollowLine {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.into_line(window, cx)
+    }
+}
+
+impl FollowLine {
+    pub(crate) fn into_line(self, window: &Window, cx: &App) -> BackgroundLine {
         let Self { key, chips, stands, label, on_stop } = self;
         let label = label.map_or_else(|| format!("Following, {stands}"), String::from);
         let words =
@@ -103,19 +109,25 @@ impl RenderOnce for FollowLine {
             })
         });
         let ring = ring(TaskRing::Watching, cx);
-        in_the_background(("follow", &key), ring, said, FOLLOWS_UNTIL, Some(stop.into_any_element()), window, cx)
+        BackgroundLine {
+            key: ("follow", key),
+            lead: ring,
+            said,
+            pointed_at: FOLLOWS_UNTIL,
+            button: Some(stop.into_any_element()),
+        }
     }
 }
 
-pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> BackgroundLine {
     let OpenFollow { follow, read } = open;
     let FollowOf::PullRequests(of) = &follow.of else {
         // One a newer hub follows says only that it follows.
         return stops(follow_line(follow.id.as_str().to_string(), "").accessibility_label("Following"), follow, shared)
-            .into_any_element();
+            .into_line(window, cx);
     };
     match follow.told_by {
-        ToldBy::Task => wait_line(open, of, shared, window, cx).into_any_element(),
+        ToldBy::Task => wait_line(open, of, shared, cx),
         // One a newer hub tells some other way is drawn as one it follows through the queue, since neither has a task.
         ToldBy::Queue | ToldBy::Unknown => {
             let stands = client_core::follows::stands(of, read.as_ref());
@@ -128,7 +140,7 @@ pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App
                 let name = format!("#{}/follow/{key}", number.get());
                 references::pull_request(number, name, &shared.references, Of::Tail)
             };
-            followed.into_iter().fold(line, |line, number| line.pull_request(chip(number))).into_any_element()
+            followed.into_iter().fold(line, |line, number| line.pull_request(chip(number))).into_line(window, cx)
         }
     }
 }
@@ -138,5 +150,29 @@ fn stops(line: FollowLine, follow: &Follow, shared: &Shared) -> FollowLine {
     let (this, id, told_by) = (shared.this.clone(), follow.id.clone(), follow.told_by);
     line.on_stop(move |cx| {
         let _ = this.update(cx, |t, cx| t.stop_following(id.clone(), told_by, cx));
+    })
+}
+
+/// One chip per follow so the count, including the overflow, always counts follows. A failing PR in a stack takes
+/// precedence over the first requested PR. A failed refresh doesn't assert a stale failure.
+pub(super) fn preview(open: &OpenFollow, shared: &Shared) -> Option<super::FollowChip> {
+    let FollowOf::PullRequests(of) = &open.follow.of else { return None };
+    let failed = open.read.as_ref().filter(|read| read.read_error.is_none()).and_then(|read| {
+        read.pull_requests.iter().find_map(|pr| {
+            let failed = of.until.failed_checks(pr);
+            (!failed.is_empty()).then(|| (pr.number, format!("{} failed", failed.join(", "))))
+        })
+    });
+    let (number, failure) = match failed {
+        Some((number, words)) => (number, Some(words)),
+        None => (of.followed().into_iter().next()?, None),
+    };
+    let name = format!("#{}/follow/{}", number.get(), open.follow.id);
+    let references = shared.references.clone();
+    Some(super::FollowChip {
+        chip: Box::new(move || {
+            references::pull_request(number, name.clone(), &references, Of::Tail).into_any_element()
+        }),
+        failure,
     })
 }

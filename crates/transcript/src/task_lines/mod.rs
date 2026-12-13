@@ -8,6 +8,4 @@ use crate::folds::{Fold, Folds};
 mod tests;
 
 mod groups;
-#[cfg(test)]
-pub(crate) use groups::ROOM;
-pub(crate) use groups::{TaskGroup, TaskLine, forget_gone, task_lines};
+pub(crate) use groups::{Group, Line, TaskGroup, Work, forget_gone, work_lines};

@@ -201,3 +201,20 @@ fn open() -> OwnPullRequest {
     }
     OwnPullRequest { pull_request, local: Local::default() }
 }
+
+pub(super) fn several_follows() -> TestHub {
+    let (hub, focus) = workspaces();
+    let chat = hub.chat(
+        &focus,
+        SessionStatus::Idle,
+        chats::answered("Keep an eye on the five parser PRs.", "I’ll follow each PR until its required checks pass."),
+    );
+    let project = hub.workspaces().into_iter().find(|w| w.id == focus).unwrap().project_id;
+    let repo = hub.link_to_github(&project);
+    for (follow, read, reference) in follow_chats::several(&chat, &focus, &repo, 5, Some(1244)) {
+        hub.add_wait(&follow);
+        hub.observe(observed::wait_read(chat.clone(), follow.id, read));
+        hub.add_reference(reference);
+    }
+    hub
+}

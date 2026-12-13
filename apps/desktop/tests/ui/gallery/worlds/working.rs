@@ -100,6 +100,29 @@ fn sidebar_pr_state(passed: usize, running: usize) -> OwnPullRequest {
     opened
 }
 
+pub(in crate::gallery) fn several_follows() -> TestHub {
+    let prs = GithubPullRequests::default();
+    for number in 1241..=1249 {
+        prs.set(number, GithubPullRequestState::Open);
+        prs.set_checks(number, 1, 0, 1);
+    }
+    let hub = reading_github(prs);
+    let focus = sidebar(&hub);
+    let chat = hub.chat(
+        &focus,
+        SessionStatus::Idle,
+        chats::answered("Keep an eye on the nine parser PRs.", "I’ll follow each PR until its required checks pass."),
+    );
+    let project = hub.workspaces().into_iter().find(|w| w.id == focus).unwrap().project_id;
+    let repo = hub.link_to_github(&project);
+    for (follow, read, reference) in follow_chats::several(&chat, &focus, &repo, 9, None) {
+        hub.add_wait(&follow);
+        hub.observe(observed::wait_read(chat.clone(), follow.id, read));
+        hub.add_reference(reference);
+    }
+    hub
+}
+
 pub(in crate::gallery) fn waiting_on_stacks() -> TestHub {
     let pull_requests = GithubPullRequests::default();
     pull_requests.set(6, GithubPullRequestState::Open);

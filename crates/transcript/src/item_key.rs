@@ -5,7 +5,7 @@
 use gpui_kit::ElementId;
 use protocol::model::{AttachmentId, ClientMessageId, MessageId, Seq, ToolUseId};
 
-use crate::task_lines::TaskGroup;
+use crate::task_lines::Group;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ItemKey {
@@ -27,7 +27,7 @@ pub(crate) enum ItemKey {
     /// call can be another subagent's newest, whose own words since it are [`ItemKey::After`] it, and both are drawn in
     /// one row.
     Since(ToolUseId),
-    Tasks(TaskGroup),
+    Tasks(Group),
 }
 
 impl ItemKey {
@@ -121,8 +121,9 @@ mod tests {
             ItemKey::Before("1".into()).element("text"),
             ItemKey::After("1".into()).element("text"),
             ItemKey::Since("1".into()).element("text"),
-            ItemKey::Tasks(TaskGroup::Subagents).element("text"),
-            ItemKey::Tasks(TaskGroup::Commands).element("text"),
+            ItemKey::Tasks(Group::Tasks(crate::task_lines::TaskGroup::Subagents)).element("text"),
+            ItemKey::Tasks(Group::Tasks(crate::task_lines::TaskGroup::Commands)).element("text"),
+            ItemKey::Tasks(Group::Follows).element("text"),
         ];
 
         for (i, id) in ids.iter().enumerate() {
