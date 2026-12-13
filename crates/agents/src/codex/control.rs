@@ -39,6 +39,15 @@ impl AgentProcess for CodexProcess {
             // Codex reads nothing to keep, which its claims say, so none is sent.
             Control::Compact { asked, .. } => compact(&self.shared, *asked).await,
             Control::Reconnect { .. } => super::tool_servers::reload(&self.shared).await,
+            Control::SetGoal { objective, budget_tokens } => {
+                super::goals::start(&self.shared, objective, *budget_tokens).await
+            }
+            Control::PauseGoal { target } => super::goals::pause(&self.shared, target).await,
+            Control::ResumeGoal { target } => super::goals::resume(&self.shared, target).await,
+            Control::SetGoalBudget { target, budget_tokens } => {
+                super::goals::budget(&self.shared, target, *budget_tokens).await
+            }
+            Control::ClearGoal { target } => super::goals::clear(&self.shared, target).await,
             Control::Reload { .. }
             | Control::Note { .. }
             | Control::Aside { .. }
@@ -52,9 +61,6 @@ impl AgentProcess for CodexProcess {
             | Control::ReadTaskOutput { .. }
             | Control::SignInToServer { .. }
             | Control::SetToolServers { .. }
-            | Control::SetGoal { .. }
-            | Control::PauseGoal
-            | Control::ClearGoal
             | Control::Review { .. }
             | Control::ReadRules
             | Control::ListModels
@@ -75,17 +81,25 @@ impl AgentProcess for CodexProcess {
 }
 
 async fn change(shared: &Shared, settings: &protocol::capability::settings::Settings) -> Result<(), AgentError> {
-    let mode = {
-        let mut state = shared.state.lock();
-        if let Some(effort) = &settings.effort {
-            state.settings.effort = effort.known().ok_or(AgentError::UnknownEffort)?;
-        }
-        if let Some(model) = &settings.model {
-            state.settings.model.clone_from(model);
-        }
-        settings.mode.inspect(|&mode| state.settings.mode = mode)
+    let (thread, mut next) = {
+        let state = shared.state.lock();
+        (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone())
     };
-    if let Some(mode) = mode {
+    if let Some(effort) = &settings.effort {
+        next.effort = effort.known().ok_or(AgentError::UnknownEffort)?;
+    }
+    if let Some(model) = &settings.model {
+        next.model.clone_from(model);
+    }
+    if let Some(mode) = settings.mode {
+        if mode.plan {
+            super::goals::pause_if_working(shared).await?;
+        }
+        next.mode = mode;
+    }
+    shared.rpc.ask("thread/settings/update", super::turn::settings_for(&thread, &next)).await?;
+    shared.state.lock().settings = next;
+    if let Some(mode) = settings.mode {
         shared.run.event(EventBody::AgentMode { mode }, None).await;
     }
     Ok(())
@@ -120,7 +134,7 @@ async fn prompt_to(
         state.untaken.push_back(PendingPrompt { seq, may_inline_text });
         state.sending = Some(seq);
     }
-    let result = turn(shared, input).await;
+    let result = super::turn::send(shared, input, prompt.separate_turn).await;
     {
         let mut state = shared.state.lock();
         state.sending = None;
@@ -194,10 +208,19 @@ async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
 }
 
 pub(super) async fn turn(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
-    super::turn::send(shared, input).await
+    super::turn::send(shared, input, false).await
 }
 
 async fn cancel(shared: &Shared) -> Result<(), AgentError> {
+    // Interrupt alone leaves an active goal free to start another turn.
+    if let Err(error) = super::goals::pause_if_working(shared).await {
+        shared.run.stop().await;
+        return Err(error);
+    }
+    interrupt(shared).await
+}
+
+async fn interrupt(shared: &Shared) -> Result<(), AgentError> {
     let (thread, turn) = {
         let mut state = shared.state.lock();
         if state.turn.is_none() && !state.asking() && state.untaken.is_empty() {

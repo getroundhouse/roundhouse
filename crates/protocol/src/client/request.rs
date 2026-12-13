@@ -241,6 +241,8 @@ pub trait Client {
     #[call(stream = independent, retry = durable(client_msg_id, id))]
     fn session_compact(request: agent::SessionCompact) -> ();
     #[call(stream = independent, retry = never)]
+    fn session_goal(request: agent::SessionGoal) -> ();
+    #[call(stream = independent, retry = never)]
     fn session_reload_tool_server(request: agent::SessionReloadToolServer) -> ();
 
     #[call(stream = independent, retry = durable)]

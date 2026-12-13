@@ -4,6 +4,7 @@ mod background;
 mod commands;
 mod compaction;
 mod decisions;
+mod goals;
 mod harness;
 mod images;
 mod items;

@@ -14,6 +14,11 @@ impl LiveState {
 }
 
 impl LiveSession {
+    /// Its run's claims, or its kind's with none running.
+    pub(super) fn available_claims(&self, hub: &crate::hub::Hub) -> Option<Capabilities> {
+        self.run_claims().or_else(|| hub.agent(self.agent).ok().map(|kind| kind.capabilities.clone()))
+    }
+
     pub(super) fn run_claims(&self) -> Option<Capabilities> {
         self.state.lock().run_claims().cloned()
     }

@@ -90,8 +90,19 @@ pub enum Control {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         budget_tokens: Option<u64>,
     },
-    PauseGoal,
-    ClearGoal,
+    PauseGoal {
+        target: turns::GoalTarget,
+    },
+    ResumeGoal {
+        target: turns::GoalTarget,
+    },
+    SetGoalBudget {
+        target: turns::GoalTarget,
+        budget_tokens: Option<u64>,
+    },
+    ClearGoal {
+        target: turns::GoalTarget,
+    },
     Review {
         asked: Seq,
         target: ReviewTarget,
@@ -133,7 +144,11 @@ impl Control {
             Control::Reload { .. } => one(setup::Capability::ToolServerReload.into()),
             Control::SignInToServer { .. } => one(setup::Capability::ToolServerSignIn.into()),
             Control::SetToolServers { .. } => one(setup::Capability::ToolServerChanges.into()),
-            Control::SetGoal { .. } | Control::PauseGoal | Control::ClearGoal => one(turns::Capability::Goals.into()),
+            Control::SetGoal { .. }
+            | Control::PauseGoal { .. }
+            | Control::ResumeGoal { .. }
+            | Control::SetGoalBudget { .. }
+            | Control::ClearGoal { .. } => one(turns::Capability::Goals.into()),
             Control::Review { .. } => one(turns::Capability::Reviews.into()),
             Control::ReadRules => one(approvals::Capability::Rules.into()),
             Control::ListModels => one(settings::Capability::DiscoveredModels.into()),

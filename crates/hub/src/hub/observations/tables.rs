@@ -11,7 +11,7 @@ use super::keepers::Keeper;
 use super::kept::{Changed, Step, Table};
 use super::kinds::{
     AccountIdentity, AccountLimits, Form, GoesWith, Kind, ModelCatalog, Referenced, SessionCache, SessionContext,
-    SessionTodos, SessionToolServers, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
+    SessionGoal, SessionTodos, SessionToolServers, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
     WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 use super::workspace_kinds::{ChildWorktreeBranches, WorkspaceBranches, WorkspaceWorkerBuild};
@@ -40,6 +40,7 @@ pub(crate) struct Tables {
     pub(super) account_identity: Table<AccountIdentity>,
     pub(super) account_limits: Table<AccountLimits>,
     pub(super) session_context: Table<SessionContext>,
+    pub(super) session_goal: Table<SessionGoal>,
     pub(super) session_todos: Table<SessionTodos>,
     pub(super) session_tool_servers: Table<SessionToolServers>,
     pub(super) session_cache: Table<SessionCache>,
@@ -128,8 +129,14 @@ impl<K: Kind> AnyTable for Table<K> {
 
 impl Tables {
     /// Each kind's table, the one list of every kind the store keeps.
-    pub(super) fn each(&mut self) -> [&mut dyn AnyTable; 28] {
-        let Tables {
+    pub(super) fn each(&mut self) -> [&mut dyn AnyTable; 29] {
+        macro_rules! each {
+            ($($field:ident),+ $(,)?) => {{
+                let Tables { $($field),+ } = self;
+                [$($field),+]
+            }};
+        }
+        each!(
             workspace_lines,
             workspace_changes,
             referenced,
@@ -150,6 +157,7 @@ impl Tables {
             account_identity,
             account_limits,
             session_context,
+            session_goal,
             session_todos,
             session_tool_servers,
             session_cache,
@@ -158,37 +166,7 @@ impl Tables {
             release_offered,
             child_worktree_branches,
             github_profile,
-        } = self;
-        [
-            workspace_lines,
-            workspace_changes,
-            referenced,
-            workspace_pull_request,
-            workspace_pull_request_detail,
-            workspace_repository_unseen,
-            workspace_branches,
-            workspace_worker_build,
-            repository_reach,
-            github_owner_picture,
-            github_repository,
-            repository_unlinked,
-            github_username,
-            github_app_said,
-            github_app_bot,
-            installed_on,
-            model_catalog,
-            account_identity,
-            account_limits,
-            session_context,
-            session_todos,
-            session_tool_servers,
-            session_cache,
-            wait_read,
-            provider_declared,
-            release_offered,
-            child_worktree_branches,
-            github_profile,
-        ]
+        )
     }
 
     pub(super) fn listed(&mut self, level: &Level) -> Vec<Observation> {

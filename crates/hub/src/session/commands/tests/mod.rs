@@ -2,6 +2,7 @@ mod answering;
 mod delivering;
 mod edited;
 mod given;
+mod goals;
 mod launching;
 mod reconnecting;
 mod reloading;

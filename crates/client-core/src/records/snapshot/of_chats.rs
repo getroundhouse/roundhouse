@@ -14,6 +14,12 @@ impl Snapshot {
         said(context)
     }
 
+    pub fn goal(&self, session: &Session) -> Option<&protocol::capability::turns::Goal> {
+        let key = ObservationKey::SessionGoal { session_id: session.id.clone() };
+        let Some(Observation::SessionGoal { goal, .. }) = self.observation(&key) else { return None };
+        said(goal)?.as_ref()
+    }
+
     /// `None` when none are recorded, and while nothing follows the chat.
     pub fn todos<'a>(&'a self, session: &'a Session) -> Option<&'a TodoList> {
         let key = ObservationKey::SessionTodos { session_id: session.id.clone() };

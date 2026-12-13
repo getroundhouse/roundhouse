@@ -264,6 +264,32 @@ impl Kind for SessionContext {
     }
 }
 
+pub(crate) struct SessionGoal;
+
+impl Kind for SessionGoal {
+    type Of = SessionKey;
+    type Value = Option<protocol::capability::turns::Goal>;
+
+    const FORM: Form = Form { table: "session_goal", version: 1 };
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(
+        of: &SessionKey,
+        goal: Observed<Option<protocol::capability::turns::Goal>>,
+        rev: Rev,
+    ) -> Option<Observation> {
+        Some(Observation::SessionGoal { session_id: of.session_id.clone(), goal, rev })
+    }
+
+    fn key(of: &SessionKey) -> Option<ObservationKey> {
+        Some(ObservationKey::SessionGoal { session_id: of.session_id.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.session_goal
+    }
+}
+
 pub(crate) struct SessionTodos;
 
 impl Kind for SessionTodos {

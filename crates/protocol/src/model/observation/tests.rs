@@ -249,7 +249,7 @@ fn of_an_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
 }
 
 fn of_a_session() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
-    vec![session_context(), session_todos(), session_tool_servers(), session_cache(), wait_read()]
+    vec![session_context(), session_goal(), session_todos(), session_tool_servers(), session_cache(), wait_read()]
 }
 
 fn session_context() -> (Observation, ObservationKey, Rev, Sent) {
@@ -263,6 +263,19 @@ fn session_context() -> (Observation, ObservationKey, Rev, Sent) {
         },
         ObservationKey::SessionContext { session_id: "s".into() },
         Rev::new(21),
+        Some(Level::Session { id: "s".into() }),
+    )
+}
+
+fn session_goal() -> (Observation, ObservationKey, Rev, Sent) {
+    (
+        Observation::SessionGoal {
+            session_id: "s".into(),
+            goal: Observed::AsOf { value: None, as_of_ms: 1_000 },
+            rev: Rev::new(12),
+        },
+        ObservationKey::SessionGoal { session_id: "s".into() },
+        Rev::new(12),
         Some(Level::Session { id: "s".into() }),
     )
 }

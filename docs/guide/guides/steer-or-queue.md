@@ -10,6 +10,8 @@ You don't have to wait for an agent to finish before saying more. A prompt sent 
 
 With the agent idle, both keys just send.
 
+In a Codex chat, send [`/goal`](set-a-goal.md) directly. Queued prompts can run while a goal is open. Pausing a goal leaves the queue alone. Stopping the turn pauses the goal and holds the queue.
+
 ## Steer
 
 Type and press `Enter` while the agent works. It reads the prompt at its next chance, such as when a running tool finishes, and takes it into what it's doing.

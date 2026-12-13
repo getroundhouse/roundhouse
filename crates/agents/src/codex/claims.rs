@@ -31,6 +31,8 @@ pub(super) fn claims() -> Capabilities {
     // Taking them kills the thread's background commands.
     claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::WhenIdle });
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
+    claims.turns.goals = Some(Claimed {});
+    claims.turns.own_turns = Some(Claimed {});
     claims.turns.tokens = Some(Claimed {});
     claims.approvals.modes = Some(approvals::Modes { default: full_access(), others: vec![plan()] });
     claims.approvals.requests = Some(approvals::Requests {

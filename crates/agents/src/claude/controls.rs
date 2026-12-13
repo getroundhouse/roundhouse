@@ -31,8 +31,10 @@ pub(super) async fn apply(process: &ClaudeProcess, control: &Control) -> Result<
         | Control::SignInToServer { .. }
         | Control::SetToolServers { .. }
         | Control::SetGoal { .. }
-        | Control::PauseGoal
-        | Control::ClearGoal
+        | Control::PauseGoal { .. }
+        | Control::ResumeGoal { .. }
+        | Control::SetGoalBudget { .. }
+        | Control::ClearGoal { .. }
         | Control::Review { .. }
         | Control::ReadRules
         | Control::ListModels

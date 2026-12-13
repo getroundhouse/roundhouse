@@ -10,12 +10,24 @@ use tracing::{debug, error};
 
 use super::record::Admitted;
 use super::{LiveSession, Origin};
-use crate::hub::{Hub, Keeper, Kind, SessionContext, SessionKey, SessionTodos, SessionToolServers};
+use crate::hub::{Hub, Keeper, Kind, SessionContext, SessionGoal, SessionKey, SessionTodos, SessionToolServers};
 
 impl LiveSession {
+    async fn wait_for_claims(&self, run: RunId) {
+        // A worker can send reports before its launch reply. The launch holds configuring until those claims are in.
+        let starting = {
+            let state = self.state.lock();
+            state.agent.is_some_and(|a| a.run == run) && state.run_claims().is_none()
+        };
+        if starting {
+            drop(self.configuring.lock().await);
+        }
+    }
+
     /// Keeps what the run reports, unless the run doesn't claim what it needs. One this hub has nowhere to keep yet is
     /// dropped, as one it doesn't know is.
     pub(super) async fn take_report(self: &Arc<Self>, run: RunId, report: Report, numbered: Option<u64>) {
+        self.wait_for_claims(run).await;
         if !self.state.lock().run_claims().is_some_and(|claims| report.allowed(claims)) {
             return self.unclaimed(run, &report);
         }
@@ -25,6 +37,7 @@ impl LiveSession {
                 self.agent_said::<SessionContext>(run, context).await;
                 self.tell_cache_worth_telling().await;
             }
+            Report::Goal { goal } => self.agent_said::<SessionGoal>(run, goal).await,
             Report::Todos(todos) => self.agent_said::<SessionTodos>(run, todos).await,
             Report::ToolServers { servers } => {
                 self.take_servers(run, servers).await;
@@ -64,7 +77,6 @@ impl LiveSession {
             | Report::RewindUndone
             | Report::FilesRestored { .. }
             | Report::WouldRestoreFiles { .. }
-            | Report::Goal { .. }
             | Report::Findings { .. }
             | Report::Reply { .. }
             | Report::TaskOutput { .. }

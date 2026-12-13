@@ -9,9 +9,9 @@ use super::github_kinds::{
 use super::hub_kinds::{ProviderDeclared, ReleaseOffered};
 use super::kept::{Changed, Said};
 use super::kinds::{
-    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionKey,
-    SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
-    WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
+    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionGoal,
+    SessionKey, SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines,
+    WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 use super::workspace_kinds::{WorkspaceBranches, WorkspaceWorkerBuild};
 use crate::hub::Hub;
@@ -55,6 +55,9 @@ impl Hub {
             O::AccountLimits { account, limits, .. } => self.seed_one::<AccountLimits>(account, limits).await,
             O::SessionContext { session_id, context, .. } => {
                 self.seed_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?, context).await
+            }
+            O::SessionGoal { session_id, goal, .. } => {
+                self.seed_one::<SessionGoal>(self.session_key_for::<SessionGoal>(&session_id)?, goal).await
             }
             O::SessionTodos { session_id, todos, .. } => {
                 self.seed_one::<SessionTodos>(self.session_key_for::<SessionTodos>(&session_id)?, todos).await
@@ -104,6 +107,9 @@ impl Hub {
             K::AccountLimits { account } => self.drop_one::<AccountLimits>(account).await,
             K::SessionContext { session_id } => {
                 self.drop_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?).await
+            }
+            K::SessionGoal { session_id } => {
+                self.drop_one::<SessionGoal>(self.session_key_for::<SessionGoal>(&session_id)?).await
             }
             K::SessionTodos { session_id } => {
                 self.drop_one::<SessionTodos>(self.session_key_for::<SessionTodos>(&session_id)?).await

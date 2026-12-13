@@ -15,6 +15,9 @@ use crate::chrome::TAPPED;
 
 impl ChatView {
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.submit_goal(window, cx) {
+            return;
+        }
         let Some(Shown { transcript, .. }) = &self.shown else { return };
         let text = self.composer.read(cx).value().trim().to_string();
         if text.is_empty() {

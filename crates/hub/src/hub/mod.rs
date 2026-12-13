@@ -85,8 +85,8 @@ pub(crate) use observations::{
 };
 pub(crate) use observations::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
-    Keeper, Kind, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionKey,
-    SessionTodos, SessionToolServers,
+    Keeper, Kind, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal,
+    SessionKey, SessionTodos, SessionToolServers,
 };
 
 mod devices;

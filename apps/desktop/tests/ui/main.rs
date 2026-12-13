@@ -37,6 +37,7 @@ mod finding;
 mod follows;
 #[cfg(target_os = "macos")]
 mod gallery;
+mod goals;
 mod home;
 mod home_order;
 mod image_zoom;

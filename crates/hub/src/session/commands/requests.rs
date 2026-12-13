@@ -62,6 +62,9 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
                 )
                 .await;
             }
+            Command::Goal { change, reply, stopped } => {
+                session.hand_over(Outgoing::Goal { change, reply, stopped });
+            }
             Command::ReloadToolServer { server, reply } => {
                 let _ = reply.send(session.reload_tool_server(&server).await);
             }
@@ -317,18 +320,21 @@ impl LiveSession {
     /// Tells the agent to cancel at once if its worker can be reached, and otherwise first thing once it can be. Either
     /// way what the agent hasn't been handed is taken back, so it's never sent.
     pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
+        self.hold_the_queue().await;
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {
-            self.stop_when_reached(Stopping::Cancel).await;
+            self.stop_when_reached(Stopping::Cancel);
             return Ok(());
         }
         self.handle_cancel_now().await
     }
 
     pub(crate) async fn handle_stop(&self) -> Result<(), ApiError> {
+        self.stops.send_replace(());
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {
-            self.stop_when_reached(Stopping::Stop).await;
+            self.hold_the_queue().await;
+            self.stop_when_reached(Stopping::Stop);
             return Ok(());
         }
         self.handle_stop_now().await

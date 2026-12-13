@@ -148,6 +148,8 @@ pub(crate) struct LiveSession {
     pub(super) outgoing: mpsc::UnboundedSender<commands::Outgoing>,
     /// Stops the tasks that wait on the worker.
     pub(super) ended: tokio::sync::watch::Sender<bool>,
+    /// A stop withdraws goal controls still waiting for setup or their place in delivery.
+    pub(crate) stops: tokio::sync::watch::Sender<()>,
     /// Held while the delivery task hands a prompt to the agent, so a stop that takes back the prompts not yet handed
     /// over waits for the one being handed, and finds the rest still waiting.
     pub(super) handing: tokio::sync::Mutex<()>,
@@ -236,6 +238,7 @@ impl LiveSession {
             commands: commands_tx,
             outgoing: outgoing_tx,
             ended: tokio::sync::watch::channel(false).0,
+            stops: tokio::sync::watch::channel(()).0,
             handing: tokio::sync::Mutex::new(()),
             ingest: ingest_tx,
             state: Mutex::new(LiveState {

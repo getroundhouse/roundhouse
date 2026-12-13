@@ -28,7 +28,7 @@ fn request() -> Request {
 fn made(in_composer: bool, unsent: Option<UnsentPrompt>, unchosen: Option<ApiError>) -> NewWorkspaceMade {
     let mut session = fixtures::session("s");
     if in_composer {
-        session.draft = Draft { text: "say:hi".to_string(), files: vec![on_the_hub()] };
+        session.draft = Draft { text: "say:hi".to_string(), files: vec![on_the_hub()], ..Default::default() };
     }
     NewWorkspaceMade { workspace: fixtures::workspace("w"), session, unchosen, unsent }
 }

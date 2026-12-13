@@ -114,6 +114,7 @@ pub(super) struct PendingPrompt {
 
 pub(super) struct Conversation {
     pub(super) thread: Option<ThreadId>,
+    pub(super) goal: Option<protocol::capability::turns::Goal>,
     pub(super) turn: Option<TurnId>,
     /// Set under the same lock that clears `turn`, so a turn that ended before `turn/start`'s caller got the answer
     /// isn't taken back as the active one.
@@ -141,6 +142,7 @@ impl Conversation {
     pub(super) fn new(settings: Launch) -> Self {
         Self {
             thread: None,
+            goal: None,
             turn: None,
             last_ended: None,
             held_end: None,

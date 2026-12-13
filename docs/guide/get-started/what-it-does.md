@@ -23,6 +23,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 
 ## Steer the work
 
+- [Set a goal](../guides/set-a-goal.md) with `/goal` in a Codex chat. Codex keeps working across turns and reports when it reaches the goal.
 - **Steer.** `Enter` while the agent works sends a prompt it reads at its next chance.
 - **Queue.** `Cmd-Enter` holds a prompt for when the agent finishes. The hub keeps the queue, so it sends with the app closed.
 - **Stop means stop.** Stopping the agent holds the queue until you say go. See [Steer or queue while it works](../guides/steer-or-queue.md).

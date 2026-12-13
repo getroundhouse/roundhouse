@@ -91,3 +91,20 @@ pub struct SessionReloadToolServer {
     pub id: SessionId,
     pub server: ServerName,
 }
+
+/// The agent owns the goal. The reply acknowledges the change and the session feed carries the resulting state.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SessionGoal {
+    pub id: SessionId,
+    pub change: GoalChange,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum GoalChange {
+    Start { objective: String, budget_tokens: Option<u64> },
+    Pause { target: crate::capability::turns::GoalTarget },
+    Resume { target: crate::capability::turns::GoalTarget },
+    Budget { target: crate::capability::turns::GoalTarget, budget_tokens: Option<u64> },
+    Clear { target: crate::capability::turns::GoalTarget },
+}

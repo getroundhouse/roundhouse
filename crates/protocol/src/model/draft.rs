@@ -56,6 +56,8 @@ pub struct NewWorkspaceDraftToKeep {
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Draft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_budget_tokens: Option<u64>,
     #[serde(default)]
     pub text: String,
     /// In the order they were attached.
@@ -73,6 +75,8 @@ impl Draft {
 /// Each file is added to the session first, as a prompt's are, and the hub leaves out any it hasn't been given.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct DraftToKeep {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal_budget_tokens: Option<u64>,
     #[serde(default)]
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -81,7 +85,7 @@ pub struct DraftToKeep {
 
 impl DraftToKeep {
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), files: Vec::new() }
+        Self { text: text.into(), ..Self::default() }
     }
 }
 

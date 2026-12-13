@@ -49,7 +49,7 @@ impl LiveSession {
             }
         };
         let said = keeping.as_deref().and_then(said);
-        let compaction = QueuedCompaction { keeping: to_keep(said.as_deref(), self.compaction_claims(&hub).as_ref()) };
+        let compaction = QueuedCompaction { keeping: to_keep(said.as_deref(), self.available_claims(&hub).as_ref()) };
         let asked = self.ask_to_compact(&hub, client_msg_id.clone(), &compaction).await;
         match asked {
             Ok(Asked::Recorded { seq, duplicate }) => {
@@ -106,11 +106,6 @@ impl LiveSession {
             }
             (Err(e), None) => Err(e),
         }
-    }
-
-    /// Its run's claims, or its kind's with none running.
-    pub(in super::super) fn compaction_claims(&self, hub: &Hub) -> Option<Capabilities> {
-        self.run_claims().or_else(|| hub.agent(self.agent).ok().map(|kind| kind.capabilities.clone()))
     }
 
     pub(in super::super) fn unable_to_compact(&self) -> Option<Unable> {

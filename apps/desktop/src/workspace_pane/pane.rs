@@ -74,6 +74,7 @@ pub(super) struct Chat {
     /// The reply the chat is being marked read up to, while it is. It shows as read meanwhile, so a reply that comes
     /// while it's showing doesn't flash as unread first.
     pub(super) marking: Option<Seq>,
+    pub(super) goal: client_ui::goals::Bar,
     pub(super) steps: client_ui::StepsTrayState,
 }
 
@@ -296,7 +297,7 @@ impl WorkspacePane {
         self.show_next(cx);
         self.pass_on_agents(cx);
         self.follow_models(false, cx);
-        self.sync_steps_state(&now);
+        self.sync_composer_state(&now);
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);
         }

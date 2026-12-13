@@ -31,9 +31,9 @@ pub(crate) use hub_kinds::{ProviderDeclared, ReleaseOffered};
 pub(crate) use keepers::Keeper;
 pub(crate) use kept::Observations;
 pub(crate) use kinds::{
-    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionKey,
-    SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
-    WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
+    AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionGoal,
+    SessionKey, SessionTodos, SessionToolServers, WaitKey, WaitRead, WorkspaceChanges, WorkspaceLines,
+    WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 pub(crate) use subjects::ChildWorktreeKey;
 pub(crate) use worker_word::WorkerWord;

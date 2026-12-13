@@ -12,7 +12,11 @@ fn log_file(id: &str, name: &str) -> Attachment {
 }
 
 fn with_files(files: &[Attachment]) -> DraftToKeep {
-    DraftToKeep { text: "see these".to_string(), files: files.iter().map(|file| file.id.clone()).collect() }
+    DraftToKeep {
+        text: "see these".to_string(),
+        files: files.iter().map(|file| file.id.clone()).collect(),
+        ..Default::default()
+    }
 }
 
 #[test]

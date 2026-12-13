@@ -36,7 +36,11 @@ fn main() {
             }
         } else {
             match method {
-                "initialize" | "session/close" | "session/set_mode" | "session/set_config_option" => {
+                "initialize"
+                | "thread/settings/update"
+                | "session/close"
+                | "session/set_mode"
+                | "session/set_config_option" => {
                     say(&json!({"id":request["id"],"result":{}}));
                 }
                 "thread/start" => {

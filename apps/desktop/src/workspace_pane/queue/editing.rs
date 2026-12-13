@@ -27,6 +27,9 @@ impl WorkspacePane {
         }
         let text = self.composer.read(cx).text().to_string();
         let Some(session_id) = self.active.clone().filter(|_| self.hub == Hub::Here) else { return };
+        if self.cannot_queue_goal(&text, cx) {
+            return;
+        }
         if !says_or_carries(&text, self.attached.len()) {
             return;
         }
@@ -58,6 +61,15 @@ impl WorkspacePane {
             }
         })
         .detach();
+    }
+
+    fn cannot_queue_goal(&self, text: &str, cx: &mut Context<Self>) -> bool {
+        let goal = client_core::goals::objective(text).is_some()
+            && self.session().is_some_and(|s| self.shown.all().offers_goals(s));
+        if goal {
+            cx.emit(PaneEvent::Error("Send the goal directly. Only prompts can be queued.".into()));
+        }
+        goal
     }
 
     pub fn unqueue(&mut self, client_msg_id: ClientMessageId, cx: &mut Context<Self>) {
@@ -96,8 +108,12 @@ impl WorkspacePane {
         if self.hub == Hub::Away {
             return;
         }
-        let Some(Editing { session_id, was, input, .. }) = self.queue_edit.take() else { return };
-        let text = input.read(cx).text().to_string();
+        let Some(editing) = &self.queue_edit else { return };
+        let text = editing.input.read(cx).text().to_string();
+        if self.cannot_queue_goal(&text, cx) {
+            return;
+        }
+        let Some(Editing { session_id, was, .. }) = self.queue_edit.take() else { return };
         if says_or_carries(&text, was.prompt.files.len()) && text != was.prompt.text {
             self.change_queued(session_id, was.client_msg_id, text, cx);
         }

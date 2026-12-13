@@ -32,6 +32,7 @@ gpui_kit::assets::icon_assets!(
         GitPullRequest,
         GitPullRequestClosed,
         GitPullRequestDraft,
+        Goal,
         ImagePlus,
         Lightbulb,
         Link,

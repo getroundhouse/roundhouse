@@ -142,6 +142,39 @@ fn every_control_a_run_of_this_build_claims_keeps_its_form() {
 }
 
 #[test]
+fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
+    use protocol::capability::Report;
+    use protocol::capability::turns::{Goal, GoalStatus};
+
+    keeps_its_form(
+        Control::SetGoal { objective: "Test".into(), budget_tokens: Some(500) },
+        &json!({"control":"set_goal","objective":"Test","budget_tokens":500}),
+    );
+    let goal = Goal {
+        created_at: Some(17),
+        objective: "Test".into(),
+        status: GoalStatus::Paused,
+        budget_tokens: None,
+        used_tokens: 20,
+        used_seconds: Some(5),
+        turns: None,
+    };
+    let target = goal.target();
+    let expected = json!({"created_at":17,"objective":"Test","status":"paused"});
+    keeps_its_form(Control::PauseGoal { target: target.clone() }, &json!({"control":"pause_goal","target":expected}));
+    keeps_its_form(Control::ResumeGoal { target: target.clone() }, &json!({"control":"resume_goal","target":expected}));
+    keeps_its_form(
+        Control::SetGoalBudget { target: target.clone(), budget_tokens: None },
+        &json!({"control":"set_goal_budget","budget_tokens":null,"target":expected}),
+    );
+    keeps_its_form(Control::ClearGoal { target }, &json!({"control":"clear_goal","target":expected}));
+    let report = Report::Goal { goal: Some(goal) };
+    let form = json!({"report":"goal","goal":{"created_at":17,"objective":"Test","status":"paused","used_tokens":20,"used_seconds":5}});
+    assert_eq!(serde_json::to_value(&report).unwrap(), form);
+    assert_eq!(serde_json::from_value::<Report>(form).unwrap(), report);
+}
+
+#[test]
 fn the_hubs_tool_servers_given_to_a_run_keep_their_form() {
     let control = Control::SetToolServers { servers: vec!["t-1".into()] };
     keeps_its_form(control, &json!({"control":"set_tool_servers","servers":["t-1"]}));

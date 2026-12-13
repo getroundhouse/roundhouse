@@ -79,6 +79,10 @@ pub fn tool_servers(session: impl Into<SessionId>, servers: Vec<ToolServerState>
     Observation::SessionToolServers { session_id: session.into(), servers: said(servers), rev: REV }
 }
 
+pub fn goal(session: impl Into<SessionId>, goal: Option<crate::capability::turns::Goal>) -> Observation {
+    Observation::SessionGoal { session_id: session.into(), goal: said(goal), rev: REV }
+}
+
 pub fn todos(session: impl Into<SessionId>, todos: TodoList) -> Observation {
     Observation::SessionTodos { session_id: session.into(), todos: said(todos), rev: REV }
 }
