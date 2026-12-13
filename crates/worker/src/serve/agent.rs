@@ -10,7 +10,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentKind, AgentLogin, RunId, SessionId};
 use protocol::paths::AGENTS_DIR;
 use protocol::prompt::Prompt;
-use protocol::worker::{AgentControl, AgentSpec, AgentStarted, TitleReply, WorkerFrame, WorkerResponse};
+use protocol::worker::{AgentControl, AgentSpec, AgentStarted, Delivery, TitleReply, WorkerFrame};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tracing::{Instrument as _, error_span, info, warn};
@@ -29,11 +29,11 @@ pub(crate) async fn title_for(
     agent: AgentKind,
     prompt: &Prompt<NewAttachment>,
     login: Option<AgentLogin>,
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<TitleReply, ApiError> {
     let options = one_off(state, agent, "title", login);
     let title = agents::title_for(agent, prompt, &options, &state.config.scratch_dir);
     let title = until_stopping(state, title).await?;
-    Ok(WorkerResponse::Title(TitleReply { title: title?.to_string() }))
+    Ok(TitleReply { title: title?.to_string() })
 }
 
 /// Each call gets its own numbered pid file, so the provider can stop it if this worker is killed.
@@ -68,10 +68,10 @@ pub(crate) async fn account_for(
     state: &State,
     agent: AgentKind,
     login: Option<AgentLogin>,
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<protocol::model::AgentAccount, ApiError> {
     let options = one_off(state, agent, "account", login);
     let account = agents::account(agent, &options, &state.config.scratch_dir);
-    Ok(WorkerResponse::Account(until_stopping(state, account).await??))
+    Ok(until_stopping(state, account).await??)
 }
 
 fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agents::RenewLogin> {
@@ -90,7 +90,7 @@ pub(crate) async fn start_agent(
     state: &Arc<State>,
     forwarders: &Arc<tokio::sync::Mutex<JoinSet<()>>>,
     mut spec: AgentSpec,
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<AgentStarted, ApiError> {
     let _guard = state.start_lock.lock().await;
     if state.shutting_down.load(Ordering::SeqCst) {
         return Err(ApiError::new(ErrorCode::Worker, "the worker is shutting down"));
@@ -99,12 +99,12 @@ pub(crate) async fn start_agent(
     let run = spec.run;
     let worktree = PathBuf::from(&spec.cwd);
     if let Some(agent) = state.agents.lock().get(&session_id).filter(|a| !a.process.is_gone()) {
-        return Ok(WorkerResponse::AgentStarted(AgentStarted {
+        return Ok(AgentStarted {
             pid: agent.process.pid(),
             run: agent.run,
             already_running: true,
             capabilities: Box::new(agent.process.capabilities()),
-        }));
+        });
     }
     let (tx, rx) = mpsc::channel(1024);
     let (listings, received) = mpsc::channel(32);
@@ -141,7 +141,7 @@ pub(crate) async fn start_agent(
     let reports = ToolReports::new(tools, received);
     let forwarding = forward_output(state.clone(), session_id, run, worktree, reports, holding, rx);
     forwarders.lock().await.spawn(forwarding.instrument(span));
-    Ok(WorkerResponse::AgentStarted(AgentStarted { pid, run, already_running: false, capabilities }))
+    Ok(AgentStarted { pid, run, already_running: false, capabilities })
 }
 
 /// Named by run, since a replaced agent can remove its files after its replacement started, and a CLI whose
@@ -242,15 +242,15 @@ async fn forward_output(
     }
 }
 
-pub(crate) async fn stop_agent(state: &State, session_id: &SessionId) -> Result<WorkerResponse, ApiError> {
+pub(crate) async fn stop_agent(state: &State, session_id: &SessionId) -> Result<Delivery, ApiError> {
     // Includes one that's on its way out: this resolves once it has finished.
     let agent = state.agents.lock().get(session_id).map(|agent| agent.process.clone());
     match agent {
         Some(agent) => {
             agent.stop().await;
-            Ok(WorkerResponse::Ok)
+            Ok(Delivery::Delivered)
         }
-        None => Ok(WorkerResponse::AgentNotRunning),
+        None => Ok(Delivery::AgentNotRunning),
     }
 }
 
@@ -268,9 +268,9 @@ fn binary(state: &State, agent: AgentKind) -> BinaryLookup {
 }
 
 /// Notes what's handed of the line first, since the agent can say it took it before the reply comes.
-pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Result<WorkerResponse, ApiError> {
+pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Result<Delivery, ApiError> {
     let Some(agent) = state.live_agent(&request.session_id) else {
-        return Ok(WorkerResponse::AgentNotRunning);
+        return Ok(Delivery::AgentNotRunning);
     };
     if !request.control.allowed(&agent.capabilities()) {
         return Err(ApiError::new(ErrorCode::Unsupported, "the run does not offer this control"));
@@ -294,19 +294,16 @@ pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Resul
     answered(handed, &*agent)
 }
 
-pub(super) fn answered(
-    handed: Result<(), agents::AgentError>,
-    agent: &dyn AgentProcess,
-) -> Result<WorkerResponse, ApiError> {
+pub(super) fn answered(handed: Result<(), agents::AgentError>, agent: &dyn AgentProcess) -> Result<Delivery, ApiError> {
     match handed {
-        Ok(()) => Ok(WorkerResponse::Ok),
-        Err(_) if agent.is_gone() => Ok(WorkerResponse::AgentNotRunning),
-        Err(agents::AgentError::AfterTheTurn) => Ok(WorkerResponse::AfterTheTurn),
+        Ok(()) => Ok(Delivery::Delivered),
+        Err(_) if agent.is_gone() => Ok(Delivery::AgentNotRunning),
+        Err(agents::AgentError::AfterTheTurn) => Ok(Delivery::AfterTheTurn),
         Err(e) => Err(e.into()),
     }
 }
 
-pub(crate) fn running_agents(state: &State) -> WorkerResponse {
+pub(crate) fn running_agents(state: &State) -> protocol::worker::RunningAgentsReply {
     let agents = state.agents.lock();
     let running = agents.iter().filter(|(_, agent)| !agent.process.is_gone());
     let listed = |(session_id, agent): (&SessionId, &RunningAgent)| {
@@ -320,5 +317,5 @@ pub(crate) fn running_agents(state: &State) -> WorkerResponse {
         }
     };
     let agents = running.map(listed);
-    WorkerResponse::RunningAgents(protocol::worker::RunningAgentsReply { agents: agents.collect() })
+    protocol::worker::RunningAgentsReply { agents: agents.collect() }
 }

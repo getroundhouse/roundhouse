@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::super::{ProxiedServer, TokenNumber};
-use super::{Answer, Ask, AskReply, WorkerAsk};
+use super::super::TokenNumber;
 use crate::model::{ToolScopes, ToolServerId};
 
 /// Asked once the server answered a call with `refused` with a 401. The hub renews only the token it has, so every
@@ -11,21 +10,6 @@ use crate::model::{ToolScopes, ToolServerId};
 pub struct RenewToolServer {
     pub server: ToolServerId,
     pub refused: TokenNumber,
-}
-
-impl Ask for RenewToolServer {
-    type Answer = ProxiedServer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::RenewToolServer(self)
-    }
-}
-
-impl Answer for ProxiedServer {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::ToolServer(answer) = reply else { return Err(reply) };
-        Ok(answer)
-    }
 }
 
 /// Says the server answered a call with `refused` with a 403, for want of `wants`. The hub keeps them beside the
@@ -49,19 +33,4 @@ pub enum ToolAccess {
     OtherToken,
     #[serde(other)]
     Unknown,
-}
-
-impl Ask for AskForToolAccess {
-    type Answer = ToolAccess;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::AskForToolAccess(self)
-    }
-}
-
-impl Answer for ToolAccess {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::ToolAccess(answer) = reply else { return Err(reply) };
-        Ok(answer)
-    }
 }

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::capability::approvals::Decision;
 use crate::capability::setup::ServerName;
 use crate::model::{ApprovalId, AttachmentId, ClientMessageId, Seq, Session, SessionId};
@@ -18,14 +17,6 @@ pub struct SessionSend {
     pub prompt: Prompt<AttachmentId>,
 }
 
-impl Request for SessionSend {
-    type Reply = PromptSent;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionSend(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PromptSent {
@@ -39,13 +30,6 @@ pub enum PromptSent {
     },
     #[serde(other)]
     Unknown,
-}
-
-impl Reply for PromptSent {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::PromptSent(sent) = response else { return Err(response) };
-        Ok(sent)
-    }
 }
 
 /// Resolves once the prompt is recorded. Sending the same `client_msg_id` twice records it once. A retry only records:
@@ -62,25 +46,10 @@ pub struct SessionPrompt {
     pub prompt: Prompt<AttachmentId>,
 }
 
-impl Request for SessionPrompt {
-    type Reply = PromptRecorded;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionPrompt(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PromptRecorded {
     pub seq: Seq,
     pub duplicate: bool,
-}
-
-impl Reply for PromptRecorded {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::PromptRecorded(recorded) = response else { return Err(response) };
-        Ok(recorded)
-    }
 }
 
 /// Refused when `decision` doesn't answer what the request asks, as [`Decision::answers`] says, or the run that asked
@@ -92,26 +61,10 @@ pub struct SessionDecide {
     pub decision: Decision,
 }
 
-impl Request for SessionDecide {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionDecide(self)
-    }
-}
-
 /// Cancelling when nothing is running does nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionCancel {
     pub id: SessionId,
-}
-
-impl Request for SessionCancel {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCancel(self)
-    }
 }
 
 /// Queued while the agent is on a turn or has a prompt it hasn't taken, unless a compaction is queued already. Refused
@@ -126,14 +79,6 @@ pub struct SessionCompact {
     pub keeping: Option<String>,
 }
 
-impl Request for SessionCompact {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCompact(self)
-    }
-}
-
 /// `server` is as the run names it. It starts no run, and resolves once the run has been asked: what comes of it is
 /// what the run then says of its servers. Sent again before the run has said anything of them since, it's asked once,
 /// and for one the run says is starting, nothing is asked.
@@ -145,12 +90,4 @@ impl Request for SessionCompact {
 pub struct SessionReloadToolServer {
     pub id: SessionId,
     pub server: ServerName,
-}
-
-impl Request for SessionReloadToolServer {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionReloadToolServer(self)
-    }
 }

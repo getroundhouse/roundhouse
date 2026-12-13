@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -7,15 +6,14 @@ use parking_lot::Mutex;
 use protocol::client::{ClientRequest, ClientResponse, HubFrame, ReplyOutcome, terminals as client};
 use protocol::terminal::{Numbering, TerminalFitReply, TerminalSize, Typed};
 use protocol::worker::{TerminalTyped, WorkerRequest, WorkerResponse};
-use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
 
 use super::stand_in::{Connected, WAIT};
 use crate::hub::Hub;
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
 use crate::server::admit::Greeting;
-use crate::server::connection::Connection;
 use crate::server::dispatch;
+use crate::server::tests::unread_connection;
 use crate::worker_link::WorkerLink;
 
 /// Each other request runs on its own task, so this runs on several threads, where those tasks run in any order.
@@ -94,16 +92,6 @@ fn fit(cols: u16) -> ClientRequest {
         size,
         numbering: Numbering::new(0),
         keep: Vec::new(),
-    })
-}
-
-fn unread_connection() -> Arc<Connection> {
-    Arc::new(Connection {
-        id: 0,
-        frames: mpsc::channel(1).0,
-        subscriptions: Mutex::new(HashMap::new()),
-        closed: Arc::new(watch::Sender::new(false)),
-        closer: crate::server::Closer::default(),
     })
 }
 

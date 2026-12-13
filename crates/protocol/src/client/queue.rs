@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, Request};
-use crate::model::{AttachmentId, ClientMessageId, Session, SessionId};
+use crate::model::{AttachmentId, ClientMessageId, SessionId};
 use crate::prompt::Prompt;
 
 /// Sending it again under the same `client_msg_id` changes nothing, and is refused with `Conflict` once that prompt has
@@ -16,14 +15,6 @@ pub struct SessionQueue {
     pub prompt: Prompt<AttachmentId>,
 }
 
-impl Request for SessionQueue {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionQueue(self)
-    }
-}
-
 /// The prompt keeps its place and its files. Refused with `Conflict` once it's been sent, and with `NotFound` once it's
 /// been taken out, so a change that comes too late is never queued as a new prompt.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -33,27 +24,11 @@ pub struct SessionChangeQueued {
     pub text: String,
 }
 
-impl Request for SessionChangeQueued {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionChangeQueued(self)
-    }
-}
-
 /// Taking out one that isn't there, because it's been sent or taken out already, changes nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionUnqueue {
     pub id: SessionId,
     pub client_msg_id: ClientMessageId,
-}
-
-impl Request for SessionUnqueue {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionUnqueue(self)
-    }
 }
 
 /// Sends a queued prompt into the turn the agent is working on, which steers it, or as a new turn. Like any
@@ -64,12 +39,4 @@ impl Request for SessionUnqueue {
 pub struct SessionSendQueued {
     pub id: SessionId,
     pub client_msg_id: ClientMessageId,
-}
-
-impl Request for SessionSendQueued {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionSendQueued(self)
-    }
 }

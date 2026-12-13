@@ -75,7 +75,7 @@ pub(crate) fn dial(
                     Ok(Ok(Admitted { connection, send, recv, instance_id })) => {
                         info!(name: "hub.admitted", %instance_id, "The hub admitted this worker");
                         // The connection closes once it's dropped, so it goes with the stream the hub writes on.
-                        Ok((recv, Holding::new(send, connection)))
+                        Ok((recv, Holding::new(send, connection.clone()), Some(connection)))
                     }
                     Ok(Err(DialError::Refused(why))) => Err(DialFailed::Refused(why)),
                     Ok(Err(e)) => Err(DialFailed::Unreachable(e.to_string())),

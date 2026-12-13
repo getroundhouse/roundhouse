@@ -5,10 +5,10 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use ring::digest::{SHA256, digest};
-use serde_json::Value;
+use serde_json::{Value, json};
 use third_party_sync::{Git, Pin};
 
-use super::workspace::{built_by, built_by_any, metadata};
+use super::workspace::{built_by, built_by_any, is_proc_macro, metadata};
 
 /// Indexed view of `cargo metadata` for fast runtime-closure lookups across all layer checks.
 struct Graph<'a> {
@@ -16,6 +16,7 @@ struct Graph<'a> {
     id_to_name: HashMap<&'a str, &'a str>,
     name_to_id: HashMap<&'a str, &'a str>,
     nodes: HashMap<&'a str, &'a Value>,
+    proc_macros: HashSet<&'a str>,
     ours: Vec<&'a str>,
 }
 
@@ -27,13 +28,14 @@ impl<'a> Graph<'a> {
         let name_to_id: HashMap<_, _> = id_to_name.iter().map(|(&id, &name)| (name, id)).collect();
         let nodes: HashMap<_, _> =
             metadata["resolve"]["nodes"].as_array().unwrap().iter().map(|n| (n["id"].as_str().unwrap(), n)).collect();
+        let proc_macros = packages.iter().filter(|p| is_proc_macro(p)).map(|p| p["id"].as_str().unwrap()).collect();
         let ours: Vec<&str> =
             packages.iter().filter(|p| p["source"].is_null()).filter_map(|p| p["name"].as_str()).collect();
         assert!(ours.contains(&"protocol"), "ours are the packages with no source, which come from paths");
-        Self { metadata, id_to_name, name_to_id, nodes, ours }
+        Self { metadata, id_to_name, name_to_id, nodes, proc_macros, ours }
     }
 
-    /// Excluding dev-dependencies.
+    /// Follows normal dependencies, stopping before procedural macros and their build-time dependencies.
     fn runtime_closure(&self, package: &str) -> HashSet<&'a str> {
         let start = self.name_to_id[package];
         let mut seen = HashSet::new();
@@ -42,7 +44,7 @@ impl<'a> Graph<'a> {
             for dep in self.nodes[id]["deps"].as_array().unwrap() {
                 let runtime = dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null());
                 let dep_id = dep["pkg"].as_str().unwrap();
-                if runtime && seen.insert(self.id_to_name[dep_id]) {
+                if runtime && !self.proc_macros.contains(dep_id) && seen.insert(self.id_to_name[dep_id]) {
                     stack.push(dep_id);
                 }
             }
@@ -61,6 +63,32 @@ impl<'a> Graph<'a> {
             }
         }
     }
+}
+
+#[test]
+fn a_dependency_of_a_procedural_macro_only_counts_when_a_library_also_uses_it() {
+    let package = |name: &str, kind: &str| json!({"id": name, "name": name, "targets": [{"kind": [kind]}]});
+    let node = |name: &str, dependencies: &[&str]| {
+        let deps: Vec<_> = dependencies.iter().map(|id| json!({"pkg": id, "dep_kinds": [{"kind": null}]})).collect();
+        json!({"id": name, "deps": deps})
+    };
+    let graph = json!({
+        "packages": [
+            package("protocol", "lib"),
+            package("derive", "proc-macro"),
+            package("parser", "lib"),
+            package("codec", "lib"),
+            package("shared", "lib")
+        ],
+        "resolve": {"nodes": [
+            node("protocol", &["derive", "codec"]),
+            node("derive", &["parser", "shared"]),
+            node("parser", &[]),
+            node("codec", &["shared"]),
+            node("shared", &[])
+        ]}
+    });
+    assert_eq!(Graph::new(&graph).runtime_closure("protocol"), HashSet::from(["codec", "shared"]));
 }
 
 /// Every layer rule from `docs/principles/layers.md` in one test so nextest runs `cargo metadata` once rather than

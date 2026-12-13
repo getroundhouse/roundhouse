@@ -34,7 +34,7 @@ pub async fn serve_dialing<D, F, R, W>(
 ) -> io::Result<()>
 where
     D: FnMut() -> F,
-    F: Future<Output = Result<(R, W), DialFailed>>,
+    F: Future<Output = Result<(R, W, Option<connection_iroh::Connection>), DialFailed>>,
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
@@ -56,9 +56,9 @@ where
             }
         };
         match dialed {
-            Ok(Ok((reader, writer))) => {
+            Ok(Ok((reader, writer, dialed))) => {
                 pause = FIRST_PAUSE;
-                let closing = connection::serve(&worker, reader, writer, None).await;
+                let closing = connection::serve(&worker, reader, writer, None, dialed).await;
                 if closing.ended == Ended::Stop {
                     break (Some(closing), None);
                 }

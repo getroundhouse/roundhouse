@@ -176,7 +176,7 @@ fn a_sign_ins_record_keeps_its_form_as_a_reply() {
 fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     answered(ClientResponse::Ok, r#"{"result":"ok"}"#);
     answered(
-        ClientResponse::Hello(HelloReply { protocol_version: 3, hub_version: "0.1.9".into() }),
+        ClientResponse::Hello(HelloReply { streams: false, protocol_version: 3, hub_version: "0.1.9".into() }),
         r#"{"result":"hello","protocol_version":3,"hub_version":"0.1.9"}"#,
     );
     answered(ClientResponse::Agents(admin::Agents { agents: vec![] }), r#"{"result":"agents","agents":[]}"#);

@@ -1,5 +1,6 @@
 mod in_order;
 mod pump;
+mod streams;
 mod subscribe;
 mod subscribing;
 mod terminals;

@@ -4,7 +4,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::tool_server_checks::{NoToolList, ToolServerToCheck};
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{ToolServer, ToolServerSaveId};
 
 /// With [`SaveWhen::Listed`], the hub first asks the server for its tools for at most 15 seconds, unless there's
@@ -39,14 +38,6 @@ pub enum SaveWhen {
     Unknown,
 }
 
-impl Request for ToolServerSave {
-    type Reply = ToolServerSaved;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolServerSave(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolServerSaved {
@@ -61,23 +52,8 @@ pub enum ToolServerSaved {
     Unknown,
 }
 
-impl Reply for ToolServerSaved {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::ToolServerSaved(saved) = response else { return Err(response) };
-        Ok(saved)
-    }
-}
-
 /// One the hub has begun to save is saved all the same, and its own reply says so.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolServerSaveCancel {
     pub id: ToolServerSaveId,
-}
-
-impl Request for ToolServerSaveCancel {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolServerSaveCancel(self)
-    }
 }

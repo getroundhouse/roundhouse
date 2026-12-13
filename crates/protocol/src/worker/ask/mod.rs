@@ -33,5 +33,5 @@ pub use worktrees::{
 };
 
 mod messages;
-pub use messages::{Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, ToWorker, WorkerAsk};
+pub use messages::{Answer, AnswerWith, Ask, AskAnswer, AskId, AskOutcome, AskReply, IncomingAsk, ToWorker, WorkerAsk};
 pub use pr_watch::{PullRequestWaitUntil, ReadPullRequests, StartPullRequestWait};

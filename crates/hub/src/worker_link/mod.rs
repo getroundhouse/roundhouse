@@ -36,6 +36,7 @@ mod following;
 mod greeting;
 mod reaching;
 mod reading;
+mod streams;
 
 #[cfg(test)]
 pub(crate) use at_once::ANSWERED_WITHIN;

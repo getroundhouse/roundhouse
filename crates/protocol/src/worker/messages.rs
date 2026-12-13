@@ -1,29 +1,22 @@
-#[cfg(test)]
-use agents::Delivery;
-use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop};
+use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, Delivery};
 use archived::{ArchivedGit, CaptureArchive};
 use base_images::{BaseImagePrepared, PrepareBaseImage};
 use children::{AddChildWorktree, ChildWorktreeAdded, WatchChildBranches};
-use connection::{Hello, HelloReply, Received, RunningAgentsReply};
-#[cfg(test)]
-use connection::{RunningAgents, Stop};
+use connection::{Hello, HelloReply, Received, RunningAgents, RunningAgentsReply, Stop};
 use git_credential::GitCredentialSet;
 use one_off::{AccountFor, TitleFor, TitleReply};
+use protocol_macros::protocol;
 use repo_url::{CloneRepository, ReadRepoUrl, RepoUrlReply};
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-use terminals::RunningTerminals;
 use terminals::{
-    RunningTerminalsReply, TerminalBounds, TerminalFit, TerminalRows, TerminalStart, TerminalStop, TerminalText,
-    TerminalTyped, TerminalWatch,
+    RunningTerminals, RunningTerminalsReply, TerminalBounds, TerminalFit, TerminalRows, TerminalStart, TerminalStop,
+    TerminalText, TerminalTyped, TerminalWatch,
 };
 use tool_servers::ToolServersSet;
 use tools::{ServeTools, ToolsServing};
-#[cfg(test)]
-use workspaces::CancelSetup;
 use workspaces::{
-    ArchiveScript, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace, SetupDone,
-    SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeThere, WorktreeThereReply,
+    ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,
+    SetupDone, SetupLog, SetupLogReply, SetupWorkspace, WorkspaceReady, WorktreeThere, WorktreeThereReply,
 };
 use worktree::{
     AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
@@ -54,7 +47,9 @@ pub trait Request {
     fn into_request(self) -> WorkerRequest;
 }
 
-pub trait Reply: Sized {
+pub trait Reply: Sized + serde::Serialize + serde::de::DeserializeOwned + Send + 'static {
+    fn tagged(self) -> WorkerResponse;
+
     /// Gives the response back when it's of another kind, for whoever asked to say so.
     #[expect(
         clippy::result_large_err,
@@ -64,6 +59,10 @@ pub trait Reply: Sized {
 }
 
 impl Reply for () {
+    fn tagged(self) -> WorkerResponse {
+        WorkerResponse::Ok
+    }
+
     fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
         let WorkerResponse::Ok = response else { return Err(response) };
         Ok(())
@@ -76,71 +75,120 @@ pub struct WorkerCall {
     pub request: WorkerRequest,
 }
 
-/// One with no fields is a variant with none, rather than one holding its type, since serde would then refuse it with a
-/// field a newer hub added, and its type is only for saying what it's answered with.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub enum WorkerRequest {
-    Hello(Hello),
-    Stop,
-    RunningAgents,
-    Received(Received),
-    NamesGitHas(NamesGitHas),
-    PrepareWorkspace(PrepareWorkspace),
-    CaptureArchive(CaptureArchive),
-    RestoreWorkspace(RestoreWorkspace),
-    RemoveWorkspace(RemoveWorkspace),
-    WorktreeThere(WorktreeThere),
-    AddChildWorktree(AddChildWorktree),
-    GitStatus(GitStatus),
-    GitDiff(GitDiff),
-    SummarizeChanges(SummarizeChanges),
-    ListChangedFiles(ListChangedFiles),
-    DiffFile(DiffFile),
-    WatchBranches(WatchBranches),
-    WatchChanges(WatchChanges),
-    WatchChildBranches(WatchChildBranches),
-    SetupWorkspace(SetupWorkspace),
-    CancelSetup,
-    SetupLog(SetupLog),
-    ArchiveScript(ArchiveScript),
-    PrepareBaseImage(PrepareBaseImage),
-    AttachmentWrite(AttachmentWrite),
-    ListFiles(ListFiles),
-    FolderRead(FolderRead),
-    FileRead(FileRead),
-    FileReadRange(FileReadRange),
-    FileReadAt(FileReadAt),
-    FileOpenAt(FileOpenAt),
-    FilePages(FilePages),
-    FilePatch(FilePatch),
-    AgentStart(AgentSpec),
-    AgentControl(AgentControl),
-    AgentStop(AgentStop),
-    TitleFor(TitleFor),
-    AccountFor(AccountFor),
-    ServeTools(ServeTools),
-    GitCredentialSet(GitCredentialSet),
-    ToolServersSet(ToolServersSet),
-    ReadRepoUrl(ReadRepoUrl),
-    CloneRepository(CloneRepository),
-    TerminalStart(TerminalStart),
-    TerminalTyped(TerminalTyped),
-    TerminalFit(TerminalFit),
-    TerminalRows(TerminalRows),
-    TerminalBounds(TerminalBounds),
-    TerminalText(TerminalText),
-    TerminalWatch(TerminalWatch),
-    TerminalStop(TerminalStop),
-    RunningTerminals,
-    /// A worker answers with [`ErrorCode::Unsupported`](crate::client::ErrorCode::Unsupported) and carries on.
-    #[serde(other)]
-    Unknown,
+#[protocol]
+pub trait Worker {
+    #[call(stream = control)]
+    fn hello(request: Hello) -> HelloReply;
+    #[call(stream = control, unit)]
+    fn stop(request: Stop) -> ();
+    #[call(stream = control)]
+    fn received(request: Received) -> ();
+    // During takeover the hub must learn the connection dropped before either call can fail. Otherwise a
+    // worker that is about to dial again could be treated as gone.
+    #[call(stream = control, unit)]
+    fn running_agents(request: RunningAgents) -> RunningAgentsReply;
+    #[call(stream = control, unit)]
+    fn running_terminals(request: RunningTerminals) -> RunningTerminalsReply;
+    #[call(stream = control)]
+    fn watch_branches(request: WatchBranches) -> ();
+    #[call(stream = control)]
+    fn watch_changes(request: WatchChanges) -> ();
+    #[call(stream = control)]
+    fn watch_child_branches(request: WatchChildBranches) -> ();
+    #[call(stream = control)]
+    fn setup_workspace(request: SetupWorkspace) -> SetupDone;
+    #[call(stream = control, unit)]
+    fn cancel_setup(request: CancelSetup) -> ();
+    #[call(stream = control)]
+    fn agent_start(request: AgentSpec) -> AgentStarted;
+    #[call(stream = control)]
+    fn agent_control(request: AgentControl) -> Delivery;
+    #[call(stream = control)]
+    fn agent_stop(request: AgentStop) -> Delivery;
+    #[call(stream = control)]
+    fn git_credential_set(request: GitCredentialSet) -> ();
+    #[call(stream = control)]
+    fn tool_servers_set(request: ToolServersSet) -> ();
+    #[call(stream = control)]
+    fn terminal_typed(request: TerminalTyped) -> ();
+    #[call(stream = control)]
+    fn terminal_fit(request: TerminalFit) -> TerminalFitReply;
+    #[call(stream = control)]
+    fn terminal_watch(request: TerminalWatch) -> ();
+    #[call(stream = control)]
+    fn terminal_stop(request: TerminalStop) -> ();
+
+    #[call(stream = independent)]
+    fn names_git_has(request: NamesGitHas) -> NamesGitHasReply;
+    #[call(stream = independent)]
+    fn prepare_workspace(request: PrepareWorkspace) -> WorkspaceReady;
+    #[call(stream = independent)]
+    fn remove_workspace(request: RemoveWorkspace) -> ();
+    #[call(stream = independent)]
+    fn worktree_there(request: WorktreeThere) -> WorktreeThereReply;
+    #[call(stream = independent)]
+    fn add_child_worktree(request: AddChildWorktree) -> ChildWorktreeAdded;
+    #[call(stream = independent)]
+    fn git_status(request: GitStatus) -> model::GitStatus;
+    #[call(stream = independent)]
+    fn summarize_changes(request: SummarizeChanges) -> model::ChangeSummary;
+    #[call(stream = independent)]
+    fn list_changed_files(request: ListChangedFiles) -> model::ChangedFilesPage;
+    #[call(stream = independent)]
+    fn setup_log(request: SetupLog) -> SetupLogReply;
+    #[call(stream = independent)]
+    fn archive_script(request: ArchiveScript) -> ();
+    #[call(stream = independent)]
+    fn prepare_base_image(request: PrepareBaseImage) -> BaseImagePrepared;
+    #[call(stream = independent)]
+    fn list_files(request: ListFiles) -> WorktreeFiles;
+    #[call(stream = independent)]
+    fn folder_read(request: FolderRead) -> WorktreeFiles;
+    #[call(stream = independent)]
+    fn file_open_at(request: FileOpenAt) -> FileOpened;
+    #[call(stream = independent)]
+    fn title_for(request: TitleFor) -> TitleReply;
+    #[call(stream = independent)]
+    fn account_for(request: AccountFor) -> AgentAccount;
+    #[call(stream = independent)]
+    fn serve_tools(request: ServeTools) -> ToolsServing;
+    #[call(stream = independent)]
+    fn read_repo_url(request: ReadRepoUrl) -> RepoUrlReply;
+    #[call(stream = independent)]
+    fn clone_repository(request: CloneRepository) -> RepoUrlReply;
+    #[call(stream = independent)]
+    fn terminal_start(request: TerminalStart) -> ();
+    #[call(stream = independent)]
+    fn terminal_rows(request: TerminalRows) -> TerminalRowsReply;
+    #[call(stream = independent)]
+    fn terminal_bounds(request: TerminalBounds) -> TerminalBoundsReply;
+    #[call(stream = independent)]
+    fn terminal_text(request: TerminalText) -> TerminalTextReply;
+
+    #[call(stream = transfer)]
+    fn capture_archive(request: CaptureArchive) -> ArchivedGit;
+    #[call(stream = transfer)]
+    fn restore_workspace(request: RestoreWorkspace) -> ();
+    #[call(stream = transfer)]
+    fn git_diff(request: GitDiff) -> model::GitDiff;
+    #[call(stream = transfer)]
+    fn diff_file(request: DiffFile) -> model::FileDiff;
+    #[call(stream = transfer)]
+    fn attachment_write(request: AttachmentWrite) -> AttachmentWritten;
+    #[call(stream = transfer)]
+    fn file_read(request: FileRead) -> FileContents;
+    #[call(stream = transfer)]
+    fn file_read_range(request: FileReadRange) -> model::FileRange;
+    #[call(stream = transfer)]
+    fn file_read_at(request: FileReadAt) -> FileContents;
+    #[call(stream = transfer)]
+    fn file_pages(request: FilePages) -> model::FilePages;
+    #[call(stream = transfer)]
+    fn file_patch(request: FilePatch) -> FilePatched;
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "result", rename_all = "snake_case")]
-pub enum WorkerResponse {
+crate::rpc::shared_responses! {
+    WorkerResponse, Reply;
     Hello(HelloReply),
     RunningAgents(RunningAgentsReply),
     Ok,

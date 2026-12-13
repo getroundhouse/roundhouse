@@ -168,30 +168,28 @@ fn hello(
 }
 
 async fn answer(provider: &dyn Provider, request: ProviderRequest) -> Result<ProviderResponse, ProviderError> {
-    match request {
-        ProviderRequest::Create(Create { instance_id, from, size }) => {
-            provider.create(&instance_id, from.as_ref(), size).await?;
+    use protocol::provider::Incoming as R;
+    match request.dispatch::<ProviderResponse>() {
+        R::Create(Create { instance_id, from, size }, reply) => {
+            provider.create(&instance_id, from.as_ref(), size).await.map(reply)
         }
-        ProviderRequest::Start(Start { instance_id, workers, ticket }) => {
-            provider.start(&instance_id, &workers, Some(&ticket)).await?;
+        R::Start(Start { instance_id, workers, ticket }, reply) => {
+            provider.start(&instance_id, &workers, Some(&ticket)).await.map(reply)
         }
-        ProviderRequest::EndWorker(EndWorker { instance_id }) => provider.end_worker(&instance_id).await?,
-        ProviderRequest::KillWorker(KillWorker { instance_id }) => provider.kill_worker(&instance_id).await?,
-        ProviderRequest::Destroy(Destroy { instance_id }) => provider.destroy(&instance_id).await?,
-        ProviderRequest::MakeBaseImage(MakeBaseImage { instance_id }) => provider.make_base_image(&instance_id).await?,
-        ProviderRequest::List => {
-            return Ok(ProviderResponse::Instances(Instances { instances: provider.list().await? }));
+        R::EndWorker(EndWorker { instance_id }, reply) => provider.end_worker(&instance_id).await.map(reply),
+        R::KillWorker(KillWorker { instance_id }, reply) => provider.kill_worker(&instance_id).await.map(reply),
+        R::Destroy(Destroy { instance_id }, reply) => provider.destroy(&instance_id).await.map(reply),
+        R::MakeBaseImage(MakeBaseImage { instance_id }, reply) => {
+            provider.make_base_image(&instance_id).await.map(reply)
         }
-        ProviderRequest::WorkerState(WorkerState { instance_id }) => {
+        R::List(reply) => Ok(reply(Instances { instances: provider.list().await? })),
+        R::WorkerState(WorkerState { instance_id }, reply) => {
             let state = provider.worker_state(&instance_id).await?;
-            return Ok(ProviderResponse::WorkerState(WorkerStateReply { state }));
+            Ok(reply(WorkerStateReply { state }))
         }
-        ProviderRequest::OpenPreflight(launch) => {
-            return Ok(ProviderResponse::Command(provider.open_preflight(&launch).await?));
-        }
+        R::OpenPreflight(launch, reply) => Ok(reply(provider.open_preflight(&launch).await?)),
         // Answered before any request reaches here.
-        ProviderRequest::Hello(_) => return Err(ProviderError::Unsupported("say hello twice")),
-        ProviderRequest::Unknown => return Err(ProviderError::Unsupported("answer a request from a newer hub")),
+        R::Hello(_, _) => Err(ProviderError::Unsupported("say hello twice")),
+        R::Unknown => Err(ProviderError::Unsupported("answer a request from a newer hub")),
     }
-    Ok(ProviderResponse::Ok)
 }

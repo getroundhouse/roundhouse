@@ -35,6 +35,7 @@ impl Connection {
     pub(in crate::server) async fn greeted(hub: &Arc<Hub>, version: u32) -> Self {
         let mut connection = Self::open(hub);
         let hello = ClientRequest::Hello(Hello {
+            streams: false,
             protocol_version: version,
             client: "test".into(),
             oldest_protocol_version: None,
@@ -98,4 +99,20 @@ impl Connection {
 
 pub(super) fn call(id: u64, request: &str) -> String {
     format!(r#"{{"id":{id},"request":{request}}}"#)
+}
+
+pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
+    use std::collections::HashMap;
+
+    use parking_lot::Mutex;
+    use tokio::sync::{mpsc, watch};
+
+    Arc::new(crate::server::Connection {
+        id: 0,
+        feeds: std::sync::OnceLock::new(),
+        frames: mpsc::channel(1).0,
+        subscriptions: Mutex::new(HashMap::new()),
+        closed: Arc::new(watch::Sender::new(false)),
+        closer: crate::server::Closer::default(),
+    })
 }

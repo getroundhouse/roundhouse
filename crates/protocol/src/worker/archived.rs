@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::repo_source::RepoSource;
-use super::{Reply, Request, WorkerRequest, WorkerResponse};
 use crate::model::{BranchName, CommitId};
 
 /// Base64 adds a third, about 171 MiB, which leaves room under [`MAX_FRAME_BYTES`](crate::frame::MAX_FRAME_BYTES), 256
@@ -21,14 +20,6 @@ pub struct CaptureArchive {
     pub force: bool,
 }
 
-impl Request for CaptureArchive {
-    type Reply = ArchivedGit;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::CaptureArchive(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ArchivedBranch {
     pub name: BranchName,
@@ -45,11 +36,4 @@ pub struct ArchivedGit {
     /// Restoring then falls back to `origin/<branch>` or `origin/HEAD` where a branch's commit isn't in `origin`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bundle_omitted: bool,
-}
-
-impl Reply for ArchivedGit {
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::ArchivedGit(archived) = response else { return Err(response) };
-        Ok(archived)
-    }
 }

@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{ToolServer, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId};
+use crate::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId};
 
 /// Adds a server every project has, those added later too.
 /// [`ProjectToolServerAdd`](super::project_tool_servers::ProjectToolServerAdd) adds one to one project. The hub never
@@ -23,21 +22,6 @@ pub struct ToolServerAdd {
     pub name: String,
     pub url: String,
     pub auth: ToolServerAuthGiven,
-}
-
-impl Request for ToolServerAdd {
-    type Reply = ToolServer;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolServerAdd(self)
-    }
-}
-
-impl Reply for ToolServer {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::ToolServer(server) = response else { return Err(response) };
-        Ok(server)
-    }
 }
 
 /// What's left out stays as it is, so clients that edit different things don't undo each other. A running agent is
@@ -66,24 +50,8 @@ pub struct ToolServerEdit {
     pub saved_anyway: bool,
 }
 
-impl Request for ToolServerEdit {
-    type Reply = ToolServer;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolServerEdit(self)
-    }
-}
-
 /// Forgets its key or sign-in too, and revokes neither at the server. Sending it again is refused with `NotFound`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolServerRemove {
     pub id: ToolServerId,
-}
-
-impl Request for ToolServerRemove {
-    type Reply = ToolServer;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolServerRemove(self)
-    }
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ProviderRequest, ProviderResponse, Reply, Request, WorkerBuilds};
+use super::WorkerBuilds;
 use crate::dialing::WorkerTicket;
 use crate::model::InstanceId;
 
@@ -16,14 +16,6 @@ pub struct Create {
     pub size: Option<Size>,
 }
 
-impl Request for Create {
-    type Reply = ();
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::Create(self)
-    }
-}
-
 /// Does nothing to one that's running, whatever runs there. First puts in place the one of `workers` built for the
 /// instance's target, so a worker always runs its hub's build: a file is copied in, and a published one the instance
 /// fetches. A worker it starts dials the hub with `ticket`, so the provider is never in its stream, and one already
@@ -36,26 +28,10 @@ pub struct Start {
     pub ticket: WorkerTicket,
 }
 
-impl Request for Start {
-    type Reply = ();
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::Start(self)
-    }
-}
-
 /// Ends whatever runs on it, and leaves it awake. Does nothing to one that's stopped or gone.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct EndWorker {
     pub instance_id: InstanceId,
-}
-
-impl Request for EndWorker {
-    type Reply = ();
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::EndWorker(self)
-    }
 }
 
 /// Ends whatever runs on it as [`EndWorker`] does, without giving a worker that isn't responding time to finish.
@@ -64,49 +40,18 @@ pub struct KillWorker {
     pub instance_id: InstanceId,
 }
 
-impl Request for KillWorker {
-    type Reply = ();
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::KillWorker(self)
-    }
-}
-
 /// Removes it, or does nothing if it's gone. A base image can be destroyed while instances made from it run.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Destroy {
     pub instance_id: InstanceId,
 }
 
-impl Request for Destroy {
-    type Reply = ();
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::Destroy(self)
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct List;
-
-impl Request for List {
-    type Reply = Instances;
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::List
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Instances {
     pub instances: Vec<Instance>,
-}
-
-impl Reply for Instances {
-    fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
-        let ProviderResponse::Instances(instances) = response else { return Err(response) };
-        Ok(instances)
-    }
 }
 
 /// Asked by a hub that has just started, of a worker an earlier hub left that hasn't dialed it. Optional: a provider
@@ -116,24 +61,9 @@ pub struct WorkerState {
     pub instance_id: InstanceId,
 }
 
-impl Request for WorkerState {
-    type Reply = WorkerStateReply;
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::WorkerState(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorkerStateReply {
     pub state: WorkerLiveness,
-}
-
-impl Reply for WorkerStateReply {
-    fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
-        let ProviderResponse::WorkerState(state) = response else { return Err(response) };
-        Ok(state)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,14 +84,6 @@ pub enum WorkerLiveness {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct MakeBaseImage {
     pub instance_id: InstanceId,
-}
-
-impl Request for MakeBaseImage {
-    type Reply = ();
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::MakeBaseImage(self)
-    }
 }
 
 /// What an instance is given. A provider takes the nearest it offers.
@@ -198,11 +120,4 @@ pub struct Command {
     pub args: Vec<String>,
     #[serde(default)]
     pub env: Vec<(String, String)>,
-}
-
-impl Reply for Command {
-    fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
-        let ProviderResponse::Command(command) = response else { return Err(response) };
-        Ok(command)
-    }
 }

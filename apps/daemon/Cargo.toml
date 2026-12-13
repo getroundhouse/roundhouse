@@ -38,6 +38,7 @@ windows-resources.workspace = true
 
 [dev-dependencies]
 client-endpoint.workspace = true
+connection-rpc.workspace = true
 hub-endpoint.workspace = true
 agents = { workspace = true, features = ["testing"] }
 chrome-standin = { workspace = true, features = ["testing"] }

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Request, WorkerRequest};
 use crate::model::{GithubToken, GithubUsername};
 
 /// Answered once it's applied, so a process started after the answer has it. Sets apply in the order sent. A running
@@ -13,14 +12,6 @@ use crate::model::{GithubToken, GithubUsername};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GitCredentialSet {
     pub credential: GithubCredential,
-}
-
-impl Request for GitCredentialSet {
-    type Reply = ();
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::GitCredentialSet(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -63,6 +54,7 @@ mod tests {
     use proptest::test_runner::{Config, RngSeed};
 
     use super::*;
+    use crate::worker::{Request as _, WorkerRequest};
 
     fn credential(token: String) -> impl Strategy<Value = GithubCredential> {
         let identity = proptest::option::of(("[a-z][a-z0-9-]{0,30}", 1..u64::MAX).prop_map(|(slug, id)| GitIdentity {

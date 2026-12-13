@@ -55,7 +55,7 @@ pub use tool_server_saving::ToolServerSaving;
 pub use tool_sign_in::{new_account_sign_in_id, new_tool_sign_in_id};
 #[cfg(any(test, feature = "testing"))]
 pub use transport::Open;
-pub use transport::{Ends, Transport};
+pub use transport::{Ends, Streams, Transport};
 pub use workspace_level::FollowedWorkspace;
 
 #[cfg(test)]

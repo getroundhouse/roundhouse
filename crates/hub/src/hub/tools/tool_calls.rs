@@ -4,8 +4,8 @@ use std::time::Duration;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{Session, SessionId, WorkspaceId};
 use protocol::worker::{
-    AskReply, CancelWait, CreateWorktree, DiffComments, PullRequestAnswer, ReadWait, RemoveWorktree, ServeTools,
-    ToolsServing, ToolsToken, UseBrowser, UseComputer, WorkerAsk,
+    AskReply, CancelWait, CreateWorktree, DiffComments, IncomingAsk as R, PullRequestAnswer, ReadWait, RemoveWorktree,
+    ServeTools, ToolsServing, ToolsToken, UseBrowser, UseComputer, WorkerAsk,
 };
 
 use super::super::{Hub, new_id};
@@ -58,60 +58,52 @@ impl Hub {
         ask: WorkerAsk,
     ) -> Result<AskReply, ApiError> {
         let session = self.session_for_ask(workspace_id, session_id.clone()).await?;
-        match ask {
-            WorkerAsk::PullRequest => {
+        match ask.dispatch::<AskReply>() {
+            R::PullRequest(reply) => {
                 let pull_request = self.pull_request_for_agent(workspace_id).await?;
-                Ok(AskReply::PullRequest(PullRequestAnswer { pull_request }))
+                Ok(reply(PullRequestAnswer { pull_request }))
             }
-            WorkerAsk::PullRequests(asked) => {
-                self.remote_for_agent(workspace_id, asked).await.map(AskReply::PullRequests)
+            R::PullRequests(asked, reply) => self.remote_for_agent(workspace_id, asked).await.map(reply),
+            R::StartPullRequestWait(asked, reply) => {
+                self.start_remote_wait(workspace_id, session_id, asked).await.map(reply)
             }
-            WorkerAsk::StartPullRequestWait(asked) => {
-                self.start_remote_wait(workspace_id, session_id, asked).await.map(AskReply::Wait)
+            R::Wait(ReadWait { wait }, reply) => self.wait_of(&session_id, wait).await.map(reply),
+            R::CancelWait(CancelWait { wait }, reply) => self.cancel_wait(&session_id, wait).await.map(reply),
+            R::StartFollow(asked, reply) => self.start_queue_follow(workspace_id, session_id, asked).await.map(reply),
+            R::StopFollow(asked, reply) => self.stop_follow(&session_id, asked).await.map(reply),
+            R::CreateWorktree(CreateWorktree { on, key }, reply) => {
+                self.create_child(workspace_id, link, session_id, on, key).await.map(reply)
             }
-            WorkerAsk::Wait(ReadWait { wait }) => self.wait_of(&session_id, wait).await.map(AskReply::Wait),
-            WorkerAsk::CancelWait(CancelWait { wait }) => self.cancel_wait(&session_id, wait).await.map(AskReply::Wait),
-            WorkerAsk::StartFollow(asked) => {
-                self.start_queue_follow(workspace_id, session_id, asked).await.map(AskReply::Follow)
+            R::RemoveWorktree(RemoveWorktree { path, force }, reply) => {
+                self.remove_child(workspace_id, link, path, force).await.map(reply)
             }
-            WorkerAsk::StopFollow(asked) => self.stop_follow(&session_id, asked).await.map(AskReply::Follow),
-            WorkerAsk::CreateWorktree(CreateWorktree { on, key }) => {
-                self.create_child(workspace_id, link, session_id, on, key).await.map(AskReply::WorktreeCreated)
-            }
-            WorkerAsk::RemoveWorktree(RemoveWorktree { path, force }) => {
-                self.remove_child(workspace_id, link, path, force).await.map(AskReply::from)
-            }
-            WorkerAsk::ListWorktrees => self.list_worktrees(workspace_id, link).await.map(AskReply::Worktrees),
-            WorkerAsk::Propose(asked) => self.propose(workspace_id, session_id, asked).await.map(AskReply::Proposal),
-            WorkerAsk::Revise(asked) => self.revise(&session_id, asked).await.map(AskReply::Proposal),
-            WorkerAsk::Withdraw(asked) => self.withdraw(&session_id, asked).await.map(AskReply::Proposal),
-            WorkerAsk::ReadProposal(asked) => {
-                self.read_proposal_revision(&session_id, asked).await.map(AskReply::Proposal)
-            }
-            WorkerAsk::ReadProject => self.project_for_agent(workspace_id).await.map(AskReply::ProjectRead),
-            WorkerAsk::DiffComments => {
+            R::ListWorktrees(reply) => self.list_worktrees(workspace_id, link).await.map(reply),
+            R::Propose(asked, reply) => self.propose(workspace_id, session_id, asked).await.map(reply),
+            R::Revise(asked, reply) => self.revise(&session_id, asked).await.map(reply),
+            R::Withdraw(asked, reply) => self.withdraw(&session_id, asked).await.map(reply),
+            R::ReadProposal(asked, reply) => self.read_proposal_revision(&session_id, asked).await.map(reply),
+            R::ReadProject(reply) => self.project_for_agent(workspace_id).await.map(reply),
+            R::RenewAgentLogin(asked, reply) => self.renew_agent_login(session, asked).await.map(reply),
+            R::StartWorkspace(asked, reply) => self.start_workspace(workspace_id, session_id, asked).await.map(reply),
+            R::DiffComments(reply) => {
                 let comments = self.comment_list(workspace_id.clone()).await?;
-                Ok(AskReply::DiffComments(DiffComments { comments }))
+                Ok(reply(DiffComments { comments }))
             }
-            WorkerAsk::RenewAgentLogin(asked) => self.renew_agent_login(session, asked).await.map(AskReply::AgentLogin),
-            WorkerAsk::RenewToolServer(asked) => {
+            R::RenewToolServer(asked, reply) => {
                 let project = self.project_with(workspace_id, &asked.server).await?;
-                self.tool_server_refused(asked, &project).await.map(AskReply::ToolServer)
+                self.tool_server_refused(asked, &project).await.map(reply)
             }
-            WorkerAsk::AskForToolAccess(asked) => {
+            R::AskForToolAccess(asked, reply) => {
                 self.project_with(workspace_id, &asked.server).await?;
-                self.tool_server_wants_access(asked).await.map(AskReply::ToolAccess)
+                self.tool_server_wants_access(asked).await.map(reply)
             }
-            WorkerAsk::Browser(UseBrowser { tool, key }) => match BrowserCall::of(tool) {
-                Ok(call) => Ok(AskReply::Browser(self.browser.use_tool(workspace_id, &session_id, call, key).await)),
-                Err(NotACall::Answered(answer)) => Ok(AskReply::Browser(answer)),
+            R::Browser(UseBrowser { tool, key }, reply) => match BrowserCall::of(tool) {
+                Ok(call) => Ok(reply(self.browser.use_tool(workspace_id, &session_id, call, key).await)),
+                Err(NotACall::Answered(answer)) => Ok(reply(answer)),
                 Err(NotACall::Unknown) => Err(self.unsupported(None)),
             },
-            WorkerAsk::Computer(UseComputer {}) => self.computer_allowed().map(AskReply::Computer),
-            WorkerAsk::StartWorkspace(asked) => {
-                self.start_workspace(workspace_id, session_id, asked).await.map(AskReply::WorkspaceStarted)
-            }
-            WorkerAsk::Unknown => Err(self.unsupported(None)),
+            R::Computer(UseComputer {}, reply) => self.computer_allowed().map(reply),
+            R::Unknown => Err(self.unsupported(None)),
         }
     }
 }

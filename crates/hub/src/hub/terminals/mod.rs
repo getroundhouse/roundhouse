@@ -10,6 +10,6 @@ mod reading;
 mod terminal_calls;
 mod watching;
 
+pub(crate) use open_terminals::Terminals;
 use open_terminals::{Open, Outcome, Stage};
-pub(crate) use open_terminals::{Queued, Terminals};
 pub(crate) use watching::Watcher;

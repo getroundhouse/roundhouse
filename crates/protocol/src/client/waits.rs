@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, Request};
-use crate::model::{FollowId, Session, SessionId};
+use crate::model::{FollowId, SessionId};
 
 /// It's over as [`FollowEnd::CalledOffByPerson`](crate::model::FollowEnd::CalledOffByPerson) says. It names the follow,
 /// so one that has ended calls nothing off, and sent again after the agent has started another, it leaves that one
@@ -10,12 +9,4 @@ use crate::model::{FollowId, Session, SessionId};
 pub struct SessionCallOffWait {
     pub id: SessionId,
     pub wait: FollowId,
-}
-
-impl Request for SessionCallOffWait {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCallOffWait(self)
-    }
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Reply, Request, ToolsToken, WorkerRequest, WorkerResponse};
+use super::{Reply, ToolsToken, WorkerResponse};
 use crate::capability::Capabilities;
 use crate::capability::conversation::Start;
 use crate::capability::settings::Settings;
@@ -42,14 +42,6 @@ pub struct AgentSpec {
     pub computer: bool,
 }
 
-impl Request for AgentSpec {
-    type Reply = AgentStarted;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AgentStart(self)
-    }
-}
-
 /// `run` is the one already going if `already_running` is set.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AgentStarted {
@@ -57,13 +49,6 @@ pub struct AgentStarted {
     pub run: RunId,
     pub already_running: bool,
     pub capabilities: Box<Capabilities>,
-}
-
-impl Reply for AgentStarted {
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::AgentStarted(started) = response else { return Err(response) };
-        Ok(started)
-    }
 }
 
 /// One capability-checked request. A worker refuses one its run doesn't offer as `Unsupported`, before acting on it.
@@ -74,30 +59,15 @@ pub struct AgentControl {
     pub control: crate::capability::Control,
 }
 
-impl Request for AgentControl {
-    type Reply = Delivery;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AgentControl(self)
-    }
-}
-
 /// Resolves once the process has exited.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AgentStop {
     pub session_id: SessionId,
 }
 
-impl Request for AgentStop {
-    type Reply = Delivery;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AgentStop(self)
-    }
-}
-
 /// What comes of it reaches the hub as what the agent says, rather than in the reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum Delivery {
     /// It took it, or for [`AgentStop`], it stopped.
     Delivered,
@@ -109,6 +79,14 @@ pub enum Delivery {
 }
 
 impl Reply for Delivery {
+    fn tagged(self) -> WorkerResponse {
+        match self {
+            Self::Delivered => WorkerResponse::Ok,
+            Self::AgentNotRunning => WorkerResponse::AgentNotRunning,
+            Self::AfterTheTurn => WorkerResponse::AfterTheTurn,
+        }
+    }
+
     fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
         if matches!(response, WorkerResponse::Ok) {
             return Ok(Self::Delivered);

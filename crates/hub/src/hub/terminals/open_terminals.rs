@@ -1,16 +1,13 @@
 use std::collections::{HashMap, HashSet};
-use std::pin::Pin;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::{ApiError, ClientResponse};
+use protocol::client::ApiError;
 use protocol::model::{Terminal, TerminalId, WorkspaceId};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 
 use super::watching::Watch;
 use crate::worker_link::WorkerLinkId;
-
-pub(crate) type Queued = Pin<Box<dyn Future<Output = Result<ClientResponse, ApiError>> + Send>>;
 
 #[derive(Default)]
 pub(crate) struct Terminals {

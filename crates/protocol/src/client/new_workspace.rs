@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, ClientRequest, ClientResponse, Reply, Request};
+use super::{ApiError, ClientResponse, Reply};
 use crate::model::{ClientRequestId, NewWorkspaceDraftToKeep, Session, Workspace};
 
 /// Makes a workspace and its chat from the dialog as the hub keeps it, so a client doesn't send its files again. A file
@@ -11,14 +11,6 @@ use crate::model::{ClientRequestId, NewWorkspaceDraftToKeep, Session, Workspace}
 pub struct NewWorkspaceCreate {
     pub made_of: NewWorkspaceDraftToKeep,
     pub client_request_id: ClientRequestId,
-}
-
-impl Request for NewWorkspaceCreate {
-    type Reply = NewWorkspaceMade;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::NewWorkspaceCreate(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -34,6 +26,15 @@ pub struct NewWorkspaceMade {
 }
 
 impl Reply for NewWorkspaceMade {
+    fn records(&self) -> Vec<crate::model::Record> {
+        use crate::model::Record;
+        vec![Record::Workspace(self.workspace.clone()), Record::Session(self.session.clone())]
+    }
+
+    fn tagged(self) -> ClientResponse {
+        ClientResponse::NewWorkspaceMade(Box::new(self))
+    }
+
     fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
         let ClientResponse::NewWorkspaceMade(made) = response else { return Err(response) };
         Ok(*made)

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::paths::AGENTS_DIR;
-use protocol::worker::{BaseImagePrepared, PrepareBaseImage, RepoSource, SetupDone, WorkerResponse};
+use protocol::worker::{BaseImagePrepared, PrepareBaseImage, RepoSource, SetupDone};
 
 use super::State;
 use crate::{git, setup};
@@ -37,7 +37,7 @@ pub(crate) async fn run_setup(
     source: &RepoSource,
     path: &str,
     env: &[(String, String)],
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<SetupDone, ApiError> {
     let (checkout, worktree) = (source.checkout().map(Path::new), Path::new(path));
     let log = setup::setup_log_path(&state.config.state_dir);
     let _ = std::fs::remove_file(&log);
@@ -53,7 +53,7 @@ pub(crate) async fn run_setup(
     }
     let Some(script) = settings.setup else {
         *state.setup.lock() = Setup::Idle;
-        return Ok(WorkerResponse::SetupDone(SetupDone { code: Some(0) }));
+        return Ok(SetupDone { code: Some(0) });
     };
     setup::append_log(&log, "Running the setup script");
     // Recorded like an agent, so the provider can stop it if this worker is killed.
@@ -76,7 +76,7 @@ pub(crate) async fn run_setup(
         Some(code) => setup::append_log(&log, &format!("The setup script exited with {code}")),
         None => setup::append_log(&log, "The setup script was stopped"),
     }
-    Ok(WorkerResponse::SetupDone(SetupDone { code }))
+    Ok(SetupDone { code })
 }
 
 pub(crate) async fn run_archive_script(
@@ -84,18 +84,18 @@ pub(crate) async fn run_archive_script(
     source: &RepoSource,
     path: &str,
     env: &[(String, String)],
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<(), ApiError> {
     let (checkout, worktree) = (source.checkout().map(Path::new), Path::new(path));
     if !worktree.exists() {
-        return Ok(WorkerResponse::Ok);
+        return Ok(());
     }
     let settings = setup::load_settings(checkout, worktree, state.config.home.as_deref(), &mut Vec::new());
-    let Some(script) = settings.archive else { return Ok(WorkerResponse::Ok) };
+    let Some(script) = settings.archive else { return Ok(()) };
     let log = setup::setup_log_path(&state.config.state_dir);
     setup::append_log(&log, "Running the archive script");
     let status = setup::run_script(&state.git_environment.current(), &script, worktree, env, &log, |_| {}).await?;
     if status.success() {
-        return Ok(WorkerResponse::Ok);
+        return Ok(());
     }
     Err(ApiError::new(
         ErrorCode::NeedsForce,
@@ -108,7 +108,7 @@ pub(crate) async fn run_archive_script(
 pub(crate) async fn prepare_base_image(
     state: &Arc<State>,
     asked: PrepareBaseImage,
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<BaseImagePrepared, ApiError> {
     let PrepareBaseImage { repo_name, source, script, env } = asked;
     let given = state.git_environment.current();
     let log = setup::setup_log_path(&state.config.state_dir);
@@ -132,5 +132,5 @@ pub(crate) async fn prepare_base_image(
         setup::append_log(&log, "The project has no image script");
         Some(0)
     };
-    Ok(WorkerResponse::BaseImagePrepared(BaseImagePrepared { code, base_ref: base, commit }))
+    Ok(BaseImagePrepared { code, base_ref: base, commit })
 }

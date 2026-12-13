@@ -10,6 +10,7 @@ license.workspace = true
 client-core.workspace = true
 client-endpoint.workspace = true
 connection-iroh.workspace = true
+connection-rpc.workspace = true
 protocol.workspace = true
 serde.workspace = true
 tokio.workspace = true

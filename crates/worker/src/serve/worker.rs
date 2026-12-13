@@ -17,8 +17,8 @@ use protocol::paths::AGENTS_DIR;
 use protocol::prompt::Prompt;
 use protocol::worker::{
     AccountFor, AgentStop, AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
-    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ReadRepoUrl, Received, ServeTools, SetupLog,
-    SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest, WorkerResponse,
+    FileReadRange, FolderRead, GitDiff, GitStatus, Incoming, ListChangedFiles, ReadRepoUrl, Received, ServeTools,
+    SetupLog, SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest,
 };
 use scripts::{Setup, prepare_base_image, run_archive_script, run_setup, stop_setup_script};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -198,7 +198,7 @@ where
 {
     let refused = config.refused.clone();
     let worker = Worker::new(config);
-    let last = connection::serve(&worker, reader, writer, refused).await;
+    let last = connection::serve(&worker, reader, writer, refused, None).await;
     info!(name: "hub.stream_closed", "The hub's stream closed, so agents are stopped");
     worker.stop(Some(last)).await;
 }
@@ -237,11 +237,11 @@ async fn stop_everything(state: &State, forwarders: &tokio::sync::Mutex<JoinSet<
 }
 
 #[expect(clippy::too_many_lines, reason = "a flat dispatch, with one short arm per request")]
-pub(super) async fn handle(
+pub(super) async fn handle<T: protocol::worker::Respond>(
     state: &Arc<State>,
     forwarders: &Arc<tokio::sync::Mutex<JoinSet<()>>>,
     request: Result<WorkerRequest, serde_json::Error>,
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<T, ApiError> {
     // One this build can't read is a newer hub's, which does without what this worker refuses, where no answer would
     // hold the hub's call until the connection closes.
     let build = state.config.build.version();
@@ -249,133 +249,132 @@ pub(super) async fn handle(
         |unreadable: Option<&serde_json::Error>| ApiError::unsupported_request("this worker", build, unreadable);
     // What every process this request starts is given, as the hub last set it before sending this.
     let given = state.git_environment.current();
-    match request.map_err(|e| unsupported(Some(&e)))? {
+    match request.map_err(|e| unsupported(Some(&e)))?.dispatch::<T>() {
         // About the connection they came on, or to happen in the order they came, which it answers itself.
-        WorkerRequest::Hello(_)
-        | WorkerRequest::Stop
-        | WorkerRequest::GitCredentialSet(_)
-        | WorkerRequest::ToolServersSet(_)
-        | WorkerRequest::TerminalTyped(_)
-        | WorkerRequest::TerminalFit(_) => {
-            Err(ApiError::new(ErrorCode::Internal, "the connection answers this itself"))
-        }
-        WorkerRequest::Received(Received { through }) => {
+        Incoming::Hello(..)
+        | Incoming::Stop(..)
+        | Incoming::GitCredentialSet(..)
+        | Incoming::ToolServersSet(..)
+        | Incoming::TerminalTyped(..)
+        | Incoming::TerminalFit(..) => Err(ApiError::new(ErrorCode::Internal, "the connection answers this itself")),
+        Incoming::Received(Received { through }, reply) => {
             state.outbox.received(through).await;
-            Ok(WorkerResponse::Ok)
+            Ok(reply(()))
         }
-        WorkerRequest::RunningAgents => Ok(running_agents(state)),
-        WorkerRequest::Unknown => Err(unsupported(None)),
-        WorkerRequest::TerminalStart(start) => state.terminals.start(start, given).await.map(|()| WorkerResponse::Ok),
-        WorkerRequest::TerminalRows(asked) => Ok(WorkerResponse::TerminalRows(state.terminals.rows(asked).await?)),
-        WorkerRequest::TerminalBounds(asked) => {
-            Ok(WorkerResponse::TerminalBounds(state.terminals.bounds(asked).await?))
-        }
-        WorkerRequest::TerminalText(asked) => Ok(WorkerResponse::TerminalText(state.terminals.text(asked).await?)),
-        WorkerRequest::TerminalWatch(watch) => {
+        Incoming::RunningAgents(reply) => Ok(reply(running_agents(state))),
+        Incoming::Unknown => Err(unsupported(None)),
+        Incoming::TerminalStart(start, reply) => state.terminals.start(start, given).await.map(reply),
+        Incoming::TerminalRows(asked, reply) => Ok(reply(state.terminals.rows(asked).await?)),
+        Incoming::TerminalBounds(asked, reply) => Ok(reply(state.terminals.bounds(asked).await?)),
+        Incoming::TerminalText(asked, reply) => Ok(reply(state.terminals.text(asked).await?)),
+        Incoming::TerminalWatch(watch, reply) => {
             state.terminals.watch(watch, state.outbox.connection().await)?;
-            Ok(WorkerResponse::Ok)
+            Ok(reply(()))
         }
-        WorkerRequest::TerminalStop(TerminalStop { terminal }) => {
+        Incoming::TerminalStop(TerminalStop { terminal }, reply) => {
             state.terminals.stop(&terminal).await;
-            Ok(WorkerResponse::Ok)
+            Ok(reply(()))
         }
-        WorkerRequest::RunningTerminals => Ok(WorkerResponse::RunningTerminals(state.terminals.running())),
-        WorkerRequest::NamesGitHas(asked) => worktrees::names_git_has(state, asked).await,
-        WorkerRequest::PrepareWorkspace(asked) => worktrees::prepare(state, asked).await,
-        WorkerRequest::CaptureArchive(asked) => worktrees::capture_archive(state, asked).await,
-        WorkerRequest::RestoreWorkspace(asked) => worktrees::restore(state, asked).await,
-        WorkerRequest::RemoveWorkspace(asked) => worktrees::remove(state, asked).await,
-        WorkerRequest::WorktreeThere(asked) => worktrees::there(state, asked).await,
-        WorkerRequest::AddChildWorktree(asked) => worktrees::add_child(state, asked).await,
-        WorkerRequest::GitStatus(GitStatus { path }) => {
-            Ok(WorkerResponse::GitStatus(git::status(&given, &path).await?))
+        Incoming::RunningTerminals(reply) => Ok(reply(state.terminals.running())),
+        Incoming::NamesGitHas(asked, reply) => worktrees::names_git_has(state, asked).await.map(reply),
+        Incoming::PrepareWorkspace(asked, reply) => worktrees::prepare(state, asked).await.map(reply),
+        Incoming::CaptureArchive(asked, reply) => worktrees::capture_archive(state, asked).await.map(reply),
+        Incoming::RestoreWorkspace(asked, reply) => worktrees::restore(state, asked).await.map(reply),
+        Incoming::RemoveWorkspace(asked, reply) => worktrees::remove(state, asked).await.map(reply),
+        Incoming::WorktreeThere(asked, reply) => worktrees::there(state, asked).await.map(reply),
+        Incoming::AddChildWorktree(asked, reply) => worktrees::add_child(state, asked).await.map(reply),
+        Incoming::GitStatus(GitStatus { path }, reply) => Ok(reply(git::status(&given, &path).await?)),
+        Incoming::GitDiff(GitDiff { path, base_ref }, reply) => {
+            Ok(reply(git::diff(&given, &path, base_ref.as_deref()).await?))
         }
-        WorkerRequest::GitDiff(GitDiff { path, base_ref }) => {
-            Ok(WorkerResponse::GitDiff(git::diff(&given, &path, base_ref.as_deref()).await?))
-        }
-        WorkerRequest::SummarizeChanges(SummarizeChanges { path, base_ref }) => {
+        Incoming::SummarizeChanges(SummarizeChanges { path, base_ref }, reply) => {
             let summary = state.changes.summarize(&given, Path::new(&path), base_ref.as_deref()).await?;
-            Ok(WorkerResponse::ChangeSummary(summary))
+            Ok(reply(summary))
         }
-        WorkerRequest::ListChangedFiles(ListChangedFiles { path, base_ref, after }) => {
+        Incoming::ListChangedFiles(ListChangedFiles { path, base_ref, after }, reply) => {
             let page = state.changes.page_after(&given, Path::new(&path), base_ref.as_deref(), &after).await?;
-            Ok(WorkerResponse::ChangedFilesPage(page))
+            Ok(reply(page))
         }
-        WorkerRequest::DiffFile(asked) => Ok(WorkerResponse::FileDiff(git::diff_file(&given, &asked).await?)),
-        WorkerRequest::WatchBranches(asked) => worktrees::watch_branches(state, asked.path, Whose::Own).await,
-        WorkerRequest::WatchChanges(asked) => worktrees::watch_changes(state, asked).await,
-        WorkerRequest::WatchChildBranches(asked) => worktrees::watch_branches(state, asked.path, Whose::Child).await,
-        // Under the machine's git config too, since the git credential's rewriting of GitHub's addresses is the
-        // worker's, not the checkout's.
-        WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => Ok(WorkerResponse::RepoUrl(
-            git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?,
-        )),
-        WorkerRequest::CloneRepository(asked) => {
+        Incoming::DiffFile(asked, reply) => Ok(reply(git::diff_file(&given, &asked).await?)),
+        Incoming::WatchBranches(asked, reply) => {
+            worktrees::watch_branches(state, asked.path, Whose::Own).await.map(reply)
+        }
+        Incoming::WatchChanges(asked, reply) => worktrees::watch_changes(state, asked).await.map(reply),
+        Incoming::WatchChildBranches(asked, reply) => {
+            worktrees::watch_branches(state, asked.path, Whose::Child).await.map(reply)
+        }
+        Incoming::CloneRepository(asked, reply) => {
             let stopping = state.stopping.subscribe();
             let cloned = git::clone_repository(&given, &asked.url, Path::new(&asked.path), stopping).await?;
-            Ok(WorkerResponse::RepoUrl(cloned))
+            Ok(reply(cloned))
         }
-        WorkerRequest::SetupWorkspace(asked) => run_setup(state, &asked.source, &asked.path, &asked.env).await,
-        WorkerRequest::CancelSetup => {
+        // Read the checkout's address under the machine's git config, before the worker rewrites it for credentials.
+        Incoming::ReadRepoUrl(ReadRepoUrl { path }, reply) => {
+            Ok(reply(git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?))
+        }
+        Incoming::SetupWorkspace(asked, reply) => {
+            run_setup(state, &asked.source, &asked.path, &asked.env).await.map(reply)
+        }
+        Incoming::CancelSetup(reply) => {
             stop_setup_script(state);
-            Ok(WorkerResponse::Ok)
+            Ok(reply(()))
         }
-        WorkerRequest::SetupLog(SetupLog { path: _ }) => {
+        Incoming::SetupLog(SetupLog { path: _ }, reply) => {
             let log = setup::setup_log_path(&state.config.state_dir);
-            Ok(WorkerResponse::SetupLog(SetupLogReply { text: setup::read_log_tail(&log, SETUP_LOG_TAIL_BYTES) }))
+            Ok(reply(SetupLogReply { text: setup::read_log_tail(&log, SETUP_LOG_TAIL_BYTES) }))
         }
-        WorkerRequest::ArchiveScript(asked) => run_archive_script(state, &asked.source, &asked.path, &asked.env).await,
-        WorkerRequest::PrepareBaseImage(asked) => prepare_base_image(state, asked).await,
-        WorkerRequest::AttachmentWrite(AttachmentWrite { path, name, data }) => {
+        Incoming::ArchiveScript(asked, reply) => {
+            run_archive_script(state, &asked.source, &asked.path, &asked.env).await.map(reply)
+        }
+        Incoming::PrepareBaseImage(asked, reply) => prepare_base_image(state, asked).await.map(reply),
+        Incoming::AttachmentWrite(AttachmentWrite { path, name, data }, reply) => {
             let written = tokio::task::spawn_blocking(move || {
                 crate::attachments::write(Path::new(&path), &name, data.as_slice())
             })
             .await
             .map_err(|e| ApiError::new(ErrorCode::Internal, format!("writing an attachment stopped: {e}")))??;
-            Ok(WorkerResponse::AttachmentWritten(AttachmentWritten { path: written.to_string_lossy().into_owned() }))
+            Ok(reply(AttachmentWritten { path: written.to_string_lossy().into_owned() }))
         }
-        WorkerRequest::ListFiles(asked) => {
-            Ok(WorkerResponse::Files(crate::files::list(&given, Path::new(&asked.path)).await?))
-        }
-        WorkerRequest::FolderRead(FolderRead { path, folder }) => {
+        Incoming::ListFiles(asked, reply) => Ok(reply(crate::files::list(&given, Path::new(&asked.path)).await?)),
+        Incoming::FolderRead(FolderRead { path, folder }, reply) => {
             let files = tokio::task::spawn_blocking(move || crate::files::read_folder(Path::new(&path), &folder))
                 .await
                 .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading a folder stopped: {e}")))??;
-            Ok(WorkerResponse::Files(files))
+            Ok(reply(files))
         }
-        WorkerRequest::FileRead(FileRead { path, file }) => {
-            Ok(WorkerResponse::FileContents(crate::files::read(Path::new(&path), &file).await?))
+        Incoming::FileRead(FileRead { path, file }, reply) => {
+            Ok(reply(crate::files::read(Path::new(&path), &file).await?))
         }
-        WorkerRequest::FileReadRange(FileReadRange { path, file, start, length }) => {
+        Incoming::FileReadRange(FileReadRange { path, file, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;
             let part = tokio::task::spawn_blocking(move || crate::files::read_range(Path::new(&path), &file, range))
                 .await
                 .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading part of a file stopped: {e}")))??;
-            Ok(WorkerResponse::FileRange(part))
+            Ok(reply(part))
         }
-        WorkerRequest::FileReadAt(FileReadAt { path, commit, file }) => {
-            Ok(WorkerResponse::FileContents(crate::files::read_at(&given, Path::new(&path), &commit, &file).await?))
+        Incoming::FileReadAt(FileReadAt { path, commit, file }, reply) => {
+            Ok(reply(crate::files::read_at(&given, Path::new(&path), &commit, &file).await?))
         }
-        WorkerRequest::FileOpenAt(FileOpenAt { path, commit, file }) => {
-            Ok(WorkerResponse::FileOpened(crate::files::open_at(&given, Path::new(&path), &commit, &file).await?))
+        Incoming::FileOpenAt(FileOpenAt { path, commit, file }, reply) => {
+            Ok(reply(crate::files::open_at(&given, Path::new(&path), &commit, &file).await?))
         }
-        WorkerRequest::FilePages(FilePages { path, commit, file, page_lines, pages }) => {
+        Incoming::FilePages(FilePages { path, commit, file, page_lines, pages }, reply) => {
             let pages = crate::files::pages(&given, Path::new(&path), &commit, &file, page_lines, &pages).await?;
-            Ok(WorkerResponse::FilePages(pages))
+            Ok(reply(pages))
         }
-        WorkerRequest::FilePatch(FilePatch { path, file, patch: hunks, made_from }) => {
+        Incoming::FilePatch(FilePatch { path, file, patch: hunks, made_from }, reply) => {
             let _alone = state.patch_lock.lock().await;
-            Ok(WorkerResponse::FilePatched(crate::files::patch(Path::new(&path), &file, &hunks, &made_from).await?))
+            Ok(reply(crate::files::patch(Path::new(&path), &file, &hunks, &made_from).await?))
         }
-        WorkerRequest::AgentControl(request) => control_agent(state, request).await,
-        WorkerRequest::AgentStart(spec) => start_agent(state, forwarders, spec).await,
-        WorkerRequest::AgentStop(AgentStop { session_id }) => stop_agent(state, &session_id).await,
-        WorkerRequest::TitleFor(TitleFor { agent, prompt, images, login }) => {
-            title_for(state, agent, &Prompt::carrying(prompt, images), login).await
+        Incoming::AgentControl(request, reply) => control_agent(state, request).await.map(reply),
+        Incoming::AgentStart(spec, reply) => start_agent(state, forwarders, spec).await.map(reply),
+        Incoming::AgentStop(AgentStop { session_id }, reply) => stop_agent(state, &session_id).await.map(reply),
+        Incoming::TitleFor(TitleFor { agent, prompt, images, login }, reply) => {
+            title_for(state, agent, &Prompt::carrying(prompt, images), login).await.map(reply)
         }
-        WorkerRequest::AccountFor(AccountFor { agent, login }) => account_for(state, agent, login).await,
-        WorkerRequest::ServeTools(ServeTools { port }) => {
-            Ok(WorkerResponse::ToolsServing(ToolsServing { port: state.tools.serve(port).await? }))
+        Incoming::AccountFor(AccountFor { agent, login }, reply) => account_for(state, agent, login).await.map(reply),
+        Incoming::ServeTools(ServeTools { port }, reply) => {
+            Ok(reply(ToolsServing { port: state.tools.serve(port).await? }))
         }
     }
 }

@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{Account, AccountId, AccountSignInId, AgentKind};
 
 crate::tokens!(AccountSignInPage, AccountSignInReturned);
@@ -18,24 +17,9 @@ pub struct AccountSignInStart {
     pub port: u16,
 }
 
-impl Request for AccountSignInStart {
-    type Reply = AccountSignInBegun;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::AccountSignInStart(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AccountSignInBegun {
     pub page: AccountSignInPage,
-}
-
-impl Reply for AccountSignInBegun {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::AccountSignInBegun(begun) = response else { return Err(response) };
-        Ok(begun)
-    }
 }
 
 /// The query of the callback. The hub takes a code once and remembers its answer for a lost reply.
@@ -43,14 +27,6 @@ impl Reply for AccountSignInBegun {
 pub struct AccountSignInFinish {
     pub id: AccountSignInId,
     pub returned: AccountSignInReturned,
-}
-
-impl Request for AccountSignInFinish {
-    type Reply = AccountSignInEnded;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::AccountSignInFinish(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -64,23 +40,8 @@ pub enum AccountSignInEnded {
     Unknown,
 }
 
-impl Reply for AccountSignInEnded {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::AccountSignInEnded(ended) = response else { return Err(response) };
-        Ok(ended)
-    }
-}
-
 /// Ends only a pending attempt, so cancelling twice or after success leaves the account alone.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AccountSignInCancel {
     pub id: AccountSignInId,
-}
-
-impl Request for AccountSignInCancel {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::AccountSignInCancel(self)
-    }
 }

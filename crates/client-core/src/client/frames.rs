@@ -23,37 +23,44 @@ pub(super) fn read_frames(inner: &Arc<Inner>, stream: impl std::io::Read) {
                 continue;
             }
         };
-        match parsed {
-            HubFrame::Reply { id, outcome } => {
-                if let Some(reply) = inner.pending.lock().remove(&id) {
-                    let _ = reply.send(match outcome {
-                        ReplyOutcome::Response(response) => Ok(response),
-                        ReplyOutcome::Error(error) => Err(ClientError::Api(error)),
-                    });
-                }
+        if let HubFrame::Reply { id, outcome } = parsed {
+            if let Some(reply) = inner.pending.lock().remove(&id) {
+                let _ = reply.send(match outcome {
+                    ReplyOutcome::Response(response) => Ok(response),
+                    ReplyOutcome::Error(error) => Err(ClientError::Api(error)),
+                });
             }
-            HubFrame::Event { subscription_id, event } => {
-                deliver(inner, subscription_id, SubscriptionItem::Event(Box::new(event)));
-            }
-            HubFrame::Tail { subscription_id, tail } => deliver(inner, subscription_id, SubscriptionItem::Tail(tail)),
-            HubFrame::Delta { subscription_id, delta } => {
-                deliver(inner, subscription_id, SubscriptionItem::Delta(delta));
-            }
-            HubFrame::Notice { subscription_id, notice } => {
-                deliver(inner, subscription_id, SubscriptionItem::Notice(Box::new(notice)));
-            }
-            HubFrame::Terminal { subscription_id, update } => {
-                deliver(inner, subscription_id, SubscriptionItem::Terminal(update));
-            }
-            HubFrame::TerminalPicture { subscription_id, picture } => {
-                deliver(inner, subscription_id, SubscriptionItem::TerminalPicture(Box::new(picture)));
-            }
-            HubFrame::Listed { subscription_id, listed } => {
-                deliver(inner, subscription_id, SubscriptionItem::Listed(Box::new(listed)));
-            }
+        } else {
+            feed(inner, parsed);
         }
     }
     end_connection(inner);
+}
+
+pub(super) fn feed(inner: &Inner, frame: HubFrame) -> bool {
+    match frame {
+        HubFrame::Reply { .. } => return false,
+        HubFrame::Event { subscription_id, event } => {
+            deliver(inner, subscription_id, SubscriptionItem::Event(Box::new(event)));
+        }
+        HubFrame::Tail { subscription_id, tail } => deliver(inner, subscription_id, SubscriptionItem::Tail(tail)),
+        HubFrame::Delta { subscription_id, delta } => {
+            deliver(inner, subscription_id, SubscriptionItem::Delta(delta));
+        }
+        HubFrame::Notice { subscription_id, notice } => {
+            deliver(inner, subscription_id, SubscriptionItem::Notice(Box::new(notice)));
+        }
+        HubFrame::Terminal { subscription_id, update } => {
+            deliver(inner, subscription_id, SubscriptionItem::Terminal(update));
+        }
+        HubFrame::TerminalPicture { subscription_id, picture } => {
+            deliver(inner, subscription_id, SubscriptionItem::TerminalPicture(Box::new(picture)));
+        }
+        HubFrame::Listed { subscription_id, listed } => {
+            deliver(inner, subscription_id, SubscriptionItem::Listed(Box::new(listed)));
+        }
+    }
+    true
 }
 
 pub(super) fn end_connection(inner: &Inner) {

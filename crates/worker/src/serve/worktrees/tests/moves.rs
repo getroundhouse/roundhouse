@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use protocol::worker::{RestoreWorkspace, WorkerResponse, WorktreeThere, WorktreeThereReply};
+use protocol::worker::{RestoreWorkspace, WorktreeThere, WorktreeThereReply};
 
 use super::super::{add_child, remove, restore, there};
 use super::support::{added, served};
@@ -38,7 +38,7 @@ async fn a_removal_waits_for_an_add_under_way() {
     let (made, removed) = tokio::join!(add_child(state, served.adding()), remove(state, served.removing(&path, true)));
 
     added(made);
-    assert!(matches!(removed, Ok(WorkerResponse::Ok)), "{removed:?}");
+    assert!(matches!(removed, Ok(())), "{removed:?}");
     assert!(!Path::new(&path).exists(), "removed once it was made");
 }
 
@@ -52,8 +52,8 @@ async fn whether_a_worktree_is_there_is_answered_once_its_removal_has_ended() {
     let (removed, there) =
         tokio::join!(remove(state, served.removing(&own, false)), there(state, WorktreeThere { path: own.clone() }));
 
-    assert!(matches!(removed, Ok(WorkerResponse::Ok)), "{removed:?}");
-    assert_eq!(there.unwrap(), WorkerResponse::WorktreeThere(WorktreeThereReply { there: false }));
+    assert!(matches!(removed, Ok(())), "{removed:?}");
+    assert_eq!(there.unwrap(), WorktreeThereReply { there: false });
 }
 
 #[tokio::test]
@@ -71,6 +71,6 @@ async fn whether_a_worktree_is_there_is_answered_once_it_s_been_put_back() {
 
     let (restored, there) = tokio::join!(restore(state, restoring), there(state, WorktreeThere { path: own }));
 
-    assert!(matches!(restored, Ok(WorkerResponse::Ok)), "{restored:?}");
-    assert_eq!(there.unwrap(), WorkerResponse::WorktreeThere(WorktreeThereReply { there: true }));
+    assert!(matches!(restored, Ok(())), "{restored:?}");
+    assert_eq!(there.unwrap(), WorktreeThereReply { there: true });
 }

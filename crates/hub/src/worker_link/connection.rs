@@ -56,11 +56,12 @@ pub(crate) struct WorkerLink {
     /// `None` where its hello named none.
     pub(super) build: OnceLock<Option<String>>,
     pub(super) version: OnceLock<u32>,
+    pub(super) streams: OnceLock<connection_rpc::Calls>,
     pub(super) reports: OnceLock<bool>,
     pub(super) tool_servers: watch::Sender<ServersAsSent>,
 }
 
-fn lost() -> ApiError {
+pub(super) fn lost() -> ApiError {
     ApiError::new(ErrorCode::Worker, "the connection to the worker was lost")
 }
 
@@ -99,6 +100,9 @@ impl WorkerLink {
         let failure = match link.greet(hub.timers.hello_within, followings).await {
             Ok(followings) => {
                 ungreeted.greeted();
+                if serves.workspace().is_some() {
+                    link.receive_pictures(&hub);
+                }
                 followings.follow(&hub, &link, &serves, &span);
                 if let Serves::Workspace { id, .. } = serves {
                     tokio::spawn(Arc::clone(&hub).read_repo_urls(id, Arc::clone(&link)).instrument(span));
@@ -144,14 +148,10 @@ impl WorkerLink {
             dropped: AtomicBool::new(false),
             build: OnceLock::new(),
             version: OnceLock::new(),
+            streams: OnceLock::new(),
             reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         })
-    }
-
-    /// A reply of another kind fails here, so a caller has only the reply it asked for to handle.
-    pub(crate) async fn call<R: Request>(&self, request: R) -> Result<R::Reply, ApiError> {
-        self.send(request).await?.await
     }
 
     /// Requests reach the worker in the order they're queued. Dropping the reply forgets the call, though the worker
@@ -202,6 +202,7 @@ impl WorkerLink {
             dropped: AtomicBool::new(false),
             build: OnceLock::new(),
             version: OnceLock::new(),
+            streams: OnceLock::new(),
             reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         })
@@ -259,7 +260,7 @@ impl WorkerLink {
     }
 
     pub(crate) fn calls_under_way(&self) -> usize {
-        self.calls.waiting()
+        self.calls.waiting() + self.streams.get().map_or(0, connection_rpc::Calls::waiting)
     }
 
     pub(crate) fn is_current(

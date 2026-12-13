@@ -17,7 +17,8 @@ impl<R: Request> SentCall<R> {
 
     pub(in crate::client) fn reply(self) -> Result<R::Reply> {
         let response = self.reply.recv().map_err(|_| ClientError::Disconnected)??;
-        self.connection.inner.folding.fold(&response);
-        R::Reply::read(response).map_err(|response| ClientError::Unexpected(format!("{response:?}")))
+        let reply = R::Reply::read(response).map_err(|response| ClientError::Unexpected(format!("{response:?}")))?;
+        self.connection.inner.folding.fold(&reply);
+        Ok(reply)
     }
 }

@@ -1,10 +1,27 @@
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
+
+use protocol::client::subscriptions::Subscribe;
+use protocol::rpc::{Route, Subscription};
+
+type FeedItem = <Subscribe as Subscription>::Item;
+
+/// A transport that can dedicate a stream to one request.
+pub trait Streams: Send + Sync {
+    /// Start receiving subscriptions once hello has agreed on streams. False rejects an unexpected frame.
+    fn follow(&self, take: Box<dyn Fn(FeedItem) -> bool + Send + Sync>) -> io::Result<()>;
+
+    fn call(&self, request: &[u8], route: Route) -> super::Result<Vec<u8>>;
+}
 
 /// A stream another crate supplies, as `client-dial` does over iroh, so only a client that dials needs what dialing
 /// takes.
 pub trait Ends: Send + Sync {
     /// Has to end what's reading it, and may be called again once it's closed.
     fn end(&self);
+
+    fn streams(&self) -> Option<&dyn Streams> {
+        None
+    }
 
     /// Whether the hub is on this machine, which a transport to another's says it isn't. Each says, since neither is a
     /// better guess.
@@ -52,6 +69,10 @@ pub struct Open(#[expect(dead_code, reason = "held only to close the connection 
 pub(super) struct Closer(Box<dyn Ends>);
 
 impl Closer {
+    pub(super) fn streams(&self) -> Option<&dyn Streams> {
+        self.0.streams()
+    }
+
     /// Whether the hub is on this machine.
     pub(super) fn is_local(&self) -> bool {
         self.0.on_this_machine()
