@@ -2,7 +2,7 @@ use client_core::tasks::Says;
 use gpui_kit::component::v_flex;
 use gpui_kit::{App, IntoElement, ParentElement as _, Styled as _, WeakEntity, Window};
 use look::on_boards::Undecided;
-use look::{ChipKind, ChipSize, PullRequestState, Space, Type, Typeset as _};
+use look::{ChipKind, ChipSize, PullRequestState, Signal, Space, Type, Typeset as _, Work};
 
 use crate::rows::{BackgroundLine, BackgroundRow, FollowChip, Preview, grouped_rows, mark, said};
 use crate::task_lines::{Group, TaskGroup};
@@ -17,12 +17,19 @@ pub enum Background {
     Nine,
     NineOpen,
     LongCheck,
+    Starts,
+    StartsOpen,
 }
 
 #[derive(Clone, Copy)]
 enum Activity {
     Task(TaskGroup, &'static str),
     Follow(&'static str, Checks),
+    Start(&'static str, &'static str),
+}
+
+fn workspace(name: &'static str) -> look::Chip {
+    look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, name).doing(Signal::SettingUp, Work::NoPr)
 }
 
 #[derive(Clone, Copy)]
@@ -54,7 +61,7 @@ impl BackgroundRow for Activity {
     fn group(self) -> Group {
         match self {
             Self::Task(group, _) => Group::Tasks(group),
-            Self::Follow(..) => Group::Follows,
+            Self::Follow(..) | Self::Start(..) => Group::Follows,
         }
     }
 
@@ -74,6 +81,7 @@ impl BackgroundRow for Activity {
             Self::Follow(number, checks) => {
                 follow_line(number, checks.progress()).chip(checks.chip(number)).into_line(window, cx)
             }
+            Self::Start(name, progress) => follow_line(name, progress).chip(workspace(name)).into_line(window, cx),
         }
     }
 
@@ -84,13 +92,17 @@ impl BackgroundRow for Activity {
                 chip: Box::new(move || checks.chip(number).into_any_element()),
                 failure: matches!(checks, Checks::Failed(_)).then(|| checks.progress()),
             })),
+            Self::Start(name, _) => Preview::Follow(Some(FollowChip {
+                chip: Box::new(move || workspace(name).into_any_element()),
+                failure: None,
+            })),
         }
     }
 }
 
 pub fn background(case: Background) -> Undecided {
     Undecided::new(move |window, cx| {
-        let open = matches!(case, Background::NineOpen | Background::TwoOpen);
+        let open = matches!(case, Background::NineOpen | Background::TwoOpen | Background::StartsOpen);
         let rows = grouped_rows(sample(case).into_iter(), |_| open, &WeakEntity::new_invalid(), None, window, cx);
         v_flex()
             .typeset(Type::Body, window)
@@ -102,7 +114,7 @@ pub fn background(case: Background) -> Undecided {
 }
 
 fn sample(case: Background) -> Vec<Activity> {
-    use Activity::{Follow, Task};
+    use Activity::{Follow, Start, Task};
     use Checks::{Failed, Queued, Running};
     use TaskGroup::{Commands, Monitors, Subagents};
 
@@ -113,6 +125,13 @@ fn sample(case: Background) -> Vec<Activity> {
         Follow("#1242", Queued),
     ];
     match case {
+        Background::Starts | Background::StartsOpen => vec![
+            Start("lisbon", "setting up"),
+            Start("oslo", "creating workspace"),
+            Follow("#1242", Queued),
+            Start("madrid", "setting up"),
+            Start("tokyo", "creating workspace"),
+        ],
         Background::Four => four.to_vec(),
         Background::Five => four.into_iter().chain([Follow("#1243", Running)]).collect(),
         Background::LongCheck => vec![
