@@ -17,4 +17,4 @@ It replaces the part of [microsandbox-provider.md](microsandbox-provider.md) tha
 
 - **A provider's first start, and its first after the library's version changes, needs GitHub,** for about 35 MB. A sandbox made meanwhile waits for it.
 - **A Mac runs an `msb` our release didn't sign,** as it did with Homebrew's.
-- **The checksums are pinned by hand,** so a change to the library's version changes them too. A test fails until the version beside them is the library's.
+- **The release and each archive's checksum are pinned beside the library's version,** and Renovate moves them with it in one PR. A test fails unless they're one version.

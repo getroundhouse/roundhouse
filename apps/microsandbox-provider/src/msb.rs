@@ -13,19 +13,18 @@ use providers::ProviderError;
 use tokio::sync::OnceCell;
 use tracing::{info, warn};
 
-/// The release the pair comes from, which is the library's version, as `Cargo.toml` names it. The library refuses an
-/// `msb` newer than itself, as `docs/reference/microsandbox.md` says.
-const VERSION: &str = "0.8.4";
-
-/// Where microsandbox publishes a release's files.
+/// Where microsandbox publishes each release's files, under the release's tag.
 const RELEASES: &str = "https://github.com/superradcompany/microsandbox/releases/download";
 
-/// One of that release's archives, each of which holds a pair, with its size and its SHA-256 as the release lists them.
+/// One of the archives a release of microsandbox has, each of which holds a pair.
 struct Released {
     os: &'static str,
     arch: &'static str,
     file: &'static str,
-    size_bytes: u64,
+    /// The release with the library's version, as `Cargo.toml` names it, since the library refuses an `msb` newer than
+    /// itself, as `docs/reference/microsandbox.md` says. Renovate moves each tag and the checksum under it with the
+    /// library, as `.github/renovate.json5` says.
+    tag: &'static str,
     sha256: &'static str,
 }
 
@@ -34,24 +33,27 @@ const ARCHIVES: [Released; 3] = [
         os: "macos",
         arch: "aarch64",
         file: "microsandbox-darwin-aarch64.tar.gz",
-        size_bytes: 35_633_014,
+        tag: "v0.8.4",
         sha256: "2fb3b4ef8f7b5564f9558f2e93a647f3aee23ed20eb63558717bd0509ee8f569",
     },
     Released {
         os: "linux",
         arch: "x86_64",
         file: "microsandbox-linux-x86_64.tar.gz",
-        size_bytes: 34_849_371,
+        tag: "v0.8.4",
         sha256: "1061fdaff3012ce365ba9bbaf2efeb065d2f0eb9666e4e91253412f9b18533c0",
     },
     Released {
         os: "linux",
         arch: "aarch64",
         file: "microsandbox-linux-aarch64.tar.gz",
-        size_bytes: 37_419_375,
+        tag: "v0.8.4",
         sha256: "f5fde4a34c49e47aa4261787aab103fcb091023eec2c8992afb1bf8f36918472",
     },
 ];
+
+/// Several times the length of any pair's archive, so a host that says one is longer is refused before it's fetched.
+const AT_MOST_BYTES: u64 = 256 * 1024 * 1024;
 
 /// The folder in microsandbox's home that holds each version's pair, in a folder named for the version. It's apart
 /// from the `msb` a person's own install keeps in that home, which stays theirs.
@@ -64,7 +66,8 @@ const STALLED: Duration = Duration::from_secs(30);
 
 pub(crate) struct Pair {
     url: String,
-    expected: Expected,
+    sha256: [u8; 32],
+    version: &'static str,
     kept: PathBuf,
     here: OnceCell<()>,
 }
@@ -74,27 +77,27 @@ impl Pair {
     pub(crate) fn released() -> Option<Self> {
         let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
         let archive = ARCHIVES.iter().find(|archive| (archive.os, archive.arch) == (os, arch))?;
-        let expected =
-            Expected { size_bytes: archive.size_bytes, sha256: archive.sha256.parse::<Sha256>().ok()?.bytes() };
+        let sha256 = archive.sha256.parse::<Sha256>().ok()?.bytes();
+        let version = archive.tag.strip_prefix('v')?;
         let kept = microsandbox::config::GlobalConfig::default().home().join(KEPT_IN);
-        Some(Self::new(format!("{RELEASES}/v{VERSION}/{}", archive.file), expected, kept))
+        Some(Self::new(format!("{RELEASES}/{}/{}", archive.tag, archive.file), sha256, version, kept))
     }
 
-    fn new(url: String, expected: Expected, kept: PathBuf) -> Self {
-        Self { url, expected, kept, here: OnceCell::new() }
+    fn new(url: String, sha256: [u8; 32], version: &'static str, kept: PathBuf) -> Self {
+        Self { url, sha256, version, kept, here: OnceCell::new() }
     }
 
     /// Where `msb` is once the pair is here, with its `libkrunfw` beside it, where the library looks for it.
     pub(crate) fn msb(&self) -> PathBuf {
-        self.kept.join(VERSION).join(MSB)
+        self.kept.join(self.version).join(MSB)
     }
 
     /// Waits until the pair is here, fetching it unless it's kept already. A fetch that failed is tried again by the
     /// next to wait.
     pub(crate) async fn here(&self) -> Result<(), ProviderError> {
         let kept = || async {
-            let (url, expected, kept) = (self.url.clone(), self.expected, self.kept.clone());
-            let fetching = tokio::task::spawn_blocking(move || fetch(&url, &expected, &kept));
+            let (url, sha256, version, kept) = (self.url.clone(), self.sha256, self.version, self.kept.clone());
+            let fetching = tokio::task::spawn_blocking(move || fetch(&url, sha256, version, &kept));
             fetching.await.map_err(io::Error::other).flatten()
         };
         let here = self.here.get_or_try_init(kept).await;
@@ -103,19 +106,21 @@ impl Pair {
     }
 }
 
-/// Leaves the pair in `kept`, in a folder named for its version, and no other version's.
-fn fetch(url: &str, expected: &Expected, kept: &Path) -> io::Result<()> {
+/// Leaves `version`'s pair in `kept`, in a folder named for the version, and no other version's.
+fn fetch(url: &str, sha256: [u8; 32], version: &str, kept: &Path) -> io::Result<()> {
     private_files::create_dir_all(kept)?;
     // Two of a hub's providers can be this one, and each looks for the pair.
     let lock = FolderLock::take(kept)?;
-    let folder = kept.join(VERSION);
+    let folder = kept.join(version);
     if folder.join(MSB).is_file() {
         return Ok(());
     }
-    info!(name: "msb.fetching", version = VERSION, url, "Fetching msb and libkrunfw");
-    let archive = PathBuf::from(format!("{VERSION}.tar.gz"));
-    let fetched = Fetcher::for_big_files(STALLED)
-        .checked_file(&lock, url, &archive, expected, &mut |_| ControlFlow::Continue(()))
+    info!(name: "msb.fetching", version, url, "Fetching msb and libkrunfw");
+    let fetcher = Fetcher::for_big_files(STALLED);
+    let expected = Expected { size_bytes: size(&fetcher, url)?, sha256 };
+    let archive = PathBuf::from(format!("{version}.tar.gz"));
+    let fetched = fetcher
+        .checked_file(&lock, url, &archive, &expected, &mut |_| ControlFlow::Continue(()))
         .map_err(io::Error::other)?;
     // Nothing here says to stop.
     if fetched == Fetched::Stopped {
@@ -125,14 +130,28 @@ fn fetch(url: &str, expected: &Expected, kept: &Path) -> io::Result<()> {
     let placed = place(&archive, &folder);
     let _ = std::fs::remove_file(archive);
     placed?;
-    info!(name: "msb.fetched", version = VERSION, "Fetched msb and libkrunfw");
-    remove_others(kept);
+    info!(name: "msb.fetched", version, "Fetched msb and libkrunfw");
+    remove_others(kept, version);
     Ok(())
+}
+
+/// How long the archive is, as its host says, which is how much of it to fetch. What it holds is checked against the
+/// checksum.
+fn size(fetcher: &Fetcher, url: &str) -> io::Result<u64> {
+    match fetcher.size(url).map_err(io::Error::other)? {
+        Some(size_bytes) if size_bytes <= AT_MOST_BYTES => Ok(size_bytes),
+        Some(size_bytes) => Err(io::Error::other(format!(
+            "{url} is {size_bytes} bytes long, and a pair's archive is at most {AT_MOST_BYTES}"
+        ))),
+        None => Err(io::Error::other(format!("{url} doesn't say how long it is"))),
+    }
 }
 
 /// Unpacks the archive beside `folder` and renames what came to it, so a folder that's there holds a whole pair.
 fn place(archive: &Path, folder: &Path) -> io::Result<()> {
-    let new = folder.with_file_name(format!("{VERSION}.new"));
+    let mut new = folder.as_os_str().to_owned();
+    new.push(".new");
+    let new = PathBuf::from(new);
     remove(&new)?;
     let placed = unpack(archive, &new).and_then(|()| remove(folder)).and_then(|()| std::fs::rename(&new, folder));
     if placed.is_err() {
@@ -168,11 +187,11 @@ fn unpack(archive: &Path, into: &Path) -> io::Result<()> {
 
 /// Removes the pairs of other versions, and what a fetch of one left. A VM that runs from one goes on with the files
 /// it started from.
-fn remove_others(kept: &Path) {
+fn remove_others(kept: &Path, version: &str) {
     let Ok(entries) = std::fs::read_dir(kept) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        if name == VERSION || name == ".lock" {
+        if name == version || name == ".lock" {
             continue;
         }
         let path = entry.path();
@@ -200,6 +219,7 @@ mod tests {
     use super::*;
 
     const ARCHIVE: &str = "pair.tar.gz";
+    const VERSION: &str = "1.2.3";
 
     /// An archive as microsandbox releases one, holding each of `files` by its name.
     fn archive(files: &[(&str, &str)]) -> Vec<u8> {
@@ -220,15 +240,15 @@ mod tests {
         archive(&[(MSB, "runs the VMs"), ("libkrunfw.so.5", "a kernel")])
     }
 
-    fn expected(archive: &[u8]) -> Expected {
-        let sha256 = digest(&SHA256, archive).as_ref().try_into().unwrap();
-        Expected { size_bytes: archive.len() as u64, sha256 }
+    fn sha256(archive: &[u8]) -> [u8; 32] {
+        digest(&SHA256, archive).as_ref().try_into().unwrap()
     }
 
-    /// The pair `pinned` describes, from a server whose replies for it are `replies`, kept in `kept`.
-    fn pair_from(replies: Vec<Reply>, pinned: Expected, kept: &Path) -> (Server, Pair) {
+    /// The pair whose archive has the checksum `pinned`, from a server whose replies for it are `replies`, kept in
+    /// `kept`.
+    fn pair_from(replies: Vec<Reply>, pinned: [u8; 32], kept: &Path) -> (Server, Pair) {
         let server = serve(vec![(ARCHIVE.to_owned(), replies)]).unwrap();
-        let pair = Pair::new(format!("{}/{ARCHIVE}", server.base), pinned, kept.to_owned());
+        let pair = Pair::new(format!("{}/{ARCHIVE}", server.base), pinned, VERSION, kept.to_owned());
         (server, pair)
     }
 
@@ -248,8 +268,12 @@ mod tests {
     }
 
     #[test]
-    fn the_release_it_fetches_from_is_the_librarys_version() {
-        assert_eq!(VERSION, microsandbox::setup::InstallOptions::default().version);
+    fn every_archive_is_from_the_release_with_the_librarys_version() {
+        let library = microsandbox::setup::InstallOptions::default().version;
+
+        for archive in &ARCHIVES {
+            assert_eq!(archive.tag.strip_prefix('v'), Some(library.as_str()), "{}", archive.file);
+        }
     }
 
     #[test]
@@ -262,7 +286,7 @@ mod tests {
     #[tokio::test]
     async fn a_pair_that_isnt_here_is_fetched_and_only_it_is_kept() {
         let kept = tempfile::tempdir().unwrap();
-        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], expected(&a_pair()), kept.path());
+        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], sha256(&a_pair()), kept.path());
 
         pair.here().await.unwrap();
 
@@ -276,7 +300,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
 
         let kept = tempfile::tempdir().unwrap();
-        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], expected(&a_pair()), kept.path());
+        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], sha256(&a_pair()), kept.path());
 
         pair.here().await.unwrap();
 
@@ -288,21 +312,21 @@ mod tests {
     #[tokio::test]
     async fn a_pair_thats_here_already_isnt_fetched_again() {
         let kept = tempfile::tempdir().unwrap();
-        let (server, pair) = pair_from(vec![Reply::file(a_pair())], expected(&a_pair()), kept.path());
+        let (server, pair) = pair_from(vec![Reply::file(a_pair())], sha256(&a_pair()), kept.path());
         pair.here().await.unwrap();
-        let again = Pair::new(pair.url.clone(), pair.expected, kept.path().to_owned());
+        let asked = server.asked().len();
+        let again = Pair::new(pair.url.clone(), pair.sha256, VERSION, kept.path().to_owned());
 
         again.here().await.unwrap();
         pair.here().await.unwrap();
 
-        assert_eq!(server.asked().len(), 1);
+        assert_eq!(server.asked().len(), asked);
     }
 
     #[tokio::test]
     async fn an_archive_that_isnt_the_one_pinned_is_refused_and_nothing_of_it_is_kept() {
         let kept = tempfile::tempdir().unwrap();
-        let pinned = Expected { sha256: [0; 32], ..expected(&a_pair()) };
-        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], pinned, kept.path());
+        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], [0; 32], kept.path());
 
         let refused = why(&pair.here().await.unwrap_err());
 
@@ -311,10 +335,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_archive_its_host_says_is_far_too_long_isnt_fetched() {
+        let kept = tempfile::tempdir().unwrap();
+        let too_long = usize::try_from(AT_MOST_BYTES).unwrap() + 1;
+        let (server, pair) = pair_from(vec![Reply::cut_off(a_pair(), too_long)], sha256(&a_pair()), kept.path());
+
+        let refused = why(&pair.here().await.unwrap_err());
+
+        assert!(refused.contains("a pair's archive is at most"), "{refused}");
+        assert_eq!(server.asked().len(), 1);
+    }
+
+    #[tokio::test]
     async fn an_archive_that_holds_more_than_a_pair_is_refused() {
         let kept = tempfile::tempdir().unwrap();
         let more = archive(&[(MSB, "runs the VMs"), ("libkrunfw.so.5", "a kernel"), ("extra", "")]);
-        let (_server, pair) = pair_from(vec![Reply::file(more.clone())], expected(&more), kept.path());
+        let (_server, pair) = pair_from(vec![Reply::file(more.clone())], sha256(&more), kept.path());
 
         let refused = why(&pair.here().await.unwrap_err());
 
@@ -326,7 +362,7 @@ mod tests {
     async fn a_fetch_that_failed_is_tried_again_by_the_next_to_wait() {
         let kept = tempfile::tempdir().unwrap();
         let replies = vec![Reply::page_with("500 Internal Server Error", ""), Reply::file(a_pair())];
-        let (_server, pair) = pair_from(replies, expected(&a_pair()), kept.path());
+        let (_server, pair) = pair_from(replies, sha256(&a_pair()), kept.path());
 
         let failed = pair.here().await;
         let fetched = pair.here().await;
@@ -342,7 +378,7 @@ mod tests {
         std::fs::create_dir(kept.path().join("0.1.0")).unwrap();
         std::fs::write(kept.path().join("0.1.0").join(MSB), "an older one").unwrap();
         std::fs::write(kept.path().join("0.1.0.tar.gz.part"), "half of it").unwrap();
-        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], expected(&a_pair()), kept.path());
+        let (_server, pair) = pair_from(vec![Reply::file(a_pair())], sha256(&a_pair()), kept.path());
 
         pair.here().await.unwrap();
 
