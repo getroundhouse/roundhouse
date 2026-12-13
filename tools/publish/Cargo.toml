@@ -21,13 +21,18 @@ tempfile.workspace = true
 update-feed.workspace = true
 
 [dev-dependencies]
-# For the key the hub's install script is given, written as the script holds one.
-base64.workspace = true
 fetching = { workspace = true, features = ["testing"] }
-# For the script's stand-ins, and for running it in a session with no terminal, as the starter starts one.
+update-feed = { workspace = true, features = ["testing"] }
+
+# For the tests of the hub's install script, which only a Unix runs: the key the script is given, written as it holds
+# one, its stand-ins, and a session with no terminal to run it in, as the starter starts one.
+[target.'cfg(unix)'.dev-dependencies]
+base64.workspace = true
 process = { workspace = true, features = ["testing"] }
 session-starter = { workspace = true, features = ["testing"] }
-update-feed = { workspace = true, features = ["testing"] }
+
+# For the wait until an install starts, in the tests of what a Linux machine does with the script.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 waiting.workspace = true
 
 [lints]
