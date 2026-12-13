@@ -5,7 +5,9 @@ use std::process::Child;
 use std::process::Command;
 use std::time::Duration;
 
-use protocol::paths::Paths;
+use process::ProcessRecord;
+use protocol::model::Workspace;
+use protocol::paths::{AGENTS_DIR, Paths};
 
 use super::TestDaemon;
 
@@ -127,6 +129,13 @@ impl TestDaemon {
             eprintln!("the worker instance {} recorded, and whether it runs: {worker:?}", instance.to_string_lossy());
         }
         eprintln!("what runs from the test daemon's folder:\n{}", running_from(self.dir.path()));
+    }
+
+    /// The processes the provider can stop if the worker dies. It removes the records as it takes them up.
+    pub(crate) fn recorded_processes(&self, workspace: &Workspace) -> Vec<ProcessRecord> {
+        let instance = self.paths().instances_dir.join(workspace.instance_id.as_str());
+        let records = std::fs::read_dir(instance.join(AGENTS_DIR)).into_iter().flatten().flatten();
+        records.filter_map(|record| ProcessRecord::read(&record.path())).collect()
     }
 
     pub(crate) fn kill_worker(pid: u32) {
