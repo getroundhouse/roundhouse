@@ -49,8 +49,8 @@ fn it_installs_the_newest_hub_its_machine_s_feed_lists_with_what_was_typed() {
         let ran = installer.run(&["--user", "agent"]);
 
         assert_eq!((ran.status, ran.errors.as_str()), (Some(0), ""), "{processor}: {}", ran.said);
-        let installed = format!("sudo ran it\nthe hub of {version} {RAN}hub install --user agent\n");
-        assert!(ran.said.contains(&installed), "{processor}: {}", ran.said);
+        let hub_ran = format!("sudo ran it\nthe hub of {version} {RAN}hub install --user agent\n");
+        assert!(ran.said.contains(&hub_ran), "{processor}: {}", ran.said);
         assert_eq!(installer.left(), nothing(), "{processor}");
     }
 }
@@ -66,8 +66,8 @@ fn root_installs_it_with_no_sudo_and_no_terminal() {
     let ran = installer.run(&["--user", "agent"]);
 
     assert_eq!((ran.status, ran.errors.as_str()), (Some(0), ""), "{}", ran.said);
-    let installed = format!("the hub of 0.1.1 {RAN}hub install --user agent\n{NO_TERMINAL}\n");
-    assert!(ran.said.contains(&installed), "{}", ran.said);
+    let hub_ran = format!("the hub of 0.1.1 {RAN}hub install --user agent\n{NO_TERMINAL}\n");
+    assert!(ran.said.contains(&hub_ran), "{}", ran.said);
     assert!(!ran.said.contains("sudo"), "{}", ran.said);
 }
 
