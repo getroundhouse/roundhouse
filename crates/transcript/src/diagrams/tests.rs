@@ -43,11 +43,3 @@ fn a_diagram_that_cant_be_drawn_says_why() {
     let long = format!("flowchart LR\n{}", "  A --> B\n".repeat(7000));
     assert_eq!(not_drawn(&long), "Too long to draw", "too long to start");
 }
-
-#[test]
-fn only_a_block_written_in_mermaid_is_a_diagram() {
-    assert!(super::is_diagram(Some("mermaid")));
-    assert!(super::is_diagram(Some("Mermaid")), "as GitHub reads it");
-    assert!(!super::is_diagram(Some("rust")));
-    assert!(!super::is_diagram(None));
-}

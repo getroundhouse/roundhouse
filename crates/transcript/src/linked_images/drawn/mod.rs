@@ -12,11 +12,8 @@ mod tests;
 mod diagrams;
 mod placement;
 #[cfg(test)]
-use diagrams::DIAGRAM;
-pub(crate) use diagrams::diagram_leaf;
-#[cfg(test)]
 pub(crate) use placement::taken_at;
 pub(super) use placement::to_draw;
+pub(crate) use placement::to_read;
 #[cfg(test)]
 use placement::{ALONE, AMONG_WORDS, Holds, Pointed, in_the_middle};
-pub(crate) use placement::{may_take, to_read};

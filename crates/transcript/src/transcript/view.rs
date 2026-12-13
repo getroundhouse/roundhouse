@@ -24,7 +24,7 @@ use crate::DictationHints;
 use crate::attachments::Loaded;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
-use crate::linked_images::LinkedImages;
+use crate::linked_images::{LinkedImages, ReadFrom};
 use crate::list::TranscriptList;
 use crate::questions::QuestionPanel;
 use crate::selection::{Asked, Selection};
@@ -42,7 +42,7 @@ pub struct Transcript {
     /// Every row of a frame is drawn from it, and everything else reads it, until the next catch up.
     pub(super) log: Arc<SessionLog>,
     pub(super) model: Rc<RefCell<Model>>,
-    pub(super) linked: LinkedImages<Seq>,
+    pub(super) linked: LinkedImages<Of>,
     pub(super) references: References<Of>,
     pub(super) texts: Texts,
     pub(super) selection: Selection,
@@ -112,7 +112,11 @@ impl Transcript {
         let selection = Selection::new(texts.clone(), cx.focus_handle());
         let list = TranscriptList::new(selection.clone(), cx);
         list.set_rows(rows, loaded);
-        let linked = LinkedImages::of_transcript(hub.clone(), session.id.clone(), cx.weak_entity());
+        let linked = LinkedImages::new(
+            hub.clone(),
+            ReadFrom::Chat(session.id.clone()),
+            Self::remeasure_waiting(cx.weak_entity()),
+        );
         let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
         references.follow_records(records.clone());
         let ticking = tick(&at_work, cx);

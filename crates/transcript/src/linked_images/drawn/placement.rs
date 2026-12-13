@@ -17,7 +17,6 @@ use protocol::event::LinkedImage;
 
 use super::super::LinkedImages;
 use super::super::loading::Ready;
-use super::diagrams::DIAGRAM;
 use crate::images_that_open::{self, Picture};
 use crate::videos::expand;
 
@@ -28,21 +27,12 @@ pub(super) const AMONG_WORDS: &str = "linked-image-among-words";
 /// What the kit's `inline_image_size_for_line` leaves for one.
 const AMONG_WORDS_SHARE: f32 = 0.75;
 
-/// Whether `source` may hold an image, which starts `![`, or a diagram, whose block says `mermaid`. One with neither is
-/// parsed the same with these extensions as without them.
-pub(crate) fn may_take(source: &str) -> bool {
-    let language = crate::diagrams::LANGUAGE.as_bytes();
-    source.contains("![") || source.as_bytes().windows(language.len()).any(|word| word.eq_ignore_ascii_case(language))
-}
-
 /// Made for each parse, since what reads a paragraph and what reads its images share what's noted of that one.
-pub(crate) fn to_read(from: usize) -> MarkdownExtensions {
+pub(crate) fn to_read(extensions: MarkdownExtensions, from: usize) -> MarkdownExtensions {
     let reading = Arc::new(Reading { from, among_words: Mutex::default() });
     let paragraphs = Arc::clone(&reading);
-    MarkdownExtensions::default()
-        .block_parser(move |node: &Node, cx: &MarkdownParseContext<'_>| {
-            paragraphs.paragraph(node, cx).or_else(|| paragraphs.diagram(node, cx))
-        })
+    extensions
+        .block_parser(move |node: &Node, cx: &MarkdownParseContext<'_>| paragraphs.paragraph(node, cx))
         .plugin(ReadsAmongWords(reading))
 }
 
@@ -58,20 +48,17 @@ pub(in super::super) fn to_draw<W: Waiter>(
     extensions: MarkdownExtensions,
 ) -> MarkdownExtensions {
     let lookup = Lookup { linked: linked.clone(), waiter, kept: kept.into() };
-    let (alone, diagrams) = (lookup.clone(), linked.clone());
+    let alone = lookup.clone();
     extensions
         .block_renderer(ALONE, move |node: &MarkdownNode, _: &mut Window, cx: &mut App| alone.alone(node, cx))
-        .block_renderer(DIAGRAM, move |node: &MarkdownNode, window: &mut Window, cx: &mut App| {
-            diagrams.diagram(node, waiter, window, cx)
-        })
         .plugin(DrawsAmongWords(lookup))
 }
 
-pub(super) struct Reading {
-    pub(super) from: usize,
+struct Reading {
+    from: usize,
     /// Noted as a paragraph is read, which relies on the kit offering a paragraph before anything in it. If it didn't,
     /// none would be noted, and each image would be left to the kit, which opens nothing.
-    pub(super) among_words: Mutex<HashSet<usize>>,
+    among_words: Mutex<HashSet<usize>>,
 }
 
 /// Where it starts in the text names the image's element, since no other image in the text shares it.
@@ -87,7 +74,7 @@ impl Pointed {
 }
 
 impl Reading {
-    pub(super) fn paragraph(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+    fn paragraph(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let Node::Paragraph(paragraph) = node else { return None };
         match Holds::of(&paragraph.children) {
             Holds::OnlyAnImage(image) => Some(MarkdownNode::new(ALONE, self.pointed(image, cx)?)),
@@ -99,7 +86,7 @@ impl Reading {
         }
     }
 
-    pub(super) fn among_words(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+    fn among_words(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let Node::Image(image) = node else { return None };
         let pointed = self.pointed(image, cx).filter(|pointed| self.among_words.lock().contains(&pointed.at))?;
         // What the kit draws in its place if it can't set it on the line, and what it's called to assistive apps.
@@ -108,11 +95,11 @@ impl Reading {
         Some(MarkdownNode::new(AMONG_WORDS, pointed).text(says.to_string()))
     }
 
-    pub(super) fn pointed(&self, image: &Image, cx: &MarkdownParseContext<'_>) -> Option<Pointed> {
+    fn pointed(&self, image: &Image, cx: &MarkdownParseContext<'_>) -> Option<Pointed> {
         Some(Pointed { address: image.url.clone(), at: self.starts_at(image, cx)? })
     }
 
-    pub(super) fn starts_at(&self, image: &Image, cx: &MarkdownParseContext<'_>) -> Option<usize> {
+    fn starts_at(&self, image: &Image, cx: &MarkdownParseContext<'_>) -> Option<usize> {
         Some(self.from + cx.offset() + image.position.as_ref()?.start.offset)
     }
 }
@@ -120,7 +107,7 @@ impl Reading {
 /// The kit takes what reads something in a line and what draws it only together, as a plugin, where it takes a
 /// block's apart. So an image among words has a plugin to read it and one to draw it, known by the same name, and
 /// neither does the other's half.
-struct ReadsAmongWords(pub(super) Arc<Reading>);
+struct ReadsAmongWords(Arc<Reading>);
 
 impl MarkdownPlugin for ReadsAmongWords {
     fn name(&self) -> &str {

@@ -11,7 +11,7 @@ use protocol::model::Seq;
 
 use super::{Shared, empty, row};
 use crate::item_key::ItemKey;
-use crate::texts::{Draws, Of, TextAt, Written};
+use crate::texts::{Of, TextAt, Written};
 
 /// Nothing for any other request, which isn't drawn where it was asked.
 pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared) -> AnyElement {
@@ -29,9 +29,8 @@ pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared)
         look::button(ElementId::NamedInteger(name.into(), seq.get()), kind, look::ControlSize::Large, label)
             .on_click(answer(approve))
     };
-    // Nothing's found in what asks the person something. It points to no images the hub kept, but its diagrams and
-    // GitHub reference chips are drawn.
-    let draws = Draws::default().images(&shared.linked, seq, &[]).chips(&shared.references, Of::Event(seq));
+    // Nothing's found in what asks the person something.
+    let draws = shared.agent_text(Of::Event(seq), &[]);
     let content = shared.texts.draw(
         &shared.selection,
         &Written::unfound(TextAt::only(seq, 0), ItemKey::Event(seq, 0).element("plan"), plan),

@@ -9,7 +9,7 @@ use protocol::event::{ContentBlock, EventBody, LinkedImage};
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
 use protocol::model::{AttachmentId, MessageId, SessionStatus, ToolUseId};
 use protocol::tail::BlockKind;
-use test_hub::events::{finished_turn, first_turn, text_pointing, typed_call, user_prompt};
+use test_hub::events::{finished_turn, first_turn, text, text_pointing, typed_call, user_prompt};
 use test_hub::{AgentTurn, TestHub};
 
 use crate::support::{Ui, scripted_workspace};
@@ -195,6 +195,55 @@ fn a_diagram_in_a_reply_is_drawn_as_a_picture_that_opens(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_diagram_in_a_streaming_reply_opens_as_soon_as_its_fence_closes(cx: &mut TestAppContext) {
+    const OPEN: &str = "How it flows\n\n```mermaid\nflowchart TD\n  A[Ask] --> B[Decide]\n  B --> C[Build]\n``";
+    let (hub, mut ui) = scripted_workspace(cx);
+    let (close, more, finish) = (hub.gate(), hub.gate(), hub.gate());
+    let gates = (close.clone(), more.clone(), finish.clone());
+    hub.queue_turn(move |mut turn| {
+        let (close, more, finish) = gates.clone();
+        async move {
+            let msg = MessageId::from(turn.next_id("msg"));
+            turn.stream_block_start(&msg, 0, BlockKind::Text, None);
+            turn.stream_text(&msg, 0, OPEN);
+            assert!(turn.wait(&close).await);
+            turn.stream_text(&msg, 0, "`");
+            assert!(turn.wait(&more).await);
+            let image = AttachmentBytes::new(png(4)).to_base64();
+            let after = format!("\n\n![After](data:image/png;base64,{image})");
+            turn.stream_text(&msg, 0, &after);
+            assert!(turn.wait(&finish).await);
+            turn.event(text(msg.as_str(), &format!("{OPEN}`{after}")));
+        }
+    });
+    ui.paste_text("Show me.");
+    ui.press("enter");
+    ui.wait("the open block", |ui| ui.shown("code-block-actions").len() == 1);
+    assert!(ui.shown("diagram/").is_empty());
+
+    close.open();
+    ui.wait("the diagram before another word arrives", |ui| ui.shown("diagram/").len() == 1);
+    assert!(ui.shown("code-block-actions").is_empty());
+    let diagram = ui.shown("diagram/").remove(0);
+    let height = ui.bounds(diagram.clone()).size.height;
+    let transcript = ui.transcript().unwrap();
+    ui.wait("the last row to fit the diagram", |ui| {
+        ui.cx.read_entity(&transcript, |t, _| t.list().row_height(t.row_count()).is_some_and(|h| h > height))
+    });
+    ui.click(diagram.clone());
+    assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1);
+    ui.press("escape");
+
+    more.open();
+    ui.wait("the embedded picture in the same block", |ui| ui.shown("linked-image/").len() == 1);
+    assert_eq!(ui.shown("diagram/"), std::slice::from_ref(&diagram));
+    finish.open();
+    ui.wait_idle_with("the recorded reply", |text| text.contains("![After]"));
+    assert_eq!(ui.shown("diagram/"), [diagram]);
+    assert_eq!(ui.shown("linked-image/").len(), 1);
+}
+
+#[gpui_kit::test]
 fn a_diagram_that_cant_be_drawn_is_its_code_with_why_under_it(cx: &mut TestAppContext) {
     let reply = "How it flows:\n\n```mermaid\nflowchart TD\n  A[Ask --> B\n```";
     let (_hub, mut ui) = replied_with(cx, reply, &[]);
@@ -292,7 +341,7 @@ fn a_replys_images_open_once_its_recorded_after_its_written(cx: &mut TestAppCont
     ui.wait("the reply being written", |ui| {
         ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.streaming_text().contains("after3")))
     });
-    assert!(ui.shown("linked-image/").is_empty(), "the kit draws them while it's written");
+    assert!(ui.shown("linked-image/").is_empty(), "the hub hasn't sent the workspace picture yet");
     done.open();
     ui.wait_idle_with("the turn to finish", |text| text.contains("after3"));
     let images = ui.assistant_text().matches("](shot.png)").count();

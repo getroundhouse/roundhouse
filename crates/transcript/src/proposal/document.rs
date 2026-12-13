@@ -42,7 +42,7 @@ impl Writing<'_> {
     fn markdown(&mut self, key: &str, text: &str) -> AnyElement {
         let written = Written::unfound(self.next(), ElementId::Name(key.to_string().into()), text);
         let (linked, kept) = self.images;
-        let draws = Draws::default().images(linked, (), kept).chips(self.references, ());
+        let draws = Draws::agent(linked, self.references, (), kept);
         self.texts.draw(self.selection, &written.in_area(self.area.clone()), draws)
     }
 

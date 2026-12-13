@@ -191,7 +191,7 @@ impl Document {
             Change::Kept | Change::Removed | Change::Added => written,
         };
         let draws = match &shown.images {
-            Some(images) => Draws::default().images(images, (), &[]),
+            Some(images) => Draws::document(images),
             None => Draws::default(),
         };
         let text = self.texts.drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, draws));

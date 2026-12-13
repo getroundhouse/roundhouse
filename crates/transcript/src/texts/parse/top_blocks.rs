@@ -66,7 +66,7 @@ fn cut(source: &str, items: bool) -> Vec<TopBlock> {
             table: None,
         }]
     };
-    let Some(blocks) = read(source, 0, Taken::NONE, HashSet::new()) else { return whole() };
+    let Some(blocks) = read(source, 0, Taken::Standard, HashSet::new()) else { return whole() };
     let blocks: Vec<BlockNode> = blocks.into_iter().map(unaligned).collect();
     // A code block from its line's start, since a fence indented by a few spaces takes as many off each of its lines.
     // Anything else from its first word, since an indented line can be words in a block that it would be code at the
@@ -215,7 +215,7 @@ mod tests {
         let defined = |at: &str| format!("A note[^1].\n\nMore.\n\n{at}[^1]: The note.\n");
         let blocks = top_blocks(&defined(""));
         let drawn: Vec<_> =
-            blocks.iter().map(|block| parse_shown(block.source.clone(), Taken::NONE, Some(block.shown))).collect();
+            blocks.iter().map(|block| parse_shown(block.source.clone(), Taken::Standard, Some(block.shown))).collect();
         assert_eq!(
             drawn.iter().map(|parsed| parsed.leaves.iter().map(Leaf::shows).collect::<Vec<_>>()).collect::<Vec<_>>(),
             [["A note[1]."], ["More."], ["[1]: The note."]]

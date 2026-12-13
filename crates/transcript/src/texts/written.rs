@@ -1,38 +1,8 @@
-use client_ui::references::{References, Waiter};
+use gpui_kit::ElementId;
 use gpui_kit::base::text::editor_host::FlowPosition;
-use gpui_kit::component::text::MarkdownExtensions;
-use gpui_kit::{ElementId, ImageSource, SharedUri};
-use protocol::event::LinkedImage;
 
 use super::{Marked, Place, Style, TextAt};
 use crate::find::{FindLook, TextId, view_id};
-use crate::linked_images::LinkedImages;
-
-pub(super) type ImageResolver = Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>;
-
-#[derive(Default)]
-pub(crate) struct Draws {
-    pub(super) plugins: MarkdownExtensions,
-    pub(super) resolver: Option<ImageResolver>,
-    pub(super) images: bool,
-    pub(super) chips: bool,
-}
-
-impl Draws {
-    pub(crate) fn images<W: Waiter>(mut self, linked: &LinkedImages<W>, waiter: W, kept: &[LinkedImage]) -> Self {
-        self.plugins = linked.drawing(waiter, kept, self.plugins);
-        self.resolver = Some(Box::new(linked.resolver(waiter, kept)));
-        self.images = true;
-        self
-    }
-
-    pub(crate) fn chips<W: Waiter>(mut self, references: &References<W>, drawer: W) -> Self {
-        self.plugins =
-            crate::references::drawing(self.plugins, references, drawer).plugin(crate::file_links::DrawsFileChips);
-        self.chips = true;
-        self
-    }
-}
 
 pub(crate) struct Written<'a> {
     pub(crate) at: Place,

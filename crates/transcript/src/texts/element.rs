@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui_kit::base::TextViewDefaults;
 use gpui_kit::base::text::editor_host::{BlockNode, FlowPosition, LeafGeometry, RenderContext, collect_leaf_geometry};
@@ -28,7 +27,7 @@ pub(super) struct ProseElement {
     pub(super) marks: Vec<Marks>,
     pub(super) marked: Option<super::Marked>,
     pub(super) dimmed: Option<Dimmed>,
-    pub(super) draws: Option<Draws>,
+    pub(super) draws: Draws,
     pub(super) texts: Texts,
     pub(super) selection: Selection,
 }
@@ -56,14 +55,7 @@ impl Element for ProseElement {
             RenderContext::from_app(cx).on_link_click(self.selection.on_link()),
             window,
         ));
-        if let Some(Draws { plugins, resolver, images, chips }) = self.draws.take() {
-            if let Some(resolver) = resolver {
-                context = context.with_image_source(resolver);
-            }
-            if images || chips {
-                context = context.with_markdown_extensions(Arc::new(plugins));
-            }
-        }
+        context = std::mem::take(&mut self.draws).apply(context);
         // In the colour of what it's in, such as a thought's muted one, as the kit's text view is, since the kit's
         // defaults have it follow that. The kit draws its other colours otherwise on a surface whose text is far
         // lighter or darker than the surface, which none of the transcript's is, so only the colour is followed.

@@ -9,7 +9,7 @@ mod drawn;
 
 #[cfg(test)]
 pub(crate) use drawn::taken_at;
-pub(crate) use drawn::{diagram_leaf, may_take, to_read};
+pub(crate) use drawn::to_read;
 
 mod loading;
 mod sources;

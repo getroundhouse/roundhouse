@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     fn dimmed(text: &str, from: usize) -> Vec<(u64, String)> {
-        let parsed = parse(text.to_string(), Taken::NONE);
+        let parsed = parse(text.to_string(), Taken::Standard);
         let known = TextKey(ElementId::Name("reply".into()));
         let dimmed = Dims::default().at(&known, text, from, &parsed);
         let shown = dimmed.ranges(&parsed.leaves);
@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn the_text_before_the_byte_is_parsed_once_for_each_place() {
         let text = "Heard so far, and not yet.";
-        let parsed = parse(text.to_string(), Taken::NONE);
+        let parsed = parse(text.to_string(), Taken::Standard);
         let known = TextKey(ElementId::Name("reply".into()));
         let mut dims = Dims::default();
         assert_eq!(dims.at(&known, text, 6, &parsed), Dimmed { leaf: 0, from: 6 });

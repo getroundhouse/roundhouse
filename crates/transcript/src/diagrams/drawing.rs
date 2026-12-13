@@ -6,8 +6,6 @@ use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest
 
 use super::{NotDrawn, Palette, measuring};
 
-pub(crate) const LANGUAGE: &str = "mermaid";
-
 /// How long a diagram may take to lay out, after which it's drawn as its code. A large one, of 500 boxes, takes a tenth
 /// of this.
 pub(super) const DEADLINE: Duration = Duration::from_secs(2);
@@ -15,11 +13,6 @@ pub(super) const DEADLINE: Duration = Duration::from_secs(2);
 /// Far more than a diagram anyone could read, so the time a text the agent got wrong can take is bounded before it's
 /// started.
 const LONGEST: usize = 64 * 1024;
-
-/// Whether a code block in `language` is a diagram, as GitHub reads it.
-pub(crate) fn is_diagram(language: Option<&str>) -> bool {
-    language.is_some_and(|language| language.eq_ignore_ascii_case(LANGUAGE))
-}
 
 /// Why not, if it can't be drawn. Slow, so it's for another thread.
 pub(crate) fn svg(text: &str, palette: &Palette) -> Result<Vec<u8>, NotDrawn> {

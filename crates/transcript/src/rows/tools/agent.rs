@@ -236,7 +236,6 @@ fn page(
         .gap(look::Space::Small)
         .children(asked)
         .children(lately)
-        // A report names no images the hub kept, so only one written into it is drawn, and it loads in the call's row.
         .when_some(apart_report(answer, subagent), |d, report| {
             d.child(report_block(toggle.key, report_text(report, toggle), window, cx))
         })
@@ -245,9 +244,7 @@ fn page(
 
 /// Last of what the call draws.
 fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
-    let draws = crate::texts::Draws::default()
-        .images(&toggle.shared.linked, toggle.seq, &[])
-        .chips(&toggle.shared.references, crate::texts::Of::Event(toggle.seq));
+    let draws = toggle.shared.agent_text(crate::texts::Of::Event(toggle.seq), &[]);
     written(toggle, Text::Report, report, None, draws)
 }
 
