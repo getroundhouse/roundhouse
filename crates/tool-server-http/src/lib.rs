@@ -12,6 +12,8 @@ mod challenge;
 pub use challenge::{Challenge, access_wanted};
 mod connecting;
 pub use connecting::{CONNECT_WITHIN, Connector};
+mod events;
+pub use events::{Events, LONGEST_ANSWER, is_stream};
 mod names;
 pub use names::Names;
 mod redirect;

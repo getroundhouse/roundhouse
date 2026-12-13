@@ -259,6 +259,8 @@ Observed on 0.171.0, with a `HOME` and a `CODEX_HOME` made for the trial and sta
 - **A connected server's `tools` has each by its name.** `toolsError` says why where there's no list.
 - **`error` and `toolsError` can hold secrets.** Of one it can't reach, they hold its URL with its query, and of a reply it can't use, the status and the reply's body. Each says so twice, among the names of Rust types. The adapter keeps a URL's origin and a reply's status, and no line that has either.
 
+In [0.174.0's schema for `mcpServerStatus/list`](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-protocol/schema/typescript/v2/McpServerStatus.ts), each [tool](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-protocol/schema/typescript/Tool.ts) has an `inputSchema` and can have a `description`. The server's own icons are in [`serverInfo.icons`](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-protocol/schema/typescript/McpServerInfo.ts). To check that an icon comes from the same origin as the server, `httpOrigin` gives the configured endpoint's origin even for a plugin. It's null for a server on another transport.
+
 ## The hub's tool servers, through the worker
 
 Observed on 0.171.0 as above, with stand-in servers given an `Authorization` header in `http_headers`.

@@ -22,14 +22,7 @@ pub(super) fn needing_sign_in(id: &str, name: &str) -> ToolServer {
 }
 
 pub(super) fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolServerState {
-    ToolServerState {
-        name: name.into(),
-        hubs: hubs.map(Into::into),
-        state,
-        error: None,
-        tools: None,
-        connects_again: None,
-    }
+    ToolServerState { hubs: hubs.map(Into::into), ..ToolServerState::new(name.into(), state) }
 }
 
 /// The chat's project has each of `servers`.
@@ -321,4 +314,34 @@ fn a_server_the_run_says_it_has_is_shown_as_the_one_its_worker_says_it_is() {
     assert_eq!(shown("Linear_Northwind"), "Linear (Northwind)", "not said, so as agents are given it now");
     let before = held(hub, None).tool_server_names(&"s".into());
     assert_eq!(before.shown(&"Docs".into()), "Docs!", "before the run has said");
+}
+
+#[test]
+fn a_servers_origin_is_independent_of_its_name_and_its_tools_are_only_available_while_connected() {
+    use protocol::capability::setup::{BuiltInServer, ServerTool};
+
+    use super::ChatServerId;
+
+    let mut built_in = said("browser", None, ServerState::Connected);
+    built_in.built_in = Some(BuiltInServer::Browser);
+    built_in.catalog = [ServerTool::named("snapshot").unwrap()].into();
+    built_in.tools = Some(1);
+    let mut saved = said("design", Some("t"), ServerState::Connected);
+    saved.catalog = built_in.catalog.clone();
+    saved.tools = Some(1);
+    let mut cli = said("roundhouse", None, ServerState::Disabled);
+    cli.catalog = built_in.catalog.clone();
+    let held = held(vec![named("t", "Renamed")], Some(vec![cli, saved, built_in]));
+    let servers = ChatToolServers::of(&held, &chat(true), None, ReloadRequest::Known).unwrap();
+
+    assert_eq!(listed(&servers.built_in), [("browser", Stands::Tools(1))]);
+    let browser = servers.server(&ChatServerId::BuiltIn(BuiltInServer::Browser)).unwrap();
+    assert_eq!(browser.catalog[0].name, "snapshot");
+    let saved = servers.server(&ChatServerId::Saved("t".into())).unwrap();
+    assert_eq!(saved.name, "Renamed");
+    assert_eq!(saved.catalog, browser.catalog);
+    let cli = servers.server(&ChatServerId::Cli("roundhouse".into())).unwrap();
+    assert!(cli.catalog.is_empty());
+    assert!(servers.offers());
+    assert!(servers.each_said().starts_with("browser, 1 tool. Renamed, 1 tool. roundhouse,"));
 }

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use protocol::capability::Report;
-use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
+use protocol::capability::setup::{ServerIcon, ServerName, ServerState, ServerTool, ToolServerState};
 use protocol::event::EventBody;
 use serde_json::Value;
 
@@ -89,37 +89,36 @@ impl ToolServers {
     fn came_to(&mut self, name: ServerName, state: ServerState) -> Option<Report> {
         let server = self.last.iter_mut().find(|server| server.name == name)?;
         if server.state != state {
-            *server = ToolServerState { name, hubs: None, state, error: None, tools: None, connects_again: None };
+            *server = ToolServerState::new(name, state);
         }
         Some(Report::ToolServers { servers: self.last.clone() })
     }
 }
 
 fn starting(name: ServerName) -> ToolServerState {
-    ToolServerState { name, hubs: None, state: ServerState::Starting, error: None, tools: None, connects_again: None }
+    ToolServerState::new(name, ServerState::Starting)
 }
 
 /// `None` unless `body` is an `init` that lists them.
 pub(in crate::claude) fn said(body: &EventBody, line: &str) -> Option<Vec<ToolServerState>> {
     let EventBody::AgentInit { .. } = body else { return None };
     let init = value_of(line)?;
-    let listed: Vec<(&str, &Value)> = init["mcp_servers"]
-        .as_array()?
-        .iter()
-        .filter_map(|server| Some((server["name"].as_str()?, &server["status"])))
-        .collect();
-    let tools = ToolCounts::of(&init["tools"], listed.iter().map(|(name, _)| *name));
-    let servers = listed.iter().map(|(name, status)| {
-        let state = state(status);
-        ToolServerState {
-            name: (*name).into(),
-            hubs: None,
-            state,
-            // `init` never says why one failed.
-            error: None,
-            tools: if state == ServerState::Connected { tools.of_server(name) } else { None },
-            connects_again: None,
+    let listed: Vec<(&str, &Value)> =
+        init["mcp_servers"].as_array()?.iter().filter_map(|server| Some((server["name"].as_str()?, server))).collect();
+    let tools = init["tools"].as_array().map(|tools| ListedTools::of(tools, listed.iter().map(|(name, _)| *name)));
+    let servers = listed.iter().map(|(name, entry)| {
+        let state = state(&entry["status"]);
+        let mut report = ToolServerState::new((*name).into(), state);
+        if let Some(icons) = entry["serverInfo"]["icons"].as_array().or_else(|| entry["icons"].as_array()) {
+            report.icons = ServerIcon::icons(icons);
         }
+        if state == ServerState::Connected
+            && let Some(names) = tools.as_ref().and_then(|tools| tools.of_server(name))
+        {
+            report.tools = u32::try_from(names.len()).ok();
+            report.catalog = ServerTool::collect(names.iter().map(|tool| ServerTool::named(tool)));
+        }
+        report
     });
     Some(servers.collect())
 }
@@ -135,30 +134,30 @@ fn state(status: &Value) -> ServerState {
     }
 }
 
-struct ToolCounts {
-    by_prefix: Vec<(String, u32)>,
+struct ListedTools<'a> {
+    by_prefix: Vec<(String, Vec<&'a str>)>,
 }
 
-impl ToolCounts {
+impl<'a> ListedTools<'a> {
     /// A tool is the server's whose prefix is the longest its name starts with, since a server `docs__old` has tools
     /// whose names start with the server `docs`'s prefix too.
-    fn of<'a>(tools: &Value, names: impl Iterator<Item = &'a str>) -> Self {
-        let mut by_prefix: Vec<(String, u32)> = names.map(|name| (prefix(name), 0)).collect();
-        for tool in tools.as_array().into_iter().flatten().filter_map(Value::as_str) {
+    fn of(tools: &'a [Value], names: impl Iterator<Item = &'a str>) -> Self {
+        let mut by_prefix: Vec<_> = names.map(|name| (prefix(name), Vec::new())).collect();
+        for tool in tools.iter().filter_map(Value::as_str) {
             let with = by_prefix.iter_mut().filter(|(prefix, _)| tool.starts_with(prefix.as_str()));
-            if let Some((_, count)) = with.max_by_key(|(prefix, _)| prefix.len()) {
-                *count += 1;
+            if let Some((prefix, names)) = with.max_by_key(|(prefix, _)| prefix.len()) {
+                names.push(&tool[prefix.len()..]);
             }
         }
         Self { by_prefix }
     }
 
     /// `None` if another server's tools have names that start the same way.
-    fn of_server(&self, name: &str) -> Option<u32> {
+    fn of_server(&self, name: &str) -> Option<&[&str]> {
         let prefix = prefix(name);
         let mut of_it = self.by_prefix.iter().filter(|(with, _)| *with == prefix);
         match (of_it.next(), of_it.next()) {
-            (Some((_, count)), None) => Some(*count),
+            (Some((_, names)), None) => Some(names),
             _ => None,
         }
     }
@@ -208,7 +207,7 @@ mod tests {
     }
 
     fn is(name: &str, state: ServerState, tools: Option<u32>) -> ToolServerState {
-        ToolServerState { name: name.into(), hubs: None, state, error: None, tools, connects_again: None }
+        ToolServerState { tools, ..ToolServerState::new(name.into(), state) }
     }
 
     #[test]
@@ -228,8 +227,14 @@ mod tests {
         assert_eq!(
             reported(&init(&servers, &tools)),
             Some(vec![
-                is("roundhouse", ServerState::Connected, Some(1)),
-                is("Docs Site.v2", ServerState::Connected, Some(2)),
+                ToolServerState {
+                    catalog: [ServerTool::named("propose").unwrap()].into(),
+                    ..is("roundhouse", ServerState::Connected, Some(1))
+                },
+                ToolServerState {
+                    catalog: [ServerTool::named("find").unwrap(), ServerTool::named("read").unwrap()].into(),
+                    ..is("Docs Site.v2", ServerState::Connected, Some(2))
+                },
                 is("empty", ServerState::Connected, Some(0)),
                 is("tickets", ServerState::NeedsSignIn, None),
                 is("gone", ServerState::Failed, None),
@@ -241,13 +246,38 @@ mod tests {
     }
 
     #[test]
+    fn a_connected_server_has_zero_tools_only_when_the_cli_lists_them() {
+        let mut line = init(&json!([server("docs", "connected")]), &[]);
+        assert_eq!(reported(&line).unwrap()[0].tools, Some(0));
+        line.as_object_mut().unwrap().remove("tools");
+        assert_eq!(reported(&line).unwrap()[0].tools, None);
+    }
+
+    #[test]
+    fn without_an_endpoint_only_an_inline_server_icon_can_be_used() {
+        let mut docs = server("docs", "connected");
+        docs["serverInfo"] = json!({"icons":[
+            {"src":"https://docs.example.com/icon.png"},
+            {"src":"data:image/png;base64,iVBORw=="}
+        ]});
+        let servers = reported(&init(&json!([docs]), &[])).unwrap();
+        assert_eq!(servers[0].icons.len(), 1);
+        assert_eq!(servers[0].icons[0].bytes().unwrap(), b"\x89PNG");
+    }
+
+    #[test]
     fn a_tool_counts_for_the_one_server_whose_name_starts_its_name() {
         let connected = |names: &[&str]| json!(names.iter().map(|name| server(name, "connected")).collect::<Vec<_>>());
         let counts = |names: &[&str], tools: &[&str]| -> Vec<Option<u32>> {
             reported(&init(&connected(names), tools)).unwrap().into_iter().map(|server| server.tools).collect()
         };
 
-        assert_eq!(counts(&["a", "a__b"], &["mcp__a__b__x", "mcp__a__y", "mcp__a__z"]), [Some(2), Some(1)]);
+        let tools = ["mcp__a__b__x", "mcp__a__z", "mcp__a__y"];
+        let both = reported(&init(&connected(&["a", "a__b"]), &tools)).unwrap();
+        assert_eq!((both[0].tools, both[1].tools), (Some(2), Some(1)));
+        assert_eq!(both[0].catalog[0].name, "y");
+        assert_eq!(both[0].catalog[1].name, "z");
+        assert_eq!(both[1].catalog[0].name, "x");
         assert_eq!(counts(&["a.b", "a b"], &["mcp__a_b__x"]), [None, None], "either's");
         assert_eq!(counts(&["claude.ai  Mail (Work)"], &["mcp__claude_ai_Mail_Work__x"]), [Some(1)]);
         assert_eq!(counts(&["docs \u{1f5c2}"], &["mcp__docs_____x"]), [Some(1)], "an emoji is two UTF-16 units");

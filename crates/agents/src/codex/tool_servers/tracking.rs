@@ -6,6 +6,7 @@ use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
 use serde_json::{Value, json};
 use tracing::debug;
 
+use super::status::describe;
 use super::why::why;
 use crate::codex::running::Shared;
 use crate::codex::subagents::Scope;
@@ -20,9 +21,7 @@ pub(in crate::codex) struct ToolServers {
 
 #[derive(Clone)]
 struct Server {
-    state: ServerState,
-    error: Option<String>,
-    tools: Option<u32>,
+    report: ToolServerState,
     came_to: CameTo,
     moved: u64,
 }
@@ -60,6 +59,10 @@ enum Moved {
 }
 
 impl Server {
+    fn starting(name: &ServerName, moved: u64) -> Self {
+        Self { report: ToolServerState::new(name.clone(), ServerState::Starting), came_to: CameTo::Starting, moved }
+    }
+
     fn settled(&self) -> bool {
         match self.came_to {
             CameTo::Ready | CameTo::Failed { .. } | CameTo::Cancelled => true,
@@ -90,27 +93,21 @@ impl ToolServers {
             CameTo::Cancelled => (ServerState::Failed, params["error"].as_str().and_then(why), false),
             CameTo::Unknown => (ServerState::Unknown, None, false),
         };
-        self.servers.insert(name.clone(), Server { state, error, tools: None, came_to, moved: self.moves });
+        let report = ToolServerState { error, ..ToolServerState::new(name.clone(), state) };
+        self.servers.insert(name.clone(), Server { report, came_to, moved: self.moves });
         if more { Moved::MoreToAsk(self.moves) } else { Moved::Said }
     }
 
     fn asked_for(&mut self, name: &ServerName) -> Option<Server> {
         let server = self.servers.get_mut(name)?;
-        match server.state {
+        match server.report.state {
             ServerState::Failed | ServerState::NeedsSignIn => {}
             ServerState::Starting | ServerState::Connected | ServerState::Disabled | ServerState::Unknown => {
                 return None;
             }
         }
         self.moves += 1;
-        let starting = Server {
-            state: ServerState::Starting,
-            error: None,
-            tools: None,
-            came_to: CameTo::Starting,
-            moved: self.moves,
-        };
-        Some(std::mem::replace(server, starting))
+        Some(std::mem::replace(server, Server::starting(name, self.moves)))
     }
 
     fn refused(&mut self, name: &ServerName, was: Server) -> bool {
@@ -121,38 +118,37 @@ impl ToolServers {
         true
     }
 
-    fn answered(&mut self, name: &ServerName, moved: u64, status: &Value) -> bool {
-        let Some(server) = self.servers.get_mut(name).filter(|server| server.moved == moved) else { return false };
-        match status["runtimeStatus"].as_str() {
-            Some("connected") if status["toolsError"].is_null() => {
-                server.tools = status["tools"].as_object().and_then(|tools| u32::try_from(tools.len()).ok());
-                true
-            }
-            Some("authenticationRequired") => {
-                server.state = ServerState::NeedsSignIn;
-                server.error = None;
-                true
-            }
-            _ => false,
+    fn answered(&mut self, name: &ServerName, moved: u64, status: &Value) -> Option<AgentOutput> {
+        let server = self.servers.get_mut(name).filter(|server| server.moved == moved)?;
+        let report = &mut server.report;
+        describe(report, status);
+        if status["runtimeStatus"] == "authenticationRequired" {
+            report.state = ServerState::NeedsSignIn;
+            report.error = None;
+            return Some(self.report());
+        }
+        if report.tools.is_none() && report.icons.is_empty() {
+            return None;
+        }
+        Some(AgentOutput::Report(Report::ToolServerDetails { servers: self.snapshot() }))
+    }
+
+    /// Resuming a thread reconnects even the servers that were ready. Answers for the old connections can
+    /// still arrive while the new ones start.
+    fn resuming(&mut self, gone: &[ServerName]) {
+        self.servers.retain(|name, _| !gone.contains(name));
+        self.moves += 1;
+        for (name, server) in &mut self.servers {
+            *server = Server::starting(name, self.moves);
         }
     }
 
-    fn forget(&mut self, gone: &[ServerName]) -> bool {
-        let had = self.servers.len();
-        self.servers.retain(|name, _| !gone.contains(name));
-        self.servers.len() != had
+    fn snapshot(&self) -> Vec<ToolServerState> {
+        self.servers.values().map(|server| server.report.clone()).collect()
     }
 
     fn report(&self) -> AgentOutput {
-        let servers = self.servers.iter().map(|(name, server)| ToolServerState {
-            name: name.clone(),
-            hubs: None,
-            state: server.state,
-            error: server.error.clone(),
-            tools: server.tools,
-            connects_again: None,
-        });
-        AgentOutput::Report(Report::ToolServers { servers: servers.collect() })
+        AgentOutput::Report(Report::ToolServers { servers: self.snapshot() })
     }
 }
 
@@ -198,10 +194,10 @@ pub(in crate::codex) async fn reload(shared: &Shared, server: &ServerName) -> Re
     reloaded.map(drop)
 }
 
-/// Codex says nothing of a server its thread is no longer given.
-pub(in crate::codex) async fn dropped(shared: &Shared, gone: &[ServerName]) {
+pub(in crate::codex) async fn resuming(shared: &Shared, gone: &[ServerName]) {
     let mut servers = shared.tool_servers.lock().await;
-    if servers.forget(gone) {
+    if !servers.servers.is_empty() {
+        servers.resuming(gone);
         shared.run.emit(servers.report()).await;
     }
 }
@@ -225,8 +221,8 @@ async fn ask(shared: Arc<Shared>, thread: String, name: ServerName, moved: u64) 
         return;
     };
     let mut servers = shared.tool_servers.lock().await;
-    if servers.answered(&name, moved, status) {
-        shared.run.emit(servers.report()).await;
+    if let Some(report) = servers.answered(&name, moved, status) {
+        shared.run.emit(report).await;
     }
 }
 
@@ -245,7 +241,7 @@ mod tests {
     }
 
     fn kept(servers: &ToolServers) -> (ServerState, Option<&str>, Option<u32>) {
-        let server = &servers.servers[&ServerName::from("docs")];
+        let server = &servers.servers[&ServerName::from("docs")].report;
         (server.state, server.error.as_deref(), server.tools)
     }
 
@@ -270,7 +266,7 @@ mod tests {
     fn an_answer_says_the_tools_of_one_thats_connected_and_whether_one_that_failed_needs_signing_in_to() {
         let answered = |status, answer: Value| {
             let (mut servers, moved) = after(status, None);
-            servers.answered(&"docs".into(), asked(&moved).unwrap(), &answer);
+            let _ = servers.answered(&"docs".into(), asked(&moved).unwrap(), &answer);
             let (state, why, tools) = kept(&servers);
             (state, why.map(str::to_owned), tools)
         };
@@ -286,12 +282,43 @@ mod tests {
     }
 
     #[test]
+    fn a_late_catalog_only_adds_details_until_the_server_moves() {
+        let (mut servers, moved) = after("ready", None);
+        let docs = ServerName::from("docs");
+        let connected = json!({"runtimeStatus":"connected","tools":{"find":{}}});
+        let update = servers.answered(&docs, asked(&moved).unwrap(), &connected);
+        assert!(matches!(update, Some(AgentOutput::Report(Report::ToolServerDetails { .. }))));
+        assert_eq!(servers.servers[&docs].report.catalog[0].name, "find");
+        servers.moved(&docs, &json!({"status":"failed","error":"unreachable"}));
+        assert!(servers.servers[&docs].report.catalog.is_empty());
+    }
+
+    #[test]
+    fn a_late_icon_is_only_a_detail_and_an_earlier_threads_answer_is_ignored() {
+        let (mut servers, moved) = after("failed", None);
+        let docs = ServerName::from("docs");
+        let moved = asked(&moved).unwrap();
+        let status = json!({
+            "runtimeStatus":"failed",
+            "serverInfo":{"icons":[{"src":"data:image/png;base64,iVBORw0KGgo="}]}
+        });
+        let update = servers.answered(&docs, moved, &status);
+        let Some(AgentOutput::Report(Report::ToolServerDetails { servers: details })) = update else {
+            panic!("expected the icon without completing a reload")
+        };
+        assert_eq!(details[0].icons.len(), 1);
+        servers.resuming(&[]);
+        assert!(servers.answered(&docs, moved, &status).is_none());
+        assert!(servers.servers[&docs].report.icons.is_empty());
+    }
+
+    #[test]
     fn an_answer_of_before_the_server_moved_again_is_dropped() {
         let (mut servers, moved) = after("ready", None);
         servers.moved(&"docs".into(), &json!({"status":"failed","error":"refused"}));
 
         let connected = json!({"runtimeStatus":"connected","tools":{"find":{}}});
-        assert!(!servers.answered(&"docs".into(), asked(&moved).unwrap(), &connected));
+        assert!(servers.answered(&"docs".into(), asked(&moved).unwrap(), &connected).is_none());
 
         assert_eq!(kept(&servers), (ServerState::Failed, Some("refused"), None));
     }
@@ -302,7 +329,8 @@ mod tests {
         let failed = json!({"status":"failed","error":"refused"});
         let (mut servers, moved) = after("failed", None);
         let sign_in = json!({"runtimeStatus":"authenticationRequired","tools":{}});
-        servers.answered(&docs, asked(&moved).unwrap(), &sign_in);
+        let update = servers.answered(&docs, asked(&moved).unwrap(), &sign_in);
+        assert!(matches!(update, Some(AgentOutput::Report(Report::ToolServers { .. }))));
         let needs = (ServerState::NeedsSignIn, None, None);
 
         for again in [json!({"status":"starting"}), failed, json!({"status":"starting"})] {
@@ -314,7 +342,8 @@ mod tests {
         assert_eq!(servers.moved(&docs, &json!({"status":"starting"})), Moved::NothingNew, "as it's shown");
         let ready = json!({"status":"ready"});
         let moved = servers.moved(&docs, &ready);
-        servers.answered(&docs, asked(&moved).unwrap(), &json!({"runtimeStatus":"connected","tools":{"find":{}}}));
+        let connected = json!({"runtimeStatus":"connected","tools":{"find":{}}});
+        servers.answered(&docs, asked(&moved).unwrap(), &connected).unwrap();
         assert_eq!(servers.moved(&docs, &ready), Moved::NothingNew, "a connected server is left alone");
         assert_eq!(kept(&servers), (ServerState::Connected, None, Some(1)), "with its tools");
         assert!(servers.asked_for(&docs).is_none(), "nor is it starting");

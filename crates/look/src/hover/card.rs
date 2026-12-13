@@ -161,9 +161,12 @@ impl RenderOnce for HoverCard {
             trigger
                 .on_hover(window.listener_for(&shown, |shown, on: &bool, window, cx| shown.on_trigger(*on, window, cx)))
         };
-        // Measured only for a card that flips, or under touch, to tell a tap on it, so every other is laid out as it
-        // was.
-        let trigger = if self.flips || touch { trigger.relative().child(measuring(trigger_at)) } else { trigger };
+        // A press on the trigger is not a press outside a dismissible card.
+        let trigger = if self.flips || self.dismissible || touch {
+            trigger.relative().child(measuring(trigger_at))
+        } else {
+            trigger
+        };
         let trigger = if self.dismissible && open {
             trigger.capture_key_down(window.listener_for(&shown, Shown::escape))
         } else {

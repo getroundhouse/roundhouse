@@ -5,9 +5,9 @@ use gpui_kit::base::A11yDisabledExt as _;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TestSupportExt as _, Window, div, px,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 
 use crate::colors::colors;
@@ -35,6 +35,7 @@ pub fn list_row(id: impl Into<ElementId>, size: RowSize) -> ListRow {
         indent: px(0.0),
         end: End::Nothing,
         role: None,
+        focus: None,
         tooltip: None,
         on_click: None,
         on_hover: None,
@@ -69,6 +70,7 @@ pub struct ListRow {
     indent: Pixels,
     end: End,
     role: Option<(Role, SharedString)>,
+    focus: Option<FocusHandle>,
     tooltip: Option<SharedString>,
     on_click: Option<OnClick>,
     on_hover: Option<OnHover>,
@@ -124,6 +126,12 @@ impl ListRow {
     /// `label` is what assistive apps call it.
     pub fn button(mut self, label: impl Into<SharedString>) -> Self {
         self.role = Some((Role::Button, label.into()));
+        self
+    }
+
+    /// A row on the tab path can share its focus with the view it opens.
+    pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -208,6 +216,9 @@ impl RenderOnce for ListRow {
             .when(self.chosen, |row| row.bg(CHOSEN.of(colors.text)))
             .when(!self.chosen && on, |row| row.hover(|row| row.bg(UNDER_POINTER.of(colors.text))))
             .when(clickable, |row| row.active(|row| row.bg(PRESSED.of(colors.text))))
+            .when_some(self.focus.filter(|_| clickable), |row, focus| {
+                row.track_focus(&focus).focus_visible(|style| style.bg(UNDER_POINTER.of(colors.text)))
+            })
             .when_some(self.role, |row, (role, label)| {
                 let row = row.role(role).aria_label(label);
                 if role == Role::ListBoxOption { row.aria_selected(self.chosen) } else { row }

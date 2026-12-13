@@ -1,4 +1,5 @@
 mod agent;
+mod discovery;
 mod failing;
 mod more_access;
 mod moved;

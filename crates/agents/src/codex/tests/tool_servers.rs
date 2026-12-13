@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use protocol::capability::setup::{ServerState, ToolServerState};
+use protocol::capability::setup::{ServerState, ServerTool, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
 use protocol::model::Seq;
@@ -37,7 +37,9 @@ fn turn_saying(id: &str, said: Vec<Value>) -> Vec<Value> {
 
 async fn reported(h: &mut Harness) -> Vec<ToolServerState> {
     loop {
-        if let AgentOutput::Report(Report::ToolServers { servers }) = h.next().await {
+        if let AgentOutput::Report(Report::ToolServers { servers } | Report::ToolServerDetails { servers }) =
+            h.next().await
+        {
             return servers;
         }
     }
@@ -72,9 +74,9 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
     assert_eq!(reported(&mut h).await, [], "none, as the turn starts");
     assert_eq!(reported(&mut h).await, [is("tickets", ServerState::Starting, None, None)]);
     let whole = [
-        is("docs", ServerState::Connected, None, Some(2)),
+        is("docs", ServerState::Connected, None, Some(&["find", "read"])),
         is("gone", ServerState::Failed, Some("sending to https://mcp.example.com"), None),
-        is("roundhouse", ServerState::Connected, None, Some(1)),
+        is("roundhouse", ServerState::Connected, None, Some(&["propose"])),
         is("tickets", ServerState::NeedsSignIn, None, None),
     ];
     while reported(&mut h).await != whole {}
@@ -94,9 +96,13 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
     assert_eq!(asked, ["docs", "gone", "roundhouse", "tickets"], "each once, in its own thread");
 }
 
-fn is(name: &str, state: ServerState, error: Option<&str>, tools: Option<u32>) -> ToolServerState {
-    let error = error.map(str::to_owned);
-    ToolServerState { name: name.into(), hubs: None, state, error, tools, connects_again: None }
+fn is(name: &str, state: ServerState, error: Option<&str>, names: Option<&[&str]>) -> ToolServerState {
+    ToolServerState {
+        error: error.map(str::to_owned),
+        tools: names.map(|names| u32::try_from(names.len()).unwrap()),
+        catalog: names.unwrap_or_default().iter().map(|name| ServerTool::named(name).unwrap()).collect(),
+        ..ToolServerState::new(name.into(), state)
+    }
 }
 
 #[tokio::test]
@@ -130,7 +136,7 @@ async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed()
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("Look it up")).await.unwrap();
     let failed = |name| is(name, ServerState::Failed, Some("Sign in to it in Settings."), None);
-    let (docs, gone) = (is("docs", ServerState::Connected, None, Some(2)), failed("gone"));
+    let (docs, gone) = (is("docs", ServerState::Connected, None, Some(&["find", "read"])), failed("gone"));
     let before = [docs.clone(), gone.clone(), failed("tickets")];
     while reported(&mut h).await != before {}
 
@@ -190,10 +196,7 @@ fn sent(h: &Harness) -> Vec<Value> {
     sent.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
-/// The thread is resumed with the servers in its `config`, as it was started. Codex says nothing of one it no longer
-/// has, so that one is left out of what's reported from then.
-#[tokio::test]
-async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is_no_longer_reported() {
+fn resuming_with_new_tools() -> Value {
     let said = vec![moved("thread", "roundhouse", "ready", None), moved("thread", "Linear", "ready", None)];
     let opened_again = [
         json!({"result":{"thread":{"id":"thread"}}}),
@@ -202,36 +205,51 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
         moved("thread", "roundhouse", "ready", None),
         moved("thread", "Sentry", "ready", None),
     ];
-    let rules = json!([
+    // The two initial status requests can arrive in either order.
+    let original = |at: u32| {
+        let mut rule = answers("roundhouse", "connected", &json!({"propose":{}}));
+        rule["at"] = json!(at);
+        rule
+    };
+    json!([
         {"on":"turn/start","at":1,"actions":turn_saying("first", said)},
         {"on":"thread/backgroundTerminals/list","actions":[{"result":{"data":[],"nextCursor":null}}]},
         {"on":"thread/unsubscribe","actions":[{"result":{"status":"unsubscribed"}}]},
         {"on":"thread/resume","actions":opened_again},
-        answers("roundhouse", "connected", &json!({"propose":{}})),
+        original(1),
+        original(2),
+        answers("roundhouse", "connected", &json!({"review":{}})),
         answers("Linear", "connected", &json!({"find":{},"read":{}})),
         answers("Sentry", "connected", &json!({"issues":{},"events":{}})),
-    ]);
-    let mut h = Harness::with_tools(&rules, Some(launched_with(vec![hub("t-1", "Linear")])));
+    ])
+}
+
+/// Codex reconnects every server on resume but says nothing about the ones it no longer has.
+#[tokio::test]
+async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is_no_longer_reported() {
+    let mut h = Harness::with_tools(&resuming_with_new_tools(), Some(launched_with(vec![hub("t-1", "Linear")])));
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("Look it up")).await.unwrap();
-    let roundhouse = is("roundhouse", ServerState::Connected, None, Some(1));
-    let launched = [is("Linear", ServerState::Connected, None, Some(2)), roundhouse.clone()];
+    let roundhouse = is("roundhouse", ServerState::Connected, None, Some(&["propose"]));
+    let launched = [is("Linear", ServerState::Connected, None, Some(&["find", "read"])), roundhouse.clone()];
     while reported(&mut h).await != launched {}
 
     agent.set_tool_servers(vec![hub("t-2", "Sentry")]).await.unwrap();
 
-    let mut reports = Vec::new();
-    while reports.len() < 4 {
-        reports.push(reported(&mut h).await);
-    }
-    let with_sentry = |state, tools| vec![is("Sentry", state, None, tools), roundhouse.clone()];
-    let came_out = [
-        vec![roundhouse.clone()],
-        with_sentry(ServerState::Starting, None),
-        with_sentry(ServerState::Connected, None),
-        with_sentry(ServerState::Connected, Some(2)),
+    let starting = is("roundhouse", ServerState::Starting, None, None);
+    assert_eq!(reported(&mut h).await, std::slice::from_ref(&starting), "the old thread's tools are gone");
+    assert_eq!(reported(&mut h).await, [is("Sentry", ServerState::Starting, None, None), starting]);
+    let resumed = [
+        is("Sentry", ServerState::Connected, None, Some(&["events", "issues"])),
+        is("roundhouse", ServerState::Connected, None, Some(&["review"])),
     ];
-    assert_eq!(reports, came_out);
+    loop {
+        let report = reported(&mut h).await;
+        assert!(!report.contains(&roundhouse), "an old status answer came through");
+        if report == resumed {
+            break;
+        }
+    }
     agent.stop().await;
     let sent = sent(&h);
     let asked: Vec<&str> = sent.iter().filter_map(|request| request["method"].as_str()).collect();

@@ -43,7 +43,7 @@ pub(super) async fn set(shared: &Shared, hubs: Vec<HubToolServer>) -> Result<(),
         Err(error) => return lost(shared, error).await,
     }
     // Before the resume, so what Codex says of the servers as the thread opens again comes after it.
-    super::tool_servers::dropped(shared, &gone).await;
+    super::tool_servers::resuming(shared, &gone).await;
     let resumed = match shared.rpc.ask("thread/resume", params).await {
         Ok(response) => response,
         Err(error) => return lost(shared, error).await,

@@ -36,6 +36,8 @@ const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 /// file has to hold). Not all of them are crates, so the check of what ships can't see them all.
 const VENDORED: &[(&str, &str, &str, &[&str])] = &[
     ("crates/look/file-icons", "LICENSE", "MIT", &["Permission is hereby granted, free of charge"]),
+    ("crates/look/integration-icons", "LICENSE-CC0", "CC0-1.0", &["CC0 1.0 Universal"]),
+    ("crates/look/integration-icons", "LICENSE-MIT", "MIT", &["Permission is hereby granted, free of charge"]),
     ("crates/look/queries", "LICENSE", "Apache-2.0", APACHE),
     // `crates/component-macros` links to the copy's `LICENSE-APACHE`, and the search for licenses skips links.
     ("third_party/gpui-kit/vendor", "LICENSE-APACHE", "Apache-2.0", APACHE),

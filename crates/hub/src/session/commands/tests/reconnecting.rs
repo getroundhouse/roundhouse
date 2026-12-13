@@ -134,14 +134,7 @@ async fn says(live: &LiveSession, run: RunId, state: ServerState) {
 
 /// `hubs` is the hub's name for it, if it's any, as its worker says.
 pub(super) async fn says_of(live: &LiveSession, run: RunId, hubs: Option<&str>, name: &str, state: ServerState) {
-    let server = ToolServerState {
-        name: name.into(),
-        hubs: hubs.map(Into::into),
-        state,
-        error: None,
-        tools: None,
-        connects_again: None,
-    };
+    let server = ToolServerState { hubs: hubs.map(Into::into), ..ToolServerState::new(name.into(), state) };
     says_server(live, run, server).await;
 }
 

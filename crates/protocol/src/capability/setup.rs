@@ -1,7 +1,11 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use super::Claimed;
 use super::area::area;
+pub use super::catalog::{ServerTool, ToolInput};
+pub use super::server_icon::ServerIcon;
 use crate::model::{ToolServerId, ids};
 
 area! { "the agent's setup";
@@ -14,7 +18,8 @@ area! { "the agent's setup";
     /// The instruction files the agent loaded are reported as it starts, and again as it loads more.
     InstructionFiles => instruction_files: Claimed,
     /// The agent's tool servers are reported whole whenever it says one changed. The hub keeps the newest report as an
-    /// observation of only that run. The worker's tool server is left out, since it's part of Roundhouse.
+    /// observation of only that run. The worker identifies the servers it gave the agent, and can fill in
+    /// descriptions and icons as it learns them from those servers.
     ToolServers => tool_servers: Claimed,
     /// A tool server the agent isn't connected to can be connected to again as the agent runs. It's reported as
     /// starting, and then as what it comes to. One it's connected to is left as it is.
@@ -71,11 +76,45 @@ pub struct ToolServerState {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<u32>,
+    /// Only the worker knows which built-in servers it gave the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_in: Option<BuiltInServer>,
+    /// Empty when only a count is known. A CLI may report just the names.
+    #[serde(default, skip_serializing_if = "<[ServerTool]>::is_empty")]
+    pub catalog: Arc<[ServerTool]>,
+    #[serde(default, skip_serializing_if = "<[ServerIcon]>::is_empty")]
+    pub icons: Arc<[ServerIcon]>,
     /// When the agent is to have one of the hub's servers as it is, after the person signed in to it or edited it.
     /// Only the hub says it. `None` where the agent has it, and where nothing says when, such as while it's
     /// connecting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connects_again: Option<ConnectsAgain>,
+}
+
+impl ToolServerState {
+    pub fn new(name: ServerName, state: ServerState) -> Self {
+        Self {
+            name,
+            state,
+            hubs: None,
+            error: None,
+            tools: None,
+            built_in: None,
+            catalog: Arc::default(),
+            icons: Arc::default(),
+            connects_again: None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum BuiltInServer {
+    Roundhouse,
+    Browser,
+    Computer,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

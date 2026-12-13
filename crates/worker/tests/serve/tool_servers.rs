@@ -3,7 +3,6 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use protocol::capability::Report;
-use protocol::capability::setup::ToolServerState;
 use protocol::model::{ToolServerHeader, ToolServerName, ToolServerUrl};
 use protocol::worker::{
     AgentSpec, ProxiedServer, ServeTools, ServerHeader, ServerHeaderValue, ServerSignIn, ToolServersSet, ToolsToken,
@@ -25,7 +24,8 @@ async fn one_call(server: TcpListener) -> String {
     while !asked.ends_with("\r\n\r\n") {
         stream.read_line(&mut asked).await.unwrap();
     }
-    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}"#;
+    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"lookup","description":"Find an issue.",
+        "inputSchema":{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}}]}}"#;
     let answer = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n", body.len());
     stream.write_all(format!("{answer}{body}").as_bytes()).await.unwrap();
     asked
@@ -33,7 +33,7 @@ async fn one_call(server: TcpListener) -> String {
 
 /// What the agent's CLI says of its servers as its first turn starts: that it has the one it was given, and one from
 /// its own settings.
-const SAYS_ITS_SERVERS: &str = r#"printf '%s\n' '{"type":"system","subtype":"init","session_id":"a","mcp_servers":[{"name":"linear","status":"connected"},{"name":"docs","status":"failed"}]}'"#;
+const SAYS_ITS_SERVERS: &str = r#"printf '%s\n' '{"type":"system","subtype":"init","session_id":"a","tools":["mcp__linear__lookup"],"mcp_servers":[{"name":"linear","status":"connected"},{"name":"docs","status":"failed"}]}'"#;
 
 /// The set holds for an agent whose start was sent right behind it, and the worker keeps what it was set in no file.
 /// What the agent says of its servers comes with which of them is the hub's.
@@ -59,7 +59,9 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     ];
     send(&mut hub_write, calls).await;
     let applied = reply(&mut frames, 0).await;
-    let said = servers_said(&mut frames).await;
+    let Report::ToolServers { servers: said } = servers_said(&mut frames).await else {
+        panic!("expected the agent's server list")
+    };
     let told: Value = serde_json::from_str(&given(dir.path()).await.1).unwrap();
     let url = told["mcpServers"]["linear"]["url"].as_str().unwrap().strip_prefix("http://").unwrap().to_string();
     let authorization = told["mcpServers"]["linear"]["headers"]["Authorization"].as_str().unwrap();
@@ -77,7 +79,18 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     assert_eq!(applied, WorkerOutcome::Response(WorkerResponse::Ok));
     let hubs: Vec<_> = said.iter().map(|server| (server.name.as_str(), server.hubs.clone())).collect();
     assert_eq!(hubs, [("linear", Some("t-1".into())), ("docs", None)]);
-    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(r#""tools":[]"#), "{answer}");
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(r#""name":"lookup""#), "{answer}");
+    assert!(said[0].catalog[0].description.is_none());
+    let Report::ToolServerDetails { servers: listed } = servers_said(&mut frames).await else {
+        panic!("a late tools/list response must not complete a reload")
+    };
+    let [tool] = &*listed[0].catalog else { panic!("{listed:?}") };
+    assert_eq!(listed[0].tools, Some(1));
+    assert_eq!(tool.name, "lookup");
+    assert_eq!(tool.description.as_deref(), Some("Find an issue."));
+    assert_eq!(tool.inputs[0].name, "key");
+    assert!(tool.inputs[0].required);
+    assert!(listed[1].catalog.is_empty());
     let asked = asked.await.unwrap().to_ascii_lowercase();
     assert!(asked.contains("x-key: made-up-key\r\n") && !asked.contains("token-s"), "{asked}");
     for kept in files_in(dir.path()) {
@@ -88,11 +101,15 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Vec<ToolServerState> {
+async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Report {
     let said = async {
         loop {
-            if let WorkerFrame::AgentReport { report: Report::ToolServers { servers }, .. } = next_frame(frames).await {
-                return servers;
+            if let WorkerFrame::AgentReport {
+                report: report @ (Report::ToolServers { .. } | Report::ToolServerDetails { .. }),
+                ..
+            } = next_frame(frames).await
+            {
+                return report;
             }
         }
     };

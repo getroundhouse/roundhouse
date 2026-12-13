@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use agents::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup, DrainGrace, Instructions, ToolServers};
 use parking_lot::Mutex;
 use protocol::attachment::NewAttachment;
-use protocol::capability::{Control, Report};
+use protocol::capability::Control;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentKind, AgentLogin, RunId, SessionId};
 use protocol::paths::AGENTS_DIR;
@@ -16,6 +16,7 @@ use tokio::task::JoinSet;
 use tracing::{Instrument as _, error_span, info, warn};
 
 use super::holding::Holding;
+use super::tool_reports::ToolReports;
 use super::worker::Given;
 use super::{RunningAgent, State, given_servers};
 use crate::context_dir::Folder;
@@ -106,6 +107,7 @@ pub(crate) async fn start_agent(
         }));
     }
     let (tx, rx) = mpsc::channel(1024);
+    let (listings, received) = mpsc::channel(32);
     let agent_file = |extension: &str| {
         state.config.state_dir.join(AGENTS_DIR).join(run_file_name(&worktree, &session_id, run, extension))
     };
@@ -114,7 +116,7 @@ pub(crate) async fn start_agent(
     let options = AgentOptions {
         binary: binary(state, spec.agent),
         pid_file: Some(agent_file("pid")),
-        tools: tools_for(state, &mut spec, agent_file("mcp.json")).await?,
+        tools: tools_for(state, &mut spec, agent_file("mcp.json"), listings).await?,
         instructions: Some(Instructions {
             text: instructions(spec.repository.as_ref()),
             file: agent_file("instructions.txt"),
@@ -136,7 +138,8 @@ pub(crate) async fn start_agent(
     let leased = state.tools.computers.lease(&session_id);
     let running = RunningAgent { process, run, holding: holding.clone(), tools: tools.clone(), _computer: leased };
     state.agents.lock().insert(session_id.clone(), running);
-    let forwarding = forward_output(state.clone(), session_id, run, worktree, tools, holding, rx);
+    let reports = ToolReports::new(tools, received);
+    let forwarding = forward_output(state.clone(), session_id, run, worktree, reports, holding, rx);
     forwarders.lock().await.spawn(forwarding.instrument(span));
     Ok(WorkerResponse::AgentStarted(AgentStarted { pid, run, already_running: false, capabilities }))
 }
@@ -172,7 +175,12 @@ async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
 
 /// `None` when the hub gave no token. An agent given one is refused while the tools aren't served, rather than
 /// started without them.
-async fn tools_for(state: &State, spec: &mut AgentSpec, config: PathBuf) -> Result<Option<ToolServers>, ApiError> {
+async fn tools_for(
+    state: &State,
+    spec: &mut AgentSpec,
+    config: PathBuf,
+    listings: mpsc::Sender<crate::tools::Listing>,
+) -> Result<Option<ToolServers>, ApiError> {
     let Some(token) = spec.tools_token.take() else { return Ok(None) };
     let Some(crate::tools::Addresses { tools: tools_url, browser, computer, servers: hubs }) =
         state.tools.addresses().await
@@ -180,7 +188,8 @@ async fn tools_for(state: &State, spec: &mut AgentSpec, config: PathBuf) -> Resu
         let why = "the worker doesn't serve Roundhouse's tools, so it starts no agent that was given a token for them";
         return Err(ApiError::new(ErrorCode::Worker, why));
     };
-    let caller = crate::tools::Caller { session_id: spec.session_id.clone(), worktree: PathBuf::from(&spec.cwd) };
+    let caller =
+        crate::tools::Caller { listings, session_id: spec.session_id.clone(), worktree: PathBuf::from(&spec.cwd) };
     state.tools.admit(token.clone(), caller);
     let (browser_url, computer_url) = (spec.browser.then_some(browser), spec.computer.then_some(computer));
     Ok(Some(ToolServers { tools_url, browser_url, computer_url, hubs, token, config }))
@@ -191,11 +200,11 @@ async fn forward_output(
     session_id: SessionId,
     run: RunId,
     worktree: PathBuf,
-    tools: Given,
+    mut reports: ToolReports,
     holding: Arc<Holding>,
     mut output: mpsc::Receiver<AgentOutput>,
 ) {
-    while let Some(item) = output.recv().await {
+    while let Some(item) = reports.next(&mut output).await {
         let frame = match item {
             AgentOutput::Event { body, raw, mut attachments } => {
                 holding.said(&body);
@@ -208,12 +217,6 @@ async fn forward_output(
                 WorkerFrame::AgentRetrying { session_id: session_id.clone(), run, retrying }
             }
             AgentOutput::Report(report) => {
-                let report = match (report, &*tools.lock()) {
-                    (Report::ToolServers { servers }, Some(tools)) => {
-                        Report::ToolServers { servers: tools.saying_which_are_the_hubs(servers) }
-                    }
-                    (report, _) => report,
-                };
                 WorkerFrame::AgentReport { session_id: session_id.clone(), run, report, seq: None }
             }
             AgentOutput::Exited { code, signal, stderr_tail, requested } => {

@@ -14,6 +14,6 @@ mod zoom;
 pub use keys::{ZoomIn, ZoomOut, ZoomToActualSize, ZoomToFit, bind_keys};
 pub use picture::{
     Drawing, Ground, Picture, PixelSize, Placed, TileOrigin, Tiled, decoded, edged, fit, fits_one_picture, fitted,
-    fitted_over, one_picture, system_fonts,
+    fitted_over, one_picture, system_fonts, thumbnail,
 };
 pub use view::{IMAGE_ID, ImageView, VIEW_ID};

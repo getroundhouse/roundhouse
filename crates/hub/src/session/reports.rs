@@ -3,6 +3,7 @@ use std::sync::Arc;
 use protocol::capability::Report;
 use protocol::capability::account::Limit;
 use protocol::capability::output::Rerouted;
+use protocol::capability::setup::ToolServerState;
 use protocol::event::{EventBody, ModelReroute};
 use protocol::model::RunId;
 use tracing::{debug, error};
@@ -25,12 +26,12 @@ impl LiveSession {
                 self.tell_cache_worth_telling().await;
             }
             Report::Todos(todos) => self.agent_said::<SessionTodos>(run, todos).await,
-            Report::ToolServers { mut servers } => {
-                self.mark_waiting(run, &mut servers);
-                self.run_keeps_what_it_said::<SessionToolServers>(run, servers).await;
+            Report::ToolServers { servers } => {
+                self.take_servers(run, servers).await;
                 self.said_its_servers(run);
                 self.wake_reconnects();
             }
+            Report::ToolServerDetails { servers } => self.take_servers(run, servers).await,
             // Sent when the hub took it, by the hub's clock, less how long the model took to start answering.
             Report::Cache { request } => self.note_cache(run, request, hub.now_ms()).await,
             // Heard when the hub took it, by the hub's clock, as an event the agent said it in is timed.
@@ -100,6 +101,11 @@ impl LiveSession {
         if let Err(e) = self.record_in_order(origin, body, None, |_| Ok(Admitted::default())).await {
             error!(name: "session.reroute_unrecorded", session_id = %self.id, error = %e, "Couldn't record a change of model");
         }
+    }
+
+    async fn take_servers(&self, run: RunId, mut servers: Vec<ToolServerState>) {
+        self.mark_waiting(run, &mut servers);
+        self.run_keeps_what_it_said::<SessionToolServers>(run, servers).await;
     }
 
     fn unclaimed(&self, run: RunId, report: &Report) {

@@ -11,15 +11,21 @@ use tokio::sync::mpsc;
 use super::*;
 use crate::asks::Asks;
 use crate::tools::mcp::Served;
+use crate::tools::{Listing, Source};
 
 const PORT: u16 = 50_123;
 
 fn tools() -> Tools {
+    with_listings().0
+}
+
+fn with_listings() -> (Tools, mpsc::Receiver<Listing>) {
+    let (listings, received) = mpsc::channel(1);
     let (frames, _) = mpsc::channel(8);
     let tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
-    let caller = crate::tools::Caller { session_id: "s".into(), worktree: "/no/worktree".into() };
+    let caller = crate::tools::Caller { listings, session_id: "s".into(), worktree: "/no/worktree".into() };
     tools.admit(ToolsToken::new("token-s"), caller);
-    tools
+    (tools, received)
 }
 
 fn sent() -> HeaderMap {
@@ -62,14 +68,21 @@ async fn a_request_from_an_agent_of_this_workers_is_answered_as_json() {
 /// An agent sees each of the worker's servers as separate, each at its own path.
 #[tokio::test]
 async fn the_browsers_and_the_computers_tools_are_answered_at_their_own_paths() {
-    let tools = tools();
+    let (tools, mut listings) = with_listings();
 
     for (path, first) in [("/browser", "navigate"), ("/computer", "open_app")] {
         let (status, body) = send(&tools, &Method::POST, path, &sent(), list()).await;
 
         assert_eq!(status, StatusCode::OK, "{path}");
         let body: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(body["result"]["tools"][0]["name"], first, "{path}");
+        let offered = body["result"]["tools"].as_array().unwrap();
+        assert_eq!(offered[0]["name"], first, "{path}");
+        let Listing::Tools { source, tools: catalog, .. } = listings.try_recv().unwrap() else { panic!() };
+        assert!(source == Source::BuiltIn(path[1..].into()));
+        assert_eq!(catalog.len(), offered.len());
+        let listed = catalog.iter().find(|tool| tool.name == first).unwrap();
+        assert_eq!(listed.description.as_deref(), offered[0]["description"].as_str());
+        assert!(!listed.inputs.is_empty());
     }
 }
 

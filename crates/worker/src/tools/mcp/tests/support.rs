@@ -52,7 +52,7 @@ pub(super) async fn hub_answers(
 }
 
 pub(super) fn caller_in(worktree: &Path) -> Caller {
-    Caller { session_id: "s".into(), worktree: worktree.to_path_buf() }
+    Caller { listings: tokio::sync::mpsc::channel(1).0, session_id: "s".into(), worktree: worktree.to_path_buf() }
 }
 
 pub(super) fn caller() -> Caller {

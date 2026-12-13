@@ -4,8 +4,8 @@ use std::task::{Context, Poll};
 use hyper::Method;
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 
-use super::Asked;
 use super::message::Message;
+use super::observing::Observing;
 use super::under_way::Counted;
 
 /// What a server on protocol `2026-07-28` is asked to send its events with, where one on those before is sent a GET.
@@ -18,6 +18,7 @@ pub(super) type Gone = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub(in super::super) struct PassedOn {
     body: Incoming,
     of: Of,
+    observing: Option<Box<Observing>>,
 }
 
 pub(super) enum Of {
@@ -26,14 +27,13 @@ pub(super) enum Of {
 }
 
 impl PassedOn {
-    pub(super) fn new(body: Incoming, of: Of) -> Self {
-        Self { body, of }
+    pub(super) fn new(body: Incoming, of: Of, observing: Option<Box<Observing>>) -> Self {
+        Self { body, of, observing }
     }
 }
 
-pub(super) fn is_for_events(asked: &Asked<'_>) -> bool {
-    let listens = || Message::of(&asked.body).is_some_and(|message| message.method == LISTEN);
-    *asked.method == Method::GET || (*asked.method == Method::POST && listens())
+pub(super) fn is_for_events(method: &Method, message: Option<&Message<'_>>) -> bool {
+    *method == Method::GET || message.is_some_and(|message| message.method == LISTEN)
 }
 
 impl Body for PassedOn {
@@ -47,7 +47,17 @@ impl Body for PassedOn {
             *ends = None;
             return Poll::Ready(None);
         }
-        Pin::new(&mut self.body).poll_frame(cx)
+        let frame = Pin::new(&mut self.body).poll_frame(cx);
+        if let Poll::Ready(part) = &frame {
+            let end = part.is_none() || self.body.is_end_stream();
+            let bytes = part.as_ref().and_then(|part| part.as_ref().ok()).and_then(Frame::data_ref);
+            if let Some(reading) = &mut self.observing
+                && (matches!(part, Some(Err(_))) || reading.done(bytes.map_or(&[], AsRef::as_ref), end))
+            {
+                self.observing = None;
+            }
+        }
+        frame
     }
 
     fn is_end_stream(&self) -> bool {

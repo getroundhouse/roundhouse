@@ -66,14 +66,7 @@ pub(crate) fn named(name: &str, server: ToolServer) -> ToolServer {
 }
 
 pub(crate) fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolServerState {
-    ToolServerState {
-        name: name.into(),
-        hubs: hubs.map(Into::into),
-        state,
-        error: None,
-        tools: None,
-        connects_again: None,
-    }
+    ToolServerState { hubs: hubs.map(Into::into), ..ToolServerState::new(name.into(), state) }
 }
 
 #[gpui_kit::test]
@@ -298,4 +291,96 @@ fn a_card_of_more_servers_than_fit_stays_in_the_window_and_scrolls_to_the_last(c
     assert!(ui.visible("mcp-sign-in-t-00") && !ui.visible("mcp-sign-in-t-39"));
     ui.scroll("mcp-listed", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible("mcp-sign-in-t-39") && !ui.visible("mcp-sign-in-t-00"));
+}
+
+fn inspectable() -> ToolServerState {
+    let mut server = said("browser", None, ServerState::Connected);
+    server.tools = Some(2);
+    server.built_in = Some(protocol::capability::setup::BuiltInServer::Browser);
+    server.catalog = protocol::capability::setup::ServerTool::catalog(&[
+        serde_json::json!({"name":"snapshot"}),
+        serde_json::json!({"name":"click","description":"Click an element.\nThis is more detail."}),
+    ]);
+    server
+}
+
+#[gpui_kit::test]
+fn inspecting_a_tool_keeps_the_card_open_and_back_returns_to_the_same_row(cx: &mut TestAppContext) {
+    let (hub, chat) = chat();
+    let mut counted = said("notes", None, ServerState::Connected);
+    counted.tools = Some(2);
+    hub.observe(observed::tool_servers(chat.clone(), vec![inspectable(), counted]));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the plug", |ui| ui.has("mcp"));
+    open_card(&mut ui);
+    ui.click("mcp-own-0");
+    assert!(ui.has("mcp-listed"), "a count alone has no list");
+    ui.click("mcp-built-in-0");
+    assert!(ui.shows_label("mcp-card", "click, Click an element."));
+    assert!(!ui.has("mcp-tool-1"), "a name alone has no detail button");
+    ui.click("mcp-tool-0");
+    ui.hover("new-tab");
+    ui.wait_out_a_tooltip();
+    assert!(ui.has("mcp-about") && ui.shows_label("mcp-card", "Back to browser"));
+    ui.click("mcp-back");
+    assert!(ui.has("mcp-tools"));
+    ui.press("enter");
+    assert!(ui.has("mcp-about"), "Enter reopens the same tool");
+    ui.click("mcp-back");
+    ui.click("mcp-back");
+    assert!(ui.has("mcp-listed"));
+    ui.press("enter");
+    assert!(ui.has("mcp-tools"), "Enter reopens the same server");
+    ui.press("escape");
+    ui.wait("dismissed", |ui| !ui.has("mcp-card"));
+    open_card(&mut ui);
+    assert!(ui.has("mcp-listed"), "another opening starts at the server list");
+}
+
+#[gpui_kit::test]
+fn when_the_agent_stops_offering_a_tool_the_card_leaves_its_details(cx: &mut TestAppContext) {
+    let (hub, chat) = chat();
+    hub.observe(observed::tool_servers(chat.clone(), vec![inspectable()]));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the plug", |ui| ui.has("mcp"));
+    open_card(&mut ui);
+    ui.click("mcp-built-in-0");
+    ui.click("mcp-tool-0");
+    assert!(ui.has("mcp-about"));
+    let mut changed = inspectable();
+    changed.catalog = changed.catalog[1..].into();
+    changed.tools = Some(1);
+    hub.observe(observed::tool_servers(chat.clone(), vec![changed]));
+    ui.wait("the remaining tools", |ui| ui.has("mcp-tools") && !ui.has("mcp-about"));
+    hub.observe(observed::tool_servers(chat, vec![said("browser", None, ServerState::Disabled)]));
+    ui.wait("the new list of servers", |ui| ui.has("mcp-listed"));
+}
+
+#[gpui_kit::test]
+fn tab_reaches_tools_below_the_fold_and_back_keeps_the_list_scrolled(cx: &mut TestAppContext) {
+    let (hub, chat) = chat();
+    let mut server = inspectable();
+    server.tools = Some(16);
+    server.catalog = protocol::capability::setup::ServerTool::collect((0..16).map(|i| {
+        protocol::capability::setup::ServerTool::definition(
+            &format!("tool_{i:02}"),
+            &serde_json::json!({"description":"Query the service."}),
+        )
+    }));
+    hub.observe(observed::tool_servers(chat.clone(), vec![server]));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.bring_to_front();
+    ui.wait("the plug", |ui| ui.has("mcp"));
+    open_card(&mut ui);
+    ui.click("mcp-built-in-0");
+    assert!(!ui.visible("mcp-tool-15"));
+    for _ in 0..16 {
+        ui.press("tab");
+    }
+    assert!(ui.visible("mcp-tool-15"));
+    ui.press("enter");
+    assert!(ui.has("mcp-about"));
+    ui.click("mcp-back");
+    assert!(ui.visible("mcp-tool-15"));
+    assert!(!ui.visible("mcp-tool-0"));
 }

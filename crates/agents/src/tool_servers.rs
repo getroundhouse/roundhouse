@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
+use protocol::capability::setup::{BuiltInServer, ServerName, ServerState, ToolServerState};
 use protocol::model::ToolServerId;
 use protocol::worker::{BROWSER_SERVER, COMPUTER_SERVER, TOOLS_SERVER, ToolsToken};
 
@@ -38,22 +38,24 @@ impl ToolServers {
         std::iter::once((TOOLS_SERVER, self.tools_url.as_str())).chain(browser).chain(computer).chain(hubs)
     }
 
-    /// They're told by name, since a CLI says nothing else of one. That's right of a server its own settings have under
-    /// the same name too, as each CLI's reference in `docs/reference/` says.
-    pub fn saying_which_are_the_hubs(&self, mut said: Vec<ToolServerState>) -> Vec<ToolServerState> {
+    /// Identify the built-ins and saved servers the worker gave the CLI. A connection under the same name
+    /// uses the worker's URL, as each CLI's reference in `docs/reference/` says.
+    pub fn with_sources(&self, mut said: Vec<ToolServerState>) -> Vec<ToolServerState> {
         for server in &mut said {
             let hubs = self.hubs.iter().find(|hubs| hubs.name == server.name);
             server.hubs = hubs.map(|hubs| hubs.id.clone());
+            server.built_in = match server.name.as_str() {
+                TOOLS_SERVER => Some(BuiltInServer::Roundhouse),
+                BROWSER_SERVER if self.browser_url.is_some() => Some(BuiltInServer::Browser),
+                COMPUTER_SERVER if self.computer_url.is_some() => Some(BuiltInServer::Computer),
+                _ => None,
+            };
         }
         for hubs in &self.hubs {
             if !said.iter().any(|server| server.name == hubs.name) {
                 said.push(ToolServerState {
-                    name: hubs.name.clone(),
                     hubs: Some(hubs.id.clone()),
-                    state: ServerState::Unknown,
-                    error: None,
-                    tools: None,
-                    connects_again: None,
+                    ..ToolServerState::new(hubs.name.clone(), ServerState::Unknown)
                 });
             }
         }
@@ -70,20 +72,13 @@ mod tests {
     use super::*;
 
     fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolServerState {
-        ToolServerState {
-            name: name.into(),
-            hubs: hubs.map(Into::into),
-            state,
-            error: None,
-            tools: None,
-            connects_again: None,
-        }
+        ToolServerState { hubs: hubs.map(Into::into), ..ToolServerState::new(name.into(), state) }
     }
 
     #[test]
     fn what_an_agent_says_of_its_servers_says_which_are_the_hubs_and_each_of_those_it_was_launched_with() {
         let hubs = |id: &str, name: &str| HubToolServer { id: id.into(), name: name.into(), url: String::new() };
-        let launched = ToolServers {
+        let mut launched = ToolServers {
             tools_url: String::new(),
             browser_url: None,
             computer_url: None,
@@ -97,7 +92,7 @@ mod tests {
             said("docs", None, ServerState::Starting),
         ];
 
-        let servers = launched.saying_which_are_the_hubs(agents);
+        let servers = launched.with_sources(agents);
 
         let whole = [
             said("linear", None, ServerState::Failed),
@@ -106,5 +101,18 @@ mod tests {
             said("Runbooks", Some("t-2"), ServerState::Unknown),
         ];
         assert_eq!(servers, whole);
+
+        let built_in = |given: &ToolServers| {
+            let said =
+                [TOOLS_SERVER, BROWSER_SERVER, COMPUTER_SERVER].map(|name| said(name, None, ServerState::Connected));
+            let kept = given.with_sources(said.to_vec());
+            kept.iter().take(3).map(|server| server.built_in).collect::<Vec<_>>()
+        };
+        let tools = Some(BuiltInServer::Roundhouse);
+        assert_eq!(built_in(&launched), [tools, None, None], "the CLI's own browser and computer");
+        launched.browser_url = Some("http://localhost/browser".into());
+        assert_eq!(built_in(&launched), [tools, Some(BuiltInServer::Browser), None]);
+        launched.computer_url = Some("http://localhost/computer".into());
+        assert_eq!(built_in(&launched), [tools, Some(BuiltInServer::Browser), Some(BuiltInServer::Computer)]);
     }
 }

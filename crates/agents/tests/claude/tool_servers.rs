@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use agents::claude::spawn_at;
 use agents::{AgentOptions, AgentOutput, HubToolServer, ToolServers};
-use protocol::capability::setup::{ServerState, ToolServerState};
+use protocol::capability::setup::{ServerState, ServerTool, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
 use protocol::worker::ToolsToken;
@@ -62,19 +62,16 @@ printf '{{"type":"control_response","response":{{{answer}}}}}\n' "$id""#
         let (Control::Reconnect { server } | Control::Reload { server }) = &asks else { panic!("{asks:?}") };
         let expected = serde_json::json!({"subtype": "mcp_reconnect", "serverName": server});
         assert_eq!((&asked["type"], &asked["request"]), (&"control_request".into(), &expected));
-        let says = |name: &str, state, tools| ToolServerState {
-            name: name.into(),
-            hubs: None,
-            state,
-            error: None,
-            tools,
-            connects_again: None,
+        let docs = ToolServerState {
+            tools: Some(1),
+            catalog: [ServerTool::named("find").unwrap()].into(),
+            ..ToolServerState::new("docs".into(), ServerState::Connected)
         };
-        let listed = vec![says("docs", ServerState::Connected, Some(1)), says("linear", ServerState::Failed, None)];
+        let listed = vec![docs, ToolServerState::new("linear".into(), ServerState::Failed)];
         // The one asked for has no tools known from then on, and the other is as it was.
         let with_it = |state| {
             let one = |one: &ToolServerState| {
-                if one.name == *server { says(server.as_str(), state, None) } else { one.clone() }
+                if one.name == *server { ToolServerState::new(server.clone(), state) } else { one.clone() }
             };
             listed.iter().map(one).collect::<Vec<_>>()
         };

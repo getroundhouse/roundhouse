@@ -116,8 +116,8 @@ where
     match route {
         Route::Own(served) => call(served, tools, &caller, headers, &body).await,
         Route::Server(id) => {
-            let (session_id, asks) = (&caller.session_id, &*tools.asks);
-            tools.proxy.forward(&id, proxy::Asked { method, headers, body, session_id, asks }).await
+            let asked = proxy::Asked { method, headers, body, caller: &caller, asks: &tools.asks };
+            tools.proxy.forward(&id, asked).await
         }
     }
 }
@@ -133,7 +133,10 @@ async fn call(
         Reply::Accepted => empty(StatusCode::ACCEPTED),
         Reply::Answer(answer) => {
             let status = match &answer.outcome {
-                Ok(_) => StatusCode::OK,
+                Ok(result) => {
+                    caller.listed(served, result);
+                    StatusCode::OK
+                }
                 Err(error) => status_of(error.code),
             };
             whole(status, HeaderValue::from_static("application/json"), answer.to_json().to_string())
