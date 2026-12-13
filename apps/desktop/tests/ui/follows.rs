@@ -91,11 +91,15 @@ fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it
     let line = SharedString::from(format!("reference/#182/follow/{id}"));
     let news = SharedString::from(format!("reference/#182/prompt/follow:{id}:1"));
     let words = SharedString::from(format!("follow-text/{id}"));
-    ui.wait("the follow's line", |ui| ui.has(words.clone()));
+    // With no GitHub account, the first refresh changes the progress independently of the chip.
+    let progress = "Following #182, couldn't refresh GitHub";
+    ui.wait("the follow's first refresh", |ui| ui.shows_label(&words, progress));
+    assert!(!ui.has(line.clone()), "the chip is still plain");
     let unread = ui.bounds(words.clone());
 
     hub.add_reference(follow_chats::on_github(&repository, false));
     ui.wait("the line's chip, once the hub has said what #182 is", |ui| ui.has(line.clone()));
+    assert!(ui.shows_label(&words, progress));
     assert_eq!(ui.bounds(words.clone()), unread, "nothing on the line moves as it's read");
 
     for chip in [line, news] {
