@@ -5,6 +5,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use tracing::debug;
 
+use super::going::Navigation;
 use super::reading::{Read, Reading};
 use crate::client::CommandError;
 use crate::contexts::{ANSWERED_WITHIN, Dialog, PageState, Showing, Tab, TargetId, unless_dialog};
@@ -182,7 +183,8 @@ impl Tab {
             return self.as_it_is(before, after.reading, until).await;
         }
         let loading = at.loading_began(&page.borrow());
-        let load = if loading { loaded(&mut page, at, read_by).await } else { Load::SamePage };
+        let load =
+            if loading { loaded(&mut page, at, Navigation::MayStayInPlace, read_by).await } else { Load::SamePage };
         self.ended(before, load, after.reading, until).await
     }
 
@@ -276,14 +278,15 @@ impl Tab {
     }
 
     /// Waits for the new page an action loads, and for any challenge on it to go, and says what it did, by `until`.
-    pub(crate) async fn arrival(
+    pub(super) async fn arrival(
         &self,
         before: &Before,
+        navigation: Navigation,
         reading: Reading,
         until: Instant,
     ) -> Result<Acted, CommandError> {
         let read_by = until.checked_sub(TO_READ).unwrap_or(until).max(Instant::now());
-        let load = loaded(&mut self.page(), before.at, read_by).await;
+        let load = loaded(&mut self.page(), before.at, navigation, read_by).await;
         self.ended(before, load, reading, until).await
     }
 
@@ -306,7 +309,7 @@ impl Tab {
             let changed = |state: &PageState| state.dialog.is_some() || state.document != at.document;
             let looking = Instant::now() + LOOKING_AGAIN;
             if waited(&mut page, looking.min(read_by), changed).await {
-                load = loaded(&mut page, at, read_by).await;
+                load = loaded(&mut page, at, Navigation::MayStayInPlace, read_by).await;
             }
             read = self.read(reading, until).await?;
             if read.as_ref().is_some_and(|read| !read.challenge) {
@@ -343,13 +346,18 @@ impl Tab {
 /// Whether a page began loading after `at` and finished by `until`, and then waits for its network to go quiet, for a
 /// while. A load that stops on the same document, as going to a fragment of the page or a link answered with 204
 /// does, ends the wait. A dialog ends both waits, since it holds the page.
-async fn loaded(page: &mut watch::Receiver<PageState>, at: Mark, until: Instant) -> Load {
+async fn loaded(page: &mut watch::Receiver<PageState>, at: Mark, navigation: Navigation, until: Instant) -> Load {
     let done = |state: &PageState| {
-        let stopped_in_place = state.loads != at.loads && !state.going_through_history;
+        let stopped_in_place =
+            navigation == Navigation::MayStayInPlace && state.loads != at.loads && !state.going_through_history;
         state.dialog.is_some() || (!state.loading && (state.document != at.document || stopped_in_place))
     };
     if !waited(page, until, done).await {
-        return if page.borrow().document == at.document { Load::SamePage } else { Load::StillLoading };
+        return if navigation == Navigation::NewDocument || page.borrow().document != at.document {
+            Load::StillLoading
+        } else {
+            Load::SamePage
+        };
     }
     if page.borrow().document == at.document {
         return Load::SamePage;
