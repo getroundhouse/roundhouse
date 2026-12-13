@@ -1,4 +1,5 @@
 use client_core::calls::{Recorded, Returned};
+use client_core::records::Snapshot;
 use client_core::tool_servers::ToolServerNames;
 use protocol::capability::calls::call::{Read, Search, Shows};
 use protocol::capability::calls::output::Ended;
@@ -40,7 +41,7 @@ fn a_background_task_of_an_mcp_servers_tool_prints_the_persons_name_for_the_serv
     let names = records.tool_server_names(&"s".into());
     let mut export = task("a", TaskKind::Command);
     export.tool = Some(TaskTool { server: "Linear_Northwind".into(), tool: "export_issues".into() });
-    let printed = Printer::naming(names.clone()).newly_running(std::slice::from_ref(&export));
+    let printed = Printer::naming(records, &"s".into()).newly_running(std::slice::from_ref(&export));
 
     assert_eq!(printed.as_deref(), Some("running in the background: Linear (Northwind): Export issues"));
     let ended = EndedTask { task: export, outcome: TaskOutcome::Finished, wait: None };
@@ -60,6 +61,30 @@ fn a_call_says_what_it_s_about_as_every_client_does() {
     assert_eq!(said(Call::Search(search)), "Search: fn main", "by what it looks for");
     assert_eq!(said(other), "seek: src", "any tool, by the first of its usual inputs");
     assert_eq!(said(Call::Advisor), "Ask the advisor", "it takes no input");
+}
+
+#[test]
+fn a_start_names_the_workspace_that_reports_the_call_in_this_chat() {
+    let mut workspace = fixtures::workspace("w");
+    workspace.name = "lisbon".into();
+    workspace.started_by = protocol::model::StartedBy::Session { session_id: "s".into(), call: Some("c".into()) };
+    let mut held = client_core::records::HubRecords::default();
+    held.apply_record(protocol::model::Record::Workspace(workspace));
+    let printer = Printer::naming(held.snapshot(), &"s".into());
+    let block = fixtures::typed_call(
+        "c",
+        Call::Mcp {
+            server: "roundhouse".into(),
+            tool: "start_workspace".into(),
+            input: json!({"prompt":"Fix the parser"}),
+        },
+    );
+    let call = Recorded::of(&block).unwrap();
+    assert_eq!(
+        printer.tool(&"s".into(), &"c".into(), call),
+        "Started lisbon (roundhouse://workspace/w): Fix the parser"
+    );
+    assert_eq!(printer.tool(&"other".into(), &"c".into(), call), called(call));
 }
 
 fn printed(block: &ContentBlock) -> Vec<String> {
@@ -176,11 +201,19 @@ fn a_failed_request_that_repeats_the_one_before_says_how_many_times_in_a_row() {
 fn a_prompt_says_whether_the_person_wrote_it_another_chats_agent_did_or_the_hub_did() {
     let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
 
-    assert_eq!(prompted(&PromptFrom::Person, "Fix it", &[]), "you: Fix it");
-    assert_eq!(prompted(&answer, "I chose B", &[]), "hub, with your response: I chose B");
-    assert_eq!(prompted(&PromptFrom::Unknown, "Go on", &[]), "hub: Go on", "one a newer hub wrote");
+    assert_eq!(prompted(&Snapshot::default(), &PromptFrom::Person, "Fix it", &[]), "you: Fix it");
+    assert_eq!(prompted(&Snapshot::default(), &answer, "I chose B", &[]), "hub, with your response: I chose B");
+    assert_eq!(
+        prompted(&Snapshot::default(), &PromptFrom::Unknown, "Go on", &[]),
+        "hub: Go on",
+        "one a newer hub wrote"
+    );
     let brief = PromptFrom::Session { session: "s-split".into() };
-    assert_eq!(prompted(&brief, "Move it", &[]), "chat roundhouse://chat/s-split: Move it", "by the chat's link");
+    assert_eq!(
+        prompted(&Snapshot::default(), &brief, "Move it", &[]),
+        "chat roundhouse://chat/s-split: Move it",
+        "by the chat's link"
+    );
 }
 
 #[test]
@@ -190,9 +223,35 @@ fn a_follows_news_is_printed_in_the_apps_words_or_as_the_hub_wrote_it_where_this
     let from = |news| PromptFrom::Follow { follow: "f".into(), news };
     let told = "#12's checks failed: lint (roundhouse://follow/f).";
 
-    assert_eq!(prompted(&from(failed), told, &[]), "hub: Checks failed #12: lint");
+    assert_eq!(prompted(&Snapshot::default(), &from(failed), told, &[]), "hub: Checks failed #12: lint");
     let stopped = FollowNews::StoppedByPerson { pull_requests: vec![numbered], workspace: None };
     let ended = "The person stopped following #12, which ended roundhouse://follow/f.";
-    assert_eq!(prompted(&from(stopped), ended, &[]), "hub: Stopped following #12 \u{b7}\u{a0}by you");
-    assert_eq!(prompted(&from(FollowNews::Unknown), "Something new", &[]), "hub: Something new");
+    assert_eq!(
+        prompted(&Snapshot::default(), &from(stopped), ended, &[]),
+        "hub: Stopped following #12 \u{b7}\u{a0}by you"
+    );
+    assert_eq!(prompted(&Snapshot::default(), &from(FollowNews::Unknown), "Something new", &[]), "hub: Something new");
+}
+
+#[test]
+fn a_start_names_and_links_the_chat_it_reached() {
+    use protocol::model::{Record, SetupStatus, Title};
+
+    let mut records = client_core::records::HubRecords::default();
+    let mut chat = fixtures::session("s");
+    chat.title = Some(Title::typed("Fix JSON parsing").unwrap());
+    records.apply_record(Record::Session(chat));
+    let news = FollowNews::PromptTaken { workspace: "w".into(), session: "s".into(), setup: SetupStatus::Succeeded };
+    let from = PromptFrom::Follow { follow: "f".into(), news };
+
+    assert_eq!(
+        prompted(&records.snapshot(), &from, "{}", &[]),
+        "hub: Prompt sent Fix JSON parsing (roundhouse://chat/s)"
+    );
+    assert_eq!(prompted(&Snapshot::default(), &from, "{}", &[]), "hub: Prompt sent roundhouse://chat/s");
+    let sent = PromptFrom::Session { session: "s".into() };
+    assert_eq!(
+        prompted(&records.snapshot(), &sent, "Continue", &[]),
+        "chat Fix JSON parsing (roundhouse://chat/s): Continue"
+    );
 }

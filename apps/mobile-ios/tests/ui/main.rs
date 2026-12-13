@@ -8,6 +8,7 @@ mod chat;
 mod dictating;
 mod dictation;
 mod flows;
+mod follows;
 #[cfg(target_os = "macos")]
 mod gallery;
 mod reopening;

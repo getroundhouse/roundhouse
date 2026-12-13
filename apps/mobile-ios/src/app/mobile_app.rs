@@ -237,7 +237,12 @@ impl MobileApp {
                 app.left_on(None);
                 cx.notify();
             }
-            ChatEvent::GoToWorkspace(workspace) => app.open_workspace(workspace, window, cx),
+            ChatEvent::GoTo(client_ui::Destination::Workspace(workspace)) => {
+                app.open_workspace(workspace, None, window, cx);
+            }
+            ChatEvent::GoTo(client_ui::Destination::Chat(workspace, chat)) => {
+                app.open_workspace(workspace, Some(chat), window, cx);
+            }
         });
         self.left_on(Some(chat.read(cx).workspace()));
         self.open = Open { chat: Some(OpenChat { chat, _events: events }), panel: None };

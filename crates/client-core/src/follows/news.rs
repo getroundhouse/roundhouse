@@ -1,81 +1,195 @@
-//! A follow's news, as the chat's line says it.
+//! A follow's news, as the chat, the outline and the queue say it.
 
-use protocol::model::{FollowNews, FollowUntil, PullRequestNumber, QueueRemovalReason};
+use protocol::link::Link;
+use protocol::model::{
+    FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, Session, SessionId, SetupStatus,
+    Workspace, WorkspaceId,
+};
+
+use crate::records::Snapshot;
 
 /// What sets a note apart from what's before it on its row, kept with the note's first word.
 pub const APART: &str = "\u{b7}\u{a0}";
 
-/// A follow's news as the chat's line says it: titled by what happened, then the pull request it's about, then which
-/// checks failed or why it happened. An end that's something happening to a pull request is titled by that
-/// alone, since the follow's line going says the follow is over.
+/// Each line names one destination, even when the agent received both links.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subject {
+    PullRequests(Vec<PullRequestNumber>),
+    Workspace(WorkspaceId),
+    Chat(SessionId),
+    /// Creation failed and the workspace record went with it.
+    Gone(String),
+}
+
+impl Subject {
+    pub fn with_link(&self, records: &Snapshot) -> String {
+        self.named(records, true)
+    }
+
+    fn named(&self, records: &Snapshot, links: bool) -> String {
+        let named = |name: Option<&str>, link: Link| match name {
+            Some(name) if links => format!("{name} ({link})"),
+            Some(name) => name.to_owned(),
+            None if links => link.to_string(),
+            None => link.kind().to_string(),
+        };
+        match self {
+            Subject::PullRequests(numbers) => PullRequestNumber::named(numbers),
+            Subject::Workspace(id) => named(self.live_name(records), Link::Workspace(id.clone())),
+            Subject::Chat(id) => named(self.live_name(records), Link::Session(id.clone())),
+            Subject::Gone(name) => name.clone(),
+        }
+    }
+
+    pub fn is_live(&self) -> bool {
+        matches!(self, Self::Workspace(_) | Self::Chat(_))
+    }
+
+    /// Only chips for these two can be renamed by a later record.
+    pub fn live_name<'a>(&self, records: &'a Snapshot) -> Option<&'a str> {
+        match self {
+            Self::Workspace(id) => records.workspace(id).map(Workspace::label),
+            Self::Chat(id) => records.session(id).map(Session::label),
+            Self::PullRequests(_) | Self::Gone(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Detail {
+    Summary(String),
+    Reason(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewsWords {
     pub title: &'static str,
-    /// The one it's about, or for an end that's about them all, those it was asked to follow.
-    pub pull_requests: Vec<PullRequestNumber>,
-    /// By name.
-    pub checks: Option<String>,
-    /// Why the pull request left the merge queue or the follow stopped.
-    pub reason: Option<&'static str>,
+    pub subject: Subject,
+    pub detail: Option<Detail>,
 }
 
-/// `None` for news this build doesn't know.
+impl NewsWords {
+    fn new(title: &'static str, subject: Subject) -> Self {
+        Self { title, subject, detail: None }
+    }
+
+    fn reason(mut self, reason: impl Into<String>) -> Self {
+        self.detail = Some(Detail::Reason(reason.into()));
+        self
+    }
+
+    fn summary(mut self, words: impl Into<String>) -> Self {
+        self.detail = Some(Detail::Summary(words.into()));
+        self
+    }
+
+    /// The outline and accessible label use the names on the chips.
+    pub fn in_a_line(&self, records: &Snapshot) -> String {
+        self.render(records, false)
+    }
+
+    /// On the command line the link is written beside the name.
+    pub fn with_link(&self, records: &Snapshot) -> String {
+        self.render(records, true)
+    }
+
+    fn render(&self, records: &Snapshot, links: bool) -> String {
+        let name = self.subject.named(records, links);
+        let mut line = self.title.to_owned();
+        if !name.is_empty() {
+            line.push(' ');
+            line.push_str(&name);
+        }
+        match &self.detail {
+            Some(Detail::Summary(words)) => format!("{line}: {words}"),
+            Some(Detail::Reason(why)) => format!("{line} {APART}{why}"),
+            None => line,
+        }
+    }
+}
+
+/// Unknown events keep the hub's text, even when a newer hub introduces a new kind of follow.
 pub fn words(news: &FollowNews) -> Option<NewsWords> {
-    let about = |title, pull_request: &PullRequestNumber| NewsWords {
-        title,
-        pull_requests: vec![*pull_request],
-        checks: None,
-        reason: None,
-    };
-    let ending = |title, pull_requests: &[PullRequestNumber]| NewsWords {
-        title,
-        pull_requests: pull_requests.to_vec(),
-        checks: None,
-        reason: None,
-    };
-    let stopped = |why, pull_requests: &[PullRequestNumber]| NewsWords {
-        reason: Some(why),
-        ..ending("Stopped following", pull_requests)
-    };
+    let about = |title, number: &PullRequestNumber| NewsWords::new(title, Subject::PullRequests(vec![*number]));
+    let ending = |title, numbers: &[PullRequestNumber]| NewsWords::new(title, Subject::PullRequests(numbers.to_vec()));
     Some(match news {
         FollowNews::ChecksFailed { pull_request, checks } => {
-            NewsWords { checks: Some(checks.join(", ")), ..about("Checks failed", pull_request) }
+            about("Checks failed", pull_request).summary(checks.join(", "))
         }
         FollowNews::Conflicts { pull_request } => about("Conflicts", pull_request),
         FollowNews::ChangesRequested { pull_request } => about("Changes requested", pull_request),
-        FollowNews::LeftQueue { pull_request, reason } => NewsWords {
-            reason: reason.map(|reason| match reason {
-                QueueRemovalReason::FailedChecks => "Checks failed",
-                QueueRemovalReason::MergeConflict => "Merge conflict",
-                QueueRemovalReason::Manual => "Manually removed",
-                QueueRemovalReason::StackInvalidated => "Stack invalidated",
-                QueueRemovalReason::Unknown => "Reason unknown",
-            }),
-            ..about("Left the merge queue", pull_request)
-        },
+        FollowNews::LeftQueue { pull_request, reason } => {
+            let line = about("Left the merge queue", pull_request);
+            match reason {
+                Some(why) => line.reason(removed(*why)),
+                None => line,
+            }
+        }
         FollowNews::Draft { pull_request } => about("Draft", pull_request),
         FollowNews::NeedsRebase { pull_request } => about("Needs a rebase", pull_request),
         FollowNews::StackChanged { pull_request } => about("Stack changed", pull_request),
-        FollowNews::Unavailable { pull_request } => NewsWords {
-            title: "Couldn't read GitHub",
-            pull_requests: pull_request.iter().copied().collect(),
-            checks: None,
-            reason: None,
-        },
+        FollowNews::Unavailable { pull_request } => ending("Couldn't read GitHub", pull_request.as_slice()),
         FollowNews::Reached { until, pull_requests } => ending(reached(*until), pull_requests),
-        FollowNews::Closed { pull_request } => ending("Closed", std::slice::from_ref(pull_request)),
-        FollowNews::Gone { pull_request } => ending("Gone from GitHub", std::slice::from_ref(pull_request)),
-        FollowNews::TimedOut { pull_requests } => stopped("time ran out", pull_requests),
-        FollowNews::StoppedByPerson { pull_requests, .. } => stopped("by you", pull_requests),
-        // A start's news says the hub's text, as news this build doesn't know does, until #3759 draws its lines.
-        FollowNews::PromptTaken { .. }
-        | FollowNews::PromptDropped { .. }
-        | FollowNews::SettingsRefused { .. }
-        | FollowNews::ChatNotStarted { .. }
-        | FollowNews::NotMade { .. }
-        | FollowNews::CutOff { .. }
-        | FollowNews::Unknown => return None,
+        FollowNews::Closed { pull_request } => about("Closed", pull_request),
+        FollowNews::Gone { pull_request } => about("Gone from GitHub", pull_request),
+        FollowNews::TimedOut { pull_requests } => ending("Stopped following", pull_requests).reason("time ran out"),
+        FollowNews::StoppedByPerson { workspace, pull_requests } => {
+            let subject = match workspace {
+                Some(id) => Subject::Workspace(id.clone()),
+                None => Subject::PullRequests(pull_requests.clone()),
+            };
+            NewsWords::new("Stopped following", subject).reason("by you")
+        }
+        FollowNews::PromptTaken { session, setup, .. } => sent(session, *setup),
+        FollowNews::PromptDropped { workspace, session, why } => dropped(workspace, session.as_ref(), *why),
+        FollowNews::SettingsRefused { session, why, .. } => {
+            NewsWords::new("Prompt not sent", Subject::Chat(session.clone())).summary(why)
+        }
+        FollowNews::ChatNotStarted { workspace, why } => {
+            NewsWords::new("Chat not started", Subject::Workspace(workspace.clone())).summary(why)
+        }
+        FollowNews::NotMade { name, why, .. } => {
+            NewsWords::new("Couldn’t create", Subject::Gone(name.clone())).summary(why)
+        }
+        FollowNews::CutOff { name, .. } => {
+            NewsWords::new("Couldn’t create", Subject::Gone(name.clone())).reason("hub restarted")
+        }
+        FollowNews::Unknown => return None,
     })
+}
+
+fn sent(session: &SessionId, setup: SetupStatus) -> NewsWords {
+    let line = NewsWords::new("Prompt sent", Subject::Chat(session.clone()));
+    match setup {
+        SetupStatus::Failed { code: Some(code) } => line.reason(format!("setup failed (exit {code})")),
+        SetupStatus::Failed { code: None } => line.reason("setup stopped"),
+        SetupStatus::NotStarted | SetupStatus::Running | SetupStatus::Succeeded | SetupStatus::Unknown => line,
+    }
+}
+
+fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why: PromptDrop) -> NewsWords {
+    let target = match session {
+        Some(id) => Subject::Chat(id.clone()),
+        None => Subject::Workspace(workspace.clone()),
+    };
+    let line = NewsWords::new("Prompt not sent", target);
+    match why {
+        PromptDrop::Archived => line.reason("workspace archived"),
+        PromptDrop::ChatClosed => line.reason("chat closed"),
+        PromptDrop::Removed => line.reason("removed from queue"),
+        PromptDrop::NotTaken => line.reason("agent couldn’t accept it"),
+        PromptDrop::Unknown => line,
+    }
+}
+
+fn removed(reason: QueueRemovalReason) -> &'static str {
+    match reason {
+        QueueRemovalReason::FailedChecks => "Checks failed",
+        QueueRemovalReason::MergeConflict => "Merge conflict",
+        QueueRemovalReason::Manual => "Manually removed",
+        QueueRemovalReason::StackInvalidated => "Stack invalidated",
+        QueueRemovalReason::Unknown => "Reason unknown",
+    }
 }
 
 fn reached(until: FollowUntil) -> &'static str {
@@ -83,23 +197,5 @@ fn reached(until: FollowUntil) -> &'static str {
         FollowUntil::Merged => "Merged",
         FollowUntil::RequiredChecks | FollowUntil::AllChecks | FollowUntil::Checks => "Checks passed",
         FollowUntil::Done | FollowUntil::Unknown => "Done",
-    }
-}
-
-impl NewsWords {
-    /// On one line, as the command line prints it.
-    pub fn in_a_line(&self) -> String {
-        let named = match self.pull_requests.as_slice() {
-            [] => self.title.to_string(),
-            numbers => format!("{} {}", self.title, PullRequestNumber::named(numbers)),
-        };
-        let checked = match &self.checks {
-            Some(checks) => format!("{named}: {checks}"),
-            None => named,
-        };
-        match self.reason {
-            Some(reason) => format!("{checked} {APART}{reason}"),
-            None => checked,
-        }
     }
 }

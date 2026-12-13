@@ -95,7 +95,7 @@ impl ChatView {
                     chat.open_subagent(subagent.clone(), title.clone(), cx);
                 }
                 TranscriptEvent::OpenProposal { proposal } => chat.open_proposal(proposal, cx),
-                TranscriptEvent::GoToWorkspace { workspace } => cx.emit(ChatEvent::GoToWorkspace(workspace.clone())),
+                TranscriptEvent::GoTo(target) => cx.emit(ChatEvent::GoTo(target.clone())),
                 // Nothing is sent from it, it has no turns, approvals are the agent's, not the subagent's, and
                 // nothing's found in it.
                 TranscriptEvent::NotSent { .. }
@@ -121,7 +121,9 @@ impl ChatView {
             view.read(cx).follow_records(self.feed.clone());
             let answers = cx.subscribe(&view, |chat, _, event: &ProposalEvent, cx| match event {
                 ProposalEvent::Error(message) => chat.say(message, cx),
-                ProposalEvent::GoToWorkspace(workspace) => cx.emit(ChatEvent::GoToWorkspace(workspace.clone())),
+                ProposalEvent::GoToWorkspace(workspace) => {
+                    cx.emit(ChatEvent::GoTo(client_ui::Destination::Workspace(workspace.clone())));
+                }
             });
             self.over = Over::Behind(Screen::Proposal(ProposalScreen { view, _answers: answers }));
         }

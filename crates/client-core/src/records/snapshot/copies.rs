@@ -4,7 +4,7 @@ use std::sync::Arc;
 use protocol::model::{
     Account, AccountId, DiffComment, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
     Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId, Session, SessionId,
-    Subagent, SubagentId, Terminal, ToolServer, Workspace, WorkspaceId,
+    StartedBy, Subagent, SubagentId, Terminal, ToolServer, ToolUseId, Workspace, WorkspaceId,
 };
 
 use super::super::Taken;
@@ -30,6 +30,7 @@ pub(in super::super) struct Listed {
     pub(super) repositories: Vec<Repository>,
     pub(super) project_at: HashMap<ProjectId, usize>,
     pub(super) workspaces: Vec<Workspace>,
+    pub(super) starts: HashMap<SessionId, HashMap<ToolUseId, WorkspaceId>>,
     pub(super) workspace_at: HashMap<WorkspaceId, (usize, Taken)>,
     pub(super) sessions: HashMap<WorkspaceId, Group<Session>>,
     pub(super) session_at: HashMap<SessionId, (WorkspaceId, usize)>,
@@ -111,13 +112,7 @@ impl Listed {
         listed.repositories.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         listed.tool_servers.sort_by(ToolServer::by_name);
         listed.project_at = listed.projects.iter().enumerate().map(|(at, project)| (project.id.clone(), at)).collect();
-        workspaces.sort_by(|(a, _), (b, _)| a.oldest_first(b));
-        listed.workspace_at = workspaces
-            .iter()
-            .enumerate()
-            .map(|(at, (workspace, taken))| (workspace.id.clone(), (at, *taken)))
-            .collect();
-        listed.workspaces = workspaces.into_iter().map(|(workspace, _)| workspace).collect();
+        listed.list_workspaces(workspaces);
         listed.sessions = sessions.into_iter().map(|(id, its)| (id, Group::of(its, Session::oldest_first))).collect();
         for (workspace, its) in &listed.sessions {
             let at = its.items.iter().enumerate().map(|(at, session)| (session.id.clone(), (workspace.clone(), at)));
@@ -128,6 +123,17 @@ impl Listed {
         let first_opened_first = |a: &Terminal, b: &Terminal| (a.opened_at_ms, &a.id).cmp(&(b.opened_at_ms, &b.id));
         listed.terminals = terminals.into_iter().map(|(id, its)| (id, Group::of(its, first_opened_first))).collect();
         listed
+    }
+
+    fn list_workspaces(&mut self, mut workspaces: Vec<(Workspace, Taken)>) {
+        workspaces.sort_by(|(a, _), (b, _)| a.oldest_first(b));
+        for (at, (workspace, taken)) in workspaces.into_iter().enumerate() {
+            if let StartedBy::Session { session_id, call: Some(call) } = &workspace.started_by {
+                self.starts.entry(session_id.clone()).or_default().insert(call.clone(), workspace.id.clone());
+            }
+            self.workspace_at.insert(workspace.id.clone(), (at, taken));
+            self.workspaces.push(workspace);
+        }
     }
 }
 

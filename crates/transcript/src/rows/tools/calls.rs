@@ -63,6 +63,9 @@ pub(in super::super) fn call(
     if let Some(made) = &drawing.proposal {
         return proposal::draw(made, toggle);
     }
+    if let Some(started) = &drawing.started {
+        return other::started(started, input, answer, toggle, window, cx);
+    }
     match ToolCall::read(recorded) {
         ToolCall::Command(command) => match only(&command, answer) {
             Some(Only::Reads(path)) => files::read(&ReadFile { path, lines: None }, answer, toggle, window, cx),
@@ -90,6 +93,11 @@ pub(in super::super) fn call(
 pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &BlockAround, gather: &mut Gather) {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
+    if drawing.started.is_some() {
+        other::shown_opened(input, answer, key, gather);
+        line::shown_denial(answer, key, gather);
+        return;
+    }
     match ToolCall::read(recorded) {
         ToolCall::Command(command) => match only(&command, answer) {
             Some(Only::Reads(path)) => files::shown_read(&ReadFile { path, lines: None }, answer, key, gather),

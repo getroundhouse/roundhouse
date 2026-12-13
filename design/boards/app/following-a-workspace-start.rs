@@ -1,5 +1,5 @@
 // The chat that called start_workspace, from the call to the moment the new agent takes its prompt.
-// The Started row belongs to Agents working together. The queue is a desktop gallery build with a start in it.
+// The Started row belongs to Agents working together.
 
 use board::prelude::*;
 use transcript::on_boards::Background;
@@ -302,7 +302,7 @@ pub fn following_a_workspace_start() -> Board {
             ]),
             section("In the desktop queue").id("queue").of([
                 says("While the calling agent waits for approval, the news waits in its queue. You can send or remove it. The outline uses the same words and the command line prints the name and link."),
-                screen("queued-follow-news").built("workspace-start"),
+                screen("queued-workspace-start"),
             ]),
             section("A newer hub").id("newer").of([
                 says("You can stop a follow this app doesn’t recognise. For unfamiliar news, the bell and the hub’s words take the place of a more specific line."),

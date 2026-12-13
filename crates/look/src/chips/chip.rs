@@ -2,8 +2,8 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Hsla, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString, Styled as _, Window, div,
-    px,
+    AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 
 use super::{ChipKind, ChipSize, GithubState, IssueState, PullRequestState};
@@ -15,7 +15,7 @@ use crate::icon_sizes::IconSizing as _;
 use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
-use crate::{Moving, MovingMarks, Signal, Work};
+use crate::{Hand as _, Moving, MovingMarks, Signal, Tooltipped as _, Work};
 
 /// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
 /// crowded its mark and its name, and less than the next.
@@ -38,6 +38,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         tint: None,
         leads_nowhere: false,
         gives_way: false,
+        action: None,
     }
 }
 
@@ -59,9 +60,14 @@ pub struct Chip {
     marks: Option<MovingMarks>,
     /// The colour a proposal's icon takes for where it stands, so `on_boards` can draw it.
     tint: Option<Ink>,
-    /// What can't be resolved, as `on_boards` draws it.
+    action: Option<(ElementId, Action)>,
     leads_nowhere: bool,
     gives_way: bool,
+}
+
+enum Action {
+    Open(Box<dyn Fn(&mut App)>),
+    Explain(SharedString),
 }
 
 const TITLE_WIDTH: Pixels = px(240.0);
@@ -70,6 +76,18 @@ const TITLE_WIDTH: Pixels = px(240.0);
 pub(crate) type Ink = fn(&Colors) -> Hsla;
 
 impl Chip {
+    /// A link within a row. Opening the link leaves the row itself alone.
+    pub fn on_click(mut self, id: ElementId, open: impl Fn(&mut App) + 'static) -> Self {
+        self.action = Some((id, Action::Open(Box::new(open))));
+        self
+    }
+
+    /// A link whose destination no longer exists. Pointing at it explains why.
+    pub fn unresolved(mut self, id: ElementId, why: impl Into<SharedString>) -> Self {
+        self.action = Some((id, Action::Explain(why.into())));
+        self.leads_nowhere()
+    }
+
     /// Shows the lines from `first`, counting from 1, to `last`, or to the file's end. A regular chip's only, since
     /// code's type doesn't come as small as a small chip's words.
     pub fn lines(mut self, first: u32, last: Option<u32>) -> Self {
@@ -268,7 +286,7 @@ impl RenderOnce for Chip {
                 .text_color(colors.text_muted)
                 .child(title)
         });
-        h_flex()
+        let chip = h_flex()
             .flex_none()
             .when(self.gives_way, |chip| chip.flex_shrink(1.0))
             .min_w_0()
@@ -286,6 +304,22 @@ impl RenderOnce for Chip {
             .child(name)
             .children(lines)
             .children(changed)
-            .children(title)
+            .children(title);
+        let Some((id, action)) = self.action else { return chip.into_any_element() };
+        action.attach(chip, id, window)
+    }
+}
+
+impl Action {
+    fn attach(self, chip: Div, id: ElementId, window: &Window) -> AnyElement {
+        let chip = chip.id(id).test_support();
+        match self {
+            Action::Open(open) => chip.hand().role(Role::Link).on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                open(cx);
+            }),
+            Action::Explain(why) => chip.says(why, window),
+        }
+        .into_any_element()
     }
 }

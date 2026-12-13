@@ -7,4 +7,4 @@ mod news;
 mod tests;
 
 pub use line::stands;
-pub use news::{APART, NewsWords, words};
+pub use news::{APART, Detail, NewsWords, Subject, words};

@@ -11,7 +11,8 @@ pub(crate) fn of_transcript(workspace: WorkspaceId, transcript: WeakEntity<Trans
         workspace,
         Transcript::remeasure_waiting(transcript),
         move |workspace, cx| {
-            let _ = go_to.update(cx, |_, cx| cx.emit(TranscriptEvent::GoToWorkspace { workspace }));
+            let _ =
+                go_to.update(cx, |_, cx| cx.emit(TranscriptEvent::GoTo(client_ui::Destination::Workspace(workspace))));
         },
         move |of, cx| in_sight.upgrade().is_some_and(|transcript| transcript.read(cx).in_sight(*of)),
     )

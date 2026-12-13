@@ -31,8 +31,6 @@ Work that needs a separate checkout is always a workspace, so you can see its ch
 
 An agent doesn't keep checking on the agents it's waiting for. It follows their chats, for one turn or until it stops following, and hears when one finishes, needs an answer or fails, free to go on with other work meanwhile. With nothing left to do, it ends its turn, and the next thing it hears starts another.
 
-Starting a chat doesn't follow it, so an agent chooses each time: it follows a workspace it hands work to, and leaves one it started for you to take over.
-
 ## Handling questions and proposals
 
 A chat that an agent started asks questions and makes proposals as any chat does, and waits for an answer. You choose who answers: you, in that chat, or an agent that follows it, such as the one that started it, which can answer itself or bring it to you. Say which in your prompt.

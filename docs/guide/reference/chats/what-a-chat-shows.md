@@ -148,11 +148,19 @@ The agent withdraws a proposal it won't use, such as when you decide another way
 
 ![A withdrawn proposal in the chat](../../../spec/screens/proposal-withdrawn-line.png)
 
+## When an agent starts a workspace
+
+The chat that handed off the work shows `Following` while Roundhouse creates the workspace, runs setup, starts a chat and sends the prompt. Click the workspace name to open it as soon as it’s ready. In Claude Code, the `Started` line also shows the workspace and the start of the prompt. Open the line to read the whole call.
+
+- **Prompt sent** means the new agent has the prompt. It may still be working. If setup failed, the same line says so. Click the chat name to see how the work is going. In that chat, click the name after `From` to go back.
+- **Prompt not sent** says why the prompt didn’t reach the agent. Click the chat name to open it, even if it’s been closed. If there’s no chat, the line names the workspace. A broken link means Roundhouse couldn’t create it.
+- **Stop** ends the follow. The workspace keeps starting and its agent can still get the prompt.
+
 ## Work in the background
 
 When Codex starts other work while a command is still running, the command appears at the bottom of the chat. For example, if Codex starts a build and then reads a file, you can see the build running while Codex works.
 
-A turn can end with a command, a subagent, a call to an MCP server's tool or a monitor still running. The chat shows up to four items on separate lines, counting tasks and pull request follows together. A follow of a whole stack counts once. A call to an MCP server's tool says the server, by the name you gave it if it's one of Roundhouse's, and the tool, such as `GitHub (Northwind): Create issue`.
+A turn can end with a command, a subagent, a call to an MCP server's tool or a monitor still running. The chat shows up to four items on separate lines, counting tasks, pull request follows and workspace starts together. A follow of a whole stack counts once. A call to an MCP server's tool says the server, by the name you gave it if it's one of Roundhouse's, and the tool, such as `GitHub (Northwind): Create issue`.
 
 ![A turn that ended with the test suite running in the background](../../../spec/screens/background.png)
 

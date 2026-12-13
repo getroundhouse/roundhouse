@@ -118,7 +118,7 @@ impl WorkspacePane {
                 TranscriptEvent::OpenProposal { proposal } => this.open_proposal_tab(chat.clone(), proposal, true, cx),
                 // Nothing is sent from it, and no question is asked in it, since approvals are the agent's, not the
                 // subagent's.
-                TranscriptEvent::GoToWorkspace { workspace } => cx.emit(PaneEvent::GoToWorkspace(workspace.clone())),
+                TranscriptEvent::GoTo(target) => cx.emit(PaneEvent::GoTo(target.clone())),
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Answering { .. }
                 | TranscriptEvent::TurnEnded

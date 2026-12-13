@@ -12,6 +12,19 @@ use super::github::{ada, add_with_token};
 use super::{chat_world, sidebar};
 use crate::gallery::pull_requests;
 
+pub(in crate::gallery) fn workspace_start<T>(seed: impl FnOnce(&TestHub, &WorkspaceId) -> T) -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    seed(&hub, &focus);
+    hub
+}
+
+pub(in crate::gallery) fn start_queued() -> TestHub {
+    let hub = chat_world(SessionStatus::WaitingApproval, chats::approval());
+    test_hub::starts::waiting(&hub, &hub.last_session_id().unwrap());
+    hub
+}
+
 pub(in crate::gallery) fn streaming() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);

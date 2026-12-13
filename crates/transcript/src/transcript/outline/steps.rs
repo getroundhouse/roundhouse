@@ -61,7 +61,7 @@ impl Transcript {
 
 impl Steps for Transcript {
     fn step(&mut self, way: Way, cx: &mut Context<Self>) {
-        let lines = self.outline.read(&self.log, &self.model.borrow().proposals_by_id);
+        let lines = self.outline_lines();
         if let Some(to) = step(&lines, self.list.reading(), way) {
             self.jump(to, cx);
         }
@@ -71,7 +71,7 @@ impl Steps for Transcript {
     fn select_step(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         let Some((end, within)) = self.selection.far_end() else { return };
         let Some(row) = row_of(&self.log, self.list.row_count(), end.of) else { return };
-        let lines = self.outline.read(&self.log, &self.model.borrow().proposals_by_id);
+        let lines = self.outline_lines();
         let tail = self.list.row_count().saturating_sub(1);
         let prompts = selecting_stops(&lines, &self.log.loaded_rows(), tail, row);
         // A prompt's text is drawn in its row, by that row's event, which is loaded.

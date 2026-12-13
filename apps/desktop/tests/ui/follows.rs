@@ -211,3 +211,29 @@ fn a_group_chip_opens_the_pr_and_the_count_opens_the_follows_to_stop_one(cx: &mu
             && ui.has("follow-stop/follow-1243")
     });
 }
+
+#[gpui_kit::test]
+fn a_group_can_show_a_workspace_start_beside_pull_requests(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let source = hub.workspace(&project, "ledger");
+    let repo = hub.link_to_github(&project);
+    let (caller, target) = test_hub::starts::starting(&hub, &source);
+    hub.update_workspace(&target, |record| record.title = None);
+    for (follow, read, reference) in follow_chats::several(&caller, &source, &repo, 4, None) {
+        hub.add_wait(&follow);
+        hub.observe(protocol::fixtures::observed::wait_read(caller.clone(), follow.id, read));
+        hub.add_reference(reference);
+    }
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let header = "several/tasks/follows";
+    let preview = "follow-preview/parser";
+    ui.wait("the workspace among the grouped follows", |ui| ui.has(header) && ui.has(preview));
+    ui.click(header);
+    ui.wait("Stop for both kinds of follow", |ui| ui.has("follow-stop/parser") && ui.has("follow-stop/follow-1241"));
+    ui.click(header);
+    ui.wait("the workspace chip again", |ui| ui.has(preview));
+    let chat = hub.chat(&target, SessionStatus::Idle, Vec::new());
+    ui.click(preview);
+    ui.wait("the new workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
+}

@@ -18,7 +18,7 @@ impl MobileApp {
         let can_show = |id: &WorkspaceId| records.workspace(id).is_some_and(listed);
         let last = self.preferences.last_workspace(Some(&link.paired().hub_key)).cloned();
         match last.filter(can_show) {
-            Some(workspace) => self.open_workspace(&workspace, window, cx),
+            Some(workspace) => self.open_workspace(&workspace, None, window, cx),
             None => self.left_on(None),
         }
     }

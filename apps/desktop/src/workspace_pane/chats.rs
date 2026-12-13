@@ -74,6 +74,15 @@ impl WorkspacePane {
         }
     }
 
+    /// A link from another chat can still name a closed tab.
+    pub fn go_to_chat(&mut self, id: SessionId, cx: &mut Context<Self>) {
+        if self.shown.session(&id).is_some_and(|chat| !chat.is_open()) {
+            self.reopen_chat(id, cx);
+        } else {
+            self.activate(id, cx);
+        }
+    }
+
     pub fn activate(&mut self, id: SessionId, cx: &mut Context<Self>) {
         if self.active.as_ref() == Some(&id) {
             self.show_chat(cx);
@@ -175,7 +184,7 @@ impl WorkspacePane {
                 cx.notify();
             }
             TranscriptEvent::Answering { at_once } => this.keep_answer(&chat, *at_once, cx),
-            TranscriptEvent::GoToWorkspace { workspace } => cx.emit(PaneEvent::GoToWorkspace(workspace.clone())),
+            TranscriptEvent::GoTo(target) => cx.emit(PaneEvent::GoTo(target.clone())),
             TranscriptEvent::FindClosed => this.with_window(cx, |t, window, cx| t.focus_showing(window, cx)),
         });
         let todos = records.todos(session).cloned();

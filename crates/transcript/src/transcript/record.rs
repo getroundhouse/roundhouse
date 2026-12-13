@@ -7,7 +7,8 @@ use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::{Context, SharedString, Task};
 use protocol::model::{
-    AgentDescription, Follow, PromptCache, Seq, Session, Subagent, SubagentId, SubagentStatus, WaitRead,
+    AgentDescription, Follow, FollowOf, PromptCache, Seq, Session, SetupStatus, Subagent, SubagentId, SubagentStatus,
+    WaitRead, WorkspaceStatus,
 };
 
 use super::{Transcript, TranscriptEvent};
@@ -49,18 +50,39 @@ pub(crate) struct IdleCache {
 pub(crate) struct OpenFollow {
     pub(crate) follow: Follow,
     pub(crate) read: Option<WaitRead>,
+    pub(crate) start: Option<(LiveChip, &'static str)>,
+}
+
+impl OpenFollow {
+    fn of(follow: &Follow, records: &Snapshot) -> Self {
+        let start = match &follow.of {
+            FollowOf::Start { workspace } => start_progress(records, workspace),
+            FollowOf::PullRequests(_) | FollowOf::Unknown => None,
+        };
+        Self { follow: follow.clone(), read: records.wait_read(follow), start }
+    }
+}
+
+/// Setup can finish unsuccessfully and still leave a prompt to deliver.
+fn start_progress(records: &Snapshot, id: &protocol::model::WorkspaceId) -> Option<(LiveChip, &'static str)> {
+    let workspace = records.workspace(id)?;
+    let stage = if workspace.status == WorkspaceStatus::Creating {
+        "creating workspace"
+    } else if workspace.setup == SetupStatus::Running {
+        "setting up"
+    } else if records.sessions(id).is_empty() {
+        "starting chat"
+    } else {
+        "sending prompt"
+    };
+    Some((LiveChip::of_workspace(records, id)?, stage))
 }
 
 impl AtWork {
     pub(crate) fn of(records: &Snapshot, session: &Session) -> Self {
         let cache = records.conversation_cache(session);
         let mut background = part_of(None, session);
-        background.extend(
-            session
-                .follows
-                .iter()
-                .map(|follow| Work::Follow(OpenFollow { follow: follow.clone(), read: records.wait_read(follow) })),
-        );
+        background.extend(session.follows.iter().map(|follow| Work::Follow(OpenFollow::of(follow, records))));
         AtWork {
             working: session.status.is_working(),
             turn_started_at_ms: session.turn_started_at_ms,
@@ -126,20 +148,22 @@ impl Transcript {
         self.set_proposals(records.proposals(&id), cx);
         self.set_replies_heard(records.replies_heard(&id), cx);
         self.set_tool_servers(&records.tool_server_names(&id), cx);
-        self.set_senders(records, cx);
+        self.set_chips(records, cx);
+        self.set_starts(records, cx);
         self.references.records_changed(records, cx);
     }
 
-    /// Keeps `records`, and measures again each prompt another chat's agent wrote whose chip that chat's record no
-    /// longer gives as drawn. Each is kept as it is now, so a row that isn't loaded is measured again only once.
-    fn set_senders(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
+    fn set_chips(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let changed: Vec<Seq> = {
             let mut m = self.model.borrow_mut();
+            if self.outline.names_changed(&m.records, records) {
+                cx.notify();
+            }
             m.records = records.clone();
-            let mut drawn = m.senders_drawn.borrow_mut();
+            let mut drawn = m.chips_drawn.borrow_mut();
             let mut changed = Vec::new();
-            for (seq, (session, chip)) in drawn.iter_mut() {
-                let now = LiveChip::of_chat(records, session);
+            for (seq, (subject, chip)) in drawn.iter_mut() {
+                let now = LiveChip::of_subject(records, subject);
                 if now != *chip {
                     *chip = now;
                     changed.push(*seq);

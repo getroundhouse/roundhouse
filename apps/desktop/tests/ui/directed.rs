@@ -2,12 +2,12 @@
 
 #![cfg(test)]
 
-use gpui_kit::{ElementId, TestAppContext};
+use gpui_kit::{ElementId, SharedString, TestAppContext};
 use protocol::model::{SessionId, SessionStatus, Title};
 use spec_screens::directed_chats;
 use test_hub::TestHub;
 
-use crate::support::open_on_the_chat;
+use crate::support::{Ui, open_on_the_chat};
 
 /// The chat the other directs, in `ledger`, and the directing chat, at work in `harbour`.
 fn directed(events: impl FnOnce(&SessionId) -> Vec<protocol::event::EventBody>) -> (TestHub, SessionId, SessionId) {
@@ -30,6 +30,10 @@ fn a_prompt_another_chats_agent_wrote_names_that_chat_as_its_record_does(cx: &mu
     ui.wait("each to name the chat as it's called now", |ui| {
         !ui.labelled("From Split the parsers").is_empty() && ui.labelled("From Move the parsers").is_empty()
     });
+
+    let first = ui.shown("sender/").remove(0);
+    ui.click(first);
+    ui.wait("the sending chat", |ui| ui.transcript().is_some() && ui.active_chat() == directing);
 }
 
 #[gpui_kit::test]
@@ -48,4 +52,129 @@ fn a_prompt_another_chats_agent_queued_can_be_sent_or_removed_but_not_changed(cx
 
     assert!(ui.visible(id("remove-queued")) && ui.visible(id("send-queued")), "removed or sent, as any queued prompt");
     assert!(!ui.has(id("edit-queued")), "only the person's can be changed");
+}
+
+#[gpui_kit::test]
+fn a_workspace_start_follows_progress_and_opens_the_workspace(cx: &mut TestAppContext) {
+    use protocol::model::{SetupStatus, WorkspaceStatus};
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, target) = test_hub::starts::starting(&hub, &source);
+    hub.update_workspace(&target, |w| {
+        w.status = WorkspaceStatus::Creating;
+        w.title = None;
+    });
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let link = "follow-workspace/parser";
+    let stop = "follow-stop/parser";
+    let progress = |ui: &mut Ui<'_>, stage: &str| {
+        ui.shows_label("follow-text/parser", &format!("Following the start of lisbon, {stage}"))
+    };
+    ui.wait("creation", |ui| {
+        progress(ui, "creating workspace") && ui.has(stop) && !ui.shown("open-workspace/").is_empty()
+    });
+    let open = ui.shown("open-workspace/").remove(0);
+    assert!(ui.off(open.clone()));
+    assert!(ui.shown("started-workspace/").is_empty() && !ui.has(link));
+    hub.update_workspace(&target, |w| w.status = WorkspaceStatus::Ready);
+    ui.wait("setup", |ui| progress(ui, "setting up") && ui.has(link) && ui.on(open.clone()));
+    assert_eq!(ui.shown("started-workspace/").len(), 1);
+    hub.update_workspace(&target, |w| w.setup = SetupStatus::Succeeded);
+    ui.wait("the chat to start", |ui| progress(ui, "starting chat"));
+    let chat = hub.chat(&target, SessionStatus::Idle, vec![]);
+    ui.wait("delivery", |ui| progress(ui, "sending prompt"));
+    ui.click(link);
+    ui.wait("the new workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
+}
+
+#[gpui_kit::test]
+fn workspace_start_news_follows_a_rename_and_opens_the_receiving_chat_even_after_another_was_used(
+    cx: &mut TestAppContext,
+) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (_, receiver) = test_hub::starts::delivered(&hub, &source);
+    let target = hub.session(&receiver).unwrap().workspace_id;
+    hub.chat(&target, SessionStatus::Idle, vec![]);
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.click(SharedString::from(format!("workspace-{source}")));
+    let link = "news-subject/prompt/follow:parser:1";
+    ui.wait("the receiving chat", |ui| ui.has(link));
+    hub.update_session(&receiver, |s| s.title = Title::tidied("Accept empty arrays"));
+    ui.wait("the new title", |ui| {
+        !ui.labelled("Prompt sent Accept empty arrays ·\u{a0}setup failed (exit 1)").is_empty()
+    });
+    ui.click(link);
+    ui.wait("the receiving chat to open", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}
+
+#[gpui_kit::test]
+fn workspace_start_news_in_the_queue_opens_the_receiving_chat(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let caller = hub.chat(&source, SessionStatus::WaitingApproval, spec_screens::chats::approval());
+    let receiver = test_hub::starts::waiting(&hub, &caller);
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.click(SharedString::from(format!("workspace-{source}")));
+    let link = "queued-link/follow:parser:1";
+    ui.wait("the news in the queue", |ui| ui.has(link));
+    ui.click(link);
+    ui.wait("the receiving chat to open", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}
+
+#[gpui_kit::test]
+fn a_workspace_start_with_no_record_is_an_ordinary_tool_call(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let caller = test_hub::starts::not_made(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the failed creation", |ui| !ui.labelled("Couldn’t create lisbon: The branch already exists.").is_empty());
+    assert!(ui.shown("open-workspace/").is_empty());
+    assert!(ui.shown("started-workspace/").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_workspace_start_whose_chat_was_closed_can_reopen_it(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, receiver) = test_hub::starts::closed(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let link = "news-subject/prompt/follow:parser:1";
+    ui.wait("the closed chat’s chip", |ui| ui.has(link));
+    ui.click(link);
+    ui.wait("the reopened chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+    assert!(hub.session(&receiver).unwrap().is_open());
+    assert_eq!(ui.open_chats(), [receiver], "no extra empty chat");
+}
+
+#[gpui_kit::test]
+fn stopping_a_workspace_start_follow_leaves_setup_running(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, workspace) = test_hub::starts::starting(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let stop = "follow-stop/parser";
+    ui.wait("the follow", |ui| ui.has(stop));
+    ui.click(stop);
+    ui.wait("the follow to end", |ui| !ui.has(stop));
+    assert!(hub.session(&caller).unwrap().follows.is_empty());
+    assert_eq!(hub.workspace_record(&workspace).setup, protocol::model::SetupStatus::Running);
+}
+
+#[gpui_kit::test]
+fn the_started_line_expands_the_call_and_its_button_opens_the_workspace(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, workspace) = test_hub::starts::starting(&hub, &source);
+    hub.update_workspace(&workspace, |w| w.title = None);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let label = "Started lisbon";
+    ui.wait("the matching call", |ui| !ui.labelled(label).is_empty());
+    ui.click_labelled(label, 0);
+    ui.wait("the input and output", |ui| ui.labelled(label).iter().any(|line| line.expanded() == Some(true)));
+    assert_eq!(ui.active_chat(), caller);
+    let open = ui.shown("open-workspace/").remove(0);
+    ui.click(open);
+    ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
 }

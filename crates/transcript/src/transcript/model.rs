@@ -3,14 +3,15 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use client_core::follows::Subject;
 use client_core::records::Snapshot;
 use client_core::session_log::RecordedApprovals;
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
 use protocol::model::{
-    AttachmentId, MessageId, Proposal, ProposalId, ReplyHeard, RevisionNumber, RunId, Seq, SessionId, Subagent,
-    SubagentId, ToolUseId,
+    AttachmentId, MessageId, Proposal, ProposalId, ReplyHeard, RevisionNumber, RunId, Seq, Subagent, SubagentId,
+    ToolUseId,
 };
 
 use super::record::AtWork;
@@ -43,12 +44,10 @@ pub(crate) struct Model {
     /// ended.
     pub heard: HashMap<MessageId, Arc<ReplyHeard>>,
     pub(crate) tool_servers: ToolServerNames,
-    /// As last told, which a prompt another chat's agent wrote takes that chat's chip from.
     pub(crate) records: Snapshot,
-    /// The chat that sent each prompt another chat's agent wrote, and the chip its row was last drawn with, so the row
-    /// is measured again when the chip changes, as when that chat is renamed or its agent starts work. A row is
-    /// measured only once it's been drawn, so one that isn't here needs nothing.
-    pub(crate) senders_drawn: RefCell<HashMap<Seq, (SessionId, Option<LiveChip>)>>,
+    /// Rows with live names and marks need measuring again only when their particular chip changes.
+    pub(crate) chips_drawn: RefCell<HashMap<Seq, (Subject, Option<LiveChip>)>>,
+    pub(crate) starts: HashMap<ToolUseId, LiveChip>,
     /// In the subagent tab, the one subagent it shows.
     pub alone: Option<SubagentId>,
     pub find: Rc<FindLook>,
@@ -64,11 +63,11 @@ impl Model {
         client_core::claims_of_the_asker(self.claims.as_ref(), run, self.kind_claims.as_ref())
     }
 
-    /// The chip of `session`, whose agent wrote the prompt at `seq`, kept as drawn. `None` while this client doesn't
-    /// hold that chat.
-    pub(crate) fn sender(&self, seq: Seq, session: &SessionId) -> Option<LiveChip> {
-        let chip = LiveChip::of_chat(&self.records, session);
-        self.senders_drawn.borrow_mut().insert(seq, (session.clone(), chip.clone()));
+    pub(crate) fn prompt_chip(&self, seq: Seq, subject: &Subject) -> Option<LiveChip> {
+        let chip = LiveChip::of_subject(&self.records, subject);
+        if subject.is_live() {
+            self.chips_drawn.borrow_mut().insert(seq, (subject.clone(), chip.clone()));
+        }
         chip
     }
 
@@ -89,7 +88,8 @@ impl Model {
             heard: HashMap::new(),
             tool_servers: ToolServerNames::default(),
             records: Snapshot::default(),
-            senders_drawn: RefCell::default(),
+            chips_drawn: RefCell::default(),
+            starts: HashMap::new(),
             alone: None,
             find: Rc::default(),
         }

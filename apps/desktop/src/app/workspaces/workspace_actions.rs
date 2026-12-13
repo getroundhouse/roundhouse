@@ -28,7 +28,8 @@ impl AppView {
             let (conversations, tool_sign_in) = (self.conversations.clone(), self.tool_sign_in.clone());
             let linked = self.linked.clone();
             let of_hub = OfHub { linked, records, conversations, tool_sign_in };
-            let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, window, cx));
+            let chat = self.chat_to_show.take_if(|(at, _)| *at == id).map(|(_, chat)| chat);
+            let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, chat, window, cx));
             let (busy, retitling) = (self.busy.clone(), self.retitling.contains(&id));
             pane.update(cx, |pane, cx| {
                 pane.set_busy(busy, cx);
@@ -48,18 +49,14 @@ impl AppView {
                     }
                 }
                 PaneEvent::Present(present) => t.present(cx, move |_, window, cx| present(window, cx)),
-                PaneEvent::GoToWorkspace(id) => t.open_workspace(id, cx),
+                PaneEvent::GoTo(client_ui::Destination::Workspace(id)) => t.open_workspace(id, cx),
+                PaneEvent::GoTo(client_ui::Destination::Chat(at, chat)) => t.open_chat(at, chat, window, cx),
                 PaneEvent::OpenGit => {
                     t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx));
                 }
             })
             .detach();
             self.panes.insert(id.clone(), pane);
-        }
-        if let (Some((_, chat)), Some(pane)) =
-            (self.chat_to_show.take_if(|(at, _)| *at == id), self.panes.get(&id).cloned())
-        {
-            pane.update(cx, |p, cx| p.activate(chat, cx));
         }
         // Only with a connection. Without one, `refresh` catches it up once there is one.
         if let Some(pane) = self.selected_pane() {

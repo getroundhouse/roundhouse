@@ -97,6 +97,36 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
+        name: "starting-workspace",
+        hub: Some(|| super::worlds::workspace_start(test_hub::starts::starting)),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "started-workspace",
+        hub: Some(|| super::worlds::workspace_start(test_hub::starts::delivered)),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "workspace-start-chat-closed",
+        hub: Some(|| super::worlds::workspace_start(test_hub::starts::closed)),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "workspace-not-created",
+        hub: Some(|| super::worlds::workspace_start(test_hub::starts::not_made)),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "queued-workspace-start",
+        hub: Some(super::worlds::start_queued),
+        frame: QUEUE_OVER_A_QUESTION,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
         name: "following-pull-request",
         hub: Some(following_pull_request),
         frame: CHAT,

@@ -176,6 +176,26 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("more-follows")],
     },
     Screen {
+        name: "starting-workspace",
+        hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::starting)),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "started-workspace",
+        hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::delivered)),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "workspace-start-chat-closed",
+        hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::closed)),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "workspace-not-created",
+        hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::not_made)),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
         name: "following-pull-request",
         hub: Hub::Holds(worlds::following),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],

@@ -95,9 +95,9 @@ impl AppView {
     }
 
     /// The chat is chosen before its workspace shows, so no other chat there is read on the way.
-    fn open_chat(&mut self, at: WorkspaceId, chat: SessionId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_chat(&mut self, at: WorkspaceId, chat: SessionId, window: &mut Window, cx: &mut Context<Self>) {
         match self.panes.get(&at).cloned() {
-            Some(pane) => pane.update(cx, |p, cx| p.activate(chat, cx)),
+            Some(pane) => pane.update(cx, |p, cx| p.go_to_chat(chat, cx)),
             None => self.chat_to_show = Some((at.clone(), chat)),
         }
         self.open_workspace(at, cx);
