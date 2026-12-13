@@ -134,17 +134,21 @@ impl Phone {
         });
         let network = mobile::Told::on_wifi();
         let mut phone = Phone { cx, handle, app, reachable, network, _hub: live_hub, dir };
+        phone.wait_for_hub(hub);
+        phone
+    }
+
+    fn wait_for_hub(&mut self, hub: &Hub) {
         match hub {
             Hub::Holds(_) => {
-                phone.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
+                self.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
             }
             // The list stays held, so this connection never catches up.
             Hub::NeverAnswers => {
-                phone.until("the first snapshot", |phone| phone.cx.update(|cx| phone.app.read(cx).has_snapshot(cx)));
+                self.until("the first snapshot", |phone| phone.cx.update(|cx| phone.app.read(cx).has_snapshot(cx)));
             }
             Hub::Unpaired | Hub::Older | Hub::Unreachable => {}
         }
-        phone
     }
 
     fn step(&mut self, step: &Step) {
