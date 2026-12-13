@@ -131,6 +131,10 @@ impl Github {
     pub(super) async fn client(&self) -> Result<&Octocrab, ApiError> {
         self.client
             .get_or_try_init(|| async {
+                #[cfg(any(test, feature = "testing"))]
+                if let Some(client) = crate::stand_in::client(&self.config.api) {
+                    return Ok(client);
+                }
                 let builder = Octocrab::builder().base_uri(self.config.api.as_str()).map_err(|e| not_reached(&e))?;
                 builder.build().map_err(|e| not_reached(&e))
             })
