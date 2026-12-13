@@ -1,11 +1,11 @@
 # The microsandbox provider embeds microsandbox's library, and its workers dial the hub
 
-**Status:** Decided, built in part: a workspace runs in a sandbox made from a stock image, without base images.
+**Status:** Decided, built in part: a workspace runs in a sandbox made from a stock image, without base images. Where `msb` comes from is replaced by [provider-fetches-msb.md](provider-fetches-msb.md).
 **First recorded:** 2026-11-20, in #2115.
 
 The microsandbox provider runs each workspace in its own microVM on the hub's machine. Its program, `roundhouse-microsandbox`, is a separate one that the hub runs, as every provider's is (`providers-over-stdio.md`, `providers-reach-their-own-machines.md`), and calls microsandbox's Rust library, rather than running the `msb` command line and reading what it prints. The owner chose it on #2115.
 
-The library runs each VM in a separate process, `msb machine`, so only `msb` is signed with the hypervisor entitlement. The provider fetches `msb`, and the `libkrunfw` it loads, from microsandbox's own release of the library's version, as it starts, and checks them against a checksum this repository pins. The owner chose that on 2026-12-13, on #3817. `--msb` names another. *Unconfirmed:* no hub has run a provider that fetches them.
+The library runs each VM in a separate process, `msb machine`, so only `msb` is signed with the hypervisor entitlement. It comes from microsandbox's own install on the hub's machine, named with `--msb`.
 
 The provider only makes, starts, stops and destroys sandboxes. Each sandbox's worker dials the hub itself, with the ticket the hub gives at `start`, as `workers-dial-the-hub.md` says, so the provider is never in a worker's stream:
 - **A UDP port on the hub's machine is forwarded into each sandbox,** to the port the worker binds there. The worker advertises `127.0.0.1:<port>`, so the hub opens a direct path to it, since UDP from a VM out to its host never forms one, as #2451 found.
@@ -21,14 +21,10 @@ How a sandbox gets what a workspace needs, until #2198 settles it for every prov
 ## Chosen over
 
 - **Driving the `msb` command line,** which was known to work from a launch daemon (`docs/reference/launchd.md`). The library gives typed calls and errors.
-- **`msb` and `libkrunfw` in the provider's archive, or built into its program** with the library's `embed-binaries`. Either works with no network. But `libkrunfw` holds a Linux kernel, under GPL-2.0, which [no-strong-copyleft.md](no-strong-copyleft.md) keeps out of what ships, and whoever publishes it has to offer its source. In the archive, our release would also have to sign microsandbox's `msb`, which is signed ad hoc, for Apple to notarize it.
-- **`msb` from microsandbox's own install on the hub's machine,** which is how it was first built. Homebrew updates `msb` by itself, and the library refuses one newer than itself.
 - **Relaying the worker's stream through the library's `exec`,** as the provider did before workers dialed, which put it in every byte the worker sent.
 
 ## What it costs
 
 - **About a hundred crates** the rest of the workspace doesn't use. The provider is left out of the default members, so `cargo test` doesn't build them.
-- **A provider's first start, and its first after the library's version changes, needs GitHub,** for about 35 MB. A sandbox made meanwhile waits for it.
-- **A Mac runs an `msb` our release didn't sign,** as it did with Homebrew's.
-- **The checksums are pinned by hand,** so a change to the library's version changes them too. A test fails until the version beside them is the library's.
+- **`msb` has to be installed on the hub's machine,** at the library's version. Shipping it with the provider would need our release to sign it.
 - **A sandbox needs the internet to connect to its hub,** since a worker's connection starts through its hub's relay. Its data then goes over the forwarded port.

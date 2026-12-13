@@ -1,5 +1,5 @@
 //! The `msb` that runs the VMs and the `libkrunfw` beside it, which the provider fetches from microsandbox's own
-//! release, so a hub's machine needs neither installed. #3817 has why it fetches them rather than coming with them.
+//! release, so a hub's machine needs neither installed, as `docs/decisions/provider-fetches-msb.md` says.
 
 use std::fs::File;
 use std::io;
