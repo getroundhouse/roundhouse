@@ -10,7 +10,7 @@ pub const KEY: UpdateFeedKey = UpdateFeedKey::from_base64(match option_env!("ROU
     None => include_str!("../../update-feed.key").trim_ascii(),
 });
 
-/// As `tools/package/publish.py` names it. `None` where no hub is published, as on Windows, whose hub isn't installed
+/// As `tools/publish` names it. `None` where no hub is published, as on Windows, whose hub isn't installed
 /// as a service.
 pub const HUB_CHANNEL: Option<&str> = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
     Some("macos-arm64")

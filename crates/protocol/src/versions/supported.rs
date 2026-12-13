@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 /// Its JSON, `{"oldest":3,"newest":4}`, is how the update feed says which worker versions a release's hub speaks, as
-/// `tools/package/publish.py` writes it.
+/// `tools/publish` writes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Versions {
     pub oldest: u32,

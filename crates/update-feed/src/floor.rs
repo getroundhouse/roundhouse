@@ -14,7 +14,7 @@ pub struct Floor {
 pub const FLOOR: Option<Floor> = Some(Floor { release: "0.1.870", migrations: 72 });
 
 /// What a build says of itself in the update feed. `roundhoused worker-versions` prints it, and
-/// `tools/package/publish.py` reads that.
+/// `tools/publish` reads that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Floors {
     #[serde(flatten)]

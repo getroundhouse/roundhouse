@@ -24,7 +24,7 @@
 # `releases/`.
 #
 # To try updating from a feed other than the published one, package with ROUNDHOUSE_UPDATE_URL and
-# ROUNDHOUSE_UPDATE_KEY set, and publish to it with `publish.py`.
+# ROUNDHOUSE_UPDATE_KEY set, and publish to it with a `roundhouse-publish` built with that key set too.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -35,7 +35,7 @@ source "$HERE/vpk.sh"
 ICONSET="$ROOT/apps/desktop/icons/working.iconset"
 # The app's icon, which the hub's bundle holds too, each in its own Resources.
 ICON=AppIcon.icns
-# `publish.py` knows the feed and the downloads by this name.
+# `roundhouse-publish` knows the feed and the downloads by this name.
 CHANNEL=macos-arm64
 # Apart from the one in Hub.Info.plist, which says why it can't change, so a change to one alone fails the check.
 HUB_ID=dev.getroundhouse.hub

@@ -99,7 +99,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-# `publish.py` knows the feed and the downloads by the channel.
+# `roundhouse-publish` knows the feed and the downloads by the channel.
 case "$ARCH" in
   amd64) CHANNEL=win-amd64 RUNTIME=win-x64 VISUAL_CPP=vcredist143-x64 ;;
   arm64) CHANNEL=win-arm64 RUNTIME=win-arm64 VISUAL_CPP=vcredist143-arm64 ;;

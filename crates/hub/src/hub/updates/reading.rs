@@ -23,7 +23,7 @@ const ARCHIVE_STALLED: Duration = Duration::from_secs(30);
 pub struct UpdateFeed {
     pub base: String,
     pub key: UpdateFeedKey,
-    /// Which platform's feed, as `tools/package/publish.py` names it.
+    /// Which platform's feed, as `tools/publish` names it.
     pub channel: &'static str,
 }
 

@@ -1,4 +1,4 @@
-//! The record a release publishes beside its hub's archive, which `record` in `tools/package/publish.py` writes and the
+//! The record a release publishes beside its hub's archive, which `record` in `tools/publish` writes and the
 //! release workflow signs as it signs the feed. The feed stops listing a release long before the last hub on it has
 //! gone, and the record is where a hub reads its release's archives from then on.
 
@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::{Archive, Unsigned, UpdateFeedKey};
 
 /// The channel that publishes the hub whose daemon is the worker for machines of `target`, as
-/// `tools/package/publish.py` names it. Only Linux's, since only a Linux hub's archive holds the worker at its top.
+/// `tools/publish` names it. Only Linux's, since only a Linux hub's archive holds the worker at its top.
 pub fn hub_channel_for(target: &str) -> Option<&'static str> {
     match target {
         "x86_64-unknown-linux-gnu" => Some("linux-amd64"),
@@ -83,7 +83,7 @@ mod tests {
 
     const OF: HubRecord<'static> = HubRecord { version: "0.1.1", channel: "macos-arm64" };
 
-    /// The record `tools/package/publish.py` writes of the fixture feed's release, signed as the release workflow signs
+    /// The record `tools/publish` writes of the fixture feed's release, signed as the release workflow signs
     /// one. `tools/package/test_publish.py` checks it's what the script writes, so the two agree on its name and form.
     fn published() -> (Vec<u8>, Vec<u8>) {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixture");

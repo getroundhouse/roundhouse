@@ -1,6 +1,6 @@
 [package]
 name = "publish"
-description = "Publishes what a release's workflow built: for now, a platform's list of providers."
+description = "Publishes what a release's workflow built: a release as an update, and a platform's list of providers."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

@@ -37,7 +37,7 @@ unpack() {
 }
 
 # The file name and SHA-256 of the newest release's hub in the update feed on stdin, which is one line of JSON as
-# `tools/package/publish.py` writes it. Fails where it lists none.
+# `tools/publish` writes it. Fails where it lists none.
 newest_hub() {
   awk '
     function newer(a, b,    i, x, y) {
