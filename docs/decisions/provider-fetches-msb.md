@@ -3,7 +3,7 @@
 **Status:** Decided, built, and not run on a hub yet.
 **First recorded:** 2026-12-13, in #3817.
 
-The microsandbox provider fetches the `msb` that runs its VMs, and the `libkrunfw` that `msb` loads, from microsandbox's own release of its library's version. It checks the archive against a SHA-256 this repository pins, and keeps the pair in a folder of its own in microsandbox's home. The fetch starts as the provider does, and making or starting a sandbox waits for it. `--msb` names another `msb`, and then nothing is fetched. The owner chose it on 2026-12-13.
+The microsandbox provider fetches the `msb` that runs its VMs, and the `libkrunfw` that `msb` loads, from microsandbox's own release of its library's version. It checks the archive against a SHA-256 this repository pins, and keeps the pair in a separate folder in microsandbox's home. The fetch starts as the provider does, and making or starting a sandbox waits for it. `--msb` names another `msb`, and then nothing is fetched. The owner chose it on 2026-12-13.
 
 It replaces the part of [microsandbox-provider.md](microsandbox-provider.md) that has `msb` come from microsandbox's own install on the hub's machine. Homebrew updates that `msb` by itself, and the library refuses one newer than itself, so a hub's sandboxes could stop being made without the provider changing.
 
