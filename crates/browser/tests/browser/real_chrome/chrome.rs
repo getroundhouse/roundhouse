@@ -68,16 +68,27 @@ pub(super) fn openable(address: &str) -> Openable {
     Openable::parse(address).unwrap()
 }
 
-/// Returns once the page has started to load.
-pub(super) async fn visit(tab: &Tab, url: &str) {
+/// Chrome's navigation reply once the page has started to load.
+pub(super) async fn visit(tab: &Tab, url: &str) -> Value {
     let navigated = tab.send("Page.navigate", json!({ "url": url }), LIMIT).await.unwrap();
     assert_eq!(navigated.get("errorText"), None, "{url}: {navigated}");
+    navigated
 }
 
 /// Opens `url` in the tab, and returns once its page has loaded. [`Tab::navigate`] then waits for the page's network
 /// to go quiet, which Chrome says about a second after a load, so a test that isn't about that opens its page here.
 pub(super) async fn show(tab: &Tab, url: &str) {
-    visit(tab, url).await;
+    let mut events = tab.events();
+    let navigated = visit(tab, url).await;
+    // Chrome can answer the script below before the tab has heard which document to number elements on.
+    // A navigation within the same document has no new loader.
+    if let Some(loader) = navigated["loaderId"].as_str() {
+        waiting::task::until(LIMIT, format!("the tab never saw the navigation to {url}"), || {
+            std::iter::from_fn(|| events.try_recv().ok())
+                .any(|event| event.method == "Page.frameNavigated" && event.params["frame"]["loaderId"] == loader)
+        })
+        .await;
+    }
     waiting::task::until_ok_async(LIMIT, || async {
         let at = run(tab, "document.readyState + ' ' + location.href").await?;
         if at == format!("complete {url}") { Ok(()) } else { Err(format!("{url} hasn't loaded: {at}")) }
