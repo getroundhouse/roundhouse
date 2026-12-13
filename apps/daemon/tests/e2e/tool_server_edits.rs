@@ -6,11 +6,9 @@ use client_core::Connection;
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::event::EventBody;
-use protocol::model::{
-    Observation, Observed, SessionId, SessionStatus, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey,
-};
+use protocol::model::{Observation, Observed, SessionId, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
 
-use crate::support::{TestDaemon, calls, session_records, wait_for_status, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, calls, session_records, wait_for_turn_end, wait_until};
 use crate::tool_servers::{ANOTHER, CALL, KEY, Took, add, holding, stand_in};
 
 fn give_another_key(client: &Connection, url: &str, moves: bool) {
@@ -67,15 +65,14 @@ fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_on
     let (_, chat) = daemon.workspace(&client);
     let works = [("Found issue 7".to_string(), false)];
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
-    let gate = daemon.path("moved");
-    client.session_prompt(&chat.id, &format!("hang-until:{}; {CALL}", gate.display()), None).unwrap();
-    wait_for_status(&client, &chat.id, SessionStatus::Running);
+    let gate = Gate::new(&daemon, "moved");
+    calls::hold_before(&client, &chat.id, &gate, CALL);
 
     give_another_key(&client, &moved, true);
     wait_until("it to wait for the turn to end", || {
         said(&client, &chat.id).connects_again == Some(ConnectsAgain::WhenItsTurnEnds)
     });
-    std::fs::write(gate, "").unwrap();
+    gate.open();
 
     let events = wait_for_turn_end(&client, &chat.id, 2);
     assert_eq!(calls::results(&events).last(), Some(&works[0]));
