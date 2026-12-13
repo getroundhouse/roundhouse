@@ -61,7 +61,12 @@ const GIVEN: &str = r#"printf '%s\n%s\n' "$(git config --get include.path)" "$GH
 fn a_workspaces_git_on_the_local_provider_is_given_nothing_of_the_default() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
-    let daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    // The stand-in serves HTTP, so connecting the account needs no certificates from the machine.
+    let daemon = TestDaemon::start_with(vec![
+        (ENV_TEST_GITHUB_API, github.api()),
+        ("SSL_CERT_FILE", "no-such-file.pem".to_owned()),
+        ("SSL_CERT_DIR", "no-such-directory".to_owned()),
+    ]);
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{GIVEN}\n'''\n"));
     let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();

@@ -4686,6 +4686,7 @@ dependencies = [
  "base64 0.23.1",
  "fetching",
  "http",
+ "hyper-util",
  "jiff 1.1.0",
  "octocrab",
  "parking_lot",
