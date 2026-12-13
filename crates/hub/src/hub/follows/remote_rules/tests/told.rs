@@ -1,7 +1,7 @@
 //! A follow told through the queue, judged over reads as its pull requests change.
 
 use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of, pull_requests_of_mut};
-use protocol::model::{FollowNews, LeftQueue, ToldBy};
+use protocol::model::{FollowNews, LeftQueue, QueueRemovalReason, ToldBy};
 
 use super::super::{
     CheckState, Follow, FollowUntil, MergeState, Mergeability, PrState, PullRequestNumber, QueueState, already,
@@ -27,7 +27,7 @@ fn a_follow_told_through_the_queue_tells_the_queue_giving_up_once() {
             left_at_ms.map(|at_ms| LeftQueue { at_ms, reason: "failed_checks".into() });
         follow_on(&mut follow, &mut told, &now, at_ms)
     };
-    let left = vec![FollowNews::LeftQueue { pull_request: number(7) }];
+    let left = |reason| vec![FollowNews::LeftQueue { pull_request: number(7), reason: Some(reason) }];
 
     let giving_up = read(Some(QueueState::Unmergeable), None, 2);
     let taken_out = read(None, None, 3);
@@ -35,8 +35,16 @@ fn a_follow_told_through_the_queue_tells_the_queue_giving_up_once() {
     let read_again = read(None, Some(3), 5);
     let left_again = read(None, Some(6), 6);
 
-    assert_eq!((giving_up, taken_out, dated, read_again), (left.clone(), vec![], vec![], vec![]));
-    assert_eq!(left_again, left);
+    let giving_up_again = read(Some(QueueState::Unmergeable), Some(6), 7);
+    let requeued = read(Some(QueueState::Queued), Some(6), 8);
+    let dated_at_once = read(Some(QueueState::Unmergeable), Some(9), 9);
+
+    assert_eq!(giving_up, left(QueueRemovalReason::Unknown));
+    assert_eq!((taken_out, dated, read_again), (vec![], vec![], vec![]));
+    assert_eq!(left_again, left(QueueRemovalReason::FailedChecks));
+    assert_eq!(giving_up_again, left(QueueRemovalReason::Unknown), "the previous exit can't say why");
+    assert!(requeued.is_empty());
+    assert_eq!(dated_at_once, left(QueueRemovalReason::FailedChecks));
 }
 
 /// GitHub drops one that merged from those above it, or still lists it for a while, and neither moves what's above.
@@ -114,7 +122,11 @@ fn a_follow_told_through_the_queue_keeps_what_it_told_while_the_queue_has_it() {
     let left = read(None, Some(4), 4);
 
     assert_eq!(failed, [FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["checks".into()] }]);
-    assert_eq!((queued, left), (vec![], vec![FollowNews::LeftQueue { pull_request: number(7) }]));
+    assert!(queued.is_empty());
+    assert_eq!(
+        left,
+        [FollowNews::LeftQueue { pull_request: number(7), reason: Some(QueueRemovalReason::FailedChecks) }]
+    );
 }
 
 /// Its checks failing is told once for each revision they fail on, and again on one they failed on after they passed,
@@ -195,11 +207,15 @@ fn a_follow_started_while_queued_tells_only_what_github_dates_after() {
     start_told(&mut follow, &mut told, &started, 1);
     let mut left = started.clone();
     summary(&mut left.pull_requests[0]).queue = None;
-    history(&mut left.pull_requests[0]).left_queue = Some(LeftQueue { at_ms: 2, reason: "failed_checks".into() });
+    history(&mut left.pull_requests[0]).left_queue = Some(LeftQueue { at_ms: 2, reason: "manual".into() });
 
     let read = follow_on(&mut follow, &mut told, &left, 2);
 
-    assert_eq!(read, [FollowNews::LeftQueue { pull_request: number(7) }], "and not the changes asked for before");
+    assert_eq!(
+        read,
+        [FollowNews::LeftQueue { pull_request: number(7), reason: Some(QueueRemovalReason::Manual) }],
+        "and not the changes asked for before"
+    );
 }
 
 /// The same read can find a problem and end the follow, as a review asking for changes on #7 as its checks pass.

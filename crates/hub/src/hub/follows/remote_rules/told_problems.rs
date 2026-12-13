@@ -1,7 +1,9 @@
 //! Which of a pull request's problems a follow told through the queue hasn't told yet. Every one it has is checked,
 //! each by its own key, and one that a read shows clear is forgotten, so it's told again if it comes back.
 
-use protocol::model::{FollowNews, FollowUntil, MergeState, Mergeability, PrState, PullRequest, QueueState};
+use protocol::model::{
+    FollowNews, FollowUntil, MergeState, Mergeability, PrState, PullRequest, QueueRemovalReason, QueueState,
+};
 
 use super::outcomes::{linear, queued};
 use crate::store::{ToldOf, ToldProblem};
@@ -11,8 +13,7 @@ pub(super) fn newly_told(told: &mut ToldOf, row: &PullRequest, until: FollowUnti
     let present = present(row, until);
     // The queue takes out one it says it can't merge, which GitHub dates once it has, maybe a read or more later. That
     // exit is what was told, so the queue giving up stays told until GitHub dates it, or it's queued again.
-    let unmergeable = told.of_kind(&ToldProblem::Unmergeable).is_some()
-        || present.iter().any(|(now, _)| *now == ToldProblem::Unmergeable);
+    let unmergeable_told = told.of_kind(&ToldProblem::Unmergeable).is_some();
     let exit_dated =
         (present.iter()).any(|(now, _)| matches!(now, ToldProblem::LeftQueue { .. }) && is_new(told.of_kind(now), now));
     told.problems
@@ -22,7 +23,9 @@ pub(super) fn newly_told(told: &mut ToldOf, row: &PullRequest, until: FollowUnti
         if !is_new(told.of_kind(&problem), &problem) {
             continue;
         }
-        let exit_told = unmergeable && matches!(problem, ToldProblem::LeftQueue { .. });
+        // When both arrive together, only the dated removal can say why.
+        let exit_told = (unmergeable_told && matches!(problem, ToldProblem::LeftQueue { .. }))
+            || (exit_dated && problem == ToldProblem::Unmergeable);
         told.keep(problem);
         if !exit_told {
             news.push(said);
@@ -41,11 +44,17 @@ fn present(row: &PullRequest, until: FollowUntil) -> Vec<(ToldProblem, FollowNew
         return found;
     }
     if pr.queue == Some(QueueState::Unmergeable) {
-        found.push((ToldProblem::Unmergeable, FollowNews::LeftQueue { pull_request }));
+        found.push((
+            ToldProblem::Unmergeable,
+            FollowNews::LeftQueue { pull_request, reason: Some(QueueRemovalReason::Unknown) },
+        ));
     }
     let history = row.history_said();
-    if let Some(at_ms) = history.and_then(|history| history.left_queue.as_ref()).map(|left| left.at_ms) {
-        found.push((ToldProblem::LeftQueue { at_ms }, FollowNews::LeftQueue { pull_request }));
+    if let Some(left) = history.and_then(|history| history.left_queue.as_ref()) {
+        found.push((
+            ToldProblem::LeftQueue { at_ms: left.at_ms },
+            FollowNews::LeftQueue { pull_request, reason: Some(QueueRemovalReason::of(left)) },
+        ));
     }
     if let Some(at_ms) = history.and_then(|history| history.changes_requested_at_ms) {
         found.push((ToldProblem::ChangesRequested { at_ms }, FollowNews::ChangesRequested { pull_request }));

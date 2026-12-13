@@ -125,6 +125,23 @@ pub(super) fn number(n: u64) -> PullRequestNumber {
     PullRequestNumber::try_from(n).unwrap()
 }
 
+#[test]
+fn a_queue_removal_keeps_its_date_even_without_a_reason_and_a_merge_isnt_a_problem() {
+    let removal = |reason: Option<&str>| {
+        let mut pr = pull_request(7);
+        pr["timelineItems"]["nodes"] = json!([{"createdAt":"2026-01-01T00:00:00Z","reason":reason}]);
+        super::super::facets::history(&pr).unwrap().left_queue
+    };
+
+    let manual = removal(Some("manual")).unwrap();
+    let unnamed = removal(None).unwrap();
+
+    assert_eq!(manual.reason, "manual");
+    assert_eq!(unnamed.at_ms, manual.at_ms);
+    assert!(unnamed.reason.is_empty());
+    assert_eq!(removal(Some("merged")), None);
+}
+
 #[tokio::test]
 async fn a_read_takes_in_what_is_under_it_reads_every_page_and_confirms_nothing_moved() {
     let (read, queries) = read(rounds(unmoved()), vec![ask("project", &[7])]).await;

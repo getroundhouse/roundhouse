@@ -200,8 +200,8 @@ fn news_line(
     muted: Hsla,
     window: &Window,
 ) -> impl IntoElement {
-    let NewsWords { title, pull_requests, checks, ended } = words;
-    let after = checks.or_else(|| ended.map(|ended| format!("{APART}{ended}")));
+    let NewsWords { title, pull_requests, checks, reason } = words;
+    let after = checks.or_else(|| reason.map(|reason| format!("{APART}{reason}")));
     h_flex()
         .flex_1()
         .min_w_0()

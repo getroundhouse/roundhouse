@@ -1,12 +1,12 @@
 //! A follow's news, as the chat's line says it.
 
-use protocol::model::{FollowNews, FollowUntil, PullRequestNumber};
+use protocol::model::{FollowNews, FollowUntil, PullRequestNumber, QueueRemovalReason};
 
 /// What sets a note apart from what's before it on its row, kept with the note's first word.
 pub const APART: &str = "\u{b7}\u{a0}";
 
 /// A follow's news as the chat's line says it: titled by what happened, then the pull request it's about, then which
-/// checks failed, or why it stopped following. An end that's something happening to a pull request is titled by that
+/// checks failed or why it happened. An end that's something happening to a pull request is titled by that
 /// alone, since the follow's line going says the follow is over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewsWords {
@@ -15,8 +15,8 @@ pub struct NewsWords {
     pub pull_requests: Vec<PullRequestNumber>,
     /// By name.
     pub checks: Option<String>,
-    /// Why it stopped following, for an end that isn't something happening to a pull request.
-    pub ended: Option<&'static str>,
+    /// Why the pull request left the merge queue or the follow stopped.
+    pub reason: Option<&'static str>,
 }
 
 /// `None` for news this build doesn't know.
@@ -25,16 +25,16 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
         title,
         pull_requests: vec![*pull_request],
         checks: None,
-        ended: None,
+        reason: None,
     };
     let ending = |title, pull_requests: &[PullRequestNumber]| NewsWords {
         title,
         pull_requests: pull_requests.to_vec(),
         checks: None,
-        ended: None,
+        reason: None,
     };
     let stopped = |why, pull_requests: &[PullRequestNumber]| NewsWords {
-        ended: Some(why),
+        reason: Some(why),
         ..ending("Stopped following", pull_requests)
     };
     Some(match news {
@@ -43,7 +43,16 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
         }
         FollowNews::Conflicts { pull_request } => about("Conflicts", pull_request),
         FollowNews::ChangesRequested { pull_request } => about("Changes requested", pull_request),
-        FollowNews::LeftQueue { pull_request } => about("Left the merge queue", pull_request),
+        FollowNews::LeftQueue { pull_request, reason } => NewsWords {
+            reason: reason.map(|reason| match reason {
+                QueueRemovalReason::FailedChecks => "Checks failed",
+                QueueRemovalReason::MergeConflict => "Merge conflict",
+                QueueRemovalReason::Manual => "Manually removed",
+                QueueRemovalReason::StackInvalidated => "Stack invalidated",
+                QueueRemovalReason::Unknown => "Reason unknown",
+            }),
+            ..about("Left the merge queue", pull_request)
+        },
         FollowNews::Draft { pull_request } => about("Draft", pull_request),
         FollowNews::NeedsRebase { pull_request } => about("Needs a rebase", pull_request),
         FollowNews::StackChanged { pull_request } => about("Stack changed", pull_request),
@@ -51,7 +60,7 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
             title: "Couldn't read GitHub",
             pull_requests: pull_request.iter().copied().collect(),
             checks: None,
-            ended: None,
+            reason: None,
         },
         FollowNews::Reached { until, pull_requests } => ending(reached(*until), pull_requests),
         FollowNews::Closed { pull_request } => ending("Closed", std::slice::from_ref(pull_request)),
@@ -88,8 +97,8 @@ impl NewsWords {
             Some(checks) => format!("{named}: {checks}"),
             None => named,
         };
-        match self.ended {
-            Some(ended) => format!("{checked} {APART}{ended}"),
+        match self.reason {
+            Some(reason) => format!("{checked} {APART}{reason}"),
             None => checked,
         }
     }

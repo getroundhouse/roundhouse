@@ -115,7 +115,7 @@ impl QueueState {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LeftQueue {
     pub at_ms: i64,
-    /// GitHub's word for why, such as `failed_checks` or `manual`, from no fixed list.
+    /// GitHub's word for why, such as `failed_checks` or `manual`, or empty when it gives none.
     pub reason: String,
 }
 
