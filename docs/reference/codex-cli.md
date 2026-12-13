@@ -76,8 +76,6 @@ On ARM64 Linux, both [Codex 0.177.4 archives](https://github.com/openai/codex/re
 - **`codex-aarch64-unknown-linux-musl.tar.gz` contains only the CLI.** The tool reported a missing `codex-code-mode-host`. No `commandExecution` item arrived.
 - **`codex-package-aarch64-unknown-linux-musl.tar.gz` includes the host.** With the package layout intact, the command's completed item held `probe-42` and exit code 0.
 
-With the full package and `sandbox: read-only`, Bubblewrap couldn't create a namespace in the container. The command's item reported exit code 1. This leaves read-only commands in a Microsandbox VM untested.
-
 The scripted model invoked `functions.exec` as a Responses API `custom_tool_call`, with JavaScript calling `tools.exec_command`. App-server exposed the nested shell operation as `commandExecution`. The model's tool definitions were in an `additional_tools` input item, not a top-level `tools` array. The scripted API must accept the request the CLI actually sends.
 
 An `exec_command` can yield a session while its command keeps running. Its `processId` on the app-server item is a tool-session identifier: the command's own `$$` was recorded separately to check whether the OS process survived an interrupt.

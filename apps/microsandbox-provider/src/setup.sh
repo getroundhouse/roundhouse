@@ -16,9 +16,12 @@ mkdir -p /opt/roundhouse
 
 # The newest release of each agent's command line, into the user's ~/.local/bin.
 su - roundhouse -c 'command -v ~/.local/bin/claude > /dev/null || curl -fsSL https://claude.ai/install.sh | bash'
+
+# Code Mode needs its host beside the CLI. Keep the package together and link the CLI only once it's unpacked.
 arch="$(uname -m)"
 su - roundhouse -c "test -x ~/.local/bin/codex || {
-    mkdir -p ~/.local/bin && cd ~/.local/bin &&
-    curl -fsSL https://github.com/openai/codex/releases/latest/download/codex-$arch-unknown-linux-musl.tar.gz | tar -xz &&
-    mv codex-$arch-unknown-linux-musl codex
+    mkdir -p ~/.local/bin ~/.local/share/codex && cd ~/.local/share/codex &&
+    curl -fsSL https://github.com/openai/codex/releases/latest/download/codex-package-$arch-unknown-linux-musl.tar.gz | tar -xz &&
+    test -x bin/codex && test -x bin/codex-code-mode-host &&
+    ln -s ../share/codex/bin/codex ~/.local/bin/codex
 }"
