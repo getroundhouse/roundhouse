@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -101,9 +101,15 @@ pub(super) struct Counted {
     pub(super) on_its_way: HashMap<DraftKey, String>,
     /// The hub's copy as it kept a change from here, or one this client took from a record, whichever is newer.
     pub(super) agreed: HashMap<DraftKey, Agreed>,
-    /// Composers whose last change from here the hub refused as typed before its copy. The record's draft shows in
-    /// place of this client's, even what it agreed on, until it takes a record or the hub keeps a later change.
-    pub(super) overruled: HashSet<DraftKey>,
+    /// Show the record once it includes the change we saw on replay. A refused composer can take any revision.
+    pub(super) overruled: HashMap<DraftKey, Rev>,
+}
+
+impl Counted {
+    pub(super) fn forget_dialog(&mut self) {
+        self.agreed.remove(&DraftKey::NewWorkspace);
+        self.overruled.remove(&DraftKey::NewWorkspace);
+    }
 }
 
 #[derive(Clone)]
@@ -175,7 +181,7 @@ impl Drafts {
 
     /// The dialog's agreed copy goes, since it's the same draft on every hub, and another hub's revisions can be lower.
     pub(crate) fn reconnect(&self, connection: &Connection) {
-        self.counts.lock().agreed.remove(&DraftKey::NewWorkspace);
+        self.counts.lock().forget_dialog();
         let _ = self.requests.send(Request::Reconnect(connection.clone()));
     }
 
@@ -222,8 +228,8 @@ impl Drafts {
         if counts.unkept.contains_key(&kept.key) {
             return false;
         }
-        if counts.overruled.contains(&kept.key) {
-            return true;
+        if let Some(rev) = counts.overruled.get(&kept.key) {
+            return kept.copy.rev >= *rev;
         }
         match counts.agreed.get(&kept.key) {
             Some(agreed) => kept.copy.rev > agreed.rev && kept.copy.said != agreed.said,

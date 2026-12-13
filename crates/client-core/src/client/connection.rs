@@ -278,6 +278,13 @@ impl Connection {
 
     /// A reconnect must reach the same hub and must never silently downgrade the guarantee.
     pub fn call_prepared<R: Request>(&self, prepared: &Prepared<R>) -> Result<R::Reply> {
+        self.try_call_prepared(prepared).unwrap_or_else(|| {
+            Err(ClientError::Api(ApiError::new(ErrorCode::Unavailable, "this call can no longer be safely retried")))
+        })
+    }
+
+    /// None means this connection cannot send it. The keeper can still hold the edit for a reconnect.
+    pub(crate) fn try_call_prepared<R: Request>(&self, prepared: &Prepared<R>) -> Option<Result<R::Reply>> {
         let same_hub = prepared.origin.ptr_eq(&Arc::downgrade(&self.closer))
             || prepared.hub_key.as_ref().is_some_and(|key| self.closer.hub_key().as_ref() == Some(key));
         if self.inner.durable.get().is_none()
@@ -285,12 +292,9 @@ impl Connection {
             || !same_hub
             || !prepared.made.elapsed().is_ok_and(|age| age < protocol::rpc::RETRY_WINDOW)
         {
-            return Err(ClientError::Api(ApiError::new(
-                ErrorCode::Unavailable,
-                "this call can no longer be safely retried",
-            )));
+            return None;
         }
-        self.invoke::<R>(&prepared.call, None)
+        Some(self.invoke::<R>(&prepared.call, None))
     }
 
     /// Sends now, in order with what's sent after it, and waits for the reply only when asked, for a thread that

@@ -9,6 +9,7 @@ use crate::{Connection, FileToSend};
 
 mod keeper;
 mod read_back;
+mod save;
 #[cfg(test)]
 mod tests;
 

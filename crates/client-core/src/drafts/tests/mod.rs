@@ -6,6 +6,7 @@ mod decisions_and_comments;
 mod elsewhere;
 mod kinds;
 mod new_workspace;
+mod retries;
 mod typed_last;
 
 mod keeping;
