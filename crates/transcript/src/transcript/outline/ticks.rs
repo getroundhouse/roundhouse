@@ -3,6 +3,8 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use client_core::follows::{Subject, words};
+use client_core::records::Snapshot;
 use client_core::session_log::SessionLog;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -92,6 +94,8 @@ impl Line {
 #[derive(Default)]
 pub(in super::super) struct Outline {
     pub(super) changes: u64,
+    names: Vec<Subject>,
+    renamed: bool,
     /// How many proposals there were and the newest revision, as of the last read, so an answer's line takes its
     /// proposal's title, and what was said to it, once its record has them.
     pub(super) proposals: (usize, Option<Rev>),
@@ -100,11 +104,23 @@ pub(in super::super) struct Outline {
 }
 
 impl Outline {
-    pub(super) fn read(&mut self, log: &SessionLog, proposals: &HashMap<ProposalId, Arc<Proposal>>) -> Rc<[Line]> {
+    pub(in super::super) fn names_changed(&mut self, before: &Snapshot, now: &Snapshot) -> bool {
+        self.renamed |= self.names.iter().any(|subject| subject.live_name(before) != subject.live_name(now));
+        self.renamed
+    }
+
+    pub(super) fn read(
+        &mut self,
+        log: &SessionLog,
+        proposals: &HashMap<ProposalId, Arc<Proposal>>,
+        records: &Snapshot,
+    ) -> Rc<[Line]> {
         let changed = {
             let known = (proposals.len(), proposals.values().map(|proposal| proposal.rev).max());
-            let changed = log.outline_changes() != self.changes || known != self.proposals;
+            let changed = self.renamed || log.outline_changes() != self.changes || known != self.proposals;
             if changed {
+                self.names.clear();
+                self.renamed = false;
                 let mut number = 0;
                 let prompts = log.prompt_lines().map(|line| {
                     let told = |icon, said| Kind::Told { line: line.clone(), icon, said };
@@ -113,7 +129,17 @@ impl Outline {
                             told(crate::PROPOSAL_ICON, answered(proposals.get(proposal).map(Arc::as_ref), *revision))
                         }
                         PromptFrom::Follow { news, .. } => {
-                            told(crate::follow_news_icon(news), crate::rows::follow_news_said(news, line.text()))
+                            let said = match words(news) {
+                                Some(words) => {
+                                    let said = words.in_a_line(records);
+                                    if words.subject.is_live() {
+                                        self.names.push(words.subject);
+                                    }
+                                    said
+                                }
+                                None => line.text().trim().to_string(),
+                            };
+                            told(crate::follow_news_icon(news), said)
                         }
                         PromptFrom::Person | PromptFrom::Session { .. } | PromptFrom::Unknown => {
                             number += 1;
@@ -167,6 +193,11 @@ impl Jumps {
 }
 
 impl Transcript {
+    pub(super) fn outline_lines(&mut self) -> Rc<[Line]> {
+        let m = self.model.borrow();
+        self.outline.read(&self.log, &m.proposals_by_id, &m.records)
+    }
+
     /// One prompt is enough, since a long turn takes it far above the screen, and the list is the way back up to it.
     /// Compactions with no prompt aren't, since one is never the prompt being read.
     pub(in super::super) fn with_outline(
@@ -177,7 +208,7 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> Div {
         let around = div().relative().size_full();
-        let lines = self.outline.read(&self.log, &self.model.borrow().proposals_by_id);
+        let lines = self.outline_lines();
         if !lines.iter().any(Line::is_prompt) {
             return around.child(chat);
         }

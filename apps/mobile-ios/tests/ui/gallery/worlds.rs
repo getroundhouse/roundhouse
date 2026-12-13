@@ -21,6 +21,16 @@ pub(super) fn empty() -> TestHub {
     hub
 }
 
+pub(super) fn workspace_start<T>(seed: impl FnOnce(&TestHub, &WorkspaceId) -> T) -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.update_workspace(&focus, |workspace| {
+        workspace.title = Title::tidied("Parser cleanup");
+        workspace.branch = "parser-cleanup".into();
+    });
+    seed(&hub, &focus);
+    hub
+}
+
 fn workspaces() -> (TestHub, WorkspaceId) {
     workspaces_in(TestHub::new())
 }

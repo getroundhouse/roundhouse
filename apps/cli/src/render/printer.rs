@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use client_core::calls::{Recorded, Returned, first_line};
+use client_core::follows::Subject;
+use client_core::records::Snapshot;
 use client_core::tool_servers::ToolServerNames;
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
@@ -10,8 +12,7 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{
     AgentTask, CompactionOutcome, ContentBlock, Denied, EventBody, SessionEvent, TaskOutcome, TurnOutcome,
 };
-use protocol::link::Link;
-use protocol::model::{ApprovalId, MessageId, Seq, SubagentId, TaskId};
+use protocol::model::{ApprovalId, MessageId, Seq, SessionId, SubagentId, TaskId, ToolUseId};
 use protocol::prompt::PromptFrom;
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
 
@@ -30,13 +31,14 @@ pub(crate) struct Printer {
     /// task twice, since it only learns it's a monitor after the first list.
     pub(super) background: Option<String>,
     pub(super) subagents: HashMap<SubagentId, String>,
+    pub(crate) records: Snapshot,
     pub(super) servers: ToolServerNames,
     pub(super) asked: HashMap<ApprovalId, Vec<Question>>,
 }
 
 impl Printer {
-    pub(crate) fn naming(servers: ToolServerNames) -> Self {
-        Self { servers, ..Self::default() }
+    pub(crate) fn naming(records: Snapshot, session: &SessionId) -> Self {
+        Self { servers: records.tool_server_names(session), records, ..Self::default() }
     }
 
     pub(super) fn turn_ended(
@@ -63,7 +65,7 @@ impl Printer {
     }
 
     pub(super) fn prompt(&mut self, seq: Seq, from: &PromptFrom, text: &str, attachments: &[Attachment]) {
-        self.line(seq, &prompted(from, text, attachments));
+        self.line(seq, &prompted(&self.records, from, text, attachments));
     }
 
     pub(super) fn ready(&mut self, seq: Seq, model: Option<&str>, mode: Option<ApprovalMode>, cwd: Option<&str>) {
@@ -86,13 +88,13 @@ impl Printer {
                 for (position, block) in blocks.iter().enumerate() {
                     match (block, self.streamed(message_id.as_ref(), *first_index, position)) {
                         (ContentBlock::Text { text, .. }, Some(printed)) => self.rest(text, printed),
-                        _ => self.block(event.seq, block),
+                        _ => self.block(event, block),
                     }
                 }
             }
             EventBody::AgentUser { blocks, .. } => {
                 for block in blocks {
-                    self.block(event.seq, block);
+                    self.block(event, block);
                 }
             }
             EventBody::TurnEnded { outcome, duration_ms, cost_usd, errors, .. } => {
@@ -188,15 +190,26 @@ impl Printer {
         (self.background.as_ref() != Some(&line)).then(|| self.background.insert(line).clone())
     }
 
-    pub(super) fn block(&mut self, seq: Seq, block: &ContentBlock) {
+    pub(super) fn tool(&self, caller: &SessionId, id: &ToolUseId, call: Recorded<'_>) -> String {
+        let Some(workspace) = self.records.workspace_starts(caller).and_then(|starts| starts.get(id)) else {
+            return called(call);
+        };
+        let title = format!("Started {}", Subject::Workspace(workspace.clone()).with_link(&self.records));
+        let prompt = call.input().get("prompt").and_then(serde_json::Value::as_str);
+        about(&title, prompt.map(|text| first_line(text).to_string()))
+    }
+
+    fn block(&mut self, event: &SessionEvent, block: &ContentBlock) {
+        let seq = event.seq;
         match block {
             ContentBlock::Text { text, .. } => self.line(seq, text),
             ContentBlock::Thinking { text } if !text.is_empty() => {
                 self.line(seq, &format!("(thinking) {}", first_line(text)));
             }
-            ContentBlock::Call { .. } => {
+            ContentBlock::Call { id, .. } => {
                 if let Some(call) = Recorded::of(block) {
-                    self.line(seq, &format!("tool {}", called(call)));
+                    let line = self.tool(&event.session_id, id, call);
+                    self.line(seq, &format!("tool {line}"));
                 }
             }
             ContentBlock::CallResult { .. } => {
@@ -356,7 +369,7 @@ pub(super) fn how_it_ended(outcome: TaskOutcome) -> &'static str {
     }
 }
 
-pub(super) fn prompted(from: &PromptFrom, text: &str, attachments: &[Attachment]) -> String {
+pub(super) fn prompted(records: &Snapshot, from: &PromptFrom, text: &str, attachments: &[Attachment]) -> String {
     let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
     let carried = if names.is_empty() { String::new() } else { format!(" [attached: {}]", names.join(", ")) };
     let who = match from {
@@ -364,10 +377,10 @@ pub(super) fn prompted(from: &PromptFrom, text: &str, attachments: &[Attachment]
         PromptFrom::ProposalResponse { .. } => "hub, with your response".to_string(),
         // In the app's words, which name what happened, rather than in what the hub told the agent.
         PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
-            return format!("hub: {}{carried}", words.in_a_line());
+            return format!("hub: {}{carried}", words.with_link(records));
         }
-        // By the chat's link, where the app draws the chat's chip.
-        PromptFrom::Session { session } => format!("chat {}", Link::Session(session.clone())),
+        // The name and link of the chat the app draws a chip for.
+        PromptFrom::Session { session } => format!("chat {}", Subject::Chat(session.clone()).with_link(records)),
         PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub".to_string(),
     };
     format!("{who}: {text}{carried}")

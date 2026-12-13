@@ -40,6 +40,7 @@ gpui_kit::assets::icon_assets!(
         MailOpen,
         MessageCircleQuestionMark,
         MessageSquare,
+        MessagesSquare,
         NotebookPen,
         Pencil,
         PencilSparkles,

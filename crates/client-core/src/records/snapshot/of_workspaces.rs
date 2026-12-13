@@ -1,9 +1,16 @@
-use protocol::model::{Branches, Observation, ObservationKey, Workspace};
+use std::collections::HashMap;
+
+use protocol::model::{Branches, Observation, ObservationKey, SessionId, ToolUseId, Workspace, WorkspaceId};
 
 use super::Snapshot;
 use super::observed::said;
 
 impl Snapshot {
+    /// Only the calling chat can match a tool call to the workspace it started.
+    pub fn workspace_starts(&self, caller: &SessionId) -> Option<&HashMap<ToolUseId, WorkspaceId>> {
+        self.records.starts.get(caller)
+    }
+
     /// `None` until its worker has said, and while nothing follows the workspace.
     pub fn workspace_branches<'a>(&'a self, workspace: &'a Workspace) -> Option<&'a Branches> {
         let key = ObservationKey::WorkspaceBranches { workspace_id: workspace.id.clone() };

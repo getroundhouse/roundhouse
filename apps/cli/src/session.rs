@@ -5,6 +5,7 @@ use client_core::{Agents, Connection, Ended, SubscriptionItem};
 use protocol::capability::settings::{Effort, Settings};
 use protocol::event::EventBody;
 use protocol::model::{AgentDescription, AgentKind, Seq, Session, SessionId};
+use protocol::prompt::PromptFrom;
 
 use crate::args::SessionCmd;
 use crate::modes::mode_name;
@@ -70,7 +71,7 @@ pub(crate) fn session_command(client: &Connection, command: SessionCmd) -> anyho
 }
 
 fn printer(client: &Connection, session: &SessionId) -> anyhow::Result<render::Printer> {
-    Ok(render::Printer::naming(held(client.records()?).tool_server_names(session)))
+    Ok(render::Printer::naming(held(client.records()?), session))
 }
 
 pub(crate) fn print_log(client: &Connection, session: &str, from: Seq, limit: u32, raw: bool) -> anyhow::Result<()> {
@@ -149,6 +150,15 @@ pub(crate) fn follow(
                     if json {
                         println!("{}", serde_json::to_string(&event)?);
                     } else {
+                        // The workspace and its first chat may both have been made since we attached.
+                        if let EventBody::UserPrompt { from: PromptFrom::Follow { news, .. }, .. } = &event.body
+                            && let Some(words) = client_core::follows::words(news)
+                            && words.subject.is_live()
+                            && words.subject.live_name(&printer.records).is_none()
+                            && let Ok(records) = client.records()
+                        {
+                            printer.records = held(records);
+                        }
                         printer.event(&event);
                     }
                     matches!(

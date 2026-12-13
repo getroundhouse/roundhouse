@@ -4,7 +4,8 @@ use protocol::model::{
     QueueRemovalReason, QueueState, WaitRead,
 };
 
-use super::{NewsWords, stands, words};
+use super::{Detail, NewsWords, Subject, stands, words};
+use crate::records::{HubRecords, Snapshot};
 
 fn number(n: u64) -> PullRequestNumber {
     PullRequestNumber::try_from(n).unwrap()
@@ -83,9 +84,8 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
         failed,
         NewsWords {
             title: "Checks failed",
-            pull_requests: vec![number(12)],
-            checks: Some("lint, test".into()),
-            reason: None
+            subject: Subject::PullRequests(vec![number(12)]),
+            detail: Some(Detail::Summary("lint, test".into())),
         }
     );
     let lines = [
@@ -101,7 +101,7 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
         words(&stopped).unwrap(),
         words(&timed_out).unwrap(),
     ]
-    .map(|words| words.in_a_line());
+    .map(|words| words.in_a_line(&Snapshot::default()));
     assert_eq!(
         lines,
         [
@@ -120,4 +120,52 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
         "an end that's something happening to a pull request is titled by that alone"
     );
     assert_eq!(words(&FollowNews::Unknown), None, "news a newer hub told");
+}
+
+#[test]
+fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_delivery() {
+    use protocol::model::{PromptDrop, Record, SetupStatus, Title};
+
+    let mut held = HubRecords::default();
+    let mut workspace = protocol::fixtures::workspace("w");
+    workspace.name = "lisbon".into();
+    let mut chat = protocol::fixtures::session("s");
+    chat.title = Some(Title::typed("Fix JSON parsing").unwrap());
+    let (w, s) = (workspace.id.clone(), chat.id.clone());
+    held.apply_record(Record::Workspace(workspace));
+    held.apply_record(Record::Session(chat));
+    let records = held.snapshot();
+    let says = |news| words(&news).unwrap().in_a_line(&records);
+    let sent = |setup| FollowNews::PromptTaken { workspace: w.clone(), session: s.clone(), setup };
+    let missed = |session, why| FollowNews::PromptDropped { workspace: w.clone(), session, why };
+    let setup = SetupStatus::Failed { code: Some(1) };
+    assert_eq!(says(sent(SetupStatus::Succeeded)), "Prompt sent Fix JSON parsing");
+    assert_eq!(says(sent(setup)), "Prompt sent Fix JSON parsing ·\u{a0}setup failed (exit 1)");
+    assert_eq!(says(sent(SetupStatus::Failed { code: None })), "Prompt sent Fix JSON parsing ·\u{a0}setup stopped");
+    assert_eq!(says(missed(None, PromptDrop::Archived)), "Prompt not sent lisbon ·\u{a0}workspace archived");
+    for (why, reason) in [
+        (PromptDrop::Archived, "workspace archived"),
+        (PromptDrop::ChatClosed, "chat closed"),
+        (PromptDrop::Removed, "removed from queue"),
+        (PromptDrop::NotTaken, "agent couldn’t accept it"),
+    ] {
+        assert_eq!(says(missed(Some(s.clone()), why)), format!("Prompt not sent Fix JSON parsing ·\u{a0}{reason}"));
+    }
+    assert_eq!(says(missed(None, PromptDrop::Unknown)), "Prompt not sent lisbon");
+    assert_eq!(says(missed(Some(s.clone()), PromptDrop::Unknown)), "Prompt not sent Fix JSON parsing");
+    let refused = FollowNews::SettingsRefused { workspace: w.clone(), session: s.clone(), why: "No such model".into() };
+    assert_eq!(says(refused), "Prompt not sent Fix JSON parsing: No such model");
+    let failed = FollowNews::ChatNotStarted { workspace: w.clone(), why: "Couldn’t save the chat".into() };
+    assert_eq!(says(failed), "Chat not started lisbon: Couldn’t save the chat");
+    let stopped = FollowNews::StoppedByPerson { workspace: Some(w), pull_requests: vec![] };
+    assert_eq!(says(stopped), "Stopped following lisbon ·\u{a0}by you");
+}
+
+#[test]
+fn failed_creation_keeps_the_last_name_without_offering_a_dead_link() {
+    let missing = FollowNews::NotMade { workspace: "w".into(), name: "lisbon".into(), why: "Branch missing".into() };
+    let restart = FollowNews::CutOff { workspace: "w".into(), name: "lisbon".into() };
+    let records = Snapshot::default();
+    assert_eq!(words(&missing).unwrap().with_link(&records), "Couldn’t create lisbon: Branch missing");
+    assert_eq!(words(&restart).unwrap().in_a_line(&records), "Couldn’t create lisbon ·\u{a0}hub restarted");
 }

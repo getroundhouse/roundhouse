@@ -35,6 +35,39 @@ pub(super) fn draw(
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
+/// Keep the call's input and output under the line, including the whole prompt.
+pub(super) fn started(
+    workspace: &client_ui::LiveChip,
+    input: &Value,
+    answer: Option<&Answer>,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let chip = toggle.shared.chip(workspace, toggle.key.element("started-workspace"));
+    let destination = workspace.destination().cloned();
+    let go = toggle.shared.go_to();
+    let open = line::open_button(toggle.key.element("open-workspace")).off(destination.is_none()).when_some(
+        destination,
+        |button, target| {
+            button.on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                go(target.clone(), cx);
+            })
+        },
+    );
+    let summary =
+        input.get("prompt").and_then(Value::as_str).and_then(|text| line::start_while_closed(text, toggle.open));
+    let line = call_line(toggle.line_id(), IconName::AppWindow, "Started")
+        .chip(chip)
+        .when_some(summary, CallLine::summary)
+        .accessibility_label(format!("Started {}", workspace.name()))
+        .action(open)
+        .shows_output(true);
+    let opened = || Some(opened(input, answer, toggle, window, cx).into_any_element());
+    line::drawn(line, answer, opened, toggle, window, cx)
+}
+
 pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     if other.tool.is_some() {
         gather.plain(key, Text::Title, &other.title);

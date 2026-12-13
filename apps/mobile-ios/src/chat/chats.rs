@@ -99,7 +99,7 @@ impl ChatView {
         }));
     }
 
-    fn reopen(&mut self, id: SessionId, cx: &mut Context<Self>) {
+    pub(super) fn reopen(&mut self, id: SessionId, cx: &mut Context<Self>) {
         let reopened = self.hub.ask(SessionReopen { id });
         self.opening = Some(cx.spawn(async move |this, cx| {
             let reopened = reopened.recv().await;

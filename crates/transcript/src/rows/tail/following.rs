@@ -120,7 +120,16 @@ impl FollowLine {
 }
 
 pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> BackgroundLine {
-    let OpenFollow { follow, read } = open;
+    let OpenFollow { follow, read, start } = open;
+    if let Some((chip, stage)) = start {
+        let label = format!("Following the start of {}, {stage}", chip.name());
+        let id = ElementId::Name(format!("follow-workspace/{}", follow.id).into());
+        let line =
+            follow_line(follow.id.as_str().to_string(), *stage).chip(shared.chip(chip, id)).accessibility_label(label);
+        let mut line = stops(line, follow, shared).into_line(window, cx);
+        line.pointed_at = "Until the new agent gets the prompt";
+        return line;
+    }
     let FollowOf::PullRequests(of) = &follow.of else {
         // One a newer hub follows says only that it follows.
         return stops(follow_line(follow.id.as_str().to_string(), "").accessibility_label("Following"), follow, shared)
@@ -156,6 +165,14 @@ fn stops(line: FollowLine, follow: &Follow, shared: &Shared) -> FollowLine {
 /// One chip per follow so the count, including the overflow, always counts follows. A failing PR in a stack takes
 /// precedence over the first requested PR. A failed refresh doesn't assert a stale failure.
 pub(super) fn preview(open: &OpenFollow, shared: &Shared) -> Option<super::FollowChip> {
+    if let Some((chip, _)) = &open.start {
+        let id = ElementId::Name(format!("follow-preview/{}", open.follow.id).into());
+        let (chip, go, moving) = (chip.clone(), shared.go_to(), shared.moving.clone());
+        return Some(super::FollowChip {
+            chip: Box::new(move || chip.chip(id.clone(), go.clone()).marks_painted_by(&moving).into_any_element()),
+            failure: None,
+        });
+    }
     let FollowOf::PullRequests(of) = &open.follow.of else { return None };
     let failed = open.read.as_ref().filter(|read| read.read_error.is_none()).and_then(|read| {
         read.pull_requests.iter().find_map(|pr| {

@@ -8,7 +8,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{RowSize, Space, Type, Typeset as _};
-use protocol::model::{Project, Session, Workspace, WorkspaceId};
+use protocol::model::{Project, Session, SessionId, Workspace, WorkspaceId};
 
 use super::{Followed, MobileApp, Panel};
 use crate::chat::ChatView;
@@ -103,7 +103,7 @@ impl MobileApp {
             .child(look::mark(signal, work, look::Size::Row, cx))
             .child(name)
             .opens()
-            .on_click(cx.listener(move |app, _, window, cx| app.open_workspace(&id, window, cx)))
+            .on_click(cx.listener(move |app, _, window, cx| app.open_workspace(&id, None, window, cx)))
             .when(ready, |row| {
                 row.right_click_menu(self.workspace_menu(workspace, records.sessions(&workspace.id), cx))
             })
@@ -111,12 +111,25 @@ impl MobileApp {
     }
 
     /// Needs a connection, since the chat reads its history from the hub.
-    pub(super) fn open_workspace(&mut self, id: &WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_workspace(
+        &mut self,
+        id: &WorkspaceId,
+        requested: Option<&SessionId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(link) = self.link() else { return };
         let Some(hub) = link.read(cx).ready() else { return };
         let records = hub.feed.snapshot();
         let Some(workspace) = records.workspace(id).cloned() else { return };
-        let session = Session::last_worked_in(records.sessions(id).iter().filter(|s| s.is_open())).cloned();
+        let session = match requested {
+            Some(chat) => {
+                let Some(chat) = records.session(chat) else { return };
+                Some(chat)
+            }
+            None => Session::last_worked_in(records.sessions(id).iter().filter(|s| s.is_open())),
+        }
+        .cloned();
         let chat = cx.new(|cx| ChatView::new(workspace, session, hub, window, cx));
         self.open_chat(chat, window, cx);
     }

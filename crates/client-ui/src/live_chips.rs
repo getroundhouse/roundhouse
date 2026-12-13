@@ -1,17 +1,32 @@
 //! The chip a workspace or a chat is drawn as wherever it's named, from what the client holds of it now, with the mark
 //! the sidebar and a chat's tab show. Its records are in the `Snapshot` already, so nothing is asked of the hub for it.
 
+use client_core::follows::Subject;
 use client_core::records::Snapshot;
-use gpui_kit::SharedString;
+use gpui_kit::{App, ElementId, SharedString};
 use look::{ChipKind, ChipSize, Signal, Work};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{SessionId, WorkspaceId, WorkspaceStatus};
 
 use crate::{chat_signal, recorded_work, workspace_signal};
+
+/// A workspace opens on its usual chat. A chat link chooses that chat even if another was used more recently.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Destination {
+    Workspace(WorkspaceId),
+    Chat(WorkspaceId, SessionId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Link {
+    Opening(Destination),
+    Creating,
+    Gone(&'static str),
+}
 
 /// What a workspace's or a chat's chip shows, which a place keeps to draw it again only once this changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveChip {
-    kind: ChipKind,
+    link: Link,
     name: SharedString,
     signal: Signal,
     work: Work,
@@ -22,10 +37,11 @@ impl LiveChip {
     /// doing, in its pull request's colour.
     pub fn of_workspace(records: &Snapshot, id: &WorkspaceId) -> Option<Self> {
         let workspace = records.workspace(id)?;
+        let creating = workspace.status == WorkspaceStatus::Creating;
         Some(Self {
-            kind: ChipKind::WorkspaceOrChat,
+            link: if creating { Link::Creating } else { Link::Opening(Destination::Workspace(id.clone())) },
             name: workspace.label().to_string().into(),
-            signal: workspace_signal(workspace, records.sessions(id)),
+            signal: if creating { Signal::SettingUp } else { workspace_signal(workspace, records.sessions(id)) },
             work: recorded_work(&records.workspace_pull_request(id)),
         })
     }
@@ -34,11 +50,37 @@ impl LiveChip {
     pub fn of_chat(records: &Snapshot, id: &SessionId) -> Option<Self> {
         let session = records.session(id)?;
         Some(Self {
-            kind: ChipKind::WorkspaceOrChat,
+            link: Link::Opening(Destination::Chat(session.workspace_id.clone(), id.clone())),
             name: session.label().to_string().into(),
             signal: chat_signal(session),
             work: Work::NoPr,
         })
+    }
+
+    /// Pull requests have their own chips, which ask the hub for their standing.
+    pub fn of_subject(records: &Snapshot, subject: &Subject) -> Option<Self> {
+        let missing = |name: &str, why| Self {
+            link: Link::Gone(why),
+            name: name.to_string().into(),
+            signal: Signal::Idle,
+            work: Work::NoPr,
+        };
+        Some(match subject {
+            Subject::Workspace(id) => Self::of_workspace(records, id)
+                .unwrap_or_else(|| missing("Workspace", "This workspace is no longer available")),
+            Subject::Chat(id) => {
+                Self::of_chat(records, id).unwrap_or_else(|| missing("Chat", "This chat is no longer available"))
+            }
+            Subject::Gone(name) => missing(name, "This workspace couldn’t be created"),
+            Subject::PullRequests(_) => return None,
+        })
+    }
+
+    pub fn destination(&self) -> Option<&Destination> {
+        match &self.link {
+            Link::Opening(target) => Some(target),
+            Link::Creating | Link::Gone(_) => None,
+        }
     }
 
     /// Its title, as the chip shows it.
@@ -46,8 +88,17 @@ impl LiveChip {
         &self.name
     }
 
-    pub fn chip(&self, size: ChipSize) -> look::Chip {
-        look::chip(self.kind, size, self.name.clone()).doing(self.signal, self.work)
+    pub fn chip(&self, id: ElementId, go: impl Fn(Destination, &mut App) + 'static) -> look::Chip {
+        let chip =
+            look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, self.name.clone()).doing(self.signal, self.work);
+        match &self.link {
+            Link::Opening(target) => {
+                let target = target.clone();
+                chip.on_click(id, move |cx| go(target.clone(), cx))
+            }
+            Link::Creating => chip,
+            Link::Gone(why) => chip.unresolved(id, *why),
+        }
     }
 }
 
@@ -61,7 +112,29 @@ mod tests {
         SessionStatus, SetupStatus, Title, Workspace,
     };
 
-    use super::LiveChip;
+    use super::{Destination, LiveChip};
+
+    #[test]
+    fn a_workspace_has_the_setup_mark_during_creation_but_opens_only_once_ready() {
+        use protocol::model::WorkspaceStatus;
+        let mut held = HubRecords::default();
+        let workspace = Workspace { status: WorkspaceStatus::Creating, ..protocol::fixtures::workspace("w") };
+        let id = workspace.id.clone();
+        held.apply_record(Record::Workspace(workspace.clone()));
+        let chip = LiveChip::of_workspace(&held.snapshot(), &id).unwrap();
+        assert_eq!((chip.signal, chip.destination()), (Signal::SettingUp, None));
+
+        let ready = Workspace {
+            status: WorkspaceStatus::Ready,
+            setup: SetupStatus::Running,
+            rev: Rev::new(workspace.rev.get() + 1),
+            ..workspace
+        };
+        held.apply_record(Record::Workspace(ready));
+        let chip = LiveChip::of_workspace(&held.snapshot(), &id).unwrap();
+        assert_eq!(chip.signal, Signal::SettingUp);
+        assert_eq!(chip.destination(), Some(&Destination::Workspace(id)));
+    }
 
     fn merged(workspace: &str) -> HubNotice {
         let mut own = OwnPullRequest { pull_request: protocol::fixtures::pull_request(7), local: Local::default() };

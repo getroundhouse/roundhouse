@@ -55,7 +55,7 @@ pub(super) fn prompt_bubble(
         .id(key.element("bubble"))
         .when(faint, |d| d.opacity(0.6))
         .when_some(sender, |d, sender| {
-            let chip = sender.chip(look::ChipSize::Regular).marks_painted_by(&shared.moving);
+            let chip = shared.chip(sender, key.element("sender"));
             let line =
                 sent_by(chip, window, cx).id(key.element("sent-by")).aria_label(format!("From {}", sender.name()));
             outlined(d, cx).child(line.test_support())

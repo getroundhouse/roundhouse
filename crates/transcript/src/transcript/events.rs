@@ -1,6 +1,6 @@
 use client_core::FileToSend;
 use gpui_kit::FocusHandle;
-use protocol::model::{ProposalId, SubagentId, WorkspaceId};
+use protocol::model::{ProposalId, SubagentId};
 use protocol::prompt::Prompt;
 
 #[derive(Clone, Debug)]
@@ -20,8 +20,8 @@ pub enum TranscriptEvent {
     OpenSubagent { subagent: SubagentId, title: String },
     /// The person asked to open `proposal` in the proposal tab.
     OpenProposal { proposal: ProposalId },
-    /// The person asked to go to `workspace`, from the menu of an issue or a pull request the chat names.
-    GoToWorkspace { workspace: WorkspaceId },
+    /// A chip or the menu of an issue or pull request named this place.
+    GoTo(client_ui::Destination),
     /// The find bar closed, so focus can go back where it was.
     FindClosed,
 }

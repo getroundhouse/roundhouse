@@ -161,7 +161,7 @@ impl CallLine {
         self
     }
 
-    /// What an assistive app calls one that doesn't open, which is otherwise its title and its notes.
+    /// What an assistive app calls the line, by default its title and, on a line that doesn’t open, its notes.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -251,7 +251,8 @@ impl RenderOnce for CallLine {
             };
             // Under touch there's no preview, and a tap opens the line to what it would show.
             let preview = self.preview.take().filter(|_| !open);
-            let frame = opening(self.id.clone(), self.title.clone(), open, on_click, window, cx)
+            let label = self.label.take().unwrap_or_else(|| self.title.clone());
+            let frame = opening(self.id.clone(), label, open, on_click, window, cx)
                 .when_some(preview, |d, preview| d.previews(move |window, cx| preview(window, cx), window));
             (frame, lead(glyph(self.icon, window, cx), look::Size::Inline.width(window), open, window, cx))
         } else {

@@ -29,7 +29,7 @@ use crate::item_key::ItemKey;
 use crate::linked_images::LinkedImages;
 use crate::selection::Selection;
 use crate::texts::{Of, TextAt, Texts};
-use crate::transcript::{Model, Transcript};
+use crate::transcript::{Model, Transcript, TranscriptEvent};
 use crate::{attachments, find};
 
 #[derive(Clone, Copy)]
@@ -47,6 +47,19 @@ pub(crate) struct Shared {
     pub(crate) texts: Texts,
     pub(crate) selection: Selection,
     pub(crate) moving: MovingMarks,
+}
+
+impl Shared {
+    pub(super) fn go_to(&self) -> impl Fn(client_ui::Destination, &mut App) + Clone + use<> {
+        let this = self.this.clone();
+        move |target, cx| {
+            let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::GoTo(target)));
+        }
+    }
+
+    pub(super) fn chip(&self, live: &client_ui::LiveChip, id: ElementId) -> look::Chip {
+        live.chip(id, self.go_to()).marks_painted_by(&self.moving)
+    }
 }
 
 /// `log` is the version whose rows the list was last told of, which every row of a frame is drawn from, so a frame
@@ -290,9 +303,9 @@ fn prompted(
     }
     let key = ItemKey::prompt(seq, client_msg_id);
     if let PromptFrom::Follow { news, .. } = from {
-        return follow_news::line(seq, &key, (news, &prompt.text), around.prompt, shared, window, cx);
+        return follow_news::line(seq, &key, (news, &prompt.text), around, shared, window, cx);
     }
-    let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at, sent_by: around.sent_by.as_ref() };
+    let text = Prompt { text: &prompt.text, spoken: prompt.spoken, find, at, sent_by: around.prompt_chip.as_ref() };
     prompt_bubble(&key, text, &around.carried, Some(around.prompt), shared, window, cx)
 }
 

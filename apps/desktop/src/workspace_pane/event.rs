@@ -17,7 +17,7 @@ pub enum PaneEvent {
     Showing,
     Present(Presentation),
     OpenGit,
-    GoToWorkspace(WorkspaceId),
+    GoTo(client_ui::Destination),
 }
 
 impl EventEmitter<PaneEvent> for WorkspacePane {}

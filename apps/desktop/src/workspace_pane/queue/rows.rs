@@ -1,4 +1,4 @@
-use client_core::follows::{APART, NewsWords};
+use client_core::follows::{APART, Detail, NewsWords, Subject};
 use client_ui::LiveChip;
 use client_ui::references::{self, PullRequestChip};
 use gpui_kit::assets::IconName;
@@ -15,7 +15,7 @@ use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
 
 use super::Editing;
-use crate::workspace_pane::WorkspacePane;
+use crate::workspace_pane::{PaneEvent, WorkspacePane};
 
 /// Room for a file's usual name, so a long one doesn't crowd out the prompt's text.
 const CARRIED_MOST_WIDTH: f32 = 180.0;
@@ -95,6 +95,13 @@ impl WorkspacePane {
             Row::Queued { .. } => (colors.text, colors.text_muted, colors.inset),
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
         };
+        let linked = |chip: &LiveChip| {
+            let pane = cx.weak_entity();
+            chip.chip(ElementId::Name(format!("queued-link/{id}").into()), move |target, cx| {
+                let _ = pane.update(cx, |_, cx| cx.emit(PaneEvent::GoTo(target)));
+            })
+            .gives_way()
+        };
         h_flex()
             .id(ElementId::Name(group.clone()))
             .group(group.clone())
@@ -113,12 +120,13 @@ impl WorkspacePane {
                         let name = format!("#{}/queued/{id}", number.get());
                         references::pull_request(number, name, &self.queue_references, ())
                     };
-                    news_line(news, words, chip, text, muted, window).into_any_element()
+                    let target = LiveChip::of_subject(self.shown.all(), &words.subject);
+                    news_line(news, words, chip, target.as_ref().map(linked), text, muted, window).into_any_element()
                 }
                 (None, PromptFrom::Session { session })
                     if let Some(chip) = LiveChip::of_chat(self.shown.all(), session) =>
                 {
-                    sent_line(prompt, &chip, text, muted, window).into_any_element()
+                    sent_line(prompt, linked(&chip), text, muted, window).into_any_element()
                 }
                 (None, _) => match &prompt.compaction {
                     Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
@@ -196,12 +204,20 @@ fn news_line(
     news: &FollowNews,
     words: NewsWords,
     chip: impl Fn(PullRequestNumber) -> PullRequestChip<()>,
+    target: Option<look::Chip>,
     text: Hsla,
     muted: Hsla,
     window: &Window,
 ) -> impl IntoElement {
-    let NewsWords { title, pull_requests, checks, reason } = words;
-    let after = checks.or_else(|| reason.map(|reason| format!("{APART}{reason}")));
+    let NewsWords { title, subject, detail } = words;
+    let pull_requests = match subject {
+        Subject::PullRequests(numbers) => numbers,
+        Subject::Chat(_) | Subject::Workspace(_) | Subject::Gone(_) => Vec::new(),
+    };
+    let after = detail.map(|detail| match detail {
+        Detail::Summary(words) => words,
+        Detail::Reason(reason) => format!("{APART}{reason}"),
+    });
     h_flex()
         .flex_1()
         .min_w_0()
@@ -216,6 +232,7 @@ fn news_line(
         )
         .child(div().flex_none().text_color(text).child(title))
         .children(pull_requests.into_iter().map(chip))
+        .children(target)
         .children(after.map(|after| div().min_w_0().truncate().text_color(muted).child(after)))
 }
 
@@ -255,7 +272,7 @@ fn editing_row(editing: &Editing, window: &Window, cx: &mut Context<WorkspacePan
 /// Says a prompt another chat's agent wrote as its bubble in the chat will once it's sent: From, that chat's `chip`,
 /// which gives way to a long title as in the bubble, then its line. One whose chat this client doesn't hold is said as
 /// the person's.
-fn sent_line(prompt: &QueuedPrompt, chip: &LiveChip, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
+fn sent_line(prompt: &QueuedPrompt, chip: look::Chip, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
     let line = one_line(&prompt.prompt.text, usize::MAX);
     h_flex()
         .flex_1()
@@ -264,7 +281,7 @@ fn sent_line(prompt: &QueuedPrompt, chip: &LiveChip, text: Hsla, muted: Hsla, wi
         .items_center()
         .typeset(look::Type::Body, window)
         .child(div().flex_none().text_color(muted).child("From"))
-        .child(chip.chip(look::ChipSize::Regular).gives_way())
+        .child(chip)
         .when(!line.is_empty(), |row| row.child(div().min_w_0().text_color(text).truncate().child(line)))
         .children(carried(prompt, muted, window))
 }

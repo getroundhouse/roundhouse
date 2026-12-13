@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use client_core::records::Snapshot;
 use gpui_kit::assets::IconName;
 use protocol::event::EventBody;
 use protocol::model::{FollowNews, Proposal, ProposalId, PullRequestNumber, Response, Rev, RevisionNumber, Round, Seq};
@@ -121,12 +122,12 @@ fn a_responses_mark_follows_its_proposals_record() {
     };
     let mut outline = super::ticks::Outline::default();
 
-    let before = said(&outline.read(&log, &known));
+    let before = said(&outline.read(&log, &known, &Snapshot::default()));
     proposal.current.response = Some(Response::AnotherRound(Round { note: "Smaller".into(), at_ms: 0 }));
     proposal.revisions = vec![proposal.current.summary()];
     proposal.rev = Rev::new(2);
     known.insert("p".into(), Arc::new(proposal));
-    let after = said(&outline.read(&log, &known));
+    let after = said(&outline.read(&log, &known, &Snapshot::default()));
 
     assert_eq!((before.as_str(), after.as_str()), ("Answered Search", "Replied Search"));
 }
@@ -142,7 +143,7 @@ fn a_follows_news_is_listed_as_what_happened_and_not_numbered() {
     let log =
         crate::fixtures::log([crate::fixtures::event(Seq::new(1), told), crate::fixtures::event(Seq::new(2), asked)]);
 
-    let lines = super::ticks::Outline::default().read(&log, &HashMap::new());
+    let lines = super::ticks::Outline::default().read(&log, &HashMap::new(), &Snapshot::default());
 
     let listed: Vec<_> = lines
         .iter()
@@ -154,6 +155,35 @@ fn a_follows_news_is_listed_as_what_happened_and_not_numbered() {
         .collect();
     let checks_failed = (Some(IconName::GitPullRequest), "Checks failed #7: lint".to_string());
     assert_eq!(listed, [checks_failed, (None, "Prompt 1".into())]);
+}
+
+#[test]
+fn the_outline_names_a_start_again_when_only_the_receiving_chat_changes() {
+    use client_core::records::HubRecords;
+    use protocol::model::{Record, SetupStatus, Title};
+
+    let news = FollowNews::PromptTaken { workspace: "w".into(), session: "s".into(), setup: SetupStatus::Succeeded };
+    let from = PromptFrom::Follow { follow: "f".into(), news };
+    let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("{}"), from };
+    let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), told)]);
+    let mut outline = Outline::default();
+    let mut held = HubRecords::default();
+    let mut chat = protocol::fixtures::session("s");
+    let mut before = held.snapshot();
+    for (rev, title) in [(1, "Fix the parser"), (2, "Accept empty arrays")] {
+        chat.title = Title::tidied(title);
+        chat.rev = Rev::new(rev);
+        held.apply_record(Record::Session(chat.clone()));
+        let now = held.snapshot();
+        if rev == 2 {
+            assert!(outline.names_changed(&before, &now));
+        }
+        let lines = outline.read(&log, &HashMap::new(), &now);
+        let Kind::Told { icon, said, .. } = &lines[0].kind else { panic!("news should have its own line") };
+        assert_eq!(*icon, IconName::MessagesSquare);
+        assert_eq!(*said, format!("Prompt sent {title}"));
+        before = now;
+    }
 }
 
 /// The outline's lines are in rows 0, 10, 20 and 30, the third a compaction, which a step stops at as it does at a

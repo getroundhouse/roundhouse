@@ -31,7 +31,6 @@ use column::column;
 pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
 pub use follow_news::icon as follow_news_icon;
-pub(crate) use follow_news::said as follow_news_said;
 pub use line::{CallLine, call_line, open_button};
 pub(crate) use line::{denied_line, failed_line};
 pub(in crate::rows) use message::InRow;

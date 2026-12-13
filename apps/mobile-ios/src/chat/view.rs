@@ -28,7 +28,7 @@ pub(super) fn prose_lines(window: &Window) -> Pixels {
 
 pub(crate) enum ChatEvent {
     Back,
-    GoToWorkspace(WorkspaceId),
+    GoTo(client_ui::Destination),
 }
 
 pub(crate) struct ChatView {
@@ -111,6 +111,7 @@ impl ChatView {
             _typing: typing,
         };
         match session {
+            Some(session) if !session.is_open() => chat.reopen(session.id, cx),
             Some(session) => chat.show(session, cx),
             None => chat.ensure_chat(cx),
         }
@@ -254,8 +255,8 @@ impl ChatView {
             }
             // Drawn in the composer's place, or gone from it, which dictation follows.
             TranscriptEvent::Asking { .. } => self.showing_changed(cx),
-            TranscriptEvent::GoToWorkspace { workspace } => {
-                cx.emit(ChatEvent::GoToWorkspace(workspace.clone()));
+            TranscriptEvent::GoTo(target) => {
+                cx.emit(ChatEvent::GoTo(target.clone()));
                 return;
             }
             TranscriptEvent::OpenSubagent { subagent, title } => {

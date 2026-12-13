@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use client_core::calls::Recorded;
+use client_core::follows::{NewsWords, Subject, words};
 use client_core::session_log::{PromptAt, PromptState, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_core::{Approval, ToolUseAsked};
@@ -36,8 +37,9 @@ pub(in super::super) struct Around {
     pub(in super::super) prompt: PromptState,
     /// The prompt is drawn as the proposal's line, rather than as something the person said.
     pub(in super::super) answers: Option<Answers>,
-    /// For a prompt another chat's agent wrote, that chat's chip, while this client holds the chat.
-    pub(in super::super) sent_by: Option<LiveChip>,
+    /// The sender of a prompt or the subject of a follow's news.
+    pub(in super::super) prompt_chip: Option<LiveChip>,
+    pub(in super::super) news: Option<(NewsWords, String)>,
     /// For a turn's end, which its card names, if the hub has said.
     pub(in super::super) agent: Option<SharedString>,
     /// For the newest turn's end. An older turn's say nothing of it, since only the newest can still be warm.
@@ -122,6 +124,7 @@ pub(in super::super) struct BlockAround {
     pub(in super::super) server: Option<SharedString>,
     /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
+    pub(in super::super) started: Option<LiveChip>,
     pub(in super::super) with_call: bool,
     pub(in super::super) unheard_from: Option<usize>,
 }
@@ -166,7 +169,8 @@ impl Around {
             carried: Vec::new(),
             prompt: PromptState::Taken,
             answers: None,
-            sent_by: None,
+            prompt_chip: None,
+            news: None,
             agent: m.agent.clone(),
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
             mode_before: None,
@@ -185,14 +189,7 @@ impl Around {
         if let EventBody::UserPrompt { prompt, from, .. } = body {
             around.carried = attachments::carried(m, &prompt.files);
             around.prompt = log.prompt_state(seq);
-            match from {
-                PromptFrom::ProposalResponse { proposal: id, revision } => {
-                    let proposal = m.proposals_by_id.get(id).cloned();
-                    around.answers = Some(Answers { id: id.clone(), revision: *revision, proposal });
-                }
-                PromptFrom::Session { session } => around.sent_by = m.sender(seq, session),
-                PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Unknown => {}
-            }
+            around.read_author(m, seq, from);
         }
         if let EventBody::ApprovalRequested { approval_id, .. } = body {
             around.approval_open = log
@@ -210,6 +207,28 @@ impl Around {
             around.closes = Closes::read(log, m, seq, approval_id, denied(body));
         }
         around
+    }
+
+    fn read_author(&mut self, m: &Model, seq: Seq, from: &PromptFrom) {
+        match from {
+            PromptFrom::ProposalResponse { proposal: id, revision } => {
+                let proposal = m.proposals_by_id.get(id).cloned();
+                self.answers = Some(Answers { id: id.clone(), revision: *revision, proposal });
+            }
+            PromptFrom::Session { session } => {
+                // A missing sender keeps the ordinary prompt bubble.
+                self.prompt_chip =
+                    m.prompt_chip(seq, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
+            }
+            PromptFrom::Follow { news, .. } => {
+                self.news = words(news).map(|words| {
+                    self.prompt_chip = m.prompt_chip(seq, &words.subject);
+                    let label = words.in_a_line(&m.records);
+                    (words, label)
+                });
+            }
+            PromptFrom::Person | PromptFrom::Unknown => {}
+        }
     }
 
     /// A closed call's images wait until it's opened.
@@ -241,8 +260,10 @@ impl BlockAround {
             if nearby::call_before(log, seq, tool_use_id, NEAR).is_some());
         let server = Recorded::of(block).and_then(|call| call.server());
         let server = server.map(|server| SharedString::from(m.tool_servers.shown(server).to_string()));
+        let mut started = None;
         let (reply, subagent, names, proposal) = match block {
             ContentBlock::Call { id, .. } => {
+                started = m.starts.get(id).cloned();
                 let recorded = Recorded::of(block);
                 let hands_off = recorded.is_some_and(|call| call.hands_off());
                 let subagent = hands_off.then(|| Subagent::read(log, m, seq, id, open, opening));
@@ -256,7 +277,7 @@ impl BlockAround {
             | ContentBlock::Image { .. }
             | ContentBlock::Unknown => (Reply::Nothing, None, None, None),
         };
-        Self { key, fold, open, reply, subagent, names, server, proposal, with_call, unheard_from: None }
+        Self { key, fold, open, reply, subagent, names, server, proposal, started, with_call, unheard_from: None }
     }
 }
 
