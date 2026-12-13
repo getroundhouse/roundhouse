@@ -17,10 +17,11 @@ use tool_server_http::{KEY, Names};
 
 use super::super::Upstream;
 use crate::asks::Asks;
-use crate::tools::{Caller, Tools};
+use crate::tools::{Caller, Listing, Tools};
 
 pub(super) struct Agent {
     pub(super) tools: Arc<Tools>,
+    pub(super) listings: mpsc::Receiver<Listing>,
     port: u16,
 }
 
@@ -48,7 +49,8 @@ impl Agent {
         let (frames, mut sent) = mpsc::channel(8);
         let mut tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
         tools.proxy.upstream = upstream;
-        let caller = Caller { session_id: "s".into(), worktree: "/no/worktree".into() };
+        let (listings, received) = mpsc::channel(8);
+        let caller = Caller { listings, session_id: "s".into(), worktree: "/no/worktree".into() };
         tools.admit(ToolsToken::new("token-s"), caller);
         tools.proxy.set(servers);
         let tools = Arc::new(tools);
@@ -61,7 +63,7 @@ impl Agent {
                 asks.answer(AskAnswer { answer: id, outcome: answer(ask) });
             }
         });
-        Self { tools, port }
+        Self { tools, port, listings: received }
     }
 
     pub(super) async fn path(&self) -> String {

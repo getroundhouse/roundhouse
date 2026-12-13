@@ -91,7 +91,7 @@ fn set_due(had: &mut HadServers, now: &ServersAsSent, running: &Running) -> Opti
 
 fn says(state: ServerState) -> Vec<ToolServerState> {
     let (name, hubs) = ("Linear".into(), Some("t".into()));
-    vec![ToolServerState { name, hubs, state, error: None, tools: None, connects_again: None }]
+    vec![ToolServerState { hubs, ..ToolServerState::new(name, state) }]
 }
 
 fn asks(had: &mut HadServers, now: &ServersAsSent, said: &[ToolServerState], running: &Running) -> usize {

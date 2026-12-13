@@ -19,8 +19,7 @@ fn says_servers() -> Capabilities {
 
 async fn says(live: &LiveSession, run: RunId, name: &str) {
     let state = ServerState::Connected;
-    let server =
-        ToolServerState { name: name.into(), hubs: None, state, error: None, tools: Some(2), connects_again: None };
+    let server = ToolServerState { tools: Some(2), ..ToolServerState::new(name.into(), state) };
     let report = Report::ToolServers { servers: vec![server] };
     live.send_item(Item::Report { run, report, seq: None }).await;
     flushed(live).await;

@@ -9,6 +9,7 @@ mod failure;
 mod forwarding;
 mod headers;
 mod message;
+mod observing;
 mod passed_on;
 mod path;
 mod server;

@@ -1,4 +1,4 @@
-pub use decoding::{decoded, fits_one_picture, one_picture};
+pub use decoding::{decoded, fits_one_picture, one_picture, thumbnail};
 pub use drawing::{Picture, Placed, edged, fitted, fitted_over};
 pub use parsing::system_fonts;
 pub use reading::TileOrigin;

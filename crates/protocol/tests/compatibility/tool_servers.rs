@@ -1,3 +1,5 @@
+use protocol::capability::Report;
+use protocol::capability::setup::{BuiltInServer, ServerIcon, ServerState, ServerTool, ToolInput, ToolServerState};
 use protocol::model::{ToolScopes, ToolServerName, ToolServerUrl};
 use protocol::worker::{
     Ask as _, AskForToolAccess, AskReply, ProxiedServer, RenewToolServer, ServerHeader, ServerSignIn, TokenNumber,
@@ -7,6 +9,35 @@ use protocol::worker::{
 use super::keeps_its_form;
 
 const SERVER: &str = r#""id":"t","name":"Docs","label":"Docs","url":"https://mcp.example.com/mcp""#;
+
+#[test]
+fn catalogs_keep_their_form_whether_they_arrive_with_the_servers_or_afterwards() {
+    let tool = ServerTool {
+        name: "navigate".into(),
+        description: Some("Open a page.".into()),
+        inputs: vec![ToolInput { name: "url".into(), kind: Some("string".into()), required: true, description: None }],
+    };
+    let icon = ServerIcon { src: "data:image/png;base64,iVBORw==".into(), theme: Some("dark".into()), sizes: vec![] };
+    let servers = vec![ToolServerState {
+        tools: Some(1),
+        built_in: Some(BuiltInServer::Browser),
+        catalog: [tool].into(),
+        icons: [icon].into(),
+        ..ToolServerState::new("browser".into(), ServerState::Connected)
+    }];
+    let payload = concat!(
+        r#""servers":[{"name":"browser","state":"connected","tools":1,"built_in":"browser","#,
+        r#""catalog":[{"name":"navigate","description":"Open a page.","inputs":[{"name":"url","#,
+        r#""kind":"string","required":true}]}],"icons":[{"src":"data:image/png;base64,iVBORw==","theme":"dark"}]}]"#
+    );
+    let whole = Report::ToolServers { servers: servers.clone() };
+    let details = Report::ToolServerDetails { servers };
+
+    keeps_its_form(&whole, &format!(r#"{{"report":"tool_servers",{payload}}}"#));
+    keeps_its_form(&details, &format!(r#"{{"report":"tool_server_details",{payload}}}"#));
+    assert_eq!(whole.needs(), details.needs());
+    assert_eq!(whole.keeper(), details.keeper());
+}
 
 fn server(header: Option<ServerHeader>, sign_in: Option<ServerSignIn>) -> ProxiedServer {
     ProxiedServer {

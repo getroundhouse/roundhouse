@@ -1,19 +1,32 @@
-use protocol::capability::setup::ToolServerState;
-use protocol::model::Session;
+use std::sync::Arc;
+
+use protocol::capability::setup::{BuiltInServer, ServerIcon, ServerName, ServerTool, ToolServerState};
+use protocol::model::{Session, ToolServerId};
 
 use super::{Reload, ReloadRequest, SignIn, SignInFor, Stands};
 use crate::records::Snapshot;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatToolServers {
+    pub built_in: Vec<ChatToolServer>,
     /// Those the chat's project has, by the person's names for them, then any the agent has that the project no longer
     /// does.
     pub hubs: Vec<ChatToolServer>,
     pub own: OwnToolServers,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ChatServerId {
+    BuiltIn(BuiltInServer),
+    Saved(ToolServerId),
+    Cli(ServerName),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatToolServer {
+    pub id: ChatServerId,
+    pub catalog: Arc<[ServerTool]>,
+    pub icons: Arc<[ServerIcon]>,
     pub name: String,
     pub stands: Stands,
     pub reload: Option<Reload>,
@@ -29,7 +42,7 @@ impl ChatToolServer {
     }
 
     fn offers(&self) -> bool {
-        self.reload.is_some() || self.stands.to_sign_in_to().is_some()
+        !self.catalog.is_empty() || self.reload.is_some() || self.stands.to_sign_in_to().is_some()
     }
 }
 
@@ -48,14 +61,19 @@ impl ChatToolServers {
     /// was started in.
     pub fn of(records: &Snapshot, session: &Session, sign_in: Option<&SignIn>, request: ReloadRequest) -> Option<Self> {
         let said = records.tool_servers_said(&session.id);
-        let row = |name: String, agents: Option<&ToolServerState>, stands: Stands| {
+        let row = |id, name: String, agents: Option<&ToolServerState>, stands: Stands| {
             let reload = Reload::of(session, agents.map(|said| &said.name), &stands, request);
-            ChatToolServer { name, stands, reload }
+            let catalog = agents
+                .filter(|_| matches!(stands, Stands::Connected | Stands::Tools(1..)))
+                .map_or_else(Arc::default, |said| said.catalog.clone());
+            let icons = agents.map_or_else(Arc::default, |said| said.icons.clone());
+            ChatToolServer { id, catalog, icons, name, stands, reload }
         };
         let hubs = hubs(records, session, said, sign_in, &row);
-        let servers = Self { hubs, own: own(records, session, said, &row) };
+        let (built_in, own) = reported(records, session, said, &row);
+        let servers = Self { built_in, hubs, own };
         let own = matches!(&servers.own, OwnToolServers::Listed(own) if !own.is_empty());
-        (own || !servers.hubs.is_empty()).then_some(servers)
+        (own || !servers.hubs.is_empty() || !servers.built_in.is_empty()).then_some(servers)
     }
 
     pub fn needs_sign_in(&self) -> bool {
@@ -70,12 +88,16 @@ impl ChatToolServers {
         self.each().map(|server| format!("{}.", server.said())).collect::<Vec<_>>().join(" ")
     }
 
+    pub fn server(&self, id: &ChatServerId) -> Option<&ChatToolServer> {
+        self.each().find(|server| server.id == *id)
+    }
+
     fn each(&self) -> impl Iterator<Item = &ChatToolServer> {
         let own = match &self.own {
             OwnToolServers::Listed(own) => own.as_slice(),
             OwnToolServers::NeverSaid | OwnToolServers::NotKnown => &[],
         };
-        self.hubs.iter().chain(own)
+        self.built_in.iter().chain(&self.hubs).chain(own)
     }
 
     /// What's read out for the plug, which says as much as its colour does: which servers need you to sign in, and
@@ -98,7 +120,7 @@ impl ChatToolServers {
 }
 
 /// Makes a server's row of what it's called, how the agent says it is, if it does, and how it stands.
-type Row<'a> = &'a dyn Fn(String, Option<&ToolServerState>, Stands) -> ChatToolServer;
+type Row<'a> = &'a dyn Fn(ChatServerId, String, Option<&ToolServerState>, Stands) -> ChatToolServer;
 
 fn hubs(
     records: &Snapshot,
@@ -110,25 +132,43 @@ fn hubs(
     let said_of = |id| said.into_iter().flatten().find(|server| server.hubs.as_ref() == Some(id));
     let held = records.tool_servers_of(session).map(|server| {
         let agents = said_of(&server.id);
-        row(server.name.to_string(), agents, Stands::of_the_hubs(server, agents, said.is_some(), sign_in))
+        row(
+            ChatServerId::Saved(server.id.clone()),
+            server.name.to_string(),
+            agents,
+            Stands::of_the_hubs(server, agents, said.is_some(), sign_in),
+        )
     });
     let gone = said.into_iter().flatten().filter_map(|server| {
         let id = server.hubs.as_ref()?;
         // The person's name for it, unless that went with its record.
         let name = records.tool_server(id).map_or(server.name.as_str(), |held| held.name.as_str());
-        let removed = || row(name.to_string(), Some(server), Stands::Removed);
+        let removed = || row(ChatServerId::Saved(id.clone()), name.to_string(), Some(server), Stands::Removed);
         (!records.tool_servers_of(session).any(|held| held.id == *id)).then(removed)
     });
     held.chain(by_name(gone)).collect()
 }
 
-fn own(records: &Snapshot, session: &Session, said: Option<&[ToolServerState]>, row: Row) -> OwnToolServers {
+fn reported(
+    records: &Snapshot,
+    session: &Session,
+    said: Option<&[ToolServerState]>,
+    row: Row,
+) -> (Vec<ChatToolServer>, OwnToolServers) {
     let Some(said) = said else {
-        return if says(records, session) { OwnToolServers::NotKnown } else { OwnToolServers::NeverSaid };
+        let own = if says(records, session) { OwnToolServers::NotKnown } else { OwnToolServers::NeverSaid };
+        return (Vec::new(), own);
     };
-    let own = said.iter().filter(|server| server.hubs.is_none());
-    let own = own.map(|server| row(server.name.to_string(), Some(server), Stands::of_the_clis(server)));
-    OwnToolServers::Listed(by_name(own))
+    let mut built_in = Vec::new();
+    let mut own = Vec::new();
+    for server in said.iter().filter(|server| server.hubs.is_none()) {
+        let (id, rows) = match server.built_in {
+            Some(BuiltInServer::Unknown) | None => (ChatServerId::Cli(server.name.clone()), &mut own),
+            Some(kind) => (ChatServerId::BuiltIn(kind), &mut built_in),
+        };
+        rows.push(row(id, server.name.to_string(), Some(server), Stands::of_the_clis(server)));
+    }
+    (by_name(built_in.into_iter()), OwnToolServers::Listed(by_name(own.into_iter())))
 }
 
 fn says(records: &Snapshot, session: &Session) -> bool {

@@ -9,6 +9,8 @@ mod holding;
 mod moves;
 mod outbox;
 mod scripts;
+mod server_icons;
+mod tool_reports;
 mod worktrees;
 
 pub use dialing::{DialFailed, serve_dialing};

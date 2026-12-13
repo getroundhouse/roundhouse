@@ -43,7 +43,7 @@ Where you type. Its bottom row has:
 |---|---|
 | `+` | Attaches files, and turns plan mode on and off |
 | The model picker | Chooses the model and its effort |
-| The plug | The chat's MCP servers, when it has any: the hub's, and the ones set up in its agent's CLI |
+| The plug | The chat's MCP servers and the tools each offers |
 | The limits' bars | What's left of your account's limits, when the agent reports them |
 | The context's ring | How full the context is, when the agent reports it |
 | Send | Sends what's typed. While the agent is on a turn, it offers to stop it |
@@ -52,9 +52,23 @@ What's typed and attached is kept by the hub until it's sent. It's there when th
 
 ### The chat's MCP servers
 
-While the chat has an MCP server, a plug sits before the limits' bars. Rest the pointer on it for a card of the chat's servers: the hub's, by the names you gave them, then the others the agent has, such as those in its CLI's own settings.
+While the chat has an MCP server, a plug sits before the limits' bars. Rest the pointer on it or Tab to it to see the chat's servers.
 
-![The plug's card, with the hub's servers and then Codex's](../../spec/screens/mcp-servers.png)
+- **Built in** lists the servers Roundhouse gives the agent, such as `browser` when browsing is on.
+- **Added in Roundhouse** lists the servers you added in [Settings](settings.md#mcp-servers), by the names you gave them.
+- **From Claude Code**, **From Codex** or another agent's name lists servers set up in its CLI.
+
+A server can supply its own icon. If it doesn't, Roundhouse can recognize some services by the address you saved. A server known only by name gets a plug.
+
+![The chat's MCP servers grouped by where they came from](../../spec/screens/mcp-servers.png)
+
+Choose a server with a right arrow to see its tools, in alphabetical order. Choose a tool with an arrow to read what it does and which inputs it takes. This never runs the tool. Some agents give only tool names or a count.
+
+![The browser's tools with a short description of each](../../spec/screens/mcp-tools.png)
+
+![The description and inputs of the browser's handle_dialog tool](../../spec/screens/mcp-tool.png)
+
+Click a row or press Enter with the row in focus. **Back** returns to your place. Escape or a click outside closes the card.
 
 | A server says | Which means |
 |---|---|

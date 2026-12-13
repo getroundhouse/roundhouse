@@ -1,15 +1,10 @@
 use http::Response;
-use http::header::{CONTENT_TYPE, HeaderMap};
 use http_body_util::{BodyExt as _, Collected, LengthLimitError, Limited};
 use hyper::body::Incoming;
 use protocol::client::tool_server_checks::NoToolList;
 use serde::Deserialize;
 use serde_json::Value;
-
-use super::events::Events;
-
-/// A server with many tools lists some hundreds of KB.
-pub(super) const LONGEST_ANSWER: usize = 4 * 1024 * 1024;
+use tool_server_http::{Events, LONGEST_ANSWER, is_stream};
 
 pub(super) enum Said {
     Result(Value),
@@ -64,11 +59,6 @@ fn answer_in(body: &[u8]) -> Option<Said> {
         (Some(result), None) => Some(Said::Result(result)),
         (None, None) => None,
     }
-}
-
-fn is_stream(headers: &HeaderMap) -> bool {
-    let said = headers.get(CONTENT_TYPE).and_then(|said| said.to_str().ok()).unwrap_or_default();
-    said.split(';').next().is_some_and(|media| media.trim().eq_ignore_ascii_case("text/event-stream"))
 }
 
 fn unread(error: &(dyn std::error::Error + 'static)) -> NoToolList {

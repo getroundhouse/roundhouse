@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protocol::capability::Report;
-use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
+use protocol::capability::setup::{ServerIcon, ServerName, ServerState, ServerTool, ToolServerState};
 use serde_json::{Value, json};
 use tracing::debug;
 
@@ -20,9 +20,7 @@ pub(in crate::codex) struct ToolServers {
 
 #[derive(Clone)]
 struct Server {
-    state: ServerState,
-    error: Option<String>,
-    tools: Option<u32>,
+    report: ToolServerState,
     came_to: CameTo,
     moved: u64,
 }
@@ -90,13 +88,14 @@ impl ToolServers {
             CameTo::Cancelled => (ServerState::Failed, params["error"].as_str().and_then(why), false),
             CameTo::Unknown => (ServerState::Unknown, None, false),
         };
-        self.servers.insert(name.clone(), Server { state, error, tools: None, came_to, moved: self.moves });
+        let report = ToolServerState { error, ..ToolServerState::new(name.clone(), state) };
+        self.servers.insert(name.clone(), Server { report, came_to, moved: self.moves });
         if more { Moved::MoreToAsk(self.moves) } else { Moved::Said }
     }
 
     fn asked_for(&mut self, name: &ServerName) -> Option<Server> {
         let server = self.servers.get_mut(name)?;
-        match server.state {
+        match server.report.state {
             ServerState::Failed | ServerState::NeedsSignIn => {}
             ServerState::Starting | ServerState::Connected | ServerState::Disabled | ServerState::Unknown => {
                 return None;
@@ -104,9 +103,7 @@ impl ToolServers {
         }
         self.moves += 1;
         let starting = Server {
-            state: ServerState::Starting,
-            error: None,
-            tools: None,
+            report: ToolServerState::new(name.clone(), ServerState::Starting),
             came_to: CameTo::Starting,
             moved: self.moves,
         };
@@ -123,17 +120,31 @@ impl ToolServers {
 
     fn answered(&mut self, name: &ServerName, moved: u64, status: &Value) -> bool {
         let Some(server) = self.servers.get_mut(name).filter(|server| server.moved == moved) else { return false };
+        let report = &mut server.report;
+        if let Some(icons) = status["serverInfo"]["icons"].as_array() {
+            report.icons = match status["httpOrigin"].as_str() {
+                Some(origin) => ServerIcon::at_origin(icons, origin),
+                None => ServerIcon::icons(icons),
+            };
+        }
         match status["runtimeStatus"].as_str() {
             Some("connected") if status["toolsError"].is_null() => {
-                server.tools = status["tools"].as_object().and_then(|tools| u32::try_from(tools.len()).ok());
+                if let Some(tools) = status["tools"].as_object() {
+                    report.tools = u32::try_from(tools.len()).ok();
+                    report.catalog = ServerTool::collect(
+                        tools
+                            .iter()
+                            .map(|(key, tool)| ServerTool::definition(tool["name"].as_str().unwrap_or(key), tool)),
+                    );
+                }
                 true
             }
             Some("authenticationRequired") => {
-                server.state = ServerState::NeedsSignIn;
-                server.error = None;
+                report.state = ServerState::NeedsSignIn;
+                report.error = None;
                 true
             }
-            _ => false,
+            _ => !report.icons.is_empty(),
         }
     }
 
@@ -144,14 +155,7 @@ impl ToolServers {
     }
 
     fn report(&self) -> AgentOutput {
-        let servers = self.servers.iter().map(|(name, server)| ToolServerState {
-            name: name.clone(),
-            hubs: None,
-            state: server.state,
-            error: server.error.clone(),
-            tools: server.tools,
-            connects_again: None,
-        });
+        let servers = self.servers.values().map(|server| server.report.clone());
         AgentOutput::Report(Report::ToolServers { servers: servers.collect() })
     }
 }
@@ -245,7 +249,7 @@ mod tests {
     }
 
     fn kept(servers: &ToolServers) -> (ServerState, Option<&str>, Option<u32>) {
-        let server = &servers.servers[&ServerName::from("docs")];
+        let server = &servers.servers[&ServerName::from("docs")].report;
         (server.state, server.error.as_deref(), server.tools)
     }
 
@@ -283,6 +287,35 @@ mod tests {
         assert_eq!(answered("failed", sign_in), (ServerState::NeedsSignIn, None, None));
         let failed = json!({"runtimeStatus":"failed","tools":{}});
         assert_eq!(answered("failed", failed), (ServerState::Failed, Some("refused".into()), None));
+    }
+
+    #[test]
+    fn a_connected_server_reports_its_own_icon_and_the_definitions_its_agent_can_use() {
+        let (mut servers, moved) = after("ready", None);
+        let docs = ServerName::from("docs");
+        let connected = json!({
+            "runtimeStatus":"connected",
+            "tools":{
+                "qualified_name":{"name":"find","description":"Find a page.","inputSchema":{"properties":{"url":{"type":"string"}}}},
+                "read":{}
+            },
+            "httpOrigin":"https://docs.example.com",
+            "httpUrl":"https://docs.example.com?key=private",
+            "serverInfo":{"icons":[{"src":"https://docs.example.com/logo.png"}]}
+        });
+        assert!(servers.answered(&docs, asked(&moved).unwrap(), &connected));
+        let report = &servers.servers[&docs].report;
+        assert_eq!(report.tools, Some(2));
+        assert_eq!(report.catalog[0].name, "find");
+        assert_eq!(report.catalog[0].description.as_deref(), Some("Find a page."));
+        assert_eq!(report.catalog[0].inputs[0].name, "url");
+        assert_eq!(report.catalog[1].name, "read");
+        assert_eq!(report.icons[0].src, "https://docs.example.com/logo.png");
+        assert!(!serde_json::to_string(report).unwrap().contains("private"));
+
+        servers.moved(&docs, &json!({"status":"failed","error":"unreachable"}));
+        assert!(servers.servers[&docs].report.catalog.is_empty());
+        assert!(servers.servers[&docs].report.icons.is_empty());
     }
 
     #[test]

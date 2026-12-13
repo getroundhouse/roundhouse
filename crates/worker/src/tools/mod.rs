@@ -19,6 +19,8 @@ mod diff_comments;
 mod follows;
 mod http;
 mod input;
+mod listings;
+pub(crate) use listings::{Listing, Source};
 mod mcp;
 mod project;
 mod proposals;

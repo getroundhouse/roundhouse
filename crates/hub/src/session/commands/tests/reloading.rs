@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use protocol::capability::Claimed;
-use protocol::capability::setup::ServerState;
+use protocol::capability::setup::{ServerState, ServerTool, ToolServerState};
+use protocol::capability::{Claimed, Report};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{EventBody, ExitReason};
 use protocol::model::RunId;
@@ -138,6 +138,24 @@ async fn a_server_asked_for_twice_is_connected_to_again_once_and_again_once_the_
     running.says("Linear", ServerState::Failed).await;
     assert_eq!(running.reload("Linear").await, Ok(()));
     assert_eq!(running.told(), ["reload Linear", "Linear"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn details_of_the_tools_already_listed_do_not_complete_a_reload() {
+    let running = Running::new().await;
+    running.says("Linear", ServerState::Connected).await;
+    running.reload("Linear").await.unwrap();
+    let mut server = ToolServerState::new("Linear".into(), ServerState::Connected);
+    server.hubs = Some("t".into());
+    server.tools = Some(1);
+    server.catalog = Arc::new([ServerTool::named("lookup").unwrap()]);
+    let report = Report::ToolServerDetails { servers: vec![server] };
+    running.live.send_item(Item::Report { run: running.run, report, seq: None }).await;
+    settled(&running.live).await;
+
+    running.reload("Linear").await.unwrap();
+
+    assert_eq!(running.told(), ["reload Linear"]);
 }
 
 /// Each leaves nothing that would keep it from being asked for again.

@@ -48,6 +48,16 @@ impl Drawing {
         Some(Self { paths: Arc::new(paths), renderer, preview, size, ground })
     }
 
+    /// A server's small vector mark at its final resolution. As with `parse`, call on a background thread.
+    pub fn icon(bytes: &[u8], edge: DevicePixels, renderer: &SvgRenderer) -> Option<Arc<RenderImage>> {
+        let SafeSvg { svg, size } = super::parsing::icon(bytes)?;
+        let paths = renderer.parse_svg(&svg).ok()?;
+        let extent = Size::new(px(pixels(size.width)), px(pixels(size.height)));
+        let scale = pixels(edge.0.try_into().ok()?) / pixels(size.longest_side());
+        let resolution = extent.to_device_pixels(scale).map(|length| length.max(DevicePixels(1)));
+        renderer.render_parsed(&paths, SvgSize::ExactSize(resolution)).ok()
+    }
+
     /// The size declared by the SVG, independent of the preview's resolution.
     pub fn size(&self) -> PixelSize {
         self.size

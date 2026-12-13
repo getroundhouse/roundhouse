@@ -71,7 +71,7 @@ crates/
   hub/             The hub
   github/          The hub's calls to GitHub
   tool-sign-in/    The hub's signing in to MCP servers, as an OAuth client, and asking one for its tools
-  tool-server-http/ Sending an MCP server a request, and reading its refusals and redirects, by the hub and the worker alike
+  tool-server-http/ Sending an MCP server a request, and reading its events, refusals and redirects, by the hub and the worker alike
   worker/          The worker
   agents/          An adapter for each agent's CLI
   providers/       The trait a provider implements, and the local provider
@@ -205,7 +205,7 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | Who an agent's account is: its email, plan, model provider and how it's logged in | The provider's, read from the agent's login by a worker after each launch on a login on its machine | The hub's memory and `observed_account_identity`, as of the worker's read. Forgotten with its account | The hub's level, as an observation |
 | An account's usage limits | The provider's, said by an agent in a report, which says only some at a time | The hub's memory and `observed_account_limits`, each limit with when it was heard, merged with what's kept as each report comes, and as of the newest. Forgotten with its account | The hub's level, as an observation |
 | How full an agent's context is, and its todos | The agent's, said in a report of the session's current run | The hub's memory, and `observed_session_context` and `observed_session_todos`, as of the report. Forgotten with its session | The session's level, as an observation |
-| The tool servers an agent has, but for the worker's own server | The agent's, said in a report of the session's current run, but for which it's to connect to again once its turn ends, which the hub works out | The hub's memory, and `observed_session_tool_servers`, as of the report. Forgotten as the run ends, as another starts, and with its session | The session's level, as an observation |
+| The agent's tool servers, including the built-ins, with their tools and icons | The agent reports its servers for the current run. The worker fills in definitions and icons from the servers' replies. The hub works out which to connect to again once the turn ends | The hub's memory, and `observed_session_tool_servers`, as of the report. Forgotten as the run ends, as another starts, and with its session | The session's level, as an observation |
 | What the API's cache holds of a conversation | The provider's, said by an agent of each of its requests, and told as a request is made while the agent isn't working, as a turn ends, and as something empties it | The hub's memory, and `observed_session_cache`, as of the request, with whether the context is big enough to tell of. Forgotten with its session | The hub's level, as an observation |
 | The release a hub installed as a service would update to | The update feed's, as the hub reads it as it starts and every 10 minutes after | Only the hub's memory, current while its reads of the feed work, with the archive it updates from beside it | The hub's level, as an observation |
 | GitHub's limit on each token | GitHub's | The hub's memory | No client |
@@ -233,5 +233,6 @@ The hub reads these from a worker, or from its own machine, each time a client a
 | The sign-ins to tool servers in progress, and how the last renewal of each went | The hub's memory |
 | What workers are sent for the tool servers, with their keys and access tokens, and which projects have each. Each worker has its project's in memory too | The hub's memory, worked out from `tool_servers`, `project_tool_servers` and the files of their keys and sign-ins |
 | How each run has had each of its tool servers, and which of them it has been asked to connect to again and hasn't answered for | The hub's memory |
+| The addresses of icons the servers offered a run | The worker's memory until that run ends. The hub receives the image, supplied inline or fetched without credentials or redirects over HTTPS from the server's own origin at a public address |
 | How each worker has each tool server: its URL, and which change or sign-in what it's known by is from | The hub's memory, on the worker's link, from the sets it has applied |
 | What each client shows of GitHub, and when the hub reads GitHub next | The hub's memory |

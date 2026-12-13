@@ -122,6 +122,11 @@ pub enum Report {
     ToolServers {
         servers: Vec<ToolServerState>,
     },
+    /// Catalogs and icons that arrived after the agent named its servers. A refresh here
+    /// says nothing about whether the agent has finished reloading.
+    ToolServerDetails {
+        servers: Vec<ToolServerState>,
+    },
     Hook(HookRun),
     Limits {
         limits: Vec<Limit>,
@@ -211,7 +216,7 @@ impl Report {
             Report::TaskOutput { .. } => background::Capability::TaskOutput.into(),
             Report::Pruned { .. } => context::Capability::Pruning.into(),
             Report::InstructionFiles { .. } => setup::Capability::InstructionFiles.into(),
-            Report::ToolServers { .. } => setup::Capability::ToolServers.into(),
+            Report::ToolServers { .. } | Report::ToolServerDetails { .. } => setup::Capability::ToolServers.into(),
             Report::Hook(_) => setup::Capability::Hooks.into(),
             Report::Limits { .. } => account::Capability::Limits.into(),
             Report::Credits(_) => account::Capability::Credits.into(),
@@ -257,6 +262,7 @@ impl Report {
             | Report::Goal { .. }
             | Report::InstructionFiles { .. }
             | Report::ToolServers { .. }
+            | Report::ToolServerDetails { .. }
             | Report::Context { .. }
             | Report::Cache { .. } => Keeper::Session,
             Report::Limits { .. } | Report::Credits(_) => Keeper::Account,

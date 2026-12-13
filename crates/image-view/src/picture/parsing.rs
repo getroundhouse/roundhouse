@@ -18,13 +18,31 @@ pub(super) struct SafeSvg {
 /// `None` if they aren't one, or it has no size. Slow, since its text is laid out with the machine's fonts, so it's for
 /// another thread.
 pub(super) fn safe(bytes: &[u8]) -> Option<SafeSvg> {
+    sanitized(bytes, true)
+}
+
+/// An icon comes from another server. Only its own vector paths may contribute pixels.
+pub(super) fn icon(bytes: &[u8]) -> Option<SafeSvg> {
+    // Accept plain SVG only, so the cap on the advertised bytes applies to the document being parsed.
+    std::str::from_utf8(bytes).ok()?;
+    sanitized(bytes, false)
+}
+
+fn sanitized(bytes: &[u8], embedded_images: bool) -> Option<SafeSvg> {
     let resolver = ImageHrefResolver {
-        resolve_data: ImageHrefResolver::default_data_resolver(),
+        resolve_data: if embedded_images {
+            ImageHrefResolver::default_data_resolver()
+        } else {
+            Box::new(|_, _, _| None)
+        },
         // Anything but a `data:` address, such as a path, isn't read.
         resolve_string: Box::new(|_, _| None),
     };
     let options = Options { image_href_resolver: resolver, fontdb: system_fonts(), ..Options::default() };
     let tree = Tree::from_data(bytes, &options).ok()?;
+    if !embedded_images && tree.root().children().is_empty() {
+        return None;
+    }
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a side of a drawing, in whole pixels")]
     let whole = |side: f32| Some(side.ceil() as u32).filter(|side| *side > 0);
     let size = PixelSize::new(whole(tree.size().width())?, whole(tree.size().height())?);

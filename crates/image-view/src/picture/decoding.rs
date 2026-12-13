@@ -32,7 +32,12 @@ pub fn decoded(format: ImageFormat, data: &[u8]) -> Option<DynamicImage> {
 /// A copy of an image too big to draw as one picture, small enough that it is, for where the image is drawn small.
 /// Takes a while, so it's for a background thread.
 pub fn one_picture(image: &DynamicImage) -> Arc<RenderImage> {
-    let mut pixels = image.thumbnail(ONE_PICTURE, ONE_PICTURE).into_rgba8();
+    thumbnail(image, ONE_PICTURE)
+}
+
+/// A single frame small enough for a slot whose longer side is `edge` device pixels.
+pub fn thumbnail(image: &DynamicImage, edge: u32) -> Arc<RenderImage> {
+    let mut pixels = image.thumbnail(edge, edge).into_rgba8();
     swap_red_and_blue(&mut pixels);
     Arc::new(RenderImage::new(vec![Frame::new(pixels)]))
 }

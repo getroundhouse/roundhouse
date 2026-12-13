@@ -2,16 +2,19 @@ use http_body_util::Either;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{CONNECTION, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
-use protocol::model::{SessionId, ToolServerId};
+use protocol::model::ToolServerId;
 use protocol::worker::{AskForToolAccess, RenewToolServer, ToolAccess};
 use tool_server_http::{Redirected, access_wanted};
 use tracing::warn;
 
+use super::message::Message;
+use super::observing::Observing;
 use super::passed_on::{Of, is_for_events};
 use super::server::Server;
 use super::under_way::TooMany;
 use super::{Failure, PassedOn, Proxy, Target, failure, headers};
 use crate::asks::Asks;
+use crate::tools::Caller;
 use crate::tools::http::AnswerBody;
 
 pub(in super::super) const METHODS: [Method; 3] = [Method::POST, Method::GET, Method::DELETE];
@@ -21,7 +24,7 @@ pub(in super::super) struct Asked<'a> {
     pub(in super::super) headers: &'a HeaderMap,
     /// Whole, since it's one message, whose ID an error answers, and which a redirect has sent again.
     pub(in super::super) body: Bytes,
-    pub(in super::super) session_id: &'a SessionId,
+    pub(in super::super) caller: &'a Caller,
     pub(in super::super) asks: &'a Asks,
 }
 
@@ -36,12 +39,14 @@ impl Proxy {
             Ok(response) => {
                 // A stream of events stays open for as long as the agent is connected, so it counts only until it's
                 // begun.
-                let of = if is_for_events(&asked) {
+                let message = if *asked.method == Method::POST { Message::of(&asked.body) } else { None };
+                let of = if is_for_events(asked.method, message.as_ref()) {
                     Of::Events(Some(Box::pin(self.gone(&server))))
                 } else {
                     Of::Call { _counted: counted }
                 };
-                passed_on(response, |body| PassedOn::new(body, of))
+                let observing = message.and_then(|message| Observing::for_request(&server, &asked, &response, message));
+                passed_on(response, |body| PassedOn::new(body, of, observing))
             }
             Err(failure) => {
                 warn!(name: "tool_server.request_failed", server_id = %server.id, ?failure, "A request to a tool server failed");
@@ -85,7 +90,7 @@ fn too_many(server: &Server, asked: &Asked<'_>, first: bool) -> Response<AnswerB
 async fn renewed(server: &Server, target: &Target, asked: &Asked<'_>) -> Result<Option<Target>, Failure> {
     let Some(refused) = target.token() else { return Ok(None) };
     let renewing = RenewToolServer { server: server.id.clone(), refused };
-    match asked.asks.ask(asked.session_id.clone(), renewing).await {
+    match asked.asks.ask(asked.caller.session_id.clone(), renewing).await {
         Ok(renewed) => {
             let renewed = Server::new(renewed).target?;
             Ok((renewed.token() != Some(refused)).then_some(renewed))
@@ -130,7 +135,7 @@ async fn access_to(wants: AskForToolAccess, asked: &Asked<'_>) -> ToolAccess {
         return ToolAccess::NotAskedFor;
     }
     let server_id = wants.server.clone();
-    asked.asks.ask(asked.session_id.clone(), wants).await.unwrap_or_else(|e| {
+    asked.asks.ask(asked.caller.session_id.clone(), wants).await.unwrap_or_else(|e| {
         warn!(
             name: "tool_server.access_not_asked_for",
             %server_id,

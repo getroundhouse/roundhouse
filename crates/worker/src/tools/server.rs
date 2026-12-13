@@ -43,6 +43,7 @@ pub(super) const MAX_CONNECTIONS: usize = 104;
 pub(crate) struct Caller {
     pub(crate) session_id: SessionId,
     pub(crate) worktree: PathBuf,
+    pub(crate) listings: tokio::sync::mpsc::Sender<super::Listing>,
 }
 
 #[derive(Debug)]

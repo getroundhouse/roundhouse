@@ -13,7 +13,7 @@ testing = []
 base64.workspace = true
 http.workspace = true
 percent-encoding.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 sha1_smol.workspace = true
 thiserror.workspace = true

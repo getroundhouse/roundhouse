@@ -33,6 +33,10 @@ impl Server {
         Some(Self { uri, header })
     }
 
+    pub fn origin(&self) -> Option<String> {
+        Some(format!("{}://{}", self.uri.scheme()?, self.uri.authority()?))
+    }
+
     pub fn keyed(&self) -> bool {
         self.header.is_some()
     }

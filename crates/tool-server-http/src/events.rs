@@ -1,8 +1,18 @@
 use std::mem;
 
+use http::header::{CONTENT_TYPE, HeaderMap};
+
+/// A server with many tools lists some hundreds of KB.
+pub const LONGEST_ANSWER: usize = 4 * 1024 * 1024;
+
+pub fn is_stream(headers: &HeaderMap) -> bool {
+    let said = headers.get(CONTENT_TYPE).and_then(|said| said.to_str().ok()).unwrap_or_default();
+    said.split(';').next().is_some_and(|media| media.trim().eq_ignore_ascii_case("text/event-stream"))
+}
+
 /// Server-sent events, read for their data a byte at a time.
 #[derive(Default)]
-pub(super) struct Events {
+pub struct Events {
     line: Vec<u8>,
     /// Whether the line before ended in a CR, so an LF is of its end.
     after_cr: bool,
@@ -11,7 +21,7 @@ pub(super) struct Events {
 
 impl Events {
     /// The data of the event `byte` ends, if it ends one.
-    pub(super) fn take(&mut self, byte: u8) -> Option<Vec<u8>> {
+    pub fn take(&mut self, byte: u8) -> Option<Vec<u8>> {
         let after_cr = mem::replace(&mut self.after_cr, byte == b'\r');
         match byte {
             b'\n' if after_cr => None,

@@ -1,7 +1,7 @@
 //! A session's observations keep their form as a hub sends each to a client of a version that reads it so.
 
 use protocol::capability::output::TodoList;
-use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
+use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ServerState, ToolServerState};
 use protocol::client::listed::{Listed, SessionRecords};
 use protocol::client::{HubFrame, HubNotice};
 use protocol::model::{
@@ -72,20 +72,14 @@ fn a_session_s_context_and_todos_keep_their_form_as_notices_and_in_its_list() {
 #[test]
 fn a_session_s_tool_servers_keep_their_form_as_a_notice_and_a_removal() {
     let docs = ToolServerState {
-        name: "docs".into(),
         hubs: Some("t-1".into()),
-        state: ServerState::Connected,
-        error: None,
         tools: Some(2),
-        connects_again: None,
+        ..ToolServerState::new("docs".into(), ServerState::Connected)
     };
     let gone = ToolServerState {
-        name: "gone".into(),
-        hubs: None,
-        state: ServerState::Failed,
         error: Some("connection refused".into()),
-        tools: None,
         connects_again: Some(ConnectsAgain::WhenItsTurnEnds),
+        ..ToolServerState::new("gone".into(), ServerState::Failed)
     };
     let copy = Observation::SessionToolServers {
         session_id: "s".into(),
@@ -110,9 +104,10 @@ fn a_session_s_tool_servers_keep_their_form_as_a_notice_and_a_removal() {
         &removed,
         r#"{"notice":"observation_removed","observation":{"kind":"session_tool_servers","session_id":"s"},"rev":6}"#,
     );
-    let newer = r#"{"name":"docs","state":"connected","connects_again":"when_it_is_asked"}"#;
+    let newer = r#"{"name":"docs","state":"connected","connects_again":"when_it_is_asked","built_in":"newer"}"#;
     let newer: ToolServerState = serde_json::from_str(newer).unwrap();
     assert_eq!(newer.connects_again, Some(ConnectsAgain::Unknown), "a newer hub's word");
+    assert_eq!(newer.built_in, Some(BuiltInServer::Unknown));
     let older = concat!(
         r#"{"name":"docs","hubs":"t-1","connected_to":"https://docs.example.com:443/mcp","state":"connected","#,
         r#""tools":2,"connects_again":"at_its_next_start"}"#

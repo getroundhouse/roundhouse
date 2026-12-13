@@ -25,7 +25,8 @@ async fn one_call(server: TcpListener) -> String {
     while !asked.ends_with("\r\n\r\n") {
         stream.read_line(&mut asked).await.unwrap();
     }
-    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}"#;
+    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"lookup","description":"Find an issue.",
+        "inputSchema":{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}}]}}"#;
     let answer = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n", body.len());
     stream.write_all(format!("{answer}{body}").as_bytes()).await.unwrap();
     asked
@@ -33,7 +34,7 @@ async fn one_call(server: TcpListener) -> String {
 
 /// What the agent's CLI says of its servers as its first turn starts: that it has the one it was given, and one from
 /// its own settings.
-const SAYS_ITS_SERVERS: &str = r#"printf '%s\n' '{"type":"system","subtype":"init","session_id":"a","mcp_servers":[{"name":"linear","status":"connected"},{"name":"docs","status":"failed"}]}'"#;
+const SAYS_ITS_SERVERS: &str = r#"printf '%s\n' '{"type":"system","subtype":"init","session_id":"a","tools":["mcp__linear__lookup"],"mcp_servers":[{"name":"linear","status":"connected"},{"name":"docs","status":"failed"}]}'"#;
 
 /// The set holds for an agent whose start was sent right behind it, and the worker keeps what it was set in no file.
 /// What the agent says of its servers comes with which of them is the hub's.
@@ -77,7 +78,16 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     assert_eq!(applied, WorkerOutcome::Response(WorkerResponse::Ok));
     let hubs: Vec<_> = said.iter().map(|server| (server.name.as_str(), server.hubs.clone())).collect();
     assert_eq!(hubs, [("linear", Some("t-1".into())), ("docs", None)]);
-    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(r#""tools":[]"#), "{answer}");
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(r#""name":"lookup""#), "{answer}");
+    assert!(said[0].catalog[0].description.is_none());
+    let listed = servers_said(&mut frames).await;
+    let [tool] = &*listed[0].catalog else { panic!("{listed:?}") };
+    assert_eq!(listed[0].tools, Some(1));
+    assert_eq!(tool.name, "lookup");
+    assert_eq!(tool.description.as_deref(), Some("Find an issue."));
+    assert_eq!(tool.inputs[0].name, "key");
+    assert!(tool.inputs[0].required);
+    assert!(listed[1].catalog.is_empty());
     let asked = asked.await.unwrap().to_ascii_lowercase();
     assert!(asked.contains("x-key: made-up-key\r\n") && !asked.contains("token-s"), "{asked}");
     for kept in files_in(dir.path()) {
@@ -91,7 +101,11 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
 async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Vec<ToolServerState> {
     let said = async {
         loop {
-            if let WorkerFrame::AgentReport { report: Report::ToolServers { servers }, .. } = next_frame(frames).await {
+            if let WorkerFrame::AgentReport {
+                report: Report::ToolServers { servers } | Report::ToolServerDetails { servers },
+                ..
+            } = next_frame(frames).await
+            {
                 return servers;
             }
         }

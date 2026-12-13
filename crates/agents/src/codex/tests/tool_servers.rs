@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use protocol::capability::setup::{ServerState, ToolServerState};
+use protocol::capability::setup::{ServerState, ServerTool, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
 use protocol::model::Seq;
@@ -72,9 +72,9 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
     assert_eq!(reported(&mut h).await, [], "none, as the turn starts");
     assert_eq!(reported(&mut h).await, [is("tickets", ServerState::Starting, None, None)]);
     let whole = [
-        is("docs", ServerState::Connected, None, Some(2)),
+        is("docs", ServerState::Connected, None, Some(&["find", "read"])),
         is("gone", ServerState::Failed, Some("sending to https://mcp.example.com"), None),
-        is("roundhouse", ServerState::Connected, None, Some(1)),
+        is("roundhouse", ServerState::Connected, None, Some(&["propose"])),
         is("tickets", ServerState::NeedsSignIn, None, None),
     ];
     while reported(&mut h).await != whole {}
@@ -94,9 +94,13 @@ async fn the_agents_servers_are_reported_as_codex_says_them_and_with_what_it_ans
     assert_eq!(asked, ["docs", "gone", "roundhouse", "tickets"], "each once, in its own thread");
 }
 
-fn is(name: &str, state: ServerState, error: Option<&str>, tools: Option<u32>) -> ToolServerState {
-    let error = error.map(str::to_owned);
-    ToolServerState { name: name.into(), hubs: None, state, error, tools, connects_again: None }
+fn is(name: &str, state: ServerState, error: Option<&str>, names: Option<&[&str]>) -> ToolServerState {
+    ToolServerState {
+        error: error.map(str::to_owned),
+        tools: names.map(|names| u32::try_from(names.len()).unwrap()),
+        catalog: names.unwrap_or_default().iter().map(|name| ServerTool::named(name).unwrap()).collect(),
+        ..ToolServerState::new(name.into(), state)
+    }
 }
 
 #[tokio::test]
@@ -130,7 +134,7 @@ async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed()
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("Look it up")).await.unwrap();
     let failed = |name| is(name, ServerState::Failed, Some("Sign in to it in Settings."), None);
-    let (docs, gone) = (is("docs", ServerState::Connected, None, Some(2)), failed("gone"));
+    let (docs, gone) = (is("docs", ServerState::Connected, None, Some(&["find", "read"])), failed("gone"));
     let before = [docs.clone(), gone.clone(), failed("tickets")];
     while reported(&mut h).await != before {}
 
@@ -214,8 +218,8 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
     let mut h = Harness::with_tools(&rules, Some(launched_with(vec![hub("t-1", "Linear")])));
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("Look it up")).await.unwrap();
-    let roundhouse = is("roundhouse", ServerState::Connected, None, Some(1));
-    let launched = [is("Linear", ServerState::Connected, None, Some(2)), roundhouse.clone()];
+    let roundhouse = is("roundhouse", ServerState::Connected, None, Some(&["propose"]));
+    let launched = [is("Linear", ServerState::Connected, None, Some(&["find", "read"])), roundhouse.clone()];
     while reported(&mut h).await != launched {}
 
     agent.set_tool_servers(vec![hub("t-2", "Sentry")]).await.unwrap();
@@ -229,7 +233,7 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
         vec![roundhouse.clone()],
         with_sentry(ServerState::Starting, None),
         with_sentry(ServerState::Connected, None),
-        with_sentry(ServerState::Connected, Some(2)),
+        with_sentry(ServerState::Connected, Some(&["events", "issues"])),
     ];
     assert_eq!(reports, came_out);
     agent.stop().await;

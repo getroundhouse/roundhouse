@@ -1,11 +1,13 @@
 #![cfg(test)]
 
-use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
+use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ServerState, ServerTool, ToolServerState};
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
     AgentKind, ModelName, RunCapabilities, RunId, SessionStatus, ToolServer, ToolServerName, ToolServerUrl,
 };
+use protocol::worker::BrowserToolName;
+use serde_json::json;
 use test_hub::TestHub;
 
 use super::super::codex_screens::models;
@@ -13,16 +15,63 @@ use super::scenarios::{chat_world, context_in};
 use super::tool_servers::{answer_sign_in, page};
 
 pub(in super::super) fn chat_servers() -> TestHub {
-    let linear = named("Linear", tool_server("linear"));
-    let runbooks = ToolServerState {
-        error: Some("Connection refused".into()),
-        ..said("Runbooks", Some("runbooks"), ServerState::Failed)
-    };
-    let said = vec![with_tools("Linear", Some("linear"), 12), runbooks, with_tools("Notion", Some("notion"), 14)];
     let hub = codex_hub();
-    with_servers_in(&hub, linear, said);
+    context_in(&hub);
     on_codex(&hub);
+    hub.tool_servers().add(&ToolServer {
+        url: ToolServerUrl::stored("https://mcp.figma.com/mcp".into()),
+        ..named("Design files", tool_server("figma"))
+    });
+    let chat = hub.last_session_id().unwrap();
+    let mut browser = with_tools("browser", None, BrowserToolName::ALL.len().try_into().unwrap());
+    browser.built_in = Some(BuiltInServer::Browser);
+    browser.catalog = ServerTool::collect(BrowserToolName::ALL.into_iter().map(browser_tool));
+    let computer = built_in("computer", BuiltInServer::Computer, &["click", "screenshot", "type"]);
+    let roundhouse = built_in("roundhouse", BuiltInServer::Roundhouse, &["get_proposal", "propose", "revise_proposal"]);
+    let mut figma = with_tools("design_files", Some("figma"), 2);
+    figma.catalog = ServerTool::catalog(&[
+        json!({"name":"get_design_context","description":"Read the design for a selection."}),
+        json!({"name":"get_screenshot","description":"Capture an image of a selection."}),
+    ]);
+    let mut notes = with_tools("plugin:notes:notes", None, 2);
+    notes.catalog = ServerTool::collect(["find_notes", "read_note"].into_iter().map(ServerTool::named));
+    hub.observe(observed::tool_servers(chat, vec![browser, computer, roundhouse, figma, notes]));
     hub
+}
+
+fn built_in(name: &str, kind: BuiltInServer, tools: &[&str]) -> ToolServerState {
+    let catalog = ServerTool::collect(tools.iter().copied().map(ServerTool::named));
+    ToolServerState { built_in: Some(kind), catalog, ..with_tools(name, None, tools.len().try_into().unwrap()) }
+}
+
+fn browser_tool(tool: BrowserToolName) -> Option<ServerTool> {
+    let description = match tool {
+        BrowserToolName::Click => "Click a numbered page element.",
+        BrowserToolName::Evaluate => "Run JavaScript in the current tab.",
+        BrowserToolName::FillForm => "Fill in fields without submitting.",
+        BrowserToolName::HandleDialog => {
+            "Accept or dismiss a browser dialog.\nAnswer an alert, confirmation or prompt in this chat’s tab, then report what changed on the page."
+        }
+        BrowserToolName::Navigate => "Open a URL and read the page.",
+        BrowserToolName::NavigateBack => "Return to the previous page.",
+        BrowserToolName::PressKey => "Send a key to the focused element.",
+        BrowserToolName::Scroll => "Scroll the page or a pane within it.",
+        BrowserToolName::Snapshot => "List numbered links, buttons and fields.",
+        BrowserToolName::Tabs => "List tabs or switch to one.",
+        BrowserToolName::TakeScreenshot => "Capture the visible part of the tab.",
+        BrowserToolName::Type => "Replace field text and optionally submit.",
+    };
+    let mut definition = json!({"description":description});
+    if tool == BrowserToolName::HandleDialog {
+        definition["inputSchema"] = json!({
+            "properties": {
+                "accept":{"type":"boolean","description":"True chooses OK. False chooses Cancel."},
+                "promptText":{"type":"string","description":"Text to enter before accepting a prompt."}
+            },
+            "required":["accept"]
+        });
+    }
+    ServerTool::definition(tool.name(), &definition)
 }
 
 /// A Codex agent at work, which has Linear, hasn't been given Brilliant yet, and still has Runbooks, which the hub has
@@ -83,10 +132,7 @@ pub(in super::super) fn chat_servers_to_sign_in_to() -> TestHub {
 }
 
 pub(in super::super) fn chat_servers_wanting_more_access() -> TestHub {
-    let linear = ToolServer {
-        url: ToolServerUrl::stored("https://mcp.linear.app/mcp".into()),
-        ..named("Linear", tool_server_wanting_more_access("linear"))
-    };
+    let linear = named("Linear", tool_server_wanting_more_access("linear"));
     let said_of = vec![
         with_tools("Linear", Some("linear"), 23),
         with_tools("Notion", Some("notion"), 14),
@@ -136,19 +182,18 @@ pub(super) fn running(agent: AgentKind) -> Option<RunCapabilities> {
     Some(RunCapabilities::new(RunId::new(1), description.capabilities))
 }
 
-fn named(name: &str, server: ToolServer) -> ToolServer {
-    ToolServer { name: ToolServerName::stored(name.into()), ..server }
+fn named(name: &str, mut server: ToolServer) -> ToolServer {
+    server.name = ToolServerName::stored(name.into());
+    match name {
+        "Linear" => server.url = ToolServerUrl::stored("https://mcp.linear.app/mcp".into()),
+        "Notion" => server.url = ToolServerUrl::stored("https://mcp.notion.com/mcp".into()),
+        _ => {}
+    }
+    server
 }
 
 fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolServerState {
-    ToolServerState {
-        name: name.into(),
-        hubs: hubs.map(Into::into),
-        state,
-        error: None,
-        tools: None,
-        connects_again: None,
-    }
+    ToolServerState { hubs: hubs.map(Into::into), ..ToolServerState::new(name.into(), state) }
 }
 
 fn with_tools(name: &str, hubs: Option<&str>, tools: u32) -> ToolServerState {

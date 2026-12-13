@@ -1,0 +1,237 @@
+//! The agent says which tools it can use. Its worker can fill in the definitions and artwork the servers sent
+//! this run, even when the CLI reports only a count or a list of names.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use agents::AgentOutput;
+use protocol::capability::Report;
+use protocol::capability::setup::{ServerIcon, ServerState, ServerTool, ToolServerState};
+use tokio::sync::mpsc;
+
+use super::server_icons::Icons;
+use super::worker::Given;
+use crate::tools::{Listing, Source};
+
+pub(super) struct ToolReports {
+    given: Given,
+    listings: mpsc::Receiver<Listing>,
+    offered: HashMap<Source, Offered>,
+    images: Icons,
+    reported: Vec<ToolServerState>,
+    sent: Vec<ToolServerState>,
+}
+
+#[derive(Default)]
+struct Offered {
+    icons: Arc<[ServerIcon]>,
+    tools: Arc<[ServerTool]>,
+    next: Option<String>,
+}
+
+impl ToolReports {
+    pub(super) fn new(given: Given, listings: mpsc::Receiver<Listing>) -> Self {
+        Self {
+            given,
+            listings,
+            offered: HashMap::new(),
+            images: Icons::default(),
+            reported: Vec::new(),
+            sent: Vec::new(),
+        }
+    }
+
+    /// A listing may arrive either side of the CLI's own report. Only that report counts as the answer to a reload.
+    pub(super) async fn next(&mut self, output: &mut mpsc::Receiver<AgentOutput>) -> Option<AgentOutput> {
+        loop {
+            tokio::select! {
+                item = output.recv() => {
+                    let item = item?;
+                    let AgentOutput::Report(Report::ToolServers { servers }) = item else {
+                        if matches!(item, AgentOutput::Exited { .. }) {
+                            self.reported.clear();
+                            self.sent.clear();
+                        }
+                        return Some(item);
+                    };
+                    self.reported = match &*self.given.lock() {
+                        Some(tools) => tools.with_sources(servers),
+                        None => servers,
+                    };
+                    self.pending();
+                    self.sent = self.details();
+                    let servers = self.sent.clone();
+                    return Some(AgentOutput::Report(Report::ToolServers { servers }));
+                }
+                Some(listing) = self.listings.recv() => self.observe(listing),
+                Some(()) = self.images.received() => {}
+            }
+            self.pending();
+            let servers = self.details();
+            if servers != self.sent {
+                self.sent.clone_from(&servers);
+                return Some(AgentOutput::Report(Report::ToolServerDetails { servers }));
+            }
+        }
+    }
+
+    /// Coalesce the listings that have already arrived without waiting on another.
+    fn pending(&mut self) {
+        for _ in 0..self.listings.len() {
+            if let Ok(listing) = self.listings.try_recv() {
+                self.observe(listing);
+            }
+        }
+    }
+
+    fn observe(&mut self, listing: Listing) {
+        match listing {
+            Listing::Icons { id, icons } => self.offered.entry(Source::Saved(id)).or_default().icons = icons,
+            Listing::Tools { source, tools, cursor, next } => {
+                self.offered.entry(source).or_default().add(tools, cursor.as_deref(), next);
+            }
+        }
+    }
+
+    fn details(&mut self) -> Vec<ToolServerState> {
+        let mut servers = self.reported.clone();
+        for server in &mut servers {
+            let source = server
+                .hubs
+                .clone()
+                .map(Source::Saved)
+                .or_else(|| server.built_in.map(|_| Source::BuiltIn(server.name.clone())));
+            if let Some(offered) = source.and_then(|source| self.offered.get(&source)) {
+                if !offered.icons.is_empty() {
+                    server.icons = offered.icons.clone();
+                }
+                if server.state == ServerState::Connected && offered.next.is_none() && !offered.tools.is_empty() {
+                    offered.describe(server);
+                }
+            }
+            self.images.inline(&mut server.icons);
+        }
+        ToolServerState::bound_reports(&mut servers);
+        servers
+    }
+}
+
+impl Offered {
+    /// Never show part of a paginated list, or append a page to a different request.
+    fn add(&mut self, tools: Arc<[ServerTool]>, cursor: Option<&str>, next: Option<String>) {
+        if cursor.is_none() {
+            self.tools = tools;
+        } else if cursor == self.next.as_deref() && !self.tools.is_empty() && !tools.is_empty() {
+            self.tools = ServerTool::collect(self.tools.iter().chain(tools.iter()).cloned().map(Some));
+        } else {
+            return;
+        }
+        self.next = next;
+    }
+
+    fn describe(&self, server: &mut ToolServerState) {
+        if server.catalog.is_empty() {
+            let Ok(count) = u32::try_from(self.tools.len()) else { return };
+            if server.tools.is_none_or(|reported| reported == count) {
+                server.catalog = self.tools.clone();
+                server.tools = Some(count);
+            }
+            return;
+        }
+        // The CLI may expose only some of the tools the server offered.
+        let fill = |mut tool: ServerTool| {
+            if let Ok(index) = self.tools.binary_search_by(|offered| offered.name.cmp(&tool.name)) {
+                let offered = &self.tools[index];
+                if tool.description.is_none() {
+                    tool.description.clone_from(&offered.description);
+                }
+                if tool.inputs.is_empty() {
+                    tool.inputs.clone_from(&offered.inputs);
+                }
+            }
+            Some(tool)
+        };
+        server.catalog = ServerTool::collect(server.catalog.iter().cloned().map(fill));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use parking_lot::Mutex;
+    use protocol::capability::setup::BuiltInServer;
+    use serde_json::json;
+
+    use super::*;
+
+    fn reports() -> ToolReports {
+        ToolReports::new(Arc::new(Mutex::new(None)), mpsc::channel(1).1)
+    }
+
+    #[test]
+    fn names_from_the_cli_limit_the_list_even_when_a_builtin_listed_more() {
+        let mut reports = reports();
+        let mut server = ToolServerState::new("browser".into(), ServerState::Connected);
+        server.tools = Some(1);
+        server.catalog = Arc::new([ServerTool::named("navigate").unwrap()]);
+        reports.reported.push(server.clone());
+        server.built_in = Some(BuiltInServer::Browser);
+        reports.reported.push(server);
+        let tools =
+            ServerTool::catalog(&[json!({"name": "navigate", "description": "Open a URL."}), json!({"name": "close"})]);
+        let source = Source::BuiltIn("browser".into());
+        reports.observe(Listing::Tools { source, tools, cursor: None, next: None });
+
+        let details = reports.details();
+
+        assert!(details[0].catalog[0].description.is_none(), "the CLI's own server");
+        assert_eq!(details[1].catalog.len(), 1);
+        assert_eq!(details[1].catalog[0].description.as_deref(), Some("Open a URL."));
+    }
+
+    #[test]
+    fn only_matching_pages_together_make_a_list_and_only_for_the_count_the_cli_saw() {
+        let mut reports = reports();
+        let mut server = ToolServerState::new("tickets".into(), ServerState::Connected);
+        server.hubs = Some("t".into());
+        reports.reported.push(server);
+        let page = |name, cursor, next| Listing::Tools {
+            source: Source::Saved("t".into()),
+            tools: Arc::new([ServerTool::named(name).unwrap()]),
+            cursor,
+            next,
+        };
+
+        reports.observe(page("lookup", None, Some("next".into())));
+        assert!(reports.details()[0].catalog.is_empty());
+        reports.observe(page("remove", Some("wrong".into()), None));
+        assert!(reports.details()[0].catalog.is_empty());
+        reports.observe(page("edit", Some("next".into()), None));
+
+        let details = reports.details();
+        assert_eq!(details[0].tools, Some(2));
+        let names = details[0].catalog.iter().map(|tool| tool.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names, ["edit", "lookup"]);
+        reports.reported[0].tools = Some(1);
+        assert!(reports.details()[0].catalog.is_empty());
+    }
+
+    #[tokio::test]
+    async fn even_without_the_workers_servers_only_inline_icons_leave_the_worker() {
+        let mut reports = reports();
+        let mut server = ToolServerState::new("any".into(), ServerState::Connected);
+        let origin = "https://127.0.0.1";
+        let inline = "data:image/png;base64,YQ==";
+        let sources = [json!({"src": format!("{origin}/logo")}), json!({"src":inline})];
+        server.icons = ServerIcon::at_origin(&sources, origin);
+        assert_eq!(server.icons.len(), 2);
+        let (tx, mut rx) = mpsc::channel(1);
+        let report = Report::ToolServers { servers: vec![server] };
+        tx.send(AgentOutput::Report(report)).await.unwrap();
+
+        let Some(AgentOutput::Report(Report::ToolServers { servers })) = reports.next(&mut rx).await else { panic!() };
+
+        assert_eq!(servers[0].icons.len(), 1);
+        assert_eq!(servers[0].icons[0].src, inline);
+        assert!(reports.images.received().await.is_none(), "no download from a private address");
+    }
+}

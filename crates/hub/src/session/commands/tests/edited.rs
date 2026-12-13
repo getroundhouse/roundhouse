@@ -44,7 +44,7 @@ fn edited(hub: &Arc<Hub>, asked: ToolServerEdit) {
 
 async fn says(live: &LiveSession, run: RunId, state: ServerState) {
     let (name, hubs) = ("Linear".into(), Some("t".into()));
-    let said = ToolServerState { name, hubs, state, error: None, tools: None, connects_again: None };
+    let said = ToolServerState { hubs, ..ToolServerState::new(name, state) };
     says_server(live, run, said).await;
 }
 
