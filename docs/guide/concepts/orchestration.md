@@ -12,6 +12,7 @@ Agents can use Roundhouse as you do: start workspaces and chats, follow how they
 - **Work in parallel.** "Fix each of these five flaky tests in a separate workspace."
 - **Get a review.** "Start a chat with Codex in this workspace to review what you changed, and fix what it finds."
 - **Follow up.** "Check on the login workspace, and if its checks fail, tell its chat what to fix."
+- **Find a decision.** "Find the chat where we discussed webhook retries and tell me why we chose three attempts."
 - **Keep track.** "Look over this project's workspaces, and tell me which are waiting on me and which have failing checks."
 
 ## Workspaces and chats
@@ -43,6 +44,7 @@ Agents have Roundhouse's tools, in its MCP server, `roundhouse`, which control R
 - start a chat in any workspace;
 - list workspaces and chats, such as those working, those waiting on someone, or those it started;
 - check what a chat is waiting for and read earlier turns or what the agent has written so far
+- search prompts, proposal responses and final replies, including in closed chats and archived workspaces
 - inspect the changes in another workspace, even on another machine. Reading changes can wake that machine.
 - follow a chat, for one turn or until it stops following, to hear when it finishes, needs an answer or fails;
 - send a chat a prompt, which steers its agent or waits in its queue, as one of yours does;

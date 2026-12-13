@@ -2,7 +2,7 @@ use protocol::link::Link;
 use protocol::model::{Seq, SessionId, WorkspaceId};
 use protocol::worker::reads::{
     DiffPosition, FilePosition, ListWorkspaces, ListedStatus, MOST_TURNS, ReadPrompts, ReadTranscript,
-    ReadWorkspaceDiff, TranscriptWindow,
+    ReadWorkspaceDiff, SearchTranscript, TranscriptWindow,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -16,6 +16,8 @@ pub(super) enum Transcript {
 
 fn invalid(field: &str) -> Value {
     let message = match field {
+        "query" => "Give the text to find.",
+        "since" | "until" => "Give a date and time with a time zone, such as 2026-01-01T00:00:00Z.",
         "turns" => "Give a whole number from 1 to 20.",
         "view" => "Choose prompts, conversation or expanded.",
         "before" => "Use the before value from the previous page.",
@@ -66,9 +68,13 @@ impl<'a> Input<'a> {
     }
 
     pub(super) fn chat(&self, caller: &SessionId) -> Result<SessionId, Value> {
+        Ok(self.chat_link()?.unwrap_or_else(|| caller.clone()))
+    }
+
+    fn chat_link(&self) -> Result<Option<SessionId>, Value> {
         match self.link("chat")? {
-            Some(Link::Session(id)) => Ok(id),
-            None => Ok(caller.clone()),
+            Some(Link::Session(id)) => Ok(Some(id)),
+            None => Ok(None),
             Some(link) => Err(wrong("chat", &link, "chat")),
         }
     }
@@ -114,6 +120,28 @@ impl<'a> Input<'a> {
             Some("expanded") => Ok(Transcript::Conversation(ReadTranscript { window, passages: true })),
             Some(_) => Err(invalid("view")),
         }
+    }
+
+    pub(super) fn search(&self) -> Result<SearchTranscript, Value> {
+        let date = |field| {
+            self.field::<&str>(field)?.map(|t| super::search::millis(t).ok_or_else(|| invalid(field))).transpose()
+        };
+        let before = self
+            .field::<super::search::Cursor>("before")?
+            .map(|p| p.position().ok_or_else(|| invalid("before")))
+            .transpose()?;
+        let search = SearchTranscript {
+            query: self.field("query")?.ok_or_else(|| invalid("query"))?,
+            workspace: self.workspace_link("workspace")?,
+            chat: self.chat_link()?,
+            kind: self.field("kind")?,
+            from: self.field("from")?,
+            since_ms: date("since")?,
+            until_ms: date("until")?,
+            before,
+        };
+        search.needle().map_err(|error| super::search::invalid(&error))?;
+        Ok(search)
     }
 
     pub(super) fn diff(&self) -> Result<ReadWorkspaceDiff, Value> {

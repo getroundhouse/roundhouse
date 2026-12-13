@@ -5,6 +5,7 @@ mod files;
 mod input;
 mod pages;
 mod schemas;
+mod search;
 mod transcript;
 mod values;
 mod workspaces;

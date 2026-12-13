@@ -74,4 +74,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
         completed_at_ms INTEGER NOT NULL
     ) WITHOUT ROWID;
     CREATE INDEX rpc_operations_by_time ON rpc_operations (completed_at_ms);"),
+    Rust(super::transcripts::index),
 ];

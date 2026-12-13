@@ -314,3 +314,35 @@ fn transcript_pages_drop_whole_turns_then_whole_parts_and_keep_conversation_orde
     assert!(parts[0]["text"].as_str().unwrap().starts_with('5'));
     assert!(parts[1]["text"].as_str().unwrap().starts_with('6'));
 }
+
+#[test]
+fn a_search_page_continues_from_the_last_hit_that_fit_even_when_the_hub_sent_every_hit() {
+    let hits: Vec<_> = (1..=20)
+        .rev()
+        .map(|seq| TranscriptHit {
+            position: SearchPosition { at_ms: 123, chat: "c".into(), seq: Seq::new(seq) },
+            workspace: "w".into(),
+            kind: MessageKind::Reply,
+            from: Speaker::Agent,
+            snippet: "🛠".repeat(250),
+            context_before: Seq::new(seq + 1),
+        })
+        .collect();
+    let page = TranscriptMatches { hits, earlier: false };
+    let body = super::search::results(&page).unwrap();
+    let n = body["hits"].as_array().unwrap().len();
+    assert!((1..20).contains(&n));
+    assert!(size(&body) <= TARGET_ANSWER_BYTES);
+    let params = json!({"arguments":{"query":"🛠","before":body["before"], "kind":"reply","from":"agent",
+                                     "since":"1970-01-01T01:00:00.000001+01:00","until":"1970-01-01T00:00:01Z"}});
+    let schema = super::schemas::search();
+    let request =
+        super::input::Input::read(params.as_object().unwrap(), &schema["inputSchema"]).unwrap().search().unwrap();
+    assert_eq!(request.before.as_ref(), Some(&page.hits[n - 1].position));
+    assert_eq!((request.since_ms, request.until_ms), (Some(1), Some(1000)));
+    assert_eq!(request.chat, None);
+    assert_eq!(request.from, Some(Speaker::Agent));
+    assert_eq!(request.kind, Some(MessageKind::Reply));
+    let empty = super::search::results(&TranscriptMatches { hits: vec![], earlier: false });
+    assert_eq!(empty, Some(json!({"hits":[]})));
+}

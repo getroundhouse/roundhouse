@@ -4,6 +4,7 @@ mod chats;
 mod diff_tests;
 mod files;
 mod patches;
+mod search;
 #[cfg(test)]
 mod tests;
 mod transcript;

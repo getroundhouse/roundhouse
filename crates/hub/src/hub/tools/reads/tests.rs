@@ -4,8 +4,8 @@ use protocol::fixtures::{self, events};
 use protocol::model::{FollowNews, RevisionNumber, Seq, StartedBy, WorkspaceStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::reads::{
-    ListWorkspaces, ListedStatus, PartContent, ReadChat, ReadPrompts, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff,
-    TranscriptWindow, TurnEnd,
+    ListWorkspaces, ListedStatus, MessageKind, PartContent, ReadChat, ReadPrompts, ReadTranscript, ReadWorkspace,
+    ReadWorkspaceDiff, SearchTranscript, Speaker, TranscriptWindow, TurnEnd,
 };
 
 use crate::hub::tests::hub_in;
@@ -56,6 +56,7 @@ async fn a_foreign_workspace_or_chat_is_missing_and_a_diff_cannot_wake_it() {
     s.session.id = "foreign".into();
     s.session.workspace_id = w.id;
     hub.store.insert_session(&s, None).unwrap();
+    let search: SearchTranscript = serde_json::from_value(serde_json::json!({"query":"lost"})).unwrap();
     let mut seen = None;
     for name in ["foreign", "missing"] {
         let list = ListWorkspaces { before: Some(name.into()), ..all() };
@@ -69,6 +70,12 @@ async fn a_foreign_workspace_or_chat_is_missing_and_a_diff_cannot_wake_it() {
             hub.agent_transcript(&caller, ReadTranscript { window: log.clone(), passages: false }).await.unwrap_err(),
             hub.agent_prompts(&caller, ReadPrompts(log)).await.unwrap_err(),
             hub.agent_diff(&caller, diff).await.unwrap_err(),
+            hub.agent_search(&caller, SearchTranscript { workspace: Some(name.into()), ..search.clone() })
+                .await
+                .unwrap_err(),
+            hub.agent_search(&caller, SearchTranscript { chat: Some(name.into()), ..search.clone() })
+                .await
+                .unwrap_err(),
         ];
         for error in &errors {
             assert_eq!(error.code, ErrorCode::NotFound);
@@ -171,6 +178,12 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
     assert_eq!(answered.parts.len(), 1);
     assert!(matches!(&answered.parts[0].content, PartContent::Prompt { from, .. } if *from == response));
     assert_eq!(answered.context_before, Some(Seq::new(10)));
+    let search: SearchTranscript = serde_json::from_value(serde_json::json!({"query":"yes"})).unwrap();
+    let hits = hub.agent_search(&caller, search).await.unwrap().hits;
+    let [answer, sent] = hits.as_slice() else { panic!("{hits:?}") };
+    assert_eq!((answer.kind, answer.from), (MessageKind::ProposalResponse, Speaker::Person));
+    assert_eq!(Some(answer.context_before), answered.context_before);
+    assert_eq!((sent.kind, sent.from), (MessageKind::Prompt, Speaker::Agent));
     let oldest = hub.agent_prompts(&caller, query(Some(answered.parts[0].seq))).await.unwrap();
     assert!(!oldest.earlier);
     let [turn] = oldest.turns.as_slice() else { panic!("{oldest:?}") };

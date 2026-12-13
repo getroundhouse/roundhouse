@@ -24,7 +24,7 @@ pub struct Store {
     pub(super) writer: Mutex<Connection>,
     /// A separate connection, so a large read doesn't delay an agent's events. WAL allows this.
     pub(super) reader: Mutex<Connection>,
-    /// Another, for finding text in a session, which reads all of it, so every client's reads go on meanwhile.
+    /// Transcript searches can read a whole chat. Keep the other reads moving meanwhile.
     pub(super) finder: Mutex<Connection>,
     pub(super) clock: Clock,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
