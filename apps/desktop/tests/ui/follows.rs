@@ -173,12 +173,14 @@ fn a_pull_request_chip_in_the_queue_shows_its_card_and_opens_it_and_its_row_its_
 
 #[gpui_kit::test]
 fn a_group_chip_opens_the_pr_and_the_count_opens_the_follows_to_stop_one(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
+    let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let repo = hub.link_to_github(&project);
     // The two tasks and three follows fit separately, but together they cross the shared limit.
     let chat = hub.chat(&workspace, SessionStatus::Background, chats::background());
+    // Keep the news of Stop in the queue. A new agent turn would replace the two tasks we seeded.
+    hub.update_session(&chat, |session| session.queue_held = true);
     for (follow, read, reference) in follow_chats::several(&chat, &workspace, &repo, 3, None) {
         hub.add_wait(&follow);
         hub.observe(protocol::fixtures::observed::wait_read(chat.clone(), follow.id, read));
@@ -200,7 +202,8 @@ fn a_group_chip_opens_the_pr_and_the_count_opens_the_follows_to_stop_one(cx: &mu
     ui.wait("the Stop button", |ui| ui.has(stop));
     ui.click(stop);
     ui.wait("the two tasks and two remaining follows each have a line", |ui| {
-        !ui.has(header)
+        ui.has("queued-follow:follow-1241:1")
+            && !ui.has(header)
             && !ui.has(stop)
             && ui.has("background-b1")
             && ui.has("background-b2")
