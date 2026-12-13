@@ -12,7 +12,7 @@ use gpui_kit::{
 use look::{IconSizing as _, LineText, Lined as _, RowSize, Typeset as _};
 use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
 
-use super::{drag, fold, footer, heading, nav, project, row};
+use super::{drag, fold, footer, heading, nav, project, row, unread};
 use crate::app::{AppView, Linking, TOP_STRIP};
 use crate::reorder;
 use crate::settings::Settings;
@@ -286,6 +286,7 @@ pub(crate) fn render(
     // The surface first, so it's drawn under the lines it's for.
     let first_line = usize::from(surface.is_some());
     let places: Rc<[reorder::Drawn]> = surface.iter().map(drag::surface_drawn).chain(lines.iter().map(place)).collect();
+    let indicators = unread::indicators(cx.entity(), lines.clone());
     let list =
         reorder::list(cx.entity(), "workspaces", &app.sidebar_scroll, places, end, move |app, in_sight, window, cx| {
             let line_text = LineText::new(window, cx);
@@ -315,6 +316,7 @@ pub(crate) fn render(
             .test_support(),
         )
         .child(footer::footer(app, window, cx))
+        .child(indicators)
 }
 
 #[cfg(test)]
