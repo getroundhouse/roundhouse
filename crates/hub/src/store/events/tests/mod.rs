@@ -1,6 +1,6 @@
 mod replies;
 
-mod plans;
+pub(in crate::store) mod plans;
 mod recording;
 mod task_kinds;
 pub(crate) use recording::prompt;

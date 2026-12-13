@@ -1,0 +1,53 @@
+use rusqlite::Transaction;
+
+use crate::store::StoreError;
+
+/// The log only grows. Keep a stable key for FTS because VACUUM can reassign the implicit rowids of events.
+/// Backfill through `events_by_kind` so the migration skips tool calls and their output.
+pub(super) fn index(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(&format!(
+        "CREATE TABLE transcript_messages (id INTEGER PRIMARY KEY, chat TEXT NOT NULL, seq INTEGER NOT NULL);
+         CREATE VIRTUAL TABLE transcript_grams USING fts5(
+             text, tokenize='trigram case_sensitive 1', content='', detail=none, columnsize=0
+         );
+
+         INSERT INTO transcript_messages (chat, seq)
+         SELECT e.session_id, e.seq FROM sessions s
+         CROSS JOIN events e INDEXED BY events_by_kind ON e.session_id=s.id
+         WHERE e.subagent IS NULL AND e.kind IN ('user_prompt','turn_ended')
+            AND CASE WHEN json_valid(e.body) THEN {previous} ELSE 0 END;
+
+         INSERT INTO transcript_grams (rowid, text)
+         SELECT m.id, {stored} FROM transcript_messages m
+         CROSS JOIN events e ON e.session_id=m.chat AND e.seq=m.seq;
+
+         CREATE TRIGGER index_transcript AFTER INSERT ON events
+         WHEN NEW.subagent IS NULL AND NEW.kind IN ('user_prompt','turn_ended') AND {incoming}
+         BEGIN
+             INSERT INTO transcript_messages (chat, seq) VALUES (NEW.session_id, NEW.seq);
+             INSERT INTO transcript_grams (rowid, text) VALUES (last_insert_rowid(), {added});
+         END;",
+        previous = searchable("e"),
+        stored = text("e"),
+        incoming = searchable("NEW"),
+        added = text("NEW"),
+    ))?;
+    Ok(())
+}
+
+fn searchable(row: &str) -> String {
+    format!(
+        "CASE {row}.kind
+            WHEN 'user_prompt' THEN json_type({row}.body,'$.text')='text'
+                AND coalesce(json_extract({row}.body,'$.from.from'),'person') IN ('person','session','proposal_response')
+            WHEN 'turn_ended' THEN json_type({row}.body,'$.result')='text'
+                AND NOT coalesce(json_extract({row}.body,'$.only_compacted'),0)
+         END"
+    )
+}
+
+fn text(row: &str) -> String {
+    format!(
+        "transcript_lower(json_extract({row}.body, CASE {row}.kind WHEN 'user_prompt' THEN '$.text' ELSE '$.result' END))"
+    )
+}

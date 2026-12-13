@@ -39,7 +39,7 @@ protocol = { workspace = true, features = ["markdown"] }
 providers.workspace = true
 thiserror.workspace = true
 # A store in memory starts as a copy of a database.
-rusqlite = { workspace = true, features = ["backup"] }
+rusqlite = { workspace = true, features = ["backup", "functions"] }
 serde.workspace = true
 serde_json.workspace = true
 tar.workspace = true

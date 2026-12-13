@@ -8,8 +8,6 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use rusqlite::Connection;
-
 use super::{Store, StoreError, schema};
 use crate::browser_sessions::HubBrowser;
 
@@ -59,7 +57,7 @@ pub fn give_a_migrated_database(paths: &protocol::paths::Paths) {
 pub fn migrated_for_memory() -> Option<&'static Path> {
     static KEPT: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
         process::testing::kept("migrated-memdb.db", |path| {
-            let mut conn = Connection::open(path).map_err(io::Error::other)?;
+            let mut conn = schema::open_connection(path).map_err(io::Error::other)?;
             // Only ever copied, so it's made without what keeps a database whole through a crash.
             conn.pragma_update(None, "synchronous", "OFF").map_err(io::Error::other)?;
             conn.pragma_update(None, "journal_mode", "MEMORY").map_err(io::Error::other)?;

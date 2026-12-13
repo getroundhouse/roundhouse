@@ -47,6 +47,7 @@ mod run_logins;
 #[cfg(test)]
 mod same_again;
 mod schema;
+mod search;
 #[cfg(test)]
 pub(crate) use schema::{
     BEFORE_ACCOUNT_IDENTITY_OBSERVED, BEFORE_ACCOUNT_LIMITS_OBSERVED, BEFORE_APPS_OBSERVED, BEFORE_BRANCHES_OBSERVED,

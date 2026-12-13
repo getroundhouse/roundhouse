@@ -43,6 +43,7 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
         call("get_chat", &json!({"chat":chat})),
         call("get_transcript", &json!({"chat":chat,"turns":2})),
         call("get_transcript", &json!({"chat":chat,"view":"prompts","turns":2})),
+        call("search_transcript", &json!({"query":"FIRST rep","kind":"prompt","workspace":workspace})),
         call("get_workspace_diff", &json!({"workspace":workspace})),
         call("list_workspaces", &json!({"status":["working"]})),
         call("list_workspaces", &json!({"status":["idle","failed","setting_up"]})),
@@ -50,7 +51,7 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     ]
     .join(";");
     let records = answers(calls::run(&client, &caller.id, &script, 1));
-    let [list, one, status, log, prompts, diff, working, others, started] = records.as_slice() else {
+    let [list, one, status, log, prompts, search, diff, working, others, started] = records.as_slice() else {
         panic!("{records:?}")
     };
     assert_eq!(list["matched"], 1, "{list}");
@@ -72,7 +73,9 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(others["matched"], 0);
     assert_eq!(started["matched"], 0);
 
-    let before = &prompts["turns"][0]["context_before"];
+    let hit = only_hit(search, &chat, &workspace);
+    let before = &hit["context_before"];
+    assert_eq!(*before, prompts["turns"][0]["context_before"]);
     let context = |view| call("get_transcript", &json!({"chat":chat,"before":before,"view":view}));
     let script = [context("conversation"), context("expanded")].join(";");
     let opened = answers(calls::run(&client, &caller.id, &script, 2));
@@ -80,6 +83,14 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(exchange["turns"], json!([log["turns"][0]]));
     assert_eq!(expanded["turns"][0]["parts"][1]["kind"], "passage");
     assert_eq!(expanded["turns"][0]["parts"][1]["text"], "first reply");
+}
+
+fn only_hit<'a>(search: &'a Value, chat: &str, workspace: &str) -> &'a Value {
+    let [hit] = search["hits"].as_array().unwrap().as_slice() else { panic!("{search}") };
+    assert_eq!(hit["chat"], chat);
+    assert_eq!(hit["workspace"], workspace);
+    assert_eq!(hit["snippet"], "say:first reply");
+    hit
 }
 
 #[test]

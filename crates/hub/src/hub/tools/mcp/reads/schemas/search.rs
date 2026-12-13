@@ -1,0 +1,45 @@
+use protocol::find::Needle;
+use protocol::worker::reads::MOST_HITS;
+use serde_json::{Value, json};
+
+use super::fields::{definition, described, workspace_input};
+use crate::hub::tools::mcp::schema::{choices, link, object, positive, timestamp};
+
+pub(in crate::hub::tools::mcp::reads) fn search() -> Value {
+    let kind = choices(&["prompt", "proposal_response", "reply"]);
+    let from = choices(&["person", "agent"]);
+    let cursor = object(&["at", "chat", "seq"], json!({"at":timestamp(),"chat":link("chat"),"seq":positive()}));
+    let date = json!({"type":"string","format":"date-time"});
+    let mut input = object(
+        &["query"],
+        json!({
+            "query":{"type":"string","minLength":1,"maxLength":Needle::MOST_CHARS,
+                     "description":"Literal text to find, ignoring case. Partial words and code identifiers work."},
+            "workspace":workspace_input(),
+            "chat":described(link("chat"),"Omit both chat and workspace to search this project."),
+            "from":described(from.clone(),"Person includes proposal responses. Agent includes other chats’ prompts."),
+            "kind":kind,
+            "since":described(date.clone(),"Include messages at or after this timestamp."),
+            "until":described(date,"Include messages before this timestamp."),
+            "before":described(cursor.clone(),"Repeat the query and filters with this cursor for the next page.")
+        }),
+    );
+    input["not"] = json!({"required":["chat","workspace"]});
+    let hit = object(
+        &["workspace", "chat", "at", "kind", "from", "snippet", "context_before"],
+        json!({
+            "workspace":link("workspace"), "chat":link("chat"), "at":timestamp(), "kind":kind, "from":from,
+            "snippet":{"type":"string","description":"Excerpt around the first match in this message."},
+            "context_before":described(positive(),"Pass as before with this chat in get_transcript.")
+        }),
+    );
+    definition(
+        "search_transcript",
+        "Search transcript",
+        "Finds text in prompts, proposal responses and final replies across this project, including closed chats and \
+         archived workspaces. One hit per message, newest first. Excludes progress, thinking, tool calls and output. \
+         Read the exchange with get_transcript using the hit's chat and context_before as before.",
+        input,
+        object(&["hits"], json!({"hits":{"type":"array","items":hit,"maxItems":MOST_HITS},"before":cursor})),
+    )
+}

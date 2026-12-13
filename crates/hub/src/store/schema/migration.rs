@@ -28,9 +28,7 @@ pub(crate) fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
     // such as one `Store::lasting` made, or corrupt the database. Every connection, since whichever closes last
     // checkpoints. It costs one full sync for each checkpoint, not each commit.
     conn.pragma_update(None, "checkpoint_fullfsync", true)?;
-    conn.pragma_update(None, "foreign_keys", "ON")?;
-    conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    Ok(conn)
+    configure(conn)
 }
 
 pub(crate) fn open_memdb_connection(uri: &str) -> rusqlite::Result<Connection> {
@@ -38,8 +36,13 @@ pub(crate) fn open_memdb_connection(uri: &str) -> rusqlite::Result<Connection> {
         | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
         | rusqlite::OpenFlags::SQLITE_OPEN_URI;
     let conn = Connection::open_with_flags(uri, flags)?;
+    configure(conn)
+}
+
+fn configure(conn: Connection) -> rusqlite::Result<Connection> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
+    super::super::search::register(&conn)?;
     Ok(conn)
 }
 

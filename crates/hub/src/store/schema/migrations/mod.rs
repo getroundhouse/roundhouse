@@ -20,6 +20,7 @@ mod tasks;
 mod titles;
 mod todos;
 mod tool_servers;
+mod transcripts;
 mod waits;
 mod workspaces;
 

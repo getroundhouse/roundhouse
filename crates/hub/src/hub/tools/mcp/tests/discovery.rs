@@ -35,6 +35,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "get_workspace_diff",
         "get_chat",
         "get_transcript",
+        "search_transcript",
         workspaces::START,
     ];
     assert_eq!(names(&answer), all);

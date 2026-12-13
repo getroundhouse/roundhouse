@@ -2,9 +2,11 @@
 mod chats;
 mod files;
 mod news;
+mod search;
 mod workspaces;
 
 pub use chats::*;
 pub use files::*;
 pub use news::{STOPPED_BY_PERSON, follow_prompt, setup};
+pub use search::*;
 pub use workspaces::*;

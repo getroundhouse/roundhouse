@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::Caller;
 use super::input::{Input, Transcript};
-use super::{chats, files, schemas, transcript, workspaces};
+use super::{chats, files, schemas, search, transcript, workspaces};
 use crate::hub::tools::mcp::Called;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -22,15 +22,17 @@ enum Kind {
     Diff,
     Chat,
     Transcript,
+    Search,
 }
 
-static READS: LazyLock<[Read; 5]> = LazyLock::new(|| {
+static READS: LazyLock<[Read; 6]> = LazyLock::new(|| {
     [
         Read { kind: Kind::List, definition: schemas::list() },
         Read { kind: Kind::Workspace, definition: schemas::workspace() },
         Read { kind: Kind::Diff, definition: schemas::diff() },
         Read { kind: Kind::Chat, definition: schemas::chat() },
         Read { kind: Kind::Transcript, definition: schemas::transcript() },
+        Read { kind: Kind::Search, definition: schemas::search() },
     ]
 });
 
@@ -82,6 +84,12 @@ impl Read {
                 }
                 .map_err(chat_error)?;
                 transcript::transcript(read).ok_or_else(unsupported)
+            }
+            Kind::Search => {
+                let query = input.search()?;
+                let target = if query.workspace.is_some() { "workspace" } else { "chat" };
+                let page = hub.agent_search(session, query).await.map_err(|e| problem(target, &e))?;
+                search::results(&page).ok_or_else(unsupported)
             }
         }
     }
