@@ -349,3 +349,32 @@ fn a_long_press_copies_a_prompt_what_a_call_acted_on_or_code(cx: &mut TestAppCon
     phone.choose("Copy");
     assert_eq!(phone.copied().as_deref(), Some("echo ran"), "the command");
 }
+
+#[gpui_kit::test]
+fn the_extra_count_opens_the_follows_on_a_phone_and_a_chip_opens_its_pr(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let workspace = a_workspace(&hub);
+    let repo = hub.link_to_github(&workspace.project_id);
+    let chat = hub.chat(
+        &workspace.id,
+        SessionStatus::Idle,
+        spec_screens::chats::answered("Watch the PRs.", "I'm following them."),
+    );
+    for (follow, read, reference) in spec_screens::follow_chats::several(&chat, &workspace.id, &repo, 5, Some(1244)) {
+        hub.add_wait(&follow);
+        hub.observe(protocol::fixtures::observed::wait_read(chat.clone(), follow.id, read));
+        hub.add_reference(reference);
+    }
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    let stop = "follow-stop/follow-1241";
+    phone.wait("the extra count", |phone| phone.has("more-follows"));
+    phone.tap("more-follows");
+    phone.wait("the first follow", |phone| phone.has(stop));
+    phone.tap(stop);
+    phone.wait("the remaining follows", |phone| !phone.has(stop) && phone.has("follow-stop/follow-1242"));
+    let chip = "reference/#1242/follow/follow-1242";
+    phone.wait("the second chip", |phone| phone.has(chip));
+    phone.tap(chip);
+    assert_eq!(phone.cx.opened_url(), Some(format!("https://github.com/{repo}/pull/1242")));
+}

@@ -3,11 +3,15 @@
 //! parsed from near its end is parsed whole there, once.
 
 mod background;
-
 mod ending;
+mod expansion;
+mod follow_chips;
 mod following;
-use background::in_the_background;
+mod groups;
+pub(crate) use background::{BackgroundLine, said};
 pub(crate) use ending::working_line_of;
 pub(super) use ending::{EndOfChat, Waiting, render_tail, waiting};
 use ending::{clipped, tail_line};
+pub(crate) use follow_chips::FollowChip;
 pub use following::{FollowLine, follow_line};
+pub(crate) use groups::{BackgroundRow, Preview, grouped_rows, mark};

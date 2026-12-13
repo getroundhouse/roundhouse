@@ -18,7 +18,7 @@ use super::super::around::{Around, Heard};
 use super::super::line::{SIZE, still_icon};
 use super::super::prompt::{Prompt, prompt_bubble};
 use super::super::{Shared, empty, from_blocks, render_event, row, thinking, turn_times};
-use super::{background, following};
+use super::background;
 use crate::attachments::Carried;
 use crate::find::{FindLook, Part};
 use crate::folds::Folds;
@@ -70,7 +70,6 @@ pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, window: &W
     }
     // Left going by a turn, or started during one.
     after.extend(background::lines(&at_work.background, folds, tool_servers, shared, window, cx));
-    after.extend(at_work.follows.iter().map(|open| following::line(open, shared, window, cx)));
     if waiting.is_empty() {
         if written.is_empty() && after.is_empty() {
             return empty();

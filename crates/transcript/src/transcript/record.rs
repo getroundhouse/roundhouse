@@ -6,14 +6,13 @@ use client_core::records::{Snapshot, subagent_named};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::{Context, SharedString, Task};
-use protocol::event::AgentTask;
 use protocol::model::{
     AgentDescription, Follow, PromptCache, Seq, Session, Subagent, SubagentId, SubagentStatus, WaitRead,
 };
 
 use super::{Transcript, TranscriptEvent};
 use crate::rows::Opens;
-use crate::task_lines;
+use crate::task_lines::{self, Work};
 use crate::texts::Of;
 
 /// For its tenths.
@@ -26,12 +25,8 @@ pub(crate) struct AtWork {
     pub(crate) working: bool,
     /// By the hub's clock. `None` until one has.
     pub(crate) turn_started_at_ms: Option<i64>,
-    /// In the order it started them, but for what's part of the work of a subagent at work, which that subagent's tab
-    /// shows. Its waits on the pull request are among them, and have no line, since `wait` is one of the hub's tools.
-    pub(crate) background: Vec<AgentTask>,
-    /// As the hub keeps them. The CLI's list of tasks only has a copy of one told by its task, which can still list
-    /// one that has ended.
-    pub(crate) follows: Vec<OpenFollow>,
+    /// Tasks of this chat or subagent, followed by the hub's open follows. The CLI's wait tasks are copies.
+    pub(crate) background: Vec<Work>,
     /// 0 until one has.
     pub(crate) reply_seq: Seq,
     /// Whether the turn failed, so the agent is stopped short on it, and the request it failed on can be tried again.
@@ -59,12 +54,17 @@ pub(crate) struct OpenFollow {
 impl AtWork {
     pub(crate) fn of(records: &Snapshot, session: &Session) -> Self {
         let cache = records.conversation_cache(session);
-        let open = |follow: &Follow| OpenFollow { follow: follow.clone(), read: records.wait_read(follow) };
+        let mut background = part_of(None, session);
+        background.extend(
+            session
+                .follows
+                .iter()
+                .map(|follow| Work::Follow(OpenFollow { follow: follow.clone(), read: records.wait_read(follow) })),
+        );
         AtWork {
             working: session.status.is_working(),
             turn_started_at_ms: session.turn_started_at_ms,
-            background: part_of(None, session),
-            follows: session.follows.iter().map(open).collect(),
+            background,
             reply_seq: session.reply_seq,
             failed: session.turn_failed(),
             cache: idle_cache(session, cache).filter(|_| !session.status.in_turn()).map(|held| IdleCache {
@@ -80,7 +80,6 @@ impl AtWork {
             working: subagent.status == SubagentStatus::Working,
             turn_started_at_ms: Some(subagent.started_at_ms),
             background: session.map_or_else(Vec::new, |session| part_of(Some(&subagent.id), session)),
-            follows: Vec::new(),
             reply_seq: Seq::default(),
             failed: false,
             cache: None,
@@ -89,8 +88,8 @@ impl AtWork {
 }
 
 /// The background tasks that are part of `subagent`'s work, or of no subagent's, as the chat's tasks are.
-fn part_of(subagent: Option<&SubagentId>, session: &Session) -> Vec<AgentTask> {
-    session.background_tasks.iter().filter(|task| task.part_of.as_ref() == subagent).cloned().collect()
+fn part_of(subagent: Option<&SubagentId>, session: &Session) -> Vec<Work> {
+    session.background_tasks.iter().filter(|task| task.part_of.as_ref() == subagent).filter_map(Work::task).collect()
 }
 
 impl Transcript {
