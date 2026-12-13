@@ -164,9 +164,11 @@ fn only_a_channel_that_took_over_from_another_publishes_that_one_s_feed_too() {
         bench.release("0.1.1");
 
         let mut feeds: Vec<String> = bench.held().into_iter().map(|(name, _)| name).collect();
-        feeds.retain(|name| name.starts_with("releases.") && name.ends_with(".json"));
-        let mut expected = vec![bench.feed()];
-        expected.extend(bench.channel.older_feed());
+        feeds.retain(|name| name.starts_with("releases."));
+        let mut expected = Vec::new();
+        for feed in [Some(bench.feed()), bench.channel.older_feed()].into_iter().flatten() {
+            expected.extend([format!("{feed}.sig"), feed]);
+        }
         expected.sort_unstable();
         assert_eq!(feeds, expected);
     });

@@ -36,10 +36,14 @@ fn the_check_refuses_a_feed_or_package_apps_wouldn_t_get() {
         };
 
         // Such as a cache still serving the last feed.
-        pair.iter().for_each(|name| put(&first, "feed", name));
+        for name in &pair {
+            put(&first, "feed", name);
+        }
         refused(bench.check(&run, "0.1.2", 2), "doesn't serve the feed this run published");
 
-        pair.iter().for_each(|name| put(&run, "feed", name));
+        for name in &pair {
+            put(&run, "feed", name);
+        }
         let package = bench.package_name("0.1.2", "Full");
         fs::remove_file(bench.in_bucket(&package)).unwrap();
         refused(bench.check(&run, "0.1.2", 1), &format!("{package} is missing"));

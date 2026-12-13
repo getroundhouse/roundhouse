@@ -179,7 +179,7 @@ impl Bench {
     pub(super) fn pack(&self, run: &Run, version: &str) {
         let (releases, made_by) = (run.releases(), self.shared.runs.get());
         let feed = releases.join(self.feed());
-        let mut assets = fs::read(&feed).map(|feed| assets_of(&feed).unwrap()).unwrap_or_default();
+        let mut assets = fs::read(&feed).map_or_default(|feed| assets_of(&feed).unwrap());
         let kinds = if assets.iter().any(|asset| is_full(asset).unwrap()) { 2 } else { 1 };
         for kind in ["Full", "Delta"].into_iter().take(kinds) {
             let name = self.package_name(version, kind);

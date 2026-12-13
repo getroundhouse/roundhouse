@@ -70,12 +70,11 @@ fn added<'a>(before: &[Json], after: &'a [Json], version: &str) -> anyhow::Resul
                 was = Some(published);
             }
         }
-        match was {
-            Some(was) => unchanged &= was == asset,
-            None => {
-                only_this &= version_of(asset)? == version;
-                added.push(asset);
-            }
+        if let Some(was) = was {
+            unchanged &= was == asset;
+        } else {
+            only_this &= version_of(asset)? == version;
+            added.push(asset);
         }
     }
     let mut full = false;
