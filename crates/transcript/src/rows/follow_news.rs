@@ -35,6 +35,7 @@ pub fn icon(news: &FollowNews) -> IconName {
         | FollowNews::Gone { .. }
         | FollowNews::PromptTaken { .. }
         | FollowNews::PromptDropped { .. }
+        | FollowNews::SettingsRefused { .. }
         | FollowNews::ChatNotStarted { .. }
         | FollowNews::NotMade { .. }
         | FollowNews::CutOff { .. }

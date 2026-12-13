@@ -28,6 +28,7 @@ mod pull_requests;
 #[cfg(test)]
 mod tests;
 mod wait;
+mod workspaces;
 
 mod server;
 use calls::{call_of, key_of};

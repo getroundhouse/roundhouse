@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, computer, diff_comments, follows, project, proposals, pull_request};
+use super::super::{browser, computer, diff_comments, follows, project, proposals, pull_request, workspaces};
 use super::wire::{Code, Headers, RpcError, Said, agrees, listed, unsupported};
 use super::{Called, Served};
 use crate::asks::Asks;
@@ -68,6 +68,7 @@ async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Resu
         Some(project::NAME) => project::call(asks, session_id).await,
         Some(follows::FOLLOW) => follows::follow(asks, session_id, params).await,
         Some(follows::STOP) => follows::stop(asks, session_id, params).await,
+        Some(workspaces::START) => workspaces::start(asks, session_id, params).await,
         _ => {
             let tools = definitions();
             let offered: Vec<&str> = tools.iter().filter_map(|tool| tool["name"].as_str()).collect();

@@ -53,6 +53,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         proposals::WITHDRAW,
         proposals::GET,
         project::NAME,
+        workspaces::START,
     ];
     assert_eq!(names(&answer), all);
     assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
@@ -61,11 +62,18 @@ async fn the_tools_listed_are_the_ones_it_answers() {
     }
     let tools = answer.to_json()["result"]["tools"].clone();
     for tool in tools.as_array().unwrap() {
-        let changes = [follows::FOLLOW, follows::STOP, proposals::PROPOSE, proposals::REVISE, proposals::WITHDRAW];
-        let reads = !changes.iter().any(|name| tool["name"] == *name);
+        let changes = [
+            follows::FOLLOW,
+            follows::STOP,
+            proposals::PROPOSE,
+            proposals::REVISE,
+            proposals::WITHDRAW,
+            workspaces::START,
+        ];
+        let reads = !changes.into_iter().any(|name| tool["name"] == *name);
         assert_eq!(
             tool["annotations"]["readOnlyHint"], reads,
-            "only following and proposing change what the hub keeps: {}",
+            "only following, proposing and starting a workspace change what the hub keeps: {}",
             tool["name"]
         );
     }

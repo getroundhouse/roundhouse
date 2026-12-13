@@ -7,6 +7,7 @@ mod pending;
 pub use pending::PendingStart;
 mod recording;
 pub use recording::StartRecorded;
+mod sending;
 
 #[cfg(test)]
 mod tests;

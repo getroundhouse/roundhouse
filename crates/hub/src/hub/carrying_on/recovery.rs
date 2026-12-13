@@ -17,7 +17,7 @@ use super::disconnected_workspaces::Cause;
 use crate::error::provider_failed;
 use crate::session::{CarriedOver, Item, LiveSession, Progress, Starting};
 use crate::spans;
-use crate::store::{Store, StoreError, cancelled_approval};
+use crate::store::{Judged, Store, StoreError, cancelled_approval};
 use crate::worker_link::{WorkerLink, WorkerLinkId};
 
 pub(crate) struct LeftAtWork {
@@ -37,9 +37,10 @@ impl LeftAtWork {
     }
 }
 
-#[derive(PartialEq, Eq)]
 pub(super) enum Carried {
-    Done,
+    /// With what interrupting its chats told, as the follow of a start tells of its prompt dropped, for the caller to
+    /// send.
+    Done(Judged),
     /// Nothing says it's gone, so its workspace is disconnected, and nothing was ended or interrupted.
     NotDialed,
 }
@@ -70,6 +71,7 @@ impl Hub {
             carrying
                 .spawn(self.clone().carry_on_in(workspace_id, at_work, being_moved, untaken.clone()).instrument(span));
         }
+        // What each interruption tells, as of a start's prompt dropped, is sent with every queue as the hub starts.
         for id in sessions.into_values().flatten() {
             let prompts = untaken.lock().remove(&id).unwrap_or_default();
             self.write(move |store| interrupt(store, &id, prompts)).await;
@@ -151,7 +153,8 @@ impl Hub {
         being_moved: bool,
         untaken: Untaken,
     ) {
-        if self.carry_on_workspace(&workspace_id, at_work, being_moved, untaken).await == Carried::NotDialed {
+        // What it tells, as of a start's prompt dropped, is sent with every queue as the hub starts.
+        if let Carried::NotDialed = self.carry_on_workspace(&workspace_id, at_work, being_moved, untaken).await {
             info!(
                 name: "recovery.worker_disconnected",
                 %workspace_id,
@@ -197,21 +200,22 @@ impl Hub {
                 );
                 // Each chat whose agent was on a connection that dropped is told it's lost, as it is when a worker's
                 // found gone as the hub runs, and one that's recorded it is interrupted no more.
-                let told = self.tell_agents_lost(workspace_id).await;
+                let lost = self.tell_agents_lost(workspace_id).await;
+                let mut told = Judged::default();
                 for id in at_work {
                     let prompts = take(&id);
-                    if !told.contains(&id) {
-                        self.interrupt_session(id, prompts).await;
+                    if !lost.contains(&id) {
+                        told.extend(self.interrupt_session(id, prompts).await);
                     }
                 }
-                return Carried::Done;
+                return Carried::Done(told);
             }
         };
         self.stop_setup_left_running(workspace_id, &link).await;
         // A session whose agent has gone since the earlier hub did, but said so to its worker, carries on with it too,
         // so what it said is taken as that agent's, such as the end of its turn and its exit.
         let said = link.held_runs().await;
-        let mut gone = Vec::new();
+        let (mut gone, mut told) = (Vec::new(), Judged::default());
         for id in &at_work {
             let running_agent = running.iter().find(|agent| agent.session_id == *id);
             if let Some(run) = running_agent.map(|agent| agent.run).or_else(|| said.get(id).copied()) {
@@ -221,7 +225,7 @@ impl Hub {
                 let claims = running_agent.map(RunningAgent::claims);
                 self.carry_on_session(id, link.id, run, take(id), claims).await;
             } else {
-                self.interrupt_session(id.clone(), take(id)).await;
+                told.extend(self.interrupt_session(id.clone(), take(id)).await);
             }
         }
         // An agent idle as the earlier hub went is still running too.
@@ -246,7 +250,7 @@ impl Hub {
             "Connected again to the worker"
         );
         self.clone().keep_or_end(workspace_id.clone(), link, terminals > 0, being_moved).await;
-        Carried::Done
+        Carried::Done(told)
     }
 
     async fn take_up_lines(&self, running: &[RunningAgent]) {
@@ -334,31 +338,37 @@ impl Hub {
         }
     }
 
-    pub(super) async fn write(&self, change: impl FnOnce(&Store) -> Result<(), StoreError> + Send + 'static) {
-        if let Err(e) = self.blocking(change).await {
+    /// Returns what `change` did, or the default where it couldn't record it.
+    pub(super) async fn write<T: Default + Send + 'static>(
+        &self,
+        change: impl FnOnce(&Store) -> Result<T, StoreError> + Send + 'static,
+    ) -> T {
+        self.blocking(change).await.unwrap_or_else(|e| {
             warn!(name: "recovery.unrecorded", error = e.message, "Couldn't record what an earlier hub left");
-        }
+            T::default()
+        })
     }
 }
 
 /// A session whose only work was a wait, which the hub keeps, had nothing cut off, so it stays at work in the
 /// background, and its agent is started again once the wait ends. It records only the hub's own events, so it starts
-/// from no failures in a row.
-pub(super) fn interrupt(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Result<(), StoreError> {
+/// from no failures in a row. Returns what dropping a start's prompt told.
+pub(super) fn interrupt(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Result<Judged, StoreError> {
     let open_approvals = store.open_approvals(id)?;
     let session = store.get_session(id)?.session;
     let mut progress = Progress::recorded(&session, &open_approvals, None, untaken.clone(), None);
-    drop_untaken_in(store, id, &mut progress, untaken)?;
+    let mut told = drop_untaken_in(store, id, &mut progress, untaken)?;
     for approval_id in open_approvals {
-        progress.record_in(store, id, cancelled_approval(approval_id))?;
+        told.extend(progress.record_in(store, id, cancelled_approval(approval_id))?);
     }
     let exited =
         EventBody::AgentExited { reason: ExitReason::HubRestart, code: None, signal: None, stderr_tail: vec![] };
     progress.outlive_this_hub(store.sessions_following_by_task()?.contains(id));
-    progress.record_in(store, id, exited)
+    told.extend(progress.record_in(store, id, exited)?);
+    Ok(told)
 }
 
-fn drop_untaken(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Result<(), StoreError> {
+fn drop_untaken(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Result<Judged, StoreError> {
     let session = store.get_session(id)?.session;
     let mut progress = Progress::recorded(&session, &store.open_approvals(id)?, None, untaken.clone(), None);
     drop_untaken_in(store, id, &mut progress, untaken)
@@ -369,9 +379,10 @@ fn drop_untaken_in(
     id: &SessionId,
     progress: &mut Progress,
     untaken: Vec<Seq>,
-) -> Result<(), StoreError> {
+) -> Result<Judged, StoreError> {
+    let mut told = Judged::default();
     for prompt in untaken {
-        progress.record_in(store, id, EventBody::PromptDropped { prompt })?;
+        told.extend(progress.record_in(store, id, EventBody::PromptDropped { prompt })?);
     }
-    Ok(())
+    Ok(told)
 }

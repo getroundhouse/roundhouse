@@ -101,6 +101,9 @@ impl Hub {
                 Err(NotACall::Unknown) => Err(self.unsupported(None)),
             },
             WorkerAsk::Computer(UseComputer {}) => self.computer_allowed().map(AskReply::Computer),
+            WorkerAsk::StartWorkspace(asked) => {
+                self.start_workspace(workspace_id, session_id, asked).await.map(AskReply::WorkspaceStarted)
+            }
             WorkerAsk::Unknown => Err(self.unsupported(None)),
         }
     }

@@ -165,7 +165,7 @@ impl AgentDescription {
         mode: Option<ModeChoice>,
     ) -> Result<Settings, Refusal> {
         if self.discovers_models() {
-            return Err(Refusal::ModelsUnread { agent: self.kind });
+            return Err(Refusal::ModelsUnread { agent: self.kind, why: None });
         }
         let defaults = self.defaults();
         let model = match model {
@@ -199,9 +199,7 @@ impl AgentDescription {
 
     /// It says to leave mode out for the choice that gives the mode a chat starts in, where one does.
     fn mode_refused(&self, asked: ModeChoice) -> Refusal {
-        let starts_in = self.default_mode();
-        let gives_it = |choice: &ModeChoice| choice.among(self).is_some_and(|mode| starts_in == Some(mode));
-        let default = [ModeChoice::FullAccess, ModeChoice::Plan].into_iter().find(gives_it);
+        let default = self.default_mode().and_then(|starts_in| ModeChoice::of(starts_in, self));
         Refusal::Mode { agent: self.kind, asked, default }
     }
 

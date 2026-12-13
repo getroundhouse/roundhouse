@@ -25,6 +25,20 @@ pub struct Judged {
     pub unqueued: Vec<Session>,
 }
 
+impl Judged {
+    /// With what `other` did too, telling each chat once.
+    pub fn extend(&mut self, other: Judged) {
+        let Judged { changed, chats, unqueued } = other;
+        self.changed.extend(changed);
+        for chat in chats {
+            if !self.chats.iter().any(|told| told.id == chat.id) {
+                self.chats.push(chat);
+            }
+        }
+        self.unqueued.extend(unqueued);
+    }
+}
+
 /// The chats a judging queued news in, each read once its follows are written.
 #[derive(Default)]
 pub(super) struct Chats(BTreeSet<SessionId>);
@@ -173,6 +187,11 @@ mod tests {
         let not_started = "Roundhouse made roundhouse://workspace/w-lisbon but couldn't start its chat (the store \
                            couldn't be written)";
         tells(FollowNews::ChatNotStarted { workspace: workspace.clone(), why }, not_started);
+        let why = "codex doesn't offer gpt-5.5 in this project".to_string();
+        let refused = FollowNews::SettingsRefused { workspace: workspace.clone(), session: "s-lisbon".into(), why };
+        let said = "Roundhouse started roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon but couldn't give \
+                    it what you asked for (codex doesn't offer gpt-5.5 in this project), so it didn't send your prompt";
+        tells(refused, said);
         let why = "couldn't find origin/nope".to_string();
         let not_made = FollowNews::NotMade { workspace: workspace.clone(), name: lisbon.clone(), why };
         tells(not_made, "Roundhouse couldn't make roundhouse://workspace/w-lisbon: couldn't find origin/nope");

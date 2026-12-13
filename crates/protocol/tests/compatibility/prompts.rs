@@ -256,6 +256,15 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
             json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "why": "archived"}),
         ),
         (
+            FollowNews::SettingsRefused {
+                workspace: "w-lisbon".into(),
+                session: "s-lisbon".into(),
+                why: "claude doesn't offer gpt-9 in this project".into(),
+            },
+            json!({"happened": "settings_refused", "workspace": "w-lisbon", "session": "s-lisbon",
+                "why": "claude doesn't offer gpt-9 in this project"}),
+        ),
+        (
             FollowNews::ChatNotStarted { workspace: "w-lisbon".into(), why: "the store couldn't be written".into() },
             json!({"happened": "chat_not_started", "workspace": "w-lisbon", "why": "the store couldn't be written"}),
         ),

@@ -10,6 +10,7 @@ mod projects;
 mod proposals;
 mod pull_requests;
 mod tool_servers;
+mod workspaces;
 mod worktrees;
 
 pub use browser::{
@@ -23,6 +24,7 @@ pub use projects::{ProjectRead, ReadProject, RepositoryRead};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
 pub use tool_servers::{AskForToolAccess, RenewToolServer, ToolAccess};
+pub use workspaces::{StartWorkspace, WorkspaceStarted};
 pub use worktrees::{
     CreateWorktree, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, RemoveWorktree, WorktreeCreated,
     WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,

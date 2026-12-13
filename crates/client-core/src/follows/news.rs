@@ -61,6 +61,7 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
         // A start's news says the hub's text, as news this build doesn't know does, until #3759 draws its lines.
         FollowNews::PromptTaken { .. }
         | FollowNews::PromptDropped { .. }
+        | FollowNews::SettingsRefused { .. }
         | FollowNews::ChatNotStarted { .. }
         | FollowNews::NotMade { .. }
         | FollowNews::CutOff { .. }

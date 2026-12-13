@@ -99,7 +99,8 @@ impl Answer for WorktreeRemoval {
             | AskReply::ToolServer(_)
             | AskReply::ToolAccess(_)
             | AskReply::Browser(_)
-            | AskReply::Computer(_) => Err(reply),
+            | AskReply::Computer(_)
+            | AskReply::WorkspaceStarted(_) => Err(reply),
         }
     }
 }

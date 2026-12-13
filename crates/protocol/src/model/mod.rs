@@ -135,7 +135,7 @@ pub use ids::{
     ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
 mod project;
-pub use project::{Project, Repository};
+pub use project::{Project, Repository, by_id_or_name};
 mod repo;
 pub use repo::{AddressForm, Linking, RepoLink, RepoOrigin, RepoUrl, RepoUrlError, Unlinked};
 mod comment;

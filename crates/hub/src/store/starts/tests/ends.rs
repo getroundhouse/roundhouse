@@ -240,13 +240,29 @@ fn its_chat_not_starting_ends_it_and_what_it_would_send() {
     assert_eq!(pending(&store), None);
 }
 
+/// The chat stays, with nothing queued.
+#[test]
+fn its_chat_refusing_what_the_agent_asked_for_ends_it_and_what_it_would_send() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = started(dir.path());
+    with_its_chat(&store);
+
+    let refused = store.start_settings_refused(&lisbon_id(), &chat(), "claude has no plan mode.").unwrap();
+
+    let said = "Roundhouse started roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon but couldn't give it \
+                what you asked for (claude has no plan mode), so it didn't send your prompt";
+    ends_with(&store, &refused, said, FollowEnd::PromptNotTaken);
+    assert_eq!(pending(&store), None);
+    assert!(store.get_session(&chat()).unwrap().session.queued.is_empty());
+}
+
 /// Each end the store can tell, from where it can, after the person's Stop, which is all the agent hears.
 #[test]
 fn after_the_persons_stop_nothing_more_is_told() {
     /// Each end's name, where it starts from, and what ends it.
     type End = (&'static str, fn(&Store), fn(&Store) -> Judged);
     let queued: fn(&Store) = with_its_prompt_queued;
-    let ends: [End; 9] = [
+    let ends: [End; 10] = [
         ("taken", queued, |store| {
             let prompt = sent(store);
             store.append(&chat(), None, &EventBody::PromptTaken { prompt }, None, None, None).unwrap().told
@@ -268,6 +284,9 @@ fn after_the_persons_stop_nothing_more_is_told() {
             },
         ),
         ("chat not started", made, |store| store.chat_not_started(&lisbon_id(), "the disk is full").unwrap()),
+        ("settings refused", with_its_chat, |store| {
+            store.start_settings_refused(&lisbon_id(), &chat(), "claude has no plan mode.").unwrap()
+        }),
         ("stopped again", queued, |store| {
             assert_eq!(store.call_off_session_follow(&"s".into(), &"f".into(), 6).unwrap(), None);
             Judged::default()

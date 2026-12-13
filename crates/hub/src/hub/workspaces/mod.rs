@@ -2,6 +2,7 @@ mod archiving;
 mod ephemeral;
 mod naming;
 mod settling;
+mod starts;
 #[cfg(test)]
 mod tests;
 

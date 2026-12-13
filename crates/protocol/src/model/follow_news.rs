@@ -85,6 +85,13 @@ pub enum FollowNews {
         session: Option<SessionId>,
         why: PromptDrop,
     },
+    /// The chat a start made couldn't be given the model, effort or mode the agent asked for, so its prompt wasn't
+    /// sent, which ended the follow. The workspace and the chat stay.
+    SettingsRefused {
+        workspace: WorkspaceId,
+        session: SessionId,
+        why: String,
+    },
     /// The workspace a start made is ready, but its chat couldn't be recorded or given the prompt, which ended the
     /// follow.
     ChatNotStarted {
@@ -127,6 +134,7 @@ impl FollowNews {
             | FollowNews::StoppedByPerson { .. }
             | FollowNews::PromptTaken { .. }
             | FollowNews::PromptDropped { .. }
+            | FollowNews::SettingsRefused { .. }
             | FollowNews::ChatNotStarted { .. }
             | FollowNews::NotMade { .. }
             | FollowNews::CutOff { .. } => Some(true),
@@ -209,6 +217,7 @@ impl FollowNews {
             FollowNews::PromptDropped { workspace, session, why } => {
                 start_news::dropped(workspace, session.as_ref(), *why)
             }
+            FollowNews::SettingsRefused { workspace, session, why } => start_news::refused(workspace, session, why),
             FollowNews::ChatNotStarted { workspace, why } => {
                 format!("Roundhouse made {} but couldn't start its chat ({why})", Link::Workspace(workspace.clone()))
             }

@@ -98,33 +98,7 @@ impl Hub {
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
     ) -> Result<Made<Workspace>, ApiError> {
-        let id = WorkspaceId::from(new_id());
-        let now = self.now_ms();
-        let workspace = Workspace {
-            id: id.clone(),
-            repository_id: Some(repository.id.clone()),
-            project_id: project.id.clone(),
-            name: String::new(),
-            branch: BranchName::from(""),
-            base_ref: None,
-            path: None,
-            status: WorkspaceStatus::Creating,
-            provider: provider_name.clone(),
-            instance_id: id.as_str().into(),
-            created_at_ms: now,
-            started_by: StartedBy::Person,
-            archived_at_ms: None,
-            // Making it is the first thing the person did in it.
-            user_active_at_ms: Some(now),
-            setup: SetupStatus::NotStarted,
-            port_base: self.blocking(Store::next_port_base).await?,
-            rev: Rev::default(),
-            title: None,
-            title_source: TitleSource::FirstLine,
-            pull_request_link: None,
-            comment_draft: None,
-            pull_request_branch: None,
-        };
+        let workspace = self.unmade_workspace(repository, provider_name, StartedBy::Person).await?;
         let placement = placement.clone();
         let inserting = move |store: &Store, record: &Workspace| {
             store.insert_workspace(record, &placement, client_request_id.as_ref())
@@ -137,6 +111,42 @@ impl Hub {
             self.notify(HubNotice::Workspace(made.clone()));
         }
         Ok(made)
+    }
+
+    /// A new workspace of `repository`'s, being made, before it's named.
+    pub(super) async fn unmade_workspace(
+        &self,
+        repository: &Repository,
+        provider_name: &ProviderName,
+        started_by: StartedBy,
+    ) -> Result<Workspace, ApiError> {
+        let id = WorkspaceId::from(new_id());
+        let now = self.now_ms();
+        Ok(Workspace {
+            id: id.clone(),
+            repository_id: Some(repository.id.clone()),
+            project_id: repository.project_id.clone(),
+            name: String::new(),
+            branch: BranchName::from(""),
+            base_ref: None,
+            path: None,
+            status: WorkspaceStatus::Creating,
+            provider: provider_name.clone(),
+            instance_id: id.as_str().into(),
+            created_at_ms: now,
+            // Making it is the first thing the person did in it, if they made it.
+            user_active_at_ms: started_by.is_person().then_some(now),
+            started_by,
+            archived_at_ms: None,
+            setup: SetupStatus::NotStarted,
+            port_base: self.blocking(Store::next_port_base).await?,
+            rev: Rev::default(),
+            title: None,
+            title_source: TitleSource::FirstLine,
+            pull_request_link: None,
+            comment_draft: None,
+            pull_request_branch: None,
+        })
     }
 
     /// Records `workspace` under the next of `names` that `insert` finds free in `project`, as `insert` returns `None`

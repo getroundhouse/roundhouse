@@ -101,7 +101,7 @@ impl Hub {
         Ok(follow)
     }
 
-    pub(super) async fn announce_chat_of(&self, follow: &Follow) {
+    pub(in crate::hub) async fn announce_chat_of(&self, follow: &Follow) {
         if let Err(e) = self.announce_session(follow.session_id.clone()).await {
             error!(
                 name: "wait.change_untold",

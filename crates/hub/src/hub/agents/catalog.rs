@@ -1,6 +1,6 @@
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentDescription, AgentKind};
+use protocol::model::{AgentDescription, AgentKind, Refusal};
 
 use super::super::Hub;
 
@@ -14,9 +14,13 @@ impl Hub {
         self.agents.first().map_or(AgentKind::Claude, |agent| agent.kind)
     }
 
+    /// Refused in words that say which kinds the hub runs.
     pub(crate) fn agent(&self, kind: AgentKind) -> Result<&AgentDescription, ApiError> {
         let described = self.agents.iter().find(|agent| agent.kind == kind);
-        described.ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "this hub doesn't run that kind of agent"))
+        described.ok_or_else(|| {
+            let not_run = Refusal::NotRun { asked: kind, runs: self.agents.iter().map(|agent| agent.kind).collect() };
+            ApiError::new(ErrorCode::InvalidRequest, not_run.to_string())
+        })
     }
 
     pub(crate) fn offered(&self, kind: AgentKind, settings: &Settings) -> Result<(), ApiError> {

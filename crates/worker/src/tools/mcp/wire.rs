@@ -1,7 +1,9 @@
 use protocol::Build;
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, computer, diff_comments, follows, project, proposals, pull_request, pull_requests, wait};
+use super::super::{
+    browser, computer, diff_comments, follows, project, proposals, pull_request, pull_requests, wait, workspaces,
+};
 use super::Served;
 use crate::asks::Asks;
 use crate::tools::{Caller, Tools};
@@ -292,6 +294,7 @@ pub(super) fn listed(reading: Value) -> Vec<Value> {
     tools.push(diff_comments::definition());
     tools.extend(proposals::definitions());
     tools.push(project::definition());
+    tools.push(workspaces::definition());
     tools
 }
 
@@ -332,6 +335,7 @@ async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Resu
         Some(Tool::Withdraw) => Ok(proposals::withdraw(asks, caller, params).await.to_json()),
         Some(Tool::GetProposal) => Ok(proposals::get(asks, session_id, params).await.to_json()),
         Some(Tool::GetProject) => Ok(project::call(asks, session_id).await.to_json()),
+        Some(Tool::StartWorkspace) => Ok(workspaces::start(asks, session_id, params).await.to_json()),
         None => Err(RpcError::new(Code::InvalidParams, format!("there's no tool called {name}"))),
     }
 }
@@ -348,6 +352,7 @@ pub(super) enum Tool {
     Withdraw,
     GetProposal,
     GetProject,
+    StartWorkspace,
 }
 
 impl Tool {
@@ -363,6 +368,7 @@ impl Tool {
             proposals::WITHDRAW => Some(Tool::Withdraw),
             proposals::GET => Some(Tool::GetProposal),
             project::NAME => Some(Tool::GetProject),
+            workspaces::START => Some(Tool::StartWorkspace),
             _ => None,
         }
     }

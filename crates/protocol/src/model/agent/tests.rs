@@ -114,6 +114,48 @@ fn a_model_an_effort_or_a_mode_the_agent_doesnt_offer_is_refused_in_words_that_s
             "haiku doesn't take the effort max. It takes low. Leave effort out for low.",
         ]
     );
+    let runs = vec![AgentKind::Claude, AgentKind::Codex];
+    let not_run = Refusal::NotRun { asked: AgentKind::Antigravity, runs: runs.clone() };
+    assert_eq!(not_run.to_string(), "this hub doesn't run antigravity. It runs claude and codex.");
+    let newer = Refusal::NotRun { asked: AgentKind::Unknown, runs };
+    assert_eq!(newer.to_string(), "this hub doesn't run that agent. It runs claude and codex.");
+    let why = Some("the agent offered no models for this login".to_string());
+    assert_eq!(
+        Refusal::ModelsUnread { agent: AgentKind::Codex, why }.to_string(),
+        "Roundhouse couldn't read which models codex offers in this project: the agent offered no models for this \
+         login. Try again later.",
+        "with what reading them said"
+    );
+}
+
+/// As the reason a start's chat wasn't given what was asked, where what to ask instead doesn't apply.
+#[test]
+fn a_refusals_fact_is_its_first_sentence_without_what_to_ask_for_instead() {
+    let opus_4 = ModelName::named("opus-4");
+    let refusals = [
+        Refusal::NotRun { asked: AgentKind::Antigravity, runs: vec![AgentKind::Claude] },
+        Refusal::ModelsUnread { agent: AgentKind::Codex, why: Some("no models for this login.".into()) },
+        Refusal::ModelsUnread { agent: AgentKind::Codex, why: None },
+        Refusal::Model { agent: AgentKind::Claude, asked: opus_4, offered: vec![OPUS], default: Some(OPUS) },
+        Refusal::Effort { model: OPUS, asked: Effort::Max, takes: vec![Effort::Low], default: Effort::Low },
+        Refusal::NoEffort { model: HAIKU },
+        Refusal::Mode { agent: AgentKind::Claude, asked: ModeChoice::Plan, default: Some(ModeChoice::FullAccess) },
+    ];
+
+    let facts = refusals.map(|refusal| refusal.fact());
+
+    assert_eq!(
+        facts,
+        [
+            "this hub doesn't run antigravity",
+            "Roundhouse couldn't read which models codex offers in this project: no models for this login",
+            "Roundhouse couldn't read which models codex offers in this project",
+            "claude doesn't offer opus-4 in this project",
+            "opus doesn't take the effort max",
+            "haiku takes no effort",
+            "claude has no plan mode",
+        ]
+    );
 }
 
 #[test]

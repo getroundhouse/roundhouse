@@ -242,6 +242,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     info!(name: "hub.listening", pid = std::process::id(), "Hub listening");
     tokio::spawn(hub.clone().settle_providers(unfinished.instances));
     tokio::spawn(hub.clone().settle_moves(unfinished.moves));
+    tokio::spawn(hub.clone().carry_on_starts());
 
     watch_while_serving(&hub, watchers, &mut serving);
     let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));

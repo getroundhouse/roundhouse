@@ -53,6 +53,7 @@ mod restarts;
 mod session_observations;
 mod sessions;
 mod started_by;
+mod starts;
 mod subagents;
 mod subscribe;
 mod terminal_fit;

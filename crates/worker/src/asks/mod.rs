@@ -15,4 +15,4 @@ mod tests;
 
 mod pending;
 
-pub(crate) use pending::Asks;
+pub(crate) use pending::{Asks, Unheard};
