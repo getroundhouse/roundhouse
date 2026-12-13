@@ -4,7 +4,7 @@ use std::time::Duration;
 use merman::svg::SvgPipeline;
 use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
 
-use super::{NotDrawn, Palette, measuring};
+use super::{NotDrawn, Palette, flowchart, measuring};
 
 /// How long a diagram may take to lay out, after which it's drawn as its code. A large one, of 500 boxes, takes a tenth
 /// of this.
@@ -21,7 +21,7 @@ pub(crate) fn svg(text: &str, palette: &Palette) -> Result<Vec<u8>, NotDrawn> {
     }
     let fonts = measuring::fonts().ok_or(NotDrawn::Unsaid)?;
     let request = SvgRequest {
-        pipeline: Some(SvgPipeline::resvg_safe()),
+        pipeline: Some(SvgPipeline::resvg_safe().with_postprocessor(flowchart::Tints(palette.pane))),
         environment: measuring::environment(fonts),
         ..SvgRequest::default()
     };

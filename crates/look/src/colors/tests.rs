@@ -7,7 +7,7 @@ use super::oklab::Oklab;
 use super::palette::DARK;
 use super::ramp::{Lightness, Stop};
 use super::srgb::Srgb;
-use super::{Color, Colors, Strength, hsla};
+use super::{Color, Colors, Strength, Tint, hsla};
 use crate::theme::hex;
 
 proptest! {
@@ -47,6 +47,20 @@ proptest! {
         let Contrast(has) = Contrast::of(text, page);
         prop_assert!(has >= wanted, "Lc {has} for {wanted}");
         prop_assert!(has < wanted + 2.0, "Lc {has} for {wanted}");
+    }
+
+    #[test]
+    fn any_supplied_colour_gives_readable_text_on_its_tinted_fill(value: u32) {
+        let colors = Colors::dark();
+        for surface in [colors.pane, colors.over] {
+            let tint = Tint::on(hsla(value), surface);
+
+            let fill = Srgb::from(surface.blend(tint.fill));
+            prop_assert!(Contrast::of(tint.text.into(), fill) >= Contrast(60.0), "{tint:?}");
+            prop_assert!((tint.text.a - 1.0).abs() < f32::EPSILON);
+            prop_assert!((tint.edge.a - Strength::Strong.share()).abs() < f32::EPSILON);
+            prop_assert!((tint.fill.a - Strength::Soft.share()).abs() < f32::EPSILON);
+        }
     }
 
     #[test]
@@ -173,4 +187,24 @@ fn a_role_at_a_strength_is_that_share_of_it() {
         assert!((strength.of_fading(added, 0.5).a - strength.share() / 2.0).abs() < f32::EPSILON, "{strength:?}");
         assert_eq!(strength.of_fading(added, 0.0).a, 0.0, "{strength:?}");
     }
+}
+
+#[test]
+fn a_tint_keeps_the_supplied_hue_and_limits_glare() {
+    let pane = Colors::dark().pane;
+    let tint = Tint::on(gpui_kit::hsla(0.15, 0.97, 0.5, 1.0), pane);
+
+    assert!((tint.text.h - 0.15).abs() < f32::EPSILON);
+    assert!((tint.text.s - 0.75).abs() < f32::EPSILON);
+    assert!((tint.text.l - 0.72).abs() < f32::EPSILON);
+}
+
+#[test]
+fn a_pale_tint_is_held_back_and_a_purple_one_gets_lighter_text() {
+    let pane = Colors::dark().pane;
+    let green = Tint::on(hsla(0xd4ed_daff), pane);
+    let purple = Tint::on(hsla(0x6429_bcff), pane);
+
+    assert_eq!(hex(green.text), "#bee4c7");
+    assert_eq!(hex(purple.text), "#c4a9ec");
 }

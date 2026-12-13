@@ -28,7 +28,7 @@ impl Render for Parts {
             one("small chip", chip(ChipKind::File, ChipSize::Small, "hub").into_any_element()),
             one("pill", pill(PillKind::Plain, "rg notice").into_any_element()),
             one("badge", badge(BadgeKind::Plain, "Ready").into_any_element()),
-            one("label", label("bug", hsla(0.0, 0.7, 0.5, 1.0)).into_any_element()),
+            one("label", label("bug", hsla(0.0, 0.7, 0.5, 1.0), crate::colors(cx).pane).into_any_element()),
             one("key", key(KeyKind::Capped, "cmd-k").into_any_element()),
             one("cache mark", cache_mark(CacheMark::Clock, muted).into_any_element()),
             one("toggle", toggle("on", true).into_any_element()),
