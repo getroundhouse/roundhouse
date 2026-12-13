@@ -81,16 +81,12 @@ impl Dictating {
         (Self { recording, live: String::new(), stopping: false, logged }, updates)
     }
 
-    pub(crate) fn heard(&mut self, update: Update, reach: Reach) -> Option<Heard> {
-        match update {
+    pub(crate) fn heard(&mut self, first: Update, more: &flume::Receiver<Update>, reach: Reach) -> Option<Heard> {
+        match latest(first, more, &self.logged) {
             Update::Opened(device) => self.logged.opened(&device),
-            Update::Hearing(text) => {
-                self.logged.live(&text);
-                self.live = text;
-            }
-            Update::Final(text) => {
-                self.logged.final_text(&text);
-                return Some(Heard::Final(text));
+            Update::Transcript { final_text, live } => {
+                self.live = live;
+                return final_text.map(Heard::Final);
             }
             Update::Ended(ending) => {
                 self.logged.ended(ending);
@@ -136,5 +132,81 @@ fn failure(error: &DictationError, reach: Reach) -> String {
         | DictationError::AudioBacklog => {
             format!("Dictation stopped: {error}.")
         }
+    }
+}
+
+/// Skip superseded previews when the main thread has fallen behind. Keep their history for saved
+/// recordings and stop at the first insertion, so every sentence is inserted exactly once.
+fn latest(mut update: Update, more: &flume::Receiver<Update>, logged: &Logged) -> Update {
+    while let Update::Transcript { final_text, live } = &update {
+        if let Some(text) = final_text {
+            logged.final_text(text);
+        }
+        logged.live(live);
+        if final_text.is_some() {
+            break;
+        }
+        let Ok(next) = more.try_recv() else { break };
+        update = next;
+    }
+    update
+}
+
+#[cfg(test)]
+mod tests {
+    use dictation::{Ending, Update};
+
+    use super::{Logged, Place, latest};
+    use crate::Said;
+
+    fn transcript(sentence: Option<&str>, live: &str) -> Update {
+        Update::Transcript { final_text: sentence.map(str::to_owned), live: live.to_owned() }
+    }
+
+    #[test]
+    fn a_slow_field_skips_old_previews_and_keeps_each_insertion_with_its_remaining_words() {
+        let (send, updates) = flume::unbounded();
+        let mut logged = Logged::start(Place::Composer, 0);
+        let (_, kept) = logged.keep();
+        let first = transcript(Some("Fix it."), "run");
+        let second = transcript(Some("Run it."), "");
+        for update in [
+            transcript(None, "fix"),
+            transcript(None, "fix it. run"),
+            first.clone(),
+            transcript(None, "run it"),
+            second.clone(),
+            Update::Ended(Ending::Heard),
+        ] {
+            send.send(update).unwrap();
+        }
+
+        let next = || latest(updates.try_recv().unwrap(), &updates, &logged);
+        assert_eq!(next(), first);
+        assert_eq!(next(), second);
+        assert_eq!(next(), Update::Ended(Ending::Heard));
+        let history: Vec<_> = kept.try_iter().map(|(_, said)| said).collect();
+        assert_eq!(
+            history,
+            [
+                Said::Live("fix".into()),
+                Said::Live("fix it. run".into()),
+                Said::Final("Fix it.".into()),
+                Said::Live("run".into()),
+                Said::Live("run it".into()),
+                Said::Final("Run it.".into()),
+                Said::Live(String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_newest_preview_is_shown_without_waiting_for_an_insertion() {
+        let (send, updates) = flume::unbounded();
+        let logged = Logged::start(Place::Composer, 0);
+        send.send(transcript(None, "fix the")).unwrap();
+        send.send(transcript(None, "fix the test")).unwrap();
+
+        assert_eq!(latest(transcript(None, "fix"), &updates, &logged), transcript(None, "fix the test"));
     }
 }

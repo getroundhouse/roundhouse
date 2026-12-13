@@ -1,22 +1,20 @@
 //! A model part run on ONNX Runtime.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::path::Path;
 
 use ort::session::{Session, SessionInputValue};
 use ort::value::{DynValue, TensorElementType, TensorRef};
+use parking_lot::Mutex;
 
 use super::inputs::{Kind, check};
 use super::runtime::Runtime;
 use crate::EngineError;
 use crate::parts::{Input, Part, Tensor};
 
-/// It's used on the engine's thread, as Core ML's is, so its session needn't be shared, though ONNX Runtime's could
-/// be.
 pub(super) struct OnnxPart {
-    /// Running a session takes it mutably.
-    session: RefCell<Session>,
+    /// Live and whole passes share one encoder. Only the call into ONNX Runtime needs exclusive access.
+    session: Mutex<Session>,
     takes: Vec<(String, Kind)>,
 }
 
@@ -36,7 +34,7 @@ impl OnnxPart {
             .iter()
             .map(|input| (input.name().to_string(), kind(input.dtype().tensor_type())))
             .collect();
-        Ok(Self { session: RefCell::new(session), takes })
+        Ok(Self { session: Mutex::new(session), takes })
     }
 }
 
@@ -45,7 +43,7 @@ impl Part for OnnxPart {
         check(&self.takes, inputs)?;
         let failed = |e: ort::Error| EngineError(format!("ONNX Runtime couldn't run the model: {e}"));
         let values = inputs.iter().map(value).collect::<Result<Vec<_>, _>>().map_err(failed)?;
-        let mut session = self.session.borrow_mut();
+        let mut session = self.session.lock();
         let made = session.run(values).map_err(failed)?;
         outputs
             .iter()

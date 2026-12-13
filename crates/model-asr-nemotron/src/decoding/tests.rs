@@ -202,7 +202,7 @@ fn a_piece_in_another_alphabet_is_never_heard_even_when_the_model_likes_it_best(
     });
     let window = encoded(&[0.0, 1.0], Steps(0));
     let left_out = LeftOut::new(&vocabulary);
-    let english = left_out.of(&Prompt::of(Language::English));
+    let english = left_out.of(Prompt::of(Language::English));
 
     let heard = |other_alphabets| {
         let tokens = Decoder::new(other_alphabets).decode_all(&transducer, &empty_hints(), &window, Steps(0)..Steps(2));

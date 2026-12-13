@@ -136,7 +136,7 @@ pub(crate) fn timings(
 ) -> anyhow::Result<Timings> {
     let (hints, language) = (&recording.hints, Language::default());
     eprintln!("timing {runs} live windows of {window}");
-    let mut listening = engine.listen(hints, language);
+    let dictation::Session { live: mut listening, mut finalizer } = engine.session(hints, language);
     let (whole, rest) = recording.audio.split_at(window.audio().0);
     let mut live_words = count(&listening.hear(whole)?);
     let mut live = Vec::new();
@@ -152,12 +152,12 @@ pub(crate) fn timings(
     eprintln!("timing {runs} offline passes");
     let piece = &recording.audio[..engine.longest_piece().0];
     let started = Instant::now();
-    let offline_words = engine.transcribe(piece, hints, language)?.split_whitespace().count();
+    let offline_words = finalizer(piece)?.split_whitespace().count();
     let first_offline = started.elapsed();
     let mut offline = Vec::new();
     for _ in 0..runs.get() {
         let started = Instant::now();
-        engine.transcribe(piece, hints, language)?;
+        finalizer(piece)?;
         offline.push(started.elapsed());
     }
     let peak_after_offline = peak_memory::bytes()?;

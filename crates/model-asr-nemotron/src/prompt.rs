@@ -26,6 +26,7 @@ impl Alphabet {
 }
 
 /// `number` is as the model's `metadata.json` numbers prompts, and there's no alphabet when the model is left to tell.
+#[derive(Clone, Copy)]
 pub(crate) struct Prompt {
     pub(crate) number: i32,
     alphabet: Option<Alphabet>,
@@ -83,7 +84,7 @@ impl LeftOut {
     }
 
     /// None, when the model is left to tell the language.
-    pub(crate) fn of(&self, prompt: &Prompt) -> &OtherAlphabets {
+    pub(crate) fn of(&self, prompt: Prompt) -> &OtherAlphabets {
         match prompt.alphabet {
             None => &LEAVES_OUT_NONE,
             Some(Alphabet::Latin) => &self.latin,
@@ -148,7 +149,7 @@ mod tests {
     #[test]
     fn a_language_leaves_out_the_other_alphabets_and_auto_leaves_out_none() {
         let left_out = LeftOut::new(&vocabulary(&["▁the", "▁Та", "▁το"]));
-        let of = |language| left_out.of(&Prompt::of(language));
+        let of = |language| left_out.of(Prompt::of(language));
 
         assert_eq!(of(Language::English), &OtherAlphabets(vec![1, 2]));
         assert_eq!(of(Language::Ukrainian), &OtherAlphabets(vec![0, 2]));

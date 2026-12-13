@@ -52,22 +52,22 @@ impl Logged {
         (self.id.to_string(), said)
     }
 
-    fn tell(&self, said: Said) {
+    fn tell(&self, said: impl FnOnce() -> Said) {
         if let Some(keeping) = &self.keeping {
-            let _ = keeping.send((self.started.elapsed(), said));
+            let _ = keeping.send((self.started.elapsed(), said()));
         }
     }
 
     pub(crate) fn live(&self, text: &str) {
-        self.tell(Said::Live(text.to_string()));
+        self.tell(|| Said::Live(text.to_string()));
     }
 
     pub(crate) fn final_text(&self, text: &str) {
-        self.tell(Said::Final(text.to_string()));
+        self.tell(|| Said::Final(text.to_string()));
     }
 
     pub(crate) fn inserted(&self, text: &str, by: InsertedBy) {
-        self.tell(Said::Inserted { text: text.to_string(), by });
+        self.tell(|| Said::Inserted { text: text.to_string(), by });
     }
 
     pub(crate) fn opened(&self, device: &InputDevice) {
@@ -80,12 +80,12 @@ impl Logged {
             channels,
             "The microphone opened"
         );
-        self.tell(Said::Opened(device.clone()));
+        self.tell(|| Said::Opened(device.clone()));
     }
 
     pub(crate) fn stopped(&mut self) {
         self.stopped = Some(Instant::now());
-        self.tell(Said::Stopped);
+        self.tell(|| Said::Stopped);
     }
 
     pub(crate) fn ended(&mut self, ending: Ending) {
@@ -119,7 +119,7 @@ impl Drop for Logged {
             "A recording ended"
         );
         let error = self.error.take();
-        self.tell(Said::Ended { how: self.how, error });
+        self.tell(|| Said::Ended { how: self.how, error });
     }
 }
 

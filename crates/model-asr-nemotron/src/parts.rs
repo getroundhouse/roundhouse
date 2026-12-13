@@ -18,7 +18,7 @@ pub(crate) struct Tensor {
     pub(crate) shape: Vec<usize>,
 }
 
-pub(crate) trait Part {
+pub(crate) trait Part: Sync {
     /// Gives the outputs named in `outputs`, in their order.
     fn run(&self, inputs: &[Input<'_>], outputs: &[&str]) -> Result<Vec<Tensor>, EngineError>;
 }

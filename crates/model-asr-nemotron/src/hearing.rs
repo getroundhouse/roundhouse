@@ -1,19 +1,21 @@
 use crate::{Hints, Language, Samples};
 
-/// A model that turns speech into text. It's loaded, used and dropped on the thread `dictation::Dictation` keeps for
-/// it, so it needn't be `Send`: Core ML's models aren't.
+/// The engine stays on the thread that loaded it. Only a session's finalizer goes to another thread.
 pub trait Engine {
-    /// The longest audio [`Engine::transcribe`] takes. A recording is cut into pieces no longer than this, and a
-    /// sentence that would be longer is heard whole in parts.
+    /// The longest audio the finalizer takes. A sentence that would be longer is heard whole in parts.
     fn longest_piece(&self) -> Samples;
 
-    /// Starts hearing a recording from its start, for its live text.
-    fn listen(&self, hints: &Hints, language: Language) -> Box<dyn Listening + '_>;
-
-    /// At [`crate::SAMPLE_RATE`]: a sentence's pieces, or as many as fit, no longer than [`Engine::longest_piece`].
-    /// Empty when nothing was said in it.
-    fn transcribe(&self, piece: &[f32], hints: &Hints, language: Language) -> Result<String, EngineError>;
+    fn session(&self, hints: &Hints, language: Language) -> Session<'_>;
 }
+
+/// Both passes hear one recording in the same language and with the same hints.
+pub struct Session<'e> {
+    pub live: Box<dyn Listening + 'e>,
+    pub finalizer: Finalizer<'e>,
+}
+
+/// Hears one sentence at a time, at [`crate::SAMPLE_RATE`], while the live pass hears what follows it.
+pub type Finalizer<'e> = Box<dyn FnMut(&[f32]) -> Result<String, EngineError> + Send + 'e>;
 
 pub trait Listening {
     /// At [`crate::SAMPLE_RATE`]. It can hold text back until it has heard what follows, but gives it in the order it

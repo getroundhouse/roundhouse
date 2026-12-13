@@ -23,5 +23,6 @@ pub use dictation::{Copied, Dictation, DictationError, Ending, Recording, Update
 pub use level::Level;
 pub use model::{Failure, KEEP_FOR, Load, Model, NotDeleted, Readiness, RunsHere, Setup};
 pub use model_asr_nemotron::{
-    DoesntRunHere, Engine, EngineError, Heard, Hint, Hints, Language, Listening, SAMPLE_RATE, Samples,
+    DoesntRunHere, Engine, EngineError, Finalizer, Heard, Hint, Hints, Language, Listening, SAMPLE_RATE, Samples,
+    Session,
 };

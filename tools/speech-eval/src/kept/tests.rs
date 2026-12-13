@@ -61,10 +61,10 @@ fn dictate(engine: &FakeEngine, said: &str) -> (Vec<f32>, Vec<String>) {
     let mut finals = Vec::new();
     for update in &copied.updates {
         match update {
-            Update::Final(text) => finals.push(text),
+            Update::Transcript { final_text, .. } => finals.extend(final_text),
             Update::Ended(_) => break,
             Update::Failed(error) => panic!("{error}"),
-            Update::Opened(_) | Update::Hearing(_) => {}
+            Update::Opened(_) => {}
         }
     }
     (copied.audio.iter().flatten().collect(), finals)

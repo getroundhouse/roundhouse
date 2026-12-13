@@ -57,7 +57,7 @@ impl Field {
         cx.emit(Event::Started);
         let hearing = cx.spawn_in(window, async move |this, cx| {
             while let Ok(update) = updates.recv_async().await {
-                if this.update_in(cx, |field, window, cx| field.heard(update, window, cx)).is_err() {
+                if this.update_in(cx, |field, window, cx| field.heard(update, &updates, window, cx)).is_err() {
                     return;
                 }
             }
@@ -104,9 +104,9 @@ impl Field {
         cx.notify();
     }
 
-    fn heard(&mut self, update: Update, window: &mut Window, cx: &mut Context<Self>) {
+    fn heard(&mut self, update: Update, more: &flume::Receiver<Update>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(underway) = self.underway.as_mut() else { return };
-        match underway.dictating.heard(update, look::Reach::of(window)) {
+        match underway.dictating.heard(update, more, look::Reach::of(window)) {
             None => {}
             Some(Heard::Final(text)) => self.put_in(&text, window, cx),
             Some(Heard::Nothing) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),

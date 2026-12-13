@@ -22,6 +22,30 @@ fn a_failing_engine_ends_the_recording_with_its_error() {
     assert!(matches!(last, Some(Update::Failed(DictationError::Engine(_)))), "{last:?}");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn the_mac_recognition_thread_requests_user_initiated_priority_before_loading_the_engine() {
+    let (priority, requested) = flume::bounded(1);
+    let dictation = Dictation::start(
+        move || {
+            let mut class = libc::qos_class_t::QOS_CLASS_UNSPECIFIED;
+            // SAFETY: the current thread is alive, class is writable and the relative priority is optional.
+            let status =
+                unsafe { libc::pthread_get_qos_class_np(libc::pthread_self(), &raw mut class, std::ptr::null_mut()) };
+            priority.send((status, class)).unwrap();
+            Ok(Box::new(FakeEngine::new(SCRIPT)))
+        },
+        KEEP,
+    )
+    .unwrap();
+
+    dictation.prepare().recv_timeout(TIMEOUT).unwrap().unwrap();
+
+    let (status, class) = requested.recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(status, 0);
+    assert!(matches!(class, libc::qos_class_t::QOS_CLASS_USER_INITIATED));
+}
+
 #[test]
 fn the_engine_loads_once_for_every_recording_and_preparing_loads_it_ahead() {
     let loads = Arc::new(AtomicUsize::new(0));

@@ -90,8 +90,8 @@ impl Hearer {
         recording.stop();
         loop {
             match updates.recv_timeout(STUCK).context("the recording didn't end")? {
-                Update::Final(text) => final_text.push(text),
-                Update::Opened(_) | Update::Hearing(_) => {}
+                Update::Transcript { final_text: text, .. } => final_text.extend(text),
+                Update::Opened(_) => {}
                 Update::Ended(_) => break,
                 Update::Failed(error) => return Err(error).context("the recording failed"),
             }
@@ -109,8 +109,8 @@ impl Hearer {
 fn take(updates: &flume::Receiver<Update>, final_text: &mut Vec<String>) -> anyhow::Result<()> {
     for update in updates.try_iter() {
         match update {
-            Update::Final(text) => final_text.push(text),
-            Update::Opened(_) | Update::Hearing(_) => {}
+            Update::Transcript { final_text: text, .. } => final_text.extend(text),
+            Update::Opened(_) => {}
             Update::Ended(_) => bail!("the recording ended before it was stopped"),
             Update::Failed(error) => return Err(error).context("the recording failed"),
         }
@@ -133,12 +133,10 @@ impl Engine for Noting {
         self.engine.longest_piece()
     }
 
-    fn listen(&self, hints: &Hints, language: Language) -> Box<dyn Listening + '_> {
-        Box::new(NotingListening { listening: self.engine.listen(hints, language), noting: self })
-    }
-
-    fn transcribe(&self, piece: &[f32], hints: &Hints, language: Language) -> Result<String, EngineError> {
-        self.engine.transcribe(piece, hints, language)
+    fn session(&self, hints: &Hints, language: Language) -> dictation::Session<'_> {
+        let dictation::Session { live, finalizer } = self.engine.session(hints, language);
+        let live = Box::new(NotingListening { listening: live, noting: self });
+        dictation::Session { live, finalizer }
     }
 }
 

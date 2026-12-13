@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use sound::{InputDevice, MicrophoneError};
 
-use super::support::{KEEP, SCRIPT, TIMEOUT, final_text, the_rest};
+use super::support::{KEEP, SCRIPT, TIMEOUT, finals, the_rest};
 use super::watched::{Gate, Watch, Watched};
 use crate::dictation::buffer::{Buffer, MAX_SAMPLES};
 use crate::dictation::capture::{Capture, Open, Opened};
@@ -80,10 +80,7 @@ fn stop_and_drop_release_capture_while_the_model_is_loading() {
         drop(release);
         let updates = the_rest(&updates);
         if stop {
-            assert_eq!(
-                updates.iter().filter(|u| matches!(u, Update::Final(_))).collect::<Vec<_>>(),
-                [&final_text("Fix the test.")]
-            );
+            assert_eq!(finals(&updates), ["Fix the test."]);
             assert_eq!(updates.last(), Some(&Update::Ended(Ending::Heard)));
         } else {
             assert_eq!(updates, [Update::Opened(device())], "cancelled audio is not recognized");
@@ -124,12 +121,12 @@ fn stop_and_cancel_release_capture_while_inference_is_blocked() {
         let updates = the_rest(&updates);
         if stop {
             assert_eq!(updates.last(), Some(&Update::Ended(Ending::Heard)));
-            assert_eq!(
-                updates.iter().filter(|u| matches!(u, Update::Final(_))).collect::<Vec<_>>(),
-                [&final_text("Fix the test."), &final_text("Run it.")]
-            );
+            assert_eq!(finals(&updates), ["Fix the test.", "Run it."]);
         } else {
-            assert!(!updates.iter().any(|u| matches!(u, Update::Final(_) | Update::Ended(_))), "{updates:?}");
+            assert!(
+                !updates.iter().any(|u| matches!(u, Update::Transcript { final_text: Some(_), .. } | Update::Ended(_))),
+                "{updates:?}"
+            );
         }
     }
 }

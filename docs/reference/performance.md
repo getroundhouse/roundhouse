@@ -97,6 +97,20 @@ On a Mac with three displays and 171 registrations, adding and removing one virt
 
 macOS identifies a virtual display by vendor, product and serial. It refuses a second display with the same identity while the first is connected. Once the first is gone, reusing its identity keeps the registration count down. It doesn't clear old registrations.
 
+### Timing dictation while a Mac builds
+
+Core ML's live window advances by 160 ms of audio. Time each call to `Listening::hear` that processes a whole window. Time the session's `finalizer` separately. It hears each sentence whole on a second thread while the first keeps listening. Both passes share the recording's vocabulary hints, prepared once by `Engine::session`.
+
+To measure a stall between sentences, feed evaluation clips through `Recording::feed` at speaking speed, with a second of silence between clips. Time from when `Listening::hear` returns the next words to when `Update::Transcript` arrives. Count the samples fed but still waiting when the finalizer returns. The app's `dictation.ended` event gives `final_text_ms` only for the wait after the person stops dictating.
+
+A recording can have up to 30 s of audio awaiting final text, including the sentence being heard whole. Once another sentence won't fit, live recognition waits for room. The microphone has a separate 30 s buffer. Each [Core ML model](https://developer.apple.com/documentation/coreml/mlmodel) takes one call at a time, and each pass has its own model. ONNX Runtime shares one encoder between the passes, so one can still wait for the other there.
+
+In the pinned GPUI, `ForegroundExecutor::spawn_with_priority` ignores the priority. On a Mac, `AppleDispatcher` puts all foreground tasks on the same main queue. A long task there can delay showing words that dictation has already sent.
+
+On a Mac both recognition threads ask for `QOS_CLASS_USER_INITIATED` when they start. To test whether [higher priority](https://developer.apple.com/documentation/apple-silicon/tuning-your-code-s-performance-for-apple-silicon) helps, run the model on a separate thread in a Mac app bundle. Have that thread call `pthread_set_qos_class_self_np`. Compare the same audio at each priority, rotating the order as the build's load changes.
+
+Check the thread's base priority with `proc_pidinfo` and `PROC_PIDTHREADID64INFO`. In an app bundle on macOS 27.2.1, the default was 31, `QOS_CLASS_USER_INITIATED` gave 37 and `QOS_CLASS_USER_INTERACTIVE` gave 46. A command-line process launched by an agent reported the requested classes through `qos_class_self`, but all three gave 31. In the bundle, having the main thread wait in `pthread_join` gave all three 46. Waiting on a pipe until timing ended kept them apart.
+
 ### Running measurements
 
 - Reading a big file a page at a time is measured as it's used, in each workspace's worker log, `worker-logs/<instance>.log` in the hub's data directory. The worker says there how big each file it opens to page through is, how many lines it has, how much it streamed, whether it stopped before the end and how long it took, and for each read of its pages, which pages, up to which, and the same, each naming the file and the commit, so a read can be put with its file. It says so for any read over 100 ms too. A file small enough to send whole says so only when the log is asked for more, with `ROUNDHOUSE_LOG=debug`. Those lines say whether streaming each read from git keeps up, or the worker should keep an index of what it opens. *Unconfirmed.*

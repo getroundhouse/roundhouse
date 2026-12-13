@@ -33,13 +33,13 @@ pub(crate) fn hear(
         for file in files {
             let audio = read(file)?;
             ensure!(audio.len() <= engine.longest_piece().0, "{} is longer than the 15 s heard whole", file.display());
-            let mut listening = engine.listen(&hints, language);
+            let dictation::Session { live: mut listening, mut finalizer } = engine.session(&hints, language);
             let mut live = String::new();
             for buffer in audio.chunks(BUFFER) {
                 live.extend(listening.hear(buffer)?.into_iter().map(|heard| heard.text));
             }
             live.extend(listening.finish()?.into_iter().map(|heard| heard.text));
-            let whole = engine.transcribe(&audio, &hints, language)?;
+            let whole = finalizer(&audio)?;
             println!("{}", serde_json::json!({ "file": file, "live": live.trim(), "final": whole }));
         }
         return Ok(());

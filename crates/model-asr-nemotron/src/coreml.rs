@@ -16,22 +16,27 @@ use objc2_core_ml::{
     MLMultiArray, MLMultiArrayDataType,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSInteger, NSNumber, NSString, NSURL};
+use parking_lot::Mutex;
 
 use crate::EngineError;
 use crate::parts::{Input, Part, Tensor};
 
-/// Core ML's models aren't `Send`, so it's used on the thread that loaded it. That thread has no autorelease pool, so
-/// each call into Core ML, and letting go of the model, is made in its own pool, or what Core ML autoreleases is
-/// never freed.
+/// Each function has a separate model, so a live prediction never waits for the whole sentence's lock.
 pub(crate) struct CoreMlPart {
-    /// Let go of in a pool, by `drop`.
-    model: ManuallyDrop<Retained<MLModel>>,
+    model: Mutex<Model>,
 }
 
-impl Drop for CoreMlPart {
+struct Model(ManuallyDrop<Retained<MLModel>>);
+
+// SAFETY: Apple permits serializing calls to an MLModel across threads. The retained model never leaves
+// this wrapper, and the lock covers the prediction and reading its outputs.
+// https://developer.apple.com/documentation/coreml/mlmodel
+unsafe impl Send for Model {}
+
+impl Drop for Model {
     fn drop(&mut self) {
         // SAFETY: `drop` runs once, and nothing uses the model after it.
-        let model = unsafe { ManuallyDrop::take(&mut self.model) };
+        let model = unsafe { ManuallyDrop::take(&mut self.0) };
         autoreleasepool(|_| drop(model));
     }
 }
@@ -54,17 +59,18 @@ impl CoreMlPart {
             // SAFETY: loads from a file URL, with a configuration it copies, and reports what fails as an error.
             let model = unsafe { MLModel::modelWithContentsOfURL_configuration_error(&url, &configuration) }
                 .map_err(|e| failed(&format!("Core ML couldn't load {} of {}", function, path.display()), &e))?;
-            Ok(Self { model: ManuallyDrop::new(model) })
+            Ok(Self { model: Mutex::new(Model(ManuallyDrop::new(model))) })
         })
     }
 }
 
 impl Part for CoreMlPart {
     fn run(&self, inputs: &[Input<'_>], outputs: &[&str]) -> Result<Vec<Tensor>, EngineError> {
+        let model = self.model.lock();
         autoreleasepool(|_| {
             let provider = provider(inputs)?;
-            // SAFETY: a prediction on the thread that loaded the model, from inputs it checks against its description.
-            let features = unsafe { self.model.predictionFromFeatures_error(ProtocolObject::from_ref(&*provider)) }
+            // SAFETY: exclusive use of the model, with inputs it checks against its description.
+            let features = unsafe { model.0.predictionFromFeatures_error(ProtocolObject::from_ref(&*provider)) }
                 .map_err(|e| failed("Core ML couldn't run the model", &e))?;
             outputs.iter().map(|name| read(&features, name)).collect()
         })

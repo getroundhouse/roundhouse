@@ -64,8 +64,7 @@ impl Pace {
 
 /// How many times as fast as its stride plays a step has to be heard to keep up: twice, so a 70/2/5 step, which
 /// brings 160 ms, has 80 ms. A step that takes longer than its audio falls further behind with each one. Twice leaves
-/// the rest for a machine busier than when it was timed, and for hearing each sentence whole, which the same thread
-/// does between steps.
+/// the rest for a machine busier than when it was timed, and for the encoder to hear each sentence whole.
 const TIMES_AS_FAST: u32 = 2;
 
 fn keeps_up(window: Window, took: Duration) -> bool {
