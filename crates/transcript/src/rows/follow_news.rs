@@ -63,12 +63,12 @@ pub(super) fn line(
     let line = match words(news) {
         Some(words) => {
             let label = words.in_a_line();
-            let NewsWords { title, pull_requests, checks, ended } = words;
+            let NewsWords { title, pull_requests, checks, reason } = words;
             let line = pull_requests.into_iter().fold(call_line(id, icon(news), title), |line, number| {
                 let name = key.element(&format!("#{}", number.get())).to_string();
                 line.pull_request(references::pull_request(number, name, &shared.references, Of::Event(seq)))
             });
-            line.when_some(checks, CallLine::summary).when_some(ended, CallLine::set_apart).accessibility_label(label)
+            line.when_some(checks, CallLine::summary).when_some(reason, CallLine::set_apart).accessibility_label(label)
         }
         None => call_line(id, icon(news), text.trim().to_string()),
     };

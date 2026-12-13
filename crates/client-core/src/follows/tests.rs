@@ -1,7 +1,7 @@
 use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of};
 use protocol::model::{
-    CheckState, FollowNews, FollowUntil, PrState, PullRequest, PullRequestFollow, PullRequestNumber, QueueState,
-    WaitRead,
+    CheckState, FollowNews, FollowUntil, PrState, PullRequest, PullRequestFollow, PullRequestNumber,
+    QueueRemovalReason, QueueState, WaitRead,
 };
 
 use super::{NewsWords, stands, words};
@@ -69,12 +69,14 @@ fn a_follow_with_no_reading_says_what_it_follows_until() {
 }
 
 #[test]
-fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why_it_stopped_following() {
+fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
     let failed = FollowNews::ChecksFailed { pull_request: number(12), checks: vec!["lint".into(), "test".into()] };
     let passed = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![number(6), number(7)] };
     let closed = FollowNews::Closed { pull_request: number(7) };
     let stopped = FollowNews::StoppedByPerson { pull_requests: vec![number(12)], workspace: None };
     let timed_out = FollowNews::TimedOut { pull_requests: vec![number(12)] };
+
+    let left = |reason| words(&FollowNews::LeftQueue { pull_request: number(7), reason }).unwrap();
 
     let failed = words(&failed).unwrap();
     assert_eq!(
@@ -83,13 +85,19 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why_it_stopp
             title: "Checks failed",
             pull_requests: vec![number(12)],
             checks: Some("lint, test".into()),
-            ended: None
+            reason: None
         }
     );
     let lines = [
         failed,
         words(&passed).unwrap(),
         words(&closed).unwrap(),
+        left(Some(QueueRemovalReason::FailedChecks)),
+        left(Some(QueueRemovalReason::MergeConflict)),
+        left(Some(QueueRemovalReason::Manual)),
+        left(Some(QueueRemovalReason::StackInvalidated)),
+        left(Some(QueueRemovalReason::Unknown)),
+        left(None),
         words(&stopped).unwrap(),
         words(&timed_out).unwrap(),
     ]
@@ -100,6 +108,12 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why_it_stopp
             "Checks failed #12: lint, test",
             "Checks passed #6, #7",
             "Closed #7",
+            "Left the merge queue #7 ·\u{a0}Checks failed",
+            "Left the merge queue #7 ·\u{a0}Merge conflict",
+            "Left the merge queue #7 ·\u{a0}Manually removed",
+            "Left the merge queue #7 ·\u{a0}Stack invalidated",
+            "Left the merge queue #7 ·\u{a0}Reason unknown",
+            "Left the merge queue #7",
             "Stopped following #12 \u{b7}\u{a0}by you",
             "Stopped following #12 \u{b7}\u{a0}time ran out"
         ],

@@ -7,8 +7,8 @@ use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{
-    AttachmentId, FollowNews, FollowUntil, Place, PromptDrop, PromptLine, PullRequestNumber, QueuedCompaction,
-    QueuedPrompt, RevisionNumber, Seq, SetupStatus,
+    AttachmentId, FollowNews, FollowUntil, Place, PromptDrop, PromptLine, PullRequestNumber, QueueRemovalReason,
+    QueuedCompaction, QueuedPrompt, RevisionNumber, Seq, SetupStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
@@ -193,7 +193,18 @@ fn the_news_of_a_follow_keeps_its_form() {
             FollowNews::ChangesRequested { pull_request: pull_request() },
             json!({"happened": "changes_requested", "pull_request": 7}),
         ),
-        (FollowNews::LeftQueue { pull_request: pull_request() }, json!({"happened": "left_queue", "pull_request": 7})),
+        (
+            FollowNews::LeftQueue { pull_request: pull_request(), reason: None },
+            json!({"happened": "left_queue", "pull_request": 7}),
+        ),
+        (
+            FollowNews::LeftQueue { pull_request: pull_request(), reason: Some(QueueRemovalReason::Unknown) },
+            json!({"happened": "left_queue", "pull_request": 7, "reason": "unknown"}),
+        ),
+        (
+            FollowNews::LeftQueue { pull_request: pull_request(), reason: Some(QueueRemovalReason::Manual) },
+            json!({"happened": "left_queue", "pull_request": 7, "reason": "manual"}),
+        ),
         (FollowNews::Draft { pull_request: pull_request() }, json!({"happened": "draft", "pull_request": 7})),
         (
             FollowNews::NeedsRebase { pull_request: pull_request() },

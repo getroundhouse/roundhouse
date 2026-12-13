@@ -5,7 +5,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::start_news::{self, PromptDrop};
-use super::{Follow, FollowEnd, FollowOf, FollowUntil, PullRequestNumber, SessionId, SetupStatus, WorkspaceId};
+use super::{
+    Follow, FollowEnd, FollowOf, FollowUntil, LeftQueue, PullRequestNumber, SessionId, SetupStatus, WorkspaceId,
+};
 use crate::link::Link;
 
 /// One event, told once. Each of a follow of pull requests names the pull request it's about, and an end that's about
@@ -28,6 +30,9 @@ pub enum FollowNews {
     /// It left the merge queue without merging, or the queue can't merge it.
     LeftQueue {
         pull_request: PullRequestNumber,
+        /// Only news from a hub that predates reasons has none. A new removal with no known cause says so.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<QueueRemovalReason>,
     },
     /// It's a draft, which can't merge until it's marked ready, told of a follow until it's merged.
     Draft {
@@ -115,6 +120,30 @@ pub enum FollowNews {
     Unknown,
 }
 
+/// Why a pull request left the merge queue, as known when the hub told the agent.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueRemovalReason {
+    FailedChecks,
+    MergeConflict,
+    Manual,
+    StackInvalidated,
+    #[serde(other)]
+    Unknown,
+}
+
+impl QueueRemovalReason {
+    pub fn of(left: &LeftQueue) -> Self {
+        match left.reason.as_str() {
+            "failed_checks" => Self::FailedChecks,
+            "merge_conflict" => Self::MergeConflict,
+            "manual" => Self::Manual,
+            "stack_invalidated" => Self::StackInvalidated,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 impl FollowNews {
     /// Whether the follow ended with it, which is the last it tells. `None` for news this build doesn't know.
     pub fn ends_it(&self) -> Option<bool> {
@@ -193,8 +222,22 @@ impl FollowNews {
             }
             FollowNews::Conflicts { pull_request } => format!("{} conflicts with its base", n(pull_request)),
             FollowNews::ChangesRequested { pull_request } => format!("Changes were requested on {}", n(pull_request)),
-            FollowNews::LeftQueue { pull_request } => {
-                format!("{} left the merge queue without merging", n(pull_request))
+            FollowNews::LeftQueue { pull_request, reason } => {
+                let number = n(pull_request);
+                match reason {
+                    Some(QueueRemovalReason::FailedChecks) => {
+                        format!("{number} left the merge queue because checks failed")
+                    }
+                    Some(QueueRemovalReason::MergeConflict) => {
+                        format!("{number} left the merge queue because of a merge conflict")
+                    }
+                    Some(QueueRemovalReason::Manual) => format!("{number} was manually removed from the merge queue"),
+                    Some(QueueRemovalReason::StackInvalidated) => {
+                        format!("{number} left the merge queue because its stack was invalidated")
+                    }
+                    Some(QueueRemovalReason::Unknown) => format!("{number} left the merge queue for an unknown reason"),
+                    None => format!("{number} left the merge queue without merging"),
+                }
             }
             FollowNews::Draft { pull_request } => format!("{} is a draft, which can't merge", n(pull_request)),
             FollowNews::NeedsRebase { pull_request } => format!("{} needs rebasing onto its base", n(pull_request)),
@@ -257,6 +300,23 @@ mod tests {
 
     fn seven() -> PullRequestNumber {
         PullRequestNumber::try_from(7).unwrap()
+    }
+
+    #[test]
+    fn the_agent_hears_why_the_pull_request_left_the_queue_or_that_the_reason_is_unknown() {
+        let said = |reason: &str| {
+            let reason = QueueRemovalReason::of(&LeftQueue { at_ms: 1, reason: reason.into() });
+            FollowNews::LeftQueue { pull_request: seven(), reason: Some(reason) }.said()
+        };
+
+        assert_eq!(said("failed_checks"), "#7 left the merge queue because checks failed");
+        assert_eq!(said("merge_conflict"), "#7 left the merge queue because of a merge conflict");
+        assert_eq!(said("manual"), "#7 was manually removed from the merge queue");
+        assert_eq!(said("stack_invalidated"), "#7 left the merge queue because its stack was invalidated");
+        assert_eq!(said("another_reason"), "#7 left the merge queue for an unknown reason");
+        assert_eq!(said(""), "#7 left the merge queue for an unknown reason");
+        let old = FollowNews::LeftQueue { pull_request: seven(), reason: None };
+        assert_eq!(old.said(), "#7 left the merge queue without merging");
     }
 
     #[test]

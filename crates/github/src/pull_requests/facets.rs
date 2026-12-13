@@ -27,7 +27,8 @@ pub(super) fn history(pr: &Value) -> Result<History, ApiError> {
     let last = array(&pr["reviews"], "nodes")?.last();
     let left_queue = match array(&pr["timelineItems"], "nodes")?.last() {
         Some(event) if event["reason"] != "merged" => {
-            Some(LeftQueue { at_ms: time(&event["createdAt"])?, reason: string(event, "reason")? })
+            let reason = if event["reason"].is_null() { String::new() } else { string(event, "reason")? };
+            Some(LeftQueue { at_ms: time(&event["createdAt"])?, reason })
         }
         Some(_) | None => None,
     };

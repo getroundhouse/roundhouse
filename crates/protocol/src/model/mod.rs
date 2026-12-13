@@ -69,7 +69,7 @@ pub use files::{
 pub use follow::{
     EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestFollow, ToldBy, Watching,
 };
-pub use follow_news::FollowNews;
+pub use follow_news::{FollowNews, QueueRemovalReason};
 pub use git::{GitDiff, GitFile, GitStatus};
 pub use github_account::{
     GhLogin, GhLoginWorks, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
