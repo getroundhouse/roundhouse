@@ -97,7 +97,8 @@ async fn built(hub: &Hub, provider: &ProviderName) {
     waiting::task::until(TIMEOUT, "the build of another image to end", || gate.try_lock().is_ok()).await;
 }
 
-/// Whether a build is under way. Read as a workspace is made, it says whether making it started one.
+/// Whether a build is under way. One that making a workspace started can have ended by the time this is read, so
+/// it shows that one is still going, and not that one was started.
 fn building(hub: &Hub, provider: &ProviderName) -> bool {
     hub.base_image_gates.of(&"r".into(), provider).try_lock().is_err()
 }
@@ -203,13 +204,15 @@ async fn a_workspace_that_starts_past_the_commit_of_a_day_old_image_has_another_
     });
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
 
+    // A build that making a workspace starts holds the gate from before `workspace_create` returns until it ends.
+    // The worker answers at once, so it can have ended by then, and what was built is counted once none is under way.
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
-    let for_one_at_it = building(&hub, &first.provider);
-    hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
-    let for_one_past_it = building(&hub, &first.provider);
     built(&hub, &first.provider).await;
+    let for_one_at_it = asked.base_images_made().len();
+    hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
+    built(&hub, &first.provider).await;
+    let for_one_past_it = asked.base_images_made().len();
 
-    assert!(!for_one_at_it, "an image at the default branch's newest commit was built again");
-    assert!(for_one_past_it, "an image the default branch has moved on from wasn't built again");
-    assert_eq!(asked.base_images_made().len(), 2);
+    assert_eq!(for_one_at_it, 1, "an image at the default branch's newest commit was built again");
+    assert_eq!(for_one_past_it, 2, "an image the default branch has moved on from wasn't built again");
 }
