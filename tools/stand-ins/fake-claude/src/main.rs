@@ -19,6 +19,7 @@
 //!   hang            A tool that runs until the turn is stopped. Input closing doesn't end it, as it doesn't end the
 //!                   real CLI's tool.
 //!   hang-until:FILE The same, until FILE exists.
+//!   finished:FILE   Make FILE once the turn has sent its successful result.
 //!   request-until:FILE  Wait for the model's answer, saying nothing, until FILE exists.
 //!   retry-until:FILE  Say the request failed with a 503 and is being tried again, then wait as `request-until` does.
 //!   partial:TEXT    Start a message and leave it unfinished.
