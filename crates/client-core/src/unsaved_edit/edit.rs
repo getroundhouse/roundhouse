@@ -118,11 +118,11 @@ impl UnsavedEdit {
         }
     }
 
-    /// The read asked for with `ticket`, while what's typed is taking in its text, so what the edit knows of the file
-    /// once that merge lands. `None` where it's taking in no such read.
-    pub fn merging(&self, ticket: Ticket) -> Option<&ReadIn> {
-        let of = self.job.as_ref()?.of.as_ref().filter(|of| of.ticket == ticket)?;
-        Some(&of.read)
+    /// The ticket and version of the read being merged into what's typed. A choice that replaces the merge
+    /// stops this reporting the read, even before the choice lands.
+    pub fn merging(&self) -> Option<(Ticket, &ReadIn)> {
+        let of = self.job.as_ref()?.of.as_ref()?;
+        Some((of.ticket, &of.read))
     }
 
     /// Whether the lines hold what the file, as far as it's known, doesn't.

@@ -83,7 +83,9 @@ fn a_read_whose_merge_a_choice_drops_isn_t_taken_in() {
     let ticket = edit.ask_to_read();
     let merging = held(edit.read(ticket, Read::Text(newer.into(), None)));
 
+    assert_eq!(edit.merging(), Some((ticket, &ReadIn { version: None })));
     let choosing = edit.choose(Choice::DropMine);
+    assert_eq!(edit.merging(), None);
     let done = follow(&mut edit, choosing);
     let landed = edit.merged(merging.made());
 
@@ -101,10 +103,10 @@ fn a_read_s_merge_that_lands_says_it_took_the_read_in() {
         let version = Some(FileVersion::of(theirs.as_bytes()));
         let ticket = edit.ask_to_read();
         let merging = held(edit.read(ticket, Read::Text(theirs.into(), version.clone())));
-        assert_eq!(edit.merging(ticket), Some(&ReadIn { version: version.clone() }));
+        assert_eq!(edit.merging(), Some((ticket, &ReadIn { version: version.clone() })));
 
         assert_eq!(edit.merged(merging.made()).read, Some(ReadIn { version }));
-        assert_eq!(edit.merging(ticket), None, "once it's landed");
+        assert_eq!(edit.merging(), None, "once it's landed");
     }
     assert_eq!(edit.state(), State::Blocked(Blocked::Clash), "the second clashed");
 }

@@ -2,6 +2,8 @@
 //! the version of what shows, which a read and a save each give.
 //!
 //! - A summary that isn't known says nothing.
+//! - While a read is being merged into what's typed, its version stands in for what shows. The edit owns the pending
+//!   read, so replacing the merge also withdraws that version.
 //! - Where the summary lists the file with a version and what shows has one, the file is read when the two differ.
 //!   Otherwise, as from a worker from before versions, or for a file the summary doesn't list, it's read when what the
 //!   summary says is at the path changes. A file the summary lists with no version, which its worker couldn't read, is

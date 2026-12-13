@@ -95,7 +95,7 @@ impl FileView {
     /// Reads the file again where the summary says the worktree holds something else at its path than what shows, as
     /// [`super::following`] says.
     pub fn take_summary(&mut self, changes: Option<&Observed<ChangeSummary>>, cx: &mut Context<Self>) {
-        if self.following.summary(self.held_in(changes)) {
+        if self.following.summary(self.held_in(changes), self.contents.merging_read()) {
             self.read(cx);
         }
     }
@@ -155,8 +155,8 @@ impl FileView {
 
     /// Whatever the read found, whether or not it shows, so the next can go.
     fn landed(&mut self, asked: Asked, cx: &mut Context<Self>) {
-        let editing = self.contents.editing().zip(asked.edit);
-        let merging = editing.and_then(|(editing, ticket)| editing.edit.merging(ticket));
+        let merging = self.contents.editing().and_then(|editing| editing.edit.merging());
+        let merging = merging.and_then(|(ticket, read)| (Some(ticket) == asked.edit).then_some(read));
         if self.following.landed(asked.read, merging) {
             self.read(cx);
         }
