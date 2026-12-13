@@ -2,10 +2,10 @@
 //! bucket.
 
 use anyhow::Context as _;
+use serde_json::Value;
 
 use super::bridge::written;
 use super::feed::{HUB, assets_of, file_name, files_of, full_of, size_of, text, version_of};
-use super::json::Json;
 use super::record::{record_name, recorded, signed_record};
 use super::run::{Run, read_pair};
 use crate::checking::Host;
@@ -39,7 +39,7 @@ pub(crate) fn check(host: &Host<'_>, run: &Run, version: &str) -> anyhow::Result
         Some((_, older)) => assets_of(&older.file)?,
         None => Vec::new(),
     };
-    let mut offered: Vec<&Json> = Vec::new();
+    let mut offered: Vec<&Value> = Vec::new();
     for file in std::iter::once(full).chain(&on_older).flat_map(files_of) {
         let name = file_name(file)?;
         if !offered.iter().any(|other| file_name(other).is_ok_and(|other| other == name)) {

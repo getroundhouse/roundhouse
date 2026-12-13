@@ -1,21 +1,22 @@
 use std::fs;
 
+use serde_json::{Value, json};
+
 use super::bench::{Bench, SPEAKS, each, floors, refused, these};
 use crate::release::feed::{UPDATES_FROM, WORKER_VERSIONS, text, version_of};
-use crate::release::json::Json;
 use crate::release::{Floors, merge};
 
 /// What each of the published feed's packages says in `field`, by its release and whether it's whole.
-fn said(bench: &Bench, field: &str) -> Vec<(String, String, Option<Json>)> {
-    let of = |asset: &Json| {
+fn said(bench: &Bench, field: &str) -> Vec<(String, String, Option<Value>)> {
+    let of = |asset: &Value| {
         let (version, kind) = (version_of(asset).unwrap(), text(asset, "Type").unwrap());
         (version.to_owned(), kind.to_owned(), asset.get(field).cloned())
     };
     bench.assets().iter().map(of).collect()
 }
 
-fn speaks(oldest: u64, newest: u64) -> Json {
-    Json::object([("oldest", Json::of_number(oldest)), ("newest", Json::of_number(newest))])
+fn speaks(oldest: u64, newest: u64) -> Value {
+    json!({ "oldest": oldest, "newest": newest })
 }
 
 #[test]
@@ -116,7 +117,7 @@ fn a_release_s_full_package_says_the_oldest_release_it_updates_from_if_it_says_o
         let expected = [
             ("0.1.1".to_owned(), "Full".to_owned(), None),
             ("0.1.2".to_owned(), "Full".to_owned(), None),
-            ("0.1.3".to_owned(), "Full".to_owned(), Some(Json::of_text("0.1.1"))),
+            ("0.1.3".to_owned(), "Full".to_owned(), Some(json!("0.1.1"))),
         ];
         assert_eq!(fulls, expected);
     });

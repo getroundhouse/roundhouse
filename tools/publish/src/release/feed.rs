@@ -6,8 +6,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use ring::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256};
-
-use super::json::Json;
+use serde_json::{Map, Value, json};
 
 /// On a release's full package in the feed, as `{"oldest": 3, "newest": 4}`. Velopack ignores fields it doesn't know.
 pub(crate) const WORKER_VERSIONS: &str = "WorkerVersions";
@@ -32,47 +31,54 @@ pub(crate) fn parse_version(version: &str) -> anyhow::Result<Order> {
 }
 
 /// A feed's packages, in its order.
-pub(crate) fn assets_of(feed: &[u8]) -> anyhow::Result<Vec<Json>> {
-    match Json::parse(feed).context("reading a feed")?.get("Assets") {
-        Some(Json::Array(assets)) => Ok(assets.clone()),
+pub(crate) fn assets_of(feed: &[u8]) -> anyhow::Result<Vec<Value>> {
+    match serde_json::from_slice::<Value>(feed).context("reading a feed, which isn't JSON")?.get("Assets") {
+        Some(Value::Array(assets)) => Ok(assets.clone()),
         _ => anyhow::bail!("a feed lists its packages as Assets, and this one has none"),
     }
 }
 
 /// The feed that lists `assets`, as it's published.
-pub(crate) fn feed_of(assets: Vec<Json>) -> anyhow::Result<Vec<u8>> {
-    Json::object([("Assets", Json::Array(assets))]).compact()
+pub(crate) fn feed_of(assets: Vec<Value>) -> anyhow::Result<Vec<u8>> {
+    let feed: Map<String, Value> = [("Assets".to_owned(), Value::Array(assets))].into_iter().collect();
+    compact(&Value::Object(feed))
+}
+
+/// With nothing between its parts, as a feed is published, and each object's fields in the order they were read or
+/// added. vpk writes fields this tool doesn't know, so a release the feed keeps is written back as it was read.
+pub(crate) fn compact(written: &Value) -> anyhow::Result<Vec<u8>> {
+    serde_json::to_vec(written).context("writing JSON")
 }
 
 /// A field every package has, as text.
-pub(crate) fn text<'a>(asset: &'a Json, field: &str) -> anyhow::Result<&'a str> {
-    asset.get(field).and_then(Json::text).with_context(|| format!("something the feed lists has no {field}"))
+pub(crate) fn text<'a>(asset: &'a Value, field: &str) -> anyhow::Result<&'a str> {
+    asset.get(field).and_then(Value::as_str).with_context(|| format!("something the feed lists has no {field}"))
 }
 
-pub(crate) fn version_of(asset: &Json) -> anyhow::Result<&str> {
+pub(crate) fn version_of(asset: &Value) -> anyhow::Result<&str> {
     text(asset, "Version")
 }
 
-pub(crate) fn order_of(asset: &Json) -> anyhow::Result<Order> {
+pub(crate) fn order_of(asset: &Value) -> anyhow::Result<Order> {
     parse_version(version_of(asset)?)
 }
 
-pub(crate) fn file_name(file: &Json) -> anyhow::Result<&str> {
+pub(crate) fn file_name(file: &Value) -> anyhow::Result<&str> {
     text(file, "FileName")
 }
 
 /// How long the feed says a file is.
-pub(crate) fn size_of(file: &Json) -> anyhow::Result<u64> {
-    file.get("Size").and_then(Json::number).context("something the feed lists has no Size")
+pub(crate) fn size_of(file: &Value) -> anyhow::Result<u64> {
+    file.get("Size").and_then(Value::as_u64).context("something the feed lists has no Size")
 }
 
 /// Whether it's a release's whole package, not a delta from the release before.
-pub(crate) fn is_full(asset: &Json) -> anyhow::Result<bool> {
+pub(crate) fn is_full(asset: &Value) -> anyhow::Result<bool> {
     Ok(text(asset, "Type")? == "Full")
 }
 
 /// The newest release among `assets`, and `None` for no packages.
-pub(crate) fn newest_of(assets: &[Json]) -> anyhow::Result<Option<Order>> {
+pub(crate) fn newest_of(assets: &[Value]) -> anyhow::Result<Option<Order>> {
     let mut newest = None;
     for asset in assets {
         newest = newest.max(Some(order_of(asset)?));
@@ -81,8 +87,8 @@ pub(crate) fn newest_of(assets: &[Json]) -> anyhow::Result<Option<Order>> {
 }
 
 /// The full package of the newest release that has one.
-pub(crate) fn newest_full(assets: &[Json]) -> anyhow::Result<Option<&Json>> {
-    let mut newest: Option<(Order, &Json)> = None;
+pub(crate) fn newest_full(assets: &[Value]) -> anyhow::Result<Option<&Value>> {
+    let mut newest: Option<(Order, &Value)> = None;
     for asset in assets {
         let order = order_of(asset)?;
         if is_full(asset)? && newest.is_none_or(|(kept, _)| order > kept) {
@@ -93,7 +99,7 @@ pub(crate) fn newest_full(assets: &[Json]) -> anyhow::Result<Option<&Json>> {
 }
 
 /// The packages the feed lists for `version`.
-pub(crate) fn of_version<'a>(assets: &'a [Json], version: &str) -> anyhow::Result<Vec<&'a Json>> {
+pub(crate) fn of_version<'a>(assets: &'a [Value], version: &str) -> anyhow::Result<Vec<&'a Value>> {
     let mut listed = Vec::new();
     for asset in assets {
         if version_of(asset)? == version {
@@ -104,7 +110,7 @@ pub(crate) fn of_version<'a>(assets: &'a [Json], version: &str) -> anyhow::Resul
 }
 
 /// The full packages the feed lists for `version`.
-pub(crate) fn full_of<'a>(assets: &'a [Json], version: &str) -> anyhow::Result<Vec<&'a Json>> {
+pub(crate) fn full_of<'a>(assets: &'a [Value], version: &str) -> anyhow::Result<Vec<&'a Value>> {
     let mut fulls = Vec::new();
     for asset in of_version(assets, version)? {
         if is_full(asset)? {
@@ -116,7 +122,7 @@ pub(crate) fn full_of<'a>(assets: &'a [Json], version: &str) -> anyhow::Result<V
 
 /// The files the feed lists for `asset`: its package, and the archive of its hub if it's a full package with one,
 /// each with its `FileName`, `Size` and checksums. A release from before releases published the hub has none.
-pub(crate) fn files_of(asset: &Json) -> Vec<&Json> {
+pub(crate) fn files_of(asset: &Value) -> Vec<&Value> {
     let mut files = vec![asset];
     files.extend(asset.get(HUB));
     files
@@ -131,7 +137,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// A file as the feed describes a package: its name, size and checksums, the checksums in capitals as vpk writes
 /// them.
-pub(crate) fn described(path: &Path) -> anyhow::Result<Json> {
+pub(crate) fn described(path: &Path) -> anyhow::Result<Value> {
     let reading = || format!("reading {}", path.display());
     let name = path.file_name().and_then(|name| name.to_str());
     let name = name.with_context(|| format!("{} has no name to publish it under", path.display()))?;
@@ -146,22 +152,23 @@ pub(crate) fn described(path: &Path) -> anyhow::Result<Json> {
         sha1.update(&block[..read]);
         sha256.update(&block[..read]);
     }
-    Ok(Json::object([
-        ("FileName", Json::of_text(name)),
-        ("Size", Json::of_number(file.metadata().with_context(reading)?.len())),
-        ("SHA1", Json::of_text(&hex(sha1.finish().as_ref()))),
-        ("SHA256", Json::of_text(&hex(sha256.finish().as_ref()))),
-    ]))
+    let size = file.metadata().with_context(reading)?.len();
+    Ok(json!({
+        "FileName": name,
+        "Size": size,
+        "SHA1": hex(sha1.finish().as_ref()),
+        "SHA256": hex(sha256.finish().as_ref()),
+    }))
 }
 
 /// Whether the file at `path` is the one `file` describes, by its size and both checksums.
-pub(crate) fn file_matches(path: &Path, file: &Json) -> anyhow::Result<bool> {
+pub(crate) fn file_matches(path: &Path, file: &Value) -> anyhow::Result<bool> {
     let size = fs::metadata(path).ok().filter(fs::Metadata::is_file).map(|held| held.len());
     if size.is_none() || size != size_of(file).ok() {
         return Ok(false);
     }
     let found = described(path)?;
-    let checksum = |of: &Json, which: &str| of.get(which).and_then(Json::text).map(str::to_uppercase);
+    let checksum = |of: &Value, which: &str| of.get(which).and_then(Value::as_str).map(str::to_uppercase);
     Ok(["SHA1", "SHA256"]
         .iter()
         .all(|which| checksum(file, which).is_some_and(|said| Some(said) == checksum(&found, which))))

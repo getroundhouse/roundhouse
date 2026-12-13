@@ -3,11 +3,11 @@
 use std::{fmt, fs};
 
 use anyhow::Context as _;
+use serde_json::Value;
 
 use super::feed::{
     assets_of, file_matches, file_name, files_of, newest_full, newest_of, of_version, parse_version, size_of,
 };
-use super::json::Json;
 use super::run::{Run, Signed, published, put_pair, reads_back, write, write_pair};
 use crate::store::Store;
 
@@ -94,7 +94,7 @@ fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, bool
 }
 
 /// Makes sure apps get the feed that lists this run's release, and that the bucket has each file it lists for it.
-fn already_published(store: &dyn Store, run: &Run, base: &Signed, this_release_s: &[&Json]) -> anyhow::Result<Found> {
+fn already_published(store: &dyn Store, run: &Run, base: &Signed, this_release_s: &[&Value]) -> anyhow::Result<Found> {
     let feed = run.channel.feed();
     write_pair(&run.feed(), &feed, base)?;
     if !reads_back(store, &feed, base)? {

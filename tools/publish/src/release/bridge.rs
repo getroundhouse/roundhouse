@@ -5,16 +5,16 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
+use serde_json::Value;
 
 use super::feed::{assets_of, feed_of, full_of, is_full, order_of, version_of};
 use super::floors::stepped_to;
-use super::json::Json;
 use super::run::{Run, Signed, read_pair, write};
 
 /// What the older channel's feed offers, as `feed` has it: `version`'s full package and each release's that apps
 /// step to, which an app with older workers at work takes first. Only full packages, since a delta starts from the
 /// release before it in this channel, not the app's.
-fn offered_on_older(feed: &[u8], version: &str) -> anyhow::Result<Vec<Json>> {
+fn offered_on_older(feed: &[u8], version: &str) -> anyhow::Result<Vec<Value>> {
     let assets = assets_of(feed)?;
     anyhow::ensure!(
         full_of(&assets, version)?.len() == 1,

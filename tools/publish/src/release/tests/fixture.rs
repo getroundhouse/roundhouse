@@ -4,12 +4,12 @@
 use std::fs;
 use std::path::Path;
 
+use serde_json::{Value, json};
 use update_feed::{HubRecord, fixture};
 
 use super::bench::floors;
 use crate::channel::Channel;
 use crate::release::feed::{HUB, UPDATES_FROM, WORKER_VERSIONS, assets_of, described, feed_of, file_name, newest_full};
-use crate::release::json::Json;
 use crate::release::record::signed_record;
 use crate::release::run::write;
 use crate::release::{Run, record};
@@ -40,7 +40,7 @@ fn the_feed_the_app_reads_is_written_as_this_writes_one() {
 fn the_feed_the_app_reads_names_a_release_s_floors_as_this_writes_them() {
     let assets = assets_of(fixture::FEED).unwrap();
     let full = newest_full(&assets).unwrap().unwrap();
-    let mut said = Json::Object(Vec::new());
+    let mut said = json!({});
 
     floors((3, 4), Some("0.1.0")).say_on(&mut said);
 
@@ -58,9 +58,9 @@ fn the_feed_the_app_and_a_hub_read_lists_the_hub_s_archive_as_this_writes_it() {
     let dir = tempfile::tempdir().unwrap();
     let archive = dir.path().join(mac().hub_archive("0.1.1"));
     fs::write(&archive, "hub").unwrap();
-    let fields = |of: &Json| -> Vec<String> {
-        let Json::Object(fields) = of else { panic!("{of:?} isn't an object") };
-        let mut names: Vec<String> = fields.iter().map(|(name, _)| name.clone()).collect();
+    let fields = |of: &Value| -> Vec<String> {
+        let Value::Object(fields) = of else { panic!("{of:?} isn't an object") };
+        let mut names: Vec<String> = fields.keys().cloned().collect();
         names.sort_unstable();
         names
     };

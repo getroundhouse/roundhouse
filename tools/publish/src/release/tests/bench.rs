@@ -10,6 +10,7 @@ use std::time::Duration;
 use fetching::serving::{Reply, Server, serve};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use update_feed::UpdateFeedKey;
 
@@ -18,7 +19,6 @@ use crate::checking::Host;
 use crate::release::feed::{
     HUB, assets_of, described, feed_of, file_matches, file_name, files_of, full_of, is_full, text, version_of,
 };
-use crate::release::json::Json;
 use crate::release::prepare::Found;
 use crate::release::run::{read_pair, write};
 use crate::release::{Floors, Run, bridge, check, merge, prepare, record, upload};
@@ -158,20 +158,20 @@ impl Bench {
     }
 
     /// A package as vpk's feed describes it, of a file called `name` that holds `content`.
-    pub(super) fn asset(&self, name: &str, version: &str, kind: &str, content: &str) -> Json {
+    pub(super) fn asset(&self, name: &str, version: &str, kind: &str, content: &str) -> Value {
         let path = self.dir().join("described").join(name);
         write(&path, content.as_bytes()).unwrap();
         let said = described(&path).unwrap();
         let of = |field: &str| said.get(field).unwrap().clone();
-        Json::object([
-            ("PackageId", Json::of_text("Roundhouse")),
-            ("Version", Json::of_text(version)),
-            ("Type", Json::of_text(kind)),
-            ("FileName", of("FileName")),
-            ("SHA1", of("SHA1")),
-            ("SHA256", of("SHA256")),
-            ("Size", of("Size")),
-        ])
+        json!({
+            "PackageId": "Roundhouse",
+            "Version": version,
+            "Type": kind,
+            "FileName": of("FileName"),
+            "SHA1": of("SHA1"),
+            "SHA256": of("SHA256"),
+            "Size": of("Size"),
+        })
     }
 
     /// What vpk and packaging do: add a full package and, given an earlier one, a delta, to the feed in `releases`,
@@ -264,36 +264,36 @@ impl Bench {
     }
 
     /// The packages the feed published as `name` lists, once it matches its signature.
-    fn listed_in(&self, name: &str) -> Vec<Json> {
+    fn listed_in(&self, name: &str) -> Vec<Value> {
         let pair = read_pair(&self.in_bucket(""), name).unwrap().unwrap_or_else(|| panic!("{name} isn't published"));
         assert!(self.key().verify(&pair.file, &pair.signature).is_ok(), "{name} doesn't match its signature");
         assets_of(&pair.file).unwrap()
     }
 
-    pub(super) fn assets(&self) -> Vec<Json> {
+    pub(super) fn assets(&self) -> Vec<Value> {
         self.listed_in(&self.feed())
     }
 
     /// Each package the published feed lists, by its release and whether it's whole.
     pub(super) fn published(&self) -> Vec<(String, String)> {
-        let of = |asset: &Json| (version_of(asset).unwrap().to_owned(), text(asset, "Type").unwrap().to_owned());
+        let of = |asset: &Value| (version_of(asset).unwrap().to_owned(), text(asset, "Type").unwrap().to_owned());
         let mut published: Vec<(String, String)> = self.assets().iter().map(of).collect();
         published.sort_unstable();
         published
     }
 
     /// What the older channel's feed offers, where an app packaged before this channel was named still looks.
-    pub(super) fn offered_on_the_older_channel(&self) -> Vec<Json> {
+    pub(super) fn offered_on_the_older_channel(&self) -> Vec<Value> {
         self.listed_in(&self.channel.older_feed().unwrap())
     }
 
     /// The full packages the published feed lists for `version`.
-    pub(super) fn full(&self, version: &str) -> Vec<Json> {
+    pub(super) fn full(&self, version: &str) -> Vec<Value> {
         full_of(&self.assets(), version).unwrap().into_iter().cloned().collect()
     }
 
     /// What the published feed says of `version`'s hub archive.
-    pub(super) fn hub_of(&self, version: &str) -> Option<Json> {
+    pub(super) fn hub_of(&self, version: &str) -> Option<Value> {
         self.full(version)[0].get(HUB).cloned()
     }
 

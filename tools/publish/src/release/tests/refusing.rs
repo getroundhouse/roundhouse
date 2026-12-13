@@ -1,8 +1,9 @@
 use std::fs;
 
+use serde_json::json;
+
 use super::bench::{SPEAKS, another_key, each, floors, refused, these};
 use crate::release::feed::{assets_of, feed_of};
-use crate::release::json::Json;
 use crate::release::{Run, merge, prepare, upload};
 
 const UNTRUSTED: &str = "no published feed matches its signature";
@@ -130,7 +131,7 @@ fn only_the_feed_as_merged_and_signed_is_uploaded() {
         refused(uploading(), "isn't signed");
 
         let mut changed = assets_of(&merged).unwrap();
-        changed[0].set("SHA256", Json::of_text(&"0".repeat(64)));
+        changed[0]["SHA256"] = json!("0".repeat(64));
         fs::write(&feed, feed_of(changed).unwrap()).unwrap();
         bench.sign(&run, "0.1.2");
         refused(uploading(), "change nothing else");

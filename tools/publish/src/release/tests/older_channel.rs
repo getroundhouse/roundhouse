@@ -3,10 +3,11 @@
 
 use std::fs;
 
+use serde_json::Value;
+
 use super::bench::{Bench, each, floors, refused, these};
 use crate::channel::Channel;
 use crate::release::feed::{assets_of, feed_of, file_matches, file_name, files_of, of_version};
-use crate::release::json::Json;
 use crate::release::{bridge, upload};
 
 /// Runs a test on each channel that took over from an older one, with the name of that one's feed.
@@ -21,7 +22,7 @@ fn each_that_took_over(test: impl Fn(&Bench, &str)) {
 
 /// What the older channel published before this one was named: a full package of each release, whose hub speaks the
 /// worker versions given, and a delta to each after the first, in the bucket under a signed feed.
-fn published_on_the_older_channel(bench: &Bench, older: &str, releases: &[(&str, (u64, u64))]) -> Vec<Json> {
+fn published_on_the_older_channel(bench: &Bench, older: &str, releases: &[(&str, (u64, u64))]) -> Vec<Value> {
     let channel = older.strip_prefix("releases.").unwrap().strip_suffix(".json").unwrap();
     let mut assets = Vec::new();
     for (number, (version, speaks)) in releases.iter().enumerate() {
@@ -96,7 +97,7 @@ fn an_older_channel_s_feed_that_isn_t_signed_or_offers_more_is_refused_before_an
 
         refused(uploading(), &format!("{older} isn't signed"));
         let merged = assets_of(&fs::read(run.feed().join(bench.feed())).unwrap()).unwrap();
-        let more: Vec<Json> = of_version(&merged, "0.1.2").unwrap().into_iter().cloned().collect();
+        let more: Vec<Value> = of_version(&merged, "0.1.2").unwrap().into_iter().cloned().collect();
         fs::write(&written, feed_of(more).unwrap()).unwrap();
         bench.sign_file(&written);
         refused(uploading(), "should offer only 0.1.2's full package");

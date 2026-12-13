@@ -1,8 +1,9 @@
 use std::fs;
 
+use serde_json::{Value, json};
+
 use super::bench::{SPEAKS, each, floors, refused, these};
-use crate::release::feed::{described, file_name};
-use crate::release::json::Json;
+use crate::release::feed::{compact, described, file_name};
 use crate::release::prepare::Found;
 use crate::release::{bridge, merge, prepare, record, upload};
 
@@ -44,8 +45,8 @@ fn a_hub_s_archive_is_published_with_a_signed_record_that_names_its_release() {
             let (record, signature) = (read(&name), read(&format!("{name}.sig")));
             assert!(bench.key().verify(&record, &signature).is_ok(), "{version}");
             let mut said = bench.hub_of(version).unwrap();
-            said.set("Version", Json::of_text(version));
-            assert_eq!(Json::parse(&record).unwrap(), said, "{version}");
+            said["Version"] = json!(version);
+            assert_eq!(serde_json::from_slice::<Value>(&record).unwrap(), said, "{version}");
         }
     });
 }
@@ -69,7 +70,7 @@ fn a_hub_s_archive_and_its_record_stay_once_its_release_has_left_the_feed() {
         let (record, signature) = (read(&name), read(&format!("{name}.sig")));
         assert!(bench.key().verify(&record, &signature).is_ok());
         let held = described(&bench.in_bucket(&archive)).unwrap();
-        assert_eq!(Json::parse(&record).unwrap().get("SHA256"), held.get("SHA256"));
+        assert_eq!(serde_json::from_slice::<Value>(&record).unwrap().get("SHA256"), held.get("SHA256"));
     });
 }
 
@@ -92,9 +93,9 @@ fn a_record_that_isn_t_signed_or_says_another_release_is_refused_before_anything
         refused(uploading(), "the record of 0.1.2's hub archive, isn't signed");
         let written = record(&run, "0.1.2").unwrap().unwrap();
         refused(uploading(), "the record of 0.1.2's hub archive, isn't signed");
-        let mut said = Json::parse(&fs::read(&written).unwrap()).unwrap();
-        said.set("Version", Json::of_text("0.1.1"));
-        fs::write(&written, said.compact().unwrap()).unwrap();
+        let mut said: Value = serde_json::from_slice(&fs::read(&written).unwrap()).unwrap();
+        said["Version"] = json!("0.1.1");
+        fs::write(&written, compact(&said).unwrap()).unwrap();
         bench.sign_file(&written);
         refused(uploading(), "should say what the signed feed says of 0.1.2's hub archive");
 

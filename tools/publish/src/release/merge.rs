@@ -4,10 +4,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
+use serde_json::Value;
 
 use super::feed::{HUB, assets_of, described, feed_of, file_matches, file_name, is_full, of_version, parse_version};
 use super::floors::{Floors, kept, steps_from};
-use super::json::Json;
 use super::run::{Run, read_pair, write};
 use crate::channel::PACK_ID;
 
@@ -27,7 +27,7 @@ pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> a
     };
     let vpk_s = run.releases().join(&feed);
     let vpk_s = fs::read(&vpk_s).with_context(|| format!("reading the feed vpk wrote, {}", vpk_s.display()))?;
-    let mut made: Vec<Json> = of_version(&assets_of(&vpk_s)?, version)?.into_iter().cloned().collect();
+    let mut made: Vec<Value> = of_version(&assets_of(&vpk_s)?, version)?.into_iter().cloned().collect();
     let mut fulls = 0;
     for asset in &made {
         fulls += u32::from(is_full(asset)?);
@@ -35,7 +35,7 @@ pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> a
     anyhow::ensure!(fulls == 1, "vpk didn't make one full package for {version}");
     for asset in &mut made {
         let name = file_name(asset)?.to_owned();
-        let ours = asset.get("PackageId").and_then(Json::text) == Some(PACK_ID);
+        let ours = asset.get("PackageId").and_then(Value::as_str) == Some(PACK_ID);
         anyhow::ensure!(
             ours && file_matches(&run.releases().join(&name), asset)?,
             "{name} doesn't match what vpk's feed says of it"
@@ -43,7 +43,7 @@ pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> a
         if is_full(asset)? {
             floors.say_on(asset);
             if run.channel.hub {
-                asset.set(HUB, packaged_hub(run, version)?);
+                asset[HUB] = packaged_hub(run, version)?;
             }
         }
     }
@@ -55,7 +55,7 @@ pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> a
 }
 
 /// The archive of `version`'s hub that packaging put in the run's `releases`, as the feed describes it.
-fn packaged_hub(run: &Run, version: &str) -> anyhow::Result<Json> {
+fn packaged_hub(run: &Run, version: &str) -> anyhow::Result<Value> {
     let name = run.channel.hub_archive(version);
     let path = run.releases().join(&name);
     anyhow::ensure!(path.is_file(), "packaging made no {name}, the archive of the hub this channel publishes");

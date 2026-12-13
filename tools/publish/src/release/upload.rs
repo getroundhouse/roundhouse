@@ -2,10 +2,10 @@
 //! packages are there.
 
 use anyhow::Context as _;
+use serde_json::Value;
 
 use super::bridge::bridged;
 use super::feed::{HUB, assets_of, file_matches, file_name, files_of, is_full, version_of};
-use super::json::Json;
 use super::record::signed_record;
 use super::run::{Run, put_pair, read_pair, reads_back};
 use crate::store::Store;
@@ -49,7 +49,7 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
 }
 
 /// Whether `assets` has a package called `name`.
-fn lists(assets: &[Json], name: &str) -> anyhow::Result<bool> {
+fn lists(assets: &[Value], name: &str) -> anyhow::Result<bool> {
     for asset in assets {
         if file_name(asset)? == name {
             return Ok(true);
@@ -59,7 +59,7 @@ fn lists(assets: &[Json], name: &str) -> anyhow::Result<bool> {
 }
 
 /// The packages `after` adds to `before`, once they're `version`'s, with its full package, and nothing else changed.
-fn added<'a>(before: &[Json], after: &'a [Json], version: &str) -> anyhow::Result<Vec<&'a Json>> {
+fn added<'a>(before: &[Value], after: &'a [Value], version: &str) -> anyhow::Result<Vec<&'a Value>> {
     let (mut added, mut only_this, mut unchanged) = (Vec::new(), true, true);
     for asset in after {
         let name = file_name(asset)?;
@@ -89,7 +89,7 @@ fn added<'a>(before: &[Json], after: &'a [Json], version: &str) -> anyhow::Resul
 }
 
 /// Uploads each added package and hub archive, once it matches the signed feed, and then what people download.
-fn put_files(store: &dyn Store, run: &Run, added: &[&Json]) -> anyhow::Result<()> {
+fn put_files(store: &dyn Store, run: &Run, added: &[&Value]) -> anyhow::Result<()> {
     let releases = run.releases();
     for file in added.iter().copied().flat_map(files_of) {
         let name = file_name(file)?;
