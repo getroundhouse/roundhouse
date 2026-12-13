@@ -1,5 +1,5 @@
-//! A recording's whole sentences are heard in order by one worker. Each sentence keeps its own reply
-//! with the live words that reply replaces.
+//! One worker hears a recording's whole sentences in order, so the next reply always replaces
+//! the oldest pending sentence's live words.
 
 use std::collections::VecDeque;
 use std::thread::{Builder, Scope};
@@ -12,16 +12,10 @@ use crate::{EngineError, Finalizer, Heard};
 
 type ResultText = Result<String, EngineError>;
 
-struct Request {
-    audio: Vec<f32>,
-    answer: flume::Sender<ResultText>,
-}
-
 struct Pending {
     live: Vec<Heard>,
     ends: Ends,
     samples: usize,
-    reply: flume::Receiver<ResultText>,
 }
 
 pub(super) struct Finished {
@@ -31,7 +25,8 @@ pub(super) struct Finished {
 }
 
 pub(super) struct Finishing {
-    requests: flume::Sender<Request>,
+    requests: flume::Sender<Vec<f32>>,
+    replies: flume::Receiver<ResultText>,
     pending: VecDeque<Pending>,
     samples: usize,
 }
@@ -57,24 +52,25 @@ impl Finishing {
         cancelled: &'s Cancelled,
     ) -> Result<Self, EngineError> {
         // Bounded by the duration of the audio in flight, since sentences can vary greatly in length.
-        let (requests, work) = flume::unbounded::<Request>();
+        let (requests, work) = flume::unbounded::<Vec<f32>>();
+        let (answers, replies) = flume::unbounded();
         Builder::new()
             .name("dictation-sentences".into())
             .spawn_scoped(scope, move || {
                 super::priority::prioritize_speech();
-                while let Ok(Request { audio, answer }) = work.recv() {
-                    if cancelled.is_set() || answer.is_disconnected() {
+                while let Ok(audio) = work.recv() {
+                    if cancelled.is_set() || answers.is_disconnected() {
                         break;
                     }
                     let result = finalizer(&audio);
                     let failed = result.is_err();
-                    if answer.send(result).is_err() || failed {
+                    if answers.send(result).is_err() || failed {
                         break;
                     }
                 }
             })
             .map_err(|e| EngineError(format!("couldn't start hearing sentences: {e}")))?;
-        Ok(Self { requests, pending: VecDeque::new(), samples: 0 })
+        Ok(Self { requests, replies, pending: VecDeque::new(), samples: 0 })
     }
 
     pub(super) fn live(&self) -> impl Iterator<Item = &Heard> {
@@ -90,18 +86,16 @@ impl Finishing {
             return Ok(Submission::Waiting { finished, sentence });
         }
         let Sentence { audio, live, ends } = sentence;
-        let (answer, reply) = flume::bounded(1);
-        // A worker that failed has closed the channel. Read replies in order so that failure reaches
-        // the caller before this disconnected reply, along with any preceding successes.
-        let _ = self.requests.send(Request { audio, answer });
+        // If the worker has exited, read its earlier replies and the error that stopped it in order.
+        let _ = self.requests.send(audio);
         self.samples += samples;
-        self.pending.push_back(Pending { live, ends, samples, reply });
+        self.pending.push_back(Pending { live, ends, samples });
         Ok(Submission::Queued)
     }
 
     pub(super) fn wait(&mut self) -> Result<Option<Finished>, EngineError> {
         let Some(pending) = self.pending.pop_front() else { return Ok(None) };
-        let heard = pending.reply.recv().map_err(|_| stopped())??;
+        let heard = self.replies.recv().map_err(|_| stopped())??;
         Ok(Some(self.complete(pending, heard)))
     }
 
@@ -109,7 +103,7 @@ impl Finishing {
     pub(super) fn next(&mut self, input: &Buffer) -> Result<Next, EngineError> {
         let Some(pending) = self.pending.pop_front() else { return Ok(Next::Input(input.next())) };
         loop {
-            match pending.reply.try_recv() {
+            match self.replies.try_recv() {
                 Ok(result) => return Ok(Next::Finished(self.complete(pending, result?))),
                 Err(flume::TryRecvError::Disconnected) => return Err(stopped()),
                 Err(flume::TryRecvError::Empty) => {}
@@ -118,10 +112,11 @@ impl Finishing {
                 self.pending.push_front(pending);
                 return Ok(Next::Input(next));
             }
-            let result = flume::Selector::new().recv(input.ready(), |_| None).recv(&pending.reply, Some).wait();
-            if let Some(result) = result {
-                let heard = result.map_err(|_| stopped())??;
-                return Ok(Next::Finished(self.complete(pending, heard)));
+            // The selector can see the worker disconnect just after it checked an empty queue.
+            // Let try_recv above check for a last reply before declaring the worker stopped.
+            let reply = flume::Selector::new().recv(input.ready(), |_| None).recv(&self.replies, Result::ok).wait();
+            if let Some(result) = reply {
+                return Ok(Next::Finished(self.complete(pending, result?)));
             }
         }
     }
@@ -138,7 +133,7 @@ fn stopped() -> EngineError {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cancelled, Ends, Finishing, MAX_SAMPLES, Sentence, Submission};
+    use super::{Buffer, Cancelled, Ends, Finishing, MAX_SAMPLES, Next, Sentence, Submission, VecDeque, stopped};
     use crate::EngineError;
 
     fn sentence(samples: usize) -> Sentence {
@@ -165,6 +160,23 @@ mod tests {
             }
             assert!(worker.wait().unwrap().is_none());
         });
+    }
+
+    #[test]
+    fn a_worker_that_exits_early_only_loses_the_unanswered_sentence() {
+        let input = Buffer::new(None);
+        let (requests, _work) = flume::unbounded();
+        let (answers, replies) = flume::unbounded();
+        let mut worker = Finishing { requests, replies, pending: VecDeque::new(), samples: 0 };
+        for samples in 1..=2 {
+            assert!(matches!(worker.submit(sentence(samples)).unwrap(), Submission::Queued));
+        }
+        answers.send(Ok("First.".into())).unwrap();
+        drop(answers);
+
+        let Next::Finished(first) = worker.next(&input).unwrap() else { panic!("expected the first sentence") };
+        assert_eq!(first.heard, "First.");
+        assert_eq!(worker.next(&input).err(), Some(stopped()));
     }
 
     #[test]
