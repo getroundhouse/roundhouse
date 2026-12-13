@@ -17,7 +17,7 @@
 set -eu
 
 # Where releases are published and the key their update feed is signed with, as `crates/update-feed` holds them.
-# `tools/package/test_hub_install.py` holds these to that.
+# The tests in `tools/publish` hold these to that.
 releases=https://f001.backblazeb2.com/file/getroundhouse-releases
 key=qF43VUP56iLRGkrpvzwDStkQtj+34JyWp5SgpUeisdc=
 # The Apple Developer team that signs every release, which each one's signature names.

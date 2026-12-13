@@ -129,7 +129,7 @@ jobs:
                     under(p, 'crates/protocol/src/worker') || under(p, 'crates/update-feed') ||
                     under(p, 'tools/update-steps'));
                   out.publish = any((p) =>
-                    under(p, 'tools/package') || under(p, 'site/hub') || under(p, 'apps/desktop/icons') ||
+                    under(p, 'tools/package') || under(p, 'apps/desktop/icons') ||
                     under(p, 'crates/update-feed') || p === 'tools/onnxruntime-fetch.sh' ||
                     p === '.github/workflows/ci.yml');
                   out.x86 = any((p) =>

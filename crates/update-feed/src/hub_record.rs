@@ -84,7 +84,7 @@ mod tests {
     const OF: HubRecord<'static> = HubRecord { version: "0.1.1", channel: "macos-arm64" };
 
     /// The record `tools/publish` writes of the fixture feed's release, signed as the release workflow signs
-    /// one. `tools/package/test_publish.py` checks it's what the script writes, so the two agree on its name and form.
+    /// one. Its tests check it's what the tool writes, so the two agree on its name and form.
     fn published() -> (Vec<u8>, Vec<u8>) {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixture");
         let read = |name: String| std::fs::read(fixture.join(&name)).unwrap_or_else(|e| panic!("{name}: {e}"));

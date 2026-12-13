@@ -238,9 +238,22 @@ impl Bench {
         keep: usize,
         floors: &Floors,
     ) -> anyhow::Result<Run> {
+        self.release_packed(store, version, keep, floors, |_| ())
+    }
+
+    /// One whose packaging also does `more` to what it made, before the feed lists any of it.
+    pub(super) fn release_packed(
+        &self,
+        store: &dyn Store,
+        version: &str,
+        keep: usize,
+        floors: &Floors,
+        more: impl FnOnce(&Run),
+    ) -> anyhow::Result<Run> {
         let run = self.work();
         if prepare(store, &run, version)? == Found::New {
             self.pack(&run, version);
+            more(&run);
             assert_eq!(merge(&run, version, keep, floors)?, run.feed().join(self.feed()));
             self.sign(&run, version);
             if let Some(older) = bridge(&run, version)? {
