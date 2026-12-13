@@ -1,5 +1,5 @@
 use protocol::attachment::{Attachment, MediaType};
-use protocol::fixtures::observed;
+use protocol::fixtures::{observed, pull_requests_of_mut};
 use protocol::model::{
     CheckState, Follow, FollowUntil, OwnPullRequest, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
     QueuedCompaction, QueuedPrompt, SessionId, SessionStatus, WaitRead, WorkspaceId,
@@ -50,8 +50,9 @@ pub(in crate::gallery) fn waiting_on_checks() -> TestHub {
     wait.session_id = chat.clone();
     wait.workspace_id = focus.clone();
     wait.call = Some("toolu-1".into());
-    wait.number = 182;
-    let watch = wait.watch.as_mut().unwrap();
+    let followed = pull_requests_of_mut(&mut wait);
+    followed.number = 182;
+    let watch = followed.watch.as_mut().unwrap();
     watch.requested = PullRequestSelection::try_from(vec![PullRequestNumber::try_from(182).unwrap()]).unwrap();
     **watch = watch.recorded();
     hub.add_wait(&wait);
@@ -118,15 +119,15 @@ pub(in crate::gallery) fn waiting_on_stacks() -> TestHub {
     let mut wait = protocol::fixtures::pull_request_wait("stack");
     wait.session_id = chat.clone();
     wait.workspace_id = focus.clone();
-    let watch = wait.watch.as_mut().unwrap();
+    let watch = pull_requests_of_mut(&mut wait).watch.as_mut().unwrap();
     **watch = watch.recorded();
     let mut seventh = protocol::fixtures::pull_request(7);
     seventh.stack.as_mut().unwrap().said.dependencies = vec![PullRequestNumber::try_from(6).unwrap()];
-    let mut second =
-        Follow { id: "merge".into(), call: Some("merge".into()), until: FollowUntil::Merged, ..wait.clone() };
-    second.number = 9;
+    let mut second = Follow { id: "merge".into(), call: Some("merge".into()), ..wait.clone() };
     second.started_at_ms = wait.started_at_ms + 1;
-    let watch = second.watch.as_mut().unwrap();
+    let followed = pull_requests_of_mut(&mut second);
+    (followed.until, followed.number) = (FollowUntil::Merged, 9);
+    let watch = followed.watch.as_mut().unwrap();
     watch.requested =
         protocol::model::PullRequestSelection::try_from(vec![protocol::model::PullRequestNumber::try_from(9).unwrap()])
             .unwrap();

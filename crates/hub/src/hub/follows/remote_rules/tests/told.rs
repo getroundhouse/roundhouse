@@ -1,6 +1,6 @@
 //! A follow told through the queue, judged over reads as its pull requests change.
 
-use protocol::fixtures::{pull_request, pull_request_wait};
+use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of, pull_requests_of_mut};
 use protocol::model::{FollowNews, LeftQueue, ToldBy};
 
 use super::super::{
@@ -43,7 +43,7 @@ fn a_follow_told_through_the_queue_tells_the_queue_giving_up_once() {
 #[test]
 fn a_follow_told_through_the_queue_tells_no_stack_change_when_one_below_merges() {
     let (mut follow, mut told) = (Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") }, Told::default());
-    let watch = follow.watch.as_mut().unwrap();
+    let watch = pull_requests_of_mut(&mut follow).watch.as_mut().unwrap();
     stack(&mut watch.snapshot.pull_requests[0]).dependencies = vec![number(3)];
     watch.snapshot.pull_requests.push(pull_request(3));
     let started = snapshot(&follow);
@@ -97,7 +97,8 @@ fn a_follow_told_through_the_queue_tells_a_problem_once_on_one_head_while_github
 /// The queue owns one it's merging, so a read while it does says nothing of what was told before.
 #[test]
 fn a_follow_told_through_the_queue_keeps_what_it_told_while_the_queue_has_it() {
-    let mut follow = Follow { told_by: ToldBy::Queue, until: FollowUntil::AllChecks, ..pull_request_wait("a") };
+    let mut follow = Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") };
+    pull_requests_of_mut(&mut follow).until = FollowUntil::AllChecks;
     let mut told = Told::default();
     let mut read = |queue: Option<QueueState>, left_at_ms: Option<i64>, at_ms: i64| {
         let mut now = snapshot(&follow);
@@ -120,7 +121,8 @@ fn a_follow_told_through_the_queue_keeps_what_it_told_while_the_queue_has_it() {
 /// as when they're run again. Its merging ends it.
 #[test]
 fn a_check_failing_is_told_once_on_each_revision_and_again_once_it_has_passed() {
-    let mut follow = Follow { told_by: ToldBy::Queue, until: FollowUntil::Merged, ..pull_request_wait("a") };
+    let mut follow = Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") };
+    pull_requests_of_mut(&mut follow).until = FollowUntil::Merged;
     let mut told = Told::default();
     let mut read = |state: Option<CheckState>, revision: &str, at_ms: i64| {
         let mut now = snapshot(&follow);
@@ -156,7 +158,7 @@ fn a_check_failing_is_told_once_on_each_revision_and_again_once_it_has_passed() 
 #[test]
 fn one_leaving_the_stack_open_is_told_once_and_followed_no_more() {
     let (mut follow, mut told) = (Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") }, Told::default());
-    let watch = follow.watch.as_mut().unwrap();
+    let watch = pull_requests_of_mut(&mut follow).watch.as_mut().unwrap();
     stack(&mut watch.snapshot.pull_requests[0]).dependencies = vec![number(6)];
     let mut six = pull_request(6);
     checks(&mut six)[0].state = CheckState::Failed;
@@ -176,7 +178,7 @@ fn one_leaving_the_stack_open_is_told_once_and_followed_no_more() {
     assert_eq!(said, failed(number(6)));
     assert_eq!(left, [FollowNews::StackChanged { pull_request: number(7) }]);
     assert_eq!((again, below_conflicts), (vec![], vec![]));
-    assert_eq!(follow.watch.unwrap().numbers(), [number(7)], "#6 isn't followed now");
+    assert_eq!(pull_requests_of(&follow).watch.clone().unwrap().numbers(), [number(7)], "#6 isn't followed now");
 }
 
 /// GitHub dates when it last left the queue and when changes were last requested, so one from before a follow started
@@ -184,7 +186,7 @@ fn one_leaving_the_stack_open_is_told_once_and_followed_no_more() {
 #[test]
 fn a_follow_started_while_queued_tells_only_what_github_dates_after() {
     let (mut follow, mut told) = (Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") }, Told::default());
-    let watch = follow.watch.as_mut().unwrap();
+    let watch = pull_requests_of_mut(&mut follow).watch.as_mut().unwrap();
     let seven = &mut watch.snapshot.pull_requests[0];
     summary(seven).queue = Some(QueueState::Queued);
     history(seven).changes_requested_at_ms = Some(1);

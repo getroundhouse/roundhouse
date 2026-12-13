@@ -7,6 +7,7 @@ use client_core::Connection;
 use hub::GithubPullRequestState::{Merged, Open};
 use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, SessionEvent};
+use protocol::fixtures::pull_requests_of;
 use protocol::model::{Account, AgentKind, LoginToken, SessionId, SessionStatus};
 use protocol::prompt::PromptFrom;
 
@@ -106,7 +107,7 @@ fn a_chat_only_following_a_pull_request_moves_without_asking_and_is_told_under_i
     let under = token_in_turn(&client, &chat.session, 4, "say:still here");
 
     assert_eq!(moved.status, SessionStatus::Idle, "it was moved without asking");
-    assert_eq!(following.follows.first().map(|follow| follow.number), Some(7));
+    assert_eq!(following.follows.first().map(|follow| pull_requests_of(follow).number), Some(7));
     let merged = |event: &SessionEvent| match &event.body {
         EventBody::UserPrompt { prompt, from: PromptFrom::Follow { .. }, .. } => prompt.text.starts_with("#7 merged"),
         _ => false,

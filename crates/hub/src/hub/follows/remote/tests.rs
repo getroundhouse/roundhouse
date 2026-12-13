@@ -1,5 +1,5 @@
 use github::{Answer, PullRequestState, Script, StandIn};
-use protocol::fixtures::pull_request_wait;
+use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_mut};
 use protocol::model::{CheckState, PullRequestNumber, Standing};
 
 use super::*;
@@ -12,7 +12,7 @@ fn unread(code: ErrorCode, message: &str, affected: &[PullRequestNumber]) -> Unr
 
 fn request(call: &str) -> StartPullRequestWait {
     StartPullRequestWait {
-        pull_requests: pull_request_wait("a").watch.unwrap().requested,
+        pull_requests: pull_requests_of(&pull_request_wait("a")).watch.clone().unwrap().requested,
         until: PullRequestWaitUntil::RequiredChecks,
         timeout_seconds: None,
         call: Some(call.into()),
@@ -33,7 +33,7 @@ async fn explicit_follows_follow_remote_reads_and_failed_starts_leave_existing_f
     let failed = hub.start_remote_wait(&"w".into(), "s".into(), request("second")).await;
 
     assert_eq!(again, started);
-    let watch = started.wait.watch.as_ref().unwrap();
+    let watch = pull_requests_of(&started.wait).watch.as_ref().unwrap();
     assert_eq!(watch.snapshot.repository.name_with_owner, "example/project");
     assert_eq!(watch.snapshot.pull_requests[0].checks_said().unwrap().checks[0].state, CheckState::Pending);
     assert_eq!(failed.unwrap_err().code, ErrorCode::Worker);
@@ -54,7 +54,7 @@ async fn a_cancelled_runs_failed_checks_leave_the_required_ones_waiting() {
     let started = hub.start_remote_wait(&"w".into(), "s".into(), request("first")).await.unwrap();
 
     assert_eq!(started.wait.ended, None);
-    let pr = &started.wait.watch.as_ref().unwrap().snapshot.pull_requests[0];
+    let pr = &pull_requests_of(&started.wait).watch.as_ref().unwrap().snapshot.pull_requests[0];
     let checks = pr.checks_said().unwrap();
     let states: Vec<_> = checks.checks.iter().map(|check| (check.name.as_str(), check.required, check.state)).collect();
     assert_eq!(states, [("build", false, CheckState::Pending), ("checks", true, CheckState::Pending)]);
@@ -82,17 +82,20 @@ async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
             Some(change),
         )
         .unwrap();
-    let repository = follow.watch.as_ref().unwrap().snapshot.repository.clone();
+    let repository = pull_requests_of(&follow).watch.as_ref().unwrap().snapshot.repository.clone();
 
     hub.remote_follows_failed(&"w".into(), Some(&repository), unread(ErrorCode::Worker, "offline", &[])).await;
     let pending = hub.as_read(hub.store.follow(&follow.id).unwrap());
     assert_eq!(pending.ended, None);
-    assert_eq!(pending.watch.as_ref().unwrap().snapshot, follow.watch.as_ref().unwrap().snapshot);
+    assert_eq!(
+        pull_requests_of(&pending).watch.as_ref().unwrap().snapshot,
+        pull_requests_of(&follow).watch.as_ref().unwrap().snapshot
+    );
     hub.remote_follows_failed(&"w".into(), Some(&repository), unread(ErrorCode::Unavailable, "access lost", &[])).await;
 
     let ended = hub.store.follow(&follow.id).unwrap();
     assert_eq!(ended.ended.unwrap().how, FollowEnd::Unavailable);
-    assert_eq!(ended.watch.as_ref().unwrap().read_error.as_deref(), Some("access lost"));
+    assert_eq!(pull_requests_of(&ended).watch.as_ref().unwrap().read_error.as_deref(), Some("access lost"));
 }
 
 #[tokio::test]
@@ -101,15 +104,15 @@ async fn a_shared_reads_pr_access_failure_ends_each_follow_on_it_and_no_unrelate
     let hub = hub_with_worktree(dir.path());
     let a = pull_request_wait("a");
     let mut b = pull_request_wait("b");
-    b.number = 9;
-    let watch = b.watch.as_mut().unwrap();
+    pull_requests_of_mut(&mut b).number = 9;
+    let watch = pull_requests_of_mut(&mut b).watch.as_mut().unwrap();
     watch.requested =
         protocol::model::PullRequestSelection::try_from(vec![PullRequestNumber::try_from(9).unwrap()]).unwrap();
     watch.snapshot.pull_requests = vec![protocol::fixtures::pull_request(9)];
     // On the same pull request as `a`, with none of what it read kept, as a wait from before facets has.
     let mut c = pull_request_wait("c");
-    c.watch.as_mut().unwrap().snapshot.pull_requests.clear();
-    let repository = a.watch.as_ref().unwrap().snapshot.repository.clone();
+    pull_requests_of_mut(&mut c).watch.as_mut().unwrap().snapshot.pull_requests.clear();
+    let repository = pull_requests_of(&a).watch.as_ref().unwrap().snapshot.repository.clone();
     hub.store.start_follow(&a).unwrap();
     hub.store.start_follow(&b).unwrap();
     hub.store.start_follow(&c).unwrap();
@@ -140,8 +143,8 @@ async fn a_shared_reads_pr_access_failure_ends_each_follow_on_it_and_no_unrelate
     assert_eq!(hub.store.follow(&a.id).unwrap().ended.unwrap().how, FollowEnd::Unavailable);
     let unread = hub.store.follow(&c.id).unwrap();
     assert_eq!(unread.ended.unwrap().how, FollowEnd::Unavailable, "one that has read nothing yet ends too");
-    assert_eq!(unread.watch.unwrap().read_error.as_deref(), Some("PR inaccessible"));
+    assert_eq!(pull_requests_of(&unread).watch.clone().unwrap().read_error.as_deref(), Some("PR inaccessible"));
     let untouched = hub.store.follow(&b.id).unwrap();
     assert_eq!(untouched.ended, None);
-    assert_eq!(untouched.watch.unwrap().read_error, None);
+    assert_eq!(pull_requests_of(&untouched).watch.clone().unwrap().read_error, None);
 }

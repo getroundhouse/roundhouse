@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Follow, FollowEnd, FollowUntil, PullRequestNumber};
+use super::{Follow, FollowEnd, FollowOf, FollowUntil, PullRequestNumber};
 
 /// One event, told once. Each names the pull request it's about, and an end that's about them all names those it was
 /// asked to follow.
@@ -93,14 +93,15 @@ impl FollowNews {
     }
 
     /// What `follow`'s end tells, so an end is told as it's kept. None while it's open, and for an end its agent asked
-    /// for, which it knows, or one only a follow told by its task comes to.
+    /// for, which it knows, or one only a follow told by its task comes to. None for a kind this build doesn't know.
     pub fn of_end(follow: &Follow) -> Option<FollowNews> {
-        let pull_requests = follow.followed();
+        let FollowOf::PullRequests(followed) = &follow.of else { return None };
+        let pull_requests = followed.followed();
         let affected =
-            (follow.watch.as_ref()).and_then(|watch| watch.affected.first()).or(pull_requests.first()).copied();
+            (followed.watch.as_ref()).and_then(|watch| watch.affected.first()).or(pull_requests.first()).copied();
         match follow.ended?.how {
             FollowEnd::Merged | FollowEnd::ChecksPassed => {
-                Some(FollowNews::Reached { until: follow.until, pull_requests })
+                Some(FollowNews::Reached { until: followed.until, pull_requests })
             }
             FollowEnd::Closed => affected.map(|pull_request| FollowNews::Closed { pull_request }),
             FollowEnd::NoPullRequest => affected.map(|pull_request| FollowNews::Gone { pull_request }),
@@ -197,7 +198,7 @@ mod tests {
         let ended = |how, affected: Vec<PullRequestNumber>| {
             let mut follow = crate::fixtures::pull_request_wait("f");
             follow.ended = Some(super::super::FollowEnded { at_ms: 2, how });
-            follow.watch.as_mut().unwrap().affected = affected;
+            crate::fixtures::pull_requests_of_mut(&mut follow).watch.as_mut().unwrap().affected = affected;
             FollowNews::of_end(&follow)
         };
 

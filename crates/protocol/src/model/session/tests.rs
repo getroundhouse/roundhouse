@@ -36,14 +36,15 @@ fn a_session_has_its_open_follows() {
     let mut said = serde_json::to_value(session("background")).unwrap();
     said["follows"] = json!([{
         "id": "a", "session_id": "s", "workspace_id": "w", "number": 7, "call": null, "until": "checks",
-        "started_at_ms": 1,
+        "started_at_ms": 1, "kind": "pull_requests",
     }]);
 
     let following: Session = serde_json::from_value(said).unwrap();
 
     assert_eq!(session("idle").follows, []);
     let [follow] = following.follows.try_into().unwrap();
-    assert_eq!((follow.number, follow.call, follow.until, follow.ended), (7, None, FollowUntil::Checks, None));
+    let followed = crate::fixtures::pull_requests_of(&follow);
+    assert_eq!((followed.number, &follow.call, followed.until, follow.ended), (7, &None, FollowUntil::Checks, None));
 }
 
 /// Closing the chat would stop either, so it asks first.

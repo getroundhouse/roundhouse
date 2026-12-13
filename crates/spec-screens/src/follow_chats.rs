@@ -18,19 +18,19 @@ fn number() -> PullRequestNumber {
 
 /// Open, having told the chat of the check that failed.
 pub fn follow(session: SessionId, workspace: WorkspaceId) -> Follow {
-    let mut follow = protocol::fixtures::pull_request_wait(ID);
-    let watch = follow.watch.as_mut().unwrap();
-    watch.requested = PullRequestSelection::from(number());
-    **watch = watch.recorded();
-    Follow {
+    let mut follow = Follow {
         session_id: session,
         workspace_id: workspace,
-        number: PULL_REQUEST,
         call: None,
-        until: FollowUntil::RequiredChecks,
         told_by: ToldBy::Queue,
-        ..follow
-    }
+        ..protocol::fixtures::pull_request_wait(ID)
+    };
+    let followed = protocol::fixtures::pull_requests_of_mut(&mut follow);
+    (followed.number, followed.until) = (PULL_REQUEST, FollowUntil::RequiredChecks);
+    let watch = followed.watch.as_mut().unwrap();
+    watch.requested = PullRequestSelection::from(number());
+    **watch = watch.recorded();
+    follow
 }
 
 /// What the hub last read of #182, as its new checks run: this many required ones passed, and still running.

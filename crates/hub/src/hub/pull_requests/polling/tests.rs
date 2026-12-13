@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 use protocol::client::ObservationNotice;
-use protocol::fixtures::{pull_request_wait, workspace};
+use protocol::fixtures::{pull_request_wait, pull_requests_of, workspace};
 use protocol::model::{FollowEnd, FollowId, Observation, Observed, OwnPullRequestSaid, WorkspaceId};
 use tokio::time::Instant;
 
@@ -45,7 +45,7 @@ fn waiting_by(hub: &Hub, workspace: WorkspaceId, chat: &str) -> FollowId {
 }
 
 fn read_error(hub: &Hub, wait: &FollowId) -> Option<String> {
-    hub.as_read(hub.store.follow(wait).unwrap()).watch.unwrap().read_error
+    pull_requests_of(&hub.as_read(hub.store.follow(wait).unwrap())).watch.clone().unwrap().read_error
 }
 
 fn ended(hub: &Hub, wait: &FollowId) -> Option<FollowEnd> {
@@ -96,7 +96,7 @@ async fn follows_due_as_one_token_are_read_together_and_end_as_the_read_finds() 
         (ended(&hub, &wait), ended(&hub, &theirs)),
         (Some(FollowEnd::ChecksPassed), Some(FollowEnd::ChecksPassed))
     );
-    let frozen = hub.store.follow(&wait).unwrap().watch.unwrap();
+    let frozen = pull_requests_of(&hub.store.follow(&wait).unwrap()).watch.clone().unwrap();
     assert_eq!(frozen.snapshot.pull_requests.len(), 1, "the ended record keeps the read that ended it");
     let queries: Vec<_> = github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect();
     assert_eq!(queries.len(), 2, "{queries:?}");

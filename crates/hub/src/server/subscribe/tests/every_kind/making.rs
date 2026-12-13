@@ -156,7 +156,8 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             worked_out::<hub::SessionCache>(hub, session, cache, at).await;
         }
         K::WaitRead { wait, .. } => {
-            let watching = Follow { call: None, ..protocol::fixtures::pull_request_wait("a") }.watch.unwrap();
+            let follow = protocol::fixtures::pull_request_wait("a");
+            let watching = protocol::fixtures::pull_requests_of(&follow).watch.clone().unwrap();
             let read = protocol::model::WaitRead { read_error: Some(said), ..watching.read() };
             let of = WaitKey { workspace_id: w(), session_id: s(), wait: wait.clone() };
             worked_out::<hub::WaitRead>(hub, of, read, at).await;

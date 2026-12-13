@@ -1,6 +1,6 @@
 //! What a wait on explicit pull requests says, as its task's status and result.
 
-use protocol::model::{Follow, FollowEnd, FollowUntil, PullRequestWatch};
+use protocol::model::{FollowEnd, FollowEnded, FollowUntil, PullRequestFollow, PullRequestWatch};
 use serde_json::{Value, json};
 
 use super::waiting::{how, iso};
@@ -19,7 +19,7 @@ pub(super) fn progress(watch: &PullRequestWatch) -> String {
     }
 }
 
-pub(super) fn ending(wait: &Follow, reason: FollowEnd) -> &'static str {
+pub(super) fn ending(wait: &PullRequestFollow, reason: FollowEnd) -> &'static str {
     match (reason, wait.until) {
         (FollowEnd::ChecksPassed, FollowUntil::RequiredChecks) => "every watched PR's required checks are satisfied",
         (FollowEnd::ChecksPassed, FollowUntil::AllChecks) => "all currently reported checks finished without failure",
@@ -28,8 +28,8 @@ pub(super) fn ending(wait: &Follow, reason: FollowEnd) -> &'static str {
     }
 }
 
-pub(super) fn result(wait: &Follow) -> Value {
-    let Some(result) = wait.result() else {
+pub(super) fn result(wait: &PullRequestFollow, ended: FollowEnded) -> Value {
+    let Some(result) = wait.result(ended) else {
         return Called::failed("This wait has no terminal result.".into()).to_json();
     };
     let affected = result.watch.affected.iter().map(|n| format!("#{}", n.get())).collect::<Vec<_>>().join(", ");

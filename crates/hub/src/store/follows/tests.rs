@@ -1,4 +1,5 @@
-use protocol::model::{FollowUntil, PullRequestNumber, ToldBy};
+use protocol::fixtures::{pull_requests_of, pull_requests_of_mut};
+use protocol::model::{FollowOf, FollowUntil, PullRequestFollow, PullRequestNumber, ToldBy};
 
 use super::*;
 use crate::store::columns::OneValue;
@@ -15,13 +16,11 @@ fn follow(id: &str) -> Follow {
         id: id.into(),
         session_id: "s".into(),
         workspace_id: "w".into(),
-        number: 7,
         call: Some(format!("toolu_{id}").into()),
-        until: FollowUntil::Checks,
-        watch: None,
         started_at_ms: 1,
         ended: None,
         told_by: ToldBy::Task,
+        of: FollowOf::PullRequests(PullRequestFollow { number: 7, until: FollowUntil::Checks, watch: None }),
     }
 }
 
@@ -223,7 +222,9 @@ fn a_chats_record_shows_its_open_follow_and_moves_as_one_starts_or_ends() {
 #[test]
 fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
     let dir = tempfile::tempdir().unwrap();
-    let mut watch = serde_json::to_value(protocol::fixtures::pull_request_wait("a").watch.unwrap()).unwrap();
+    let mut watch =
+        serde_json::to_value(pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap())
+            .unwrap();
     watch["snapshot"]["pull_requests"] = serde_json::json!([{"pull_request": {"number": 7, "url": "u"}, "head": "h"}]);
     let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
     let rows = format!(
@@ -240,7 +241,7 @@ fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
 
     watch["snapshot"]["pull_requests"] = serde_json::json!([]);
     let expected: protocol::model::PullRequestWatch = serde_json::from_value(watch).unwrap();
-    assert_eq!(store.follow(&"a".into()).unwrap().watch, Some(Box::new(expected)));
+    assert_eq!(pull_requests_of(&store.follow(&"a".into()).unwrap()).watch, Some(Box::new(expected)));
     let rev = |id: &str| store.get_session(&id.into()).unwrap().session.rev;
     assert!(rev("s") > rev("t"), "its chat's revision moved");
     let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
@@ -280,7 +281,7 @@ fn an_open_wait_the_singular_tool_started_is_called_off_once_as_the_database_mig
 #[test]
 fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
     let dir = tempfile::tempdir().unwrap();
-    let watch = protocol::fixtures::pull_request_wait("a").watch.unwrap().recorded();
+    let watch = pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap().recorded();
     let (kept, mode) =
         (serde_json::to_string(&watch).unwrap(), serde_json::to_string(&idle_session(1).session.mode).unwrap());
     let rows = format!(
@@ -303,19 +304,16 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
     };
     store.set_session_closed(&"s".into(), Some(9)).unwrap();
 
-    let watched = Some(Box::new(watch));
-    let open = Follow { watch: watched.clone(), ..follow("open") };
-    let ended = Follow {
-        watch: watched,
-        ended: Some(FollowEnded { at_ms: 3, how: FollowEnd::ChecksPassed }),
-        ..follow("ended")
+    let watched = |id: &str| {
+        let mut follow = follow(id);
+        pull_requests_of_mut(&mut follow).watch = Some(Box::new(watch.clone()));
+        follow
     };
-    let unwatched = Follow {
-        call: None,
-        until: FollowUntil::Done,
-        ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::Merged }),
-        ..follow("unwatched")
-    };
+    let open = watched("open");
+    let ended = Follow { ended: Some(FollowEnded { at_ms: 3, how: FollowEnd::ChecksPassed }), ..watched("ended") };
+    let mut unwatched =
+        Follow { call: None, ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::Merged }), ..follow("unwatched") };
+    pull_requests_of_mut(&mut unwatched).until = FollowUntil::Done;
     assert_eq!(migrated, [open.clone(), ended, unwatched]);
     assert_eq!(listed, [open], "only the open one");
     assert_eq!(named("%waits%"), Vec::<String>::new(), "nothing by the old names");
@@ -324,6 +322,7 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
         "follows_by_ask",
         "follows_end_with_chat",
         "follows_end_with_workspace",
+        "follows_followed",
         "follows_move_session_on_change",
         "follows_move_session_on_end",
         "follows_move_session_on_start",

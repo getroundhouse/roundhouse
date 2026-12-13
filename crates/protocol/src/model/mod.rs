@@ -63,7 +63,9 @@ pub use files::{
     ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, MAX_TEXT_BYTES, OpenedText,
     PageLine, WorktreeFiles,
 };
-pub use follow::{EndedWait, Follow, FollowEnd, FollowEnded, FollowUntil, ToldBy, Watching};
+pub use follow::{
+    EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestFollow, ToldBy, Watching,
+};
 pub use follow_news::FollowNews;
 pub use git::{GitDiff, GitFile, GitStatus};
 pub use github_account::{

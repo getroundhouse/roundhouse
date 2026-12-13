@@ -10,7 +10,7 @@ use gpui_kit::{
     AnyElement, App, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
 };
 use look::TaskRing;
-use protocol::model::{PullRequestNumber, ToldBy};
+use protocol::model::{Follow, FollowOf, PullRequestNumber, ToldBy};
 
 use super::background::{Said, ring, wait_line};
 use super::{clipped, in_the_background};
@@ -109,18 +109,20 @@ impl RenderOnce for FollowLine {
 
 pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let OpenFollow { follow, read } = open;
+    let FollowOf::PullRequests(of) = &follow.of else {
+        // One a newer hub follows says only that it follows.
+        return stops(follow_line(follow.id.as_str().to_string(), "").accessibility_label("Following"), follow, shared)
+            .into_any_element();
+    };
     match follow.told_by {
-        ToldBy::Task => wait_line(open, shared, window, cx).into_any_element(),
+        ToldBy::Task => wait_line(open, of, shared, window, cx).into_any_element(),
         // One a newer hub tells some other way is drawn as one it follows through the queue, since neither has a task.
         ToldBy::Queue | ToldBy::Unknown => {
-            let stands = client_core::follows::stands(follow, read.as_ref());
-            let followed = follow.followed();
+            let stands = client_core::follows::stands(of, read.as_ref());
+            let followed = of.followed();
             let label = format!("Following {}, {stands}", PullRequestNumber::named(&followed));
-            let (this, id, told_by) = (shared.this.clone(), follow.id.clone(), follow.told_by);
             let line =
-                follow_line(follow.id.as_str().to_string(), stands).accessibility_label(label).on_stop(move |cx| {
-                    let _ = this.update(cx, |t, cx| t.stop_following(id.clone(), told_by, cx));
-                });
+                stops(follow_line(follow.id.as_str().to_string(), stands).accessibility_label(label), follow, shared);
             let key = follow.id.as_str();
             let chip = |number: PullRequestNumber| {
                 let name = format!("#{}/follow/{key}", number.get());
@@ -129,4 +131,12 @@ pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App
             followed.into_iter().fold(line, |line, number| line.pull_request(chip(number))).into_any_element()
         }
     }
+}
+
+/// Its Stop ends `follow`, told as it's told.
+fn stops(line: FollowLine, follow: &Follow, shared: &Shared) -> FollowLine {
+    let (this, id, told_by) = (shared.this.clone(), follow.id.clone(), follow.told_by);
+    line.on_stop(move |cx| {
+        let _ = this.update(cx, |t, cx| t.stop_following(id.clone(), told_by, cx));
+    })
 }

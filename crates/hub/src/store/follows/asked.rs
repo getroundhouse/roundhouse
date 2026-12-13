@@ -1,11 +1,12 @@
 //! A follow its agent asks for through the chat's queue. Asked for the same pull requests as an open one of the chat's
 //! told through the queue, that one changes rather than a second one starting, so each event is told once.
 
-use protocol::model::{AskKey, Follow, FollowUntil, ToldBy};
+use protocol::model::{AskKey, Follow, FollowOf, FollowUntil, PullRequestFollow, ToldBy};
 use rusqlite::{Connection, params};
 
 use super::super::{Store, StoreError, lock, text_of};
 use super::follow_rows::{follow_by_key, insert_on, kept_watch, open_follows_on};
+use super::kinds::kind_columns;
 use super::told::Told;
 
 /// What asking to follow did.
@@ -36,8 +37,9 @@ impl Store {
         if let Some(found) = follow_by_key(&tx, &follow.session_id, key)? {
             return Ok(FollowAsked::Again(found));
         }
-        let asked = if let Some((open, told)) = open_of_the_same(&tx, follow)? {
-            let earlier = open.until;
+        let asked = if let Some((open, told)) = open_of_the_same(&tx, follow)?
+            && let FollowOf::PullRequests(PullRequestFollow { until: earlier, .. }) = open.of
+        {
             FollowAsked::Changed { follow: change_on(&tx, open, told, follow, key, start)?, earlier }
         } else {
             let (mut started, mut told) = (follow.clone(), Told::default());
@@ -52,10 +54,13 @@ impl Store {
 
 /// The chat's open follow, told through the queue, of the pull requests `follow` asks for, with what it has told.
 fn open_of_the_same(tx: &Connection, follow: &Follow) -> Result<Option<(Follow, Told)>, StoreError> {
-    let Some(asked) = &follow.watch else { return Ok(None) };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(asked), .. }) = &follow.of else { return Ok(None) };
     let which = "session_id = ? AND told_by = ?";
     let open = open_follows_on(tx, which, params![follow.session_id.as_str(), text_of(&ToldBy::Queue)])?;
-    let same = |open: &Follow| open.watch.as_ref().is_some_and(|watch| watch.requested == asked.requested);
+    let same = |open: &Follow| {
+        let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &open.of else { return false };
+        watch.requested == asked.requested
+    };
     Ok(open.into_iter().find(|(open, _)| same(open)))
 }
 
@@ -68,12 +73,15 @@ fn change_on(
     key: &AskKey,
     start: impl FnOnce(&mut Follow, &mut Told),
 ) -> Result<Follow, StoreError> {
-    let mut changed = Follow { until: follow.until, watch: follow.watch.clone(), ..open };
+    let mut changed = open;
+    if let (FollowOf::PullRequests(open), FollowOf::PullRequests(asked)) = (&mut changed.of, &follow.of) {
+        (open.until, open.watch) = (asked.until, asked.watch.clone());
+    }
     start(&mut changed, &mut told);
     tx.execute(
         "UPDATE follows SET until = ?, watch = ?, told = ?, ask_key = ?, ended_at_ms = ?, ended = ? WHERE id = ?",
         params![
-            text_of(&changed.until),
+            text_of(&kind_columns(&changed).until),
             kept_watch(&changed).as_ref().map(serde_json::to_string).transpose()?,
             serde_json::to_string(&told)?,
             key.as_str(),
@@ -87,7 +95,7 @@ fn change_on(
 
 #[cfg(test)]
 mod tests {
-    use protocol::fixtures::pull_request_wait;
+    use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_mut};
 
     use super::*;
     use crate::store::columns::OneValue;
@@ -95,7 +103,9 @@ mod tests {
 
     /// Of #7, through the queue, as the call `id` asks.
     fn asked(id: &str, until: FollowUntil) -> Follow {
-        Follow { told_by: ToldBy::Queue, until, ..pull_request_wait(id) }
+        let mut follow = Follow { told_by: ToldBy::Queue, ..pull_request_wait(id) };
+        pull_requests_of_mut(&mut follow).until = until;
+        follow
     }
 
     /// The chat's record shows the change. A follow told by its task, as an older worker's is, goes on as it is.
@@ -113,12 +123,13 @@ mod tests {
 
         let FollowAsked::Changed { follow, earlier } = changed else { panic!("the open follow changed") };
         assert_eq!(
-            (follow.id.as_str(), follow.until, earlier),
+            (follow.id.as_str(), pull_requests_of(&follow).until, earlier),
             ("a", FollowUntil::Merged, FollowUntil::RequiredChecks)
         );
         let session = read();
         assert!(session.rev > before, "the chat's revision moved");
-        let shown: Vec<_> = session.follows.iter().map(|follow| (follow.id.as_str(), follow.until)).collect();
+        let shown: Vec<_> =
+            session.follows.iter().map(|follow| (follow.id.as_str(), pull_requests_of(follow).until)).collect();
         assert_eq!(shown, [("a", FollowUntil::Merged), ("t", FollowUntil::RequiredChecks)]);
         let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
         let told: String = conn.query_row("SELECT told FROM follows WHERE id = 'a'", [], OneValue::read).unwrap();

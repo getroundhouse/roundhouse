@@ -1,6 +1,7 @@
-use protocol::fixtures::{pull_request, pull_request_wait};
+use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of};
 use protocol::model::{
-    CheckState, Follow, FollowNews, FollowUntil, PrState, PullRequest, PullRequestNumber, QueueState, ToldBy, WaitRead,
+    CheckState, FollowNews, FollowUntil, PrState, PullRequest, PullRequestFollow, PullRequestNumber, QueueState,
+    WaitRead,
 };
 
 use super::{NewsWords, stands, words};
@@ -9,8 +10,8 @@ fn number(n: u64) -> PullRequestNumber {
     PullRequestNumber::try_from(n).unwrap()
 }
 
-fn following(until: FollowUntil) -> Follow {
-    Follow { until, told_by: ToldBy::Queue, ..pull_request_wait("f") }
+fn following(until: FollowUntil) -> PullRequestFollow {
+    PullRequestFollow { until, ..pull_requests_of(&pull_request_wait("f")).clone() }
 }
 
 fn read(pull_requests: Vec<PullRequest>) -> WaitRead {

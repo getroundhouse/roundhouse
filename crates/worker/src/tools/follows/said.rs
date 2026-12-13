@@ -1,7 +1,7 @@
 //! What following and stopping say back to the agent.
 
 use protocol::link::Link;
-use protocol::model::{Follow, FollowEnd, FollowNews, FollowUntil, PullRequestNumber};
+use protocol::model::{Follow, FollowEnd, FollowNews, FollowOf, FollowUntil, PullRequestNumber};
 use protocol::worker::FollowAnswer;
 
 use crate::tools::mcp::Called;
@@ -12,8 +12,12 @@ use crate::tools::pull_requests::describe;
 /// and come back, and where they stand. Or, for one that has stopped, how.
 pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) -> Called {
     let link = Link::Follow(follow.id.clone());
-    let asked = follow.followed();
-    let Some(watch) = &follow.watch else {
+    // Only pull requests are asked for.
+    let FollowOf::PullRequests(of) = &follow.of else {
+        return Called::failed(format!("Roundhouse started {link}, which isn't of pull requests."));
+    };
+    let asked = of.followed();
+    let Some(watch) = &of.watch else {
         return Called::failed(format!(
             "Roundhouse started {link} without reading {}.",
             PullRequestNumber::named(&asked)
@@ -32,10 +36,10 @@ pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) 
         }
     };
     let how_many = asked.len() + below.len();
-    let now = until(follow.until, how_many);
+    let now = until(of.until, how_many);
     let following = match earlier {
         None => format!("Now following {followed} until {now}: {link}."),
-        Some(earlier) if *earlier == follow.until => {
+        Some(earlier) if *earlier == of.until => {
             format!("You were already following {followed} until {now}: {link}. Nothing changed.")
         }
         Some(earlier) => format!(
@@ -62,7 +66,14 @@ pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) 
 /// The agent hears nothing more of it.
 pub(super) fn stopped(follow: &Follow) -> Called {
     let link = Link::Follow(follow.id.clone());
-    let followed = PullRequestNumber::named(&follow.followed());
+    let FollowOf::PullRequests(of) = &follow.of else {
+        // One of a kind this build doesn't know, which only its link names.
+        return match follow.ended {
+            Some(_) => Called::text(format!("Stopped following {link}.")),
+            None => Called::failed(format!("Roundhouse didn't stop {link}.")),
+        };
+    };
+    let followed = PullRequestNumber::named(&of.followed());
     match follow.ended {
         Some(ended) if ended.how == FollowEnd::Cancelled => {
             Called::text(format!("Stopped following {followed}: {link}."))

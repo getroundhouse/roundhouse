@@ -4,8 +4,8 @@
 
 use protocol::client::ErrorCode;
 use protocol::model::{
-    BranchName, Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, PrState, PullRequestNumber,
-    PullRequestsSnapshot,
+    BranchName, Follow, FollowEnd, FollowEnded, FollowNews, FollowOf, FollowUntil, PrState, PullRequestFollow,
+    PullRequestNumber, PullRequestsSnapshot,
 };
 
 use super::outcomes::{keep_read, rescoped, satisfied};
@@ -23,7 +23,9 @@ pub(in crate::hub::follows) fn follow_on(
         return vec![timed_out];
     }
     let Some(scoped) = rescoped(follow, snapshot) else { return Vec::new() };
-    let Some(watch) = &mut follow.watch else { return Vec::new() };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of else {
+        return Vec::new();
+    };
     // One that has left its stack open is followed no more, since the follow goes on past the change. One that merged
     // still counts toward its `until`.
     keep_read(watch, scoped, snapshot, at_ms, |left| left.said().state == PrState::Merged);
@@ -47,15 +49,18 @@ pub(in crate::hub::follows) fn start(
 
 /// The problems its pull requests have as it last read them, which its start knows without telling.
 pub(in crate::hub::follows) fn already(follow: &Follow) -> Vec<FollowNews> {
-    let Some(watch) = &follow.watch else { return Vec::new() };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), until, .. }) = &follow.of else {
+        return Vec::new();
+    };
     let mut told = Told::default();
     let rows = watch.snapshot.pull_requests.iter();
-    rows.flat_map(|row| newly_told(told.of_mut(row.number), row, follow.until)).collect()
+    rows.flat_map(|row| newly_told(told.of_mut(row.number), row, *until)).collect()
 }
 
 /// Ends it if its deadline has come, with the news that tells, which one told by its task tells through its task.
 pub(in crate::hub::follows) fn expired(follow: &mut Follow, at_ms: i64) -> Option<FollowNews> {
-    let deadline = follow.watch.as_ref()?.deadline_at_ms?;
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return None };
+    let deadline = watch.deadline_at_ms?;
     if follow.ended.is_some() || deadline > at_ms {
         return None;
     }
@@ -73,7 +78,9 @@ pub(in crate::hub::follows) fn unread(
     ours: &[PullRequestNumber],
     at_ms: i64,
 ) -> Vec<FollowNews> {
-    let Some(watch) = &mut follow.watch else { return Vec::new() };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of else {
+        return Vec::new();
+    };
     if let (ErrorCode::NotFound, Some(gone)) = (code, about.filter(|about| ours.contains(about))) {
         watch.affected = vec![gone];
         return end(follow, FollowEnd::NoPullRequest, at_ms).into_iter().collect();
@@ -103,7 +110,7 @@ pub(in crate::hub::follows) fn unread(
 /// One whose place it hasn't told yet is kept without telling. Each place is of those under it still open now, so one
 /// merging below is no change.
 fn restacked(follow: &Follow, told: &mut Told, snapshot: &PullRequestsSnapshot) -> Vec<FollowNews> {
-    let Some(watch) = &follow.watch else { return Vec::new() };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &follow.of else { return Vec::new() };
     let merged = |number| snapshot.get(number).is_some_and(|row| row.said().state == PrState::Merged);
     let mut news = Vec::new();
     for row in &watch.snapshot.pull_requests {
@@ -129,7 +136,10 @@ fn open_under(
 
 /// Its problems not told yet, then its end, if a pull request closed, or every one is at `until`.
 fn judged(follow: &mut Follow, told: &mut Told, at_ms: i64) -> Vec<FollowNews> {
-    let (Some(watch), until) = (&mut follow.watch, follow.until) else { return Vec::new() };
+    let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), until, .. }) = &mut follow.of else {
+        return Vec::new();
+    };
+    let until = *until;
     let mut news = Vec::new();
     let (mut done, mut closed) = (true, None);
     for row in &watch.snapshot.pull_requests {

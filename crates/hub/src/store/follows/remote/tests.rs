@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use protocol::fixtures::pull_request_wait;
+use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_mut};
 use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, PullRequestNumber, ToldBy};
 use protocol::prompt::PromptFrom;
 
@@ -16,12 +16,12 @@ fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its
     store.start_follow(&follow).unwrap();
     let recorded = store.follow(&follow.id).unwrap();
     let before = store.get_session(&"s".into()).unwrap().session.rev;
-    let read = follow.watch.as_ref().unwrap().read();
+    let read = pull_requests_of(&follow).watch.as_ref().unwrap().read();
     let reads = HashMap::from([(follow.id.clone(), read)]);
 
     let judged = store
         .revise_remote_follows(None, &reads, |follow, _| {
-            let watch = follow.watch.as_mut().unwrap();
+            let watch = pull_requests_of_mut(follow).watch.as_mut().unwrap();
             watch.last_attempt_at_ms = 9;
             watch.read_error = Some("offline".into());
             Vec::new()
@@ -29,9 +29,9 @@ fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its
         .unwrap();
 
     assert!(judged.chats.is_empty(), "nothing told");
-    let watch = judged.changed[0].watch.as_ref().unwrap();
+    let watch = pull_requests_of(&judged.changed[0]).watch.as_ref().unwrap();
     assert_eq!((watch.read_error.as_deref(), watch.snapshot.pull_requests.len()), (Some("offline"), 1));
-    assert_eq!(recorded.watch.as_ref().unwrap().snapshot.pull_requests, [], "none of the read");
+    assert_eq!(pull_requests_of(&recorded).watch.as_ref().unwrap().snapshot.pull_requests, [], "none of the read");
     assert_eq!(store.follow(&follow.id).unwrap(), recorded, "nothing of the record changed");
     assert_eq!(store.get_session(&"s".into()).unwrap().session.rev, before);
     let ended = store
@@ -42,11 +42,11 @@ fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its
         .unwrap();
     let frozen = store.follow(&follow.id).unwrap();
     assert_eq!(frozen, ended.changed[0]);
-    assert_eq!(frozen.watch, follow.watch, "the last read, frozen");
+    assert_eq!(pull_requests_of(&frozen).watch, pull_requests_of(&follow).watch, "the last read, frozen");
 
     let changed = store
         .revise_remote_follows(None, &HashMap::new(), |follow, _| {
-            follow.watch.as_mut().unwrap().snapshot.observed_at_ms = 11;
+            pull_requests_of_mut(follow).watch.as_mut().unwrap().snapshot.observed_at_ms = 11;
             Vec::new()
         })
         .unwrap();
@@ -64,7 +64,7 @@ fn deadlines_end_only_due_follows_and_leave_their_records() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let mut first = pull_request_wait("a");
-    first.watch.as_mut().unwrap().deadline_at_ms = Some(10);
+    pull_requests_of_mut(&mut first).watch.as_mut().unwrap().deadline_at_ms = Some(10);
     store.start_follow(&first).unwrap();
     store.start_follow(&pull_request_wait("b")).unwrap();
 
@@ -75,7 +75,10 @@ fn deadlines_end_only_due_follows_and_leave_their_records() {
     assert!(ended.chats.is_empty(), "one told by its task tells nothing through the queue");
     assert_eq!(ended.changed[0].ended.unwrap().how, FollowEnd::TimedOut);
     // The hub keeps what it last read in the record once it has ended.
-    assert_eq!(ended.changed[0].watch.as_deref(), Some(&first.watch.as_ref().unwrap().recorded()));
+    assert_eq!(
+        pull_requests_of(&ended.changed[0]).watch.as_deref(),
+        Some(&pull_requests_of(&first).watch.as_ref().unwrap().recorded())
+    );
     assert!(store.expire_remote_follows(11).unwrap().changed.is_empty());
     assert_eq!(store.remote_follows().unwrap()[0].id.as_str(), "b");
 }
@@ -86,7 +89,7 @@ fn a_follow_told_through_the_queue_tells_its_deadline_once_with_its_end() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let mut follow = Follow { told_by: ToldBy::Queue, ..pull_request_wait("a") };
-    follow.watch.as_mut().unwrap().deadline_at_ms = Some(10);
+    pull_requests_of_mut(&mut follow).watch.as_mut().unwrap().deadline_at_ms = Some(10);
     store.start_follow(&follow).unwrap();
 
     let ended = store.expire_remote_follows(10).unwrap();

@@ -1,4 +1,4 @@
-use protocol::fixtures::{pull_request, pull_request_wait};
+use protocol::fixtures::{pull_request, pull_request_wait, pull_requests_of_mut};
 use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, PullRequestNumber, ToldBy};
 use protocol::worker::FollowAnswer;
 use serde_json::{Value, json};
@@ -63,7 +63,7 @@ fn stopping_takes_only_a_follows_link_and_says_which_kind_it_takes() {
 #[test]
 fn starting_says_its_link_until_what_and_the_problems_it_wont_tell_with_where_they_stand() {
     let mut follow = following();
-    let watch = follow.watch.as_mut().unwrap();
+    let watch = pull_requests_of_mut(&mut follow).watch.as_mut().unwrap();
     watch.snapshot.pull_requests.push(pull_request(6));
     let already = vec![
         FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["lint".into()] },

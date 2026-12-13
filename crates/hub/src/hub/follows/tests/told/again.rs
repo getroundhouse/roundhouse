@@ -3,6 +3,7 @@
 
 use github::PullRequestState;
 use protocol::client::HubNotice;
+use protocol::fixtures::pull_requests_of;
 use protocol::model::{FollowEnd, FollowNews, FollowUntil, PullRequestNumber, PullRequestSelection, SessionId};
 use protocol::worker::{Answer as _, Ask as _, FollowAnswer, PullRequestWaitUntil, StartFollow, StopFollow};
 
@@ -20,7 +21,7 @@ fn announced(feed: &mut Notices, chat: &SessionId) -> Option<FollowUntil> {
         if let HubNotice::Session(session) = &*notice
             && session.id == *chat
         {
-            until = session.follows.first().map(|follow| follow.until);
+            until = session.follows.first().map(|follow| pull_requests_of(follow).until);
         }
     }
     until
@@ -54,7 +55,7 @@ async fn following_the_same_pull_request_again_changes_the_chats_follow_which_te
     let earlier = [first.earlier, merging.earlier, pushed.earlier];
     assert_eq!(earlier, [None, Some(FollowUntil::RequiredChecks), Some(FollowUntil::Merged)]);
     assert_eq!([&merging.follow.id, &pushed.follow.id], [&follow.id; 2]);
-    let shown: Vec<_> = open.iter().map(|open| (&open.id, open.until)).collect();
+    let shown: Vec<_> = open.iter().map(|open| (&open.id, pull_requests_of(open).until)).collect();
     assert_eq!(shown, [(&follow.id, FollowUntil::Merged)], "one follow, until it merges");
     assert_eq!(announced, Some(FollowUntil::Merged), "as clients were told");
     let checks_failed = FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["checks".into()] };

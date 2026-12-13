@@ -319,7 +319,7 @@ fn wait_read() -> (Observation, ObservationKey, Rev, Sent) {
 
 #[test]
 fn a_watch_is_its_record_and_its_read() {
-    let mut watch = *crate::fixtures::pull_request_wait("a").watch.unwrap();
+    let mut watch = *crate::fixtures::pull_requests_of(&crate::fixtures::pull_request_wait("a")).watch.clone().unwrap();
     watch.read_error = Some("offline".into());
     watch.last_attempt_at_ms = 9;
     watch.affected = vec![crate::model::PullRequestNumber::try_from(7).unwrap()];
