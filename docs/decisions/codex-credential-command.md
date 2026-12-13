@@ -20,5 +20,3 @@ For Codex, this changes [how the hub holds agent logins](hub-holds-agent-logins.
 Code on the worker could use the access token until it expires. A worker needs the hub to replace it.
 
 With a hub account, Codex can look at images on models that accept them but can't generate them. That [limit on plan use](../reference/codex-cli.md#sign-in-with-chatgpt) also applies through a proxy. Roundhouse won't switch to the machine's login or bill a separate API account to make an image. Chats using the machine's login keep its tools.
-
-The scripted trials leave open whether a real account can use Roundhouse tools, resume a chat and finish a long turn across renewal.

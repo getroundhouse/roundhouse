@@ -1,6 +1,6 @@
 # The microsandbox provider fetches `msb` and `libkrunfw`, rather than shipping them
 
-**Status:** Decided, built, and not run on a hub yet.
+**Status:** Decided, built.
 **First recorded:** 2026-12-13, in #3817.
 
 The microsandbox provider fetches the `msb` that runs its VMs, and the `libkrunfw` that `msb` loads, from microsandbox's own release of its library's version. It checks the archive against a SHA-256 this repository pins, and keeps the pair in a separate folder in microsandbox's home. The fetch starts as the provider does, and making or starting a sandbox waits for it. `--msb` names another `msb`, and then nothing is fetched. The owner chose it on 2026-12-13.
