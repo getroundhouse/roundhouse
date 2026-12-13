@@ -61,7 +61,7 @@ impl Hub {
     pub async fn stop(self: &Arc<Self>) {
         self.stop_jobs();
         self.browser.stop().await;
-        self.stop_renewing_tool_sign_ins().await;
+        tokio::join!(self.stop_renewing_plans(), self.stop_renewing_tool_sign_ins());
         self.stop_all_workers().await;
         self.shut_down_providers().await;
         // Once what their workers sent is recorded, which stopping them waits for.

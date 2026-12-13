@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use http::header::{ACCEPT, CONTENT_TYPE, LOCATION, USER_AGENT};
+use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, LOCATION, USER_AGENT};
 use http::{HeaderMap, Method, Request};
 use http_body_util::{BodyExt as _, Collected, Full, LengthLimitError, Limited};
 use hyper::body::Bytes;
@@ -47,7 +47,7 @@ struct Sent<'a> {
 }
 
 enum Reading {
-    Whole,
+    Whole(usize),
     /// Only its status and headers, since its body may be a stream that doesn't end.
     Head,
 }
@@ -74,14 +74,32 @@ impl Caller<'_> {
     /// A set of signing keys must come from the issuer itself.
     pub(crate) async fn get_direct(&self, url: &Url) -> Result<Answer, Failure> {
         let headers = [(ACCEPT.as_str(), JSON)];
-        let sent = Sent { method: Method::GET, headers: &headers, body: Bytes::new(), reading: Reading::Whole };
+        let sent = Sent {
+            method: Method::GET,
+            headers: &headers,
+            body: Bytes::new(),
+            reading: Reading::Whole(LONGEST_ANSWER),
+        };
+        within(&host(url), self.ask(url, &sent)).await
+    }
+
+    /// A bearer token is for this address alone. Never follow a redirect with it.
+    pub(crate) async fn get_bearer(&self, url: &Url, token: &str, limit: usize) -> Result<Answer, Failure> {
+        let bearer = format!("Bearer {token}");
+        let headers = [(ACCEPT.as_str(), JSON), (AUTHORIZATION.as_str(), bearer.as_str())];
+        let sent = Sent { method: Method::GET, headers: &headers, body: Bytes::new(), reading: Reading::Whole(limit) };
         within(&host(url), self.ask(url, &sent)).await
     }
 
     /// Follows redirects only to addresses it would have fetched at first.
     pub(crate) async fn get(&self, url: &Url) -> Result<Answer, Failure> {
         let headers = [(ACCEPT.as_str(), JSON)];
-        let sent = Sent { method: Method::GET, headers: &headers, body: Bytes::new(), reading: Reading::Whole };
+        let sent = Sent {
+            method: Method::GET,
+            headers: &headers,
+            body: Bytes::new(),
+            reading: Reading::Whole(LONGEST_ANSWER),
+        };
         let following = async {
             let mut url = url.clone();
             let mut answer = self.ask(&url, &sent).await?;
@@ -99,15 +117,19 @@ impl Caller<'_> {
     pub(crate) async fn post_form(&self, url: &Url, form: &[(&str, &str)]) -> Result<Answer, Failure> {
         let body = Serializer::new(String::new()).extend_pairs(form).finish().into();
         let headers = [(ACCEPT.as_str(), JSON), (CONTENT_TYPE.as_str(), "application/x-www-form-urlencoded")];
-        let sent = Sent { method: Method::POST, headers: &headers, body, reading: Reading::Whole };
+        let sent = Sent { method: Method::POST, headers: &headers, body, reading: Reading::Whole(LONGEST_ANSWER) };
         within(&host(url), self.ask(url, &sent)).await
     }
 
     /// Follows no redirect, as RFC 7591 has none.
     pub(crate) async fn post_json(&self, url: &Url, body: &serde_json::Value) -> Result<Answer, Failure> {
         let headers = [(ACCEPT.as_str(), JSON), (CONTENT_TYPE.as_str(), JSON)];
-        let sent =
-            Sent { method: Method::POST, headers: &headers, body: body.to_string().into(), reading: Reading::Whole };
+        let sent = Sent {
+            method: Method::POST,
+            headers: &headers,
+            body: body.to_string().into(),
+            reading: Reading::Whole(LONGEST_ANSWER),
+        };
         within(&host(url), self.ask(url, &sent)).await
     }
 
@@ -138,12 +160,12 @@ impl Caller<'_> {
         let response = send(self.tls, addresses, request).await.map_err(unanswered)?;
         let (head, body) = response.into_parts();
         let body = match sent.reading {
-            Reading::Whole => Limited::new(body, LONGEST_ANSWER).collect().await.map(Collected::to_bytes),
+            Reading::Whole(limit) => Limited::new(body, limit).collect().await.map(Collected::to_bytes),
             Reading::Head => Ok(Bytes::new()),
         };
         let body = body.map_err(|source| {
             if source.is::<LengthLimitError>() {
-                return Failure::Unreadable { host: host.clone(), what: "more than a sign-in has" };
+                return Failure::Unreadable { host: host.clone(), what: "too much data" };
             }
             unanswered(source)
         })?;

@@ -67,7 +67,7 @@ fn titled_with_agents() -> TestHub {
 fn answered_unlisted() -> TestHub {
     let hub = titled_with_agents();
     for repo in hub.repositories() {
-        let key = ModelListKey {
+        let key = ModelListKey::Preflight {
             repository: Some(repo.id),
             agent: AgentKind::Codex,
             project: repo.project_id,

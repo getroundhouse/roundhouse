@@ -256,7 +256,11 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     hub.stop_jobs();
     hub.browser.stop().await;
     // Before the lock goes, so what a renewal under way is given is written before the next hub can start.
-    tokio::join!(stop_github_logins(&hub, watching_github_logins), hub.stop_renewing_tool_sign_ins());
+    tokio::join!(
+        stop_github_logins(&hub, watching_github_logins),
+        hub.stop_renewing_plans(),
+        hub.stop_renewing_tool_sign_ins()
+    );
     let ended = end_workers(&hub, &endpoints, signalled).await;
     hub.shut_down_providers().await;
     if let Some(awake) = awake {

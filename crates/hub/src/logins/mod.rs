@@ -29,4 +29,4 @@ mod reserves;
 mod secret;
 mod targets;
 pub(crate) use accounts::{AccountChange, Connect, Handed, Logins};
-pub(crate) use targets::{Launching, NO_ACCOUNT_TO_SPARE};
+pub(crate) use targets::{Launching, NO_ACCOUNT_TO_SPARE, Selected};

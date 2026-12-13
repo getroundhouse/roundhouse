@@ -76,7 +76,7 @@ pub enum NotOffered {
 
 impl AgentDescription {
     pub fn discovers_models(&self) -> bool {
-        matches!(self.capabilities.settings.models, Some(Models::Discoverable))
+        matches!(self.capabilities.settings.models, Some(Models::Discoverable { .. }))
     }
 
     /// None for a kind that discovers its models, until [`AgentDescription::with_catalog`]. A chat can run another,

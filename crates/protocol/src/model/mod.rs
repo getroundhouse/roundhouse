@@ -82,7 +82,7 @@ pub use hub_settings::{AccountDefault, CloneSettings, GithubSettings, HubSetting
 pub use hub_update::{HubUpdate, UpdateAttempt};
 pub use interaction::{Interaction, InteractionMode};
 pub use level::Level;
-pub use model_list::{CliVersion, ModelList, ModelListKey, ModelLookup};
+pub use model_list::{CliVersion, ModelList, ModelListKey, ModelLookup, ModelService};
 pub use model_name::{ModelName, ModelNameError};
 pub use observation::{
     AccountIdentity, ConversationCache, GithubAppSaid, GithubRepositorySaid, IssueSaid, Observation, ObservationKey,

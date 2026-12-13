@@ -51,7 +51,7 @@ fn stand_in_with(dir: &Path, name: &str, capabilities: Capabilities) -> PathBuf 
     path
 }
 
-fn loaded(dir: &Path, file: Option<String>) -> ProviderSet {
+pub(crate) fn loaded(dir: &Path, file: Option<String>) -> ProviderSet {
     let path = dir.join("providers.json");
     if let Some(file) = file {
         std::fs::write(&path, file).unwrap();

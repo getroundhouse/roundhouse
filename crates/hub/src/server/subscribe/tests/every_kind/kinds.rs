@@ -36,7 +36,7 @@ pub(super) fn chip() -> ReferenceAsk {
 }
 
 pub(super) fn models() -> ModelListKey {
-    ModelListKey {
+    ModelListKey::Preflight {
         repository: None,
         agent: AgentKind::Codex,
         project: "r".into(),

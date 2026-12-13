@@ -1,28 +1,22 @@
-# Preflight asks the model service directly or starts a worker for one lookup
+# Model discovery chooses between a service call and preflight
 
-**Status:** Decided, not built. Today `OpenPreflight` gives the hub a command to run. The local provider needs a checkout to list Codex models. Claude and Antigravity use lists shipped with Roundhouse.
+**Status:** Partly built. A connected ChatGPT plan supports direct discovery. For a machine login, the local provider still needs a checkout and gives the hub a command through `OpenPreflight`.
 **First recorded:** 2026-12-12.
 
-Someone installs Roundhouse to try a model released this morning. They should see their account's current models and settings before creating their first workspace. They can pick the new model and effort, send the prompt and walk away, without waiting for a Roundhouse update.
+Someone installs Roundhouse to try a model released this morning. They should be able to choose it and its effort before their first prompt, even on a fresh hub without a checkout or running worker.
 
-Preflight discovers those choices without sending a prompt. It works on a fresh hub with no workspaces, no checkout and no running workers.
+## Two ways to get a catalog
 
-## Two ways to get an answer
+**Model discovery chooses where to ask.** The adapter declares which service can supply a catalog separately from how people sign in. The hub checks the account the chat will use before it looks for a provider. Only a fetch needs credentials.
 
-The agent's adapter knows which questions the model service can answer for the selected account. If the API answers the whole question, the hub asks directly without starting an instance. Model names alone don't tell the picker which efforts each model takes.
+- **Ask the service directly** for a [connected ChatGPT plan](../reference/codex-cli.md#models-on-a-chatgpt-plan). If the request fails, Retry asks the same service for the same account. Switching sources could show models from another login or a checkout's settings.
+- **Use preflight** when discovery needs the CLI. Preflight asks an agent one question through a provider. Other features can use it for their own questions.
 
-```mermaid
-flowchart TD
-    first[First lookup] --> ask{Can the service answer?}
-    refresh[Refresh] --> ask
-    ask -->|Yes| api[Ask the model service]
-    ask -->|No| worker[Start a worker for this lookup]
-    api --> hub[Hub keeps the answer]
-    worker --> hub
-    hub --> picker[Model and effort picker]
-```
+Claude and Antigravity use lists shipped with Roundhouse.
 
-When discovery needs the agent's CLI, the hub asks a provider for a fresh instance. The local provider starts a process on the hub's machine. Microsandbox starts a VM. The worker can ask in an empty folder without a project's base image, checkout or setup script.
+## How preflight will run the agent
+
+The hub asks a provider for a fresh instance. The local provider starts a process on the hub's machine. Microsandbox starts a VM. The worker can ask in an empty folder without a project's base image, checkout or setup script.
 
 ```mermaid
 sequenceDiagram
@@ -44,11 +38,9 @@ The [worker dials the hub](workers-dial-the-hub.md) and receives the [account's 
 
 ## When to ask again
 
-For each question, consider when we can answer it, what it costs to ask and how long we can trust the answer.
+The hub keeps the catalog as an [observation](../principles/observations.md) with the time it read it. A service catalog belongs to the agent, service and account. Projects and providers share it. CLI answers also depend on the project, repository, provider and CLI version when known. Even a freshly started CLI can return a cached list.
 
-The hub keeps the catalog as an [observation](../principles/observations.md) with the time it read it. Even a freshly started CLI can return a cached list. Projects can share a catalog when the account, agent, CLI version and relevant settings match. We expect Roundhouse to supply the same CLI version for discovery and launch. A local override can break that match.
-
-We accept the cost of an occasional instance. To spare someone the wait, the hub can refresh when an account connects, after a CLI update or on a schedule. A person can also refresh on demand and retry a failed lookup.
+If a refresh fails, the hub keeps the last answer. The next request can try again after a minute. Each failure doubles the delay up to an hour. A successful answer resets it. The [guide](../guide/reference/chats/models-and-plan-mode.md#choose-the-agent) covers Retry.
 
 ## What only the workspace can tell us
 
@@ -56,6 +48,7 @@ A [Codex checkout can replace the catalog](../reference/codex-cli.md#where-codex
 
 ## Chosen over
 
+- **Routing service calls through preflight.** The caller knows what makes an answer complete. For instance, the picker needs supported efforts as well as model names.
 - **Requiring every hub to run every agent.** Even listing models writes files. [Claude can start configured MCP servers](../reference/claude-cli.md#listing-models-before-a-prompt). The provider determines where that work runs and how it's isolated.
 - **Keeping a preflight machine warm.** It adds a machine to maintain between lookups. Faster instance starts help every workspace.
 - **Borrowing a running workspace's worker.** Matching logins, versions and settings adds complexity, risks disturbing active work and leaves the first lookup unsolved.

@@ -395,7 +395,19 @@ The [self-hosted VM guide](https://developers.openai.com/siwc/token-sharing-open
 
 Section 3.1 distinguishes requests arising from the user's activity from automations and background processes. It requires express consent for background use. It doesn't define background use or say whether a separate call to [title a chat](#automatic-titles) when the user sends a prompt counts.
 
-[`GET /v1/models`](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) lists the selected account's models. The example doesn't establish which efforts each takes. The [preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) allows local MCP tools, child agents and image input on models that accept it. It rejects Responses `tool_search`, hosted MCP servers and image generation, among other tools.
+The [preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) allows local MCP tools, child agents and image input on models that accept it. It rejects Responses `tool_search`, hosted MCP servers and image generation, among other tools.
+
+### Models on a ChatGPT plan
+
+**The service can list models and efforts without running Codex.** [OpenAI recommends](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) asking `GET https://api.openai.com/v1/models` with the selected account's access token. Keep entries in the `models` array with `visibility: "list"`, in server order. Show `display_name` and send `slug` at launch.
+
+On one live plan after the hub renewed access, nine of 13 entries were visible. The following fields were observed in that response. OpenAI's example covers only visibility, names and order.
+
+- **Each visible model listed its efforts** in `supported_reasoning_levels[].effort`. Each `default_reasoning_level` was among them. The response named no default model. Roundhouse's [catalog](../../crates/protocol/src/capability/settings/models.rs) uses the first offer in that case.
+- **Each also gave** `minimal_client_version`, `input_modalities`, `context_window`, `max_context_window` and `service_tiers`. The minimum version varied by model.
+- **A repeat request with the returned `ETag` in `If-None-Match`** got HTTP 200 with the same tag and the entire unchanged catalog, about 935 KB. It included model instructions.
+
+No prompt was sent. [A completed turn](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) verifies access for that request.
 
 ### Two logins on one machine
 

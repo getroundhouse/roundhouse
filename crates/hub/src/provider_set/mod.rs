@@ -33,7 +33,7 @@ use protocol::client::{ApiError, ErrorCode};
 use providers::Provider;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 mod configuration;
 mod worker_builds;

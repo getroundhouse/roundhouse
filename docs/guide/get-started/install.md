@@ -84,6 +84,6 @@ The app on that machine, opened as the hub's user, uses the service's hub, with 
 
 ## No account
 
-There's no Roundhouse account to make. The only requests the app makes itself are its check for updates and, once you turn dictation on, the download of the model that hears it. Everything else stays on your machine, or goes where your agent, `git` and `gh` send it. The hub also asks GitHub about the GitHub accounts you add, as [Where data is kept](../reference/where-data-is-kept.md#what-leaves-your-machine) says.
+There's no Roundhouse account to make. The app checks for updates and downloads the dictation model when you turn dictation on. The hub asks GitHub about accounts you add and OpenAI about the models available on a connected ChatGPT plan. See [what leaves your machine](../reference/where-data-is-kept.md#what-leaves-your-machine).
 
 Next: the [quickstart](quickstart.md), from adding a project on.

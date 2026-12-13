@@ -5,7 +5,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{ModelList, ModelListKey, ModelLookup, RecordKey, RepoOrigin, Rev};
+use protocol::model::{ModelList, ModelListKey, ModelLookup, RecordKey, Rev};
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tokio::time::Instant;
 use tracing::warn;
@@ -14,12 +14,13 @@ use super::super::{Hub, observations};
 use crate::jobs::{Ended, JobKind, Jobs, Limits, NotStarted, step, uncut};
 use crate::store::Store;
 
-/// How old a list from the machine's own CLI gets before the next need of it asks the agent again, in the background,
-/// since whoever looks after that machine can update the CLI at any time, and nothing tells the hub. *Unconfirmed.*
+/// A service or a machine's own CLI can change what it offers without telling the hub. Ask again on the next
+/// use of a list this old. *Unconfirmed.*
 const ASK_AGAIN_AFTER: Duration = Duration::from_hours(1);
+const FIRST_RETRY: Duration = Duration::from_mins(1);
 
-/// Its work is past the preflight's own limit and the grace its process has to end, so the preflight ends its process
-/// itself, and this bounds the provider's answer to `OpenPreflight` before it.
+/// Allow time for a service to refuse a token and answer again after renewal. For a CLI lookup this also covers
+/// the provider's answer to `OpenPreflight`, preflight's own limit and the grace its process has to end.
 const LOOKUP: Limits = Limits { work: Duration::from_secs(60), after: Duration::from_secs(5) };
 
 const WAIT_FOR_LOOKUP: Duration = LOOKUP.work.saturating_add(LOOKUP.after).saturating_add(Duration::from_secs(1));
@@ -34,13 +35,8 @@ pub(crate) struct ModelLists {
 
 struct Held {
     list: watch::Sender<ModelList>,
-    answered_at: Option<Instant>,
-}
-
-#[derive(Clone)]
-pub(super) struct Lookup {
-    pub(super) key: ModelListKey,
-    pub(super) origin: RepoOrigin,
+    changed: Instant,
+    retry_after: Duration,
 }
 
 impl Default for ModelLists {
@@ -61,26 +57,28 @@ impl ModelLists {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) async fn seed(&self, list: ModelList, answered: bool) -> ModelList {
+    pub(crate) async fn seed(&self, list: ModelList) -> ModelList {
         let _changing = self.changing.lock().await;
-        self.set(list.clone(), answered);
+        self.set(list.clone());
         list
     }
 
     /// `known` says the hub knows a catalog there, as the cache file can keep one that no list held now has.
     fn due(&self, key: &ModelListKey, again: bool, known: bool) -> Due {
+        let pinned = matches!(key, ModelListKey::Preflight { cli_version: Some(_), .. });
         let held = self.held.lock();
         let Some(held) = held.get(key) else {
             // Of a CLI a provider installed, whose version says what it offers, so it needn't be asked again.
-            return if known && key.cli_version.is_some() && !again { Due::Known } else { Due::Yes };
+            return if known && pinned && !again { Due::Known } else { Due::Yes };
         };
         let list = held.list.borrow().clone();
-        let old = key.cli_version.is_none() && held.answered_at.is_none_or(|at| at.elapsed() >= ASK_AGAIN_AFTER);
+        let age = held.changed.elapsed();
         let due = match &list.lookup {
             ModelLookup::Asking => false,
             _ if again => true,
-            ModelLookup::Failed { .. } => false,
-            ModelLookup::Answered | ModelLookup::Unknown => old,
+            ModelLookup::Failed { .. } => known && age >= held.retry_after,
+            ModelLookup::Answered => !pinned && age >= ASK_AGAIN_AFTER,
+            ModelLookup::Unknown => !pinned,
         };
         if due { Due::Yes } else { Due::No(Box::new(list)) }
     }
@@ -94,15 +92,21 @@ impl ModelLists {
         })
     }
 
-    fn set(&self, list: ModelList, answered: bool) {
+    fn set(&self, list: ModelList) {
         let mut held = self.held.lock();
-        let now = answered.then(Instant::now);
-        if let Some(held) = held.get_mut(&list.key) {
-            held.answered_at = now.or(held.answered_at);
-            held.list.send_replace(list);
-        } else {
-            held.insert(list.key.clone(), Held { list: watch::Sender::new(list), answered_at: now });
+        let changed = Instant::now();
+        let held = held.entry(list.key.clone()).or_insert_with(|| Held {
+            list: watch::Sender::new(list.clone()),
+            changed,
+            retry_after: Duration::ZERO,
+        });
+        held.changed = changed;
+        match list.lookup {
+            ModelLookup::Failed { .. } => held.retry_after = (held.retry_after * 2).clamp(FIRST_RETRY, ASK_AGAIN_AFTER),
+            ModelLookup::Answered => held.retry_after = Duration::ZERO,
+            ModelLookup::Asking | ModelLookup::Unknown => {}
         }
+        held.list.send_replace(list);
     }
 }
 
@@ -114,31 +118,31 @@ enum Due {
 }
 
 impl Hub {
-    /// A list that failed is asked again only when asked to, so a client's Retry does it rather than every read.
+    /// After a failed refresh the picker still shows the saved choices. Retry on demand after a delay.
+    /// Without a saved answer the picker offers Retry, so each read needn't start another lookup.
     pub(super) async fn ensure_model_list(
         self: &Arc<Self>,
-        lookup: Lookup,
+        key: ModelListKey,
         again: bool,
     ) -> Result<ModelList, ApiError> {
         let lists = &self.model_lists;
         let _changing = lists.changing.lock().await;
-        let known = self.observations.keeps::<observations::ModelCatalog>(&lookup.key);
-        let due = lists.due(&lookup.key, again, known);
+        let known = self.observations.keeps::<observations::ModelCatalog>(&key);
+        let due = lists.due(&key, again, known);
         if let Due::No(list) = due {
             return Ok(*list);
         }
         let rev = self.blocking(Store::next_rev).await?;
-        let key = lookup.key.clone();
         if let Due::Known = due {
             let list = ModelList { key, lookup: ModelLookup::Answered, rev };
-            lists.set(list.clone(), false);
+            lists.set(list.clone());
             self.notify(HubNotice::ModelList(list.clone()));
             return Ok(list);
         }
         // Held before the lookup starts, so its answer, however soon it lands, finds the list it's for.
         let asking = ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev };
-        lists.set(asking.clone(), false);
-        let list = match self.start_lookup(lookup, rev) {
+        lists.set(asking.clone());
+        let list = match self.start_lookup(key.clone(), rev) {
             Ok(()) => asking,
             Err(not) => {
                 let message = match not {
@@ -148,7 +152,7 @@ impl Hub {
                     NotStarted::Stopped => "the hub is stopping",
                 };
                 let failed = ModelList { key, lookup: ModelLookup::Failed { message: message.into() }, rev };
-                lists.set(failed.clone(), false);
+                lists.set(failed.clone());
                 failed
             }
         };
@@ -159,12 +163,11 @@ impl Hub {
     /// One that failed with no catalog is asked for again, since a client with no Retry, such as the command line,
     /// would otherwise be refused until another asked. One the cache file kept serves at once, while the agent is asked
     /// again.
-    pub(super) async fn model_catalog(self: &Arc<Self>, lookup: Lookup) -> Result<ModelCatalog, ApiError> {
-        let key = lookup.key.clone();
+    pub(super) async fn model_catalog(self: &Arc<Self>, key: ModelListKey) -> Result<ModelCatalog, ApiError> {
         let known = self.observations.value_of::<observations::ModelCatalog>(&key);
         let held = self.model_lists.held.lock().get(&key).map(|held| held.list.borrow().lookup.clone());
         let failed_with_none = matches!(held, Some(ModelLookup::Failed { .. })) && known.is_none();
-        self.ensure_model_list(lookup, failed_with_none).await?;
+        self.ensure_model_list(key.clone(), failed_with_none).await?;
         if let (None, Some(kept)) = (held, known) {
             return Ok(kept);
         }
@@ -219,13 +222,13 @@ impl Hub {
         self.observations_gone_where::<observations::ModelCatalog>(&is_gone).await;
     }
 
-    fn start_lookup(self: &Arc<Self>, lookup: Lookup, asked: Rev) -> Result<(), NotStarted> {
-        let key = lookup.key.clone();
+    fn start_lookup(self: &Arc<Self>, key: ModelListKey, asked: Rev) -> Result<(), NotStarted> {
         let hub = Arc::clone(self);
+        let lookup = key.clone();
         let work = async move {
             step("asking the agent which models it offers");
             let answer = hub.look_up_models(&lookup).await;
-            uncut(async move { hub.settle_model_list(&lookup.key, asked, answer).await }).await;
+            uncut(async move { hub.settle_model_list(&lookup, asked, answer).await }).await;
         };
         let (hub, ending) = (Arc::clone(self), key.clone());
         let after = move |ended: Ended| async move {
@@ -278,12 +281,11 @@ impl Hub {
                 was.rev
             }
         };
-        let answered = answer.is_ok();
         let list = match answer {
             Ok(()) => ModelList { lookup: ModelLookup::Answered, rev, ..was },
             Err(e) => ModelList { lookup: ModelLookup::Failed { message: e.message }, rev, ..was },
         };
-        lists.set(list.clone(), answered);
+        lists.set(list.clone());
         self.notify(HubNotice::ModelList(list));
     }
 }
@@ -297,7 +299,7 @@ impl Hub {
 
     pub(crate) async fn model_list_asking(&self, key: &ModelListKey) -> Rev {
         let rev = self.blocking(Store::next_rev).await.unwrap();
-        self.model_lists.set(ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev }, false);
+        self.model_lists.set(ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev });
         rev
     }
 
@@ -327,7 +329,7 @@ mod tests {
 
     fn key(cli_version: Option<&str>) -> ModelListKey {
         let cli_version = cli_version.map(|v| serde_json::from_value(v.into()).unwrap());
-        ModelListKey {
+        ModelListKey::Preflight {
             repository: None,
             agent: AgentKind::Codex,
             project: "r".into(),
@@ -337,8 +339,31 @@ mod tests {
         }
     }
 
-    fn held(lists: &ModelLists, key: &ModelListKey, lookup: ModelLookup, answered: bool) {
-        lists.set(ModelList { key: key.clone(), lookup, rev: Rev::new(1) }, answered);
+    fn held(lists: &ModelLists, key: &ModelListKey, lookup: ModelLookup) {
+        lists.set(ModelList { key: key.clone(), lookup, rev: Rev::new(1) });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn failed_refreshes_back_off_until_the_next_answer() {
+        let lists = ModelLists::default();
+        let key = ModelListKey::Direct {
+            agent: AgentKind::Codex,
+            service: protocol::model::ModelService::OpenAi,
+            account: "plan".into(),
+        };
+        for minutes in [1, 2, 4, 8, 16, 32, 60, 60, 1] {
+            if minutes == 1 {
+                held(&lists, &key, ModelLookup::Answered);
+            }
+            held(&lists, &key, ModelLookup::Asking);
+            held(&lists, &key, ModelLookup::Failed { message: "busy".into() });
+            tokio::time::advance(Duration::from_mins(minutes).saturating_sub(Duration::from_secs(1))).await;
+            assert!(matches!(lists.due(&key, false, true), Due::No(_)));
+            assert_eq!(lists.due(&key, true, true), Due::Yes);
+            tokio::time::advance(Duration::from_secs(1)).await;
+            assert_eq!(lists.due(&key, false, true), Due::Yes);
+            assert!(matches!(lists.due(&key, false, false), Due::No(_)));
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -349,12 +374,12 @@ mod tests {
 
         let lists = ModelLists::default();
         let none = (asked(&lists, &own, false), asked(&lists, &own, true));
-        held(&lists, &own, ModelLookup::Asking, false);
+        held(&lists, &own, ModelLookup::Asking);
         let asking = (asked(&lists, &own, false), asked(&lists, &own, true));
-        held(&lists, &own, failed.clone(), false);
+        held(&lists, &own, failed.clone());
         let failing = (asked(&lists, &own, false), asked(&lists, &own, true));
-        held(&lists, &own, ModelLookup::Answered, true);
-        held(&lists, &installed, ModelLookup::Answered, true);
+        held(&lists, &own, ModelLookup::Answered);
+        held(&lists, &installed, ModelLookup::Answered);
         let answered = (asked(&lists, &own, false), asked(&lists, &own, true));
         tokio::time::advance(ASK_AGAIN_AFTER).await;
         let old = (asked(&lists, &own, false), asked(&lists, &installed, false));

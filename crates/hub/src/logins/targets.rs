@@ -1,7 +1,7 @@
 //! All of it durable hub state, never inferred from the worker's machine or renewal order.
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AgentKind, HubSettings};
+use protocol::model::{AccountId, AgentKind, AgentSignIn, HubSettings};
 
 use super::automatic::{self, Candidate, Heard};
 use super::secret::Secret;
@@ -54,6 +54,12 @@ pub(crate) enum Launching {
     NoAccountToSpare,
 }
 
+/// Enough to identify the catalog, without opening a login file.
+pub(crate) struct Selected {
+    pub(crate) account: AccountId,
+    pub(crate) sign_in: Option<AgentSignIn>,
+}
+
 enum Aim {
     At(Target),
     Ambient,
@@ -96,6 +102,36 @@ impl Logins {
     pub(crate) fn can_move_to(&self, agent: AgentKind, account: &AccountId, now_ms: i64) -> Result<(), ApiError> {
         let files = self.files.lock();
         self.choosable(&files, agent, account, now_ms).map(drop)
+    }
+
+    pub(crate) fn selected(
+        &self,
+        agent: AgentKind,
+        on: &SessionLogin,
+        heard: &Heard,
+        now_ms: i64,
+    ) -> Result<Option<Selected>, ApiError> {
+        let _files = self.files.lock();
+        let target = match self.target(agent, on, heard, now_ms)? {
+            Aim::At(target) => target,
+            Aim::Ambient => return Ok(None),
+            Aim::NoAccountToSpare => return Err(ApiError::new(ErrorCode::Conflict, NO_ACCOUNT_TO_SPARE)),
+        };
+        let account = target.account();
+        if let Some(held) = self.active_login(agent, account, now_ms)? {
+            return Ok(Some(Selected { account: held.account, sign_in: held.sign_in }));
+        }
+        let record = self.record(account)?;
+        let called = record.name.as_deref().unwrap_or(account.as_str());
+        Err(ApiError::new(ErrorCode::Conflict, target.needs_a_login(called)))
+    }
+
+    fn active_login(&self, agent: AgentKind, account: &AccountId, now_ms: i64) -> Result<Option<Held>, ApiError> {
+        Ok(self
+            .store
+            .held_logins(agent)?
+            .into_iter()
+            .find(|held| held.account == *account && held.login.works_at(now_ms)))
     }
 
     /// One whose login can't be used fails closed. A chat on the ambient login is handed none, whatever the default is,
@@ -197,11 +233,7 @@ impl Logins {
         let record = self.record(account)?;
         let called = record.name.as_deref().unwrap_or(account.as_str());
         let unavailable = || ApiError::new(ErrorCode::Conflict, needs_a_login(called));
-        let held = self.store.held_logins(agent)?.into_iter().find(|held| held.account == *account);
-        let Some(Held { file, login, .. }) = held else { return Err(unavailable()) };
-        if !login.works_at(now_ms) {
-            return Err(unavailable());
-        }
+        let Held { file, .. } = self.active_login(agent, account, now_ms)?.ok_or_else(unavailable)?;
         let secret = files
             .read(&file)
             .map_err(|e| internal(format!("couldn't read {called}'s login: {e}")))?

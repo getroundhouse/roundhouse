@@ -1,4 +1,4 @@
-use protocol::model::{Account, AccountId, AgentKind, HeldLogin, HubSettings};
+use protocol::model::{Account, AccountId, AgentKind, AgentSignIn, HeldLogin, HubSettings};
 use rusqlite::{OptionalExtension as _, Row, params};
 use tool_sign_in::chatgpt::Registration;
 
@@ -25,6 +25,7 @@ pub(crate) struct Held {
     pub(crate) account: AccountId,
     pub(crate) file: LoginFile,
     pub(crate) login: HeldLogin,
+    pub(crate) sign_in: Option<AgentSignIn>,
 }
 
 pub(crate) struct Connected {
@@ -107,16 +108,22 @@ impl Store {
     pub(crate) fn held_logins(&self, agent: AgentKind) -> Result<Vec<Held>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT {} FROM accounts WHERE login_agent = ? AND login_file IS NOT NULL
+            "SELECT {}, {} FROM accounts WHERE login_agent = ? AND login_file IS NOT NULL
                  ORDER BY login_connected_at_ms DESC, id",
-            owned_login_columns()
+            RegistrationColumns::LIST,
+            LoginColumns::LIST
         ))?;
-        let rows = statement.query_map([text_of(&agent)], owned_login_at)?;
+        let c = RegistrationColumns::at(0);
+        let rows = statement.query_map([text_of(&agent)], |row| {
+            let account = row.at::<String>(c.id)?.into();
+            let registered = !matches!(row.borrowed_at(c.chatgpt_registration)?, rusqlite::types::ValueRef::Null);
+            let sign_in = registered.then_some(AgentSignIn::ChatGpt);
+            let (_, held) = login_at(row, LoginColumns::at(RegistrationColumns::COUNT))?;
+            Ok(held.map(|(file, login)| Held { account, file, login, sign_in }))
+        })?;
         let mut held = Vec::new();
         for row in rows {
-            if let (account, Some((file, login))) = row? {
-                held.push(Held { account, file, login });
-            }
+            held.extend(row?);
         }
         Ok(held)
     }

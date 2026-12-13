@@ -220,6 +220,12 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.click("load-models");
     ui.wait("models from the repaired CLI", |ui| ui.has("new-workspace-model"));
     ui.pick_item("new-workspace-model", "deep");
+    ui.press("escape");
+    let check = hub.wire().hold(|request| matches!(request, ClientRequest::ModelsFor(asked) if !asked.again));
+    ui.open_new_workspace();
+    ui.wait("the reopened dialog to check which list applies", |_| check.held() > 0);
+    assert!(ui.has("new-workspace-model"), "the saved choices stay visible during the check");
+    check.let_go();
     ui.click("new-workspace-create");
     ui.wait_for_a_new_workspace(0);
     let session = client.session_get(&ui.active_chat()).unwrap();

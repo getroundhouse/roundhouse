@@ -2,25 +2,96 @@ use serde::{Deserialize, Serialize};
 
 use super::{AccountId, AgentKind, ProjectId, ProviderName, RepositoryId, Rev};
 
-/// Each part can change what an agent offers. A chat's list and the new-workspace dialog's are one when they share a
-/// key, so the hub asks the agent once for both.
+/// The service whose catalog an adapter understands. How the account signs in is a separate choice.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelService {
+    OpenAi,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Identifies both the saved catalog and a lookup in progress. Only a CLI can see checkout and provider settings.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ModelListKey {
-    pub agent: AgentKind,
+#[serde(try_from = "ListFields", into = "ListFields")]
+pub enum ModelListKey {
+    Direct {
+        agent: AgentKind,
+        service: ModelService,
+        account: AccountId,
+    },
+    Preflight {
+        agent: AgentKind,
+        project: ProjectId,
+        /// Absent on lists from before a project could have several repositories.
+        repository: Option<RepositoryId>,
+        provider: ProviderName,
+        /// `None` for the login the machine has itself.
+        account: Option<AccountId>,
+        cli_version: Option<CliVersion>,
+    },
+}
+
+impl ModelListKey {
+    pub fn agent(&self) -> AgentKind {
+        match self {
+            Self::Direct { agent, .. } | Self::Preflight { agent, .. } => *agent,
+        }
+    }
+
+    pub fn account(&self) -> Option<&AccountId> {
+        match self {
+            Self::Direct { account, .. } => Some(account),
+            Self::Preflight { account, .. } => account.as_ref(),
+        }
+    }
+}
+
+// Goes at client protocol 8. Versions 5 and 6 require repo and provider even for a service with neither.
+#[derive(Serialize, Deserialize)]
+struct ListFields {
+    agent: AgentKind,
     #[serde(rename = "repo")]
-    pub project: ProjectId,
-    /// The checkout can change the models an agent offers. Absent for catalogs kept before the project split.
+    project: ProjectId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repository: Option<RepositoryId>,
-    /// Two providers that run the same version of the CLI have a list each, so a chat on one is never offered what the
-    /// CLI offers as the other configures it.
-    pub provider: ProviderName,
-    /// `None` for the login the machine has itself.
-    pub account: Option<AccountId>,
-    /// Where the provider installs the CLI. `None` where the machine's own CLI runs, as on the local provider. *Not
-    /// built:* a provider that installs it.
+    repository: Option<RepositoryId>,
+    provider: ProviderName,
+    account: Option<AccountId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cli_version: Option<CliVersion>,
+    cli_version: Option<CliVersion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    service: Option<ModelService>,
+}
+
+impl TryFrom<ListFields> for ModelListKey {
+    type Error = &'static str;
+
+    fn try_from(fields: ListFields) -> Result<Self, Self::Error> {
+        let ListFields { agent, project, repository, provider, account, cli_version, service } = fields;
+        match service {
+            Some(service) => Ok(Self::Direct { agent, service, account: account.ok_or("a service needs an account")? }),
+            None => Ok(Self::Preflight { agent, project, repository, provider, account, cli_version }),
+        }
+    }
+}
+
+impl From<ModelListKey> for ListFields {
+    fn from(key: ModelListKey) -> Self {
+        match key {
+            ModelListKey::Direct { agent, service, account } => Self {
+                agent,
+                service: Some(service),
+                account: Some(account),
+                project: "".into(),
+                repository: None,
+                provider: "".into(),
+                cli_version: None,
+            },
+            ModelListKey::Preflight { agent, project, repository, provider, account, cli_version } => {
+                Self { agent, project, repository, provider, account, cli_version, service: None }
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -58,7 +129,14 @@ pub enum ModelLookup {
 
 impl std::fmt::Display for ModelListKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { agent, project, repository, provider, account, cli_version } = self;
+        let (agent, project, repository, provider, account, cli_version) = match self {
+            Self::Direct { agent, service, account } => {
+                return write!(f, "{} from {service:?} as {account}", agent.as_str());
+            }
+            Self::Preflight { agent, project, repository, provider, account, cli_version } => {
+                (agent, project, repository, provider, account, cli_version)
+            }
+        };
         write!(f, "{} in {project} on {provider}", agent.as_str())?;
         if let Some(repository) = repository {
             write!(f, " for {repository}")?;

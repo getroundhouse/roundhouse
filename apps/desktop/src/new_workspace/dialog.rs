@@ -4,7 +4,7 @@ use std::rc::Rc;
 use client_core::hints::Field;
 use client_core::records::Snapshot;
 use client_core::{Agents, FileToSend, FilesFor};
-use client_ui::plan_mode;
+use client_ui::{ModelCheck, plan_mode};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels,
@@ -95,7 +95,7 @@ pub(crate) fn open(
     // After opening, which focuses the dialog itself.
     dialog.update(cx, |dialog, cx| {
         dialog.shown = true;
-        dialog.follow_models(false, cx);
+        dialog.follow_models(ModelCheck::Open, cx);
         dialog.dictation.update(cx, |field, cx| field.set_enabled(true, cx));
         dialog.prompt.update(cx, |prompt, cx| prompt.focus(window, cx));
     });
@@ -188,7 +188,7 @@ impl NewWorkspaceDialog {
         if project != self.project {
             self.project = project;
             self.repository = None;
-            self.follow_models(false, cx);
+            self.follow_models(ModelCheck::Follow, cx);
             self.keep(true, cx);
             cx.notify();
         }
@@ -204,7 +204,7 @@ impl NewWorkspaceDialog {
 
     pub(super) fn select_repository(&mut self, id: RepositoryId, cx: &mut Context<Self>) {
         self.repository = Some(id);
-        self.follow_models(false, cx);
+        self.follow_models(ModelCheck::Follow, cx);
         self.keep(true, cx);
         cx.notify();
     }

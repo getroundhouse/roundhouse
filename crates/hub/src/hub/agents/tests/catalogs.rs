@@ -1,16 +1,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::capability::settings::{Effort, ModelCatalog};
-use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed, RepoOrigin};
+use protocol::capability::settings::{Effort, ModelCatalog, Models};
+use protocol::client::ErrorCode;
+use protocol::client::admin::{ModelTarget, ModelsFor};
+use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed};
 
-use super::super::model_lists::Lookup;
 use crate::hub::Hub;
-use crate::hub::tests::{hub_in, hub_in_again, store_of};
+use crate::hub::tests::{described, hub_describing, hub_in, hub_in_again, store_of};
 
 fn key(cli_version: Option<&str>) -> ModelListKey {
     let cli_version = cli_version.map(|v| serde_json::from_value(v.into()).unwrap());
-    ModelListKey {
+    ModelListKey::Preflight {
         repository: Some("repo-r".into()),
         agent: AgentKind::Codex,
         project: "r".into(),
@@ -27,10 +28,6 @@ fn offered() -> ModelCatalog {
     }
 }
 
-fn lookup(key: &ModelListKey) -> Lookup {
-    Lookup { key: key.clone(), origin: RepoOrigin::Checkout { path: "/repo".into() } }
-}
-
 async fn listed(hub: &Hub, key: &ModelListKey) -> (Option<Observed<ModelCatalog>>, Option<ModelList>) {
     let records = hub.records_list().await.unwrap();
     let observed = records.observations.into_iter().find_map(|observation| {
@@ -38,6 +35,22 @@ async fn listed(hub: &Hub, key: &ModelListKey) -> (Option<Observed<ModelCatalog>
         (list == *key).then_some(catalog)
     });
     (observed, records.model_lists.into_iter().find(|list| list.key == *key))
+}
+
+#[tokio::test]
+async fn a_repository_from_another_project_is_refused_before_publishing_a_model_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut adapter = described();
+    adapter.capabilities.settings.models = Some(Models::Discoverable { direct: None });
+    let agent = adapter.kind;
+    let hub = hub_describing(dir.path(), vec![adapter]);
+    store_of(&hub).add_project(&"other".into(), &"repo-other".into(), "other", "/other", hub.now_ms()).unwrap();
+    let target = ModelTarget::Repository { project: "r".into(), repository: "repo-other".into() };
+
+    let result = hub.models_for(ModelsFor { agent, target, again: false }).await;
+
+    assert_eq!(result.unwrap_err().code, ErrorCode::NotFound);
+    assert!(hub.records_list().await.unwrap().model_lists.is_empty());
 }
 
 #[tokio::test]
@@ -54,7 +67,7 @@ async fn what_an_agent_offered_is_kept_across_a_restart_and_serves_at_once() {
     let (observed, list) = listed(&again, &installed).await;
     assert!(matches!(&observed, Some(Observed::AsOf { value, .. }) if *value == offered()), "{observed:?}");
     assert_eq!(list, None, "no list held");
-    assert_eq!(again.model_catalog(lookup(&installed)).await.unwrap(), offered());
+    assert_eq!(again.model_catalog(installed.clone()).await.unwrap(), offered());
     let (observed, list) = listed(&again, &installed).await;
     assert_eq!(list.expect("held once asked for").lookup, ModelLookup::Answered, "not asked");
     assert!(matches!(&observed, Some(Observed::AsOf { value, .. }) if *value == offered()), "{observed:?}");
@@ -70,7 +83,7 @@ async fn what_the_machine_s_own_cli_offered_serves_at_once_and_is_asked_again() 
     drop(hub);
     let again = hub_in_again(dir.path());
 
-    let catalog = again.model_catalog(lookup(&own)).await;
+    let catalog = again.model_catalog(own.clone()).await;
 
     assert_eq!(catalog.unwrap(), offered());
     let (observed, list) = listed(&again, &own).await;
@@ -155,7 +168,7 @@ async fn a_list_asked_again_as_its_failed_lookup_ends_is_asked_for_once_it_has()
     let ending = hub.model_lookup_ending(&installed);
     hub.model_list_settled(&installed, asked, Err("logged out")).await;
 
-    let again = hub.ensure_model_list(lookup(&installed), true).await.unwrap();
+    let again = hub.ensure_model_list(installed.clone(), true).await.unwrap();
     drop(ending);
 
     assert_eq!(again.lookup, ModelLookup::Asking);
