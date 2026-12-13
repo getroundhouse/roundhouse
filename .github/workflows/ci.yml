@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      # To find that PR's run.
+      # To find the PR's run and recent cache builds on main.
       actions: read
     outputs:
       run: ${{ steps.diff.outputs.run }}
@@ -52,8 +52,8 @@ jobs:
       apps: ${{ steps.diff.outputs.apps }}
       tree: ${{ steps.diff.outputs.tree }}
     steps:
-      # Uses the GitHub API rather than checking out the repository. An error, or a 300-file compare that GitHub
-      # truncates, runs every check. Only this repo's runs count, since a fork's could fake the artifact.
+      # A failed or truncated comparison of the current change runs every check. Only this repo's runs count,
+      # since a fork's could fake the artifact.
       - id: diff
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -75,6 +75,47 @@ jobs:
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
               p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') ||
               p === '.github/install-mac-tools.sh';
+            const pathsOf = (files) => files.flatMap((f) =>
+              f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
+
+            // Main takes priority on one of two VMs. A source refresh needs several more jobs to pay for it.
+            async function shouldWarmMac(paths) {
+              if (paths.some(isMacPushCacheFile)) return true;
+              if (process.env.GITHUB_RUN_ATTEMPT !== '1' || !paths.some((p) => p.endsWith('.rs') && !isDocOrSite(p))) {
+                return false;
+              }
+
+              // Bound the optional history lookup to one page and one deadline across all the requests.
+              const request = { signal: AbortSignal.timeout(15_000) };
+              const cutoff = Date.now() - 30 * 60_000;
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', status: 'completed', request,
+              });
+              const recent = data.workflow_runs.filter((run) => Date.parse(run.updated_at) > cutoff);
+              const base = data.workflow_runs.find((run) => Date.parse(run.updated_at) <= cutoff);
+              if (!base) return false;
+
+              // After a quiet spell the push already covers the window. Otherwise include earlier landings too.
+              let changed = paths;
+              if (base.head_sha !== context.payload.before) {
+                const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `${base.head_sha}...${context.sha}`, per_page: 1, request,
+                });
+                changed = pathsOf(diff.files);
+              }
+              if (!changed.some((p) => /^crates\/(protocol|fetching|process)\/src\/.*\.rs$/.test(p))) return false;
+
+              for (const run of recent) {
+                const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({
+                  owner, repo, run_id: run.id, request,
+                });
+                // Main pushes run one at a time. A failed Mac build cost a slot too.
+                if (run.conclusion === 'cancelled' && !jobs.length) continue;
+                if (jobs.find((j) => j.name === 'macos')?.conclusion !== 'skipped') return false;
+              }
+              core.notice('Refreshing the Mac cache after changes to shared crates');
+              return true;
+            }
 
             try {
               const { data: commit } = await github.rest.git.getCommit({ owner, repo, commit_sha: context.sha });
@@ -112,8 +153,7 @@ jobs:
                 });
                 const files = cmp.files ?? [];
                 if (files.length < 300) {
-                  const paths = files.flatMap((f) =>
-                    f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
+                  const paths = pathsOf(files);
                   const any = (fn) => paths.some(fn);
                   // A page can link to any file, so deleting or renaming one anywhere builds the guide too.
                   out.guide =
@@ -139,9 +179,10 @@ jobs:
                     p === '.github/install-linux-packages.sh');
                   // look's tests read components.md.
                   out.run = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
-                  // On push to main, macos still refreshes only on dependency, toolchain or CI changes so normal
-                  // landings don't compete for the Mac Studio's two VM slots.
-                  out.macos = context.eventName === 'push' ? any(isMacPushCacheFile) : out.run;
+                  out.macos = context.eventName !== 'push' ? out.run : await shouldWarmMac(paths).catch((error) => {
+                    core.warning(`Skipping the extra Mac cache build: ${error.message}`);
+                    return false;
+                  });
                   // The tests of a chat's helper, which take longer than a test may, as docs/standards/testing.md says.
                   out.apps = any((p) =>
                     under(p, 'third_party/cua') || under(p, 'crates/computer-helper') || under(p, 'crates/computer') ||

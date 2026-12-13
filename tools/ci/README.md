@@ -1,0 +1,31 @@
+# Measuring macOS CI
+
+Run `node --test tools/ci/changes.test.mjs` to exercise the job selection in [ci.yml](../../.github/workflows/ci.yml) with synthetic GitHub responses. The `changes` job needs no checkout or write permission.
+
+## What a refresh buys
+
+Count PR and merge group jobs completed per hour while both VMs have work waiting. Count each main build against the two slots, including a failed build. Check queue waits at the median and 95th percentile, since main has priority.
+
+- Two VMs give 7,200 slot seconds per hour. Subtract the time spent refreshing main and divide by the **mean** occupancy of a PR or merge group to estimate capacity. Include startup and teardown. GitHub's job time alone misses both.
+- A refresh pays for itself when the time it saves across jobs that use it exceeds its full occupancy. Count jobs from the time the new disk becomes available. A queued job can check out code older than the disk.
+- Compare bursts with similar arrival rates, changes to shared crates and proportions of PRs, merge groups and repeat builds. Separate jobs that reuse a PR's disk from those that start from main. Check cancellations, failures and tests over the time limit too.
+
+In `changes`, look for the notice about shared crates. The first Rust push after a quiet spell can refresh main if it changes source in `protocol`, `fetching` or `process`. The 30-minute window serves as both a cooldown and a lookback. No timer retries a change that landed during the cooldown, so it can age out before the next push.
+
+The window uses `updated_at` on completed main runs as an estimate of when the workflow finished. GitHub also returns a job record for a skipped Mac build. Its conclusion distinguishes a skip from a build that took a slot.
+
+## What Cargo rebuilt
+
+Read the previous and new revisions in the checkout log. In each Cargo step, compare the packages listed under `Checking` and `Compiling`. For nextest, separate Cargo's `Finished` time from nextest's `Summary` time. The filter chooses tests after Cargo builds the workspace.
+
+On a Mac with a warm checkout, repeat the affected command with `CARGO_LOG=cargo::compiler::fingerprint=info`. Look for the first changed input. A change to a shared crate can leave every dependent with a stale fingerprint even with incremental compilation enabled. Touching an unchanged Rust source leaves its checksum intact. Build scripts can still watch modification times.
+
+To see which targets depend on a crate, run `cargo test --workspace --locked --no-run -Z unstable-options --unit-graph` on the pinned nightly. Follow the dependency indices backwards from the crate. Check the mode, profile and features before treating two builds as duplicates.
+
+## Comparing VM sizes
+
+Run both slots at the same size. Alternate the order of the configurations across pairs of runs. Use the same two changes and independent copies of the same starting disk in fresh VMs each time. Keep the image, checkout, toolchains, test selection and 12 nextest threads fixed.
+
+1. Compare 12 and 14 CPUs at 16 GiB. Check the time to finish **both** jobs and the total occupied slot seconds. Two 14-CPU guests request 28 of the host's 30 cores.
+2. At the better CPU count, compare 16 and 20 GiB. Try 24 GiB if there is memory pressure. Sample `df -k /tmp` throughout the run to catch peaks on the RAM-backed volume. Track memory pressure and swap on the host and each guest. Temporary files and compilers compete for guest memory.
+3. Repeat across both small and widely shared changes. Check the test counts, slow tests and failures. Verify any improvement under sustained load with the same cache policy.
