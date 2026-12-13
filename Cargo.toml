@@ -358,7 +358,9 @@ safetensors = { version = "0.8.0", default-features = false, features = ["alloc"
 same-file = "1.0.6"
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["raw_value"] }
+# `preserve_order` keeps an object's fields in the order they were read or added, which the update feed is written in.
+# gpui turns it on for every build it's in, so asking here gives a crate built alone what it's tested with.
+serde_json = { version = "1.0.154", features = ["preserve_order", "raw_value"] }
 sha1_smol = "1.0.1"
 similar = "2.7.0"
 # The names nearest a misspelt one, which a board's check suggests.
