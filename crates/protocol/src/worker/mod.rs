@@ -23,11 +23,11 @@ pub use archived::{ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, 
 pub use ask::{
     Answer, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserElement, BrowserTabId,
     BrowserTool, BrowserToolName, CancelWait, ComputerAllowed, CreateWorktree, DiffComments, FollowAnswer, FormField,
-    ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage, PageImageBytes, ProposalRecord, Propose,
-    PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments, ReadProposal, ReadPullRequest, ReadPullRequests,
-    ReadWait, RemoveWorktree, RenewToolServer, Revise, ScrollDirection, StartFollow, StartPullRequestWait, StopFollow,
-    ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk, WorktreeCreated, WorktreeRemoval,
-    WorktreeRemoved, Worktrees, WouldLose,
+    ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage, PageImageBytes, ProjectRead, ProposalRecord,
+    Propose, PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest,
+    ReadPullRequests, ReadWait, RemoveWorktree, RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow,
+    StartPullRequestWait, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk,
+    WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
 };
 pub use base_images::{BaseImagePrepared, PrepareBaseImage};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};

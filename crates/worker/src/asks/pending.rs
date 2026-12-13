@@ -108,6 +108,7 @@ impl Asks {
             | WorkerAsk::Revise(_)
             | WorkerAsk::Withdraw(_)
             | WorkerAsk::ReadProposal(_)
+            | WorkerAsk::ReadProject
             | WorkerAsk::RenewToolServer(_)
             | WorkerAsk::AskForToolAccess(_)
             | WorkerAsk::Unknown => self.patience,

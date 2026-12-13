@@ -9,7 +9,7 @@ use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved
 
 use super::super::{ProxiedServer, WorkerRequest};
 use super::{
-    AskForToolAccess, BrowserAnswer, ComputerAllowed, DiffComments, FollowAnswer, ProposalRecord, Propose,
+    AskForToolAccess, BrowserAnswer, ComputerAllowed, DiffComments, FollowAnswer, ProjectRead, ProposalRecord, Propose,
     ReadProposal, ReadPullRequests, RenewToolServer, Revise, StartFollow, StartPullRequestWait, StopFollow, ToolAccess,
     UseBrowser, UseComputer, Withdraw, pull_requests, worktrees,
 };
@@ -114,6 +114,8 @@ pub enum WorkerAsk {
     Revise(Revise),
     Withdraw(Withdraw),
     ReadProposal(ReadProposal),
+    /// See [`ReadProject`](super::ReadProject).
+    ReadProject,
     RenewToolServer(RenewToolServer),
     AskForToolAccess(AskForToolAccess),
     Browser(UseBrowser),
@@ -135,6 +137,7 @@ pub enum AskReply {
     Worktrees(Worktrees),
     DiffComments(DiffComments),
     Proposal(ProposalRecord),
+    ProjectRead(ProjectRead),
     ToolServer(ProxiedServer),
     ToolAccess(ToolAccess),
     Browser(BrowserAnswer),
@@ -156,6 +159,7 @@ impl AskReply {
             AskReply::Worktrees(_) => "worktrees",
             AskReply::DiffComments(_) => "diff_comments",
             AskReply::Proposal(_) => "proposal",
+            AskReply::ProjectRead(_) => "project_read",
             AskReply::ToolServer(_) => "tool_server",
             AskReply::ToolAccess(_) => "tool_access",
             AskReply::Browser(_) => "browser",
