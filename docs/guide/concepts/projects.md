@@ -1,39 +1,63 @@
 # Projects
 
-A project groups the repositories, workspaces and settings for something you work on. For example, you can keep a website and its API together. The sidebar lists the project once, and agents working in either repository can use the project's [MCP servers](../reference/settings.md#mcp-servers).
+A project is something you work on with agents, such as an app, a website, a set of scripts, or designs for a 3D printer. It keeps that work together, and apart from your other projects.
+
+## What's in a project
+
+- **Repositories,** one or several, where the project's files are kept in git.
+- **Workspaces,** each one task that an agent works on, in its own copy of those files. See [Workspaces, projects and chats](workspaces.md).
+- **Settings,** which apply to every workspace in the project, such as the apps its agents may use.
 
 ## Add a project
 
-Click **Add project** at the top of the sidebar. Choose one or more repositories. You can mix folders on this computer with repositories from GitHub.
+Click **Add project**, give the project a name, and choose its repositories:
 
-- **From a folder…** lets you choose an existing git checkout. The folder stays where it is.
-- **Search your repositories on GitHub** lists repositories your [GitHub accounts](who-agents-are-on-github.md) can see. Tick the ones you want. They stay at the top while you search.
+- **From a folder on this computer.** Roundhouse uses the folder where it is. It doesn't have to be a git repository yet: Roundhouse tells you when it isn't, and makes it one.
+- **From GitHub,** any repository your [GitHub accounts](who-agents-are-on-github.md) have access to.
+- **A new repository.** Choose its owner on GitHub and who can see it, and Roundhouse makes it there when the project is added. Choose **Not on GitHub** to make it on this computer only.
 
-Type a project name or keep the one shown. Click **Add project** to confirm. Nothing is cloned until you confirm.
-
-If one repository fails, point at its error mark to see why. Correct the problem and click **Try again**. Roundhouse uses any clones it already made. **Cancel** leaves those folders in place. Other devices see the project once all its repositories are ready.
+Keep unrelated work in separate projects. A project is how Roundhouse keeps work apart: its workspaces are grouped together, and what you set for a project applies to everything in it.
 
 ### Where repositories are kept
 
-Roundhouse manages its clones internally unless you use the gear below the list to choose a folder. Each clone gets its own folder inside the one you choose. Roundhouse remembers the choice for the next project. Choose a folder if you want to open the repository outside Roundhouse or keep files such as `.env` there for [new workspaces](../get-started/set-up-your-repository.md).
+Where a repository is kept depends on how you add it:
 
-On [another machine's hub](../guides/connect-another-hub.md), choose repositories from GitHub. The hub manages its clones. To use a folder on that machine, open Roundhouse there.
+| You add | It's kept |
+|---|---|
+| A folder | Where it is |
+| A repository on GitHub | In a clone that Roundhouse manages or in a folder you choose |
+| A new repository that isn't on GitHub | In a folder you choose, since it's the only copy |
 
-If any repository has no remote address, every workspace in the project needs access to the hub computer's files. A provider with a separate filesystem needs to be able to clone every repository, even when you choose a different one for your workspace.
+Roundhouse manages its clones unless you choose a folder as you add the project. Choose one to open the repositories outside Roundhouse, or to keep files such as `.env` in them for workspaces, as [Set up your repository](../get-started/set-up-your-repository.md) says. Each repository gets a folder inside the one you choose, and Roundhouse remembers it for the next project you add.
+
+### On another machine's hub
+
+A hub uses folders on its own machine, which your computer can't choose from. So a project added to [another machine's hub](../guides/connect-another-hub.md) takes its repositories from GitHub, and the hub keeps its own clone of each.
 
 ## Multi-repo projects
 
-To add another repository later, open **Settings**, choose the project, then **Manage repositories**. You can also change the project's name in Settings. The same repository can belong to several projects.
+A project with more than one repository is a multi-repo project. Choose several as you add the project, or open a project's settings later and add another.
 
-When you make a [workspace](workspaces.md), choose one of the project's repositories. With just one, Roundhouse uses it automatically. The workspace keeps that choice, even if you add more repositories later. Its branch, [setup script](../get-started/set-up-your-repository.md) and pull request all belong to that repository. The top bar shows the repository beside the branch.
+Add repositories to one project when they're parts of one thing, or when you want to work on them together: an app and its API, a service and the library it's built on, or everything you maintain for one client.
 
-If two repositories have the same name, Roundhouse distinguishes both. For example, `acme/api` and `example/api` get folders named `acme-api` and `example-api`. Roundhouse uses numbers when needed, as in `api-1` and `api-2`. If you add the second repository later, new workspaces use the new folder names. Existing workspaces and checkouts stay where they are.
+You can add the same repository to more than one project.
+
+### Workspaces in a multi-repo project
+
+When you make a workspace in a multi-repo project, you choose which of its repositories the workspace works in:
+
+- **One repository** gives a workspace like any other, with that repository's files, a branch and a pull request.
+- **Several repositories** gives the workspace a folder for each, side by side, so one agent can change them together. Each is on a branch of the same name, and each that's changed ends as its own pull request.
+
+A workspace keeps the repositories it was made with. Work that turns out to need another one is a new workspace.
+
+Each repository's [setup script](../get-started/set-up-your-repository.md) runs in its own folder.
 
 ## Repositories on GitHub
 
 Roundhouse links a repository on github.com to GitHub once one of your GitHub accounts can see it. The link is how it finds the repository's pull requests. See [Take a pull request to merge](../guides/take-a-pull-request-to-merge.md).
 
-You can rename a linked repository on GitHub, or move it to another owner, and do nothing in Roundhouse. The link follows the repository by its GitHub ID.
+You can rename a linked repository on GitHub, or move it to another owner, and do nothing in Roundhouse. The link follows the repository, not its name.
 
 A repository that isn't linked yet shows no pull requests. See [Troubleshooting](../help/troubleshooting.md#the-pull-requests-bar-says-it-cant-see-the-pull-request) for what to check.
 
@@ -43,4 +67,8 @@ A folder's repository can be on another host, such as GitLab. It works as a proj
 
 For now, many of Roundhouse's features depend on GitHub, and they aren't available when a repository is on another git host.
 
-Roundhouse reads pull requests as the default GitHub account across projects. See [Who agents are on GitHub](who-agents-are-on-github.md).
+## Limitations
+
+- **A repository that isn't on GitHub is used only on the computer it's on.** Workspaces that run directly on that computer can use it. Workspaces that run anywhere else, such as in a sandbox, can't, since they have no way to get it.
+- **A workspace of several repositories doesn't load what each one keeps for an agent's own CLI,** such as Claude's `.claude/settings.json` and `.mcp.json`. Its agents start in the folder above the repositories, where those files aren't read. Roundhouse tells each agent which folders are there, and to read each one's instructions.
+- **Every project uses the same GitHub account.** Roundhouse reads pull requests as the default account, whichever project a repository is in. See [Who agents are on GitHub](who-agents-are-on-github.md).
