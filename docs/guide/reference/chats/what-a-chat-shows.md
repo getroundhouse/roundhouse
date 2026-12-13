@@ -136,7 +136,9 @@ The agent withdraws a proposal it won't use, such as when you decide another way
 
 ## Work in the background
 
-A turn can end with work still going: a command, a subagent, a call to an MCP server's tool, or a monitor watching for something. Up to four tasks have a line each where the chat ends, saying what each is for. A call to an MCP server's tool says the server, by the name you gave it if it's one of Roundhouse's, and the tool, such as `GitHub (Northwind): Create issue`.
+When Codex starts other work while a command is still running, the command appears at the bottom of the chat. For example, if Codex starts a build and then reads a file, you can see the build running while Codex works.
+
+A turn can end with a command, a subagent, a call to an MCP server's tool or a monitor still running. Up to four tasks have a line each where the chat ends, saying what each is for. A call to an MCP server's tool says the server, by the name you gave it if it's one of Roundhouse's, and the tool, such as `GitHub (Northwind): Create issue`.
 
 ![A turn that ended with the test suite running in the background](../../../spec/screens/background.png)
 

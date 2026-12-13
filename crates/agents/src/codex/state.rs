@@ -27,10 +27,11 @@ pub(super) struct Waiting {
 #[derive(Default)]
 pub(super) struct Work {
     pub(super) pending_error: Option<TurnError>,
+    /// Cancelling the turn stops these, including any already on the background list.
     pub(super) terminals: HashMap<ToolUseId, Terminal>,
     pub(super) calls: HashMap<ToolUseId, Call>,
     pub(super) searches: HashMap<ToolUseId, String>,
-    /// Left by earlier turns, so cancelling this turn must leave them alone.
+    /// Commands shown in the chat, including those left by earlier turns.
     pub(super) background: HashMap<ToolUseId, String>,
 }
 
@@ -46,15 +47,35 @@ pub(super) enum Terminal {
 }
 
 impl Work {
-    /// Even a short command has a process ID. Only one still open when its turn ends went on in the background.
-    pub(super) fn leave_running(&mut self) -> bool {
+    /// Codex gives even a quick command a terminal. Another item starting on the same thread shows the overlap.
+    pub(super) fn show_running(&mut self, starting: Option<&str>) -> bool {
         let before = self.background.len();
-        for (id, _) in self.terminals.drain() {
-            if let Some(Call::Command(command)) = self.calls.remove(&id) {
-                self.background.insert(id, command.command);
+        for id in self.terminals.keys() {
+            if Some(id.as_str()) != starting
+                && !self.background.contains_key(id)
+                && let Some(Call::Command(command)) = self.calls.get(id)
+            {
+                self.background.insert(id.clone(), command.command.clone());
             }
         }
         self.background.len() != before
+    }
+
+    pub(super) fn leave_running(&mut self) -> bool {
+        let changed = self.show_running(None);
+        for (id, _) in self.terminals.drain() {
+            self.calls.remove(&id);
+        }
+        changed
+    }
+
+    pub(super) fn drop_calls(&mut self) -> (Vec<ToolUseId>, bool) {
+        self.searches.clear();
+        let before = self.background.len();
+        for (id, _) in self.terminals.drain() {
+            self.background.remove(&id);
+        }
+        (self.calls.drain().map(|(id, _)| id).collect(), self.background.len() != before)
     }
 }
 
