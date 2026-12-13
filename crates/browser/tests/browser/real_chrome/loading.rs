@@ -65,7 +65,7 @@ async fn a_links_address_is_its_path_on_the_pages_site_and_one_too_long_is_cut()
     );
     let site = serve(vec![("links".to_string(), vec![Reply::page(page)])]).unwrap();
     let chrome = Chrome::start().await;
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.blank_tab().await;
 
     let read = tab.navigate(&openable(&format!("{}/links", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
@@ -94,7 +94,7 @@ async fn a_challenge_that_goes_after_a_while_is_waited_out_and_the_page_behind_i
         serve(vec![("guarded".to_string(), vec![Reply::page_with("403 Forbidden", CHALLENGE), Reply::page(behind)])])
             .unwrap();
     let chrome = Chrome::start().await;
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.blank_tab().await;
 
     let acted = tab.navigate(&openable(&format!("{}/guarded", site.base)), READ, by(PATIENT)).await.unwrap();
     chrome.stop().await;
@@ -118,7 +118,7 @@ async fn a_challenge_still_there_when_the_time_is_up_is_said_and_a_refusal_is_sa
     ])
     .unwrap();
     let chrome = Chrome::start().await;
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.blank_tab().await;
 
     let started = Instant::now();
     let guarded =
@@ -142,7 +142,7 @@ async fn a_page_still_loading_when_the_time_is_up_says_so_with_what_it_shows_and
     let after = Reply::page("<!doctype html><title>After</title>");
     let site = serve(vec![("slow".to_string(), vec![held]), ("after".to_string(), vec![after])]).unwrap();
     let chrome = Chrome::start().await;
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.blank_tab().await;
 
     let started = Instant::now();
     let slow = tab.navigate(&openable(&format!("{}/slow", site.base)), READ, by(Duration::from_secs(3))).await.unwrap();
@@ -172,7 +172,7 @@ async fn a_dialog_a_page_opens_is_said_and_nothing_waits_behind_it() {
     let page = "<!doctype html><title>Asking</title><script>alert('Welcome back')</script><p>Behind the dialog";
     let site = serve(vec![("asking".to_string(), vec![Reply::page(page)])]).unwrap();
     let chrome = Chrome::start().await;
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.blank_tab().await;
 
     let started = Instant::now();
     let asking = tab.navigate(&openable(&format!("{}/asking", site.base)), READ, by(PATIENT)).await.unwrap();
@@ -207,7 +207,7 @@ async fn a_page_whose_network_never_goes_quiet_is_said_by_the_time_its_up() {
     ])
     .unwrap();
     let chrome = Chrome::start().await;
-    let tab = chrome.tab_at("about:blank").await;
+    let tab = chrome.blank_tab().await;
     // Two seconds for the page to load before what's kept back for reading, since a slow machine takes over half of
     // one.
     let (loads_by, clicks_by) = (Duration::from_secs(4), Duration::from_millis(2500));

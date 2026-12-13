@@ -1,7 +1,7 @@
 use fetching::serving::{Reply, serve};
 use serde_json::{Value, json};
 
-use super::chrome::{Chrome, LIMIT, run, visit};
+use super::chrome::{Chrome, LIMIT, run, show};
 
 /// Reads, as the page and as a frame from another site, what a page can tell the browser by.
 #[tokio::test(flavor = "multi_thread")]
@@ -13,7 +13,7 @@ async fn a_page_and_a_frame_from_another_site_see_chrome_with_a_window_and_not_a
     let chrome = Chrome::start().await;
     let major = chrome.browser.version().major();
 
-    let tab = chrome.tab_at(&format!("{}/page.html", page.base)).await;
+    let tab = chrome.tab_showing(&format!("{}/page.html", page.base)).await;
     let seen = waiting::task::until_ok_async(LIMIT, || seen(&tab)).await;
     chrome.stop().await;
 
@@ -84,14 +84,10 @@ async fn a_screenshot_of_a_tab_behind_another_is_of_what_fits_in_its_window_and_
     let chrome = Chrome::start().await;
     let context = chrome.contexts.open().await.unwrap();
     let older = chrome.contexts.open_tab(&context).await.unwrap();
-    visit(&older, &format!("{}/older", site.base)).await;
+    show(&older, &format!("{}/older", site.base)).await;
     let newer = chrome.contexts.open_tab(&context).await.unwrap();
-    visit(&newer, &format!("{}/newer", site.base)).await;
-    let loaded = || async {
-        let showing = older.showing().await.map_err(|e| e.to_string())?;
-        if showing.title == "Older" { Ok(showing) } else { Err(format!("it shows {showing:?}")) }
-    };
-    let showing = waiting::task::until_ok_async(LIMIT, loaded).await;
+    show(&newer, &format!("{}/newer", site.base)).await;
+    let showing = older.showing().await.unwrap();
 
     let window = run(&older, "[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]").await.unwrap();
     let shot = older.screenshot().await;

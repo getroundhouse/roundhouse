@@ -5,7 +5,7 @@ use browser::{TABS_AT_ONCE, Tab};
 use fetching::serving::{Reply, Server, serve};
 use serde_json::json;
 
-use super::chrome::{Chrome, LIMIT, files_holding, run, visit};
+use super::chrome::{Chrome, LIMIT, files_holding, run, show};
 
 const PAGE: &str = "<!doctype html><title>A page</title>";
 
@@ -26,13 +26,13 @@ async fn a_cookie_set_in_one_tab_is_sent_from_another_in_its_context_and_from_no
     let chrome = Chrome::start().await;
     let (ours, theirs) = (chrome.contexts.open().await.unwrap(), chrome.contexts.open().await.unwrap());
     let setting = chrome.contexts.open_tab(&ours).await.unwrap();
-    visit(&setting, &format!("{}/set", site.base)).await;
+    show(&setting, &format!("{}/set", site.base)).await;
     run(&setting, "document.cookie = 'kept=in-ours; max-age=3600'").await.unwrap();
 
     let (beside, elsewhere) =
         (chrome.contexts.open_tab(&ours).await.unwrap(), chrome.contexts.open_tab(&theirs).await.unwrap());
-    visit(&beside, &format!("{}/read?ours", site.base)).await;
-    visit(&elsewhere, &format!("{}/read?theirs", site.base)).await;
+    show(&beside, &format!("{}/read?ours", site.base)).await;
+    show(&elsewhere, &format!("{}/read?theirs", site.base)).await;
     let listed = (chrome.contexts.tabs(&ours), chrome.contexts.tabs(&theirs));
     chrome.stop().await;
 
@@ -49,7 +49,7 @@ async fn a_closed_context_leaves_nothing_on_disk_that_names_its_cookie_and_one_o
     let chrome = Chrome::start().await;
     let first = chrome.contexts.open().await.unwrap();
     let tab = chrome.contexts.open_tab(&first).await.unwrap();
-    visit(&tab, &format!("{}/set", site.base)).await;
+    show(&tab, &format!("{}/set", site.base)).await;
     let keeping = "document.cookie = 'roundhouse_kept_cookie=1; max-age=3600'; localStorage.roundhouse_kept_item = 1";
     run(&tab, keeping).await.unwrap();
 
@@ -58,7 +58,7 @@ async fn a_closed_context_leaves_nothing_on_disk_that_names_its_cookie_and_one_o
         files_holding(&chrome.profile(), "roundhouse_kept_cookie"),
         files_holding(&chrome.profile(), "roundhouse_kept_item"),
     ];
-    let _after = chrome.tab_at(&format!("{}/read?after", site.base)).await;
+    let _after = chrome.tab_showing(&format!("{}/read?after", site.base)).await;
     let closed_tab_answers = tab.send("Runtime.evaluate", json!({ "expression": "1" }), LIMIT).await;
     let listed = chrome.contexts.tabs(&first);
     chrome.stop().await;
@@ -78,11 +78,16 @@ async fn a_page_opens_tabs_in_its_own_context_up_to_the_limit_and_one_past_it_ne
     let chrome = Chrome::start().await;
     let other = chrome.contexts.open().await.unwrap();
     let elsewhere = chrome.contexts.open_tab(&other).await.unwrap();
-    let opener = chrome.tab_at(&format!("{}/opener", site.base)).await;
+    let opener = chrome.tab_showing(&format!("{}/opener", site.base)).await;
 
     for opening in 0..TABS_AT_ONCE + 2 {
         let noopener = if opening % 2 == 0 { "noopener" } else { "" };
-        run(&opener, &format!("window.open('/opened?{opening}', '_blank', '{noopener}'); 1")).await.unwrap();
+        let script = format!("window.open('/opened?{opening}', '_blank', '{noopener}'); 1");
+        if let Err(error) = run(&opener, &script).await {
+            let ready = chrome.contexts.tabs(opener.context()).len();
+            let asked = site.asked();
+            panic!("{script} failed with {error}, {ready} tabs ready, site asked for {asked:?}");
+        }
     }
     let full = || chrome.contexts.tabs(opener.context()).len() == TABS_AT_ONCE;
     waiting::task::until(LIMIT, "the page's tabs never filled its context", full).await;
