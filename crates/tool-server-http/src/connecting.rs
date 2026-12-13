@@ -6,6 +6,7 @@ use std::time::Duration;
 use http::Uri;
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::client::legacy::connect::dns::GaiResolver;
 use tower_service::Service;
 
 /// A server that's there connects and agrees on TLS in well under a second. A call has no limit once it's sent, since a
@@ -18,10 +19,14 @@ const KEEPALIVE_AFTER: Duration = Duration::from_secs(60);
 const KEEPALIVE_EVERY: Duration = Duration::from_secs(15);
 const KEEPALIVE_TIMES: u32 = 4;
 
-pub type Connector = ConnectsInTime<HttpsConnector<HttpConnector>>;
+pub type Http = ConnectsInTime<HttpConnector>;
+pub type Https<R = GaiResolver> = ConnectsInTime<HttpsConnector<HttpConnector<R>>>;
+
+pub fn http_connector() -> Http {
+    ConnectsInTime(configured(HttpConnector::new()))
+}
 
 pub(crate) fn configured<R>(mut http: HttpConnector<R>) -> HttpConnector<R> {
-    http.enforce_http(false);
     http.set_nodelay(true);
     http.set_keepalive(Some(KEEPALIVE_AFTER));
     http.set_keepalive_interval(Some(KEEPALIVE_EVERY));

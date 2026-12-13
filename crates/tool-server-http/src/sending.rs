@@ -9,7 +9,6 @@ use http::uri::Scheme;
 use http::{Request, Response};
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
-use hyper_rustls::HttpsConnectorBuilder;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::connect::dns::Name;
@@ -50,6 +49,5 @@ pub async fn send(
     if request.uri().scheme() == Some(&Scheme::HTTP) {
         return Ok(client.build(ConnectsInTime(http)).request(request).await?);
     }
-    let https = HttpsConnectorBuilder::new().with_tls_config(tls.config().await?).https_only().enable_http1();
-    Ok(client.build(ConnectsInTime(https.wrap_connector(http))).request(request).await?)
+    Ok(client.build(tls.over(http).await?).request(request).await?)
 }
