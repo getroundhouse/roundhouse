@@ -142,6 +142,14 @@ impl Asked {
         self.provider.base_images_made()
     }
 
+    pub(in super::super) fn fail_lists(&self, fail: bool) {
+        self.provider.fail_lists(fail);
+    }
+
+    pub(in super::super) fn refuse_copies(&self, error: ApiError) {
+        self.provider.refuse_copies(error);
+    }
+
     pub(in super::super) fn fail_environment_reads(&self) {
         self.provider.fail_environment_reads();
     }

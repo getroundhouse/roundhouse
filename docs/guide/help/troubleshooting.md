@@ -61,6 +61,12 @@ Open the Git page in [Settings](../reference/settings.md#git):
 
 See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
 
+## A sandbox's base image is missing
+
+A base image is the disk the provider copies when you create or restore a sandbox workspace. If the provider confirms that the active image is gone, Roundhouse builds a fresh image and retries the copy once. It never switches to an older build automatically. Existing workspaces keep their disks.
+
+If the provider can't list its images, check that it's reachable from the hub and try again. A connection failure alone won't trigger a rebuild.
+
 ## A workspace's setup failed
 
 A failed setup warns, and doesn't block: the workspace is made and the agent still gets your prompt. The chat shows the script's log.

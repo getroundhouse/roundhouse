@@ -3,9 +3,9 @@ use std::sync::Arc;
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, InstanceId, Project, ProjectId,
-    ProviderName, RecordKey, Repository, RepositoryId, Rev, SetupStatus, StartedBy, TitleSource, Workspace,
-    WorkspaceId, WorkspaceStatus,
+    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, Project, ProjectId, ProviderName,
+    RecordKey, Repository, RepositoryId, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId,
+    WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -14,7 +14,7 @@ use tracing::{error, warn};
 use super::super::ready::ReadyWorkspace;
 use super::super::{Hub, new_id};
 use super::naming;
-use crate::error::{internal, provider_failed};
+use crate::error::internal;
 use crate::store::{Made, Store, StoreError, WorkspacePlacement};
 
 impl Hub {
@@ -73,18 +73,6 @@ impl Hub {
             self.discard_workspace(&workspace, provider.as_ref(), &e.message).await;
         }
         made
-    }
-
-    /// `from` is the base image it's a copy of, or `None` for a plain instance.
-    pub(super) async fn make_workspace_instance(
-        &self,
-        workspace: &Workspace,
-        provider: &dyn Provider,
-        from: Option<&InstanceId>,
-    ) -> Result<(), ApiError> {
-        provider.create(&workspace.instance_id, from, None).await.map_err(|e| provider_failed(&e))?;
-        let instance_id = workspace.instance_id.clone();
-        self.blocking(move |store| store.instance_made(&instance_id)).await
     }
 
     /// Announced at once, before the fetch, which can take a while, so every client can show it on its way. Before
@@ -181,8 +169,7 @@ impl Hub {
         base_ref: Option<String>,
         provider: &dyn Provider,
     ) -> Result<Workspace, ApiError> {
-        let image = self.base_image_for(&workspace.project_id, &workspace.provider).await?;
-        self.make_workspace_instance(&workspace, provider, image.as_ref()).await?;
+        let image = self.make_workspace_instance(&workspace, provider).await?;
         let link = self.ensure_worker(&workspace.id).await?;
         let reply = loop {
             let prepare = PrepareWorkspace {

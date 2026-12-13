@@ -1,4 +1,4 @@
-use protocol::model::{Workspace, WorkspaceStatus};
+use protocol::model::{InstanceId, Workspace, WorkspaceStatus};
 
 use super::*;
 use crate::store::WorkspacePlacement;
@@ -137,7 +137,7 @@ fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroye
 }
 
 #[test]
-fn a_project_s_base_images_past_keeping_on_a_provider_are_all_but_its_newest_two_that_were_built() {
+fn a_projects_built_images_on_one_provider_are_listed_newest_first() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let (project, provider) = ("r".into(), "incus".into());
@@ -148,7 +148,6 @@ fn a_project_s_base_images_past_keeping_on_a_provider_are_all_but_its_newest_two
 
     built("first", "incus", "aaa");
     built("second", "incus", "bbb");
-    let with_two = store.base_images_past_keeping(&project, &provider).unwrap();
     built("elsewhere", "ec2", "bbb");
     built("third", "incus", "ccc");
     built("fourth", "incus", "ccc");
@@ -160,8 +159,7 @@ fn a_project_s_base_images_past_keeping_on_a_provider_are_all_but_its_newest_two
         ("fourth", "ccc"),
         "the newest that was built"
     );
-    assert!(with_two.is_empty(), "the one a workspace is a copy of, and the one before it, are kept: {with_two:?}");
-    let past = store.base_images_past_keeping(&project, &provider).unwrap();
-    let past: Vec<String> = past.iter().map(ToString::to_string).collect();
-    assert_eq!(past, ["second", "first"], "and not another provider's, or one being built");
+    let images = store.base_images_newest_first(&project, &provider).unwrap();
+    let ids: Vec<_> = images.iter().map(InstanceId::as_str).collect();
+    assert_eq!(ids, ["fourth", "third", "second", "first"], "only finished builds on this provider");
 }
