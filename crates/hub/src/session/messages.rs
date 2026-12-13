@@ -97,6 +97,11 @@ pub(crate) enum Command {
         keeping: Option<String>,
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
+    Goal {
+        stopped: tokio::sync::watch::Receiver<()>,
+        change: protocol::client::agent::GoalChange,
+        reply: oneshot::Sender<Result<(), ApiError>>,
+    },
     /// Asks the run to connect again to one of its tool servers, by the name the run has it under.
     ReloadToolServer {
         server: ServerName,

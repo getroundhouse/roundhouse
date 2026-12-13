@@ -136,7 +136,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Aside | A question answered from the conversation as it stands, without adding to it, so the agent's next turn knows nothing of it. Not built | `Control::Aside` |
 | Fork | A new conversation that starts as a copy of another, as it stood before one of its prompts or as it stands, in a new session. Not built | `Start::Fork` |
 | Rewind | Taking a conversation back to before one of its prompts, as if that prompt and what came after had never been sent. Putting the files back is restoring files, which "restore" alone doesn't mean. Not built | `Control::Rewind`, `Control::RestoreFiles` |
-| Goal | What a chat's agent works toward across turns, starting turns by itself until it's met, blocked, paused or out of budget. Not built | `turns::Goal` |
+| Goal | What a chat's agent works toward across turns, starting turns by itself until it's met, blocked, paused or out of budget. [Set a goal](../guide/guides/set-a-goal.md) | `turns::Goal` |
 | Review | A turn that reviews changes rather than making them. A reviewer is something else: what decides a use in the person's place, in an approval mode that has one. Not built | `Control::Review`, `Beyond::Reviewer` |
 | Setup | What happens once a worktree exists: copying local files and running the repository's setup script | `SetupStatus`, `worker::setup` |
 | Diff comment | A comment on one line of a workspace's diff, which can be sent to the agent | `DiffComment` |

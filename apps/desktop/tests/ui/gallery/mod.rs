@@ -36,6 +36,7 @@ mod finding;
 mod frame;
 mod git_app_screens;
 mod git_screens;
+mod goal_screens;
 mod headless;
 mod home_screens;
 mod icon;

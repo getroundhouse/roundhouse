@@ -117,6 +117,12 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Type("Keep the old colours for the dark theme."),
         ],
     },
+    Screen { name: "goal", hub: Hub::Holds(worlds::working_with_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen {
+        name: "goal-details",
+        hub: Hub::Holds(worlds::working_with_goal),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("open-goal")],
+    },
     Screen {
         name: "steps-collapsed",
         hub: Hub::Holds(worlds::working_with_steps),

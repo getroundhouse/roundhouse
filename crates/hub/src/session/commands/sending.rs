@@ -46,7 +46,7 @@ impl LiveSession {
         device: Option<&ClientDevice>,
         unready: Unready,
     ) -> Result<(PromptSent, Option<Seq>), ApiError> {
-        let claims = self.compaction_claims(hub);
+        let claims = self.available_claims(hub);
         if let Some(compaction) = read_as_compaction(&prompt, &PromptFrom::Person, claims.as_ref()) {
             match (self.ask_to_compact(hub, client_msg_id.clone(), &compaction).await?, unready) {
                 (Asked::Recorded { seq, duplicate }, _) => {

@@ -161,7 +161,17 @@ Read from the binary's code, and not tried. All but the first concern the CLI's 
 
 Anthropic's docs also say that it needs a Pro, Max or Ultra plan signed in through claude.ai, that the terminal needs Screen Recording, that Accessibility is needed too, and that one session at a time holds it, from its first action until its process exits.
 
+## Goals in stream-json
+
+**A successful result doesn't establish that a goal was met.** On 2.1.346 with a scripted model, [`/goal <condition>`](https://code.claude.com/docs/en/goal) started work and ran a separate evaluator after each attempt. A negative verdict sent the reason back as Stop hook feedback. Two attempts ended with one `result`.
+
+- **Both met and impossible ended with `subtype: "success"` and `terminal_reason: "completed"`.** Neither verdict appeared as a goal event, even with `--include-hook-events`. After either verdict, `/goal` said no goal was set.
+- **The saved conversation distinguishes the outcomes.** Its JSONL contained `goal_status` attachments with the condition and evaluator's reason. The final attachment had `met: true` or `failed: true`, plus `iterations`, `durationMs` and `tokens`. Setting and manually clearing also wrote entries with `sentinel: true`. A clear had `met: true` too.
+- **Interrupt left the goal active, including after `--resume`.** The CLI lists `goal` in `init.slash_commands`. Bare `/goal` reported the active condition in text and `/goal clear` removed it. Both returned `local_command: "goal"` without calling the model. `/goal pause` set a new condition of `pause`.
+
 ## Task list
+
+On 2.1.346 with a scripted model, `init.tools` listed `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet` for `claude-sonnet-4-6`. For `claude-opus-5-5` it omitted all four by default and listed them with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`.
 
 Read from 2.1.332's binary and not run:
 

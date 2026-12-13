@@ -22,6 +22,14 @@ async fn a_prompt_queued_for_an_idle_agent_is_sent_at_once_and_the_rest_in_order
     let first = chat.given(2).await[1];
     chat.finishes(Some(first), TurnOutcome::Success).await;
     let second = chat.given(3).await[2];
+    let delivery = |request: &WorkerRequest| {
+        let WorkerRequest::AgentControl(AgentControl { control: Control::Prompt { prompt, seq, .. }, .. }) = request
+        else {
+            return None;
+        };
+        (*seq == first).then_some(prompt.separate_turn)
+    };
+    assert_eq!(chat.asked.requests(delivery), [true]);
     chat.finishes(Some(second), TurnOutcome::Success).await;
 
     assert_eq!(ids(&queued), ["q1", "q2"]);
@@ -33,6 +41,18 @@ async fn a_prompt_queued_for_an_idle_agent_is_sent_at_once_and_the_rest_in_order
     assert_eq!((sent_at(&events, "q1"), sent_at(&events, "q2")), (Some(first), Some(second)));
     assert!(ends[0] < first && first < ends[1] && ends[1] < second, "{ends:?}, {first}, {second}");
     assert!(chat.record().queued.is_empty());
+}
+
+#[tokio::test]
+async fn stopping_holds_the_queue_even_if_the_turn_finishes_normally_during_the_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let chat = Chat::at_work(dir.path()).await;
+    chat.queue("q1", Prompt::new("held")).await.unwrap();
+    chat.hub.session_cancel(chat.id.clone()).await.unwrap();
+    chat.finishes(None, TurnOutcome::Success).await;
+    chat.caught_up().await;
+    assert!(chat.record().queue_held);
+    assert_eq!(ids(&chat.record().queued), ["q1"]);
 }
 
 /// The person stops the turn, or the agent fails it, as on a usage limit. Either way the prompt the person sends next

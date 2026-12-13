@@ -22,6 +22,11 @@ use crate::store::Store;
 pub(in super::super) enum Outgoing {
     /// The prompt, or the request to compact, recorded at `seq`.
     Deliver { seq: Seq },
+    Goal {
+        stopped: tokio::sync::watch::Receiver<()>,
+        change: protocol::client::agent::GoalChange,
+        reply: oneshot::Sender<Result<(), ApiError>>,
+    },
     /// Starts the agent, if it's waiting on nothing but a wait, as [`LiveSession::handle_wake_agent`] says.
     WakeAgent,
     /// Starts the agent a restart stopped, as [`LiveSession::start_again`] says.
@@ -61,6 +66,9 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
         let carrying_out = async {
             match next {
                 Outgoing::Deliver { seq } => session.deliver_recorded(seq).await,
+                Outgoing::Goal { change, reply, stopped } => {
+                    let _ = reply.send(session.change_goal(change, stopped).await);
+                }
                 Outgoing::WakeAgent => session.handle_wake_agent().await,
                 Outgoing::StartAgain(started) => drop(started.send(session.start_again().await)),
                 Outgoing::TellTheMode => session.tell_the_mode().await,
@@ -185,10 +193,7 @@ impl LiveSession {
         }
     }
 
-    /// It holds the queue at once, since the turn may end by itself before the stop gets there, and nothing else would
-    /// say the queue waits for the person.
-    pub(in super::super) async fn stop_when_reached(&self, stopping: Stopping) {
-        self.hold_the_queue().await;
+    pub(super) fn stop_when_reached(&self, stopping: Stopping) {
         {
             let mut state = self.state.lock();
             state.pending_stop = Some(match (state.pending_stop, stopping) {
@@ -199,7 +204,8 @@ impl LiveSession {
         self.hand_over(Outgoing::PendingStop);
     }
 
-    async fn hold_the_queue(&self) {
+    /// Hold it before interrupting. Even a turn which finishes normally while a stop is on the way must leave it held.
+    pub(super) async fn hold_the_queue(&self) {
         let Ok(hub) = self.hub() else { return };
         let _in_order = self.recording.lock().await;
         let id = self.id.clone();

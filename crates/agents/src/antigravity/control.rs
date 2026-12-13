@@ -60,8 +60,10 @@ impl AgentProcess for AntigravityProcess {
             | Control::SignInToServer { .. }
             | Control::SetToolServers { .. }
             | Control::SetGoal { .. }
-            | Control::PauseGoal
-            | Control::ClearGoal
+            | Control::PauseGoal { .. }
+            | Control::ResumeGoal { .. }
+            | Control::SetGoalBudget { .. }
+            | Control::ClearGoal { .. }
             | Control::Review { .. }
             | Control::ReadRules
             | Control::ListModels
@@ -173,8 +175,7 @@ async fn write_prompt_line(
 }
 
 async fn stop_on_write_error(shared: &Shared, error: AgentError) {
-    // Some of it may have reached `agy`, so it's stopped rather than left in a state nobody knows, and its exit
-    // drops the prompt, as it does any prompt `agy` hadn't taken.
+    // A partial write can reach `agy`. Stopping it drops every prompt it hadn't taken.
     shared
         .run
         .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)

@@ -218,3 +218,20 @@ pub(super) fn several_follows() -> TestHub {
     }
     hub
 }
+
+pub(super) fn working_with_goal() -> TestHub {
+    use protocol::capability::{Capabilities, Claimed};
+    use protocol::model::{RunCapabilities, RunId};
+    let hub = working_with_steps();
+    let chat = hub.last_session_id().unwrap();
+    let mut claims = Capabilities::default();
+    claims.turns.goals = Some(Claimed {});
+    claims.output.todos = Some(Claimed {});
+    hub.update_session(&chat, |session| {
+        session.agent = AgentKind::Codex;
+        session.model = protocol::model::ModelName::named("gpt-6.1-sol");
+        session.agent_capabilities = Some(RunCapabilities::new(RunId::new(1), claims));
+    });
+    hub.observe(observed::goal(chat, Some(chats::goal())));
+    hub
+}

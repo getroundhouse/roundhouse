@@ -14,6 +14,10 @@ use crate::{AgentError, AgentOutput};
 pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, String)>) {
     while let Some((value, raw)) = input.recv().await {
         if value.get("method").is_none() {
+            // Read a goal in wire order. A newer update can arrive before the caller wakes up.
+            if let Some(goal) = value.pointer("/result/goal") {
+                super::goals::answer(&shared, goal).await;
+            }
             shared.rpc.answered(&value);
             continue;
         }
@@ -92,7 +96,7 @@ pub(super) const UNUSED: [&str; 11] = [
     "thread/readState/changed",
     "remoteControl/status/changed",
     "turn/moderationMetadata",
-    // The thread's settings as it starts, which the adapter sets again with each turn it starts.
+    // Echoes the settings the adapter supplies for the thread and its turns.
     "thread/settings/updated",
     // A compaction, as its `contextCompaction` item says too, which Codex's schema calls the one to read.
     "thread/compacted",
@@ -106,17 +110,16 @@ async fn dispatch(
     raw: String,
 ) -> Result<(), AgentError> {
     match method {
+        "thread/goal/updated" | "thread/goal/cleared" => {
+            if scope.parent.is_none() {
+                super::goals::changed(shared, method, params).await?;
+            }
+        }
         "turn/started" => {
             if scope.parent.is_some() {
                 return Ok(());
             }
-            let id: TurnId = serde_json::from_value(params["turn"]["id"].clone())?;
-            let compacting = shared.state.lock().started(id);
-            shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, Some(raw)).await;
-            tool_servers::turn_started(shared).await;
-            if let Some(prompt) = compacting {
-                shared.run.event(EventBody::PromptTaken { prompt }, None).await;
-            }
+            started(shared, params, raw).await?;
         }
         "turn/completed" => {
             if let Some(call) = &scope.parent {
@@ -151,6 +154,31 @@ async fn dispatch(
                 .event(EventBody::AgentOther { kind: method.into(), subagent: scope.parent.clone() }, Some(raw))
                 .await;
         }
+    }
+    Ok(())
+}
+
+async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), AgentError> {
+    let id: TurnId = serde_json::from_value(params["turn"]["id"].clone())?;
+    let (compacting, for_goal) = {
+        let mut state = shared.state.lock();
+        let for_goal = state.goal.as_ref().is_some_and(|g| g.status == protocol::capability::turns::GoalStatus::Active)
+            && state.compaction.is_none()
+            && state.untaken.is_empty()
+            && state.turn_mode.is_none();
+        if for_goal {
+            state.turn_mode = Some(state.settings.mode);
+            state.usage.model = Some(state.settings.model.clone());
+        }
+        (state.started(id), for_goal)
+    };
+    if for_goal {
+        shared.run.event(EventBody::OwnTurn(protocol::capability::turns::OwnTurn::Goal), None).await;
+    }
+    shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, Some(raw)).await;
+    tool_servers::turn_started(shared).await;
+    if let Some(prompt) = compacting {
+        shared.run.event(EventBody::PromptTaken { prompt }, None).await;
     }
     Ok(())
 }

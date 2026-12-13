@@ -78,7 +78,8 @@ impl WorkspacePane {
             self.keeper.attach(kept_for.clone(), file);
         }
         let files = coming_back.into_iter().chain(files.ids()).collect();
-        let draft = DraftChange::Composer(id.clone(), DraftToKeep { text, files });
+        let goal_budget_tokens = self.chats.get(id).and_then(|chat| chat.goal.budget_to_keep(&text));
+        let draft = DraftChange::Composer(id.clone(), DraftToKeep { text, files, goal_budget_tokens });
         if at_once {
             self.keeper.set(draft);
         } else {
@@ -182,6 +183,7 @@ impl WorkspacePane {
 
     /// A file it stopped naming is let go of by whoever took it out.
     fn take_draft(&mut self, id: &SessionId, draft: Draft, cx: &mut Context<Self>) {
+        self.held(id).goal.restore_budget(draft.goal_budget_tokens);
         let named: HashSet<AttachmentId> = draft.files.iter().map(|file| file.id.clone()).collect();
         let files = self.files_for(Some(id));
         files.retain(|file| named.contains(file));

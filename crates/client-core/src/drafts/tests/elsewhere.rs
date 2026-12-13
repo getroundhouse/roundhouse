@@ -52,7 +52,11 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
     let dir = tempfile::tempdir().unwrap();
     let (gone, _) = hub(&dir.path().join("gone.sock"), Answer::HangsUp);
     let drafts = Drafts::start(&gone);
-    assert_eq!(drafts.take_composer(&told("b", 2, "typed elsewhere")), "typed elsewhere", "nothing was typed here");
+    assert_eq!(
+        drafts.take_composer(&told("b", 2, "typed elsewhere")).text,
+        "typed elsewhere",
+        "nothing was typed here"
+    );
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed")));
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed as the hub went")));
     drafts.flushed().recv_timeout(TIMEOUT).unwrap();
@@ -61,7 +65,7 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
         !drafts.from_elsewhere(&KeptDraft::composer(&told("a", 100, "typed elsewhere"))),
         "held back while what's typed here is on its way"
     );
-    let shown = drafts.take_composer(&told("a", 3, "typed before"));
+    let shown = drafts.take_composer(&told("a", 3, "typed before")).text;
     assert_eq!(shown, "typed as the hub went", "the newest handed over, while there's no hub");
     assert!(drafts.caught_up().try_recv().is_err());
     drafts.reconnect(&keeping_hub(&dir.path().join("hub.sock"), 5));
@@ -74,7 +78,7 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
     );
     assert!(!drafts.from_elsewhere(&KeptDraft::composer(&told("a", 5, "typed as the hub went"))));
     assert_eq!(
-        drafts.take_composer(&told("a", 100, "typed elsewhere")),
+        drafts.take_composer(&told("a", 100, "typed elsewhere")).text,
         "typed elsewhere",
         "and the composer shows it"
     );

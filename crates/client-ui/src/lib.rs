@@ -9,6 +9,7 @@ pub mod chatgpt;
 mod composer_tray;
 pub mod dictation_model;
 pub mod dictation_status;
+pub mod goals;
 mod live_chips;
 mod model_lookup;
 mod model_picker;

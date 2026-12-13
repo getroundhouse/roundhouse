@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use client_core::ClientError;
-use client_core::records::InWorkspace;
+use client_core::records::{InWorkspace, Snapshot};
 use gpui_kit::{AppContext, Context, Result, Window};
 use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionRename, SessionReopen};
 use protocol::client::{ApiError, ErrorCode};
@@ -89,7 +89,7 @@ impl WorkspacePane {
         if self.chats.get(&id).is_none_or(|chat| chat.transcript.is_none())
             && let Some(session) = self.shown.session(&id).cloned()
         {
-            self.make_transcript(session, cx);
+            self.make_transcript(&session, cx);
         }
         self.active = Some(id);
         self.wind_cache_clock(cx);
@@ -134,11 +134,21 @@ impl WorkspacePane {
         });
     }
 
-    fn make_transcript(&mut self, session: Session, cx: &mut Context<Self>) {
+    pub(super) fn sync_composer_state(&mut self, records: &Snapshot) {
+        for (id, chat) in &mut self.chats {
+            let session = self.shown.session(id);
+            chat.steps.sync(session.and_then(|s| records.todos(s)));
+            if let Some(session) = session {
+                chat.goal.sync(records, session, self.linked.round());
+            }
+        }
+    }
+
+    fn make_transcript(&mut self, session: &Session, cx: &mut Context<Self>) {
         let (hub, records, feed) = (self.linked.clone(), self.shown.all().clone(), self.records.clone());
         let links = Self::file_links(cx);
         let view = cx.new(|cx| {
-            let mut transcript = Transcript::new(hub, &feed, &session, cx).with_file_links(links);
+            let mut transcript = Transcript::new(hub, &feed, session, cx).with_file_links(links);
             transcript.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx);
             transcript
         });
@@ -168,8 +178,9 @@ impl WorkspacePane {
             TranscriptEvent::GoToWorkspace { workspace } => cx.emit(PaneEvent::GoToWorkspace(workspace.clone())),
             TranscriptEvent::FindClosed => this.with_window(cx, |t, window, cx| t.focus_showing(window, cx)),
         });
-        let todos = records.todos(&session).cloned();
-        let chat_entry = self.chats.entry(session.id).or_default();
+        let todos = records.todos(session).cloned();
+        let chat_entry = self.chats.entry(session.id.clone()).or_default();
+        chat_entry.goal.sync(&records, session, self.linked.round());
         chat_entry.transcript = Some((view.clone(), events));
         chat_entry.steps.sync(todos.as_ref());
         // Only once the pane follows the transcript, since GPUI starts a subscription after what was emitted before it.

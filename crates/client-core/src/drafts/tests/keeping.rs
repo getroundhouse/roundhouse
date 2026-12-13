@@ -227,7 +227,7 @@ fn a_file_reaches_the_hub_before_the_draft_that_names_it() {
     let notes = file("f1");
     drafts.set(DraftChange::Composer(
         chat("a"),
-        DraftToKeep { text: "look".to_string(), files: vec![notes.attachment.id.clone()] },
+        DraftToKeep { text: "look".to_string(), files: vec![notes.attachment.id.clone()], ..Default::default() },
     ));
     drafts.attach(FilesFor::Chat(chat("a")), notes);
     let (client, heard) = hub(&dir.path().join("hub.sock"), Answer::Answered);
@@ -291,7 +291,7 @@ pub(super) fn keeping_hub(socket: &Path, first: u64) -> Connection {
 }
 
 pub(super) fn told(id: &str, rev: u64, typed: &str) -> Session {
-    let draft = Draft { text: typed.to_string(), files: Vec::new() };
+    let draft = Draft { text: typed.to_string(), files: Vec::new(), ..Default::default() };
     Session { rev: Rev::new(rev), draft, ..protocol::fixtures::session(id) }
 }
 

@@ -31,6 +31,7 @@ mod file_tab;
 mod finding;
 mod focus;
 mod front;
+mod goals;
 mod keeping;
 mod microphone;
 mod of_hub;

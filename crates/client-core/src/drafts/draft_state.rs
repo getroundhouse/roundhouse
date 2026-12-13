@@ -98,7 +98,7 @@ pub struct Drafts {
 pub(super) struct Counted {
     pub(super) unkept: HashMap<DraftKey, usize>,
     /// The newest text handed over for each composer while it's unkept, which a client shows over the older record.
-    pub(super) on_its_way: HashMap<DraftKey, String>,
+    pub(super) on_its_way: HashMap<DraftKey, DraftToKeep>,
     /// The hub's copy as it kept a change from here, or one this client took from a record, whichever is newer.
     pub(super) agreed: HashMap<DraftKey, Agreed>,
     /// Show the record once it includes the change we saw on replay. A refused composer can take any revision.
@@ -244,17 +244,21 @@ impl Drafts {
         agree(&mut counts, kept.key, kept.copy);
     }
 
-    /// The text this client last handed over, while it hasn't reached the hub, since `session`'s record is older.
-    /// Otherwise the record's text, which this client then shows, as [`Drafts::took`] says.
-    pub fn take_composer(&self, session: &Session) -> String {
+    /// The draft this client last handed over, while it hasn't reached the hub, since `session`'s record is older.
+    /// Otherwise the record's draft, which this client then shows, as [`Drafts::took`] says.
+    pub fn take_composer(&self, session: &Session) -> DraftToKeep {
         let kept = KeptDraft::composer(session);
         let mut counts = self.counts.lock();
-        if let Some(text) = counts.on_its_way.get(&kept.key) {
-            return text.clone();
+        if let Some(draft) = counts.on_its_way.get(&kept.key) {
+            return draft.clone();
         }
         counts.overruled.remove(&kept.key);
         agree(&mut counts, kept.key, kept.copy);
-        session.draft.text.clone()
+        DraftToKeep {
+            text: session.draft.text.clone(),
+            files: session.draft.files.iter().map(|file| file.id.clone()).collect(),
+            goal_budget_tokens: session.draft.goal_budget_tokens,
+        }
     }
 
     /// Says a draft now has nothing on its way, so a change [`Drafts::from_elsewhere`] held back can be shown. Signals
@@ -269,7 +273,7 @@ impl Drafts {
             let mut counts = self.counts.lock();
             count_handed(&mut counts, &key);
             if let DraftChange::Composer(_, draft) = &change {
-                counts.on_its_way.insert(key, draft.text.clone());
+                counts.on_its_way.insert(key, draft.clone());
             }
         }
         let _ = self.requests.send(Request::Changed { change, now, typed_at_ms: typed_now() });

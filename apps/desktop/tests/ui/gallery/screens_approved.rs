@@ -201,6 +201,7 @@ pub(super) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
         .chain(dictation_screens::SCREENS)
         .chain(component_screens::SCREENS)
         .chain(super::prompt_screens::SCREENS)
+        .chain(super::goal_screens::SCREENS)
         .chain(super::steps_screens::SCREENS)
         .chain(super::tall_image::SCREENS)
 }

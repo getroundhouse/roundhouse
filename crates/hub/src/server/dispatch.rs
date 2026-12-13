@@ -381,6 +381,10 @@ async fn perform<T: protocol::client::Respond>(
             hub.session_compact(id, client_msg_id, keeping).await?;
             reply(())
         }
+        R::SessionGoal(agent::SessionGoal { id, change }, reply) => {
+            hub.session_goal(id, change).await?;
+            reply(())
+        }
         R::SessionReloadToolServer(agent::SessionReloadToolServer { id, server }, reply) => {
             hub.session_reload_tool_server(id, server).await?;
             reply(())

@@ -144,6 +144,19 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             };
             read::<hub::SessionContext>(hub, session, context, at).await;
         }
+        K::SessionGoal { .. } => {
+            use protocol::capability::turns::{Goal, GoalStatus};
+            let goal = Goal {
+                created_at: Some(17),
+                objective: said,
+                status: GoalStatus::Active,
+                budget_tokens: None,
+                used_tokens: 0,
+                used_seconds: None,
+                turns: None,
+            };
+            read::<hub::SessionGoal>(hub, session, Some(goal), at).await;
+        }
         K::SessionTodos { .. } => {
             read::<hub::SessionTodos>(hub, session, TodoList { items: Vec::new(), note: Some(said) }, at).await;
         }

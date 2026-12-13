@@ -14,7 +14,7 @@ pub(super) const ARGS: [&str; 10] = [
     "-c",
     "features.memories=false",
     "-c",
-    "features.goals=false",
+    "features.goals=true",
     "-c",
     "features.default_mode_request_user_input=true",
     // Codex warns of an under-development feature, such as the one above, in every thread. It's Roundhouse's choice,
@@ -88,13 +88,18 @@ pub(super) async fn conversation(
         Start::Resume { conversation } => {
             params["threadId"] = json!(conversation);
             params["excludeTurns"] = json!(true);
-            match shared.rpc.ask("thread/resume", params).await {
+            let resumed = match super::goals::before_resume(shared, conversation.as_str()).await {
+                Ok(()) => shared.rpc.ask("thread/resume", params).await,
+                Err(error) => Err(error),
+            };
+            match resumed {
                 Ok(response) => response,
                 Err(AgentError::Refused(message))
                     if message.contains("no rollout found") || message.contains("thread not found") =>
                 {
                     shared.run.event(EventBody::Notice { level: protocol::event::NoticeLevel::Warning,
                         message: "Codex could not find this conversation. Starting a new one without its previous context.".into(), subagent: None }, None).await;
+                    super::goals::forget_missing_thread(shared).await;
                     shared.rpc.ask("thread/start", configuration(&opened, &settings)).await?
                 }
                 Err(error) => return Err(error),
@@ -134,7 +139,7 @@ pub(super) fn check_provider(opened: &Opened, response: &Value) -> Result<(), Ag
 
 pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
     let plan = settings.mode.plan;
-    let mut config = json!({"features.memories":false,"features.goals":false,"features.default_mode_request_user_input":true,
+    let mut config = json!({"features.memories":false,"features.goals":true,"features.default_mode_request_user_input":true,
         "model_reasoning_summary":"auto"});
     if let Some(level) = settings.effort.as_str() {
         config["model_reasoning_effort"] = json!(level);
@@ -174,6 +179,7 @@ async fn title_configuration(shared: &Shared, params: &mut Value, instructions: 
     params["approvalPolicy"] = json!("never");
     params["sandbox"] = json!("read-only");
     params["config"]["mcp_servers"] = Value::Object(servers);
+    params["config"]["features.goals"] = json!(false);
     params["config"]["features.plugins"] = json!(false);
     params["config"]["features.hooks"] = json!(false);
     params["config"]["features.apps"] = json!(false);

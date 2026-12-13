@@ -151,7 +151,9 @@ fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_n
     let file = FileToSend::checked("build.log", MediaType::Text, b"error at line 42\n".to_vec()).unwrap();
     let id = file.attachment.id.clone();
     elsewhere.attachment_add(&chat, &id, &file.attachment.name, file.attachment.media_type, file.data).unwrap();
-    elsewhere.session_draft(&chat, &DraftToKeep { text: "look".to_string(), files: vec![id] }, None).unwrap();
+    elsewhere
+        .session_draft(&chat, &DraftToKeep { text: "look".to_string(), files: vec![id], ..Default::default() }, None)
+        .unwrap();
 
     ui.wait("the file attached elsewhere", |ui| ui.composer_text() == "look" && ui.attached() == ["build.log"]);
     let pane = ui.pane().unwrap();
@@ -226,7 +228,9 @@ fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx
     let files = kept_files(&client, &next).into_iter().map(|file| file.id).collect();
     let records = ui.view().feed().unwrap();
 
-    client.session_draft(&next, &DraftToKeep { text: "look at this".to_string(), files }, None).unwrap();
+    client
+        .session_draft(&next, &DraftToKeep { text: "look at this".to_string(), files, ..Default::default() }, None)
+        .unwrap();
     client.session_close(&showing).unwrap();
     // Both in client-core before the pane hears of either.
     wait_until("client-core to hear of both", || {

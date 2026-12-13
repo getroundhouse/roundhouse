@@ -95,7 +95,7 @@ impl LiveSession {
         device: Option<&ClientDevice>,
     ) -> Result<Session, ApiError> {
         let compaction =
-            read_as_compaction(&prompt, &PromptFrom::Person, self.compaction_claims(&*self.hub()?).as_ref());
+            read_as_compaction(&prompt, &PromptFrom::Person, self.available_claims(&*self.hub()?).as_ref());
         let refused = if prompt.spoken {
             has_the_conversation(&self.state.lock().interaction, device).err()
         } else if compaction.is_some() && self.unable_to_compact() == Some(Unable::NothingYet) {
@@ -174,7 +174,7 @@ impl LiveSession {
         text: String,
     ) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        let (id, claims) = (self.id.clone(), self.compaction_claims(&hub));
+        let (id, claims) = (self.id.clone(), self.available_claims(&hub));
         let read = move |queued: &QueuedPrompt| read_as_compaction(&queued.prompt, &queued.from, claims.as_ref());
         let changed = {
             let _not_while_sending = self.queue_lock.lock().await;
@@ -226,7 +226,7 @@ impl LiveSession {
                 return;
             }
             let id = self.id.clone();
-            let next = match hub.blocking(move |store| store.first_queued(&id)).await {
+            let mut next = match hub.blocking(move |store| store.first_queued(&id)).await {
                 Ok(Some(next)) => next,
                 Ok(None) => return,
                 Err(e) => {
@@ -238,6 +238,7 @@ impl LiveSession {
                     );
                 }
             };
+            next.prompt.separate_turn = true;
             match self.send_from_queue(&hub, next, Sending::Queued).await {
                 Ok(to_deliver) => to_deliver,
                 Err(e) => {

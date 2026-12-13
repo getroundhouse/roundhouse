@@ -188,7 +188,7 @@ The isolation follows the scripted Claude trials in [conformance.md](conformance
 
 - Start the CLI with an allowlisted environment, a scratch `HOME` and an existing scratch `CODEX_HOME`. A missing `CODEX_HOME` directory makes app-server exit before initialization. Keep the scratch git repository outside all checkouts, so their instructions don't reach the model.
 - Use macOS `sandbox-exec` to deny outbound networking except the stand-in's loopback port, and to deny reading or writing the person's home except for reading the installed CLI release. Keep proxy variables pointed at a refusing loopback port, with only the scripted API bypassing them. The sandbox was checked to refuse access to the person's home directory and a separate listening loopback port while allowing the scripted API.
-- Set `features.memories=false` and `features.goals=false`, including in `thread/start.config`. These overrides were accepted; the absence of every memory or goal side effect wasn't independently established. Use `analytics.enabled=false`, not `features.analytics`, which this CLI warns is unrecognized.
+- The trial disabled both memories and goals. Roundhouse keeps memories off and enables [goals](#thread-goals) for chats at launch and in the thread config. Title generation keeps goals off. Use `analytics.enabled=false`, not `features.analytics`, which this CLI warns is unrecognized.
 - Keep synthetic wire captures apart from real trials. A scripted provider and isolated home are what make a capture synthetic; filtering a real capture for a few known fields doesn't establish that it's safe to keep.
 
 ## Automatic titles
@@ -278,6 +278,20 @@ Read from 0.170.0 against a scripted model, with the isolation of the conformanc
 
 What isn't established: whether Codex takes a steer while it's still compacting, and what it does with a compaction asked while a turn goes on, which the hub doesn't ask.
 
+## Thread goals
+
+**Setting an active goal can start work without a prompt.** On 0.177.4 with a scripted model, `thread/goal/set` on an idle thread started a turn. Codex started another after `turn/completed` while the goal was still active. Setting one during a turn let that turn finish first.
+
+- **The process and thread settings both matter.** With `features.goals=false` on the process, the goal methods returned `-32600` even when enabled on the thread. With goals disabled only on the thread, setting a goal returned `active` but no turn started before the trial cleared it. With both overrides omitted, work started.
+- **A literal `/goal` in `turn/start` reached the model as text.** Even with goals enabled, the scripted model could answer without setting a goal.
+- **Read the current goal with `thread/goal/get`.** It returns `goal: null` when there's none. `thread/goal/updated` carries the whole [goal](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/app-server-protocol/schema/typescript/v2/ThreadGoal.ts) and a nullable `turnId`. The goal gives the objective, status, optional token budget, tokens used, seconds used and creation and update times. There's no turn count or link to a plan step.
+- **Change only what's needed.** [Set](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/app-server-protocol/schema/typescript/v2/ThreadGoalSetParams.ts) takes `threadId` and optional `objective`, `status`, `tokenBudget` and `origin`. Use `origin: "user"` for an explicit user action. Setting `status` to `active` resumed a paused goal. Changing only its objective left it paused. `thread/goal/clear` removed it and produced `thread/goal/cleared`.
+- **Interrupt and pause are separate.** `turn/interrupt` ended the turn and left the goal active. Pausing or clearing the goal let the current turn finish. A fresh process resuming a thread with an active goal received an update and started work immediately. The same CLI accepted `thread/goal/get`, `thread/goal/set` and `thread/goal/clear` on an unloaded thread. Roundhouse checks and pauses an active goal before `thread/resume`, while the thread is still unloaded.
+- **Autonomous turns use the thread settings.** A `thread/settings/update` during the first request changed the model and effort of the next goal turn. With collaboration mode set to `plan`, setting a goal returned `active` but no turn started. Returning to `default` alone didn’t start one either. Setting `active` again did.
+- **An ordinary prompt can run while the goal is open.** In one trial, a `turn/start` sent on `turn/completed` got its own turn before Codex continued the active goal. In another, the prompt ran while the goal stayed paused. The trials don't establish which turn takes precedence if both start at once.
+- **The model can change the goal.** Its `create_goal` tool produced `active` directly. Its `update_goal` tool produced `blocked` and `complete` in separate trials. Neither a proposed state nor a reason for blocking appears in the goal schema.
+- **The budget can be exceeded.** Two requests of 110 tokens took a 140-token goal to `budgetLimited` at 220. Raising the budget and setting `active` kept the usage so far. Raising only the budget left the status at `budgetLimited`, even with room to spare. Sending `tokenBudget: null` removed the limit and still left the goal waiting for resume. The [status schema](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/app-server-protocol/schema/typescript/v2/ThreadGoalStatus.ts) also lists `usageLimited`, which the trials didn't exercise.
+
 ## A turn's changes and its plan
 
 Read from 0.170.0 against a scripted model, as compacting was, and from its generated schema.
@@ -285,7 +299,12 @@ Read from 0.170.0 against a scripted model, as compacting was, and from its gene
 | Observed | Roundhouse rule |
 |---|---|
 | `turn/diff/updated` says, with its `threadId` and `turnId`, everything the turn has changed so far, as one `diff` in git's form: a `diff --git` header for each file, `new file mode` for one it made, `deleted file mode` for one it removed, `rename from` and `rename to` for one it moved, then the file's hunks. A scripted turn that edited one file and made another sent it three times, twice the same | Roundhouse doesn't read it, and asks Codex not to send it, as below. The turn's file changes, and the worktree, say what it changed |
-| `turn/plan/updated` says the turn's plan, whole: an optional `explanation`, and `plan`, a list of steps, each with its `step` and a `status` of `pending`, `inProgress` or `completed`. It comes of the `update_plan` tool, which the scripted model wasn't offered in the default mode, so it wasn't seen | The adapter reports it as the chat's to-do list, with the explanation as its note, and a subagent's thread's plan not at all. A status it doesn't know is kept as unknown |
+| `turn/plan/updated` says the turn's plan, whole. It carries an optional `explanation` and a `plan` of steps, each with its `step` and a `status` of `pending`, `inProgress` or `completed` | The adapter reports it as the chat's to-do list, with the explanation as its note, and a subagent's thread's plan not at all. A status it doesn't know is kept as unknown |
+
+**A thread's goal and a turn's checklist can each exist without the other.** On 0.177.4 with a scripted model, the [checklist tool](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/config/mod.rs#L2946-L2952) was absent by default, even with an active goal.
+
+- With `tools.update_plan.enabled=true` in `thread/start`'s config, calling `update_plan` produced `turn/plan/updated` both with and without a goal. With a goal, the [continuation instructions](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/goal/templates/goals/continuation.md#L23-L24) encouraged the tool for multi-step work. Completing every step left the goal active and Codex started another turn.
+- [Plan mode](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/tools/handlers/plan.rs#L85-L89) rejected the call even with the tool enabled. Its proposed plan is text, separate from the checklist.
 
 ### Notifications it doesn't use
 

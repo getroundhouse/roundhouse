@@ -26,7 +26,10 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
 
     drafts.attach(FilesFor::Chat(session.id.clone()), log.clone());
     let files = vec![log.attachment.id.clone(), never_given.attachment.id.clone()];
-    drafts.set(DraftChange::Composer(session.id.clone(), DraftToKeep { text: "look".to_string(), files }));
+    drafts.set(DraftChange::Composer(
+        session.id.clone(),
+        DraftToKeep { text: "look".to_string(), files, ..Default::default() },
+    ));
     drafts.flushed().recv().unwrap();
 
     daemon.kill_hub();

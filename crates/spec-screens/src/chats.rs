@@ -346,3 +346,15 @@ pub fn steps_done() -> TodoList {
         note: None,
     }
 }
+
+pub fn goal() -> protocol::capability::turns::Goal {
+    protocol::capability::turns::Goal {
+        created_at: Some(17),
+        objective: "Show PR status at both sidebar widths without covering the branch name.".into(),
+        status: protocol::capability::turns::GoalStatus::Active,
+        used_tokens: 8420,
+        budget_tokens: Some(20000),
+        used_seconds: Some(372),
+        turns: None,
+    }
+}

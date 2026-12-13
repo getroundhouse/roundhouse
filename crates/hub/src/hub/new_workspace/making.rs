@@ -162,7 +162,7 @@ impl Hub {
             Some(unchosen) => Err(unchosen),
         };
         let Err(error) = sent else { return (session, None, true) };
-        let draft = DraftToKeep { text: made_of.text.clone(), files: made_of.files.clone() };
+        let draft = DraftToKeep { text: made_of.text.clone(), files: made_of.files.clone(), ..Default::default() };
         // Typed as it's kept, since nothing else has been typed in a chat that's only now made.
         match self.session_draft(session.id.clone(), draft, None).await {
             Ok(kept) => (kept, Some(UnsentPrompt { error, in_composer: true }), true),

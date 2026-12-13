@@ -20,7 +20,7 @@ area! { "a turn";
     /// The agent starts turns by itself, with no prompt, and says why as one starts, when it can tell then.
     OwnTurns => own_turns: Claimed,
     /// The agent works toward a chat's goal across turns, starting them by itself, and reports the goal whenever it
-    /// changes. The agent can propose one, which the person accepts by setting it.
+    /// changes. It accepts a new goal, pause, resume, a change of token budget and clearing the goal.
     Goals => goals: Claimed,
     /// A turn can review changes rather than make them. The hub records the request before it's sent, and the agent
     /// takes or drops it, as it does a prompt. The review is the turn's reply.
@@ -86,14 +86,32 @@ pub enum OwnTurn {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Goal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<i64>,
     pub objective: String,
     pub status: GoalStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget_tokens: Option<u64>,
     #[serde(default)]
     pub used_tokens: u64,
-    #[serde(default)]
-    pub turns: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns: Option<u32>,
+}
+
+/// A control applies to the goal the person saw. A replacement can be created in the same second.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct GoalTarget {
+    pub created_at: Option<i64>,
+    pub objective: String,
+    pub status: GoalStatus,
+}
+
+impl Goal {
+    pub fn target(&self) -> GoalTarget {
+        GoalTarget { created_at: self.created_at, objective: self.objective.clone(), status: self.status }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

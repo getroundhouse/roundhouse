@@ -356,6 +356,18 @@ impl Hub {
         done.await.map_err(|_| internal("the session has stopped"))?
     }
 
+    pub(crate) async fn session_goal(
+        self: &Arc<Self>,
+        id: SessionId,
+        change: protocol::client::agent::GoalChange,
+    ) -> Result<(), ApiError> {
+        let session = self.live_session(&id).await?;
+        let (reply, done) = oneshot::channel();
+        let stopped = session.stops.subscribe();
+        session.command(Command::Goal { change, reply, stopped }).await?;
+        done.await.map_err(|_| internal("the session has stopped"))?
+    }
+
     pub(crate) async fn session_reload_tool_server(
         self: &Arc<Self>,
         id: SessionId,
@@ -378,7 +390,8 @@ impl Hub {
 
     pub(crate) async fn session_cancel(self: &Arc<Self>, id: SessionId) -> Result<(), ApiError> {
         let session = self.live_session(&id).await?;
-        // A prompt waiting on setup holds this session's commands, so stopping has to reach setup directly.
+        // Withdraw pending goals before cancelling setup can release them.
+        session.stops.send_replace(());
         self.cancel_setup(&session.workspace_id);
         let (reply, done) = oneshot::channel();
         session.command(Command::Cancel { reply }).await?;

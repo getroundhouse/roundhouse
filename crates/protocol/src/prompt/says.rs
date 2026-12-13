@@ -18,6 +18,9 @@ pub struct Prompt<F> {
     /// so a prompt from before it was said was typed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spoken: bool,
+    /// The hub took this from the queue between turns. If the agent has started another, wait for its end.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub separate_turn: bool,
 }
 
 impl<F> Prompt<F> {
@@ -26,7 +29,7 @@ impl<F> Prompt<F> {
     }
 
     pub fn carrying(text: impl Into<String>, files: Vec<F>) -> Self {
-        Self { text: text.into(), files, spoken: false }
+        Self { text: text.into(), files, spoken: false, separate_turn: false }
     }
 
     #[must_use]
@@ -53,11 +56,11 @@ impl<F> Prompt<F> {
     }
 
     pub fn with_files<G>(self, files: Vec<G>) -> Prompt<G> {
-        Prompt { text: self.text, files, spoken: self.spoken }
+        Prompt { text: self.text, files, spoken: self.spoken, separate_turn: self.separate_turn }
     }
 
     pub fn carrying_too<G>(&self, files: Vec<G>) -> Prompt<G> {
-        Prompt { text: self.text.clone(), files, spoken: self.spoken }
+        Prompt { text: self.text.clone(), files, spoken: self.spoken, separate_turn: self.separate_turn }
     }
 }
 

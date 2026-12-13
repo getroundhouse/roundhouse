@@ -49,14 +49,14 @@ fn a_change_refused_for_one_typed_after_it_leaves_the_hubs_draft_though_this_cli
     let (client, _) = hub(&dir.path().join("hub.sock"), Answer::TypedLaterElsewhere);
     let drafts = Drafts::start(&client);
     let hubs = told("a", 3, "typed before");
-    assert_eq!(drafts.take_composer(&hubs), "typed before");
+    assert_eq!(drafts.take_composer(&hubs).text, "typed before");
 
     drafts.typed(DraftChange::Composer(chat("a"), DraftToKeep::new("typed on the train")));
 
     drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
     assert!(!drafts.unkept(&DraftKey::Composer(chat("a"))), "the hub answered, so nothing's on its way");
     assert!(drafts.from_elsewhere(&KeptDraft::composer(&hubs)), "the hub's draft shows, though it's what was agreed");
-    assert_eq!(drafts.take_composer(&hubs), "typed before");
+    assert_eq!(drafts.take_composer(&hubs).text, "typed before");
     assert!(!drafts.from_elsewhere(&KeptDraft::composer(&hubs)), "and once it's taken, it's this client's again");
 }
 

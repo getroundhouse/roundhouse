@@ -26,7 +26,8 @@ impl Store {
         let mut writer = lock(&self.writer);
         let conn = writer.transaction()?;
         let files = named_on(&conn, &FileFor::Session(id.clone()), &draft.files)?;
-        let kept = draft_column(&Draft { text: draft.text.clone(), files })?;
+        let kept =
+            draft_column(&Draft { text: draft.text.clone(), files, goal_budget_tokens: draft.goal_budget_tokens })?;
         let now = self.clock.now_ms();
         let typed = typed_at_ms.map_or(now, |at| at.min(now));
         // Only a change that says when it was typed can be typed earlier. One that doesn't, as the hub keeps a new

@@ -55,6 +55,7 @@ pub(super) struct Shown {
     pub(super) session: Session,
     pub(super) transcript: Entity<Transcript>,
     pub(super) todos: Option<TodoList>,
+    pub(super) goal: client_ui::goals::Bar,
     pub(super) steps: client_ui::StepsTrayState,
     _events: Subscription,
 }
@@ -80,6 +81,9 @@ impl ChatView {
         });
         let typing = cx.subscribe(&composer, |chat, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
+                if let Some(shown) = &mut chat.shown {
+                    shown.goal.typed(&chat.composer.read(cx).value());
+                }
                 chat.keep_typed(false, cx);
                 cx.notify();
             }
@@ -130,6 +134,9 @@ impl ChatView {
         if let Some(shown) = &mut self.shown {
             if let Some(session) = records.session(&shown.session.id) {
                 shown.session.clone_from(session);
+            }
+            if shown.goal.sync(records, &shown.session, self.hub.round()) {
+                cx.notify();
             }
             shown.transcript.update(cx, |transcript, cx| transcript.records_changed(records, cx));
         }
@@ -206,9 +213,6 @@ impl ChatView {
         self.end_dictation(cx);
         let typed = !self.composer.read(cx).value().trim().is_empty();
         let keep_typed = self.shown.is_none() && typed && session.draft.text.is_empty();
-        if !keep_typed {
-            self.take_draft(&session);
-        }
         let (hub, records, feed) = (self.hub.clone(), self.feed.snapshot(), self.feed.clone());
         let agent = self.agents.of(session.agent);
         let transcript = cx.new(|cx| {
@@ -221,9 +225,13 @@ impl ChatView {
         let todos = records.todos(&session).filter(|list| !list.items.is_empty()).cloned();
         let mut steps = client_ui::StepsTrayState::default();
         steps.sync(todos.as_ref());
-        self.shown = Some(Shown { session, transcript, todos, steps, _events: events });
+        let mut goal = client_ui::goals::Bar::default();
+        goal.sync(&records, &session, self.hub.round());
+        self.shown = Some(Shown { session, transcript, todos, steps, goal, _events: events });
         if keep_typed {
             self.keep_typed(true, cx);
+        } else {
+            self.take_draft();
         }
         self.showing_changed(cx);
         self.models.reset();
@@ -290,6 +298,7 @@ impl Render for ChatView {
                 })
             })
             .child(body)
+            .children(self.goal_heading(window, cx))
             .children(self.steps_tray(window, cx))
             .child(self.composer_row(crate::safe_area::insets(window, cx).effective().bottom, window, cx))
             .children(sheet)

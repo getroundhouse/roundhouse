@@ -1,4 +1,3 @@
-use client_core::records::Snapshot;
 use gpui_kit::{AnyElement, Context, Window};
 use protocol::model::SessionId;
 
@@ -39,12 +38,5 @@ impl WorkspacePane {
         let todos = self.shown.session(id).and_then(|session| self.shown.all().todos(session)).cloned();
         self.held(id).steps.toggle(todos.as_ref());
         cx.notify();
-    }
-
-    pub(super) fn sync_steps_state(&mut self, records: &Snapshot) {
-        for (id, chat) in &mut self.chats {
-            let todos = self.shown.session(id).and_then(|session| records.todos(session));
-            chat.steps.sync(todos);
-        }
     }
 }

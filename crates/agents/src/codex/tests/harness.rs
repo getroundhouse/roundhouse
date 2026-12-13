@@ -36,6 +36,10 @@ impl Harness {
 
     /// Its pid file is the room's.
     pub(super) fn with_options(rules: &Value, options: AgentOptions) -> Self {
+        Self::starting(rules, options, Start::New { conversation: None })
+    }
+
+    pub(super) fn starting(rules: &Value, options: AgentOptions, start: Start) -> Self {
         let room = tempfile::tempdir().unwrap();
         let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
@@ -49,7 +53,7 @@ impl Harness {
             run: RunId::new(1),
             agent: AgentKind::Codex,
             cwd: room.path().to_string_lossy().into_owned(),
-            start: Start::New { conversation: None },
+            start,
             settings,
             env: Vec::new(),
             tools_token: None,

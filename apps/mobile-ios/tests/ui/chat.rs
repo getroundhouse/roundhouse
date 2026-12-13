@@ -214,7 +214,18 @@ fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_t
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     let first = phone.chat_shown().unwrap();
-    phone.type_into("composer", "half a thought");
+    let mut claims = protocol::capability::Capabilities::default();
+    claims.turns.goals = Some(protocol::capability::Claimed {});
+    hub.update_session(&first, |s| {
+        s.agent_capabilities = Some(protocol::model::RunCapabilities::new(protocol::model::RunId::new(1), claims));
+    });
+    phone.type_into("composer", "/goal Check the sidebar");
+    phone.wait("goal draft", |phone| phone.has("add-budget"));
+    phone.tap("add-budget");
+    phone.type_into("tokens", "28000");
+    phone.tap("save-budget");
+    phone.wait("applied", |phone| phone.has("edit-budget"));
+    phone.wait("the saved limit", |_| hub.session(&first).unwrap().draft.goal_budget_tokens == Some(28_000));
     // So the new chat is made after the first, as it would be on a clock that moves.
     hub.advance_clock(1_000);
 
@@ -228,7 +239,9 @@ fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_t
     phone.tap("chats");
     phone.choose("Untitled");
     phone.wait("the first chat, with what was typed in it", |phone| {
-        phone.chat_shown().as_ref() == Some(&first) && phone.typed() == "half a thought"
+        phone.chat_shown().as_ref() == Some(&first)
+            && phone.typed() == "/goal Check the sidebar"
+            && phone.has("edit-budget")
     });
 }
 
@@ -241,7 +254,8 @@ fn a_draft_typed_in_another_client_shows_in_the_composer(cx: &mut TestAppContext
     let chat = phone.chat_shown().unwrap();
 
     let elsewhere = client_core::Drafts::start(&hub.connect("desktop").unwrap());
-    let draft = protocol::model::DraftToKeep { text: "typed on the desktop".into(), files: Vec::new() };
+    let draft =
+        protocol::model::DraftToKeep { text: "typed on the desktop".into(), files: Vec::new(), ..Default::default() };
     elsewhere.set(client_core::DraftChange::Composer(chat, draft));
 
     phone.wait("the other client's draft", |phone| phone.typed() == "typed on the desktop");

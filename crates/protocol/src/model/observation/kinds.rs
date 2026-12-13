@@ -7,6 +7,7 @@ use super::{
 use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
+use crate::capability::turns::Goal;
 use crate::model::{
     AccountId, Branches, ChangeSummary, ContextUsage, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId,
     GithubUser, GithubUsername, Level, LineCounts, ModelListKey, ProviderDeclaration, ProviderName, Reach,
@@ -61,6 +62,8 @@ pub enum Observation {
     AccountLimits { account: AccountId, limits: Observed<Vec<UsageLimit>>, rev: Rev },
     /// Of the current run. Never current, since only the agent says it, as it works.
     SessionContext { session_id: SessionId, context: Observed<ContextUsage>, rev: Rev },
+    /// The thread's last reported goal, including a known absence after clearing it.
+    SessionGoal { session_id: SessionId, goal: Observed<Option<Goal>>, rev: Rev },
     /// Of the current run, and never current.
     SessionTodos { session_id: SessionId, todos: Observed<TodoList>, rev: Rev },
     /// Of the current run, and gone as that run ends and as another starts. Never current.
@@ -142,6 +145,9 @@ pub enum ObservationKey {
     SessionContext {
         session_id: SessionId,
     },
+    SessionGoal {
+        session_id: SessionId,
+    },
     SessionTodos {
         session_id: SessionId,
     },
@@ -203,6 +209,9 @@ impl Observation {
             Observation::SessionContext { session_id, .. } => {
                 ObservationKey::SessionContext { session_id: session_id.clone() }
             }
+            Observation::SessionGoal { session_id, .. } => {
+                ObservationKey::SessionGoal { session_id: session_id.clone() }
+            }
             Observation::SessionTodos { session_id, .. } => {
                 ObservationKey::SessionTodos { session_id: session_id.clone() }
             }
@@ -243,6 +252,7 @@ impl Observation {
             | Observation::AccountIdentity { rev, .. }
             | Observation::AccountLimits { rev, .. }
             | Observation::SessionContext { rev, .. }
+            | Observation::SessionGoal { rev, .. }
             | Observation::SessionTodos { rev, .. }
             | Observation::SessionToolServers { rev, .. }
             | Observation::SessionCache { rev, .. }
@@ -282,6 +292,7 @@ impl ObservationKey {
             | ObservationKey::WorkspaceBranches { workspace_id } => Some(Level::Workspace { id: workspace_id.clone() }),
             ObservationKey::Reference { reference } => Some(Level::Reference { reference: reference.clone() }),
             ObservationKey::SessionContext { session_id }
+            | ObservationKey::SessionGoal { session_id }
             | ObservationKey::SessionTodos { session_id }
             | ObservationKey::SessionToolServers { session_id }
             | ObservationKey::WaitRead { session_id, .. } => Some(Level::Session { id: session_id.clone() }),

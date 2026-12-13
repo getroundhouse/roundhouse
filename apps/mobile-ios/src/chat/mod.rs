@@ -5,6 +5,7 @@ mod chats;
 mod composer;
 mod dictating;
 mod draft;
+mod goals;
 mod over;
 mod reading;
 mod settings;

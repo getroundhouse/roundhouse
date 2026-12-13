@@ -190,6 +190,13 @@ fn every_request_for_a_sessions_agent_keeps_its_form() {
         r#"{"method":"session_compact","id":"s","keeping":"The API"}"#,
     );
     asked(
+        ClientRequest::SessionGoal(agent::SessionGoal {
+            id: "s".into(),
+            change: agent::GoalChange::Start { objective: "Fix the build".into(), budget_tokens: Some(2000) },
+        }),
+        r#"{"method":"session_goal","id":"s","change":{"action":"start","objective":"Fix the build","budget_tokens":2000}}"#,
+    );
+    asked(
         ClientRequest::SessionReloadToolServer(agent::SessionReloadToolServer {
             id: "s".into(),
             server: "Linear_Northwind".into(),
