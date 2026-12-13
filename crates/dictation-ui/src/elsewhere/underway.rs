@@ -139,7 +139,7 @@ fn begin(cx: &mut App) {
     }
     let hearing = cx.spawn(async move |cx| {
         while let Ok(update) = updates.recv_async().await {
-            cx.update(|cx| heard(update, cx));
+            cx.update(|cx| heard(update, &updates, cx));
         }
         cx.update(ended);
     });
@@ -163,9 +163,9 @@ fn strip_opened(begun: u64, strip: Floating, cx: &mut App) {
     }
 }
 
-fn heard(update: dictation::Update, cx: &mut App) {
+fn heard(update: dictation::Update, more: &flume::Receiver<dictation::Update>, cx: &mut App) {
     let Some(Underway::Dictating(said)) = cx.global_mut::<Elsewhere>().underway.as_mut() else { return };
-    match said.dictating.heard(update, strip::AT) {
+    match said.dictating.heard(update, more, strip::AT) {
         Some(Heard::Final(text)) => said.finals.push(text),
         // Said to the log as it's heard, and there's nowhere else to say it.
         Some(Heard::Nothing | Heard::Failed(_)) | None => {}

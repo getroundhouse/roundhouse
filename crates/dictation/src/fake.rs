@@ -9,7 +9,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use crate::pauses::level_db;
-use crate::{Engine, EngineError, Heard, Hints, Language, Listening, Samples};
+use crate::{Engine, EngineError, Heard, Hints, Language, Listening, Samples, Session};
 
 const WORD: Samples = Samples::from_millis(300);
 
@@ -161,20 +161,23 @@ impl Engine for FakeEngine {
         self.longest
     }
 
-    fn listen(&self, hints: &Hints, language: Language) -> Box<dyn Listening + '_> {
+    fn session(&self, hints: &Hints, language: Language) -> Session<'_> {
         *self.last_asked.lock() = (hints.clone(), language);
-        Box::new(FakeListening {
+        let live = Box::new(FakeListening {
             engine: self,
             hints: hints.clone(),
             audio: Vec::new(),
             bursts: Bursts::default(),
             words: Vec::new(),
             told: 0,
-        })
+        });
+        let hints = hints.clone();
+        Session { live, finalizer: Box::new(move |piece| self.transcribe(piece, &hints)) }
     }
+}
 
-    fn transcribe(&self, piece: &[f32], hints: &Hints, language: Language) -> Result<String, EngineError> {
-        *self.last_asked.lock() = (hints.clone(), language);
+impl FakeEngine {
+    fn transcribe(&self, piece: &[f32], hints: &Hints) -> Result<String, EngineError> {
         if self.whole == Whole::Failing {
             return Err(EngineError("the model's files are damaged".to_string()));
         }
@@ -349,7 +352,7 @@ mod tests {
         let audio = engine.saying("fix the test.");
         // Finish during the last tone, with half a frame still in the buffer.
         let audio = &audio[..audio.len() - BETWEEN_WORDS.0 - STEP / 2];
-        let mut listening = engine.listen(&Hints::default(), Language::Auto);
+        let mut listening = engine.session(&Hints::default(), Language::Auto).live;
 
         let mut heard: Vec<_> = audio.chunks(STEP - 3).flat_map(|chunk| listening.hear(chunk).unwrap()).collect();
         heard.extend(listening.finish().unwrap());

@@ -1,29 +1,78 @@
-use super::support::{SCRIPT, dictation, feed, final_text, hearing, the_rest, until};
-use crate::dictation::{Ending, Update};
+use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, finalized, finals, hearing, the_rest, until};
+use super::watched::{Gate, Watch, Watched};
+use crate::dictation::{Dictation, Ending, Update};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Samples};
 
 #[test]
-fn live_text_grows_as_words_are_said_and_a_sentence_turns_final_once_the_next_begins() {
+fn the_next_words_appear_while_the_previous_sentence_is_still_being_made_final() {
     let engine = FakeEngine::new(SCRIPT);
     let audio = engine.saying("fix the flaky test. / run it again");
-    let dictation = dictation(engine);
+    let (before, after) = audio.split_at(engine.saying("fix the flaky test. / run it").len());
+    let (gate, at_gate, open) = Gate::new();
+    let (watch, _) = Watch::new();
+    let dictation = Dictation::start(
+        move || Ok(Box::new(Watched { engine: engine.clone(), watch: watch.clone(), gate: Some(gate.clone()) })),
+        KEEP,
+    )
+    .unwrap();
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
 
-    feed(&recording, &audio);
-
-    let first = until(&updates, &final_text("Fix the flaky test."));
+    feed(&recording, before);
+    at_gate.recv_timeout(TIMEOUT).unwrap();
+    let first = until(&updates, &hearing("fix the flaky test. run"));
     assert!(first.contains(&hearing("fix the")), "{first:?}");
     assert!(first.contains(&hearing("fix the flaky test")), "{first:?}");
-    // Only once the next word is heard, which the full stop the live text gives comes with.
-    assert!(!first.iter().any(|u| matches!(u, Update::Hearing(text) if text.contains("run"))), "{first:?}");
-    // The full stop was the sentence's, so the live text starts with the next word. The last word is still held back,
-    // as the model holds back what it hasn't heard the end of.
-    assert_eq!(until(&updates, &hearing("run it")), [hearing("run"), hearing("run it")]);
+
+    feed(&recording, after);
+    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), hearing("fix the flaky test. run it"));
+
+    // The sentence turns final without waiting for any more audio. Only the next words stay live.
+    drop(open);
+    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), finalized("Fix the flaky test.", "run it"));
 
     recording.stop();
 
-    assert_eq!(the_rest(&updates), [final_text("Run it again."), hearing(""), Update::Ended(Ending::Heard)]);
+    assert_eq!(
+        the_rest(&updates),
+        [hearing("run it again"), finalized("Run it again.", ""), Update::Ended(Ending::Heard)]
+    );
+}
+
+#[test]
+fn stopping_flushes_the_live_words_even_with_two_sentences_waiting_for_final_text() {
+    let engine = FakeEngine::new(SCRIPT);
+    let audio = engine.saying("fix the test. / run it. / please run it again");
+    let (before, after) = audio.split_at(engine.saying("fix the test. / run it. / please run").len());
+    let (gate, at_gate, open) = Gate::new();
+    let (watch, _) = Watch::new();
+    let dictation = Dictation::start(
+        move || Ok(Box::new(Watched { engine: engine.clone(), watch: watch.clone(), gate: Some(gate.clone()) })),
+        KEEP,
+    )
+    .unwrap();
+    let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
+
+    feed(&recording, before);
+    at_gate.recv_timeout(TIMEOUT).unwrap();
+    until(&updates, &hearing("fix the test. run it. please"));
+    feed(&recording, after);
+    until(&updates, &hearing("fix the test. run it. please run it"));
+
+    recording.stop();
+    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), hearing("fix the test. run it. please run it again"));
+    assert!(at_gate.is_empty(), "only one sentence is being heard whole");
+
+    drop(open);
+    assert_eq!(
+        the_rest(&updates),
+        [
+            finalized("Fix the test.", "run it. please run it again"),
+            finalized("Run it.", "please run it again"),
+            finalized("Please run it again.", ""),
+            Update::Ended(Ending::Heard),
+        ]
+    );
 }
 
 #[test]
@@ -37,8 +86,11 @@ fn a_hyphenated_hint_heard_as_words_is_written_as_hinted_live_and_final() {
     let live = until(&updates, &hearing("load sqlite-vec"));
     recording.stop();
 
-    assert!(!live.iter().any(|u| matches!(u, Update::Hearing(text) if text.contains("sqlite vec"))), "{live:?}");
-    assert!(the_rest(&updates).contains(&final_text("Load sqlite-vec now.")));
+    assert!(
+        !live.iter().any(|u| matches!(u, Update::Transcript { live: text, .. } if text.contains("sqlite vec"))),
+        "{live:?}"
+    );
+    assert!(the_rest(&updates).contains(&finalized("Load sqlite-vec now.", "")));
 }
 
 #[test]
@@ -51,11 +103,15 @@ fn a_pause_in_the_middle_of_a_sentence_ends_nothing_and_it_is_heard_whole() {
     feed(&recording, &audio);
 
     let before = until(&updates, &hearing("fix the flaky test run it"));
-    assert!(!before.iter().any(|u| matches!(u, Update::Final(_))), "{before:?}");
+    assert!(finals(&before).is_empty(), "{before:?}");
     recording.stop();
     assert_eq!(
         the_rest(&updates),
-        [final_text("Fix the flaky test run it again."), hearing(""), Update::Ended(Ending::Heard)]
+        [
+            hearing("fix the flaky test run it again"),
+            finalized("Fix the flaky test run it again.", ""),
+            Update::Ended(Ending::Heard)
+        ]
     );
 }
 
@@ -130,10 +186,13 @@ fn the_live_text_of_a_sentence_goes_once_it_is_final_however_late_it_comes() {
         recording.stop();
 
         let all = the_rest(&updates);
-        let at_final = all.iter().position(|u| *u == final_text("Fix the test.")).unwrap();
+        let at_final = all.iter().position(|u| matches!(u, Update::Transcript { final_text: Some(_), .. })).unwrap();
         let after = &all[at_final..];
-        assert!(!after.iter().any(|u| matches!(u, Update::Hearing(text) if text.contains("fix"))), "{all:?}");
-        assert!(after.contains(&final_text("Run it.")), "{all:?}");
+        assert!(
+            !after.iter().any(|u| matches!(u, Update::Transcript { live: text, .. } if text.contains("fix"))),
+            "{all:?}"
+        );
+        assert_eq!(finals(after), ["Fix the test.", "Run it."], "{all:?}");
     }
 }
 
@@ -179,7 +238,8 @@ fn a_sentence_too_long_for_the_engine_is_cut_between_words_and_goes_on_as_the_li
     feed(&recording, &audio);
     recording.stop();
 
-    let finals = finals(&the_rest(&updates));
+    let all = the_rest(&updates);
+    let finals = finals(&all);
     assert!(finals.len() >= 2, "{finals:?}");
     let words: Vec<String> =
         finals.iter().flat_map(|text| text.trim_end_matches('.').split(' ')).map(str::to_lowercase).collect();
@@ -188,8 +248,4 @@ fn a_sentence_too_long_for_the_engine_is_cut_between_words_and_goes_on_as_the_li
     let (last, before) = finals.split_last().unwrap();
     assert!(last.ends_with('.') && before.iter().all(|text| !text.ends_with('.')), "{finals:?}");
     assert!(finals[1..].iter().all(|text| text.starts_with(char::is_lowercase)), "{finals:?}");
-}
-
-fn finals(updates: &[Update]) -> Vec<String> {
-    updates.iter().filter_map(|u| if let Update::Final(text) = u { Some(text.clone()) } else { None }).collect()
 }

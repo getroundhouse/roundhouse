@@ -41,7 +41,7 @@ mod windows;
 pub use doesnt_run_here::DoesntRunHere;
 pub use engine::{HINT_BOOST, MODEL, Nemotron, OLDEST_MACOS, runs_here};
 pub use files::onnx::Precision;
-pub use hearing::{Engine, EngineError, Heard, Listening};
+pub use hearing::{Engine, EngineError, Finalizer, Heard, Listening, Session};
 pub use hints::{Hint, Hints};
 pub use language::Language;
 #[cfg(any(not(any(target_os = "macos", target_os = "ios")), feature = "testing"))]

@@ -3399,6 +3399,7 @@ version = "0.1.0"
 dependencies = [
  "fetching",
  "flume",
+ "libc",
  "logging",
  "model-asr-nemotron",
  "models",

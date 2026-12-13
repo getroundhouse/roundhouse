@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use models::ModelFiles;
 
@@ -12,7 +13,7 @@ use crate::parts::Parts;
 use crate::prompt::{LeftOut, Prompt};
 use crate::vocab::Vocabulary;
 use crate::windows::Steps;
-use crate::{DoesntRunHere, Engine, EngineError, Hints, Language, Listening, Samples, files};
+use crate::{DoesntRunHere, Engine, EngineError, Hints, Language, Samples, Session, files};
 
 /// 15 s, as Core ML's offline encoder was exported, which the ONNX encoder keeps to, so both cut a recording alike.
 pub(crate) const LONGEST: Samples = Samples::from_secs(15);
@@ -148,27 +149,29 @@ impl Engine for Nemotron {
         LONGEST
     }
 
-    fn listen(&self, hints: &Hints, language: Language) -> Box<dyn Listening + '_> {
-        Box::new(Live::new(self, hints, Prompt::of(language)))
-    }
-
-    fn transcribe(&self, piece: &[f32], hints: &Hints, language: Language) -> Result<String, EngineError> {
-        if piece.is_empty() {
-            return Ok(String::new());
-        }
-        if piece.len() > LONGEST.0 {
-            return Err(EngineError(format!("a piece of {} samples is longer than {}", piece.len(), LONGEST.0)));
-        }
+    fn session(&self, hints: &Hints, language: Language) -> Session<'_> {
         let prompt = Prompt::of(language);
-        let encoded = self.parts.encoders.encode(&self.mel, Pass::Whole, &prompt, piece, Steps(0))?;
-        let graph = self.hint_graph(hints);
-        let tokens = Decoder::new(self.left_out.of(&prompt)).decode_all(
-            &*self.parts.transducer,
-            &graph,
-            &encoded,
-            Steps(0)..encoded.made_out(),
-        )?;
-        Ok(self.vocabulary.join(tokens.into_iter().map(|token| token.id)).trim().to_string())
+        let graph = Arc::new(self.hint_graph(hints));
+        let live = Box::new(Live::new(self, graph.clone(), prompt));
+        // The live window and its timings belong to the listening thread. Both passes use the same weights.
+        let Self { parts, mel, vocabulary, left_out, .. } = self;
+        let finalizer = Box::new(move |piece: &[f32]| {
+            if piece.is_empty() {
+                return Ok(String::new());
+            }
+            if piece.len() > LONGEST.0 {
+                return Err(EngineError(format!("a piece of {} samples is longer than {}", piece.len(), LONGEST.0)));
+            }
+            let encoded = parts.encoders.encode(mel, Pass::Whole, prompt, piece, Steps(0))?;
+            let tokens = Decoder::new(left_out.of(prompt)).decode_all(
+                &*parts.transducer,
+                &graph,
+                &encoded,
+                Steps(0)..encoded.made_out(),
+            )?;
+            Ok(vocabulary.join(tokens.into_iter().map(|token| token.id)).trim().to_string())
+        });
+        Session { live, finalizer }
     }
 }
 
@@ -182,6 +185,10 @@ mod tests {
     use crate::transducer::BLANK;
     use crate::vocab::Vocabulary;
     use crate::{Engine as _, Hints, Language, Samples, Window};
+
+    fn whole(engine: &Nemotron, audio: &[f32], hints: &Hints, language: Language) -> String {
+        (engine.session(hints, language).finalizer)(audio).unwrap()
+    }
 
     #[test]
     fn short_piece_is_padded_to_the_offline_window_and_decoded_over_its_own_audio_steps() {
@@ -198,8 +205,8 @@ mod tests {
         let engine = Nemotron::standing_in(stand_in::parts_with_transducer(transducer), vocabulary);
         let one_second = vec![0.0; Samples::from_secs(1).0];
 
-        assert_eq!(engine.transcribe(&one_second, &Hints::default(), Language::Auto).unwrap(), "bat");
-        assert_eq!(engine.transcribe(&one_second, &Hints::new(["cat"]), Language::Auto).unwrap(), "cat");
+        assert_eq!(whole(&engine, &one_second, &Hints::default(), Language::Auto), "bat");
+        assert_eq!(whole(&engine, &one_second, &Hints::new(["cat"]), Language::Auto), "cat");
         assert!(calls.load(Ordering::Relaxed) < 100, "only the 1 s audio steps are decoded, not the 14 s of padding");
     }
 
@@ -224,18 +231,19 @@ mod tests {
             }
         };
         let one_second = vec![0.0; Samples::from_secs(1).0];
-        let heard = |boost| engine(boost).transcribe(&one_second, &Hints::new(["cat"]), Language::Auto).unwrap();
+        let heard = |boost| whole(&engine(boost), &one_second, &Hints::new(["cat"]), Language::Auto);
 
         assert_eq!(heard(None), "cat");
         assert_eq!(heard(Some(0.0)), "bat");
     }
 
     fn heard(engine: &Nemotron, audio: &[f32], hints: &Hints) -> (String, String) {
-        let mut listening = engine.listen(hints, Language::Auto);
+        let mut session = engine.session(hints, Language::Auto);
+        let listening = &mut session.live;
         let mut live: Vec<_> = audio.chunks(160).flat_map(|buffer| listening.hear(buffer).unwrap()).collect();
         live.extend(listening.finish().unwrap());
         let live = live.into_iter().map(|heard| heard.text).collect();
-        (live, engine.transcribe(audio, hints, Language::Auto).unwrap())
+        (live, (session.finalizer)(audio).unwrap())
     }
 
     #[test]
@@ -273,9 +281,9 @@ mod tests {
         let (parts, prompts) = stand_in::parts_noting_prompts(transducer);
         let engine = Nemotron::standing_in(parts, vocabulary);
         let one_second = vec![0.0; Samples::from_secs(1).0];
-        let whole = |language| engine.transcribe(&one_second, &Hints::default(), language).unwrap();
+        let whole = |language| whole(&engine, &one_second, &Hints::default(), language);
         let live = |language| {
-            let mut listening = engine.listen(&Hints::default(), language);
+            let mut listening = engine.session(&Hints::default(), language).live;
             let mut heard = listening.hear(&one_second).unwrap();
             heard.extend(listening.finish().unwrap());
             heard.into_iter().map(|heard| heard.text).collect::<String>().trim().to_string()
@@ -298,8 +306,9 @@ mod tests {
         let engine = Nemotron::standing_in(parts, vocabulary);
         let one_second = vec![0.0; Samples::from_secs(1).0];
 
-        engine.transcribe(&one_second, &Hints::default(), Language::Auto).unwrap();
-        let mut listening = engine.listen(&Hints::default(), Language::Auto);
+        let mut session = engine.session(&Hints::default(), Language::Auto);
+        (session.finalizer)(&one_second).unwrap();
+        let mut listening = session.live;
         listening.hear(&one_second).unwrap();
         listening.finish().unwrap();
 

@@ -11,9 +11,8 @@ use crate::{AudioIn, DictationError, Engine, EngineError, Hints, Language};
 
 type Load = Box<dyn FnMut() -> Result<Box<dyn Engine>, EngineError> + Send>;
 
-/// Dictation on this device. The engine never leaves its thread, since Core ML's models can't be shared between
-/// threads, and is let go of once unused for a while. Dropping this ends the thread once any recording it's hearing
-/// has ended.
+/// The engine stays loaded between recordings until `keep_for` passes unused. Dropping this ends the thread
+/// after the current recording.
 pub struct Dictation {
     requests: flume::Sender<Request>,
 }
@@ -110,6 +109,7 @@ fn stopped() -> EngineError {
 }
 
 fn run(mut load: Load, asked: &flume::Receiver<Request>, keep_for: Duration, capture: &Open) {
+    super::priority::prioritize_speech();
     let mut engine = None;
     loop {
         match asked.recv_timeout(keep_for) {

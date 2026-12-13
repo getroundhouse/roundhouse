@@ -15,7 +15,7 @@ impl Encoders {
         &self,
         mel: &Mel,
         pass: Pass,
-        prompt: &Prompt,
+        prompt: Prompt,
         audio: &[f32],
         first: Steps,
     ) -> Result<Encoded, EngineError> {

@@ -134,11 +134,9 @@ impl Drop for Recording {
 pub enum Update {
     /// It's first, and a recording a test feeds has none.
     Opened(InputDevice),
-    /// The live text since the last sentence turned final: all of it each time, so one missed loses nothing, and empty
-    /// once there's none.
-    Hearing(String),
-    /// One sentence's final text, or part of one too long to hear whole, in place of the live text it had.
-    Final(String),
+    /// Insert `final_text` once, if present, and replace the entire preview with `live` in the same step.
+    /// Only updates without a final sentence can be skipped.
+    Transcript { final_text: Option<String>, live: String },
     /// Everything said in it is final.
     Ended(Ending),
     /// What was final before it stays so.

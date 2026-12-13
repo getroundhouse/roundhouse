@@ -81,17 +81,24 @@ impl Buffer {
 
     pub(super) fn next(&self) -> Input {
         loop {
-            let mut state = self.state.lock();
-            if let Some(audio) = state.audio.pop_front() {
-                state.samples -= audio.len();
-                return Input::Audio(audio);
+            if let Some(input) = self.take() {
+                return input;
             }
-            if let Some(ending) = state.ending.take() {
-                return ending;
-            }
-            drop(state);
             let _ = self.ready.recv();
         }
+    }
+
+    pub(super) fn take(&self) -> Option<Input> {
+        let mut state = self.state.lock();
+        if let Some(audio) = state.audio.pop_front() {
+            state.samples -= audio.len();
+            return Some(Input::Audio(audio));
+        }
+        state.ending.take()
+    }
+
+    pub(super) fn ready(&self) -> &flume::Receiver<()> {
+        &self.ready
     }
 
     pub(super) fn accepting(&self) -> bool {

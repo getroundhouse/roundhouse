@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::attention::Pass;
@@ -7,12 +8,12 @@ use crate::hints::HintGraph;
 use crate::prompt::Prompt;
 use crate::vocab::Vocabulary;
 use crate::windows::{Place, Windows};
-use crate::{EngineError, Heard, Hints, Listening, Samples};
+use crate::{EngineError, Heard, Listening, Samples};
 
 pub(crate) struct Live<'e> {
     engine: &'e Nemotron,
     prompt: Prompt,
-    hints: HintGraph,
+    hints: Arc<HintGraph>,
     windows: Windows,
     decoder: Decoder<'e>,
     /// The audio from `kept_from` on, which windows to come can still need.
@@ -22,12 +23,11 @@ pub(crate) struct Live<'e> {
 }
 
 impl<'e> Live<'e> {
-    pub(crate) fn new(engine: &'e Nemotron, hints: &Hints, prompt: Prompt) -> Self {
+    pub(crate) fn new(engine: &'e Nemotron, hints: Arc<HintGraph>, prompt: Prompt) -> Self {
         let (audio, kept_from, heard) = (Vec::new(), Samples(0), Samples(0));
-        let hints = engine.hint_graph(hints);
         Self {
             engine,
-            decoder: Decoder::new(engine.left_out.of(&prompt)),
+            decoder: Decoder::new(engine.left_out.of(prompt)),
             prompt,
             hints,
             windows: Windows::new(engine.pace.window()),
@@ -43,7 +43,7 @@ impl<'e> Live<'e> {
         let from = (place.start.audio() - self.kept_from).0;
         let audio = &self.audio[from..from + place.audio().0];
         let pass = Pass::Live(window);
-        let encoded = self.engine.parts.encoders.encode(&self.engine.mel, pass, &self.prompt, audio, place.start)?;
+        let encoded = self.engine.parts.encoders.encode(&self.engine.mel, pass, self.prompt, audio, place.start)?;
         let steps = self.windows.decode(place, encoded.made_out());
         let tokens = self.decoder.decode_live(&*self.engine.parts.transducer, &self.hints, &encoded, steps)?;
         if let Some(wider) = self.engine.pace.timed(window, place.audio(), started.elapsed()) {
@@ -118,7 +118,7 @@ mod tests {
     fn each_step_is_heard_once_in_order_where_it_is_and_audio_no_window_needs_is_let_go_of() {
         let vocabulary = Vocabulary::parse(r#"{"0": "<unk>", "1": "▁a"}"#).unwrap();
         let engine = Nemotron::standing_in(stand_in::never_done_parts(), vocabulary);
-        let mut live = Live::new(&engine, &Hints::default(), Prompt::of(Language::Auto));
+        let mut live = Live::new(&engine, engine.hint_graph(&Hints::default()).into(), Prompt::of(Language::Auto));
         let recording = Steps(89);
 
         let mut heard = Vec::new();
@@ -143,7 +143,7 @@ mod tests {
         let silent = ScriptedTransducer(|_, _: &[usize]| vec![(BLANK, 10.0)]);
         let (parts, masked) = stand_in::windowed_parts(silent, window);
         let engine = Nemotron::standing_in(parts, Vocabulary::parse(r#"{"0": "<unk>"}"#).unwrap());
-        let mut listening = engine.listen(&Hints::default(), Language::Auto);
+        let mut listening = engine.session(&Hints::default(), Language::Auto).live;
         listening.hear(&vec![0.0; window.audio().0]).unwrap();
         let before = masked.lock().len();
 
@@ -169,7 +169,7 @@ mod tests {
         for _ in 1..TIMED {
             engine.pace.timed(Window::CORE_ML, Window::CORE_ML.audio(), Duration::from_secs(1));
         }
-        let mut live = Live::new(&engine, &Hints::default(), Prompt::of(Language::Auto));
+        let mut live = Live::new(&engine, engine.hint_graph(&Hints::default()).into(), Prompt::of(Language::Auto));
         let recording = Steps(120);
 
         let mut heard = Vec::new();

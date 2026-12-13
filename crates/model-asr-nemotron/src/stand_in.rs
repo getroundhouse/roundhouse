@@ -65,7 +65,7 @@ pub(crate) struct ScriptedTransducer<F>(pub(crate) F);
 
 impl<F> Transducer for ScriptedTransducer<F>
 where
-    F: Fn(usize, &[usize]) -> Vec<(usize, f32)>,
+    F: Fn(usize, &[usize]) -> Vec<(usize, f32)> + Sync,
 {
     fn start(&self) -> Result<PredState, EngineError> {
         Ok(PredState { joint_pred: vec![0.0; HIDDEN], hidden: Vec::new(), cell: Vec::new() })

@@ -2,7 +2,7 @@
 //! recording ends. A model holds back what it hasn't heard the end of, and hears quiet words where the level says
 //! nothing was.
 
-use super::support::{KEEP, feed, final_text, hearing, the_rest, until};
+use super::support::{KEEP, feed, finalized, hearing, the_rest, until};
 use crate::dictation::{Dictation, Ending, Update};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Engine, EngineError, Heard, Listening, Samples};
@@ -33,13 +33,13 @@ impl Engine for Telling {
         Samples::from_secs(15)
     }
 
-    fn listen(&self, _: &crate::Hints, _: crate::Language) -> Box<dyn Listening + '_> {
-        Box::new(TellingListening { words: self.0.clone(), heard: 0 })
-    }
-
-    fn transcribe(&self, piece: &[f32], _: &crate::Hints, _: crate::Language) -> Result<String, EngineError> {
-        let loud = piece.iter().any(|x| x.abs() > 0.1);
-        Ok(if loud { "Loudly said." } else { "Quietly said." }.to_string())
+    fn session(&self, _: &crate::Hints, _: crate::Language) -> crate::Session<'_> {
+        let live = Box::new(TellingListening { words: self.0.clone(), heard: 0 });
+        let finalizer = Box::new(|piece: &[f32]| {
+            let loud = piece.iter().any(|x| x.abs() > 0.1);
+            Ok(if loud { "Loudly said." } else { "Quietly said." }.to_string())
+        });
+        crate::Session { live, finalizer }
     }
 }
 
@@ -84,10 +84,7 @@ fn words_heard_where_the_level_says_nothing_was_said_still_turn_final() {
     feed(&recording, &silence(1000));
     recording.stop();
 
-    assert_eq!(
-        the_rest(&updates),
-        [hearing("quietly"), final_text("Quietly said."), hearing(""), Update::Ended(Ending::Heard)]
-    );
+    assert_eq!(the_rest(&updates), [hearing("quietly"), finalized("Quietly said.", ""), Update::Ended(Ending::Heard)]);
 }
 
 #[test]
@@ -99,10 +96,7 @@ fn a_quiet_word_given_after_its_piece_was_cut_off_as_silence_still_turns_final()
     feed(&recording, &silence(3000));
     recording.stop();
 
-    assert_eq!(
-        the_rest(&updates),
-        [hearing("quietly"), final_text("Quietly said."), hearing(""), Update::Ended(Ending::Heard)]
-    );
+    assert_eq!(the_rest(&updates), [hearing("quietly"), finalized("Quietly said.", ""), Update::Ended(Ending::Heard)]);
 }
 
 #[test]
@@ -117,12 +111,12 @@ fn sentences_turn_final_in_order_and_their_live_text_shows_until_they_do() {
 
     feed(&recording, &audio);
 
-    assert_eq!(until(&updates, &final_text("Quietly said.")), [final_text("Quietly said.")]);
-    recording.stop();
     assert_eq!(
-        the_rest(&updates),
-        [hearing("loudly"), final_text("Loudly said."), hearing(""), Update::Ended(Ending::Heard)]
+        until(&updates, &finalized("Quietly said.", "loudly")),
+        [hearing("quietly. loudly"), finalized("Quietly said.", "loudly")]
     );
+    recording.stop();
+    assert_eq!(the_rest(&updates), [finalized("Loudly said.", ""), Update::Ended(Ending::Heard)]);
 }
 
 #[test]
@@ -140,7 +134,7 @@ fn a_full_stop_given_alone_after_a_sentence_is_nothing_said() {
     // Heard whole on its own, the silence would say "Quietly said.".
     assert_eq!(
         the_rest(&updates),
-        [hearing("loudly"), hearing("loudly."), final_text("Loudly said."), hearing(""), Update::Ended(Ending::Heard)]
+        [hearing("loudly"), hearing("loudly."), finalized("Loudly said.", ""), Update::Ended(Ending::Heard)]
     );
 }
 
@@ -152,5 +146,5 @@ fn a_word_given_as_said_past_the_end_is_the_last_pieces() {
     feed(&recording, &silence(1000));
     recording.stop();
 
-    assert_eq!(the_rest(&updates), [final_text("Quietly said."), Update::Ended(Ending::Heard)]);
+    assert_eq!(the_rest(&updates), [hearing("late"), finalized("Quietly said.", ""), Update::Ended(Ending::Heard)]);
 }

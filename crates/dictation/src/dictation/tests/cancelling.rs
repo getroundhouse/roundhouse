@@ -1,6 +1,6 @@
 use flume::RecvTimeoutError;
 
-use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, final_text, the_rest, until};
+use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, finalized, hearing, the_rest, until};
 use super::watched::{Gate, Watch, Watched};
 use crate::dictation::{Dictation, Update};
 use crate::fake::FakeEngine;
@@ -13,12 +13,15 @@ fn a_cancelled_recording_says_nothing_more() {
     let dictation = dictation(engine);
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
     feed(&recording, &audio);
-    until(&updates, &final_text("Fix the test."));
+    until(&updates, &finalized("Fix the test.", "run"));
 
     recording.cancel();
 
     let rest = the_rest(&updates);
-    assert!(!rest.iter().any(|u| matches!(u, Update::Final(_) | Update::Ended(_))), "{rest:?}");
+    assert!(
+        !rest.iter().any(|u| matches!(u, Update::Transcript { final_text: Some(_), .. } | Update::Ended(_))),
+        "{rest:?}"
+    );
     assert_eq!(updates.recv_timeout(TIMEOUT), Err(RecvTimeoutError::Disconnected), "the recording's channel closes");
 }
 
@@ -50,9 +53,10 @@ fn a_recording_cancelled_while_the_engine_loads_is_not_heard_and_says_nothing_of
 }
 
 #[test]
-fn a_sentence_being_made_final_as_its_recording_is_cancelled_says_nothing_and_nothing_after_it_is_heard() {
+fn cancelling_discards_the_running_sentence_and_every_sentence_waiting_behind_it() {
     let engine = FakeEngine::new(SCRIPT);
-    let audio = engine.saying("fix the test. / run it");
+    let audio = engine.saying("fix the test. / run it. / please run");
+    let heard = audio.len();
     let ((gate, at_gate, open), (watch, _)) = (Gate::new(), Watch::new());
     let watched = watch.clone();
     let load = move || {
@@ -61,16 +65,14 @@ fn a_sentence_being_made_final_as_its_recording_is_cancelled_says_nothing_and_no
     };
     let dictation = Dictation::start(load, KEEP).unwrap();
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
-    feed(&recording, &audio);
+    recording.feed(audio);
     at_gate.recv_timeout(TIMEOUT).unwrap();
-    let heard = watch.heard();
+    until(&updates, &hearing("fix the test. run it. please"));
 
     recording.cancel();
-    open.send(()).unwrap();
+    drop(open);
 
-    let rest = the_rest(&updates);
-    assert!(!rest.iter().any(|u| matches!(u, Update::Final(_) | Update::Ended(_))), "{rest:?}");
     assert_eq!(updates.recv_timeout(TIMEOUT), Err(RecvTimeoutError::Disconnected));
-    assert!(heard < audio.len(), "what follows the first piece is still to be heard");
-    assert_eq!(watch.heard(), heard, "what was still to be heard goes unheard");
+    assert_eq!(watch.heard(), heard, "live recognition got through all three sentences");
+    assert!(at_gate.is_empty(), "the second sentence never starts");
 }

@@ -19,7 +19,7 @@ pub(crate) struct PredState {
     pub(crate) cell: Vec<f32>,
 }
 
-pub(crate) trait Transducer {
+pub(crate) trait Transducer: Sync {
     fn start(&self) -> Result<PredState, EngineError>;
     fn advance(&self, state: &PredState, token: usize) -> Result<PredState, EngineError>;
     fn project_encoder(&self, step: &[f32]) -> Result<Vec<f32>, EngineError>;

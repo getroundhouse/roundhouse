@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use super::support::{KEEP, SCRIPT, dictation, feed, the_rest};
-use crate::dictation::{Dictation, Update};
+use super::support::{KEEP, SCRIPT, dictation, feed, finals, the_rest};
+use crate::dictation::Dictation;
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Engine, EngineError, Heard, Listening, Samples};
 
@@ -39,13 +39,13 @@ impl Engine for Scripted {
         self.longest
     }
 
-    fn listen(&self, _: &crate::Hints, _: crate::Language) -> Box<dyn Listening + '_> {
-        Box::new(ScriptedListening { live: self.live.clone(), heard: Samples(0) })
-    }
-
-    fn transcribe(&self, _: &[f32], _: &crate::Hints, _: crate::Language) -> Result<String, EngineError> {
-        let mut finals = self.finals.lock();
-        Ok(if finals.is_empty() { String::new() } else { finals.remove(0).to_string() })
+    fn session(&self, _: &crate::Hints, _: crate::Language) -> crate::Session<'_> {
+        let live = Box::new(ScriptedListening { live: self.live.clone(), heard: Samples(0) });
+        let finalizer = Box::new(|_: &[f32]| {
+            let mut finals = self.finals.lock();
+            Ok(if finals.is_empty() { String::new() } else { finals.remove(0).to_string() })
+        });
+        crate::Session { live, finalizer }
     }
 }
 
@@ -76,16 +76,12 @@ fn scripted(live: &[Said], finals: &[&'static str], longest: Samples) -> Dictati
     Dictation::start(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP).unwrap()
 }
 
-fn finals_of(audio: &[f32], live: &[Said], finals: &[&'static str], longest: Samples) -> Vec<String> {
-    let dictation = scripted(live, finals, longest);
+fn finals_of(audio: &[f32], live: &[Said], expected: &[&'static str], longest: Samples) -> Vec<String> {
+    let dictation = scripted(live, expected, longest);
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);
     feed(&recording, audio);
     recording.stop();
-    finals_in(&the_rest(&updates))
-}
-
-fn finals_in(updates: &[Update]) -> Vec<String> {
-    updates.iter().filter_map(|u| if let Update::Final(text) = u { Some(text.clone()) } else { None }).collect()
+    finals(&the_rest(&updates))
 }
 
 /// Two pieces, 1.14 s of sound, a pause, and 1.14 s more, so 1.44 s and 2.16 s once cut, and 3.6 s together.
@@ -127,7 +123,7 @@ fn a_sentence_counts_all_its_pieces_against_what_the_engine_takes() {
     feed(&recording, &audio);
     recording.stop();
 
-    assert_eq!(finals_in(&the_rest(&updates)), ["Fix the flaky test", "run it again please."]);
+    assert_eq!(finals(&the_rest(&updates)), ["Fix the flaky test", "run it again please."]);
 }
 
 #[test]
@@ -140,7 +136,7 @@ fn a_sentence_after_one_cut_short_begins_with_its_own_capital() {
     feed(&recording, &audio);
     recording.stop();
 
-    let finals = finals_in(&the_rest(&updates));
+    let finals = finals(&the_rest(&updates));
     assert!(finals.len() >= 3, "{finals:?}");
     assert_eq!(finals.last().map(String::as_str), Some("Run it."), "{finals:?}");
     assert!(finals[1].starts_with(char::is_lowercase), "{finals:?}");

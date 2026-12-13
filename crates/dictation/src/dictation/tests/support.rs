@@ -48,9 +48,19 @@ pub(super) fn feed(recording: &Recording, audio: &[f32]) {
 }
 
 pub(super) fn hearing(text: &str) -> Update {
-    Update::Hearing(text.to_string())
+    Update::Transcript { final_text: None, live: text.to_string() }
 }
 
-pub(super) fn final_text(text: &str) -> Update {
-    Update::Final(text.to_string())
+pub(super) fn finalized(text: &str, live: &str) -> Update {
+    Update::Transcript { final_text: Some(text.to_string()), live: live.to_string() }
+}
+
+pub(super) fn finals(updates: &[Update]) -> Vec<String> {
+    updates
+        .iter()
+        .filter_map(|u| match u {
+            Update::Transcript { final_text, .. } => final_text.clone(),
+            Update::Opened(_) | Update::Ended(_) | Update::Failed(_) => None,
+        })
+        .collect()
 }
