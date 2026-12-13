@@ -84,7 +84,7 @@ impl Files {
             }
         };
         // Git can reject the config if an include disappears between checking the file and opening it.
-        let identity = identity.map(identity_config).unwrap_or_default();
+        let identity = identity.map_or_default(identity_config);
         replace(&self.dir.join(IDENTITY), &identity, None)?;
         replace(&self.dir.join(CONFIG), &self.config(), None)
     }
