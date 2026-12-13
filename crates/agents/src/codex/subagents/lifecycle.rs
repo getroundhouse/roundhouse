@@ -32,6 +32,7 @@ pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity:
                 if state.subagents.runs.contains_key(&subagent) {
                     return;
                 }
+                state.work(scope.parent.as_ref()).show_running(Some(call.as_str()));
                 let run = Run {
                     call: call.clone(),
                     parent: scope.parent.clone(),

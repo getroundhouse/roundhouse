@@ -46,8 +46,12 @@ async fn a_subagents_command_moves_to_the_chat_when_it_ends_and_keeps_its_result
         turn("thread", "root-turn", "inProgress"),
         terminal("thread", "root-turn", "build", "1"),
         activity("thread", "root-turn", "child", "spawn", "started", true),
+        terminal("thread", "root-turn", "parent-check", "3"),
         turn("child", "first", "inProgress"),
         terminal("child", "first", "tests", "2"),
+        terminal("child", "first", "child-check", "4"),
+        command("thread", "root-turn", "parent-check", true),
+        command("child", "first", "child-check", true),
         turn("thread", "root-turn", "completed"),
         turn("child", "first", "completed"),
         turn("child", "second", "inProgress"),
@@ -75,8 +79,8 @@ async fn a_subagents_command_moves_to_the_chat_when_it_ends_and_keeps_its_result
     assert_eq!(
         tasks,
         [
-            vec![child],
             vec![build, child],
+            vec![build, child, in_tab],
             vec![build, tests],
             vec![build, child, in_tab],
             vec![child, in_tab],

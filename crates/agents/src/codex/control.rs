@@ -246,19 +246,12 @@ async fn cancel(shared: &Shared) -> Result<(), AgentError> {
 }
 
 pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::SubagentId>) {
-    let (prompts, requests, calls) = {
+    let (prompts, requests, calls, tasks_changed) = {
         let mut state = shared.state.lock();
         let untaken_compaction =
             parent.is_none().then(|| state.compaction.take_if(|asked| asked.turn.is_none())).flatten();
-        // Commands left running are already apart from this turn's calls. A subagent can send other late results.
-        let calls = if parent.is_none() {
-            let work = state.work(None);
-            work.searches.clear();
-            work.terminals.clear();
-            work.calls.drain().map(|(id, _)| id).collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
+        // A subagent can send late results after its turn ends.
+        let (calls, tasks_changed) = if parent.is_none() { state.work(None).drop_calls() } else { (Vec::new(), false) };
         (
             {
                 let sending = state.sending;
@@ -278,6 +271,7 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
                 .map(|(id, _)| id)
                 .collect::<Vec<_>>(),
             calls,
+            tasks_changed,
         )
     };
     for prompt in prompts {
@@ -286,11 +280,11 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
     for approval_id in requests {
         shared.run.event(EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }, None).await;
     }
-    // Only the agent's own calls are dropped, since `SubagentEnded` ends a subagent's unfinished work.
-    if parent.is_none() {
-        for tool_use_id in calls {
-            shared.run.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
-        }
+    for tool_use_id in calls {
+        shared.run.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
+    }
+    if tasks_changed {
+        super::tasks::publish(shared).await;
     }
 }
 

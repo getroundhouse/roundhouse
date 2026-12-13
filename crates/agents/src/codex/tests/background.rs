@@ -25,11 +25,13 @@ fn failure(turn: &str, call: &str) -> Value {
 }
 
 #[tokio::test]
-async fn only_commands_left_running_are_listed_and_each_result_closes_just_its_call_once() {
+async fn overlapping_commands_stay_listed_across_turns_and_each_result_closes_just_its_call_once() {
     let failed = failure("root-turn", "tests");
     let output = play(vec![
         turn("thread", "root-turn", "inProgress"),
         terminal("thread", "root-turn", "quick", "1"),
+        item("thread", "root-turn", json!({"type":"userMessage"}), false),
+        json!({"method":"item/commandExecution/terminalInteraction","params":{"threadId":"thread","stdin":""}}),
         command("thread", "root-turn", "quick", true),
         terminal("thread", "root-turn", "tests", "2"),
         terminal("thread", "root-turn", "build", "3"),
@@ -60,20 +62,24 @@ async fn only_commands_left_running_are_listed_and_each_result_closes_just_its_c
     assert_eq!(claims().background.background_commands.unwrap().hears, Hears::WhenItLooks);
 }
 
-fn check_tasks(events: &[&EventBody]) {
-    let task = |call: &str| AgentTask {
-        command: Some("echo hello".into()),
-        call: Some(call.into()),
-        ..AgentTask::new(call, TaskKind::Command)
-    };
-    let lists: Vec<_> = events
+fn task(call: &str) -> AgentTask {
+    AgentTask { command: Some("echo hello".into()), call: Some(call.into()), ..AgentTask::new(call, TaskKind::Command) }
+}
+
+fn task_lists<'a>(events: &[&'a EventBody]) -> Vec<(usize, &'a [AgentTask])> {
+    events
         .iter()
+        .copied()
         .enumerate()
         .filter_map(|(index, event)| {
             let EventBody::AgentTasks { tasks, .. } = event else { return None };
-            Some((index, tasks.clone()))
+            Some((index, tasks.as_slice()))
         })
-        .collect();
+        .collect()
+}
+
+fn check_tasks(events: &[&EventBody]) {
+    let lists = task_lists(events);
     let ends: Vec<_> = events
         .iter()
         .enumerate()
@@ -82,15 +88,49 @@ fn check_tasks(events: &[&EventBody]) {
             Some(index)
         })
         .collect();
-    assert_eq!(lists.len(), 3, "{events:?}");
+    assert_eq!(lists.len(), 4, "{events:?}");
     assert_eq!(ends.len(), 2);
-    assert!(lists[0].0 < ends[0], "the turn ends with its tasks known");
-    assert_eq!(lists[0].1, [task("build"), task("tests")]);
-    assert_eq!(lists[1].1, [task("build")]);
-    assert!(lists[1].0 < ends[1] && ends[1] < lists[2].0);
-    assert!(lists[2].1.is_empty());
+    assert_eq!(lists[0].1, [task("tests")]);
+    assert!(lists[1].0 < ends[0], "the turn ends with its tasks known");
+    assert_eq!(lists[1].1, [task("build"), task("tests")]);
+    assert_eq!(lists[2].1, [task("build")]);
+    assert!(lists[2].0 < ends[1] && ends[1] < lists[3].0);
+    assert!(lists[3].1.is_empty());
     assert!(matches!(events.last(), Some(EventBody::AgentState { state: AgentRunState::Idle })));
     assert!(!events.iter().any(|e| matches!(e, EventBody::ToolCallDropped { .. })));
+}
+
+#[tokio::test]
+async fn a_command_appears_when_codex_moves_on_and_leaves_as_soon_as_it_finishes() {
+    let reasoning = json!({"type":"reasoning","id":"thinking"});
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        terminal("thread", "root-turn", "build", "1"),
+        item("thread", "root-turn", reasoning.clone(), false),
+        item("thread", "root-turn", reasoning, true),
+        terminal("thread", "root-turn", "quick", "2"),
+        command("thread", "root-turn", "quick", true),
+        command("thread", "root-turn", "build", true),
+        turn("thread", "root-turn", "completed"),
+    ])
+    .await;
+
+    let events = bodies(&output);
+    let lists = task_lists(&events);
+    let thought = events
+        .iter()
+        .position(|event| {
+            matches!(event, EventBody::Assistant { blocks, .. }
+        if matches!(blocks.as_slice(), [ContentBlock::Thinking { .. }]))
+        })
+        .unwrap();
+    let result = events.iter().position(|event| matches!(result_of(event), Some(("build", ..)))).unwrap();
+    let end = events.iter().position(|event| matches!(event, EventBody::TurnEnded { .. })).unwrap();
+    assert_eq!(lists.len(), 2);
+    assert_eq!(lists[0].1, [task("build")]);
+    assert!(lists[0].0 < thought);
+    assert!(lists[1].1.is_empty());
+    assert!(result < lists[1].0 && lists[1].0 < end);
 }
 
 fn result_of(event: &EventBody) -> Option<(&str, bool, &CommandOutput)> {
@@ -162,11 +202,12 @@ async fn cancelling_a_later_turn_leaves_the_earlier_turns_command_to_exit_by_its
             {"result":{"turn":{"id":"first"}}},turn("thread","first","inProgress"),
             item("thread","first",json!({"type":"userMessage"}),true),
             terminal("thread","first","earlier","1"),turn("thread","first","completed"),
-            turn("thread","next","inProgress"),terminal("thread","next","current","2"),
+            turn("thread","next","inProgress"),terminal("thread","next","finishing","4"),
+            terminal("thread","next","current","2"),
             command("thread","next","approved",false),request("approved")
         ]},
         {"on":"turn/interrupt","actions":[{"result":{}},failure("first","earlier"),
-            turn("thread","next","interrupted")]},
+            failure("next","finishing"),turn("thread","next","interrupted")]},
         {"on":"thread/backgroundTerminals/terminate","actions":[{"result":{"terminated":true}}]},
         {"on":"thread/backgroundTerminals/list","at":1,"actions":[{"result":{"data":[
             {"itemId":"earlier","processId":"1"},{"itemId":"current","processId":"2"}],"nextCursor":"more"}}]},
@@ -181,14 +222,18 @@ async fn cancelling_a_later_turn_leaves_the_earlier_turns_command_to_exit_by_its
     agent.cancel().await.unwrap();
 
     let mut stopped = Vec::new();
-    let mut earlier = Vec::new();
+    let mut results = Vec::new();
+    let mut lists = Vec::new();
     loop {
         let AgentOutput::Event { body, raw, .. } = h.next().await else { continue };
         if matches!(body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. }) {
             break;
         }
-        if let Some(("earlier", _, data)) = result_of(&body) {
-            earlier.push(data.ended.clone());
+        if let Some((call, _, data)) = result_of(&body) {
+            results.push((call.to_owned(), data.ended.clone()));
+        }
+        if let EventBody::AgentTasks { tasks, .. } = &body {
+            lists.push(tasks.iter().map(|task| task.id.to_string()).collect::<Vec<_>>());
         }
         if matches!(&body, EventBody::AgentOther { kind, .. } if kind == "test/request") {
             let request: serde_json::Value = serde_json::from_str(&raw.unwrap()).unwrap();
@@ -198,6 +243,7 @@ async fn cancelling_a_later_turn_leaves_the_earlier_turns_command_to_exit_by_its
         }
     }
     assert_eq!(stopped, [json!("2"), json!("3")]);
-    assert_eq!(earlier, [Ended::Exited]);
+    assert_eq!(results, [("earlier".into(), Ended::Exited), ("finishing".into(), Ended::Stopped)]);
+    assert_eq!(lists, [vec!["current", "finishing"], vec!["current"], vec![]]);
     agent.stop().await;
 }

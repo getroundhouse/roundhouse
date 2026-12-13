@@ -56,6 +56,25 @@ pub(super) enum Item {
     Unknown,
 }
 
+impl Item {
+    pub(super) fn starts_work(&self) -> bool {
+        match self {
+            Self::AgentMessage { .. }
+            | Self::Reasoning { .. }
+            | Self::Plan { .. }
+            | Self::CommandExecution(_)
+            | Self::CollabAgentToolCall(_)
+            | Self::FileChange { .. }
+            | Self::McpToolCall { .. }
+            | Self::ImageView { .. }
+            | Self::ImageGeneration(_)
+            | Self::Sleep { .. }
+            | Self::WebSearch(_) => true,
+            Self::UserMessage {} | Self::SubAgentActivity(_) | Self::ContextCompaction { .. } | Self::Unknown => false,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Status {

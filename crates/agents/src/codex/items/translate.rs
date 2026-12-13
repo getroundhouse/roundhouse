@@ -23,17 +23,14 @@ pub(in crate::codex) struct Reader<'a> {
 impl Reader<'_> {
     pub(in crate::codex) async fn item(&self, value: &Value, completed: bool, raw: String) -> Result<(), AgentError> {
         let item: Item = serde_json::from_value(value.clone())?;
-        match item {
-            Item::UserMessage {} => {
-                if completed && self.scope.parent.is_none() {
-                    let pending = self.shared.state.lock().untaken.pop_front();
-                    if let Some(pending) = pending {
-                        // Codex echoes the whole prompt. Keeping that line would copy the file into the hub's log.
-                        let raw = (!pending.may_inline_text).then_some(raw);
-                        self.shared.run.event(EventBody::PromptTaken { prompt: pending.seq }, raw).await;
-                    }
-                }
+        if !completed && item.starts_work() {
+            let changed = self.shared.state.lock().work(self.scope.parent.as_ref()).show_running(value["id"].as_str());
+            if changed {
+                tasks::publish(self.shared).await;
             }
+        }
+        match item {
+            Item::UserMessage {} => self.user_message(completed, raw).await,
             Item::AgentMessage { id, text } | Item::Plan { id, text } => {
                 if completed {
                     self.note_reply(&text, value["type"] == "plan");
@@ -83,6 +80,18 @@ impl Reader<'_> {
             Item::ContextCompaction { .. } | Item::Unknown => self.other(value, raw).await,
         }
         Ok(())
+    }
+
+    async fn user_message(&self, completed: bool, raw: String) {
+        if !completed || self.scope.parent.is_some() {
+            return;
+        }
+        let pending = self.shared.state.lock().untaken.pop_front();
+        if let Some(pending) = pending {
+            // Codex echoes the whole prompt. Keeping that line would copy the file into the hub's log.
+            let raw = (!pending.may_inline_text).then_some(raw);
+            self.shared.run.event(EventBody::PromptTaken { prompt: pending.seq }, raw).await;
+        }
     }
 
     async fn other(&self, value: &Value, raw: String) {
@@ -276,12 +285,13 @@ impl Reader<'_> {
             let work = state.work(self.scope.parent.as_ref());
             work.terminals.remove(&id);
             let background = work.background.remove(&id).is_some();
-            if !background && work.calls.remove(&id).is_none() {
+            let this_turn = work.calls.remove(&id).is_some();
+            if !this_turn && !background {
                 // A duplicate result, or a cancelled call the adapter already settled.
                 return;
             }
             // Codex reports a stopped command as failed. An earlier turn's command can exit during this cancel too.
-            if !background
+            if this_turn
                 && self.scope.parent.is_none()
                 && state.cancelling
                 && matches!(status, Status::Failed)
