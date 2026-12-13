@@ -85,6 +85,7 @@ fn started_lisbon(following: &Following) -> (Workspace, Follow) {
     let start = PendingStart {
         follow: follow.id.clone(),
         prompt: "Make the build faster".into(),
+        files: Vec::new(),
         agent: AgentKind::Claude,
         model: None,
         effort: None,

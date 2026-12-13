@@ -126,7 +126,11 @@ pub(in super::super) fn forget_drafts(conn: &Connection, id: &SessionId) -> Resu
 /// One nothing will send: it isn't in the worktree, and neither the draft, a queued prompt, nor a sent prompt names it.
 /// Those are all that can name a client's file, so the log's other events aren't read. An image from the agent is never
 /// let go of, nor is a file from before the hub knew who added it.
-fn let_go(conn: &Connection, session_id: &SessionId, id: &AttachmentId) -> Result<bool, StoreError> {
+pub(in super::super) fn let_go(
+    conn: &Connection,
+    session_id: &SessionId,
+    id: &AttachmentId,
+) -> Result<bool, StoreError> {
     let removed = conn.execute(
         "DELETE FROM attachments WHERE session_id = ?1 AND id = ?2 AND by_client AND placed_at IS NULL
              AND NOT EXISTS (

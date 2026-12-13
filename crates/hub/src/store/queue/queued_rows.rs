@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::super::follows::Judged;
 use super::super::proposals::take_back_answer_on;
 use super::super::sent::queued_by_the_person;
-use super::super::starts::prompt_removed_on;
+use super::super::starts::{let_go_of_taken_out_on, prompt_removed_on};
 use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
@@ -120,23 +120,27 @@ impl Store {
     }
 
     /// One telling the agent the answer to a proposal takes the answer back with it, in the same commit, so no answer
-    /// is kept that its agent won't be told of. One a start was to send ends the follow of the start.
+    /// is kept that its agent won't be told of. One a start was to send ends the follow of the start, and lets go of
+    /// its files, which nothing else names.
     pub fn unqueue_prompt(&self, id: &SessionId, client_msg_id: &ClientMessageId) -> Result<Unqueued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let mut queue = read_queue(&tx, id)?;
         let taken = queue.iter().position(|queued| queued.client_msg_id == *client_msg_id).map(|at| queue.remove(at));
-        let told = match &taken {
+        let mut told = match &taken {
             Some(_) => prompt_removed_on(&tx, id, client_msg_id.as_str(), self.clock.now_ms())?,
             None => Judged::default(),
         };
-        let taken_back = match taken.map(|taken| taken.from) {
+        let taken_back = match taken.as_ref().map(|taken| &taken.from) {
             Some(PromptFrom::ProposalResponse { proposal, revision }) => {
-                Some(take_back_answer_on(&tx, &proposal, revision)?)
+                Some(take_back_answer_on(&tx, proposal, *revision)?)
             }
             _ => None,
         };
         let reading = rewrite_queue(&tx, id, &queue)?;
+        if let Some(taken) = &taken {
+            told.files.extend(let_go_of_taken_out_on(&tx, id, taken)?);
+        }
         tx.commit()?;
         Ok(Unqueued { reading, taken_back, told })
     }
@@ -166,20 +170,18 @@ impl Store {
     }
 }
 
-/// Takes the prompt `client_msg_id` out of the queue, on `conn`, and says whether it was there: in the transaction that
-/// records it, or in the one that ends a start's follow before its prompt is sent.
+/// Takes the prompt `client_msg_id` out of the queue, on `conn`, and returns it if it was there: in the transaction
+/// that records it, or in the one that ends a start's follow before its prompt is sent.
 pub(in super::super) fn take_out_on(
     conn: &Connection,
     id: &SessionId,
     client_msg_id: &ClientMessageId,
-) -> Result<bool, StoreError> {
-    let queue = read_queue(conn, id)?;
-    let left: Vec<&QueuedPrompt> = queue.iter().filter(|queued| queued.client_msg_id != *client_msg_id).collect();
-    if left.len() == queue.len() {
-        return Ok(false);
-    }
-    conn.execute("UPDATE sessions SET queued = ? WHERE id = ?", params![serde_json::to_string(&left)?, id.as_str()])?;
-    Ok(true)
+) -> Result<Option<QueuedPrompt>, StoreError> {
+    let mut queue = read_queue(conn, id)?;
+    let Some(at) = queue.iter().position(|queued| queued.client_msg_id == *client_msg_id) else { return Ok(None) };
+    let taken = queue.remove(at);
+    conn.execute("UPDATE sessions SET queued = ? WHERE id = ?", params![serde_json::to_string(&queue)?, id.as_str()])?;
+    Ok(Some(taken))
 }
 
 /// Queues `prompt` on `conn`, so what else is written with it is kept with it, or not at all.

@@ -9,6 +9,7 @@ use crate::attachment_files::FileFor;
 /// Only a client's can be in a draft, so only those can a client have the hub let go of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddedBy {
+    /// A person's file, or one an agent's start carried, which is let go of as a person's is.
     Client,
     /// An image a tool sent, or one the agent's text points to.
     Agent,
@@ -30,19 +31,7 @@ impl Store {
         if session.is_none() {
             return Err(StoreError::NotFound { kind: "session", id: session_id.to_string() });
         }
-        conn.execute(
-            "INSERT INTO attachments (session_id, id, name, media_type, size_bytes, created_at_ms, by_client)
-             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, id) DO NOTHING",
-            params![
-                session_id.as_str(),
-                attachment.id.as_str(),
-                attachment.name,
-                text_of(&attachment.media_type),
-                attachment.size_bytes.cast_signed(),
-                self.clock.now_ms(),
-                by == AddedBy::Client,
-            ],
-        )?;
+        add_on(&conn, session_id, attachment, by, self.clock.now_ms())?;
         read_attachment(&conn, session_id, &attachment.id)?.ok_or_else(|| not_found(&attachment.id))
     }
 
@@ -142,6 +131,8 @@ impl Store {
         match kept_for {
             FileFor::Session(session_id) => self.add_attachment(session_id, file, by),
             FileFor::NewWorkspace => self.add_new_workspace_draft_file(file),
+            // Recorded in the start, with the rest of what it was asked for, and never one at a time.
+            FileFor::Start(_) => Err(not_found(&file.id)),
         }
     }
 
@@ -150,14 +141,42 @@ impl Store {
         match kept_for {
             FileFor::Session(session_id) => self.let_go_of_attachment(session_id, id),
             FileFor::NewWorkspace => self.let_go_of_new_workspace_draft_file(id),
+            // Let go of with the start, as `crate::store::FilesLetGo` says.
+            FileFor::Start(_) => Ok(false),
         }
     }
+}
+
+/// Adds the attachment to the session on `conn`, unless it has one with its ID already.
+pub(in super::super) fn add_on(
+    conn: &Connection,
+    session_id: &SessionId,
+    attachment: &Attachment,
+    by: AddedBy,
+    at_ms: i64,
+) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO attachments (session_id, id, name, media_type, size_bytes, created_at_ms, by_client)
+         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, id) DO NOTHING",
+        params![
+            session_id.as_str(),
+            attachment.id.as_str(),
+            attachment.name,
+            text_of(&attachment.media_type),
+            attachment.size_bytes.cast_signed(),
+            at_ms,
+            by == AddedBy::Client,
+        ],
+    )?;
+    Ok(())
 }
 
 fn file_on(conn: &Connection, kept_for: &FileFor, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
     match kept_for {
         FileFor::Session(session_id) => read_attachment(conn, session_id, id),
         FileFor::NewWorkspace => read_draft_file(conn, id),
+        // No client reads a start's files.
+        FileFor::Start(_) => Ok(None),
     }
 }
 

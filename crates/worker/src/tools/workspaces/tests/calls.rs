@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::Duration;
 
 use protocol::capability::approvals::ModeChoice;
@@ -10,12 +11,22 @@ use protocol::worker::{AskAnswer, AskReply, StartWorkspace, WorkerAsk, WorkerFra
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
-use super::calls::{START, arguments, definition, start};
-use super::said::started;
+use super::super::calls::{START, arguments, definition, start};
+use super::super::said::started;
 use crate::asks::Asks;
+use crate::tools::Caller;
 
-fn params(arguments: &Value) -> Map<String, Value> {
+pub(super) fn params(arguments: &Value) -> Map<String, Value> {
     json!({ "arguments": arguments }).as_object().unwrap().clone()
+}
+
+/// The chat `s`, whose worktree is `worktree`.
+pub(super) fn caller(worktree: &Path) -> Caller {
+    Caller {
+        listings: tokio::sync::mpsc::channel(1).0,
+        session_id: SessionId::from("s"),
+        worktree: worktree.to_path_buf(),
+    }
 }
 
 fn follow() -> Follow {
@@ -31,8 +42,18 @@ fn lisbon() -> Workspace {
 const FOLLOWING: &str = "Now following its start until its chat's agent has your prompt: roundhouse://follow/f-1. \
     To end it early, give stop_following its link.";
 
-/// With the hub answering the one ask it's sent with `reply`, the call's text and whether it failed.
+/// With the hub answering the one ask it's sent with `reply`, the call's text and whether it failed, as a chat in a
+/// worktree with no files calls it.
 async fn called(input: &Value, reply: Result<AskReply, ApiError>) -> (String, bool, WorkerAsk) {
+    called_in(Path::new("worktree"), input, reply).await
+}
+
+/// As [`called`], from a chat in `worktree`.
+pub(super) async fn called_in(
+    worktree: &Path,
+    input: &Value,
+    reply: Result<AskReply, ApiError>,
+) -> (String, bool, WorkerAsk) {
     let (frames, mut sent) = mpsc::channel(8);
     let asks = Asks::new(frames);
     let answering = async {
@@ -40,8 +61,8 @@ async fn called(input: &Value, reply: Result<AskReply, ApiError>) -> (String, bo
         asks.answer(AskAnswer { answer: id, outcome: reply.into() });
         ask
     };
-    let (session, given) = (SessionId::from("s"), params(input));
-    let (called, asked) = tokio::join!(start(&asks, &session, &given), answering);
+    let (asking, given) = (caller(worktree), params(input));
+    let (called, asked) = tokio::join!(start(&asks, &asking, &given), answering);
     (called.text, called.is_error, asked)
 }
 
@@ -59,7 +80,11 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
     let input = &tool["inputSchema"];
     assert_eq!(input["required"], json!(["prompt"]));
     let inputs: Vec<&str> = input["properties"].as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(inputs, ["prompt", "repository", "agent", "model", "effort", "mode", "base"]);
+    assert_eq!(inputs, ["prompt", "files", "repository", "agent", "model", "effort", "mode", "base"]);
+    assert_eq!(
+        (&input["properties"]["files"]["items"], &input["properties"]["files"]["maxItems"]),
+        (&json!({ "type": "string" }), &json!(10))
+    );
     assert_eq!(input["properties"]["agent"]["enum"], json!(["claude", "codex", "antigravity"]));
     assert_eq!(input["properties"]["mode"]["enum"], json!(["full_access", "plan"]));
     let described: Vec<&str> =
@@ -68,6 +93,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
         described,
         [
             "What the new chat's agent is sent first.",
+            "Files in your worktree that the prompt carries, by path.",
             "One of this project's repositories, by name, as get_project lists them. Needed only when it has more \
              than one.",
             "The agent the new chat runs.",
@@ -85,15 +111,16 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
 #[test]
 fn what_starting_takes_is_read_as_the_hub_is_asked_keyed_by_the_agents_call() {
     let named = json!({
-        "arguments": { "prompt": "Fix it", "repository": "api", "agent": "codex", "model": "gpt-5.5",
-            "effort": "high", "mode": "plan", "base": "origin/main" },
+        "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "repository": "api",
+            "agent": "codex", "model": "gpt-5.5", "effort": "high", "mode": "plan", "base": "origin/main" },
         "_meta": { "claudecode/toolUseId": "toolu_1" },
     });
 
-    let asked = arguments(named.as_object().unwrap()).unwrap();
+    let (asked, paths) = arguments(named.as_object().unwrap()).unwrap();
 
     let expected = StartWorkspace {
         prompt: "Fix it".into(),
+        attachments: Vec::new(),
         repository: Some("api".into()),
         agent: Some(AgentKind::Codex),
         model: Some(ModelName::named("gpt-5.5")),
@@ -103,8 +130,8 @@ fn what_starting_takes_is_read_as_the_hub_is_asked_keyed_by_the_agents_call() {
         call: Some("toolu_1".into()),
         key: "toolu_1".into(),
     };
-    assert_eq!(asked, expected);
-    let unnamed = || arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap();
+    assert_eq!((asked, paths), (expected, vec!["notes.md".to_string(), "logs/parser.log".to_string()]));
+    let unnamed = || arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap().0;
     let (first, second) = (unnamed(), unnamed());
     assert_eq!((first.call, first.agent, first.base_ref), (None, None, None), "as Codex's CLI asks, choosing nothing");
     assert_ne!(first.key, second.key, "each call is its own ask");
@@ -116,8 +143,10 @@ fn what_starting_takes_is_read_as_the_hub_is_asked_keyed_by_the_agents_call() {
     ] {
         assert!(arguments(&params(&wrong)).is_err(), "{wrong}");
     }
-    let with_files = json!({ "prompt": "Fix it", "files": ["notes.md"] });
-    assert_eq!(arguments(&params(&with_files)).unwrap_err(), "it takes no files", "as any input it doesn't take");
+    let refused = |files: Value| arguments(&params(&json!({ "prompt": "Fix it", "files": files }))).unwrap_err();
+    assert_eq!(refused(json!("notes.md")), "files is a list of paths");
+    assert_eq!(refused(json!(["notes.md", 1])), "files is a list of paths");
+    assert_eq!(refused(json!(vec!["notes.md"; 11])), "a prompt can carry at most 10 files");
 }
 
 /// Asked again once its follow has ended, as after a hub restarted before it answered, it says how it ended, as the
@@ -186,7 +215,7 @@ async fn a_start_the_hub_doesnt_answer_within_its_time_says_not_to_start_it_agai
     let (frames, _sent) = mpsc::channel(8);
     let asks = Asks::waiting_at_most(Duration::from_millis(10), frames);
 
-    let called = start(&asks, &"s".into(), &params(&json!({ "prompt": "Fix it" }))).await;
+    let called = start(&asks, &caller(Path::new("worktree")), &params(&json!({ "prompt": "Fix it" }))).await;
 
     assert!(called.is_error);
     assert_eq!(

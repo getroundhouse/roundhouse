@@ -10,6 +10,10 @@ pub const MAX_PER_PROMPT: usize = 10;
 /// under [`crate::frame::MAX_FRAME_BYTES`] once it's base64.
 pub const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
+/// The most bytes of files a worker sends in one frame with what carries them, such as an event, a proposal or a start,
+/// which leaves room under [`crate::frame::MAX_FRAME_BYTES`] for their base64 and the rest.
+pub const MAX_BYTES_PER_FRAME: u64 = 128 * 1024 * 1024;
+
 /// The kinds an agent can be given in a prompt, the transcript draws or plays, or a client opens in the system's
 /// player. Anything else is `Other`, which an agent opens from the worktree.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]

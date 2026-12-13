@@ -1,16 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use protocol::attachment::{Attachment, AttachmentBytes, NewAttachment};
+use protocol::attachment::{Attachment, AttachmentBytes, MAX_BYTES_PER_FRAME, NewAttachment};
 use protocol::event::{ContentBlock, EventBody, LinkedImage};
 use protocol::model::AttachmentId;
 use tracing::debug;
 
 use super::addresses;
-
-/// An event or a proposal travels to the hub in one frame with what it carries, as base64, which
-/// [`protocol::frame::MAX_FRAME_BYTES`] caps, so this leaves room for the event or proposal itself.
-const MAX_BYTES_PER_FRAME: u64 = 128 * 1024 * 1024;
 
 pub(crate) async fn keep_in(worktree: &Path, body: EventBody) -> (EventBody, Vec<NewAttachment>) {
     if !texts(&body).any(addresses::might_have) {

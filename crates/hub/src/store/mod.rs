@@ -88,7 +88,7 @@ pub(crate) use repos::AddedProject;
 pub use repos::{RepoToLink, RepoToRead};
 pub(crate) use run_logins::Placed;
 pub(crate) use sessions::SessionLogin;
-pub use starts::{PendingStart, StartRecorded};
+pub use starts::{FilesLetGo, PendingStart, StartRecorded};
 pub(crate) use still_there::Record;
 pub use titles::{Retitle, Retitled};
 pub(crate) use tool_servers::{AddingToolServer, EditingToolServer, InProjects, KnownBy};

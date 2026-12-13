@@ -5,7 +5,7 @@ use protocol::model::{FollowEnd, QueuedPrompt, Seq, SetupStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::started::{
-    chat, how_it_ended, lisbon_id, made, pending, start, started, told, with_its_chat, with_its_prompt_queued,
+    archive, chat, how_it_ended, lisbon_id, made, pending, start, started, told, with_its_chat, with_its_prompt_queued,
 };
 use crate::store::{Ended, Judged, Move, Queued, Store};
 
@@ -25,11 +25,6 @@ fn sent(store: &Store) -> Seq {
     let from = PromptFrom::Session { session: "s".into() };
     let prompt = EventBody::UserPrompt { client_msg_id: Some(id.clone()), prompt: Prompt::new("Make it"), from };
     store.append(&chat(), None, &prompt, None, Some(&id), None).unwrap().event.seq
-}
-
-fn archive(store: &Store, ended: Ended) -> Judged {
-    store.start_move(&lisbon_id(), Move::Archive).unwrap().expect("it was ready");
-    store.end_move(&lisbon_id(), Move::Archive, ended).unwrap().1
 }
 
 #[test]

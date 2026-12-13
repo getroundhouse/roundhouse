@@ -12,6 +12,7 @@ use tracing::{Instrument as _, error, warn};
 
 use super::super::super::Hub;
 use super::asking::Making;
+use crate::attachment_files::FileFor;
 use crate::session::ChatSettings;
 use crate::spans;
 use crate::store::{PendingStart, Store};
@@ -44,8 +45,8 @@ impl Hub {
     }
 
     /// Finds or makes the chat of the start of `workspace`, which is ready, and gives it what the agent asked for. Once
-    /// setup has ended, it queues the prompt there, from the asking chat, and sends it. Where it can't go on, the
-    /// follow of the start ends saying why, and the prompt isn't sent.
+    /// setup has ended, it queues the prompt there, from the asking chat, with its files made the chat's, and sends it.
+    /// Where it can't go on, the follow of the start ends saying why, and the prompt isn't sent.
     async fn carry_on_start(self: &Arc<Self>, workspace: &WorkspaceId) {
         let id = workspace.clone();
         let start = match self.blocking(move |store| store.pending_start(&id)).await {
@@ -70,12 +71,20 @@ impl Hub {
         // Agents shouldn't start in a half-prepared worktree, so the prompt waits in the start until then, where a
         // restart doesn't drop it.
         self.wait_for_setup(workspace).await;
+        if let Err(e) = self.give_start_files(workspace, &chat.id, &start.files).await {
+            return self.start_not_carried_on(workspace, &e).await;
+        }
         let (owned, follow) = (workspace.clone(), start.follow.clone());
         let queued = match self.blocking(move |store| store.queue_start_prompt(&owned, &follow)).await {
             Ok(Some(queued)) => queued.session,
-            Ok(None) => return,
+            // It went meanwhile, so nothing names the bytes just given to the chat.
+            Ok(None) => {
+                let given: Vec<_> = start.files.iter().map(|file| file.id.clone()).collect();
+                return self.let_go_of_bytes(&FileFor::Session(chat.id.clone()), &given).await;
+            }
             Err(e) => return self.start_not_carried_on(workspace, &e).await,
         };
+        self.remove_start_files(workspace).await;
         let id = queued.id.clone();
         self.notify(HubNotice::Session(queued));
         self.send_the_hubs(&id).await;

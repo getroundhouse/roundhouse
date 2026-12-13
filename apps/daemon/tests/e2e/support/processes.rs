@@ -48,6 +48,26 @@ pub(crate) fn parent_of(pid: u32) -> u32 {
 }
 
 #[cfg(unix)]
+/// Returns the pid from the look that found it, rather than a second, which can find nothing just after the first
+/// found it.
+pub(crate) fn wait_for_pid(what: &str, pattern: &str) -> u32 {
+    let mut found = None;
+    super::wait_until(what, || {
+        let out = Command::new("pgrep").args(["-f", pattern]).output().unwrap();
+        found = String::from_utf8_lossy(&out.stdout).split_whitespace().next().and_then(|p| p.parse().ok());
+        found.is_some()
+    });
+    found.unwrap()
+}
+
+#[cfg(unix)]
+/// Unique to this run, since another checkout's tests can be running at once.
+pub(crate) fn a_sleep_unique_to_this_run() -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    format!("sleep {}.{:09}", 7000 + std::process::id() % 1000, now.subsec_nanos())
+}
+
+#[cfg(unix)]
 fn ask_to_stop(hub: &Hub, _paths: &Paths) {
     terminate(hub.id());
 }

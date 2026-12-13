@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::attachment::AttachmentBytes;
 use protocol::client::ApiError;
-use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId};
+use protocol::model::{AttachmentId, ByteRange, FileRange, SessionId, WorkspaceId};
 use protocol::paths;
 
 use super::AttachmentsInMemory;
@@ -15,10 +15,15 @@ use crate::error::internal;
 /// Has a `.`, so no session's directory can be it. Kept as it was first named, since a hub may have files there.
 pub(super) const NEW_WORKSPACE_DRAFT_DIR: &str = "workspace-draft.files";
 
+/// Holds a folder for each start's files, named for its workspace. Has a `.`, as [`NEW_WORKSPACE_DRAFT_DIR`] has.
+pub(super) const STARTS_DIR: &str = "starts.files";
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FileFor {
     Session(SessionId),
     NewWorkspace,
+    /// An agent's start of the workspace, whose files wait here until its prompt is queued. No client reads them.
+    Start(WorkspaceId),
 }
 
 enum Backing {
@@ -155,6 +160,58 @@ impl AttachmentFiles {
         }
     }
 
+    /// Removes the folder of the start of `workspace`, with whatever it holds.
+    pub(crate) async fn remove_start(&self, workspace: &WorkspaceId) -> Result<(), ApiError> {
+        let kept_for = FileFor::Start(workspace.clone());
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let dir = folder_in(dir, &kept_for)?;
+                match on_disk(move || std::fs::remove_dir_all(dir)).await {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                        Err(internal(format!("couldn't remove a start's files: {e}")))
+                    }
+                    _ => Ok(()),
+                }
+            }
+            Backing::Memory(files) => {
+                files.lock().retain(|(for_what, _), _| *for_what != kept_for);
+                Ok(())
+            }
+        }
+    }
+
+    /// Removes the folder of each start but those of the workspaces `kept` has.
+    pub(crate) async fn remove_starts_except(&self, kept: HashSet<WorkspaceId>) -> Result<(), ApiError> {
+        match &self.backing {
+            Backing::Disk { dir, .. } => {
+                let dir = dir.join(STARTS_DIR);
+                on_disk(move || {
+                    let entries = match std::fs::read_dir(&dir) {
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+                        entries => entries?,
+                    };
+                    for entry in entries {
+                        let entry = entry?;
+                        let name = entry.file_name();
+                        if !name.to_str().is_some_and(|name| kept.contains(&WorkspaceId::from(name))) {
+                            std::fs::remove_dir_all(entry.path())?;
+                        }
+                    }
+                    Ok(())
+                })
+                .await
+                .map_err(|e| internal(format!("couldn't remove the files of starts that have gone: {e}")))
+            }
+            Backing::Memory(files) => {
+                files.lock().retain(|(for_what, _), _| match for_what {
+                    FileFor::Start(workspace) => kept.contains(workspace),
+                    FileFor::Session(_) | FileFor::NewWorkspace => true,
+                });
+                Ok(())
+            }
+        }
+    }
+
     pub(crate) async fn remove_session(&self, session_id: &SessionId) -> Result<(), ApiError> {
         paths::file_name_id("a session's", session_id.as_str())?;
         match &self.backing {
@@ -176,19 +233,31 @@ impl AttachmentFiles {
 }
 
 fn check_ids(kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
-    if let FileFor::Session(session_id) = kept_for {
-        paths::file_name_id("a session's", session_id.as_str())?;
+    match kept_for {
+        FileFor::Session(session_id) => {
+            paths::file_name_id("a session's", session_id.as_str())?;
+        }
+        FileFor::Start(workspace) => {
+            paths::file_name_id("a workspace's", workspace.as_str())?;
+        }
+        FileFor::NewWorkspace => {}
     }
     paths::file_name_id("an attachment's", id.as_str())?;
     Ok(())
 }
 
 fn path_in(dir: &Path, kept_for: &FileFor, id: &AttachmentId) -> Result<PathBuf, ApiError> {
-    let parent = match kept_for {
-        FileFor::Session(session_id) => session_dir_in(dir, session_id)?,
-        FileFor::NewWorkspace => dir.join(NEW_WORKSPACE_DRAFT_DIR),
-    };
-    Ok(parent.join(paths::file_name_id("an attachment's", id.as_str())?))
+    Ok(folder_in(dir, kept_for)?.join(paths::file_name_id("an attachment's", id.as_str())?))
+}
+
+fn folder_in(dir: &Path, kept_for: &FileFor) -> Result<PathBuf, ApiError> {
+    match kept_for {
+        FileFor::Session(session_id) => session_dir_in(dir, session_id),
+        FileFor::NewWorkspace => Ok(dir.join(NEW_WORKSPACE_DRAFT_DIR)),
+        FileFor::Start(workspace) => {
+            Ok(dir.join(STARTS_DIR).join(paths::file_name_id("a workspace's", workspace.as_str())?))
+        }
+    }
 }
 
 fn session_dir_in(dir: &Path, session_id: &SessionId) -> Result<PathBuf, ApiError> {

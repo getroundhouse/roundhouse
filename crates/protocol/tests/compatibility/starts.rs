@@ -1,3 +1,4 @@
+use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::Effort;
 use protocol::client::{ApiError, ErrorCode};
@@ -12,11 +13,13 @@ fn follow() -> Follow {
     Follow { call: Some("toolu_01AbC".into()), ..protocol::fixtures::start_follow("f-1", "w-lisbon") }
 }
 
-/// With only the prompt and its key, as an agent that leaves every choice to the hub asks, and with each choice made.
+/// With only the prompt and its key, as an agent that leaves every choice to the hub asks, and with each choice made
+/// and a file.
 #[test]
 fn starting_a_workspace_keeps_its_form() {
     let least = StartWorkspace {
         prompt: "Fix it".into(),
+        attachments: Vec::new(),
         repository: None,
         agent: None,
         model: None,
@@ -26,7 +29,9 @@ fn starting_a_workspace_keeps_its_form() {
         call: None,
         key: "k".into(),
     };
+    let log = Attachment { id: "a1".into(), name: "parser.log".into(), media_type: MediaType::Text, size_bytes: 5 };
     let most = StartWorkspace {
+        attachments: vec![NewAttachment { attachment: log, data: AttachmentBytes::new(b"hello".to_vec()) }],
         repository: Some("api".into()),
         agent: Some(AgentKind::Codex),
         model: Some(ModelName::named("gpt-5.5")),
@@ -41,7 +46,9 @@ fn starting_a_workspace_keeps_its_form() {
     keeps_its_form(
         &most.into_ask(),
         concat!(
-            r#"{"method":"start_workspace","prompt":"Fix it","repository":"api","agent":"codex","model":"gpt-5.5","#,
+            r#"{"method":"start_workspace","prompt":"Fix it","#,
+            r#""attachments":[{"attachment":{"id":"a1","name":"parser.log","media_type":"text/plain","size_bytes":5},"#,
+            r#""data":"aGVsbG8="}],"repository":"api","agent":"codex","model":"gpt-5.5","#,
             r#""effort":"high","mode":"plan","base_ref":"origin/main","call":"toolu_01AbC","key":"k"}"#,
         ),
     );

@@ -1,7 +1,8 @@
 //! Each way a start's follow ends, but the person's Stop, which `FollowNews::of_end` tells as any follow's, is told in
 //! the commit that records it. Each finds the follow open, so one that has ended, as after the person's Stop, tells
-//! nothing again. An end that keeps the prompt from ever being sent clears what the start would send, even of a follow
-//! that has ended, since the workspace is made and the prompt sent whether or not the agent still follows them.
+//! nothing again. An end that keeps the prompt from ever being sent clears what the start would send, and lets go of
+//! its files, even of a follow that has ended, since the workspace is made and the prompt sent whether or not the agent
+//! still follows them.
 
 use protocol::model::{
     Follow, FollowEnd, FollowEnded, FollowId, FollowNews, PromptDrop, Seq, SessionId, Workspace, WorkspaceId,
@@ -13,6 +14,7 @@ use super::super::queue::take_out_on;
 use super::super::reading::session_on;
 use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Store, StoreError, lock, seq_column, text_of};
+use super::files::{FilesLetGo, let_go_of_taken_out_on};
 use super::pending::{PendingStart, follow_of, pending_on, prompt_id, set_pending_on};
 
 /// The agent of `session` took `prompt`, or with `taken` false, it was dropped, which ends the follow of the start it
@@ -67,18 +69,19 @@ pub(in crate::store) fn archived_on(
     workspace: &WorkspaceId,
     at_ms: i64,
 ) -> Result<Judged, StoreError> {
-    let pending = pending_on(conn, workspace)?;
-    if pending.is_some() {
-        set_pending_on(conn, workspace, None)?;
-    }
-    let Some(open) = open_start_on(conn, workspace)? else { return Ok(Judged::default()) };
+    let (pending, mut files) = clear_on(conn, workspace)?;
+    let Some(open) = open_start_on(conn, workspace)? else { return Ok(Judged { files, ..Judged::default() }) };
     let session = started_chat_on(conn, workspace, pending.as_ref(), &open.0.id)?;
-    let unqueued = match &session {
-        Some(session) if unqueue_on(conn, session, &open.0.id)? => Some(session_on(conn, session)?.session),
-        Some(_) | None => None,
-    };
+    let mut unqueued = None;
+    if let Some(session) = &session
+        && let Some(taken) = unqueue_on(conn, session, &open.0.id)?
+    {
+        files.extend(taken);
+        unqueued = Some(session_on(conn, session)?.session);
+    }
     let mut told = end_on(conn, open, dropped(workspace.clone(), session, PromptDrop::Archived), at_ms)?;
     told.unqueued.extend(unqueued);
+    told.files = files;
     Ok(told)
 }
 
@@ -92,15 +95,19 @@ pub(in crate::store) fn chat_closed_on(
 ) -> Result<Judged, StoreError> {
     let workspace = workspace_of(conn, session)?;
     let pending = pending_on(conn, &workspace)?;
-    if pending.as_ref().is_some_and(|pending| pending.session.as_ref() == Some(session)) {
+    let mut files = FilesLetGo::default();
+    if let Some(start) = pending.as_ref().filter(|pending| pending.session.as_ref() == Some(session)) {
         set_pending_on(conn, &workspace, None)?;
+        files = FilesLetGo::of_cleared(&workspace, start);
     }
-    let Some(open) = open_start_on(conn, &workspace)? else { return Ok(Judged::default()) };
+    let Some(open) = open_start_on(conn, &workspace)? else { return Ok(Judged { files, ..Judged::default() }) };
     if started_chat_on(conn, &workspace, pending.as_ref(), &open.0.id)?.as_ref() != Some(session) {
-        return Ok(Judged::default());
+        return Ok(Judged { files, ..Judged::default() });
     }
-    unqueue_on(conn, session, &open.0.id)?;
-    end_on(conn, open, dropped(workspace, Some(session.clone()), PromptDrop::ChatClosed), at_ms)
+    files.extend(unqueue_on(conn, session, &open.0.id)?.unwrap_or_default());
+    let mut told = end_on(conn, open, dropped(workspace, Some(session.clone()), PromptDrop::ChatClosed), at_ms)?;
+    told.files = files;
+    Ok(told)
 }
 
 /// Making `workspace` failed for `why`, and its row, as read in the same commit, is about to go, which ends the follow
@@ -111,9 +118,12 @@ pub(in crate::store) fn not_made_on(
     why: &str,
     at_ms: i64,
 ) -> Result<Judged, StoreError> {
-    let Some(open) = open_start_on(conn, &workspace.id)? else { return Ok(Judged::default()) };
+    let (_, files) = clear_on(conn, &workspace.id)?;
+    let Some(open) = open_start_on(conn, &workspace.id)? else { return Ok(Judged { files, ..Judged::default() }) };
     let news = FollowNews::NotMade { workspace: workspace.id.clone(), name: workspace.name.clone(), why: why.into() };
-    end_on(conn, open, (FollowEnd::NotMade, news), at_ms)
+    let mut told = end_on(conn, open, (FollowEnd::NotMade, news), at_ms)?;
+    told.files = files;
+    Ok(told)
 }
 
 /// The hub stopped while making `workspace`, whose row the next is about to delete, which ends the follow of its start.
@@ -152,14 +162,23 @@ impl Store {
     fn start_given_up(&self, workspace: &WorkspaceId, news: FollowNews) -> Result<Judged, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        set_pending_on(&tx, workspace, None)?;
-        let told = match open_start_on(&tx, workspace)? {
+        let (_, files) = clear_on(&tx, workspace)?;
+        let mut told = match open_start_on(&tx, workspace)? {
             Some(open) => end_on(&tx, open, (FollowEnd::PromptNotTaken, news), self.clock.now_ms())?,
             None => Judged::default(),
         };
         tx.commit()?;
+        told.files = files;
         Ok(told)
     }
+}
+
+/// Clears what the start of `workspace` would send, if it has one, and returns it, with the files it kept.
+fn clear_on(conn: &Connection, workspace: &WorkspaceId) -> Result<(Option<PendingStart>, FilesLetGo), StoreError> {
+    let Some(start) = pending_on(conn, workspace)? else { return Ok((None, FilesLetGo::default())) };
+    set_pending_on(conn, workspace, None)?;
+    let files = FilesLetGo::of_cleared(workspace, &start);
+    Ok((Some(start), files))
 }
 
 /// The open follow of `workspace`'s start, with what it has told.
@@ -191,9 +210,10 @@ fn started_chat_on(
 }
 
 /// Takes the prompt of the start `follow` out of `session`'s queue, if it's there, so nothing sends it once its agent
-/// has heard it never arrived, and says whether it was.
-fn unqueue_on(conn: &Connection, session: &SessionId, follow: &FollowId) -> Result<bool, StoreError> {
-    take_out_on(conn, session, &prompt_id(follow))
+/// has heard it never arrived, and lets go of its files. `None` if it wasn't there.
+fn unqueue_on(conn: &Connection, session: &SessionId, follow: &FollowId) -> Result<Option<FilesLetGo>, StoreError> {
+    let Some(taken) = take_out_on(conn, session, &prompt_id(follow))? else { return Ok(None) };
+    let_go_of_taken_out_on(conn, session, &taken).map(Some)
 }
 
 fn workspace_of(conn: &Connection, session: &SessionId) -> Result<WorkspaceId, StoreError> {
@@ -221,5 +241,5 @@ fn end_on(
     } else {
         Vec::new()
     };
-    Ok(Judged { changed: vec![follow], chats, unqueued: Vec::new() })
+    Ok(Judged { changed: vec![follow], chats, ..Judged::default() })
 }

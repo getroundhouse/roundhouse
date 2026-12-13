@@ -4,6 +4,7 @@
 
 mod asking;
 mod carrying_on;
+mod files;
 mod repositories;
 
 #[cfg(test)]
