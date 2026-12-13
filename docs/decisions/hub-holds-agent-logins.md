@@ -1,6 +1,6 @@
 # The hub holds each agent account's login and hands it to every launch
 
-**Status:** Decided.
+**Status:** Decided. For Codex, [the hub renews the login and the worker supplies access on demand](codex-credential-command.md).
 **First recorded:** 2026-11-13, in #758.
 
 An agent's CLI needs a login wherever it runs. So the hub keeps a login for each account it's given one for, and hands every launch of a chat's agent the login of the account the chat is on. An instance that comes and goes then needs no login.

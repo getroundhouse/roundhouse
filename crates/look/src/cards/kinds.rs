@@ -10,6 +10,8 @@ named! {
         Over,
         /// Sits where it is, outside the chat, such as the update card.
         InPlace,
+        /// A form set into the page, with an edge to keep it apart from the rows around it.
+        Inset,
         /// Set in the chat's column, such as the compaction's summary.
         Chat,
         /// In the chat, waiting on you, such as a plan to approve.
@@ -28,14 +30,14 @@ impl CardKind {
         match self {
             CardKind::Over => colors.over,
             CardKind::InPlace => colors.raised,
-            CardKind::Chat => colors.inset,
+            CardKind::Inset | CardKind::Chat => colors.inset,
             CardKind::NeedsYou => WASH.of(colors.needs_you),
             CardKind::Stopped => WASH.of(colors.stopped),
         }
     }
 
     pub(super) fn edged(self) -> bool {
-        matches!(self, CardKind::Over | CardKind::InPlace)
+        matches!(self, CardKind::Over | CardKind::InPlace | CardKind::Inset)
     }
 
     pub(super) fn casts_a_shadow(self) -> bool {
@@ -46,7 +48,7 @@ impl CardKind {
         match self {
             CardKind::NeedsYou => Some(colors.needs_you),
             CardKind::Stopped => Some(colors.stopped),
-            CardKind::Over | CardKind::InPlace | CardKind::Chat => None,
+            CardKind::Over | CardKind::InPlace | CardKind::Inset | CardKind::Chat => None,
         }
     }
 

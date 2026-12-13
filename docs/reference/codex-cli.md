@@ -68,7 +68,14 @@ On an upgrade, check `UserInput` in the generated `v2/TurnStartParams.json` and 
 
 `warning` carries a message for the person, which Roundhouse shows as a notice. Codex warns in every thread of an under-development feature it's running with, such as `default_mode_request_user_input`, which Roundhouse turns on, so it's launched with `suppress_unstable_features_warning=true`. `mcpServer/startupStatus/updated` says a server is `starting`, `ready`, `failed` or `cancelled`, which the adapter reports, as "What it says of them" below says, and records as no event, since its `error` can hold secrets. A log from an older build has a notice for each failure.
 
-The standalone distribution uses its sibling `codex-code-mode-host` executable for Code Mode. A sandbox that permitted only the `codex` executable made the CLI report that the host couldn't be found. Permitting reads of that installed release's directory let commands work, while the rest of the person's home stayed inaccessible. A worker needs the distribution's supporting executables, not just a copied `codex` binary.
+Code Mode runs `codex-code-mode-host` beside `codex`. On macOS, a sandbox that allowed reads of just the CLI left it unable to find the host. Allowing reads of the release directory let commands run.
+
+On ARM64 Linux, both [Codex 0.177.4 archives](https://github.com/openai/codex/releases/tag/rust-v0.177.4) listed 12 models without a login. In separate Debian 12 containers with no external network, the [scripted model](#the-scripted-api) asked each to run `echo probe-$((6*7))` with full access. Both turns ended with `status: completed`.
+
+- **`codex-aarch64-unknown-linux-musl.tar.gz` contains only the CLI.** The tool reported a missing `codex-code-mode-host`. No `commandExecution` item arrived.
+- **`codex-package-aarch64-unknown-linux-musl.tar.gz` includes the host.** With the package layout intact, the command's completed item held `probe-42` and exit code 0.
+
+With the full package and `sandbox: read-only`, Bubblewrap couldn't create a namespace in the container. The command's item reported exit code 1. This leaves read-only commands in a Microsandbox VM untested.
 
 The scripted model invoked `functions.exec` as a Responses API `custom_tool_call`, with JavaScript calling `tools.exec_command`. App-server exposed the nested shell operation as `commandExecution`. The model's tool definitions were in an `additional_tools` input item, not a top-level `tools` array. The scripted API must accept the request the CLI actually sends.
 
@@ -321,9 +328,60 @@ On ARM64 Fedora CoreOS 45, Codex 0.177.1 ran as an unprivileged user in a Fedora
 
 Even before a thread, app-server created SQLite databases and unpacked skills under `~/.codex`. In a separate Fedora Minimal container with no writable home or temporary directory, it failed to initialize SQLite. A home under `/tmp` let it list models but drew a warning that it couldn't set up helper binaries there.
 
+## Logins across machines
+
+Codex [refreshes a ChatGPT sign-in](https://learn.chatgpt.com/docs/auth) during use. With file storage it writes the updated credentials to `auth.json`. OpenAI's [guide for automated runs](https://learn.chatgpt.com/docs/auth/ci-cd-auth) warns against sharing a copy across machines or concurrent jobs. One worker can rotate the refresh token before another uses it.
+
+Several credentials have similar names and different uses.
+
+- **[Sign in with ChatGPT](https://developers.openai.com/siwc/quickstart)** lets an open-source app ask eligible Plus and Pro users for permission to use their plan. The [app-server example](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) uses `ACCESS_TOKEN` with a custom Responses provider at `https://api.openai.com/v1`. Codex needs no separate sign-in.
+- **[Codex access tokens](https://learn.chatgpt.com/docs/enterprise/access-tokens)** work through `CODEX_ACCESS_TOKEN` for trusted automation in ChatGPT Business and Enterprise workspaces. The workspace must allow token creation and local Codex use.
+- **[API keys](https://learn.chatgpt.com/docs/auth)** bill the API account separately from a ChatGPT plan.
+- **[Externally managed ChatGPT tokens](https://learn.chatgpt.com/docs/app-server)** require the host app to supply the access token and account ID and handle `account/chatgptAuthTokens/refresh`. The guide calls this experimental. The [0.177.4 login schema](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/app-server-protocol/schema/json/v2/LoginAccountParams.json) marks `chatgptAuthTokens` for OpenAI internal use only.
+
+### Sign in with ChatGPT
+
+The app [checks the identity and the granted scopes](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Identity alone gives no permission to use a plan. The [access token lasts an hour](https://developers.openai.com/siwc/token-sharing-open-source/token-reference). Each renewal replaces the refresh token and starts another 30 days. [Only one process at a time](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) can safely renew the same session.
+
+If the identity is valid but the grant lacks `chatgpt.tokens.use.direct`, [OpenAI says to keep the sign-in](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) with plan use disabled. When the person asks again, the app uses the issued client ID and the full set of scopes with `prompt=consent`. An ordinary sign-in can omit that prompt.
+
+The [self-hosted VM guide](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) describes finishing sign-in on the browser's machine and transferring one session to a VM with its own host ID. The VM takes over renewal. The [terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) distinguish where requests can run from where tokens can persist. They allow requests from a remote runtime only the user controls and require local storage under the user's control.
+
+[`GET /v1/models`](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) lists the selected account's models. The example doesn't establish which efforts each takes. The [preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) allows local MCP tools, child agents and image input on models that accept it. It rejects Responses `tool_search`, hosted MCP servers and image generation, among other tools.
+
+### Two logins on one machine
+
+On macOS, two Codex 0.177.1 app-server processes shared a test Codex home with a synthetic ChatGPT login in `auth.json`. Each launch selected a custom Responses provider with `-c`, set its `env_key` to `ROUNDHOUSE_CODEX_ACCESS_TOKEN` and supplied a different synthetic token in that variable.
+
+The scripted service waited for both requests before answering either. Each prompt arrived with its own process's token. Both turns completed. Both processes returned a null account from `account/read`. A separate `codex login status` reported a ChatGPT login before and after the trial. Neither `auth.json` nor `config.toml` changed.
+
+In another trial on the same Mac, each process used a different credential command with `refresh_interval_ms = 0`. The service refused both first model requests with 401. Each process retried with its command's replacement token and both turns finished. With both commands made to fail on renewal, both turns failed and the service saw no second model request. The saved login and configuration stayed unchanged in both trials.
+
+The command still received a variable from app-server's environment when the variable was in `shell_environment_policy.exclude`. With both the home and a trusted project's `config.toml` naming another base URL for the same provider, requests reached the URL set on the command line.
+
+### Changing credentials during a turn
+
+These trials used Codex 0.177.4 on ARM64 Debian 12, a custom Responses provider, synthetic tokens and a scripted service. Transport retries were off. In separate trials with `env_key` and a [credential command](https://learn.chatgpt.com/docs/config-file/config-advanced), `account/read` returned a null account and `requiresOpenaiAuth: false`.
+
+- **With `env_key`,** a shell command inherited `ACCESS_TOKEN` by default. With the variable in `shell_environment_policy.exclude`, the command didn't see it. A 401 after a command failed the turn. After a successful turn, restarting app-server with a different token and calling `thread/resume` with the same Codex home sent the next request with the new token.
+- **With `auth.command` and `refresh_interval_ms = 0`,** a 401 after a command made Codex call the credential command again. It retried the model request with the new token and finished the turn, running the shell command only once. A second 401 failed the turn. A 429 failed it without asking for a new token.
+- **With a local proxy,** two app-server processes each sent a different token to the proxy. Only the proxy had the service's credentials. When the service refused both first requests with 401, the proxy renewed once and retried both before either stream began. Both turns finished. Each ran one shell command or, in a separate trial, called one tool on a stand-in MCP server.
+
+### Running commands in another process
+
+With the same CLI and scripted service, `environment/add` connected app-server to [codex-exec-server](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/exec-server/README.md) over loopback. The two processes ran in different directories in one container. With that executor selected in `thread/start.environments`, the model received the executor's `AGENTS.md`. A command read the executor's file and didn't inherit app-server's `ACCESS_TOKEN`. Stopping the executor before the turn left the trial waiting at 28 seconds, before any model request.
+
+### Which login can make images
+
+Codex 0.177.4 [chooses whether to offer image generation by provider](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/image-generation/src/extension.rs#L63-L70). In code mode with image generation enabled, a scripted model listed `view_image` alone among the image tools with the custom provider and credential command. A saved ChatGPT login in the same Codex home made no difference.
+
+The same custom provider could use a local MCP tool that returned a small PNG. The tool server received no `Authorization` header. The completed `mcpToolCall` item held the image. When the script passed the image block to `image()`, the next model request included it as an `input_image`.
+
+With a synthetic ChatGPT login and a provider requiring OpenAI auth, the model also saw `image_gen__imagegen`. In two containers with separate filesystems, Codex read an image from the executor's workspace and sent its bytes to the scripted service for editing. For both generation and editing, the completed `imageGeneration` item carried the service's image in `result` and its path in `savedPath`. [App-server saves images in its own Codex home](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/app-server/src/extensions.rs). A command on the executor couldn't see the generated file at that path.
+
 ## What isn't established
 
-The Linux trial covered discovery alone. The trials don't cover Windows process behavior, versions beyond those named, every tool or every failure path. They don't establish how to recover an unanswered request across process death, handle MCP tasks, fork or rewind, interpret all usage fields, or obtain and refresh a subscription login for remote workers. The account's limits being reported on a real turn isn't evidence that a hub can share its credentials.
+The Fedora trial covered discovery alone. The Debian trials used a scripted model. The trials don't cover Windows process behavior, versions beyond those named, every tool or every failure path. They don't establish how to recover an unanswered request across process death, handle MCP tasks, fork or rewind, interpret all usage fields, or obtain and refresh a subscription login for remote workers.
 
 For the local path, `model/list` offered GPT-6.1 Sol and Terra, GPT-6 Astra, Sol and Luna, and GPT-5.6 Sol, Terra and Luna. All offered Low through Max; all except the two Luna models also offered Ultra. GPT-6.1 Sol was the native default, at Low. A later probe with 0.169.0 returned a different default. After initialization, the adapter reads every page of `model/list` using `nextCursor`. Each visible entry names the model sent at launch in `model`, its label in `displayName`, the initial choice in `isDefault`, and the effort IDs in `supportedReasoningEfforts[].reasoningEffort` and `defaultReasoningEffort`. This lookup needs no thread or turn. `account/read` with `refreshToken: false` identified a ChatGPT login, and the CLI used that login for the real trials. No credential was read or copied by the probe.
 
