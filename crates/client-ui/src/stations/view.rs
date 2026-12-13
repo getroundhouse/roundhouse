@@ -77,15 +77,31 @@ pub(crate) fn station_card(
     window: &mut Window,
     cx: &mut App,
 ) -> look::Card {
-    let title = div().flex_1().min_w_0().typeset(Type::PageTitle, window).child(station.title);
-    let first_line = h_flex().h(Type::PageTitle.default_lines(window)).child(wikipedia(station, window));
+    // Keep the space around the name and the link's alignment with its first line when the name wraps.
+    let row = Type::PageTitle.default_lines(window);
+    let line = Type::PageTitle.lines(1.2, window);
+    let title = div()
+        .flex_1()
+        .min_w_0()
+        .typeset(Type::PageTitle, window)
+        .line_height(line)
+        .py((row - line) * 0.5)
+        .child(station.title);
+    let first_line = h_flex().h(row).child(wikipedia(station, window));
     let heading = h_flex().items_start().gap(Space::Small).child(title).child(first_line);
+    let detail = h_flex()
+        .gap(Space::Small)
+        .typeset(Type::Detail, window)
+        .text_color(look::colors(cx).text_muted)
+        .child(country(station, window, cx))
+        .child("·")
+        .child("Train station");
     let map = Map::new(station, journey.zoom, journey.pulse);
     look::card(CardKind::Over, CardWidth::Regular)
         .region(Region::WorkspaceCard)
         .child(h_flex().child(back))
         .child(map.picture(journey.rings, window, cx))
-        .child(v_flex().child(heading).child(country(station, window, cx)))
+        .child(v_flex().child(heading).child(detail))
         .child(div().text_color(look::colors(cx).text_muted).child(station.story))
 }
 

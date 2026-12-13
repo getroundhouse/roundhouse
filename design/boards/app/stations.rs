@@ -18,8 +18,8 @@ pub fn stations() -> Board {
         ]),
         section("Station details").id("open").of([
             says("Use Workspace details to go back. Press Escape or click outside to close."),
-            says("Wikipedia sits beside the station name below the map, clear of the pointer that clicked the train. It opens the article in your browser."),
-            says("The country stays below the station name, with its flag when the system can draw it."),
+            says("Long station names wrap with 1.2 line spacing. Wikipedia lines up with the first line, clear of the pointer that clicked the train. It opens the article in your browser."),
+            says("Below the name, the country and “Train station” share a line, separated by a middle dot. The flag comes first when the system can draw it."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("The zoom starts").of([frame("approach", client_ui::on_boards::station_view(StationView::Approach))]),
                 part("The pulse spreads from Sants").of([frame("arrival", client_ui::on_boards::station_view(StationView::Arrival))]),
@@ -32,7 +32,7 @@ pub fn stations() -> Board {
         section("Coordinates").id("coordinates").of([
             says("The crosshairs meet at the center of the pin. Latitude sits in the horizontal line on the left and longitude in the vertical line at the bottom. The city name stays to the right."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                part("Lines over land").width(380).of([screen("workspace-card-ogilvie").cut(16, 35, 380, 435)]),
+                part("Lines over land").width(380).of([screen("workspace-card-ogilvie").cut(16, 35, 380, 425)]),
                 part("South and west").width(380).of([screen("workspace-card-retiro").cut(16, 35, 380, 396)]),
                 part("Three digits of longitude").width(380).of([screen("workspace-card-embarcadero").cut(16, 35, 380, 396)]),
             ]),
