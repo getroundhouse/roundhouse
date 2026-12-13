@@ -165,6 +165,19 @@ fn a_repository_on_github_is_an_owner_and_a_name_of_githubs_letters() {
 }
 
 #[test]
+fn a_public_github_picture_can_have_a_hash_but_no_token() {
+    let picture = "https://avatars.githubusercontent.com/u/7?s=64&u=0123456789abcdef0123456789abcdef01234567&v=4";
+
+    assert!(public_github_picture(picture));
+    assert!(public_github_picture("https://avatars.githubusercontent.com/u/7?s=64&v=4"));
+    assert!(!public_github_picture(&format!("{picture}&token=synthetic")));
+    assert!(!public_github_picture("https://avatars.githubusercontent.com/u/7?u=abcd"));
+    assert!(!public_github_picture(
+        "https://avatars.githubusercontent.com/u/7?u=0123456789abcdef0123456789abcdef0123456z"
+    ));
+}
+
+#[test]
 fn a_reach_naming_no_repository_on_github_isnt_read() {
     let not_one = json!({"state": "pushes", "repository": "cli", "username": "ada"});
 

@@ -14,6 +14,10 @@ How GitHub and `gh`, its command line, behave, where more than one place in the 
 - **A pull request's place in the merge queue and its stack are in GraphQL only.** REST has neither.
 - **GraphQL has no conditional requests.** Only REST has them. `docs/decisions/github-batched-graphql.md` says what the hub does without them.
 
+## A repository owner's picture
+
+GitHub's GraphQL field `owner { avatarUrl(size: 64) }` can return a public picture URL with a `u` parameter of 40 hexadecimal digits alongside `s` and `v`. GitHub serves the same picture without `u` or a login.
+
 ## Which pull requests a branch has
 
 - **A branch on GitHub belongs to one repository, under one name, and a pull request is from one branch.** GitHub calls that branch the pull request's head.

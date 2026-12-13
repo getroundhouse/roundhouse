@@ -93,8 +93,16 @@ pub enum GithubRepositoryNameError {
 pub fn public_github_picture(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://avatars.githubusercontent.com/") else { return false };
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
-    !path.is_empty() && path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b))
-        && (query.is_empty() || query.split('&').all(|pair| matches!(pair.split_once('='), Some(("v"|"s", n)) if !n.is_empty() && n.bytes().all(|b|b.is_ascii_digit()))))
+    if path.is_empty() || !path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b)) {
+        return false;
+    }
+    query.is_empty()
+        || query.split('&').all(|pair| match pair.split_once('=') {
+            Some(("v" | "s", n)) => !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()),
+            // GitHub includes this hash on some public profile pictures.
+            Some(("u", hash)) => hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+            _ => false,
+        })
 }
 
 impl GithubRepositoryName {
