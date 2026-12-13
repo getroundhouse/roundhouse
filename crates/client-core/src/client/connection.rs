@@ -2,15 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::{
-    ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HubNotice, Reply as _, Request,
-};
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubNotice, Reply as _, Request};
 use protocol::event::SessionEvent;
-use protocol::frame;
+use protocol::frame::{self, Invocation};
 use protocol::model::{AttachmentId, DeviceId, SessionId};
 use protocol::tail::{StreamDelta, Tail};
 use protocol::terminal::{TerminalPicture, TerminalUpdate};
@@ -115,6 +113,7 @@ pub(super) struct Inner {
     pub(super) next_id: AtomicU64,
     pub(super) disconnected: Mutex<bool>,
     pub(super) streams: OnceLock<()>,
+    pub(super) durable: OnceLock<()>,
     pub(super) hub_version: OnceLock<String>,
     pub(super) device: OnceLock<DeviceId>,
     pub(super) lasting: Mutex<Lasting>,
@@ -134,11 +133,17 @@ pub(crate) struct Lasting {
 impl Inner {
     pub(super) fn send_only(&self, request: ClientRequest) -> Result<()> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        self.send(id, request)
+        self.send(id, &self.invocation(request))
     }
 
-    fn send(&self, id: u64, request: ClientRequest) -> Result<()> {
-        let line = frame::encode(&ClientFrame { id, request }).map_err(|e| ClientError::Unexpected(e.to_string()))?;
+    fn invocation(&self, request: ClientRequest) -> Invocation<ClientRequest> {
+        let operation_id = self.durable.get().and_then(|()| request.operation_id(|| uuid::Uuid::new_v4().to_string()));
+        Invocation { id: None, operation_id, request }
+    }
+
+    fn send(&self, id: u64, call: &Invocation<ClientRequest>) -> Result<()> {
+        let request = Invocation { id: Some(id), operation_id: call.operation_id.clone(), request: &call.request };
+        let line = frame::encode(&request).map_err(|e| ClientError::Unexpected(e.to_string()))?;
         if *self.disconnected.lock() {
             return Err(ClientError::Disconnected);
         }
@@ -180,6 +185,7 @@ impl Connection {
             disconnected: Mutex::new(false),
             hub_version: OnceLock::new(),
             streams: OnceLock::new(),
+            durable: OnceLock::new(),
             device: OnceLock::new(),
             lasting: Mutex::default(),
             given: Mutex::default(),
@@ -222,8 +228,12 @@ impl Connection {
     }
 
     pub(super) fn call_until<R: Request>(&self, request: R, deadline: Option<Instant>) -> Result<R::Reply> {
-        let request = request.into_request();
-        let route = request.route();
+        let call = self.inner.invocation(prepared(request));
+        self.invoke::<R>(&call, deadline)
+    }
+
+    fn invoke<R: Request>(&self, call: &Invocation<ClientRequest>, deadline: Option<Instant>) -> Result<R::Reply> {
+        let route = call.request.route();
         let response = if self.inner.streams.get().is_some()
             && route != protocol::rpc::Route::Ordered
             && let Some(streams) = self.closer.streams()
@@ -234,7 +244,10 @@ impl Connection {
             let unexpected = |e: serde_json::Error| {
                 ClientError::Unexpected(format!("{:?} error at line {}, column {}", e.classify(), e.line(), e.column()))
             };
-            let bytes = frame::encode(&request).map_err(unexpected)?;
+            // Goes at client protocol 7 if it requires operation envelopes. Hubs on 6 can read bare requests.
+            let bytes =
+                if self.inner.durable.get().is_some() { frame::encode(call) } else { frame::encode(&call.request) }
+                    .map_err(unexpected)?;
             let reply = streams.call(&bytes, route).inspect_err(|error| {
                 if matches!(error, ClientError::Disconnected) {
                     end_connection(&self.inner);
@@ -242,21 +255,56 @@ impl Connection {
             })?;
             frame::decode::<protocol::client::Outcome<R::Reply>>(&reply).map_err(unexpected)?.into_result()?
         } else {
-            let response = self.exchange_until(request, deadline)?;
+            let response = self.exchange_until(call, deadline)?;
             R::Reply::read(response).map_err(|response| ClientError::Unexpected(format!("{response:?}")))?
         };
         self.inner.folding.fold(&response);
         Ok(response)
     }
 
+    /// Keep this across a lost reply. A peer without durable retries can still take an ordinary call.
+    pub fn prepare<R: Request>(&self, request: R) -> Option<Prepared<R>> {
+        let call = self.inner.invocation(prepared(request));
+        call.operation_id.as_ref()?;
+        Some(Prepared {
+            call,
+            origin: Arc::downgrade(&self.closer),
+            hub_key: self.closer.hub_key(),
+            device: self.device().cloned(),
+            made: SystemTime::now(),
+            kind: std::marker::PhantomData,
+        })
+    }
+
+    /// A reconnect must reach the same hub and must never silently downgrade the guarantee.
+    pub fn call_prepared<R: Request>(&self, prepared: &Prepared<R>) -> Result<R::Reply> {
+        self.try_call_prepared(prepared).unwrap_or_else(|| {
+            Err(ClientError::Api(ApiError::new(ErrorCode::Unavailable, "this call can no longer be safely retried")))
+        })
+    }
+
+    /// None means this connection cannot send it. The keeper can still hold the edit for a reconnect.
+    pub(crate) fn try_call_prepared<R: Request>(&self, prepared: &Prepared<R>) -> Option<Result<R::Reply>> {
+        let same_hub = prepared.origin.ptr_eq(&Arc::downgrade(&self.closer))
+            || prepared.hub_key.as_ref().is_some_and(|key| self.closer.hub_key().as_ref() == Some(key));
+        if self.inner.durable.get().is_none()
+            || self.device() != prepared.device.as_ref()
+            || !same_hub
+            || !prepared.made.elapsed().is_ok_and(|age| age < protocol::rpc::RETRY_WINDOW)
+        {
+            return None;
+        }
+        Some(self.invoke::<R>(&prepared.call, None))
+    }
+
     /// Sends now, in order with what's sent after it, and waits for the reply only when asked, for a thread that
     /// can't wait, as a terminal's can't.
     pub(super) fn send_call<R: Request>(&self, request: R) -> Result<SentCall<R>> {
-        let reply = self.send_waited(request.into_request())?;
+        let reply = self.send_waited(&self.inner.invocation(prepared(request)))?;
         Ok(SentCall::new(reply, self.clone()))
     }
 
-    fn send_waited(&self, request: ClientRequest) -> Result<flume::Receiver<Result<ClientResponse>>> {
+    fn send_waited(&self, request: &Invocation<ClientRequest>) -> Result<flume::Receiver<Result<ClientResponse>>> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply_tx, reply_rx) = flume::bounded(1);
         // Before it's sent, so a reader that finishes after it was sent fails it, rather than leaving it to wait.
@@ -276,7 +324,7 @@ impl Connection {
     }
 
     /// A reply that misses `deadline` ends the whole connection.
-    fn exchange_until(&self, request: ClientRequest, deadline: Option<Instant>) -> Result<ClientResponse> {
+    fn exchange_until(&self, request: &Invocation<ClientRequest>, deadline: Option<Instant>) -> Result<ClientResponse> {
         let reply_rx = self.send_waited(request)?;
         match deadline {
             None => reply_rx.recv().map_err(|_| ClientError::Disconnected)?,
@@ -316,4 +364,20 @@ pub fn hub_is_missing(error: &ClientError) -> bool {
         ),
         ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_) => false,
     }
+}
+
+/// One logical operation. Its ID, payload and retry deadline never change.
+pub struct Prepared<R> {
+    call: Invocation<ClientRequest>,
+    origin: std::sync::Weak<Closer>,
+    hub_key: Option<String>,
+    device: Option<DeviceId>,
+    made: SystemTime,
+    kind: std::marker::PhantomData<fn() -> R>,
+}
+
+fn prepared(request: impl Request) -> ClientRequest {
+    let mut request = request.into_request();
+    request.prepare_retry(|| uuid::Uuid::new_v4().to_string());
+    request
 }

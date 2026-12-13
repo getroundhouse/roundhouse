@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::made::Made;
 use super::super::queue::{Queued, queue_on};
-use super::super::{Columns, OneValue, Store, StoreError, lock};
+use super::super::{Columns, OneValue, Saved, Store, StoreError, lock};
 use super::proposal_reads::{
     PROPOSAL_WITH_NEWEST, RevisionColumns, proposal_columns, proposal_from_row, proposal_on, revision_from_row,
     with_summaries,
@@ -129,7 +129,7 @@ impl Store {
             ],
         )?;
         let made = proposal_on(&tx, &proposal.id)?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Proposal(proposal.id.clone()))?;
         Ok(Made::New(made))
     }
 
@@ -175,7 +175,7 @@ impl Store {
         let from = PromptFrom::ProposalResponse { proposal: id.clone(), revision: answer.revision };
         let prompt = QueuedPrompt { client_msg_id: answer.message, prompt: told, from, compaction: None };
         let queued = queue_on(&tx, &proposal.session_id, &prompt, self.clock.now_ms())?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Proposal(id.clone()))?;
         Ok(Answering::Kept { proposal, queued })
     }
 
@@ -218,7 +218,7 @@ impl Store {
             ],
         )?;
         let made = proposal_on(&tx, id)?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Proposal(id.clone()))?;
         Ok(Revising::Wrote(Made::New(made)))
     }
 

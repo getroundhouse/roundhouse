@@ -190,7 +190,8 @@ async fn greet(
     reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Outgoing,
 ) -> Option<bool> {
     let Hello { protocol_version, oldest_protocol_version, keep_running_without_hub, .. } = asked;
-    let answer = hello(worker.state.config.build, protocol_version, oldest_protocol_version, streams);
+    let answer =
+        hello(worker.state.config.build, protocol_version, oldest_protocol_version, streams, asked.durable_retries_v1);
     let greeted = answer.is_ok();
     let _ = frames.send(reply(answer)).await;
     if !greeted {
@@ -198,7 +199,8 @@ async fn greet(
     }
     // After the reply, so the hub knows which version this is before anything else reaches it.
     worker.state.outbox.attach(frames.clone(), keep_running_without_hub).await;
-    worker.state.asks.ask_again().await;
+    let connection = worker.state.outbox.connection().await;
+    worker.state.asks.ask_again(connection, asked.durable_retries_v1).await;
     Some(keep_running_without_hub)
 }
 

@@ -8,13 +8,13 @@ use protocol::worker::{
 
 use super::*;
 
-fn asks() -> (Asks, mpsc::Receiver<WorkerFrame>) {
+fn asks() -> (Asks, mpsc::Receiver<QueuedAsk>) {
     let (frames, sent) = mpsc::channel(8);
     (Asks::new(frames), sent)
 }
 
-async fn asked(sent: &mut mpsc::Receiver<WorkerFrame>) -> AskId {
-    match sent.recv().await {
+async fn asked(sent: &mut mpsc::Receiver<QueuedAsk>) -> AskId {
+    match sent.recv().await.map(|queued| queued.frame) {
         Some(WorkerFrame::Ask { id, .. }) => id,
         other => panic!("expected an ask, got {other:?}"),
     }
@@ -94,7 +94,7 @@ async fn a_hub_that_never_answers_is_given_up_on() {
     let error = asks.ask("s".into(), ReadPullRequest).await.unwrap_err();
 
     assert_eq!(error.code, ErrorCode::Unavailable);
-    assert!(asks.waiting.lock().as_ref().is_some_and(HashMap::is_empty), "it isn't waited for any more");
+    assert!(asks.pending.lock().as_ref().is_some_and(|p| p.waiting.is_empty()), "it isn't waited for any more");
 }
 
 /// A chat's first call asks, then starts its helper and waits for its action, all inside the 60 seconds Claude gives
@@ -159,7 +159,7 @@ async fn an_ask_nobody_waits_for_any_more_is_forgotten() {
 
     drop(waiting);
 
-    assert!(asks.waiting.lock().as_ref().is_some_and(HashMap::is_empty));
+    assert!(asks.pending.lock().as_ref().is_some_and(|p| p.waiting.is_empty()));
 }
 
 /// It's asked again as when a hub goes, by restarting, before it has answered, or before it heard the ask at all.
@@ -169,7 +169,7 @@ async fn an_ask_still_waiting_is_asked_again_and_only_its_first_answer_is_taken(
     let waiting = asks.ask("s".into(), ReadPullRequest);
     let next_hub = async {
         let first = asked(&mut sent).await;
-        asks.ask_again().await;
+        asks.ask_again(None, false).await;
         let again = tokio::time::timeout(Duration::from_secs(5), asked(&mut sent)).await.expect("asked again");
         assert_eq!(again, first, "the same ask, by the same ID");
         asks.answer(AskAnswer { answer: again, outcome: none() });
@@ -179,6 +179,75 @@ async fn an_ask_still_waiting_is_asked_again_and_only_its_first_answer_is_taken(
     let (waiting, ()) = tokio::join!(waiting, next_hub);
 
     assert_eq!(waiting.unwrap(), PullRequestAnswer { pull_request: None });
-    asks.ask_again().await;
+    asks.ask_again(None, false).await;
     assert!(sent.try_recv().is_err(), "nothing is left to ask once it's answered");
+}
+
+#[tokio::test]
+async fn reconnecting_leaves_a_click_and_a_removal_with_uncertain_outcomes() {
+    let (asks, mut sent) = asks();
+    let changing = UseBrowser { tool: BrowserTool::PressKey { key: "Enter".into() }, key: Some("op".into()) };
+    let first = asks.heard("s".into(), changing);
+    let second = asks.heard("s".into(), RemoveWorktree { path: "/child".into(), force: true });
+    let reconnect = async {
+        asked(&mut sent).await;
+        asked(&mut sent).await;
+        asks.ask_again(None, true).await;
+        assert!(sent.try_recv().is_err());
+    };
+    let (click, removal, ()) = tokio::join!(biased; first, second, reconnect);
+    assert!(matches!(click, Err(pending::Unheard::Uncertain)));
+    assert!(matches!(removal, Err(pending::Unheard::Uncertain)));
+    assert!(asks.pending.lock().as_ref().unwrap().waiting.is_empty());
+}
+
+#[tokio::test]
+async fn a_durable_ask_keeps_its_operation_id_and_stops_at_a_downgrade() {
+    use protocol::model::{PullRequestNumber, PullRequestSelection};
+    use protocol::worker::{PullRequestWaitUntil, StartFollow};
+    let (asks, mut sent) = asks();
+    asks.ask_again(None, true).await;
+    let ask = StartFollow {
+        pull_requests: PullRequestSelection::try_from(vec![PullRequestNumber::try_from(7).unwrap()]).unwrap(),
+        until: PullRequestWaitUntil::Merged,
+        timeout_seconds: None,
+        call: None,
+        key: "once".into(),
+    };
+    let sending = asks.heard("s".into(), ask);
+    let reconnect = async {
+        let original = sent.recv().await.unwrap().frame;
+        let WorkerFrame::Ask { operation_id: Some(ref key), .. } = original else { panic!("missing operation") };
+        assert_eq!(key.as_str(), "once");
+        asks.ask_again(None, true).await;
+        assert_eq!(sent.try_recv().unwrap().frame, original);
+        asks.ask_again(None, false).await;
+        assert!(sent.try_recv().is_err());
+    };
+    let (answer, ()) = tokio::join!(biased; sending, reconnect);
+    assert!(matches!(answer, Err(pending::Unheard::Uncertain)));
+}
+
+#[tokio::test]
+async fn a_click_still_in_the_queue_cannot_reach_the_next_hub() {
+    let (asks, mut queued) = asks();
+    let outbox = crate::serve::Outbox::default();
+    let (first, _old) = mpsc::channel(8);
+    outbox.attach(first, true).await;
+    asks.ask_again(outbox.connection().await, true).await;
+    let click = UseBrowser { tool: BrowserTool::PressKey { key: "Enter".into() }, key: Some("op".into()) };
+    let sending = asks.heard("s".into(), click);
+    let reconnect = async {
+        // The forwarder hasn't drained the original ask when the older hub takes over.
+        assert_eq!(queued.len(), 1);
+        outbox.detach().await;
+        let (second, mut received) = mpsc::channel(8);
+        outbox.attach(second, true).await;
+        asks.ask_again(outbox.connection().await, false).await;
+        queued.try_recv().unwrap().send(&outbox).await;
+        assert!(received.try_recv().is_err());
+        assert!(queued.try_recv().is_err());
+    };
+    let (answer, ()) = tokio::join!(biased; sending, reconnect);
+    assert!(matches!(answer, Err(pending::Unheard::Uncertain)));
 }

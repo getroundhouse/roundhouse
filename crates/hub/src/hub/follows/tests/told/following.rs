@@ -193,3 +193,26 @@ fn opened_by(event: &SessionEvent, run: RunId) -> bool {
 pub(super) fn news(follow: &Follow, count: u32) -> String {
     format!("follow:{}:{count}", follow.id)
 }
+
+#[tokio::test]
+async fn a_durable_retry_after_restart_keeps_the_newer_follow_condition() {
+    let dir = tempfile::tempdir().unwrap();
+    let following = Following::new(dir.path()).await;
+    let first = || asked("first", PullRequestWaitUntil::RequiredChecks).into_ask();
+    let link = following.hub.workers.lock().get(&following.workspace).cloned().unwrap();
+    following
+        .hub
+        .answer_invocation(&following.workspace, &link, following.chat.clone(), first(), Some("first".into()))
+        .await
+        .unwrap();
+    let changed = following.start("second", PullRequestWaitUntil::Merged).await;
+    let restarted = following.restarted(dir.path()).await;
+    let reply = restarted
+        .hub
+        .answer_invocation(&restarted.workspace, &link, restarted.chat.clone(), first(), Some("first".into()))
+        .await
+        .unwrap();
+    let result = FollowAnswer::read(reply).unwrap();
+    assert_eq!(result.follow.id, changed.id);
+    assert_eq!(result.follow.of, changed.of);
+}

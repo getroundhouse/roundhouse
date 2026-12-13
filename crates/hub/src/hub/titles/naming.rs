@@ -34,14 +34,14 @@ pub(super) const WORK_SO_FAR: &str = "The task is what all of these messages add
 impl Hub {
     pub(crate) async fn workspace_rename(&self, id: WorkspaceId, title: &str) -> Result<Workspace, ApiError> {
         let title = Title::typed(title)?;
-        let renamed = self.blocking(move |store| store.retitle_workspace(&id, &title, Retitle::ByHand)).await?.record;
+        let renamed = self.committing(move |store| store.retitle_workspace(&id, &title, Retitle::ByHand)).await?.record;
         self.notify(HubNotice::Workspace(renamed.clone()));
         Ok(renamed)
     }
 
     pub(crate) async fn session_rename(&self, id: SessionId, title: &str) -> Result<Session, ApiError> {
         let title = Title::typed(title)?;
-        let renamed = self.blocking(move |store| store.retitle_session(&id, &title, Retitle::ByHand)).await?.record;
+        let renamed = self.committing(move |store| store.retitle_session(&id, &title, Retitle::ByHand)).await?.record;
         self.notify(HubNotice::Session(renamed.clone()));
         Ok(renamed)
     }

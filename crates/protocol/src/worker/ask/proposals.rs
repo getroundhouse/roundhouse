@@ -12,6 +12,7 @@ pub struct Propose {
     /// When its CLI says, which the chat draws the proposal's line for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
+    /// Goes at worker protocol 8 if 7 carries the key only on the envelope. Workers on 6 send it here.
     pub key: AskKey,
     /// The images what the agent wrote points to in the worktree, which the hub keeps with the revision.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -30,6 +31,7 @@ pub struct Revise {
     pub changed: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
+    /// Goes at worker protocol 8 if 7 carries the key only on the envelope. Workers on 6 send it here.
     pub key: AskKey,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<LinkedImage>,

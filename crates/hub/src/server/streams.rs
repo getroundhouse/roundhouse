@@ -19,20 +19,39 @@ pub(super) fn serve(
     gate: &Gate,
 ) -> impl Future<Output = ()> + use<> {
     let (greeting, revoked) = (gate.greeting(), gate.revoked());
-    let handle = move |read: Result<ClientRequest, serde_json::Error>, id| {
+    let durable = gate.durable;
+    let handle = move |read: Result<protocol::frame::Invocation<ClientRequest>, serde_json::Error>, id| {
         let (hub, connection, greeting, revoked) = (hub.clone(), connection.clone(), greeting.clone(), revoked.clone());
         async move {
             if *revoked.borrow() || *connection.closed.borrow() {
                 return Err(ApiError::new(ErrorCode::Unavailable, "connection closed"));
             }
-            let request = read.map_err(|error| hub.unsupported(Some(&error)))?;
+            let mut greeting = greeting;
+            let protocol::frame::Invocation { request, operation_id, .. } =
+                read.map_err(|error| hub.unsupported(Some(&error)))?;
+            greeting.operation_id = operation_id;
             let _under_way = Counted::request(&hub);
             dispatch::handle(&hub, &connection, greeting, request)
                 .instrument(spans::stream_request(connection.id, id))
                 .await
         }
     };
-    connection_rpc::serve(dialed, ClientRequest::route, handle)
+    async move {
+        if durable {
+            connection_rpc::serve(
+                dialed,
+                |call: &protocol::frame::Invocation<ClientRequest>| call.request.route(),
+                handle,
+            )
+            .await;
+        } else {
+            // Goes at client protocol 8 if 7 requires operation IDs. Clients on 6 send bare requests.
+            connection_rpc::serve(dialed, ClientRequest::route, move |read, id| {
+                handle(read.map(|request| protocol::frame::Invocation { request, id: None, operation_id: None }), id)
+            })
+            .await;
+        }
+    }
 }
 
 impl Connection {

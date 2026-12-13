@@ -4,7 +4,7 @@
 use protocol::model::{AskKey, Follow, FollowOf, FollowUntil, PullRequestFollow, ToldBy};
 use rusqlite::{Connection, params};
 
-use super::super::{Store, StoreError, lock, text_of};
+use super::super::{Saved, Store, StoreError, lock, text_of};
 use super::follow_rows::{follow_by_key, insert_on, kept_watch, open_follows_on};
 use super::kinds::kind_columns;
 use super::told::Told;
@@ -47,7 +47,13 @@ impl Store {
             insert_on(&tx, &started, &told, Some(key))?;
             FollowAsked::Started(started)
         };
-        tx.commit()?;
+        self.commit_rpc(tx, || {
+            Saved::Follow(match &asked {
+                FollowAsked::Again(f) | FollowAsked::Started(f) | FollowAsked::Changed { follow: f, .. } => {
+                    f.id.clone()
+                }
+            })
+        })?;
         Ok(asked)
     }
 }

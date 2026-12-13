@@ -35,6 +35,7 @@ const COMPUTER_HELPER: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_compu
 
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
+        durable_retries_v1: false,
         streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: Some(WORKER_PROTOCOL_VERSION),

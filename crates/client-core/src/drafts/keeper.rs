@@ -1,9 +1,10 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
-use protocol::model::AttachmentId;
+use protocol::model::{AttachmentId, Rev};
 
-use super::{Agreed, Counts, DraftChange, DraftKey, FilesFor, PAUSE, Request, Said, agree};
+use super::save::Save;
+use super::{Agreed, Counts, DraftKey, FilesFor, PAUSE, Request, agree};
 use crate::{ClientError, Connection, FileToSend};
 
 pub(super) fn start(
@@ -13,14 +14,13 @@ pub(super) fn start(
     catching_up: flume::Sender<()>,
 ) {
     let keeper = Keeper {
-        stalled: connection.is_none(),
+        retry_files: None,
         connection,
         pending: HashMap::new(),
         adding: VecDeque::new(),
         removing: Vec::new(),
         counts,
         catching_up,
-        flushing: Vec::new(),
     };
     // Without the thread nothing is kept, which the count still says.
     let _ = std::thread::Builder::new().name("hub-drafts".to_string()).spawn(move || keeper.run(&requests));
@@ -33,54 +33,62 @@ struct Keeper {
     adding: VecDeque<(FilesFor, FileToSend)>,
     /// Each let go of once its draft has no change waiting to be kept.
     removing: Vec<(FilesFor, AttachmentId)>,
-    /// Nothing more is tried until the next connection.
-    stalled: bool,
+    /// A file can be the only work waiting when its stream fails.
+    retry_files: Option<Instant>,
     counts: Counts,
     catching_up: flume::Sender<()>,
-    flushing: Vec<flume::Sender<()>>,
 }
 
 struct Pending {
-    change: DraftChange,
-    due: Instant,
-    typed_at_ms: i64,
+    save: Save,
+    /// None waits for another connection. Other drafts can still be kept.
+    due: Option<Instant>,
 }
 
 impl Keeper {
+    fn connected(&self) -> Option<&Connection> {
+        self.connection.as_ref().filter(|connection| !connection.is_disconnected())
+    }
+
+    fn next(&self) -> Option<Instant> {
+        self.connected()?;
+        if !self.adding.is_empty() {
+            return self.retry_files;
+        }
+        self.pending.values().filter_map(|p| p.due).chain(self.retry_files).min()
+    }
+
     fn run(mut self, requests: &flume::Receiver<Request>) {
         loop {
-            let next = self.pending.values().map(|p| p.due).min().filter(|_| !self.stalled);
-            let request = match next {
+            let request = match self.next() {
                 Some(due) => requests.recv_deadline(due),
                 None => requests.recv().map_err(|_| flume::RecvTimeoutError::Disconnected),
             };
-            match request {
+            let flush = match request {
                 Ok(request) => self.take(request),
-                Err(flume::RecvTimeoutError::Timeout) => {}
+                Err(flume::RecvTimeoutError::Timeout) => None,
                 // One about to go, such as an app quitting, keeps what's left first with `flushed`, since a process
                 // that's exiting wouldn't wait for this thread.
                 Err(flume::RecvTimeoutError::Disconnected) => return,
-            }
-            let now = Instant::now();
-            self.keep(|pending| pending.due <= now);
-            let left = !self.pending.is_empty() || !self.adding.is_empty() || !self.removing.is_empty();
-            if self.stalled || !left {
-                for done in self.flushing.drain(..) {
-                    let _ = done.send(());
-                }
+            };
+            self.keep();
+            // A flush makes every sendable edit due. Anything left now needs a retry or a reconnect.
+            if let Some(done) = flush {
+                let _ = done.send(());
             }
         }
     }
 
-    fn take(&mut self, request: Request) {
+    fn take(&mut self, request: Request) -> Option<flume::Sender<()>> {
         let now = Instant::now();
         match request {
             Request::Changed { change, now: at_once, typed_at_ms } => {
                 let key = change.key();
                 // A change while one waits keeps its time, so typing that goes on is still kept every so often.
-                let waiting = self.pending.get(&key).map_or(now + PAUSE, |p| p.due);
-                let due = if at_once { now } else { waiting };
-                if self.pending.insert(key.clone(), Pending { change, due, typed_at_ms }).is_some() {
+                let waiting = self.pending.get(&key).and_then(|p| p.due).unwrap_or(now + PAUSE);
+                let due = Some(if at_once { now } else { waiting });
+                let save = Save::new(change, typed_at_ms);
+                if self.pending.insert(key.clone(), Pending { save, due }).is_some() {
                     self.reached(&key, None);
                 }
             }
@@ -88,19 +96,21 @@ impl Keeper {
             Request::Detach { from, file } => self.detach(from, file),
             Request::Reconnect(connection) => {
                 // Again, in case the last hub's answer came since `Drafts::reconnect` removed it.
-                (self.connection, self.stalled) = (Some(connection), false);
-                self.counts.lock().agreed.remove(&DraftKey::NewWorkspace);
+                self.connection = Some(connection);
+                self.retry_files = None;
+                self.counts.lock().forget_dialog();
                 for pending in self.pending.values_mut() {
-                    pending.due = now;
+                    pending.due = Some(now);
                 }
             }
             Request::Flush(done) => {
                 for pending in self.pending.values_mut() {
-                    pending.due = now;
+                    pending.due = pending.due.map(|_| now);
                 }
-                self.flushing.push(done);
+                return Some(done);
             }
         }
+        None
     }
 
     fn detach(&mut self, from: FilesFor, file: AttachmentId) {
@@ -118,32 +128,47 @@ impl Keeper {
 
     /// Files go before any draft that names them, since the hub leaves out a file it hasn't got, and are let go of
     /// after, since the hub keeps any a draft names.
-    fn keep(&mut self, due: impl Fn(&Pending) -> bool) {
-        self.add_files();
-        self.keep_changes(due);
-        self.remove_files();
+    fn keep(&mut self) {
+        let Some(connection) = self.connected().cloned() else { return };
+        let now = Instant::now();
+        if self.retry_files.is_none_or(|due| due <= now) {
+            self.retry_files = None;
+            self.add_files(&connection);
+        }
+        if self.adding.is_empty() {
+            self.keep_changes(&connection, now);
+            if self.retry_files.is_none() {
+                self.remove_files(&connection);
+            }
+        }
     }
 
-    fn keep_changes(&mut self, due: impl Fn(&Pending) -> bool) {
-        let picked: Vec<DraftKey> = self.pending.iter().filter(|(_, p)| due(p)).map(|(key, _)| key.clone()).collect();
+    fn keep_changes(&mut self, connection: &Connection, now: Instant) {
+        let due = self.pending.iter().filter(|(_, p)| p.due.is_some_and(|due| due <= now));
+        let picked: Vec<_> = due.map(|(key, _)| key.clone()).collect();
         for key in picked {
-            if self.stalled {
-                return;
-            }
-            let Some(pending) = self.pending.remove(&key) else { continue };
-            let answer = self.send(&pending);
-            let gone = matches!(answer, Err(ClientError::Io(_) | ClientError::Disconnected));
-            // For the next connection.
-            if gone {
-                self.pending.insert(key, pending);
-                self.stalled = true;
-            } else {
-                // Kept, or refused for good, such as for a closed chat, or a composer changed elsewhere after this was
-                // typed, when the hub's draft is shown in its place.
-                if matches!(key, DraftKey::Composer(_)) && answer.as_ref().is_err_and(ClientError::is_conflict) {
-                    self.counts.lock().overruled.insert(key.clone());
+            let Some(pending) = self.pending.get_mut(&key) else { continue };
+            match pending.save.send(connection) {
+                None => pending.due = None,
+                Some(Err(ClientError::Disconnected)) => return,
+                Some(Err(ClientError::Io(_))) => pending.due = Some(Instant::now() + PAUSE),
+                // Kept, or refused for good, such as for a closed chat or a composer changed elsewhere.
+                Some(answer) => {
+                    self.pending.remove(&key);
+                    let kept = match answer {
+                        Ok(saved) if saved.changed_since => {
+                            self.counts.lock().overruled.insert(key.clone(), saved.copy.rev);
+                            None
+                        }
+                        Ok(saved) => Some(saved.copy),
+                        Err(error) if matches!(key, DraftKey::Composer(_)) && error.is_conflict() => {
+                            self.counts.lock().overruled.insert(key.clone(), Rev::default());
+                            None
+                        }
+                        Err(_) => None,
+                    };
+                    self.reached(&key, kept);
                 }
-                self.reached(&key, answer.ok());
             }
         }
     }
@@ -152,49 +177,25 @@ impl Keeper {
         self.connection.as_ref().is_some_and(|connection| connection.has_given(chat, file))
     }
 
-    fn connection(&self) -> Result<&Connection, ClientError> {
-        self.connection.as_ref().ok_or(ClientError::Disconnected)
-    }
-
-    fn send(&self, pending: &Pending) -> Result<Agreed, ClientError> {
-        let connection = self.connection()?;
-        match &pending.change {
-            DraftChange::Composer(id, draft) => connection
-                .session_draft(id, draft, Some(pending.typed_at_ms))
-                .map(|session| Agreed { rev: session.rev, said: Said::Composer(session.draft) }),
-            DraftChange::Decision(id, draft) => connection
-                .session_decision_draft(id, draft.as_ref())
-                .map(|session| Agreed { rev: session.rev, said: Said::Decision(session.decision_draft) }),
-            DraftChange::Comment(id, draft) => connection
-                .workspace_comment_draft(id, draft.as_ref())
-                .map(|workspace| Agreed { rev: workspace.rev, said: Said::Comment(workspace.comment_draft) }),
-            DraftChange::NewWorkspace(draft) => connection
-                .new_workspace_draft_keep(draft)
-                .map(|kept| Agreed { rev: kept.rev, said: Said::new_workspace(&kept) }),
-        }
-    }
-
-    fn add_files(&mut self) {
-        while !self.stalled
-            && let Some((to, file)) = self.adding.pop_front()
-        {
+    fn add_files(&mut self, connection: &Connection) {
+        while let Some((to, file)) = self.adding.pop_front() {
             let key = to.key();
-            match self.add(&to, &file) {
+            match Self::add(connection, &to, &file) {
                 // Added, or the hub won't take it however often it's asked, and then a draft goes without it.
                 Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {
                     self.reached(&key, None);
                 }
                 Err(ClientError::Io(_) | ClientError::Disconnected) => {
                     self.adding.push_front((to, file));
-                    self.stalled = true;
+                    self.retry_files = Some(Instant::now() + PAUSE);
+                    break;
                 }
             }
         }
     }
 
-    fn add(&self, to: &FilesFor, file: &FileToSend) -> Result<(), ClientError> {
+    fn add(connection: &Connection, to: &FilesFor, file: &FileToSend) -> Result<(), ClientError> {
         let (id, name, data) = (&file.attachment.id, &file.attachment.name, &file.data);
-        let connection = self.connection()?;
         let added = match to {
             // Such as a file of a prompt that came back because it couldn't be sent.
             FilesFor::Chat(chat) if connection.has_given(chat, id) => return Ok(()),
@@ -206,24 +207,24 @@ impl Keeper {
         added.map(drop)
     }
 
-    fn remove_files(&mut self) {
+    fn remove_files(&mut self, connection: &Connection) {
         let mut left = Vec::new();
         for (from, file) in std::mem::take(&mut self.removing) {
             let key = from.key();
-            if self.stalled || self.pending.contains_key(&key) {
+            if connection.is_disconnected() || self.pending.contains_key(&key) {
                 left.push((from, file));
                 continue;
             }
-            let removed = self.connection().and_then(|connection| match &from {
+            let removed = match &from {
                 FilesFor::Chat(chat) => connection.attachment_remove(chat, &file),
                 FilesFor::NewWorkspace => connection.new_workspace_draft_file_remove(&file),
-            });
+            };
             match removed {
                 // Let go of, or the hub keeps it, such as for a prompt that carries it.
                 Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {}
                 Err(ClientError::Io(_) | ClientError::Disconnected) => {
                     left.push((from, file));
-                    self.stalled = true;
+                    self.retry_files = Some(Instant::now() + PAUSE);
                 }
             }
         }

@@ -1,3 +1,6 @@
+//! Both versions share the tool catalog. Before using the Rust SDK's `rmcp::tool_router` to generate it,
+//! check both versions' tests, including how a resumed agent asks after a task from an earlier worker.
+
 #[cfg(test)]
 use super::{diff_comments, follows, project, proposals, pull_request, workspaces};
 #[cfg(test)]

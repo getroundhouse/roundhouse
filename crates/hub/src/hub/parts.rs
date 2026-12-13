@@ -91,6 +91,8 @@ impl Hub {
             ssh: parts.ssh,
             gh: parts.gh,
             machine: parts.machine,
+            client_attempts: crate::retries::Attempts::default(),
+            worker_attempts: crate::retries::Attempts::default(),
             additions: Mutex::default(),
             links: super::repo_links::Passes::default(),
             repositories_seen: super::repo_links::SeenLately::default(),

@@ -32,6 +32,8 @@ mod memory;
 #[cfg(any(test, feature = "testing"))]
 mod migrated;
 mod new_workspace_draft;
+pub(crate) mod operations;
+use operations::Saved;
 #[cfg(test)]
 pub(crate) mod older;
 mod prompts;

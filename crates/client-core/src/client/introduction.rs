@@ -42,8 +42,9 @@ impl Connection {
         if let Some(device) = &device {
             let _ = self.inner.device.set(device.id.clone());
         }
-        let HelloReply { streams, protocol_version, hub_version } = self.call_until(
+        let HelloReply { durable_retries_v1, streams, protocol_version, hub_version } = self.call_until(
             Hello {
+                durable_retries_v1: true,
                 streams: self.closer.streams().is_some(),
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 client,
@@ -58,6 +59,10 @@ impl Connection {
                 format!("the hub chose protocol {protocol_version}, and this client speaks {CLIENT_PROTOCOL_VERSION}");
             let hub = HubRefusing { version: hub_version, speaks: Versions::only(protocol_version) };
             return Err(ApiError::versions_differ(message, hub).into());
+        }
+        // Goes at client protocol 7 if it requires operation IDs. An older hub can ignore the offer.
+        if durable_retries_v1 {
+            let _ = self.inner.durable.set(());
         }
         // Goes at client protocol 7 if it requires streams on iroh. A hub on 6 can ignore the offer.
         if streams && let Some(transport) = self.closer.streams() {

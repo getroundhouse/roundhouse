@@ -97,7 +97,9 @@ impl LiveSession {
         let id = self.id.clone();
         let client_msg_id = sent_as(&body).cloned();
         let mut appended = hub
-            .blocking(move |store| store.append(&id, run, &body, raw.as_deref(), client_msg_id.as_ref(), Some(change)))
+            .committing(move |store| {
+                store.append(&id, run, &body, raw.as_deref(), client_msg_id.as_ref(), Some(change))
+            })
             .await?;
         if appended.duplicate {
             return Ok((appended.event, true));

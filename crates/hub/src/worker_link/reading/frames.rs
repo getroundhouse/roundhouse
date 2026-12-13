@@ -31,12 +31,13 @@ fn start_answering(
     id: AskId,
     session_id: SessionId,
     ask: WorkerAsk,
+    operation_id: Option<protocol::model::RpcId>,
 ) {
     let (hub, link, workspace_id) = (hub.clone(), link.clone(), workspace_id.clone());
     let asked = error_span!("ask", %session_id);
     tokio::spawn(
         async move {
-            let outcome = hub.answer_ask(&workspace_id, &link, session_id, ask).await.into();
+            let outcome = hub.answer_invocation(&workspace_id, &link, session_id, ask, operation_id).await.into();
             link.answer(AskAnswer { answer: id, outcome }).await;
         }
         .instrument(asked),
@@ -117,8 +118,8 @@ async fn take(hub: &Arc<Hub>, link: &Arc<WorkerLink>, serves: &Serves, frame: Wo
     };
     // Taken at once, even while what the worker sends is held, since neither an ask, the branches nor the changes are
     // about which agent a session has.
-    if let WorkerFrame::Ask { id, session_id, ask } = frame {
-        start_answering(hub, link, workspace_id, id, session_id, ask);
+    if let WorkerFrame::Ask { id, session_id, ask, operation_id } = frame {
+        start_answering(hub, link, workspace_id, id, session_id, ask, operation_id);
         return;
     }
     let Some(frame) = hub.branches_frame(workspace_id, link, frame).await else { return };

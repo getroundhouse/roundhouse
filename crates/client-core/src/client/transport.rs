@@ -19,6 +19,12 @@ pub trait Ends: Send + Sync {
     /// Has to end what's reading it, and may be called again once it's closed.
     fn end(&self);
 
+    /// A stable, authenticated identity for retrying a prepared call on a new connection.
+    /// Without one, the call belongs to this connection alone.
+    fn hub_key(&self) -> Option<String> {
+        None
+    }
+
     fn streams(&self) -> Option<&dyn Streams> {
         None
     }
@@ -69,6 +75,10 @@ pub struct Open(#[expect(dead_code, reason = "held only to close the connection 
 pub(super) struct Closer(Box<dyn Ends>);
 
 impl Closer {
+    pub(super) fn hub_key(&self) -> Option<String> {
+        self.0.hub_key()
+    }
+
     pub(super) fn streams(&self) -> Option<&dyn Streams> {
         self.0.streams()
     }

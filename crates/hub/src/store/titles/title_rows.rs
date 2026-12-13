@@ -3,7 +3,7 @@ use rusqlite::{OptionalExtension, Row, params};
 
 use super::super::sessions::{SessionColumns, session_from_row};
 use super::super::workspaces::{WorkspaceColumns, workspace_from_row};
-use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_at, text_of};
+use super::super::{ByColumn, Columns, Saved, Store, StoreError, columns, lock, text_at, text_of};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retitle<'a> {
@@ -74,7 +74,8 @@ impl Store {
         from_row: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Retitled<T>, StoreError> {
         let Table { name, kind, columns } = table;
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         // Read on the writer, which stays locked until the update is done, so no title is set in between.
         let still_there = match how {
             Retitle::Regenerated { over, set } => {
@@ -99,6 +100,9 @@ impl Store {
             .query_row(&format!("SELECT {columns} FROM {name} WHERE id = ?"), [id], from_row)
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind, id: id.to_string() })?;
+        self.commit_rpc(conn, || {
+            if name == "workspaces" { Saved::Workspace(id.into()) } else { Saved::Session(id.into()) }
+        })?;
         Ok(Retitled { record, changed })
     }
 }

@@ -61,6 +61,12 @@ pub(super) struct Answering {
 }
 
 impl Answering {
+    /// A reply or a proposal update can confirm the answer. After it's taken back, sending the same
+    /// choices is a new request. The hub still remembers the first one's ID.
+    pub(super) fn confirmed(&mut self) {
+        self.request = None;
+    }
+
     /// What was asked of the revision before isn't asked again of this one.
     pub(super) fn carry_to(&mut self, chosen: Vec<Option<OptionPlace>>) {
         self.chosen = chosen;
@@ -230,6 +236,7 @@ impl ProposalView {
             Err(why) => Sending::Failed(why),
         };
         if matches!(self.answering.sending, Sending::Idle) {
+            self.answering.confirmed();
             self.sent_before_a_revision(cx);
         }
         self.follow_dictation(cx);

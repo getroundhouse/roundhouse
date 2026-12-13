@@ -57,8 +57,9 @@ impl Agent {
         let port = tools.serve(None).await.unwrap();
         let asks = Arc::clone(&tools.asks);
         tokio::spawn(async move {
-            while let Some(frame) = sent.recv().await {
-                let WorkerFrame::Ask { id, session_id, ask } = frame else { panic!("{frame:?}") };
+            while let Some(queued) = sent.recv().await {
+                let frame = queued.frame;
+                let WorkerFrame::Ask { id, session_id, ask, .. } = frame else { panic!("{frame:?}") };
                 assert_eq!(session_id.as_str(), "s");
                 asks.answer(AskAnswer { answer: id, outcome: answer(ask) });
             }

@@ -70,13 +70,13 @@ impl Outbox {
         &self,
         connection: HubConnection,
         frame: WorkerFrame,
-        written: OwnedSemaphorePermit,
+        written: impl Into<Option<OwnedSemaphorePermit>>,
     ) -> bool {
         let mut inner = self.0.lock().await;
         if inner.connection != Some(connection) {
             return false;
         }
-        inner.write(Outgoing { frame: Arc::new(frame), written: Some(written) }).await;
+        inner.write(Outgoing { frame: Arc::new(frame), written: written.into() }).await;
         inner.connection == Some(connection)
     }
 

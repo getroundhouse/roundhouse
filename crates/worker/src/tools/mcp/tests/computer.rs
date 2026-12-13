@@ -39,7 +39,8 @@ fn tools_with(records: &Path, hub: Arc<Mutex<Hub>>) -> (Tools, Lease) {
     let asks = Arc::new(Asks::new(frames));
     let answering = asks.clone();
     tokio::spawn(async move {
-        while let Some(frame) = sent.recv().await {
+        while let Some(queued) = sent.recv().await {
+            let frame = queued.frame;
             let WorkerFrame::Ask { id, ask: WorkerAsk::Computer(UseComputer {}), .. } = frame else { continue };
             let reply = match *hub.lock() {
                 Hub::Allows => Ok(AskReply::Computer(ComputerAllowed {})),

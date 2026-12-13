@@ -42,7 +42,7 @@ impl Hub {
             created_at_ms: made_at_ms,
             rev: protocol::model::Rev::default(),
         };
-        let proposal = match self.blocking(move |store| store.insert_proposal(&proposal, &key)).await? {
+        let proposal = match self.committing(move |store| store.insert_proposal(&proposal, &key)).await? {
             Made::New(made) => {
                 self.notify(HubNotice::Proposal(made.clone()));
                 made
@@ -64,7 +64,7 @@ impl Hub {
         self.keep_from_agent(session_id, attachments).await;
         let revision =
             NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: self.now_ms(), images };
-        let proposal = match self.blocking(move |store| store.revise_proposal(&id, &revision, &key)).await? {
+        let proposal = match self.committing(move |store| store.revise_proposal(&id, &revision, &key)).await? {
             Revising::Wrote(Made::New(made)) => {
                 self.notify(HubNotice::Proposal(made.clone()));
                 made

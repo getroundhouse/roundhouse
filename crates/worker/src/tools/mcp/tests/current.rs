@@ -193,7 +193,10 @@ async fn a_call_asks_the_hub_for_the_chat_that_called_and_answers_with_what_it_s
     let calling = answered(&asks, &said, &call);
     let hub = async {
         let asked = tokio::time::timeout(std::time::Duration::from_secs(5), sent.recv()).await;
-        let Ok(Some(WorkerFrame::Ask { id, session_id, ask })) = asked else { panic!("the hub wasn't asked") };
+        let Ok(Some(WorkerFrame::Ask { id, session_id, ask, .. })) = asked.map(|ask| ask.map(|queued| queued.frame))
+        else {
+            panic!("the hub wasn't asked")
+        };
         assert_eq!((session_id.as_str(), ask), ("s", WorkerAsk::PullRequest));
         let outcome = AskOutcome::Response(AskReply::PullRequest(PullRequestAnswer { pull_request: None }));
         asks.answer(AskAnswer { answer: id, outcome });

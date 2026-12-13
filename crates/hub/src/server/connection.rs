@@ -273,7 +273,7 @@ where
         if !read {
             return Ending::Closed;
         }
-        let request = match frame::read_call::<ClientRequest>(&line) {
+        let (request, operation_id) = match frame::read_invocation::<ClientRequest>(&line) {
             Ok(request) => request,
             Err(e) => {
                 debug!(
@@ -292,7 +292,12 @@ where
         let (outcome, close) = match gate.admit(hub, asked) {
             Admit::Handle(handled) => {
                 let read = unreadable.map_or(Ok(handled), Err);
-                answer(hub, connection, &subscribes, gate.greeting(), request.id, read).await;
+                let mut greeting = gate.greeting();
+                // Goes at client protocol 8 if 7 requires operation IDs. A client on 6 can omit them.
+                if gate.durable {
+                    greeting.operation_id = operation_id;
+                }
+                answer(hub, connection, &subscribes, greeting, request.id, read).await;
                 continue;
             }
             Admit::Answer(outcome) => {

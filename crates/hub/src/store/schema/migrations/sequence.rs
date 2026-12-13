@@ -67,4 +67,11 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::repos::independent_ids),
     Sql(workspaces::START),
     Sql(accounts::CHATGPT),
+    Sql("CREATE TABLE rpc_operations (
+        id BLOB PRIMARY KEY NOT NULL,
+        input BLOB NOT NULL,
+        result TEXT NOT NULL,
+        completed_at_ms INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX rpc_operations_by_time ON rpc_operations (completed_at_ms);"),
 ];

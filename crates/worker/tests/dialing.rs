@@ -121,6 +121,7 @@ impl Hub {
     /// its agents, with that list.
     async fn greet(mut self, keep_running_without_hub: bool) -> (Self, Vec<WorkerFrame>, Vec<RunningAgent>) {
         let hello = WorkerRequest::Hello(Hello {
+            durable_retries_v1: false,
             streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,

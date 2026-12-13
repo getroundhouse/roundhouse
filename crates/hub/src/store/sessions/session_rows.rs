@@ -10,8 +10,8 @@ use super::super::accounts::name_account;
 use super::super::made::{Made, inserted, made_by};
 use super::super::started_by::{started_by_at, started_by_column};
 use super::super::{
-    ByColumn, Columns, Store, StoreError, StoredSession, columns, json_at, lock, maybe_text_at, required_json_at,
-    rev_of, seq_column, seq_of, text_at, text_of,
+    ByColumn, Columns, Saved, Store, StoreError, StoredSession, columns, json_at, lock, maybe_text_at,
+    required_json_at, rev_of, seq_column, seq_of, text_at, text_of,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -175,7 +175,7 @@ impl Store {
             params![session.created_at_ms, session.workspace_id.as_str()],
         )?;
         let made = inserted(&tx, session.id.as_str())?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Session(session.id.clone()))?;
         Ok(made)
     }
 
@@ -239,7 +239,10 @@ impl Store {
 
     /// Changes the session's settings as [`set_settings`] says, where no event says they changed.
     pub fn set_session_settings(&self, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
-        set_settings(&lock(&self.writer), id, change)
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        set_settings(&tx, id, change)?;
+        self.commit_rpc(tx, || Saved::Session(id.clone()))
     }
 
     /// No agent under another login is left and its next launch runs under it, so the limits shown and what the person

@@ -5,9 +5,12 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::SessionId;
+use protocol::rpc::Retry;
 use protocol::worker::{Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, WorkerAsk, WorkerFrame};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
+
+use crate::serve::{HubConnection, Outbox};
 
 /// A hub answers most asks in seconds, even when it reads GitHub.
 const ANSWER_TIMEOUT: Duration = Duration::from_mins(1);
@@ -26,15 +29,38 @@ pub(crate) struct Asks {
     pub(super) patience: Duration,
     pub(super) next: AtomicU64,
     /// `None` once the worker is stopping, so nothing waits for an answer that won't come.
-    pub(super) waiting: Mutex<Option<HashMap<AskId, Waiting>>>,
-    pub(super) frames: mpsc::Sender<WorkerFrame>,
+    pub(super) pending: Mutex<Option<Pending>>,
+    frames: mpsc::Sender<QueuedAsk>,
+}
+
+#[derive(Default)]
+pub(super) struct Pending {
+    connection: Option<HubConnection>,
+    durable: bool,
+    pub(super) waiting: HashMap<AskId, Waiting>,
+}
+
+/// An ask can spend a whole reconnect in the queue. Only `ask_again` decides what reaches the next hub.
+#[derive(Debug)]
+pub(crate) struct QueuedAsk {
+    connection: Option<HubConnection>,
+    pub(crate) frame: WorkerFrame,
+}
+
+impl QueuedAsk {
+    pub(crate) async fn send(self, outbox: &Outbox) {
+        if let Some(connection) = self.connection {
+            outbox.send_to(connection, self.frame, None).await;
+        }
+    }
 }
 
 /// Kept to ask again of a hub that connects meanwhile.
 pub(super) struct Waiting {
-    pub(super) answered: oneshot::Sender<AskOutcome>,
+    pub(super) answered: oneshot::Sender<Result<AskOutcome, Unheard>>,
     pub(super) session_id: SessionId,
     pub(super) ask: WorkerAsk,
+    operation_id: Option<protocol::model::RpcId>,
 }
 
 /// Why the hub's answer didn't come, unlike the hub refusing, which is its answer.
@@ -42,6 +68,8 @@ pub(super) struct Waiting {
 pub(crate) enum Unheard {
     #[error("the worker lost its hub")]
     Gone,
+    #[error("the connection was lost and the hub may already have done that")]
+    Uncertain,
     #[error("the hub didn't answer within {0:?}")]
     Late(Duration),
 }
@@ -53,12 +81,12 @@ impl From<Unheard> for ApiError {
 }
 
 impl Asks {
-    pub(crate) fn new(frames: mpsc::Sender<WorkerFrame>) -> Self {
+    pub(crate) fn new(frames: mpsc::Sender<QueuedAsk>) -> Self {
         Self::waiting_at_most(ANSWER_TIMEOUT, frames)
     }
 
-    pub(crate) fn waiting_at_most(patience: Duration, frames: mpsc::Sender<WorkerFrame>) -> Self {
-        Self { patience, next: AtomicU64::new(1), waiting: Mutex::new(Some(HashMap::new())), frames }
+    pub(crate) fn waiting_at_most(patience: Duration, frames: mpsc::Sender<QueuedAsk>) -> Self {
+        Self { patience, next: AtomicU64::new(1), pending: Mutex::new(Some(Pending::default())), frames }
     }
 
     /// An answer of another kind, which only a wrong hub sends, fails here.
@@ -80,14 +108,28 @@ impl Asks {
     pub(super) async fn reply_to(&self, session_id: SessionId, ask: WorkerAsk) -> Result<AskOutcome, Unheard> {
         let id = AskId::new(self.next.fetch_add(1, Ordering::Relaxed));
         let (answered, answer) = oneshot::channel();
-        let waiting = Waiting { answered, session_id: session_id.clone(), ask: ask.clone() };
-        self.waiting.lock().as_mut().ok_or(Unheard::Gone)?.insert(id, waiting);
+
         // Forgets it however this ends, including when whoever asked stops waiting.
         let _forget = Forget { asks: self, id };
         let patience = self.patience_for(&ask);
         let asking = async {
-            self.frames.send(WorkerFrame::Ask { id, session_id, ask }).await.map_err(|_| Unheard::Gone)?;
-            answer.await.map_err(|_| Unheard::Gone)
+            let permit = self.frames.reserve().await.map_err(|_| Unheard::Gone)?;
+            {
+                let mut pending = self.pending.lock();
+                let pending = pending.as_mut().ok_or(Unheard::Gone)?;
+                let operation_id =
+                    if pending.durable { ask.operation_id(|| uuid::Uuid::new_v4().to_string()) } else { None };
+                let waiting = Waiting {
+                    answered,
+                    operation_id: operation_id.clone(),
+                    session_id: session_id.clone(),
+                    ask: ask.clone(),
+                };
+                pending.waiting.insert(id, waiting);
+                let frame = WorkerFrame::Ask { id, operation_id, session_id, ask };
+                permit.send(QueuedAsk { connection: pending.connection, frame });
+            }
+            answer.await.map_err(|_| Unheard::Gone)?
         };
         tokio::time::timeout(patience, asking).await.map_err(|_| Unheard::Late(patience))?
     }
@@ -119,36 +161,50 @@ impl Asks {
     }
 
     pub(crate) fn answer(&self, answer: AskAnswer) {
-        let waiting = self.waiting.lock().as_mut().and_then(|waiting| waiting.remove(&answer.answer));
+        let waiting = self.pending.lock().as_mut().and_then(|pending| pending.waiting.remove(&answer.answer));
         if let Some(waiting) = waiting {
-            let _ = waiting.answered.send(answer.outcome);
+            let _ = waiting.answered.send(Ok(answer.outcome));
         }
     }
 
-    /// The last hub may not have heard or answered these, so every ask has to be safe to ask twice. Only the first
-    /// answer reaches whoever asked.
-    pub(crate) async fn ask_again(&self) {
-        let again: Vec<_> = self
-            .waiting
-            .lock()
-            .iter()
-            .flatten()
-            .map(|(id, waiting)| WorkerFrame::Ask {
-                id: *id,
-                session_id: waiting.session_id.clone(),
-                ask: waiting.ask.clone(),
-            })
-            .collect();
-        for ask in again {
-            if self.frames.send(ask).await.is_err() {
-                return;
+    /// A lost answer says nothing about what the last hub did. Only the first answer to a replay is taken.
+    pub(crate) async fn ask_again(&self, connection: Option<HubConnection>, durable: bool) {
+        let again = {
+            let mut pending = self.pending.lock();
+            let Some(pending) = pending.as_mut() else { return };
+            // Goes at worker protocol 7 if it requires operation IDs. A hub on 6 can omit the offer.
+            pending.durable = durable;
+            pending.connection = connection;
+            for (_, waiting) in pending.waiting.extract_if(|_, waiting| {
+                if waiting.operation_id.is_some() {
+                    return !durable;
+                }
+                waiting.ask.retry() == Retry::Never
+                    // A fresh hub cannot tell whether the previous one already clicked.
+                    || matches!(&waiting.ask, WorkerAsk::Browser(action) if action.tool.changes())
+            }) {
+                let _ = waiting.answered.send(Err(Unheard::Uncertain));
+            }
+            pending.waiting.keys().copied().collect::<Vec<_>>()
+        };
+        for id in again {
+            let Ok(permit) = self.frames.reserve().await else { return };
+            // An answer or a timeout can arrive while the channel is full.
+            if let Some(waiting) = self.pending.lock().as_ref().and_then(|pending| pending.waiting.get(&id)) {
+                let frame = WorkerFrame::Ask {
+                    id,
+                    operation_id: waiting.operation_id.clone(),
+                    session_id: waiting.session_id.clone(),
+                    ask: waiting.ask.clone(),
+                };
+                permit.send(QueuedAsk { connection, frame });
             }
         }
     }
 
     /// Whatever waits for an answer fails now, and so does anything asked from here on.
     pub(crate) fn close(&self) {
-        self.waiting.lock().take();
+        self.pending.lock().take();
     }
 }
 
@@ -171,8 +227,8 @@ struct Forget<'a> {
 
 impl Drop for Forget<'_> {
     fn drop(&mut self) {
-        if let Some(waiting) = self.asks.waiting.lock().as_mut() {
-            waiting.remove(&self.id);
+        if let Some(pending) = self.asks.pending.lock().as_mut() {
+            pending.waiting.remove(&self.id);
         }
     }
 }

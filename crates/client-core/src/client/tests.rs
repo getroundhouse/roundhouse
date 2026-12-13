@@ -77,7 +77,12 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
 fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
-    let newer = HelloReply { streams: false, protocol_version: CLIENT_PROTOCOL_VERSION + 1, hub_version: "a".into() };
+    let newer = HelloReply {
+        durable_retries_v1: false,
+        streams: false,
+        protocol_version: CLIENT_PROTOCOL_VERSION + 1,
+        hub_version: "a".into(),
+    };
     StandIn::greeting(ClientResponse::Hello(newer)).listen(&socket, |_| Does::Nothing);
 
     let connected = stand_in_hub::connect_at(&socket, "test");
@@ -184,4 +189,61 @@ fn a_start_answered_after_its_subscription_ended_is_stopped() {
     open.send(()).unwrap();
 
     next("the stop once the start was answered", &|subscribe| subscribe.stop == [start]);
+}
+
+#[test]
+fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries() {
+    use protocol::client::comments::CommentEdit;
+    use protocol::frame;
+
+    let connect = |durable| {
+        let (transport, server) = pipe();
+        let channels = server.into_channels();
+        let client = Connection::over(transport).unwrap();
+        let answer = HubFrame::Reply {
+            id: 1,
+            outcome: ReplyOutcome::Response(ClientResponse::Hello(HelloReply {
+                protocol_version: CLIENT_PROTOCOL_VERSION,
+                hub_version: "test".into(),
+                streams: false,
+                durable_retries_v1: durable,
+            })),
+        };
+        let hello = std::thread::scope(|scope| {
+            scope.spawn(|| client.hello("test".into()).unwrap());
+            let hello = channels.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            channels.tx.send(frame::encode(&answer).unwrap()).unwrap();
+            hello
+        });
+        let call = frame::read_call::<ClientRequest>(&hello).unwrap();
+        let Ok(ClientRequest::Hello(offer)) = call.request else { panic!("expected hello") };
+        assert!(offer.durable_retries_v1);
+        (client, channels)
+    };
+
+    let (one, first) = connect(true);
+    let edit = || CommentEdit { id: "comment".into(), text: "first edit".into() };
+    let prepared = one.prepare(edit()).unwrap();
+    let send = |id| {
+        let error = protocol::client::ApiError::new(protocol::client::ErrorCode::Unavailable, "try again");
+        let answer = HubFrame::Reply { id, outcome: ReplyOutcome::Error(error) };
+        let line = std::thread::scope(|scope| {
+            scope.spawn(|| assert!(matches!(one.call_prepared(&prepared), Err(ClientError::Api(_)))));
+            let line = first.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            first.tx.send(frame::encode(&answer).unwrap()).unwrap();
+            line
+        });
+        let (call, key) = frame::read_invocation::<ClientRequest>(&line).unwrap();
+        assert_eq!(call.request.unwrap(), ClientRequest::CommentEdit(edit()));
+        key.unwrap()
+    };
+    let key = send(2);
+    assert_eq!(send(3), key);
+    let (unknown, next) = connect(true);
+    assert!(unknown.call_prepared(&prepared).is_err());
+    assert!(next.rx.try_recv().is_err());
+    let (older, last) = connect(false);
+    assert!(older.prepare(edit()).is_none());
+    assert!(older.call_prepared(&prepared).is_err());
+    assert!(last.rx.try_recv().is_err());
 }

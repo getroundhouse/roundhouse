@@ -2,7 +2,7 @@ use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::sessions::{SessionColumns, session_from_row};
-use super::super::{Columns, Store, StoreError, StoredSession, lock, seq_column};
+use super::super::{Columns, Saved, Store, StoreError, StoredSession, lock, seq_column};
 
 pub struct Reading {
     pub session: StoredSession,
@@ -34,9 +34,12 @@ impl Store {
         update: &str,
         params: impl rusqlite::Params,
     ) -> Result<Reading, StoreError> {
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         let changed = conn.execute(update, params)? > 0;
-        Ok(Reading { session: session_on(&conn, id)?, changed })
+        let result = Reading { session: session_on(&conn, id)?, changed };
+        self.commit_rpc(conn, || Saved::Session(id.clone()))?;
+        Ok(result)
     }
 }
 

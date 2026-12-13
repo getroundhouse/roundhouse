@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use super::super::made::{Made, inserted, made_by};
 use super::super::workspaces::workspace_on;
 use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, current_rev, lock, rev_of, text_at, text_of,
+    ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, current_rev, lock, rev_of, text_at, text_of,
 };
 
 columns! {
@@ -48,7 +48,8 @@ impl Store {
     ) -> Result<Commented<Made<DiffComment>>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        if let Some(made) = made_by(&tx, client_request_id)? {
+        if let Some(made) = made_by::<DiffComment>(&tx, client_request_id)? {
+            self.commit_rpc(tx, || Saved::Comment(made.id.clone()))?;
             return Ok(Commented { made: Made::Earlier(made), workspace: None });
         }
         let values = CommentValues {
@@ -69,8 +70,16 @@ impl Store {
                     == (&comment.path, comment.side, comment.line, &comment.text)
         };
         let workspace = change_writing(&tx, &comment.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Comment(comment.id.clone()))?;
         Ok(Commented { made, workspace })
+    }
+
+    pub(crate) fn get_comment(&self, id: &CommentId) -> Result<DiffComment, StoreError> {
+        let sql = format!("SELECT {} FROM diff_comments WHERE id = ?", CommentColumns::LIST);
+        lock(&self.reader)
+            .query_row(&sql, [id.as_str()], comment_from_row)
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "comment", id: id.to_string() })
     }
 
     pub fn list_comments(&self, workspace_id: &WorkspaceId) -> Result<Vec<DiffComment>, StoreError> {
@@ -95,7 +104,7 @@ impl Store {
         let Some(edited) = edited else { return Err(StoreError::NotFound { kind: "comment", id: id.to_string() }) };
         let saves = |writing: &CommentDraft| writing.editing.as_ref() == Some(id) && writing.text == text;
         let workspace = change_writing(&tx, &edited.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Comment(id.clone()))?;
         Ok(Commented { made: edited, workspace })
     }
 
@@ -108,14 +117,17 @@ impl Store {
             .query_row("SELECT workspace_id FROM diff_comments WHERE id = ?", [id.as_str()], OneValue::read::<String>)
             .optional()?
             .map(Into::into);
-        let Some(on) = on else { return Ok(Commented { made: None, workspace: None }) };
+        let Some(on) = on else {
+            self.commit_rpc(tx, || Saved::Deleted)?;
+            return Ok(Commented { made: None, workspace: None });
+        };
         let workspace = change_writing(&tx, &on, |writing| {
             let editing_this = writing.editing.as_ref() == Some(id);
             Some(if editing_this { CommentDraft { editing: None, ..writing } } else { writing })
         })?;
         tx.execute("DELETE FROM diff_comments WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Deleted)?;
         Ok(Commented { made: Some(rev), workspace })
     }
 }

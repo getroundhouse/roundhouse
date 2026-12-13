@@ -61,7 +61,7 @@ fn check_name(name: &str) -> Result<(), ApiError> {
 impl Hub {
     pub(crate) async fn rename_project(&self, asked: ProjectRename) -> Result<Project, ApiError> {
         check_name(&asked.name)?;
-        let project = self.blocking(move |store| store.rename_project(&asked.id, asked.name.trim())).await?;
+        let project = self.committing(move |store| store.rename_project(&asked.id, asked.name.trim())).await?;
         self.notify(HubNotice::Project(project.clone()));
         Ok(project)
     }
@@ -164,7 +164,7 @@ impl Hub {
         }
         let plan = plan.clone();
         let AddedProject { project, repositories, settings } =
-            self.blocking(move |store| store.finish_project(&plan, &id, &repositories, &qualified)).await?;
+            self.committing(move |store| store.finish_project(&plan, &id, &repositories, &qualified)).await?;
         for repo in repositories {
             self.notify(HubNotice::Repository(repo));
         }

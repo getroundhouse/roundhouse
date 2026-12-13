@@ -56,25 +56,25 @@ pub struct ProviderCall {
 
 #[protocol]
 pub trait Provider {
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn hello(request: Hello) -> HelloReply;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn create(request: Create) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn start(request: Start) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn end_worker(request: EndWorker) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn kill_worker(request: KillWorker) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn destroy(request: Destroy) -> ();
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn list(request: List) -> Instances;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn open_preflight(request: super::OpenPreflight) -> instances::Command;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn make_base_image(request: MakeBaseImage) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn worker_state(request: WorkerState) -> WorkerStateReply;
 }
 

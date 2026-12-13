@@ -7,7 +7,7 @@ use super::super::attachments::named_on;
 use super::super::reading::session_on;
 use super::super::sessions::draft_column;
 use super::super::workspaces::workspace_on;
-use super::super::{OneValue, Reading, Store, StoreError, lock};
+use super::super::{OneValue, Reading, Saved, Store, StoreError, lock};
 use crate::attachment_files::FileFor;
 
 impl Store {
@@ -23,7 +23,8 @@ impl Store {
         draft: &DraftToKeep,
         typed_at_ms: Option<i64>,
     ) -> Result<Reading, StoreError> {
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         let files = named_on(&conn, &FileFor::Session(id.clone()), &draft.files)?;
         let kept = draft_column(&Draft { text: draft.text.clone(), files })?;
         let now = self.clock.now_ms();
@@ -54,14 +55,17 @@ impl Store {
                 params![id.as_str(), typed],
             )?;
         }
-        Ok(Reading { session: session_on(&conn, id)?, changed })
+        let result = Reading { session: session_on(&conn, id)?, changed };
+        self.commit_rpc(conn, || Saved::Session(id.clone()))?;
+        Ok(result)
     }
 
     /// `None` clears it. What's typed in answer to a secret question isn't kept. A closed session keeps none, nor does
     /// a request that's been decided or cancelled, since one typed in another client can arrive after. Keeping what's
     /// kept already doesn't move the revision.
     pub fn set_decision_draft(&self, id: &SessionId, draft: Option<&DecisionDraft>) -> Result<Reading, StoreError> {
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         let mut draft = draft.cloned();
         if let Some(kept) = &draft
             && let Some(request) = super::super::approvals::request_on(&conn, id, &kept.approval_id)?
@@ -77,7 +81,9 @@ impl Store {
                          AND json_extract(body, '$.approval_id') = ?3)",
             params![json, id.as_str(), draft.map(|draft| draft.approval_id.as_str())],
         )? > 0;
-        Ok(Reading { session: session_on(&conn, id)?, changed })
+        let result = Reading { session: session_on(&conn, id)?, changed };
+        self.commit_rpc(conn, || Saved::Session(id.clone()))?;
+        Ok(result)
     }
 
     /// `None` clears it. Keeping what's kept already doesn't move the workspace's revision.
@@ -86,13 +92,16 @@ impl Store {
         id: &WorkspaceId,
         draft: Option<&CommentDraft>,
     ) -> Result<(Workspace, bool), StoreError> {
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         let json = draft.map(serde_json::to_string).transpose()?;
         let changed = conn.execute(
             "UPDATE workspaces SET comment_draft = ?1 WHERE id = ?2 AND comment_draft IS NOT ?1",
             params![json, id.as_str()],
         )? > 0;
-        Ok((workspace_on(&conn, id)?, changed))
+        let result = (workspace_on(&conn, id)?, changed);
+        self.commit_rpc(conn, || Saved::Workspace(id.clone()))?;
+        Ok(result)
     }
 
     /// Lets go of an attachment nothing will send, as [`let_go`] says. Says whether it did, so the caller lets go of

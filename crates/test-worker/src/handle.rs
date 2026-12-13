@@ -231,6 +231,6 @@ impl WorkerHandle {
 
     /// Sends a worker-originated MCP ask into the hub's real ask pipeline.
     pub fn emit_ask(&self, id: AskId, session_id: SessionId, ask: WorkerAsk) -> bool {
-        self.sender().is_some_and(|s| s.send(WorkerFrame::Ask { id, session_id, ask }))
+        self.sender().is_some_and(|s| s.send(WorkerFrame::Ask { operation_id: None, id, session_id, ask }))
     }
 }

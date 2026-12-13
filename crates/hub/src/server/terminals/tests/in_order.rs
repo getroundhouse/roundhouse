@@ -96,5 +96,5 @@ fn fit(cols: u16) -> ClientRequest {
 }
 
 fn greeting() -> Greeting {
-    Greeting { device: None }
+    Greeting { operation_id: None, device: None }
 }

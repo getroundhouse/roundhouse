@@ -18,7 +18,7 @@ impl Hub {
         if draft.as_ref().is_some_and(|draft| draft.side == DiffSide::Unknown) {
             return Err(ApiError::new(ErrorCode::InvalidRequest, UNKNOWN_SIDE));
         }
-        let (workspace, changed) = self.blocking(move |store| store.set_comment_draft(&id, draft.as_ref())).await?;
+        let (workspace, changed) = self.committing(move |store| store.set_comment_draft(&id, draft.as_ref())).await?;
         if changed {
             self.notify(HubNotice::Workspace(workspace.clone()));
         }
@@ -34,7 +34,11 @@ impl Hub {
         text: String,
         client_request_id: Option<ClientRequestId>,
     ) -> Result<DiffComment, ApiError> {
-        if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
+        // Goes at client protocol 8 if 7 requires operation IDs. A durable call must see even an older
+        // client's comment under the writer lock so it can record the receipt before returning it.
+        if crate::store::operations::Operation::current().is_none()
+            && let Some(made) = self.made_earlier(client_request_id.as_ref()).await?
+        {
             return Ok(made);
         }
         if text.trim().is_empty() {
@@ -54,7 +58,7 @@ impl Hub {
             created_at_ms: self.now_ms(),
             rev: Rev::default(),
         };
-        let commented = self.blocking(move |store| store.add_comment(&comment, client_request_id.as_ref())).await?;
+        let commented = self.committing(move |store| store.add_comment(&comment, client_request_id.as_ref())).await?;
         Ok(self.told_of_comment_added(commented))
     }
 
@@ -80,7 +84,7 @@ impl Hub {
         if text.trim().is_empty() {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "a comment can't be empty"));
         }
-        let Commented { made, workspace } = self.blocking(move |store| store.edit_comment(&id, &text)).await?;
+        let Commented { made, workspace } = self.committing(move |store| store.edit_comment(&id, &text)).await?;
         self.notify(HubNotice::Comment(made.clone()));
         self.told_of_writing(workspace);
         Ok(made)
@@ -88,7 +92,7 @@ impl Hub {
 
     pub(crate) async fn comment_delete(&self, id: CommentId) -> Result<(), ApiError> {
         let deleted = id.clone();
-        let Commented { made, workspace } = self.blocking(move |store| store.delete_comment(&deleted)).await?;
+        let Commented { made, workspace } = self.committing(move |store| store.delete_comment(&deleted)).await?;
         if let Some(rev) = made {
             self.notify(HubNotice::Removed { record: RecordKey::Comment { id }, rev });
         }

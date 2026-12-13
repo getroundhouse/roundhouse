@@ -60,6 +60,7 @@ impl Worker {
         let (to, from) = (child.stdin.take().unwrap(), BufReader::new(child.stdout.take().unwrap()));
         let mut worker = Self { dir, child, to, from };
         let hello = Hello {
+            durable_retries_v1: false,
             streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,

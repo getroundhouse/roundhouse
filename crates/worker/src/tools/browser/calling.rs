@@ -5,7 +5,7 @@ use protocol::model::SessionId;
 use protocol::worker::{BrowserAnswer, BrowserToolName, UseBrowser};
 use serde_json::{Map, Value};
 
-use super::input::{changes, tool_of};
+use super::input::tool_of;
 use crate::asks::Asks;
 use crate::tools::input::Unread;
 use crate::tools::mcp::{Called, Code, RpcError};
@@ -23,7 +23,7 @@ pub(crate) async fn call(asks: &Asks, session_id: &SessionId, params: &Map<Strin
             return Err(RpcError::new(Code::InvalidParams, format!("this server offers only {names}")));
         }
     };
-    let key = changes(&tool).then(|| key_of(call_of(params).as_ref()));
+    let key = tool.changes().then(|| key_of(call_of(params).as_ref()));
     Ok(match asks.ask(session_id.clone(), UseBrowser { tool, key }).await {
         Ok(answer) => called(answer),
         Err(e) if e.code == ErrorCode::Unsupported => {

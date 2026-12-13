@@ -71,7 +71,7 @@ impl LiveSession {
     /// Where no event says they changed.
     pub(super) async fn keep_settings(&self, hub: &Hub, change: Settings) -> Result<(), ApiError> {
         let (id, saved) = (self.id.clone(), change.clone());
-        hub.blocking(move |store| store.set_session_settings(&id, &saved)).await?;
+        hub.committing(move |store| store.set_session_settings(&id, &saved)).await?;
         let mut state = self.state.lock();
         state.settings = state.settings.clone().changed(&change);
         Ok(())

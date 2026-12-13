@@ -108,6 +108,7 @@ fn sync_dispatch(
         R::Hello(hello) => {
             let version = hello.protocol_version.min(WORKER_PROTOCOL_VERSION);
             Ok(W::Hello(HelloReply {
+                durable_retries_v1: false,
                 streams: false,
                 protocol_version: version,
                 build: worker.build.clone(),

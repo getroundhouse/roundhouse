@@ -52,6 +52,7 @@ impl WorkerLink {
     /// keys too. *Unconfirmed:* queueing the sets before the hello's answer.
     pub(super) async fn greet(&self, within: Duration, mut followings: Followings) -> Result<Followings, ApiError> {
         let hello = Hello {
+            durable_retries_v1: true,
             streams: matches!(&self.carrier, super::carrier::Carrier::Dialed(_)),
             protocol_version: versions::WORKERS.newest,
             oldest_protocol_version: Some(versions::WORKERS.oldest),
@@ -68,8 +69,11 @@ impl WorkerLink {
         let Ok(greeted) = greeted else {
             return Err(ApiError::new(ErrorCode::Worker, format!("the worker didn't answer within {within:?}")));
         };
-        let (HelloReply { streams, protocol_version, build, reports_what_it_holds }, credential, tool_servers) =
-            greeted?;
+        let (
+            HelloReply { durable_retries_v1: _, streams, protocol_version, build, reports_what_it_holds },
+            credential,
+            tool_servers,
+        ) = greeted?;
         if !versions::WORKERS.speaks(protocol_version) {
             let message =
                 format!("the worker chose protocol {protocol_version}, and this hub speaks {}", versions::WORKERS);
@@ -107,6 +111,7 @@ mod tests {
             let link = WorkerLink::answering(move |request| {
                 if matches!(request, WorkerRequest::Hello(_)) {
                     return Some(Ok(WorkerResponse::Hello(HelloReply {
+                        durable_retries_v1: false,
                         streams: false,
                         protocol_version: versions::WORKERS.newest,
                         build: None,

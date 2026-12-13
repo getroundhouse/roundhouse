@@ -13,6 +13,7 @@ pub struct ProposalAnswer {
     pub chosen: Vec<OptionPlace>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: ClientRequestId,
 }
 
@@ -25,6 +26,7 @@ pub struct ProposalAnotherRound {
     pub id: ProposalId,
     pub revision: RevisionNumber,
     pub note: String,
+    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: ClientRequestId,
 }
 

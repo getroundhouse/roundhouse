@@ -60,6 +60,10 @@ pub enum WorkerFrame {
     /// Answered with an [`AskAnswer`](super::AskAnswer) naming `id`, which counts apart from the hub's calls.
     Ask {
         id: AskId,
+        /// A durable ask keeps this ID across connections. Other asks have no operation ID.
+        /// Goes at worker protocol 8 if 7 requires IDs. Only the exception for durable asks on 6 goes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        operation_id: Option<crate::model::RpcId>,
         session_id: SessionId,
         ask: WorkerAsk,
     },

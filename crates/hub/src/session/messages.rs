@@ -74,6 +74,7 @@ pub(crate) enum Item {
 
 pub(crate) enum Command {
     Prompt {
+        operation: Option<crate::store::operations::Operation>,
         client_msg_id: Option<ClientMessageId>,
         prompt: Prompt<AttachmentId>,
         /// The device the person sent it from, if their client said one in its hello.
@@ -91,6 +92,7 @@ pub(crate) enum Command {
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
     Compact {
+        operation: Option<crate::store::operations::Operation>,
         client_msg_id: Option<ClientMessageId>,
         keeping: Option<String>,
         reply: oneshot::Sender<Result<(), ApiError>>,

@@ -9,6 +9,9 @@ pub struct Hello {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
+    /// Goes at worker protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub durable_retries_v1: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
     /// The hub asks with [`Stop`] when it means the worker to stop, so a worker that loses it without being asked
@@ -25,6 +28,9 @@ pub struct HelloReply {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
+    /// Goes at worker protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub durable_retries_v1: bool,
     /// The worker's build, so a hub can move a worker from another build onto its own once nothing is at work in its
     /// workspace. `None` from an older worker.
     #[serde(default, skip_serializing_if = "Option::is_none")]

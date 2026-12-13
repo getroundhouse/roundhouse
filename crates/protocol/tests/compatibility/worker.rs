@@ -14,7 +14,8 @@ use super::every_facet::{EVERY_FACET, every_facet};
 
 #[test]
 fn what_a_worker_asks_and_what_its_hub_answers_keep_their_form() {
-    let ask = WorkerFrame::Ask { id: AskId::new(3), session_id: "s".into(), ask: WorkerAsk::PullRequest };
+    let ask =
+        WorkerFrame::Ask { operation_id: None, id: AskId::new(3), session_id: "s".into(), ask: WorkerAsk::PullRequest };
     let written = frame::encode(&ask).unwrap();
     assert_eq!(written, b"{\"frame\":\"ask\",\"id\":3,\"session_id\":\"s\",\"ask\":{\"method\":\"pull_request\"}}\n");
     assert_eq!(frame::decode::<WorkerFrame>(&written).unwrap(), ask, "and it's read the way it's written");
