@@ -219,14 +219,14 @@ impl FileView {
         // Even when the summary says the file is as it shows, since it says nothing of the pictures it points to.
         self.pictures_behind = true;
         self.catch_up_pictures(cx);
-        if self.following.refresh() {
+        if self.following.refresh(self.contents.merging_read()) {
             self.read(cx);
         }
     }
 
     /// Whether the tab is in front, while which a summary reads the file, and as it comes in front, it catches up.
     pub fn set_in_front(&mut self, in_front: bool, cx: &mut Context<Self>) {
-        if self.following.set_in_front(in_front) {
+        if self.following.set_in_front(in_front, self.contents.merging_read()) {
             self.read(cx);
         }
         self.catch_up_pictures(cx);

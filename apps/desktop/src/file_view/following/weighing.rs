@@ -40,14 +40,14 @@ impl Following {
     }
 
     /// A summary, or `None` once none is known. Says whether to read the file now.
-    pub(in crate::file_view) fn summary(&mut self, held: Option<Held>) -> bool {
+    pub(in crate::file_view) fn summary(&mut self, held: Option<Held>, merging: Option<&ReadIn>) -> bool {
         self.held = held;
         if self.held.is_none() {
             return false;
         }
         self.since = SinceSummary::NotRead;
         self.vouch();
-        self.in_front && self.out.is_none() && self.stale()
+        self.in_front && self.out.is_none() && self.stale_by(self.incoming(merging))
     }
 
     /// Whether the read `read` can go now. One out holds it until that one lands.
@@ -84,7 +84,7 @@ impl Following {
         if !self.in_front {
             return false;
         }
-        let showing = merging.map_or(self.version.as_ref(), |read| read.version.as_ref());
+        let showing = self.incoming(merging);
         if (self.behind && !self.vouched_by(showing)) || (self.since == SinceSummary::NotRead && self.stale_by(showing))
         {
             return true;
@@ -97,8 +97,8 @@ impl Following {
     }
 
     /// A turn ended, or the workspace shows again. Says whether to read the file now.
-    pub(in crate::file_view) fn refresh(&mut self) -> bool {
-        if self.vouched() {
+    pub(in crate::file_view) fn refresh(&mut self, merging: Option<&ReadIn>) -> bool {
+        if self.vouched_by(self.incoming(merging)) {
             return false;
         }
         if !self.in_front {
@@ -117,22 +117,21 @@ impl Following {
     }
 
     /// Says whether to read the file now, as the tab comes in front.
-    pub(in crate::file_view) fn set_in_front(&mut self, in_front: bool) -> bool {
+    pub(in crate::file_view) fn set_in_front(&mut self, in_front: bool, merging: Option<&ReadIn>) -> bool {
         let came = in_front && !self.in_front;
         self.in_front = in_front;
         if !came || self.out.is_some() {
             return false;
         }
         let behind = std::mem::take(&mut self.behind);
-        (behind && !self.vouched()) || self.stale()
+        let showing = self.incoming(merging);
+        (behind && !self.vouched_by(showing)) || self.stale_by(showing)
     }
 
-    fn stale(&self) -> bool {
-        self.stale_by(self.version.as_ref())
-    }
-
-    fn vouched(&self) -> bool {
-        self.vouched_by(self.version.as_ref())
+    /// While a read is merging, compare against what it found, even if it found no version. Only `shows`
+    /// commits that version, since a choice or a newer read can replace the merge.
+    fn incoming<'a>(&'a self, merging: Option<&'a ReadIn>) -> Option<&'a FileVersion> {
+        merging.map_or(self.version.as_ref(), |read| read.version.as_ref())
     }
 
     /// Where what shows is of the version `showing`.
@@ -156,7 +155,7 @@ impl Following {
 
     /// What shows is what the summary says is there, so a change from that is a change of the file.
     fn vouch(&mut self) {
-        if self.vouched() {
+        if self.vouched_by(self.version.as_ref()) {
             self.followed.clone_from(&self.held);
         }
     }

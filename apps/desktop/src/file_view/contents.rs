@@ -1,3 +1,4 @@
+use client_core::unsaved_edit::ReadIn;
 use code_view::CodeView;
 use gpui_kit::Entity;
 
@@ -47,6 +48,10 @@ impl Contents {
             Contents::Lines(editing) | Contents::Drawing(_, editing) => Some(editing),
             Contents::Loading | Contents::Image(_) | Contents::Video(_) | Contents::Instead(_) => None,
         }
+    }
+
+    pub(super) fn merging_read(&self) -> Option<&ReadIn> {
+        self.editing()?.edit.merging().map(|(_, read)| read)
     }
 
     pub(super) fn editing_mut(&mut self) -> Option<&mut Editing> {
