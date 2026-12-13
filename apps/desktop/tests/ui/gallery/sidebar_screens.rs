@@ -1,9 +1,12 @@
 #![cfg(test)]
 
 use gpui_kit::px;
+use protocol::model::{PrState, QueueState, SessionStatus, Title};
+use spec_screens::chats;
 use test_hub::TestHub;
 
 use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU};
+use super::pull_requests;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{conversation, with_lines};
@@ -97,6 +100,25 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::MoveAway,
         ],
     },
+    Screen { name: "sidebar-top", hub: Some(long_list), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "sidebar-middle",
+        hub: Some(long_list),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::WheelDown("workspaces-list", px(223.0)), Step::MoveAway],
+    },
+    Screen {
+        name: "sidebar-bottom",
+        hub: Some(long_list),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::ScrollToTheEnd("workspaces-list"), Step::MoveAway],
+    },
+    Screen {
+        name: "sidebar-update",
+        hub: Some(long_list),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::UpdateReady("1.0.1")],
+    },
 ];
 
 fn pairing_waiting() -> TestHub {
@@ -116,4 +138,60 @@ fn expiring() -> TestHub {
     let chat = hub.last_session_id().unwrap();
     hub.cached(&chat, 51);
     hub
+}
+
+fn long_list() -> TestHub {
+    let hub = TestHub::new();
+    let group = |project: &str, rows: &[(&str, &str, bool)]| {
+        let project = hub.project(project);
+        for &(name, title, unread) in rows.iter().rev() {
+            let id = hub.workspace(&project, name);
+            hub.update_workspace(&id, |workspace| workspace.title = Title::tidied(title));
+            let chat = hub.chat(&id, SessionStatus::Idle, chats::answered(title, "Done. The tests pass."));
+            if unread {
+                hub.unread(&chat);
+            }
+        }
+    };
+    group(
+        "platform",
+        &[("larch", "Restore closed tabs", false), ("maple", "Sign in", false), ("oak", "Cache project icons", true)],
+    );
+    let focus = super::worlds::sidebar(&hub);
+    super::worlds::converse(&hub, &focus);
+    for (name, title) in [
+        (FOCUS, "Show PR state"),
+        ("birch", "Open large diffs faster"),
+        ("cedar", "Confirm file deletion"),
+        ("alder", "Login redirect"),
+        ("elm", "Retry failed setup"),
+        ("fir", "Read settings from TOML"),
+    ] {
+        hub.update_workspace(&hub.find_workspace(name).unwrap(), |workspace| workspace.title = Title::tidied(title));
+    }
+    group(
+        "timetable",
+        &[
+            ("willow", "Group overnight trains", false),
+            ("pine", "Export to calendar", true),
+            ("spruce", "Add route filters", false),
+            ("ash", "Fix weekend schedules", false),
+        ],
+    );
+    group(
+        "handbook",
+        &[
+            ("beech", "Update shortcuts", false),
+            ("holly", "Explain pairing", true),
+            ("juniper", "Check links", true),
+            ("yew", "Add a quickstart", false),
+        ],
+    );
+    let mut merged = pull_requests::open();
+    merged.pull_request.summary.said.state = PrState::Merged;
+    hub.set_pull_request(&hub.find_workspace("fir").unwrap(), Some(&merged));
+    let mut queued = pull_requests::open();
+    queued.pull_request.summary.said.queue = Some(QueueState::Queued);
+    hub.set_pull_request(&hub.find_workspace("spruce").unwrap(), Some(&queued));
+    with_lines(hub)
 }

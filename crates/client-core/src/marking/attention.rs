@@ -5,7 +5,10 @@ pub fn waiting_on_you<'a>(chats: impl IntoIterator<Item = &'a Session>) -> bool 
 }
 
 /// An archived workspace's unread replies count again once it's back.
+pub fn has_unread(workspace: &Workspace, chats: &[Session], unread: impl Fn(&Session) -> bool) -> bool {
+    workspace.status != WorkspaceStatus::Archived && chats.iter().any(|c| c.is_open() && unread(c))
+}
+
 pub fn needs_a_look(workspace: &Workspace, chats: &[Session], unread: impl Fn(&Session) -> bool) -> bool {
-    let has_unread = workspace.status != WorkspaceStatus::Archived && chats.iter().any(|c| c.is_open() && unread(c));
-    has_unread || waiting_on_you(chats)
+    has_unread(workspace, chats, unread) || waiting_on_you(chats)
 }

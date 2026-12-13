@@ -15,7 +15,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 ## Stay in the loop without watching
 
 - **Every workspace has a mark.** A light sweeps it while the agent works, it turns red when the agent stopped short, and its colour is the pull request's. See [The status mark](../reference/the-status-mark.md).
-- **A title turns bright when it needs a look.** That's a reply you haven't read, or an agent waiting on you. Nothing else moves. See [Know when an agent needs you](../guides/know-when-an-agent-needs-you.md).
+- **A title turns bright when it needs a look.** That's a reply you haven't read, or an agent waiting on you. Arrows in the sidebar take you to unread replies out of view. See [Know when an agent needs you](../guides/know-when-an-agent-needs-you.md).
 - **Notifications and a sound say so too,** when you're in another chat or another app.
 - **Agents outlive the app.** A hub, a process outside the app, runs them. Quit the app and they keep working, and queued prompts still send. See [The hub](../concepts/the-hub.md).
 - **Your Mac stays awake while there's work,** and can sleep once agents are only waiting on you.

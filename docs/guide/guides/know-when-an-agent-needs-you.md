@@ -35,6 +35,12 @@ A reply is read once its chat is showing in the window in front. One that comes 
 
 To deal with one later, right-click its row and mark it unread, or choose File > Mark as Unread, or press `Cmd-Shift-U`, for the workspace showing. That's the key Mail uses.
 
+## Jump to unread replies
+
+When a workspace with an unread reply is out of view, an arrow at the top or bottom of the list shows how many are in that direction. Each workspace counts once, even if several chats have unread replies.
+
+Click the arrow to scroll to the nearest one without leaving your chat. If its project is collapsed, the arrow takes you to the project. Click the project to see its workspaces.
+
 ## Let it tell you
 
 When you're in another chat or another app, a notification says a chat has come to need you, and why: `Finished`, `Stopped short` or `Waiting on you`. Clicking it shows the chat. A sound plays at the same moment.
