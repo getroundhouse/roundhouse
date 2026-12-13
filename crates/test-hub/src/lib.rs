@@ -11,6 +11,7 @@ mod chats;
 mod chosen;
 mod connections;
 mod harness;
+mod images;
 mod integrations;
 mod laws;
 mod observing;

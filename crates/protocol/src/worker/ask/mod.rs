@@ -22,7 +22,7 @@ pub use browser::{
 pub use comments::{DiffComments, ReadDiffComments};
 pub use computer::{ComputerAllowed, UseComputer};
 pub use follows::{FollowAnswer, StartFollow, StopFollow};
-pub use projects::{ProjectRead, ReadProject, RepositoryRead};
+pub use projects::{ImageSetup, ProjectRead, ReadProject, RepositoryRead};
 pub use proposals::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 pub use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
 pub use tool_servers::{AskForToolAccess, RenewToolServer, ToolAccess};

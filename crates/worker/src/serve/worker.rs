@@ -321,7 +321,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             Ok(reply(git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?))
         }
         Incoming::SetupWorkspace(asked, reply) => {
-            run_setup(state, &asked.source, &asked.path, &asked.env).await.map(reply)
+            run_setup(state, &asked.source, &asked.path, &asked.env, asked.script).await.map(reply)
         }
         Incoming::CancelSetup(reply) => {
             stop_setup_script(state);
@@ -332,8 +332,9 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             Ok(reply(SetupLogReply { text: setup::read_log_tail(&log, SETUP_LOG_TAIL_BYTES) }))
         }
         Incoming::ArchiveScript(asked, reply) => {
-            run_archive_script(state, &asked.source, &asked.path, &asked.env).await.map(reply)
+            run_archive_script(state, &asked.source, &asked.path, &asked.env, asked.script).await.map(reply)
         }
+        Incoming::RunImageScript(asked, reply) => scripts::run_image(state, &asked.script).await.map(reply),
         Incoming::PrepareBaseImage(asked, reply) => prepare_base_image(state, asked).await.map(reply),
         Incoming::AttachmentWrite(AttachmentWrite { path, name, data }, reply) => {
             let written = tokio::task::spawn_blocking(move || {

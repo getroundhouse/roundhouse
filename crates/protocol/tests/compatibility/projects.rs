@@ -11,7 +11,7 @@ fn reading_the_project_keeps_its_form() {
         asking: true,
     };
     let notes = RepositoryRead { name: "notes".into(), github: None, asking: false };
-    let read = ProjectRead { name: "site".into(), repositories: vec![web, notes] };
+    let read = ProjectRead { images: Vec::new(), name: "site".into(), repositories: vec![web, notes] };
 
     keeps_its_form(&ReadProject.into_ask(), r#"{"method":"read_project"}"#);
     keeps_its_form(

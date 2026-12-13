@@ -8,7 +8,7 @@ use super::{Body, Control, OfHub, Page, PageId, Setting};
 use crate::menu_bar;
 use crate::settings::{change, get};
 
-pub(super) fn page(hub: &OfHub) -> Page {
+pub(super) fn app() -> Page {
     let always_expand_thinking = Setting {
         name: "Always expand thinking",
         does: "Show what the agent thinks in full, rather than as a line to open.",
@@ -18,6 +18,22 @@ pub(super) fn page(hub: &OfHub) -> Page {
         },
         status_box: None,
     };
+    let keep_in_menu_bar = Setting {
+        name: menu_bar::SETTING,
+        does: menu_bar::SETTING_DOES,
+        control: Control::Switch {
+            is_on: Box::new(|cx| Some(menu_bar::keeps_running(cx))),
+            set: Rc::new(|on, cx| change(cx, |settings| settings.keep_in_menu_bar = Some(on))),
+        },
+        status_box: None,
+    };
+    // Only where the app has an item in the menu bar or the system tray, which it doesn't on Linux yet.
+    let in_menu_bar = menu_bar::SHOWS.then_some(keep_in_menu_bar);
+    let settings = [always_expand_thinking].into_iter().chain(in_menu_bar).collect();
+    Page { id: PageId::General, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
+}
+
+pub(super) fn hub(hub: &OfHub) -> Page {
     let keep_awake = Setting {
         name: "Keep computer awake while agents are working",
         does: "The display still sleeps, and closing the lid still puts the computer to sleep.",
@@ -49,24 +65,8 @@ pub(super) fn page(hub: &OfHub) -> Page {
         ),
         status_box: None,
     });
-    let keep_in_menu_bar = Setting {
-        name: menu_bar::SETTING,
-        does: menu_bar::SETTING_DOES,
-        control: Control::Switch {
-            is_on: Box::new(|cx| Some(menu_bar::keeps_running(cx))),
-            set: Rc::new(|on, cx| change(cx, |settings| settings.keep_in_menu_bar = Some(on))),
-        },
-        status_box: None,
-    };
-    // Only where the app has an item in the menu bar or the system tray, which it doesn't on Linux yet.
-    let in_menu_bar = menu_bar::SHOWS.then_some(keep_in_menu_bar);
-    let settings = [always_expand_thinking]
-        .into_iter()
-        .chain(in_menu_bar)
-        .chain([keep_awake, allow_asked])
-        .chain(browser)
-        .collect();
-    Page { id: PageId::General, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
+    let settings = [keep_awake, allow_asked].into_iter().chain(browser).collect();
+    Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 
 /// It shows off and can't be flipped while there's no hub to ask, or until the hub has said.

@@ -23,6 +23,32 @@ fn current(hub: &Hub) -> InstanceId {
 }
 
 #[tokio::test]
+async fn rollback_requires_a_disk_the_provider_can_still_supply() {
+    use protocol::client::machines::{ChangeMachine, MachineChange};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = given(dir.path());
+    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let older = current(&hub);
+    let newest = hub.build_another_base_image(&made.project_id, &made.provider).await.unwrap();
+    let rollback = ChangeMachine {
+        project: made.project_id.clone(),
+        provider: made.provider.clone(),
+        expected: hub.store.get_project(&made.project_id).unwrap().rev,
+        change: MachineChange::RollBack { image: older.clone() },
+    };
+    asked.fail_lists(true);
+    assert!(hub.change_machine(rollback.clone()).await.is_err());
+    assert_eq!(current(&hub), newest);
+
+    asked.fail_lists(false);
+    hub.provider(&made.provider).unwrap().destroy(&older).await.unwrap();
+    assert_eq!(hub.change_machine(rollback).await.unwrap_err().code, ErrorCode::Conflict);
+    assert_eq!(current(&hub), newest);
+    assert_eq!(hub.observation_value::<ProviderImages>(&made.provider), Some([newest].into()));
+}
+
+#[tokio::test]
 async fn two_workspaces_share_one_replacement_when_the_snapshot_is_deleted_outside_the_hub() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = given(dir.path());

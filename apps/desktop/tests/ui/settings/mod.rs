@@ -10,6 +10,7 @@ mod git_app;
 mod git_app_rows;
 mod git_blocked;
 mod git_sign_in;
+mod machines;
 mod made_up;
 /// Only a Mac has a Permissions page.
 #[cfg(target_os = "macos")]

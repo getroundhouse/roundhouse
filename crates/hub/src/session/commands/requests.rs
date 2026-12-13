@@ -256,6 +256,9 @@ impl LiveSession {
     }
 
     pub(super) async fn handle_decide(&self, approval_id: ApprovalId, decision: Decision) -> Result<(), ApiError> {
+        if approval_id.is_project_change() {
+            return self.decide_project(approval_id, decision).await;
+        }
         let request = self.approval_request(&approval_id).await?;
         // Recorded without what's typed in answer to a secret question, which reaches the agent and nothing else.
         let resolved = EventBody::ApprovalResolved {

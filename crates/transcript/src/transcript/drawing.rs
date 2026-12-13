@@ -1,6 +1,6 @@
 use client_core::session_log::SessionLog;
-use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, Window};
-use look::LineText;
+use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, Styled as _, Window};
+use look::{LineText, Typeset as _};
 
 use super::{Transcript, find};
 use crate::list::Rows;
@@ -55,7 +55,8 @@ impl Render for Transcript {
         let in_view = move |visible| find::in_view(finding, visible);
         let rows = self.list.render(id, rows, in_view, room_under, window, cx);
         let bar = self.find_bar(cx);
-        let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar);
+        let review = self.review_image(room_under, cx);
+        let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar).children(review);
         with_step_keys(self.selection.with_keys(chat), cx)
     }
 }
@@ -66,5 +67,34 @@ pub(super) fn row_of(log: &SessionLog, rows: usize, of: Of) -> Option<usize> {
         Of::Head | Of::Tail | Of::Foot | Of::Document(_) => {
             rows.checked_sub(1).and_then(|tail| crate::rows::list_row_of(of, tail))
         }
+    }
+}
+
+impl Transcript {
+    fn review_image(&self, bottom: gpui_kit::Pixels, cx: &mut Context<Self>) -> Option<gpui_kit::Div> {
+        let open = self.log.open_approvals(&self.model.borrow().approvals);
+        let row = open
+            .iter()
+            .filter(|e| crate::rows::image_request(&e.body))
+            .filter_map(|e| self.log.row_of(e.seq))
+            .find(|row| !self.list.shows(*row))?;
+        let colors = look::colors(cx);
+        let action = look::button("review-image", look::ButtonKind::Outlined, look::ControlSize::Regular, "Review")
+            .on_click(cx.listener(move |t, _, _, cx| {
+                t.list.go_to_row(row);
+                cx.notify();
+            }));
+        Some(
+            gpui_kit::component::h_flex().absolute().bottom(bottom).left_0().right_0().justify_center().child(
+                gpui_kit::component::h_flex()
+                    .bg(colors.inset)
+                    .gap(look::Space::Medium)
+                    .px(look::Space::Large)
+                    .py(look::Space::Small)
+                    .child(gpui_kit::div().emphasis().text_color(colors.needs_you).child("Approval needed"))
+                    .child("Change image script")
+                    .child(action),
+            ),
+        )
     }
 }

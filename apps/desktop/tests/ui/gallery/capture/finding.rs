@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::PlatformTextSystem;
-use gpui_kit::test::TestWindowExt as _;
 use test_hub::TestHub;
 
 use super::{Driver, open, selected_pane};
@@ -16,8 +15,7 @@ impl Driver {
     pub(super) fn find_text(&mut self, query: &str) {
         let find = Box::new(desktop::Find);
         self.cx.update_window(self.handle, |_, window, cx| window.dispatch_action(find, cx)).unwrap();
-        self.frame();
-        self.cx.update_window(self.handle, |_, window, cx| window.input(query, cx)).unwrap();
+        self.enter_text(query);
         // Longer than the chat's bar waits for typing to pause.
         self.cx.advance_clock(Duration::from_secs(1));
         self.wait("every match to be counted and the first shown", |view, cx| {

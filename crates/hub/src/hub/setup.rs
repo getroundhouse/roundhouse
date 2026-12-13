@@ -117,9 +117,10 @@ impl Hub {
         let started = async {
             let placement = self.workspace_placement(&workspace.id).await?;
             let link = self.ensure_worker(&workspace.id).await?;
-            Ok::<_, ApiError>((placement, link))
+            let script = self.machine_settings(&workspace.project_id, &workspace.provider).await?.setup;
+            Ok::<_, ApiError>((placement, link, script))
         };
-        let (placement, link) = match started.await {
+        let (placement, link, script) = match started.await {
             Ok(started) => started,
             Err(e) => {
                 warn!(name: "setup.unstarted", workspace_id = %workspace.id, error = e.message, "Setup couldn't start");
@@ -127,7 +128,8 @@ impl Hub {
             }
         };
         let (path, env) = (ready.path().to_owned(), workspace_env_for(workspace, &placement));
-        let request = SetupWorkspace { source: placement.source, path, env };
+        let request =
+            SetupWorkspace { script: (!script.is_empty()).then_some(script), source: placement.source, path, env };
         let finished = async {
             let running = link.send(request).await?;
             tokio::pin!(running);

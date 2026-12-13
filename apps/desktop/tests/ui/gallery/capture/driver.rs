@@ -89,10 +89,7 @@ impl Driver {
             Step::HoverTab(position) => self.hover_tab(*position),
             Step::Point(id) => self.point(*id),
             Step::Drag(id, down) => self.drag(id, *down),
-            Step::Type(text) => {
-                self.frame();
-                self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
-            }
+            Step::Type(text) => self.enter_text(text),
             Step::WaitOutTyping => self.cx.advance_clock(client_core::add_project::SEARCH_PAUSE),
             Step::OnAPairedHub => self.on_a_paired_hub(),
             Step::Press(keys) => self.press(keys),
@@ -131,6 +128,7 @@ impl Driver {
             Step::FileReadOnly(path) => self.file_read_only(path),
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
+            Step::OpenBuildActions => self.open_build_actions(),
             Step::SavedHubs(_) => {}
         }
     }
@@ -144,6 +142,22 @@ impl Driver {
     fn open_settings(&mut self) {
         let open = Box::new(desktop::OpenSettings);
         self.cx.update_window(self.handle, |_, window, cx| window.dispatch_action(open, cx)).unwrap();
+    }
+
+    pub(super) fn enter_text(&mut self, text: &str) {
+        self.frame();
+        self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
+    }
+
+    fn open_build_actions(&mut self) {
+        let hub = self.live_hub.as_ref().expect("a screen on a hub");
+        let projects = hub.projects();
+        let image = projects[0]
+            .images
+            .iter()
+            .find(|b| b.state == protocol::model::ImageState::Available)
+            .expect("a previous image");
+        self.click(format!("build-actions-{}", image.id));
     }
 
     fn open_setup_log(&mut self) {

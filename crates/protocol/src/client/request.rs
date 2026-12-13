@@ -71,6 +71,12 @@ pub trait Client {
     fn project_progress(request: records::ProjectProgress) -> records::ProjectAddition;
     #[call(stream = independent, retry = durable)]
     fn project_rename(request: records::ProjectRename) -> Project;
+    #[call(stream = independent, retry = keyed(client_request_id))]
+    fn start_image_setup(request: super::machines::StartImageSetup) -> new_workspace::NewWorkspaceMade;
+    #[call(stream = independent, retry = never)]
+    fn change_machine(request: super::machines::ChangeMachine) -> Project;
+    #[call(stream = independent, retry = safe)]
+    fn read_build_log(request: super::machines::ReadBuildLog) -> super::machines::BuildLog;
     #[call(stream = independent, retry = never)]
     fn repo_add(request: records::RepoAdd) -> Project;
     #[call(stream = independent, retry = never)]

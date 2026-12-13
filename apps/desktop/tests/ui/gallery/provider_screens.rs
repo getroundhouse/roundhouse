@@ -19,7 +19,119 @@ const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
+fn for_images() -> TestHub {
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    hub.workspace(&project, FOCUS);
+    hub
+}
+
+fn with_history() -> TestHub {
+    let hub = for_images();
+    hub.prepare_preview_images(&hub.projects()[0].id);
+    hub
+}
+
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "settings-machine-providers",
+        hub: Some(for_images),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Point("provider-local"),
+        ],
+    },
+    Screen {
+        name: "settings-workspace-scripts",
+        hub: Some(for_images),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-local"),
+            Step::Click("Setup script"),
+        ],
+    },
+    Screen {
+        name: "settings-add-size",
+        hub: Some(for_images),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-remote"),
+            Step::Click("size"),
+            Step::ClickItem("Add size…"),
+            Step::Click("size-cpus"),
+            Step::Type("3"),
+            Step::Click("size-memory"),
+            Step::Type("6"),
+        ],
+    },
+    Screen {
+        name: "settings-build-history",
+        hub: Some(with_history),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-remote"),
+            Step::Click("Build history"),
+        ],
+    },
+    Screen {
+        name: "settings-build-actions",
+        hub: Some(with_history),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-remote"),
+            Step::Click("Build history"),
+            Step::OpenBuildActions,
+        ],
+    },
+    Screen {
+        name: "settings-image-provider",
+        hub: Some(for_images),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-remote"),
+            Step::WaitFor("rebuild"),
+        ],
+    },
+    Screen {
+        name: "settings-image-script",
+        hub: Some(for_images),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-remote"),
+            Step::Click("write"),
+            Step::Click("Image script"),
+            Step::Type("set -e\n(cd roundhouse && cargo build --locked)"),
+            Step::WaitFor("save"),
+        ],
+    },
     providers("settings-providers", providers_ssh),
     providers("settings-providers-no-key", providers_no_key),
     providers("settings-providers-key-differs", providers_key_differs),

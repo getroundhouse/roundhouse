@@ -5,6 +5,7 @@
 // GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
 extern crate gpui_kit as gpui;
 
+pub mod build_history;
 pub mod chatgpt;
 mod composer_tray;
 pub mod dictation_model;
@@ -17,6 +18,7 @@ mod needs_updating;
 pub mod on_boards;
 pub mod plan_mode;
 pub mod references;
+pub mod script;
 mod signal;
 mod stations;
 mod status_box;

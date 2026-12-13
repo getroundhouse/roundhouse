@@ -92,5 +92,6 @@ pub trait Provider: Send + Sync {
         Err(ProviderError::Unsupported("open preflight"))
     }
     /// Turns a stopped instance into a base image. Refused by a provider without [`Feature::BaseImages`].
-    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError>;
+    /// Returns allocated bytes when known. An unavailable measurement must not fail a build.
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<Option<u64>, ProviderError>;
 }

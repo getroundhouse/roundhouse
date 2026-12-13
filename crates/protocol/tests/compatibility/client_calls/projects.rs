@@ -88,3 +88,30 @@ fn choosing_a_repository_for_models_and_a_workspace_keeps_both_ids() {
         r#"{"method":"workspace_create","repo_id":"p","repository_id":"r","name":"ash","base_ref":null,"client_request_id":"q"}"#,
     );
 }
+
+#[test]
+fn a_project_provider_change_setup_and_log_keep_their_form() {
+    use protocol::client::machines::{BuildLog, ChangeMachine, MachineChange, ReadBuildLog, StartImageSetup};
+    asked(
+        ClientRequest::ChangeMachine(ChangeMachine {
+            project: "p".into(),
+            provider: "vm".into(),
+            expected: protocol::model::Rev::new(2),
+            change: MachineChange::RollBack { image: "i".into() },
+        }),
+        r#"{"method":"change_machine","project":"p","provider":"vm","expected":2,"change":{"action":"roll_back","image":"i"}}"#,
+    );
+    asked(
+        ClientRequest::ReadBuildLog(ReadBuildLog { project: "p".into(), image: "i".into() }),
+        r#"{"method":"read_build_log","project":"p","image":"i"}"#,
+    );
+    asked(
+        ClientRequest::StartImageSetup(StartImageSetup {
+            project: "p".into(),
+            provider: "vm".into(),
+            client_request_id: "r".into(),
+        }),
+        r#"{"method":"start_image_setup","project":"p","provider":"vm","client_request_id":"r"}"#,
+    );
+    answered(ClientResponse::BuildLog(BuildLog { text: "ok".into() }), r#"{"result":"build_log","text":"ok"}"#);
+}

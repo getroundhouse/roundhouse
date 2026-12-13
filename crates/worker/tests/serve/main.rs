@@ -87,6 +87,7 @@ async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
     let calls = [
         hello(),
         WorkerRequest::SetupWorkspace(SetupWorkspace {
+            script: None,
             source: RepoSource::Checkout { path: path.clone() },
             path,
             env: vec![],

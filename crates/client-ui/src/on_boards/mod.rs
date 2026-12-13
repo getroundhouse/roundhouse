@@ -1,11 +1,24 @@
 //! Parts of the app drawn only for design boards.
 
+mod approval;
 mod chatgpt;
 mod goals;
+mod project_providers;
+mod settings_rows;
 mod stations;
+
 mod workspace_popover;
 
+pub use approval::Approval;
 pub use chatgpt::{PlanView, chatgpt};
 pub use goals::{GoalView, goal_heading};
+pub use project_providers::{
+    Build, ImageChange, ProviderPage, Reason, SettingsPage, SettingsWindow, project_image_approval, provider_page,
+    settings_window,
+};
+pub use protocol::model::ImageState as HistoryImage;
+pub use settings_rows::{AccountLayout, account_rows, build_rows, image_actions};
 pub use stations::{StationView, station_view};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_popover};
+
+pub use crate::{Response, TranscriptCard};

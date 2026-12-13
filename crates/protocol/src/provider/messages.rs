@@ -73,7 +73,7 @@ pub trait Provider {
     #[call(stream = control, retry = never)]
     fn open_preflight(request: super::OpenPreflight) -> instances::Command;
     #[call(stream = control, retry = never)]
-    fn make_base_image(request: MakeBaseImage) -> ();
+    fn make_base_image(request: MakeBaseImage) -> instances::BaseImageMade;
     #[call(stream = control, retry = safe)]
     fn worker_state(request: WorkerState) -> WorkerStateReply;
 }
@@ -83,6 +83,7 @@ crate::rpc::shared_responses! {
     Hello(HelloReply),
     Ok,
     Instances(Instances),
+    ImageStorage[instances::BaseImageMade],
     Command(instances::Command),
     WorkerState(WorkerStateReply),
 }

@@ -17,7 +17,22 @@ impl AppView {
         let manage = std::rc::Rc::new(move |id, window: &mut Window, cx: &mut gpui_kit::App| {
             let _ = this.update(cx, |this, cx| this.manage_repositories(Some(id), window, cx));
         });
-        OfHub { manage, records: self.records.clone(), asking, tool_sign_in: self.tool_sign_in.clone() }
+        let this = cx.weak_entity();
+        let opened = std::rc::Rc::new(
+            move |made: protocol::client::new_workspace::NewWorkspaceMade,
+                  window: &mut Window,
+                  cx: &mut gpui_kit::App| {
+                let _ = this.update(cx, |view, cx| {
+                    view.read_records(cx);
+                    view.close_settings(window, cx);
+                    view.select(made.workspace.id, cx);
+                    if let Some(error) = made.unchosen.or_else(|| made.unsent.map(|unsent| unsent.error)) {
+                        view.show_error(error.message, cx);
+                    }
+                });
+            },
+        );
+        OfHub { opened, manage, records: self.records.clone(), asking, tool_sign_in: self.tool_sign_in.clone() }
     }
 
     pub(super) fn settings_open(&self) -> bool {

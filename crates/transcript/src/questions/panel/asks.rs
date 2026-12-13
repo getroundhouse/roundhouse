@@ -22,6 +22,9 @@ impl Asks {
     /// Claims that aren't known at all, as of a kind newer than this build, or before the hub has described its agents,
     /// are taken to take words, as Claude's runs do.
     pub(crate) fn of(body: &EventBody, claims: Option<&Capabilities>) -> Option<Self> {
+        if crate::rows::image_request(body) {
+            return None;
+        }
         let approval = Approval::of(body)?.into_owned();
         if approval.questions().is_some() {
             return Some(Asks::Questions(approval));

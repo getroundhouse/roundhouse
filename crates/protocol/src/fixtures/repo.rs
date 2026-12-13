@@ -8,6 +8,8 @@ pub fn project(id: &str) -> Project {
         link: Linking::NoAddress,
         created_at_ms: 0,
         tool_servers: None,
+        machines: std::collections::BTreeMap::new(),
+        images: Vec::new(),
         rev: Rev::default(),
     }
 }

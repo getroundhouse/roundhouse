@@ -21,6 +21,7 @@ use crate::published_providers::PublishedProviders;
 use crate::published_workers::PublishedWorkers;
 
 pub(crate) struct ProviderSet {
+    pub(crate) kinds: HashMap<ProviderName, String>,
     pub(super) by_name: HashMap<ProviderName, Arc<dyn Provider>>,
     pub(super) programs: Vec<Arc<ProgramProvider>>,
     pub(super) default: Result<ProviderName, String>,
@@ -61,6 +62,13 @@ fn sets_up_github() -> bool {
 }
 
 impl Entry {
+    fn kind(&self) -> Option<String> {
+        self.provider.clone().or_else(|| {
+            let stem = Path::new(self.program.as_ref()?).file_stem()?.to_str()?;
+            Some(stem.trim_start_matches("roundhouse-provider-").to_owned())
+        })
+    }
+
     /// The provider it names, whose program starts when first needed. `None` for an entry that names both a published
     /// provider and a program, or neither.
     fn made(&self, making: &Making<'_>) -> Option<ProgramProvider> {
@@ -97,6 +105,7 @@ impl ProviderSet {
             by_name.insert(ProviderName::from(provider.name()), provider);
         }
         Self {
+            kinds: HashMap::new(),
             by_name,
             programs: Vec::new(),
             default: Ok(default),
@@ -193,6 +202,9 @@ impl ProviderSet {
             };
             if !entry.set_up_github {
                 set.left_to_machine.insert(entry.name.clone());
+            }
+            if let Some(kind) = entry.kind() {
+                set.kinds.insert(entry.name.clone(), kind);
             }
             set.add(entry.name, Arc::new(provider));
         }

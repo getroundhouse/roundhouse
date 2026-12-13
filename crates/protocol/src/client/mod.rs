@@ -19,6 +19,7 @@ pub mod github_repositories;
 mod hello;
 pub mod listed;
 pub mod log;
+pub mod machines;
 pub mod new_workspace;
 pub mod project_tool_servers;
 pub mod proposals;

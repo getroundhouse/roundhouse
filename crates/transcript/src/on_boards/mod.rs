@@ -1,10 +1,19 @@
 //! What's being designed and isn't decided, built as it would be, for boards only. Nothing but a board uses it, and a
 //! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
 
+mod approvals;
 mod background;
+mod cards;
 mod chat;
+mod plan;
 mod turn;
 
+pub use approvals::{
+    ApprovalChat, ApprovalWindow, Placement, ToolRequest, ToolReview, answered_tool, approval_chat, approval_window,
+    command_review, tool_review, waiting_to_review,
+};
 pub use background::{Background, background};
+pub use cards::{Entry, History, entry, history};
 pub use chat::{allow_app, failed_step, from_a_chat, refused_step, working, yours};
+pub use plan::plan_tab;
 pub use turn::{Turn, models_in_turn, rerouted};

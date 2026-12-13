@@ -75,7 +75,13 @@ impl Hub {
             return Ok(());
         }
         let rev = self.blocking(Store::next_rev).await?;
-        let record = ConfiguredProvider { name: name.clone(), is_default, status: state.status, rev };
+        let record = ConfiguredProvider {
+            kind: self.providers.kinds.get(name).cloned(),
+            name: name.clone(),
+            is_default,
+            status: state.status,
+            rev,
+        };
         if let Some(previous) = previous {
             *previous = record.clone();
         } else {

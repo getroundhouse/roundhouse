@@ -223,7 +223,7 @@ impl Provider for InMemoryProvider {
     fn capabilities(&self) -> Capabilities {
         let mut features = vec![Feature::FilesystemSurvivesStop];
         if self.keeps_base_images {
-            features.push(Feature::BaseImages);
+            features.extend([Feature::BaseImages, Feature::Sizes]);
         }
         Capabilities { targets: Vec::new(), features }
     }
@@ -318,7 +318,7 @@ impl Provider for InMemoryProvider {
         (*self.asked.state_answer.lock()).ok_or(ProviderError::Unsupported("say whether a worker runs"))
     }
 
-    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {
         if !self.keeps_base_images {
             return Err(ProviderError::Unsupported("make a base image"));
         }
@@ -327,7 +327,7 @@ impl Provider for InMemoryProvider {
         image.state = InstanceState::Stopped;
         image.base_image = true;
         self.asked.base_images.lock().push(instance_id.clone());
-        Ok(())
+        Ok(Some(1536 * 1024 * 1024))
     }
 }
 

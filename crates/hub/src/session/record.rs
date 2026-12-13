@@ -149,6 +149,11 @@ impl LiveSession {
             let asked = !state.progress.approvals.is_empty();
             let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
             take_all(&mut state, recorded);
+            for item in &appended {
+                if let EventBody::ApprovalResolved { approval_id, decision: None, .. } = &item.event.body {
+                    state.project_changes.remove(approval_id);
+                }
+            }
             if let Some(settings) = &made.settings {
                 state.settings = state.settings.clone().changed(settings);
             }

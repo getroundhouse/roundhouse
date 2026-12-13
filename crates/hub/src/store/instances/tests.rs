@@ -121,7 +121,7 @@ fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroye
     store.base_image_building(&"old".into(), &project, &provider).unwrap();
     let current = |provider: &str| store.current_base_image(&project, &provider.into()).unwrap().map(|image| image.id);
     let while_building = current("incus");
-    store.base_image_built(&"old".into(), &[("repo-r".into(), "abc123".into())].into()).unwrap();
+    store.base_image_built(&"old".into(), &[("repo-r".into(), "abc123".into())].into(), None).unwrap();
     store.base_image_building(&"new".into(), &project, &provider).unwrap();
     let with_another_building = current("incus");
     let elsewhere = current("ec2");
@@ -143,7 +143,7 @@ fn a_projects_built_images_on_one_provider_are_listed_newest_first() {
     let (project, provider) = ("r".into(), "incus".into());
     let built = |id: &str, provider: &str, commit: &str| {
         store.base_image_building(&id.into(), &project, &provider.into()).unwrap();
-        store.base_image_built(&id.into(), &[("repo-r".into(), commit.into())].into()).unwrap();
+        store.base_image_built(&id.into(), &[("repo-r".into(), commit.into())].into(), None).unwrap();
     };
 
     built("first", "incus", "aaa");

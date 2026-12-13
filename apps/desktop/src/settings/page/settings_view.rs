@@ -26,6 +26,7 @@ pub(crate) const KEY_CONTEXT: &str = "Settings";
 pub(crate) const FIND_KEY: &str = "secondary-f";
 
 pub(crate) struct OfHub {
+    pub(crate) opened: super::machines::Opened,
     pub(crate) manage: super::project::Manage,
     /// Kept while the hub is out of reach, and empty until they've arrived.
     pub(crate) records: Snapshot,
@@ -53,16 +54,34 @@ pub(crate) fn page(
     hub: OfHub,
     chosen: Entity<Option<PageId>>,
 ) -> SettingsView {
-    SettingsView { focus: focus.clone(), width, back: Rc::new(back), hub, chosen }
+    SettingsView {
+        focus: focus.clone(),
+        width,
+        back: Rc::new(back),
+        hub,
+        chosen,
+        switcher: None,
+        hub_name: String::new(),
+    }
 }
 
 #[derive(IntoElement)]
 pub(crate) struct SettingsView {
+    switcher: Option<AnyElement>,
+    hub_name: String,
     pub(super) focus: FocusHandle,
     pub(super) width: Pixels,
     pub(super) back: Back,
     pub(super) hub: OfHub,
     pub(super) chosen: Entity<Option<PageId>>,
+}
+
+impl SettingsView {
+    pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String) -> Self {
+        self.switcher = Some(switcher);
+        self.hub_name = name;
+        self
+    }
 }
 
 impl RenderOnce for SettingsView {
@@ -75,13 +94,19 @@ impl RenderOnce for SettingsView {
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let sections = found(sections(&self.hub), &search.read(cx).value());
         let shown = shown(&sections, chosen.read(cx).clone());
-        let within = Within { focus: self.focus.clone(), scroll, open_panel: OpenPanel::default() };
+        let second = shown.and_then(|page| sidebar::secondary(&sections, page, &chosen, window, cx));
+        let mut width = window.viewport_size().width - self.width - PAGE_INSET.size() * 2.0;
+        if second.is_some() {
+            width -= sidebar::SECONDARY_WIDTH;
+        }
+        let within = Within { width, focus: self.focus.clone(), scroll, open_panel: OpenPanel::default() };
         let shown_page = match shown {
             Some(page) => settings_page(page, &within, window, cx).into_any_element(),
             None => nothing_found().into_any_element(),
         };
         let shown_id = shown.map(|page| &page.id);
-        let sidebar = sidebar::sidebar(&search, &sections, shown_id, &chosen, self.width, window, cx);
+        let scope = sidebar::Scope { width: self.width, switcher: self.switcher, name: self.hub_name };
+        let sidebar = sidebar::sidebar(&search, &sections, shown_id, &chosen, scope, window, cx);
         let (find, open_panel) = (search.clone(), within.open_panel.clone());
         div()
             .id("settings")
@@ -105,6 +130,7 @@ impl RenderOnce for SettingsView {
             .flex()
             .child(takes_focus(&self.focus, window))
             .child(sidebar)
+            .children(second)
             .child(div().flex_1().min_w_0().h_full().child(shown_page))
             .child(way_back(self.width, self.back, window))
     }
@@ -175,6 +201,8 @@ fn matches(search: &str, said: &[&str]) -> bool {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum PageId {
     General,
+    HubGeneral,
+    Machines(protocol::model::ProjectId),
     Voice,
     Notifications,
     Permissions,
@@ -189,6 +217,8 @@ impl PageId {
     pub(super) fn row_id(&self) -> SharedString {
         match self {
             PageId::Project(id) => return format!("settings-page-project-{id}").into(),
+            PageId::Machines(id) => return format!("settings-page-machines-{id}").into(),
+            PageId::HubGeneral => "settings-page-hub-general",
             PageId::General => "settings-page-general",
             PageId::Voice => "settings-page-voice",
             PageId::Notifications => "settings-page-notifications",
@@ -218,8 +248,11 @@ pub(super) enum Body {
 
 type Draw = Box<dyn Fn(&Within) -> AnyElement>;
 
+const PAGE_INSET: look::Space = look::Space::XXLarge;
+
 #[derive(Clone)]
 pub(super) struct Within {
+    pub(super) width: Pixels,
     pub(super) focus: FocusHandle,
     pub(super) scroll: ScrollHandle,
     pub(super) open_panel: OpenPanel,
@@ -244,12 +277,14 @@ pub(super) struct Section {
 }
 
 pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
-    let mut pages = vec![general::page(hub)];
+    let mut pages = vec![general::app()];
     pages.push(voice::page());
     pages.push(notifications::page());
     pages.extend(permissions::page());
-    pages.extend([agents::page(hub), git::page(hub), providers::page(hub), tool_servers::page(hub)]);
-    let mut sections = vec![Section { heading: "Personal", pages }];
+    let mut sections = vec![Section { heading: "App settings", pages }];
+    let pages =
+        vec![general::hub(hub), agents::page(hub), git::page(hub), providers::page(hub), tool_servers::page(hub)];
+    sections.push(Section { heading: "Hub settings", pages });
     let pages = super::project::pages(hub);
     if !pages.is_empty() {
         sections.push(Section { heading: "Projects", pages });
@@ -296,13 +331,13 @@ fn way_back(width: Pixels, back: Back, window: &Window) -> impl IntoElement {
 fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> impl IntoElement {
     let title = div()
         .flex_none()
-        .px(look::Space::XXLarge)
+        .px(PAGE_INSET)
         .pt(TOP_STRIP.height(window) + look::Space::XLarge.size())
         .pb(look::Space::Small)
         .typeset(look::Type::PageTitle, window)
         .text_color(look::colors(cx).text)
-        .child(page.name.clone());
-    let on_it = v_flex().flex_none().w_full().px(look::Space::XXLarge).py(look::Space::Large);
+        .child(if matches!(page.id, PageId::Project(_)) { "Repositories".into() } else { page.name.clone() });
+    let on_it = v_flex().flex_none().w_full().px(PAGE_INSET).py(look::Space::Large);
     let on_it = match &page.body {
         Body::Settings(settings) => {
             on_it.gap(look::Space::Large).children(settings.iter().map(|setting| rows::row(setting, window, cx)))
@@ -318,7 +353,7 @@ fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> imp
         .test_support();
     let bounce = ScrollBounce::new("settings-bounce", &within.scroll, scrolled);
     let body = div().relative().flex_1().min_h_0().overflow_hidden().child(bounce).vertical_scrollbar(&within.scroll);
-    v_flex().size_full().child(title).child(body)
+    v_flex().size_full().children((!matches!(page.id, PageId::Machines(_))).then_some(title)).child(body)
 }
 
 fn nothing_found() -> impl IntoElement {

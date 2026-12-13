@@ -37,9 +37,13 @@ impl Render for AppView {
             // The workspace's keys are left out, since what they'd act on is hidden.
             let back = cx.listener(|t, _, window, cx| t.close_settings(window, cx));
             let (hub, width, chosen) = (self.settings_of_hub(cx), Side::Left.width(cx), shown.chosen.clone());
+            let switcher = crate::sidebar::switcher(self, window, cx).into_any_element();
+            let name = self.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
+            let page =
+                crate::settings::page(&self.settings_focus, width, back, hub, chosen).on_hub(switcher, name.to_owned());
             return self
                 .root(div(), window, cx)
-                .child(crate::settings::page(&self.settings_focus, width, back, hub, chosen))
+                .child(page)
                 .children(corner::menus(self, window, cx))
                 .children(window_buttons::of_windows(window, cx))
                 .children(performance::panel(window, cx));

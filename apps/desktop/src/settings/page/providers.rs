@@ -33,7 +33,7 @@ pub(super) fn page(hub: &OfHub) -> Page {
     });
     Page {
         id: PageId::Providers,
-        name: "Providers".into(),
+        name: "Available providers".into(),
         icon: Lucide::Server,
         body: Body::Own { about: ABOUT, draw },
     }

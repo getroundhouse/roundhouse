@@ -40,6 +40,7 @@ mod tests {
         let mut held = HubRecords::default();
         let name = ProviderName::from("remote");
         let provider = ConfiguredProvider {
+            kind: None,
             name: name.clone(),
             is_default: true,
             status: ProviderStatus::Connecting,

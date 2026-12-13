@@ -98,7 +98,13 @@ impl Hub {
         let _ = link.call(CancelSetup).await;
         self.call_off_follows_of(id).await?;
         let env = workspace_env_for(workspace, &placement);
-        let script = ArchiveScript { source: placement.source.clone(), path: path.clone(), env };
+        let script = self.machine_settings(&workspace.project_id, &workspace.provider).await?.archive;
+        let script = ArchiveScript {
+            script: (!script.is_empty()).then_some(script),
+            source: placement.source.clone(),
+            path: path.clone(),
+            env,
+        };
         run_archive_script(&link, id, script, force).await?;
 
         self.stop_workspace_agents(id).await?;

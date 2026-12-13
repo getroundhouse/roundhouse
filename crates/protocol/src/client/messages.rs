@@ -86,6 +86,7 @@ crate::rpc::shared_responses! {
     Repo(Project) => |value| vec![Record::Project(value.clone())],
     ProjectFolder(records::ProjectFolder),
     ProjectAddition(records::ProjectAddition),
+    BuildLog(super::machines::BuildLog),
     Repos(records::Projects),
     GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),

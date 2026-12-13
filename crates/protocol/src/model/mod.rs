@@ -134,6 +134,8 @@ pub use ids::{
     ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId, SessionId, SubagentId, TaskId, TerminalId,
     ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
+mod machines;
+pub use machines::{ImageBuild, ImageState, MachineSettings};
 mod project;
 pub use project::{Project, Repository, by_id_or_name};
 mod repo;

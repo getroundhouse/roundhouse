@@ -30,6 +30,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         proposals::WITHDRAW,
         proposals::GET,
         project::NAME,
+        project::UPDATE,
         "list_workspaces",
         "get_workspace",
         "get_workspace_diff",
@@ -52,15 +53,12 @@ async fn the_tools_listed_are_the_ones_it_answers() {
             proposals::PROPOSE,
             proposals::REVISE,
             proposals::WITHDRAW,
+            project::UPDATE,
             workspaces::START,
             workspaces::chat::NAME,
         ];
         let reads = !changes.into_iter().any(|name| tool["name"] == *name);
-        assert_eq!(
-            tool["annotations"]["readOnlyHint"], reads,
-            "only following, proposing and starting a workspace or chat change what the hub keeps: {}",
-            tool["name"]
-        );
+        assert_eq!(tool["annotations"]["readOnlyHint"], reads, "wrong readOnlyHint for {}", tool["name"]);
     }
     let instructions = |answer: &Answer| answer.to_json()["result"]["instructions"].clone();
     assert_eq!(instructions(&discover_with), instructions(&discover_without));

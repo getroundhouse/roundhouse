@@ -100,6 +100,7 @@ impl Worker {
     fn setup(&self) -> WorkerRequest {
         let path = self.work().to_string_lossy().into_owned();
         WorkerRequest::SetupWorkspace(SetupWorkspace {
+            script: None,
             source: RepoSource::Checkout { path: path.clone() },
             path,
             env: vec![],

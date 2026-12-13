@@ -40,7 +40,8 @@ async fn an_archive_script_that_fails_refuses_the_archive_and_one_that_passes_le
         std::fs::create_dir_all(worktree.join(".conductor")).unwrap();
         let settings = format!("[scripts]\narchive = \"touch ran && exit {exits}\"\n");
         std::fs::write(worktree.join(".conductor/settings.toml"), settings).unwrap();
-        let script = ArchiveScript { source: served.source.clone(), path: served.own.clone(), env: vec![] };
+        let script =
+            ArchiveScript { script: None, source: served.source.clone(), path: served.own.clone(), env: vec![] };
 
         let answer =
             handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(script.into_request()))
@@ -76,8 +77,12 @@ async fn a_workspace_made_from_a_clone_is_archived_and_put_back_through_the_work
     let (path, worktree) = (ready.path.clone(), Path::new(&ready.path));
     run(worktree, &["commit", "-q", "--allow-empty", "-m", "work"]);
     let work = run(worktree, &["rev-parse", "HEAD"]);
-    let set_up = ask(SetupWorkspace { source: source.clone(), path: path.clone(), env: vec![] }.into_request()).await;
-    ask(ArchiveScript { source: source.clone(), path: path.clone(), env: vec![] }.into_request()).await.unwrap();
+    let set_up =
+        ask(SetupWorkspace { script: None, source: source.clone(), path: path.clone(), env: vec![] }.into_request())
+            .await;
+    ask(ArchiveScript { script: None, source: source.clone(), path: path.clone(), env: vec![] }.into_request())
+        .await
+        .unwrap();
     let removing = RemoveWorkspace { source: source.clone(), path: path.clone(), force: false, own: None };
     ask(removing.into_request()).await.unwrap();
     let archived = !worktree.exists();
@@ -173,7 +178,7 @@ async fn a_base_image_is_prepared_by_the_script_the_hub_sends_and_a_workspace_ta
 }
 
 #[tokio::test]
-async fn an_image_without_a_script_has_both_worktrees_and_a_workspace_takes_over_just_one() {
+async fn a_base_image_script_runs_beside_both_worktrees_and_a_workspace_takes_over_just_one() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::new(config(dir.path()));
     let ask = |request| handle::<WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
@@ -193,6 +198,21 @@ async fn an_image_without_a_script_has_both_worktrees_and_a_workspace_takes_over
         assert_eq!(run(&origin, &["rev-parse", "HEAD"]), prepared.commit.as_str());
         assert_eq!(run(&root.join(name), &["rev-parse", "HEAD"]), prepared.commit.as_str());
     }
+    let failing = protocol::worker::RunImageScript { script: "echo 'missing tool' >&2; exit 17".into() };
+
+    let failed = ask(failing.into_request()).await.unwrap();
+    let log = ask(SetupLog { path: String::new() }.into_request()).await.unwrap();
+
+    assert_eq!(failed, WorkerResponse::SetupDone(SetupDone { code: Some(17) }));
+    let WorkerResponse::SetupLog(log) = log else { panic!("no log: {log:?}") };
+    assert_eq!(log.text.lines().last(), Some("missing tool"), "the hub adds the failure to the log");
+
+    let build = protocol::worker::RunImageScript {
+        script: "test -d acme-repo && test -d example-repo && echo built > example-repo/output".into(),
+    };
+    let result = ask(build.into_request()).await.unwrap();
+    assert_eq!(result, WorkerResponse::SetupDone(SetupDone { code: Some(0) }));
+    assert_eq!(std::fs::read_to_string(root.join("example-repo/output")).unwrap(), "built\n");
     let making = PrepareWorkspace {
         repo_name: "example-repo".into(),
         source: source("example"),

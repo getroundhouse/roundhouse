@@ -243,3 +243,19 @@ async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
     });
     assert_eq!(told.collect::<Vec<_>>(), [plan_mode()], "every client heard of it once");
 }
+
+#[test]
+fn only_the_hub_can_issue_or_resolve_a_project_approval() {
+    use protocol::event::EventBody;
+    use protocol::fixtures::{approval_request, cancelled, plan};
+    use protocol::model::ApprovalId;
+
+    use super::super::ingest::from_worker;
+
+    let reserved = ApprovalId::for_project_change("one");
+    let ask = |id| approval_request(id, plan("Review this")).into();
+    assert!(matches!(from_worker(ask(reserved.as_str())), EventBody::Notice { .. }));
+    assert!(matches!(from_worker(cancelled(reserved.as_str())), EventBody::Notice { .. }));
+    assert!(matches!(from_worker(ask("ordinary")), EventBody::ApprovalRequested { .. }));
+    assert!(matches!(from_worker(cancelled("ordinary")), EventBody::ApprovalResolved { .. }));
+}

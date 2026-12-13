@@ -165,6 +165,27 @@ impl AgentTurn {
         message_id
     }
 
+    /// Calls the hub's built-in MCP server through the same forwarded request as a running worker.
+    pub async fn call_tool(&self, name: &str, arguments: serde_json::Value) -> Result<serde_json::Value, ApiError> {
+        use protocol::fixtures::mcp;
+
+        let params = serde_json::json!({"name":name, "arguments":arguments});
+        let request = protocol::worker::ForwardMcp {
+            key: self.next_id("mcp").into(),
+            headers: mcp::headers("tools/call", Some(name)),
+            body: String::from_utf8(mcp::request("tools/call", &params))
+                .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?,
+        };
+        let response = self.ask_hub(request).await?;
+        let body = response.body.ok_or_else(|| ApiError::new(ErrorCode::Internal, "no MCP response"))?;
+        let result = &body["result"];
+        if result["isError"] != false {
+            let why = result["content"][0]["text"].as_str().unwrap_or("MCP request failed");
+            return Err(ApiError::new(ErrorCode::InvalidRequest, why));
+        }
+        Ok(result["structuredContent"].clone())
+    }
+
     /// Sends a typed [`Ask`] frame to the hub (`Propose`, `Revise`, `Withdraw`, `ReadPullRequests`, etc.) and awaits
     /// the hub's real [`AskOutcome`] reply.
     pub async fn ask_hub<A: Ask>(&self, ask: A) -> Result<A::Answer, ApiError> {

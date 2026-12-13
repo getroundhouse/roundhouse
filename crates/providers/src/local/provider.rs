@@ -304,7 +304,7 @@ impl Provider for LocalProvider {
         })
     }
 
-    async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<(), ProviderError> {
+    async fn make_base_image(&self, _instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {
         Err(ProviderError::Unsupported("make base images"))
     }
 }

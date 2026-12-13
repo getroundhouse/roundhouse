@@ -9,8 +9,8 @@ pub use hello::{
     Capabilities, ClonePersistence, Feature, Hello, HelloReply, WorkerEnvironment, WorkerFilesystem, WorkerMachines,
 };
 pub use instances::{
-    Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker, List, MakeBaseImage, Size,
-    Start, WorkerLiveness, WorkerState, WorkerStateReply,
+    BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker, List,
+    MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
 };
 pub use preflight::OpenPreflight;
 

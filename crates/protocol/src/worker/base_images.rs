@@ -27,3 +27,10 @@ pub struct BaseImagePrepared {
     /// The commit the worktree is at.
     pub commit: CommitId,
 }
+
+/// Sent once after the last worktree is ready. An old worker must reject it instead of silently
+/// running a project script in the directory of a single repository.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RunImageScript {
+    pub script: String,
+}

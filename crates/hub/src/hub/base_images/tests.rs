@@ -14,16 +14,16 @@ use crate::hub::Hub;
 use crate::hub::stand_in_workers::{TIMEOUT, hub_keeping_base_images};
 use crate::store::BaseImage;
 
-fn remote_url() -> RepoUrl {
+pub(super) fn remote_url() -> RepoUrl {
     RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap()
 }
 
 /// The image a new workspace of the project is a copy of.
-fn current(hub: &Hub, provider: &ProviderName) -> Option<InstanceId> {
+pub(super) fn current(hub: &Hub, provider: &ProviderName) -> Option<InstanceId> {
     hub.store.current_base_image(&"r".into(), provider).unwrap().map(|image| image.id)
 }
 
-fn prepared(request: &WorkerRequest) -> Option<PrepareBaseImage> {
+pub(super) fn prepared(request: &WorkerRequest) -> Option<PrepareBaseImage> {
     let WorkerRequest::PrepareBaseImage(preparing) = request else { return None };
     Some(preparing.clone())
 }
@@ -53,7 +53,7 @@ async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_
     assert_eq!(current(&hub, &first.provider).as_ref(), Some(image));
 }
 
-fn add_api(hub: &Hub, remote: bool) {
+pub(super) fn add_api(hub: &Hub, remote: bool) {
     use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
     use protocol::model::{Linking, RepoLink, RepoOrigin, Repository, Rev};
     let plan = ProjectAdd {
@@ -171,7 +171,7 @@ async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_
 }
 
 /// Waits for the build of another image, which a workspace's making started, to end.
-async fn built(hub: &Hub, provider: &ProviderName) {
+pub(super) async fn built(hub: &Hub, provider: &ProviderName) {
     let gate = hub.base_image_gates.of(&"r".into(), provider);
     waiting::task::until(TIMEOUT, "the build of another image to end", || gate.try_lock().is_ok()).await;
 }

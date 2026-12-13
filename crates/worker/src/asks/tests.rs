@@ -13,6 +13,26 @@ fn asks() -> (Asks, mpsc::Receiver<QueuedAsk>) {
     (Asks::new(frames), sent)
 }
 
+#[test]
+fn either_mcp_version_leaves_time_for_a_person_to_review_a_project_change() {
+    use protocol::fixtures::mcp;
+    use protocol::worker::{ForwardMcp, PROJECT_REVIEW, WorkerAsk};
+    use serde_json::json;
+
+    let (asks, _) = asks();
+    for name in ["get_project", "update_project"] {
+        let params = json!({"name":name,"arguments":{}});
+        for (headers, body) in [
+            (mcp::said(), mcp::body("tools/call", &params)),
+            (mcp::headers("tools/call", Some(name)), mcp::request("tools/call", &params)),
+        ] {
+            let call = ForwardMcp { headers, body: String::from_utf8(body).unwrap(), key: "tool".into() };
+            let wait = asks.patience_for(&WorkerAsk::ForwardMcp(call));
+            assert_eq!(wait, if name == "update_project" { asks.patience + PROJECT_REVIEW } else { asks.patience });
+        }
+    }
+}
+
 async fn asked(sent: &mut mpsc::Receiver<QueuedAsk>) -> AskId {
     match sent.recv().await.map(|queued| queued.frame) {
         Some(WorkerFrame::Ask { id, .. }) => id,

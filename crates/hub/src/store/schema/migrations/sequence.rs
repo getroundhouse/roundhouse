@@ -75,4 +75,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     ) WITHOUT ROWID;
     CREATE INDEX rpc_operations_by_time ON rpc_operations (completed_at_ms);"),
     Rust(super::transcripts::index),
+    Sql(super::instances::PROJECT_MACHINES),
 ];

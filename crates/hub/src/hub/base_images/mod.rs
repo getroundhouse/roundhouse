@@ -6,11 +6,14 @@ mod building;
 mod gates;
 mod inventory;
 mod renewing;
+mod settings;
 
 pub(super) use gates::Gates;
 pub(super) use renewing::Ages;
 
 #[cfg(test)]
 mod inventory_tests;
+#[cfg(test)]
+mod machine_tests;
 #[cfg(test)]
 mod tests;

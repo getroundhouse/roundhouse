@@ -9,7 +9,7 @@ fn repository(name: &str, github: Option<&'static str>, asking: bool) -> Reposit
 }
 
 fn site(repositories: Vec<RepositoryRead>) -> ProjectRead {
-    ProjectRead { name: "site".into(), repositories }
+    ProjectRead { images: Vec::new(), name: "site".into(), repositories }
 }
 
 #[test]

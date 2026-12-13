@@ -32,22 +32,37 @@ fn base_image_from_row(row: &Row<'_>) -> rusqlite::Result<BaseImage> {
 /// order their builds began, which is the order of their rows.
 const BUILT: &str = "FROM base_images AS b JOIN instances AS i ON i.id = b.instance_id \
                      WHERE b.project_id = ?1 AND i.provider = ?2 AND i.stage = ?3 AND b.built_at_ms IS NOT NULL \
-                     ORDER BY b.built_at_ms DESC, b.rowid DESC";
+                     ORDER BY b.selected DESC, b.built_at_ms DESC, b.rowid DESC";
 
 impl Store {
     /// Records the instance a project's base image is to be built on, as being made, before its provider is asked for
     /// it. It stays so until the image is built, so a hub that starts destroys one whose build the last hub left.
+    #[cfg(test)]
     pub fn base_image_building(
         &self,
         id: &InstanceId,
         project: &ProjectId,
         provider: &ProviderName,
     ) -> Result<(), StoreError> {
+        self.begin_image(id, project, provider, "First build")
+    }
+
+    pub(crate) fn begin_image(
+        &self,
+        id: &InstanceId,
+        project: &ProjectId,
+        provider: &ProviderName,
+        reason: &str,
+    ) -> Result<(), StoreError> {
         let now = self.clock.now_ms();
         self.lasting(|tx| {
             record_instance(tx, id, provider, InstanceStage::Creating, now)?;
             let insert = "INSERT INTO base_images (instance_id, project_id) VALUES (?1, ?2)";
             tx.execute(insert, params![id.as_str(), project.as_str()])?;
+            tx.execute(
+                "INSERT INTO image_builds(id,project_id,provider,started,reason) VALUES(?,?,?,?,?)",
+                params![id.as_str(), project.as_str(), provider.as_str(), now, reason],
+            )?;
             Ok(())
         })
     }
@@ -56,11 +71,22 @@ impl Store {
         &self,
         id: &InstanceId,
         commits: &BTreeMap<RepositoryId, CommitId>,
+        allocated_bytes: Option<u64>,
     ) -> Result<(), StoreError> {
         let now = self.clock.now_ms();
         let commits = serde_json::to_string(commits)?;
         let (creating, ready) = (text_of(&InstanceStage::Creating), text_of(&InstanceStage::Ready));
         self.lasting(|tx| {
+            let release = "UPDATE base_images SET selected=0 WHERE selected=1
+                AND project_id=(SELECT project_id FROM image_builds WHERE id=?1)
+                AND instance_id IN (SELECT id FROM instances
+                    WHERE provider=(SELECT provider FROM image_builds WHERE id=?1))";
+            tx.execute(release, [id.as_str()])?;
+            let finished = "UPDATE image_builds SET ended=?, commits=?, allocated_bytes=? WHERE id=?";
+            tx.execute(
+                finished,
+                params![now, commits, allocated_bytes.and_then(|bytes| i64::try_from(bytes).ok()), id.as_str()],
+            )?;
             tx.execute(
                 "UPDATE base_images SET commits = ?1, built_at_ms = ?2 WHERE instance_id = ?3",
                 params![commits, now, id.as_str()],
@@ -73,7 +99,7 @@ impl Store {
         })
     }
 
-    /// The newest completed build for this project on this provider. Its disk may have gone since.
+    /// The selected build or, by default, the newest completed build. Its disk may have gone since.
     pub fn current_base_image(
         &self,
         project: &ProjectId,

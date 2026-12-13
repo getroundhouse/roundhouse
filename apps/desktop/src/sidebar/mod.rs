@@ -3,6 +3,7 @@ mod fold;
 mod footer;
 mod heading;
 mod hub;
+pub(crate) use hub::render as switcher;
 mod kept;
 mod nav;
 mod project;

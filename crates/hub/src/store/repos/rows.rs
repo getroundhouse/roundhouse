@@ -16,6 +16,8 @@ columns! {
         url = "(SELECT url FROM repositories WHERE project_id = projects.id AND position = 0)",
         link = "(SELECT link FROM repositories WHERE project_id = projects.id AND position = 0)",
         created_at_ms,
+        machines = "(SELECT json_group_object(provider,json(settings)) FROM project_machines WHERE project_id=projects.id)",
+        images = "(SELECT json_group_array(json(details)) FROM (SELECT details FROM project_image_history WHERE project_id=projects.id ORDER BY started DESC,sequence DESC))",
         tool_servers = "(SELECT json_group_array(s.id) FROM tool_servers AS s WHERE s.projects = 'every' OR (s.projects = 'only' AND EXISTS (SELECT 1 FROM project_tool_servers AS p WHERE p.server_id = s.id AND p.project_id = projects.id)))",
         rev,
     }
@@ -34,6 +36,8 @@ pub(in super::super) fn project_from_row(row: &Row) -> rusqlite::Result<Project>
         origin,
         link,
         created_at_ms: row.at(c.created_at_ms)?,
+        machines: json_at(row, c.machines)?.unwrap_or_default(),
+        images: json_at(row, c.images)?.unwrap_or_default(),
         tool_servers: Some(json_at::<BTreeSet<ToolServerId>>(row, c.tool_servers)?.unwrap_or_default()),
         rev: rev_of(row, c.rev)?,
     })

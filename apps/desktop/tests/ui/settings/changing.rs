@@ -238,6 +238,7 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
+    ui.click("settings-page-hub-general");
     ui.wait("Keep awake to show what was chosen before the app opened", |ui| keep_awake_switch(ui) == (false, true));
     ui.wait("Skip safety checks to show the hub asks the person", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
     let configured = |field: &str| asked.last("hub_configure")?.get(field)?.as_bool();
@@ -278,6 +279,7 @@ fn a_hub_that_cant_run_a_browser_has_no_switch_for_one(cx: &mut TestAppContext) 
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
 
+    ui.click("settings-page-hub-general");
     ui.wait("the hub's settings to show", |ui| keep_awake_switch(ui) == (true, true));
 
     assert!(ui.labelled(BROWSER).is_empty(), "no switch for a hub that can't run a browser");

@@ -4,6 +4,7 @@
 //!     cargo run -p desktop --example look -- some-workspace diff "Rename this"
 //!     cargo run -p desktop --example look -- some-workspace click:model-picker
 //!     cargo run -p desktop --example look -- some-workspace scroll:40
+//!     cargo run -p desktop --example look -- --providers --note "Try the simulated image builds"
 //!
 //! Each `click:ID` presses what has that ID, in turn. With `diff`, a further argument adds a comment on the first
 //! changed line. `probes.rs` has `scroll:PX`, `drag:PX` and `jump:K`. `--note TEXT` says why it's open.
@@ -20,6 +21,7 @@ use gpui_kit::test::TestWindowExt as _;
 use local_hub::Daemon;
 
 mod probes;
+mod providers;
 
 /// In tenths of a second: long enough for a hub to read a file.
 const CLICK_WAITS: usize = 100;
@@ -36,6 +38,7 @@ fn main() {
         // In its usual place, so one picture is the same size as the next.
         desktop::why_quit::say(checkout.as_ref(), cx);
         let hub = HubSource::paths().map(|paths| HubSource::local(paths, daemon(), BUILD)).expect("find the hub");
+        let (hub, project) = providers::connect(hub, &args, cx);
         let opening = desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx);
         let args = args.clone();
         cx.spawn(async move |cx| {
@@ -59,6 +62,10 @@ fn main() {
                 if ready {
                     break;
                 }
+            }
+            if let Some(id) = project {
+                providers::open(handle, &id, cx).await;
+                return;
             }
             if let Some(probe) = args.get(1).and_then(|arg| probes::Probe::parse(arg)) {
                 probe.run(&handle, &view, cx).await;
