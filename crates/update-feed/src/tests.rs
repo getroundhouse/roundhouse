@@ -35,7 +35,7 @@ fn assets(packages: &[String]) -> Feed {
     feed(&format!(r#"{{"Assets":[{}]}}"#, packages.join(",")))
 }
 
-/// `tools/package/test_publish.py` checks the same file, so the two can't name the fields differently.
+/// The tests in `tools/publish` check the same file, so the two can't name the fields differently.
 #[test]
 fn the_fixture_the_publisher_s_tests_check_says_its_floors_and_where_its_archive_is() {
     let feed: Feed = serde_json::from_slice(crate::fixture::FEED).unwrap();

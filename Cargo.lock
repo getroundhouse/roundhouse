@@ -11712,14 +11712,18 @@ name = "publish"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "clap",
  "fetching",
+ "process",
  "protocol",
  "ring",
  "serde",
  "serde_json",
+ "session-starter",
  "tempfile",
  "update-feed",
+ "waiting",
 ]
 
 [[package]]
