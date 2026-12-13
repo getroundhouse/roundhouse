@@ -1,155 +1,323 @@
-//! Each request that changes something is safe to send again after a lost reply: it either has the same effect however
-//! often it's applied, or carries an ID the client chose, which the hub records once. Each says which. Two act again
-//! once what they acted on has passed, as each says: [`agent::SessionCancel`] and [`workspaces::WorkspaceRerunSetup`].
-//! [`terminals::TerminalTyped`] is never safe to send again, since typing twice isn't typing once.
+use protocol_macros::protocol;
 
-use serde::{Deserialize, Serialize};
-
+use super::messages::{ClientResponse, HubStatus, Reply, Request};
 use super::{
-    Hello, accounts, admin, agent, attachments, comments, conversation, drafts, files, github_accounts, github_apps,
-    github_repositories, log, new_workspace, proposals, queue, records, references, sessions, subscriptions, terminals,
-    tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
+    Hello, HelloReply, account_sign_ins, accounts, admin, agent, attachments, comments, conversation, devices, drafts,
+    files, github_accounts, github_apps, github_repositories, log, new_workspace, proposals, queue, records,
+    references, sessions, subscriptions, terminals, tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins,
+    waits, workspaces,
 };
+use crate::attachment::Attachment;
+use crate::find::Found;
+use crate::model::{
+    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
+    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Project,
+    Proposal, Session, Terminal, Workspace, WorktreeFiles,
+};
+use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
-/// One with no fields is a variant with none, rather than one holding its type, since serde would then refuse it with a
-/// field a newer client added.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub enum ClientRequest {
-    PairingStart,
-    PairingWait(super::devices::PairingWait),
-    DeviceList,
-    DeviceRevoke(super::devices::DeviceRevoke),
-    Hello(Hello),
-    HubStatus,
-    HubShutdown,
-    HubShutdownIfIdle,
-    HubRestart,
-    HubUpdateTo(admin::HubUpdateTo),
-    HubConfigure(admin::HubConfigure),
+#[protocol]
+pub trait Client {
+    #[call(stream = control)]
+    fn hello(request: Hello) -> HelloReply;
 
-    ProjectAdd(records::ProjectAdd),
-    CheckProjectFolder(records::CheckProjectFolder),
-    ProjectProgress(records::ProjectProgress),
-    ProjectRename(records::ProjectRename),
-    RepoAdd(records::RepoAdd),
-    RepoAddLinked(records::RepoAddLinked),
-    GithubRepositoryList(github_repositories::GithubRepositoryList),
-    RepoList,
-    AgentList,
-    ModelsFor(admin::ModelsFor),
+    #[call(stream = control, unit)]
+    fn hub_status(request: admin::HubStatus) -> HubStatus;
+    #[call(stream = control, unit)]
+    fn hub_shutdown(request: admin::HubShutdown) -> ();
+    #[call(stream = control, unit)]
+    fn hub_shutdown_if_idle(request: admin::HubShutdownIfIdle) -> ();
+    #[call(stream = control, unit)]
+    fn hub_restart(request: admin::HubRestart) -> ();
+    #[call(stream = control)]
+    fn hub_update_to(request: admin::HubUpdateTo) -> ();
 
-    WorkspaceCreate(workspaces::WorkspaceCreate),
-    WorkspaceList(workspaces::WorkspaceList),
-    WorkspaceArchive(workspaces::WorkspaceArchive),
-    WorkspaceRestore(workspaces::WorkspaceRestore),
-    WorkspaceRename(workspaces::WorkspaceRename),
-    WorkspaceRegenerateTitle(workspaces::WorkspaceRegenerateTitle),
-    WorkspaceStatus(workspaces::WorkspaceStatus),
-    WorkspaceDiff(workspaces::WorkspaceDiff),
-    WorkspaceFileDiff(workspaces::WorkspaceFileDiff),
-    WorkspaceSetupLog(workspaces::WorkspaceSetupLog),
-    WorkspaceRerunSetup(workspaces::WorkspaceRerunSetup),
-    WorkspacePullRequest(workspaces::WorkspacePullRequest),
-    ReferencesRead(references::ReferencesRead),
-    CommentAdd(comments::CommentAdd),
-    CommentList(comments::CommentList),
-    CommentEdit(comments::CommentEdit),
-    CommentDelete(comments::CommentDelete),
+    #[subscription(stream = control, ack = subscriptions::Subscribed)]
+    fn subscribe(request: subscriptions::Subscribe) -> super::HubFrame;
 
-    SessionCreate(sessions::SessionCreate),
-    SessionEnsure(sessions::SessionEnsure),
-    SessionList(sessions::SessionList),
-    SessionGet(sessions::SessionGet),
-    SessionRead(log::SessionRead),
-    SessionPromptList(log::SessionPromptList),
-    SessionCompactionList(log::SessionCompactionList),
-    SessionFind(log::SessionFind),
-    ProposalAnswer(proposals::ProposalAnswer),
-    ProposalAnotherRound(proposals::ProposalAnotherRound),
-    ProposalRevisionsRead(proposals::ProposalRevisionsRead),
-    SessionReadPlaces(log::SessionReadPlaces),
-    Subscribe(subscriptions::Subscribe),
-    SessionPrompt(agent::SessionPrompt),
-    SessionSend(agent::SessionSend),
-    AttachmentAdd(attachments::AttachmentAdd),
-    AttachmentRead(attachments::AttachmentRead),
-    AttachmentReadRange(attachments::AttachmentReadRange),
-    AttachmentRemove(attachments::AttachmentRemove),
-    SessionAssignAccount(sessions::SessionAssignAccount),
-    SessionRestartAgent(sessions::SessionRestartAgent),
-    AccountConnect(accounts::AccountConnect),
-    AccountSignInStart(super::account_sign_ins::AccountSignInStart),
-    AccountSignInFinish(super::account_sign_ins::AccountSignInFinish),
-    AccountSignInCancel(super::account_sign_ins::AccountSignInCancel),
-    AccountSetDefault(accounts::AccountSetDefault),
-    AccountSetAutomatic(accounts::AccountSetAutomatic),
-    AccountDisconnect(accounts::AccountDisconnect),
-    AccountSetReserve(accounts::AccountSetReserve),
-    GithubAccountConnect(github_accounts::GithubAccountConnect),
-    GithubAccountDisconnect(github_accounts::GithubAccountDisconnect),
-    GithubAccountSetDefault(github_accounts::GithubAccountSetDefault),
-    GithubSignInStart(github_accounts::GithubSignInStart),
-    GithubSignInCancel(github_accounts::GithubSignInCancel),
-    HubGhLogin,
-    HubMachineLogins,
-    GithubAccountConnectGh,
-    GithubAppManifestWrite(github_apps::GithubAppManifestWrite),
-    GithubAppMake(github_apps::GithubAppMake),
-    GithubAppInstallationsConnect(github_apps::GithubAppInstallationsConnect),
-    GithubAppRemove(github_apps::GithubAppRemove),
-    ToolServerCheck(tool_server_checks::ToolServerCheck),
-    ToolServerSave(tool_server_saves::ToolServerSave),
-    ToolServerSaveCancel(tool_server_saves::ToolServerSaveCancel),
-    ToolServerAdd(tool_servers::ToolServerAdd),
-    ToolServerEdit(tool_servers::ToolServerEdit),
-    ToolServerRemove(tool_servers::ToolServerRemove),
-    ToolSignInStart(tool_sign_ins::ToolSignInStart),
-    ToolSignInFinish(tool_sign_ins::ToolSignInFinish),
-    ToolSignInCancel(tool_sign_ins::ToolSignInCancel),
-    WorkspaceFiles(files::WorkspaceFiles),
-    WorkspaceFolderRead(files::WorkspaceFolderRead),
-    WorkspaceFileRead(files::WorkspaceFileRead),
-    WorkspaceFileReadAt(files::WorkspaceFileReadAt),
-    WorkspaceFileOpenAt(files::WorkspaceFileOpenAt),
-    WorkspaceFilePages(files::WorkspaceFilePages),
-    WorkspaceFileReadRange(files::WorkspaceFileReadRange),
-    WorkspaceFilePatch(files::WorkspaceFilePatch),
-    SessionQueue(queue::SessionQueue),
-    SessionChangeQueued(queue::SessionChangeQueued),
-    SessionUnqueue(queue::SessionUnqueue),
-    SessionSendQueued(queue::SessionSendQueued),
-    SessionDecide(agent::SessionDecide),
-    SessionCancel(agent::SessionCancel),
-    SessionCompact(agent::SessionCompact),
-    SessionReloadToolServer(agent::SessionReloadToolServer),
-    SessionConfigure(sessions::SessionConfigure),
-    SessionClose(sessions::SessionClose),
-    SessionReopen(sessions::SessionReopen),
-    SessionMarkRead(sessions::SessionMarkRead),
-    SessionMarkUnread(sessions::SessionMarkUnread),
-    SessionConversationStart(conversation::SessionConversationStart),
-    SessionConversationEnd(conversation::SessionConversationEnd),
-    SessionReplyHeard(conversation::SessionReplyHeard),
-    SessionSpeaking(conversation::SessionSpeaking),
-    SessionCallOffWait(waits::SessionCallOffWait),
-    SessionDraft(drafts::SessionDraft),
-    SessionDecisionDraft(drafts::SessionDecisionDraft),
-    WorkspaceCommentDraft(drafts::WorkspaceCommentDraft),
-    NewWorkspaceDraftKeep(drafts::NewWorkspaceDraftKeep),
-    NewWorkspaceDraftFileAdd(drafts::NewWorkspaceDraftFileAdd),
-    NewWorkspaceDraftFileRead(drafts::NewWorkspaceDraftFileRead),
-    NewWorkspaceDraftFileRemove(drafts::NewWorkspaceDraftFileRemove),
-    NewWorkspaceCreate(new_workspace::NewWorkspaceCreate),
-    SessionRename(sessions::SessionRename),
-    TerminalOpen(terminals::TerminalOpen),
-    TerminalRows(terminals::TerminalRows),
-    TerminalBounds(terminals::TerminalBounds),
-    TerminalText(terminals::TerminalText),
-    TerminalTyped(terminals::TerminalTyped),
-    TerminalFit(terminals::TerminalFit),
-    TerminalClose(terminals::TerminalClose),
-    /// One a newer client sent, which a hub answers with [`super::ErrorCode::Unsupported`] before carrying on.
-    #[serde(other)]
-    Unknown,
+    #[call(stream = control)]
+    fn tool_server_save(request: tool_server_saves::ToolServerSave) -> tool_server_saves::ToolServerSaved;
+    #[call(stream = control)]
+    fn tool_server_save_cancel(request: tool_server_saves::ToolServerSaveCancel) -> ();
+
+    #[call(stream = control)]
+    fn terminal_typed(request: terminals::TerminalTyped) -> ();
+    #[call(stream = control)]
+    fn terminal_fit(request: terminals::TerminalFit) -> TerminalFitReply;
+    #[call(stream = control)]
+    fn terminal_close(request: terminals::TerminalClose) -> Terminal;
+
+    #[call(stream = independent, unit)]
+    fn pairing_start(request: devices::PairingStart) -> crate::pairing::Pairing;
+    #[call(stream = independent)]
+    fn pairing_wait(request: devices::PairingWait) -> crate::pairing::Device;
+    #[call(stream = independent, unit)]
+    fn device_list(request: devices::DeviceList) -> devices::Devices;
+    #[call(stream = independent)]
+    fn device_revoke(request: devices::DeviceRevoke) -> ();
+
+    #[call(stream = independent)]
+    fn hub_configure(request: admin::HubConfigure) -> HubSettings;
+
+    #[call(stream = independent)]
+    fn project_add(request: records::ProjectAdd) -> records::ProjectAddition;
+    #[call(stream = independent)]
+    fn check_project_folder(request: records::CheckProjectFolder) -> records::ProjectFolder;
+    #[call(stream = independent)]
+    fn project_progress(request: records::ProjectProgress) -> records::ProjectAddition;
+    #[call(stream = independent)]
+    fn project_rename(request: records::ProjectRename) -> Project;
+    #[call(stream = independent)]
+    fn repo_add(request: records::RepoAdd) -> Project;
+    #[call(stream = independent)]
+    fn repo_add_linked(request: records::RepoAddLinked) -> Project;
+
+    #[call(stream = independent)]
+    fn github_repository_list(
+        request: github_repositories::GithubRepositoryList,
+    ) -> github_repositories::GithubRepositories;
+
+    #[call(stream = independent, unit)]
+    fn repo_list(request: records::ProjectList) -> records::Projects;
+
+    #[call(stream = independent, unit)]
+    fn agent_list(request: admin::AgentList) -> admin::Agents;
+    #[call(stream = independent)]
+    fn models_for(request: admin::ModelsFor) -> crate::model::ModelList;
+
+    #[call(stream = independent)]
+    fn workspace_create(request: workspaces::WorkspaceCreate) -> Workspace;
+    #[call(stream = independent)]
+    fn workspace_list(request: workspaces::WorkspaceList) -> workspaces::Workspaces;
+    #[call(stream = independent)]
+    fn workspace_archive(request: workspaces::WorkspaceArchive) -> Workspace;
+    #[call(stream = independent)]
+    fn workspace_restore(request: workspaces::WorkspaceRestore) -> Workspace;
+    #[call(stream = independent)]
+    fn workspace_rename(request: workspaces::WorkspaceRename) -> Workspace;
+    #[call(stream = independent)]
+    fn workspace_regenerate_title(request: workspaces::WorkspaceRegenerateTitle) -> Workspace;
+    #[call(stream = independent)]
+    fn workspace_status(request: workspaces::WorkspaceStatus) -> GitStatus;
+    #[call(stream = independent)]
+    fn workspace_setup_log(request: workspaces::WorkspaceSetupLog) -> workspaces::SetupLog;
+    #[call(stream = independent)]
+    fn workspace_rerun_setup(request: workspaces::WorkspaceRerunSetup) -> Workspace;
+    #[call(stream = independent)]
+    fn workspace_pull_request(request: workspaces::WorkspacePullRequest) -> workspaces::PullRequestReply;
+
+    #[call(stream = independent)]
+    fn references_read(request: references::ReferencesRead) -> references::References;
+
+    #[call(stream = independent)]
+    fn comment_add(request: comments::CommentAdd) -> DiffComment;
+    #[call(stream = independent)]
+    fn comment_list(request: comments::CommentList) -> comments::Comments;
+    #[call(stream = independent)]
+    fn comment_edit(request: comments::CommentEdit) -> DiffComment;
+    #[call(stream = independent)]
+    fn comment_delete(request: comments::CommentDelete) -> ();
+
+    #[call(stream = independent)]
+    fn session_create(request: sessions::SessionCreate) -> Session;
+    #[call(stream = independent)]
+    fn session_ensure(request: sessions::SessionEnsure) -> Session;
+    #[call(stream = independent)]
+    fn session_list(request: sessions::SessionList) -> sessions::Sessions;
+    #[call(stream = independent)]
+    fn session_get(request: sessions::SessionGet) -> Session;
+
+    #[call(stream = independent)]
+    fn session_prompt_list(request: log::SessionPromptList) -> log::Prompts;
+    #[call(stream = independent)]
+    fn session_compaction_list(request: log::SessionCompactionList) -> log::Compactions;
+    #[call(stream = independent)]
+    fn session_find(request: log::SessionFind) -> Found;
+
+    #[call(stream = independent)]
+    fn proposal_answer(request: proposals::ProposalAnswer) -> Proposal;
+    #[call(stream = independent)]
+    fn proposal_another_round(request: proposals::ProposalAnotherRound) -> Proposal;
+    #[call(stream = independent)]
+    fn proposal_revisions_read(request: proposals::ProposalRevisionsRead) -> proposals::ProposalRevisions;
+
+    #[call(stream = independent)]
+    fn session_prompt(request: agent::SessionPrompt) -> agent::PromptRecorded;
+    #[call(stream = independent)]
+    fn session_send(request: agent::SessionSend) -> agent::PromptSent;
+
+    #[call(stream = independent)]
+    fn attachment_remove(request: attachments::AttachmentRemove) -> ();
+
+    #[call(stream = independent)]
+    fn session_assign_account(request: sessions::SessionAssignAccount) -> Session;
+    #[call(stream = independent)]
+    fn session_restart_agent(request: sessions::SessionRestartAgent) -> Session;
+
+    #[call(stream = independent)]
+    fn account_sign_in_start(request: account_sign_ins::AccountSignInStart) -> account_sign_ins::AccountSignInBegun;
+    #[call(stream = independent)]
+    fn account_sign_in_finish(request: account_sign_ins::AccountSignInFinish) -> account_sign_ins::AccountSignInEnded;
+    #[call(stream = independent)]
+    fn account_sign_in_cancel(request: account_sign_ins::AccountSignInCancel) -> ();
+    #[call(stream = independent)]
+    fn account_connect(request: accounts::AccountConnect) -> Account;
+    #[call(stream = independent)]
+    fn account_set_default(request: accounts::AccountSetDefault) -> HubSettings;
+    #[call(stream = independent)]
+    fn account_set_automatic(request: accounts::AccountSetAutomatic) -> HubSettings;
+    #[call(stream = independent)]
+    fn account_disconnect(request: accounts::AccountDisconnect) -> Account;
+    #[call(stream = independent)]
+    fn account_set_reserve(request: accounts::AccountSetReserve) -> Account;
+
+    #[call(stream = independent)]
+    fn github_account_connect(request: github_accounts::GithubAccountConnect) -> GithubAccount;
+    #[call(stream = independent)]
+    fn github_account_disconnect(request: github_accounts::GithubAccountDisconnect) -> GithubAccount;
+    #[call(stream = independent)]
+    fn github_account_set_default(request: github_accounts::GithubAccountSetDefault) -> HubSettings;
+    #[call(stream = independent)]
+    fn github_sign_in_start(request: github_accounts::GithubSignInStart) -> GithubSignIn;
+    #[call(stream = independent)]
+    fn github_sign_in_cancel(request: github_accounts::GithubSignInCancel) -> GithubSignIn;
+    #[call(stream = independent, unit)]
+    fn hub_gh_login(request: github_accounts::HubGhLogin) -> GhLogin;
+    #[call(stream = independent, unit)]
+    fn hub_machine_logins(request: github_accounts::HubMachineLogins) -> MachineLogins;
+    #[call(stream = independent, unit)]
+    fn github_account_connect_gh(request: github_accounts::GithubAccountConnectGh) -> GithubAccount;
+
+    #[call(stream = independent)]
+    fn github_app_manifest_write(request: github_apps::GithubAppManifestWrite) -> github_apps::GithubAppManifest;
+    #[call(stream = independent)]
+    fn github_app_make(request: github_apps::GithubAppMake) -> GithubApp;
+    #[call(stream = independent)]
+    fn github_app_installations_connect(request: github_apps::GithubAppInstallationsConnect) -> GithubApp;
+    #[call(stream = independent)]
+    fn github_app_remove(request: github_apps::GithubAppRemove) -> GithubApp;
+
+    #[call(stream = independent)]
+    fn tool_server_check(request: tool_server_checks::ToolServerCheck) -> tool_server_checks::ToolServerChecked;
+
+    #[call(stream = independent)]
+    fn tool_server_add(request: tool_servers::ToolServerAdd) -> crate::model::ToolServer;
+    #[call(stream = independent)]
+    fn tool_server_edit(request: tool_servers::ToolServerEdit) -> crate::model::ToolServer;
+    #[call(stream = independent)]
+    fn tool_server_remove(request: tool_servers::ToolServerRemove) -> crate::model::ToolServer;
+
+    #[call(stream = independent)]
+    fn tool_sign_in_start(request: tool_sign_ins::ToolSignInStart) -> tool_sign_ins::ToolSignInBegun;
+    #[call(stream = independent)]
+    fn tool_sign_in_finish(request: tool_sign_ins::ToolSignInFinish) -> crate::model::ToolServer;
+    #[call(stream = independent)]
+    fn tool_sign_in_cancel(request: tool_sign_ins::ToolSignInCancel) -> ();
+
+    #[call(stream = independent)]
+    fn workspace_files(request: files::WorkspaceFiles) -> WorktreeFiles;
+    #[call(stream = independent)]
+    fn workspace_folder_read(request: files::WorkspaceFolderRead) -> WorktreeFiles;
+    #[call(stream = independent)]
+    fn workspace_file_open_at(request: files::WorkspaceFileOpenAt) -> FileOpened;
+
+    #[call(stream = independent)]
+    fn session_queue(request: queue::SessionQueue) -> Session;
+    #[call(stream = independent)]
+    fn session_change_queued(request: queue::SessionChangeQueued) -> Session;
+    #[call(stream = independent)]
+    fn session_unqueue(request: queue::SessionUnqueue) -> Session;
+    #[call(stream = independent)]
+    fn session_send_queued(request: queue::SessionSendQueued) -> Session;
+
+    #[call(stream = independent)]
+    fn session_decide(request: agent::SessionDecide) -> ();
+    #[call(stream = independent)]
+    fn session_cancel(request: agent::SessionCancel) -> ();
+    #[call(stream = independent)]
+    fn session_compact(request: agent::SessionCompact) -> ();
+    #[call(stream = independent)]
+    fn session_reload_tool_server(request: agent::SessionReloadToolServer) -> ();
+
+    #[call(stream = independent)]
+    fn session_configure(request: sessions::SessionConfigure) -> Session;
+    #[call(stream = independent)]
+    fn session_close(request: sessions::SessionClose) -> Session;
+    #[call(stream = independent)]
+    fn session_reopen(request: sessions::SessionReopen) -> Session;
+    #[call(stream = independent)]
+    fn session_mark_read(request: sessions::SessionMarkRead) -> Session;
+    #[call(stream = independent)]
+    fn session_mark_unread(request: sessions::SessionMarkUnread) -> Session;
+
+    #[call(stream = independent)]
+    fn session_conversation_start(request: conversation::SessionConversationStart) -> Session;
+    #[call(stream = independent)]
+    fn session_conversation_end(request: conversation::SessionConversationEnd) -> Session;
+    #[call(stream = independent)]
+    fn session_reply_heard(request: conversation::SessionReplyHeard) -> ();
+    #[call(stream = independent)]
+    fn session_speaking(request: conversation::SessionSpeaking) -> ();
+
+    #[call(stream = independent)]
+    fn session_call_off_wait(request: waits::SessionCallOffWait) -> Session;
+
+    #[call(stream = independent)]
+    fn session_draft(request: drafts::SessionDraft) -> Session;
+    #[call(stream = independent)]
+    fn session_decision_draft(request: drafts::SessionDecisionDraft) -> Session;
+    #[call(stream = independent)]
+    fn workspace_comment_draft(request: drafts::WorkspaceCommentDraft) -> Workspace;
+    #[call(stream = independent)]
+    fn new_workspace_draft_keep(request: drafts::NewWorkspaceDraftKeep) -> NewWorkspaceDraft;
+    #[call(stream = independent)]
+    fn new_workspace_draft_file_remove(request: drafts::NewWorkspaceDraftFileRemove) -> ();
+
+    #[call(stream = independent)]
+    fn new_workspace_create(request: new_workspace::NewWorkspaceCreate) -> new_workspace::NewWorkspaceMade;
+
+    #[call(stream = independent)]
+    fn session_rename(request: sessions::SessionRename) -> Session;
+
+    #[call(stream = independent)]
+    fn terminal_open(request: terminals::TerminalOpen) -> Terminal;
+    #[call(stream = independent)]
+    fn terminal_rows(request: terminals::TerminalRows) -> TerminalRowsReply;
+    #[call(stream = independent)]
+    fn terminal_bounds(request: terminals::TerminalBounds) -> TerminalBoundsReply;
+    #[call(stream = independent)]
+    fn terminal_text(request: terminals::TerminalText) -> TerminalTextReply;
+
+    #[call(stream = transfer)]
+    fn workspace_diff(request: workspaces::WorkspaceDiff) -> GitDiff;
+    #[call(stream = transfer)]
+    fn workspace_file_diff(request: workspaces::WorkspaceFileDiff) -> FileDiff;
+
+    #[call(stream = transfer)]
+    fn session_read(request: log::SessionRead) -> log::Events;
+    #[call(stream = transfer)]
+    fn session_read_places(request: log::SessionReadPlaces) -> log::PlacedEvents;
+
+    #[call(stream = transfer)]
+    fn attachment_add(request: attachments::AttachmentAdd) -> Attachment;
+    #[call(stream = transfer)]
+    fn attachment_read(request: attachments::AttachmentRead) -> attachments::AttachmentData;
+    #[call(stream = transfer)]
+    fn attachment_read_range(request: attachments::AttachmentReadRange) -> FileRange;
+
+    #[call(stream = transfer)]
+    fn workspace_file_read(request: files::WorkspaceFileRead) -> FileContents;
+    #[call(stream = transfer)]
+    fn workspace_file_read_at(request: files::WorkspaceFileReadAt) -> FileContents;
+    #[call(stream = transfer)]
+    fn workspace_file_pages(request: files::WorkspaceFilePages) -> FilePages;
+    #[call(stream = transfer)]
+    fn workspace_file_read_range(request: files::WorkspaceFileReadRange) -> FileRange;
+    #[call(stream = transfer)]
+    fn workspace_file_patch(request: files::WorkspaceFilePatch) -> FilePatched;
+
+    #[call(stream = transfer)]
+    fn new_workspace_draft_file_add(request: drafts::NewWorkspaceDraftFileAdd) -> Attachment;
+    #[call(stream = transfer)]
+    fn new_workspace_draft_file_read(request: drafts::NewWorkspaceDraftFileRead) -> attachments::AttachmentData;
 }

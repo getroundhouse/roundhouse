@@ -84,6 +84,7 @@ impl WorkerLink {
             dropped: AtomicBool::new(false),
             build: OnceLock::new(),
             version: OnceLock::from(version),
+            streams: OnceLock::new(),
             reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         });

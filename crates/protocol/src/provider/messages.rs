@@ -1,11 +1,10 @@
 use std::time::Duration;
 
 use hello::{Hello, HelloReply};
-#[cfg(test)]
-use instances::{Command, List};
 use instances::{
-    Create, Destroy, EndWorker, Instances, KillWorker, MakeBaseImage, Start, WorkerState, WorkerStateReply,
+    Create, Destroy, EndWorker, Instances, KillWorker, List, MakeBaseImage, Start, WorkerState, WorkerStateReply,
 };
+use protocol_macros::protocol;
 use serde::{Deserialize, Serialize};
 
 use super::{hello, instances};
@@ -32,11 +31,17 @@ pub trait Request {
     fn into_request(self) -> ProviderRequest;
 }
 
-pub trait Reply: Sized {
+pub trait Reply: Sized + serde::Serialize + serde::de::DeserializeOwned + Send + 'static {
+    fn tagged(self) -> ProviderResponse;
+
     fn read(response: ProviderResponse) -> Result<Self, ProviderResponse>;
 }
 
 impl Reply for () {
+    fn tagged(self) -> ProviderResponse {
+        ProviderResponse::Ok
+    }
+
     fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
         let ProviderResponse::Ok = response else { return Err(response) };
         Ok(())
@@ -49,28 +54,32 @@ pub struct ProviderCall {
     pub request: ProviderRequest,
 }
 
-/// One with no fields is a variant with none, as [`WorkerRequest`](crate::worker::WorkerRequest) says.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub enum ProviderRequest {
-    Hello(Hello),
-    Create(Create),
-    Start(Start),
-    EndWorker(EndWorker),
-    KillWorker(KillWorker),
-    Destroy(Destroy),
-    List,
-    OpenPreflight(super::OpenPreflight),
-    MakeBaseImage(MakeBaseImage),
-    WorkerState(WorkerState),
-    /// A request from a newer hub, which the provider refuses with `Unsupported`.
-    #[serde(other)]
-    Unknown,
+#[protocol]
+pub trait Provider {
+    #[call(stream = control)]
+    fn hello(request: Hello) -> HelloReply;
+    #[call(stream = control)]
+    fn create(request: Create) -> ();
+    #[call(stream = control)]
+    fn start(request: Start) -> ();
+    #[call(stream = control)]
+    fn end_worker(request: EndWorker) -> ();
+    #[call(stream = control)]
+    fn kill_worker(request: KillWorker) -> ();
+    #[call(stream = control)]
+    fn destroy(request: Destroy) -> ();
+    #[call(stream = control, unit)]
+    fn list(request: List) -> Instances;
+    #[call(stream = control)]
+    fn open_preflight(request: super::OpenPreflight) -> instances::Command;
+    #[call(stream = control)]
+    fn make_base_image(request: MakeBaseImage) -> ();
+    #[call(stream = control)]
+    fn worker_state(request: WorkerState) -> WorkerStateReply;
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "result", rename_all = "snake_case")]
-pub enum ProviderResponse {
+crate::rpc::shared_responses! {
+    ProviderResponse, Reply;
     Hello(HelloReply),
     Ok,
     Instances(Instances),
@@ -115,6 +124,7 @@ pub enum ProviderEvent {
 
 #[cfg(test)]
 mod tests {
+    use super::instances::Command;
     use super::*;
 
     #[test]

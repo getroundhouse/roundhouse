@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, ClientRequest, ClientResponse, Reply, Request};
+use super::ApiError;
 use crate::model::{Level, Place, ReferenceAsk, Seq, SessionId, SubagentId, TerminalId, WorkspaceId};
 
 /// Stops go first, then starts, in order. A hub takes one connection's `Subscribe` requests in the order they were
@@ -14,14 +14,6 @@ pub struct Subscribe {
     pub stop: Vec<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub start: Vec<Subscription>,
-}
-
-impl Request for Subscribe {
-    type Reply = Subscribed;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::Subscribe(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -98,13 +90,6 @@ pub enum LogFrom {
 pub struct Subscribed {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<Refused>,
-}
-
-impl Reply for Subscribed {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Subscribed(subscribed) = response else { return Err(response) };
-        Ok(subscribed)
-    }
 }
 
 /// `Unsupported` for a level or a `from` the hub doesn't know, `NotFound` for a workspace or a session it doesn't have

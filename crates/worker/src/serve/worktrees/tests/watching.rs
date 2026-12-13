@@ -80,7 +80,7 @@ async fn a_watch_of_changes_is_replaced_by_the_next_and_stops_when_the_hub_says(
     let worker = &served.worker;
     let (sent, mut frames) = mpsc::channel(64);
     worker.state.outbox.attach(sent, false).await;
-    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let own = served.own.clone();
     run(Path::new(&own), &["commit", "-q", "--allow-empty", "-m", "work"]);
     let (head, main) = (run(Path::new(&own), &["rev-parse", "HEAD"]), run(Path::new(&own), &["rev-parse", "main"]));
@@ -106,11 +106,12 @@ async fn a_child_worktree_is_made_watched_and_removed_through_the_worker_s_reque
     let worker = &served.worker;
     let (sent, mut frames) = mpsc::channel(64);
     worker.state.outbox.attach(sent, false).await;
-    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let (own, child) = (served.own.clone(), served.child());
     ask(WatchBranches { path: own.clone() }.into_request()).await.unwrap();
 
-    added(ask(served.adding().into_request()).await);
+    let made = ask(served.adding().into_request()).await.unwrap();
+    assert!(matches!(made, protocol::worker::WorkerResponse::ChildWorktreeAdded(_)));
     ask(WatchChildBranches { path: child.clone() }.into_request()).await.unwrap();
     ask(watching(&child, None).into_request()).await.unwrap();
     let changes = changes_watch(&served, &child).expect("its changes are watched");

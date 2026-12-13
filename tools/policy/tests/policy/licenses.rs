@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::workspace::{metadata_for, workspace};
+use super::workspace::{is_proc_macro, metadata_for, workspace};
 
 /// Fine in anything that ships, App Store apps included, as `docs/decisions/no-strong-copyleft.md` says.
 const ALLOWED: &[&str] = &[
@@ -119,13 +119,6 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
         metadata["packages"].as_array().unwrap().iter().map(|p| (p["id"].as_str().unwrap(), p)).collect();
     let nodes: HashMap<&str, &Value> =
         metadata["resolve"]["nodes"].as_array().unwrap().iter().map(|n| (n["id"].as_str().unwrap(), n)).collect();
-    let is_proc_macro = |package: &Value| {
-        package["targets"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|target| target["kind"].as_array().unwrap().iter().any(|kind| kind == "proc-macro"))
-    };
     let start = packages.iter().find(|(_, p)| p["name"] == root).map(|(id, _)| *id).expect("the root package");
     let mut shipped = BTreeMap::new();
     let mut seen = HashSet::from([start]);

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::capability::settings::Settings;
 use crate::model::{AccountId, AgentKind, ClientRequestId, RunId, Seq, Session, SessionId, WorkspaceId};
 
@@ -18,21 +17,6 @@ pub struct SessionCreate {
     pub client_request_id: Option<ClientRequestId>,
 }
 
-impl Request for SessionCreate {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCreate(self)
-    }
-}
-
-impl Reply for Session {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Session(session) = response else { return Err(response) };
-        Ok(session)
-    }
-}
-
 /// The workspace's newest open session, or a new one, so clients opening a workspace at the same moment end up in the
 /// same session.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -41,25 +25,9 @@ pub struct SessionEnsure {
     pub agent: AgentKind,
 }
 
-impl Request for SessionEnsure {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionEnsure(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionList {
     pub workspace_id: WorkspaceId,
-}
-
-impl Request for SessionList {
-    type Reply = Sessions;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionList(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -67,24 +35,9 @@ pub struct Sessions {
     pub sessions: Vec<Session>,
 }
 
-impl Reply for Sessions {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Sessions(sessions) = response else { return Err(response) };
-        Ok(sessions)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionGet {
     pub id: SessionId,
-}
-
-impl Request for SessionGet {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionGet(self)
-    }
 }
 
 /// A setting left out is left as it is. Fails, saving nothing, if the running agent refuses, though it may already have
@@ -96,14 +49,6 @@ pub struct SessionConfigure {
     pub settings: Settings,
 }
 
-impl Request for SessionConfigure {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionConfigure(self)
-    }
-}
-
 /// Stops its agent and hides it from the tabs. A session with nothing in its log and nothing queued is deleted instead,
 /// with its files, and the reply is the session as it was.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -111,25 +56,9 @@ pub struct SessionClose {
     pub id: SessionId,
 }
 
-impl Request for SessionClose {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionClose(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReopen {
     pub id: SessionId,
-}
-
-impl Request for SessionReopen {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionReopen(self)
-    }
 }
 
 /// Only a reply after `through_seq` is unread. It never reaches past the newest event, so a reply still to come stays
@@ -140,26 +69,10 @@ pub struct SessionMarkRead {
     pub through_seq: Seq,
 }
 
-impl Request for SessionMarkRead {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionMarkRead(self)
-    }
-}
-
 /// With no reply, or one that's already unread, it changes nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionMarkUnread {
     pub id: SessionId,
-}
-
-impl Request for SessionMarkUnread {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionMarkUnread(self)
-    }
 }
 
 /// Sets the title someone typed, as [`WorkspaceRename`](super::workspaces::WorkspaceRename) does for a workspace.
@@ -167,14 +80,6 @@ impl Request for SessionMarkUnread {
 pub struct SessionRename {
     pub id: SessionId,
     pub title: String,
-}
-
-impl Request for SessionRename {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionRename(self)
-    }
 }
 
 /// Has the chat use `account`'s login, which every launch, resume and title call takes from then on. Nothing moves
@@ -192,14 +97,6 @@ pub struct SessionAssignAccount {
     pub account: AccountId,
     #[serde(default)]
     pub force: bool,
-}
-
-impl Request for SessionAssignAccount {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionAssignAccount(self)
-    }
 }
 
 /// Stops the chat's agent, the run `run`, and starts another that resumes its conversation, so the agent has the hub's
@@ -222,12 +119,4 @@ pub struct SessionRestartAgent {
     pub run: RunId,
     #[serde(default)]
     pub force: bool,
-}
-
-impl Request for SessionRestartAgent {
-    type Reply = Session;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionRestartAgent(self)
-    }
 }

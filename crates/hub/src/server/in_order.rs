@@ -12,12 +12,20 @@ use super::Connection;
 use super::counted::Counted;
 use super::subscribe::subscribe;
 use crate::error::internal;
-use crate::hub::{Hub, Queued};
+use crate::hub::Hub;
 use crate::spans;
+
+type Queued = std::pin::Pin<Box<dyn Future<Output = Result<ClientResponse, protocol::client::ApiError>> + Send>>;
 
 pub(super) enum Answering {
     Queued(Queued),
     OnATask(Result<ClientRequest, serde_json::Error>),
+}
+
+fn tagged<T: protocol::client::Reply>(
+    queued: impl Future<Output = Result<T, protocol::client::ApiError>> + Send + 'static,
+) -> Queued {
+    Box::pin(async move { queued.await.map(T::tagged) })
 }
 
 /// Typing out of order isn't what was typed.
@@ -27,13 +35,10 @@ pub(super) async fn in_order(
     request: Result<ClientRequest, serde_json::Error>,
 ) -> Answering {
     let queued = match request {
-        Ok(ClientRequest::TerminalTyped(typed)) => hub.terminal_typed(typed).await,
-        Ok(ClientRequest::TerminalFit(fit)) => hub.terminal_fit(fit).await,
+        Ok(ClientRequest::TerminalTyped(typed)) => hub.terminal_typed(typed).await.map(tagged),
+        Ok(ClientRequest::TerminalFit(fit)) => hub.terminal_fit(fit).await.map(tagged),
         Ok(ClientRequest::ToolServerSave(save)) => {
-            hub.tool_server_save(save, connection.closed.subscribe()).map(|saved| {
-                let queued: Queued = Box::pin(async move { saved.await.map(ClientResponse::ToolServerSaved) });
-                queued
-            })
+            hub.tool_server_save(save, connection.closed.subscribe()).map(tagged)
         }
         request => return Answering::OnATask(request),
     };

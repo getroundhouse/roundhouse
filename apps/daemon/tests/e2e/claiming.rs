@@ -26,6 +26,7 @@ fn worker(dir: &Path) -> Child {
 /// A worker sends nothing else until it's asked for more.
 fn hello(worker: &mut Child) -> WorkerOutcome {
     let request = WorkerRequest::Hello(Hello {
+        streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: None,
         keep_running_without_hub: false,

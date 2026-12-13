@@ -4,12 +4,14 @@ members = [
     "crates/process",
     "crates/private-files",
     "crates/protocol",
+    "crates/protocol-macros",
     "crates/patching",
     "crates/agents",
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
     "crates/connection-iroh",
+    "crates/connection-rpc",
     "crates/hub-endpoint",
     "crates/worker-endpoint",
     "crates/worker",
@@ -86,12 +88,14 @@ default-members = [
     "crates/process",
     "crates/private-files",
     "crates/protocol",
+    "crates/protocol-macros",
     "crates/patching",
     "crates/agents",
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
     "crates/connection-iroh",
+    "crates/connection-rpc",
     "crates/hub-endpoint",
     "crates/worker-endpoint",
     "crates/worker",
@@ -168,12 +172,14 @@ license = "Apache-2.0"
 process = { path = "crates/process" }
 private-files = { path = "crates/private-files" }
 protocol = { path = "crates/protocol" }
+protocol-macros = { path = "crates/protocol-macros" }
 patching = { path = "crates/patching" }
 agents = { path = "crates/agents" }
 providers = { path = "crates/providers" }
 client-dial = { path = "crates/client-dial" }
 client-endpoint = { path = "crates/client-endpoint" }
 connection-iroh = { path = "crates/connection-iroh" }
+connection-rpc = { path = "crates/connection-rpc" }
 hub-endpoint = { path = "crates/hub-endpoint" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
@@ -298,6 +304,7 @@ gpui_platform_apple = { version = "=0.3.0", features = ["font-kit"] }
 gpui_platform_ios = { version = "=0.3.0", features = ["runtime_shaders"] }
 # The version GPUI is on, since it hands back screenshots as this crate's images.
 image = { version = "0.25.10", default-features = false }
+heck = "0.5.0"
 http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["http1", "server"] }
@@ -320,6 +327,7 @@ matroska-demuxer = "0.8.1"
 # Only the kinds of diagram the transcript draws, since each adds to the build.
 merman = { version = "0.10.0", default-features = false }
 memchr = "2.8.4"
+minicbor = { version = "2.3.1", features = ["std", "derive"] }
 # Not 9, which tells of a Windows watch that overflowed, since the worker's watches are built around 8, which
 # doesn't, as docs/reference/file-watching.md says.
 notify = "8.2.2"
@@ -352,6 +360,7 @@ proptest = "1.12.0"
 # Without its own downloading, `hub`, so the model comes through `models`, checked.
 ptts = { version = "0.7.1", default-features = false, features = ["hf"] }
 proc-macro2 = "1.0.107"
+quote = "1.0.47"
 raw-window-handle = "0.6.2"
 realfft = "3.5.1"
 ring = "0.17.14"

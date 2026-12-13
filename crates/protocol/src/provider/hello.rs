@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ProviderRequest, ProviderResponse, Reply, Request};
 use crate::model::{HubId, WorkerTarget};
 
 /// Always first. Names the versions the hub speaks, newest and oldest, and the hub whose instances the provider works
@@ -11,14 +10,6 @@ pub struct Hello {
     pub oldest_protocol_version: u32,
     pub hub_id: HubId,
     pub build: String,
-}
-
-impl Request for Hello {
-    type Reply = HelloReply;
-
-    fn into_request(self) -> ProviderRequest {
-        ProviderRequest::Hello(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -102,13 +93,6 @@ impl WorkerMachines {
     #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes &T")]
     fn is_shared(&self) -> bool {
         *self == Self::Shared
-    }
-}
-
-impl Reply for HelloReply {
-    fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
-        let ProviderResponse::Hello(hello) = response else { return Err(response) };
-        Ok(hello)
     }
 }
 

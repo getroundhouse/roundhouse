@@ -114,6 +114,7 @@ pub(super) struct Inner {
     pub(super) lagged: Mutex<HashSet<u64>>,
     pub(super) next_id: AtomicU64,
     pub(super) disconnected: Mutex<bool>,
+    pub(super) streams: OnceLock<()>,
     pub(super) hub_version: OnceLock<String>,
     pub(super) device: OnceLock<DeviceId>,
     pub(super) lasting: Mutex<Lasting>,
@@ -178,6 +179,7 @@ impl Connection {
             next_id: AtomicU64::new(1),
             disconnected: Mutex::new(false),
             hub_version: OnceLock::new(),
+            streams: OnceLock::new(),
             device: OnceLock::new(),
             lasting: Mutex::default(),
             given: Mutex::default(),
@@ -220,9 +222,31 @@ impl Connection {
     }
 
     pub(super) fn call_until<R: Request>(&self, request: R, deadline: Option<Instant>) -> Result<R::Reply> {
-        let response = self.exchange_until(request.into_request(), deadline)?;
+        let request = request.into_request();
+        let route = request.route();
+        let response = if self.inner.streams.get().is_some()
+            && route != protocol::rpc::Route::Ordered
+            && let Some(streams) = self.closer.streams()
+        {
+            if self.is_disconnected() {
+                return Err(ClientError::Disconnected);
+            }
+            let unexpected = |e: serde_json::Error| {
+                ClientError::Unexpected(format!("{:?} error at line {}, column {}", e.classify(), e.line(), e.column()))
+            };
+            let bytes = frame::encode(&request).map_err(unexpected)?;
+            let reply = streams.call(&bytes, route).inspect_err(|error| {
+                if matches!(error, ClientError::Disconnected) {
+                    end_connection(&self.inner);
+                }
+            })?;
+            frame::decode::<protocol::client::Outcome<R::Reply>>(&reply).map_err(unexpected)?.into_result()?
+        } else {
+            let response = self.exchange_until(request, deadline)?;
+            R::Reply::read(response).map_err(|response| ClientError::Unexpected(format!("{response:?}")))?
+        };
         self.inner.folding.fold(&response);
-        R::Reply::read(response).map_err(|response| ClientError::Unexpected(format!("{response:?}")))
+        Ok(response)
     }
 
     /// Sends now, in order with what's sent after it, and waits for the reply only when asked, for a thread that

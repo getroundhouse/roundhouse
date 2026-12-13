@@ -76,6 +76,7 @@ impl Attached {
 
     fn hello(&mut self, keep_running_without_hub: bool) {
         let hello = WorkerRequest::Hello(Hello {
+            streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,
             keep_running_without_hub,

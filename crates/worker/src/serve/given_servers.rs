@@ -5,7 +5,7 @@ use std::sync::Arc;
 use agents::{AgentProcess, HubToolServer};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{SessionId, ToolServerId};
-use protocol::worker::WorkerResponse;
+use protocol::worker::Delivery;
 use tracing::warn;
 
 use super::State;
@@ -18,13 +18,13 @@ pub(super) async fn set(
     session_id: &SessionId,
     agent: Arc<dyn AgentProcess>,
     ids: &[ToolServerId],
-) -> Result<WorkerResponse, ApiError> {
+) -> Result<Delivery, ApiError> {
     let Some(served) = state.tools.addresses().await else {
         return Err(ApiError::new(ErrorCode::Worker, "the worker doesn't serve the hub's MCP servers"));
     };
     let hubs = of(&served.servers, ids, session_id);
     let Some(given) = state.agents.lock().get(session_id).map(|running| running.tools.clone()) else {
-        return Ok(WorkerResponse::AgentNotRunning);
+        return Ok(Delivery::AgentNotRunning);
     };
     let before = match given.lock().as_mut() {
         Some(tools) => std::mem::replace(&mut tools.hubs, hubs.clone()),

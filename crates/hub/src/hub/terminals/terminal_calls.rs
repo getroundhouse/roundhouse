@@ -2,14 +2,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use protocol::client::terminals::{TerminalClose, TerminalFit, TerminalTyped};
-use protocol::client::{ApiError, ClientResponse, ErrorCode, HubNotice};
+use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{RecordKey, Terminal, TerminalId, WorkspaceId};
 use protocol::terminal::TerminalUpdate;
-use protocol::worker::{self, Request, RunningTerminal};
+use protocol::worker::{self, RunningTerminal};
 use tokio::sync::MutexGuard as AsyncMutexGuard;
 use tracing::{Instrument as _, warn};
 
-use super::{Open, Queued, Stage};
+use super::{Open, Stage};
 use crate::hub::Hub;
 use crate::store::Store;
 use crate::worker_link::{WorkerLink, WorkerLinkId, answered_at_once};
@@ -23,26 +23,23 @@ impl Hub {
         Ok(record)
     }
 
-    pub(crate) async fn terminal_typed(&self, typed: TerminalTyped) -> Result<Queued, ApiError> {
-        self.pass_on(&typed.id, worker::TerminalTyped { terminal: typed.id.clone(), typed: typed.typed }).await
+    pub(crate) async fn terminal_typed(
+        &self,
+        typed: TerminalTyped,
+    ) -> Result<impl Future<Output = Result<(), ApiError>> + use<>, ApiError> {
+        let (_, link) = self.open_terminal(&typed.id)?;
+        link.send(worker::TerminalTyped { terminal: typed.id, typed: typed.typed }).await
     }
 
     /// Sent in order with what's pressed, and answered once the worker says where the cells the client named went.
-    pub(crate) async fn terminal_fit(&self, fit: TerminalFit) -> Result<Queued, ApiError> {
+    pub(crate) async fn terminal_fit(
+        &self,
+        fit: TerminalFit,
+    ) -> Result<impl Future<Output = Result<protocol::terminal::TerminalFitReply, ApiError>> + use<>, ApiError> {
         let TerminalFit { id, size, numbering, keep } = fit;
         let (_, link) = self.open_terminal(&id)?;
         let replied = link.send(worker::TerminalFit { terminal: id.clone(), size, numbering, keep }).await?;
-        Ok(Box::pin(async move { answered_at_once(replied).await?.map(ClientResponse::TerminalFit) }))
-    }
-
-    async fn pass_on(
-        &self,
-        id: &TerminalId,
-        request: impl Request<Reply = ()> + Send + 'static,
-    ) -> Result<Queued, ApiError> {
-        let (_, link) = self.open_terminal(id)?;
-        let replied = link.send(request).await?;
-        Ok(Box::pin(async move { replied.await.map(|()| ClientResponse::Ok) }))
+        Ok(async move { answered_at_once(replied).await? })
     }
 
     /// A worker from before rows still sends what its program writes, which reads as `Unknown`, and is dropped.

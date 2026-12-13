@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, warn};
 
+use super::pictures::Pictures;
 use super::scripts::setup_requested;
 use super::{Outgoing, Worker, handle, hello};
 
@@ -44,15 +45,24 @@ impl Closing {
 }
 
 /// A worker `refused` answers every call by saying so, and sends nothing else.
-pub(crate) async fn serve<R, W>(worker: &Worker, reader: R, writer: W, refused: Option<String>) -> Closing
+pub(crate) async fn serve<R, W>(
+    worker: &Worker,
+    reader: R,
+    writer: W,
+    refused: Option<String>,
+    mut dialed: Option<connection_iroh::Connection>,
+) -> Closing
 where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
     let (frames, outgoing) = mpsc::channel(QUEUED_FRAMES);
-    let writer = tokio::spawn(write_frames(writer, outgoing));
+    let pictures = Pictures::default();
+    let feeds = pictures.feeds.clone();
+    let writer = tokio::spawn(write_frames(writer, outgoing, pictures));
     // `None` until the hub has said hello, and then whether it asked the worker to keep running without it.
     let mut keep_running = None;
+    let mut calls = tokio::task::JoinSet::new();
     let mut asked_to_stop = false;
     let mut reader = BufReader::new(reader);
     let mut line = Vec::new();
@@ -79,7 +89,15 @@ where
         // and when the connection ends, or happen in the order it was asked, as typing does.
         match request {
             Ok(WorkerRequest::Hello(asked)) => {
-                keep_running = greet(worker, &frames, asked, reply).await.or(keep_running);
+                // Goes at worker protocol 7 if it requires streams on iroh. A hub on 6 can omit the offer.
+                let streams = asked.streams && dialed.is_some();
+                if let Some(keep) = greet(worker, &frames, asked, streams, reply).await {
+                    keep_running = Some(keep);
+                    if streams && let Some(connection) = dialed.take() {
+                        let _ = feeds.set(connection_rpc::feeds::Feeds::new(connection.clone()));
+                        calls.spawn(independent(worker.clone(), connection, frames.clone()));
+                    }
+                }
             }
             Ok(WorkerRequest::Stop) => {
                 asked_to_stop = true;
@@ -94,22 +112,46 @@ where
                 let _ = frames.send(reply(Ok(WorkerResponse::Ok))).await;
             }
             request => {
-                let Some(request) = hand_to_terminal(worker, &frames, reply, request).await else { continue };
-                // Each call runs on a spawned task, so a stop read after this could otherwise be handled before the
-                // setup it's for has begun.
-                if matches!(request, Ok(WorkerRequest::SetupWorkspace(_))) {
-                    setup_requested(&worker.state);
-                }
-                let (worker, frames) = (worker.clone(), frames.clone());
-                tokio::spawn(async move {
-                    let answer = handle(&worker.state, &worker.forwarders, request).await;
-                    let _ = frames.send(reply(answer)).await;
-                });
+                queue(worker, &frames, reply, request).await;
             }
         }
     }
     let ended = if asked_to_stop || keep_running == Some(false) { Ended::Stop } else { Ended::Lost };
     Closing { ended, frames, writer }
+}
+
+async fn queue(
+    worker: &Worker,
+    frames: &mpsc::Sender<Outgoing>,
+    reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Outgoing + Copy + Send + 'static,
+    request: Result<WorkerRequest, serde_json::Error>,
+) {
+    let Some(request) = hand_to_terminal(worker, frames, reply, request).await else { return };
+    // Each call runs on a spawned task, so a stop read after this could otherwise be handled before the
+    // setup it's for has begun.
+    if matches!(request, Ok(WorkerRequest::SetupWorkspace(_))) {
+        setup_requested(&worker.state);
+    }
+    let (worker, frames) = (worker.clone(), frames.clone());
+    tokio::spawn(async move {
+        let answer = handle(&worker.state, &worker.forwarders, request).await;
+        let _ = frames.send(reply(answer)).await;
+    });
+}
+
+async fn independent(worker: Worker, connection: connection_iroh::Connection, frames: mpsc::Sender<Outgoing>) {
+    connection_rpc::serve(connection, WorkerRequest::route, move |request, _| {
+        let worker = worker.clone();
+        // Closing::finish waits for the last sender. Even a call that replies on its own stream may have
+        // cleanup to finish on stop, such as removing a cancelled clone's temporary checkout.
+        let pending = frames.clone();
+        async move {
+            let answer = handle(&worker.state, &worker.forwarders, request).await;
+            drop(pending);
+            answer
+        }
+    })
+    .await;
 }
 
 /// Hands typing and fits to their terminal as they're read, so they reach it in order. Gives back any other request.
@@ -144,10 +186,11 @@ async fn greet(
     worker: &Worker,
     frames: &mpsc::Sender<Outgoing>,
     asked: Hello,
+    streams: bool,
     reply: impl FnOnce(Result<WorkerResponse, ApiError>) -> Outgoing,
 ) -> Option<bool> {
-    let Hello { protocol_version, oldest_protocol_version, keep_running_without_hub } = asked;
-    let answer = hello(worker.state.config.build, protocol_version, oldest_protocol_version);
+    let Hello { protocol_version, oldest_protocol_version, keep_running_without_hub, .. } = asked;
+    let answer = hello(worker.state.config.build, protocol_version, oldest_protocol_version, streams);
     let greeted = answer.is_ok();
     let _ = frames.send(reply(answer)).await;
     if !greeted {
@@ -192,8 +235,13 @@ async fn next_line<R: AsyncRead + Unpin>(reader: &mut BufReader<R>, line: &mut V
 
 /// Lets go of each frame's permit only once it's written. Shutting `writer` waits until the hub has everything, as on
 /// a stream a worker dialed.
-async fn write_frames<W: AsyncWrite + Unpin>(mut writer: W, mut frames: mpsc::Receiver<Outgoing>) {
-    while let Some(Outgoing { frame: item, written }) = frames.recv().await {
+async fn write_frames<W: AsyncWrite + Unpin>(
+    mut writer: W,
+    mut frames: mpsc::Receiver<Outgoing>,
+    mut pictures: Pictures,
+) {
+    while let Some(next) = frames.recv().await {
+        let Some(Outgoing { frame: item, written }) = pictures.route(next) else { continue };
         let line = match frame::encode(item.as_ref()) {
             Ok(line) => line,
             Err(e) => {

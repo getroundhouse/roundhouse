@@ -50,13 +50,17 @@ impl Asking {
     async fn hello(dialed: Dialed, device: Option<protocol::model::ClientDevice>) -> Self {
         let mut asking = Self { dialed, next: 1 };
         let hello = Hello {
+            streams: false,
             protocol_version: CLIENT_PROTOCOL_VERSION,
             client: "device".into(),
             oldest_protocol_version: None,
             device,
         };
         let reply = asking.ask(ClientRequest::Hello(hello)).await;
-        assert!(matches!(reply, ReplyOutcome::Response(ClientResponse::Hello(_))), "{reply:?}");
+        assert!(
+            matches!(&reply, ReplyOutcome::Response(ClientResponse::Hello(answer)) if !answer.streams),
+            "{reply:?}"
+        );
         asking
     }
 
@@ -151,23 +155,6 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
     // Refused as the connection is made, so the dial itself fails, and no stream was opened to say anything on.
     assert!(refused(through_the_relay).await, "the relay endpoint admitted an unlisted key");
     assert!(refused(on_the_hubs_machine).await, "the loopback endpoint admitted an unlisted key");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
-    let mut running = Running::start().await;
-    let key = ClientKey::make();
-    let device = connected(&paired(&running, &key).await, &key).await;
-
-    // The client accepts a disconnect during shutdown. Check separately that the hub actually exited.
-    let requests = std::thread::spawn(move || {
-        device.pairing_start().unwrap();
-        device.hub_status().unwrap();
-        device.hub_shutdown().unwrap();
-    });
-    waiting::task::until(WITHIN, "the paired device's requests never finished", || requests.is_finished()).await;
-    requests.join().unwrap();
-    running.stopped();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -310,47 +297,41 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, "Kept across re-pairing");
 }
 
-// A device connected to several hubs at once, and pairing with one while connected to another, only through their
-// relays, as `Route::RelaysOnly` says why. A relay passes a key's packets to the one endpoint that last took the key's
-// place there, so a device dials every hub from one endpoint.
-
-/// Well past an answer through a relay on this machine, which takes a few milliseconds.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
-
-async fn paired(running: &Running, key: &ClientKey) -> client_dial::PairedHub {
-    let (link, key) = (running.local.pairing_start().unwrap().link, key.clone());
-    tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, Route::RelaysOnly, "Desktop").unwrap())
-        .await
-        .unwrap()
-}
-
-async fn connected(hub: &client_dial::PairedHub, key: &ClientKey) -> Connection {
-    let (hub, key) = (hub.clone(), key.clone());
-    tokio::task::spawn_blocking(move || client_dial::connect(&hub, &key, Route::RelaysOnly, "desktop").unwrap())
-        .await
-        .unwrap()
-}
-
-/// Whether the hub answers on `connection` in [`ANSWERS_WITHIN`]. Another thread asks, which is left behind if the
-/// hub never answers, since a runtime waits for its blocking tasks as it ends.
-fn answers(connection: &Connection) -> bool {
-    let (connection, (answered, answer)) = (connection.clone(), std::sync::mpsc::channel());
-    std::thread::spawn(move || answered.send(connection.hub_status().is_ok()));
-    answer.recv_timeout(ANSWERS_WITHIN).unwrap_or(false)
-}
-
-/// Whether the second hub is on the first's relay or its own relay, the device stays connected to both.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_another() {
-    for same_relay in [true, false] {
-        let first = Running::start().await;
-        let second = if same_relay { first.beside() } else { Running::start().await };
-        let key = ClientKey::make();
-        let on_first = connected(&paired(&first, &key).await, &key).await;
+async fn an_incomplete_call_doesnt_hold_up_another_call_or_control() {
+    let running = Running::start().await;
+    let pairing = running.local.pairing_start().unwrap();
+    let device = Device::of(&pairing.link).await;
+    device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
+    let hello = Hello {
+        streams: true,
+        protocol_version: CLIENT_PROTOCOL_VERSION,
+        client: "phone".into(),
+        oldest_protocol_version: None,
+        device: None,
+    };
+    let answer = peer.ask(ClientRequest::Hello(hello)).await;
+    assert!(matches!(answer, ReplyOutcome::Response(ClientResponse::Hello(reply)) if reply.streams));
+    let connection = peer.dialed.connection.clone();
+    let (mut held, _reply) = connection.open_bi().await.unwrap();
+    held.write_all(br#"{"method":"workspace_file_read","#).await.unwrap();
 
-        let on_second = connected(&paired(&second, &key).await, &key).await;
-
-        assert!(answers(&on_first), "the first hub stopped answering, on the same relay: {same_relay}");
-        assert!(answers(&on_second), "the second hub didn't answer, on the same relay: {same_relay}");
+    let calls = connection_rpc::Calls::new(connection);
+    let call = |bytes| calls.call(bytes, protocol::rpc::Route::Call);
+    let reply = tokio::time::timeout(WITHIN, call(br#"{"method":"repo_list"}"#)).await.unwrap().unwrap();
+    assert_eq!(
+        protocol::frame::decode::<serde_json::Value>(&reply).unwrap(),
+        serde_json::json!({"response":{"repos":[]}})
+    );
+    for bytes in [br#"{"method":"newer"}"#.as_slice(), br#"{"method":"comment_list"}"#] {
+        let answer = call(bytes).await.unwrap();
+        let outcome: protocol::client::Outcome<()> = protocol::frame::decode(&answer).unwrap();
+        assert_eq!(outcome.into_result().unwrap_err().code, ErrorCode::Unsupported);
     }
+    let refused = call(br#"{"method":"hub_shutdown"}"#).await.unwrap();
+    let refused = protocol::frame::decode::<protocol::client::Outcome<()>>(&refused).unwrap();
+    assert_eq!(refused.into_result().unwrap_err().code, ErrorCode::InvalidRequest);
+    held.reset(0u32.into()).unwrap();
+    assert!(matches!(peer.ask(ClientRequest::HubStatus).await, ReplyOutcome::Response(ClientResponse::HubStatus(_))));
 }

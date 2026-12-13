@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::versions::Versions;
 
 /// Must come first on a connection. A client from before ranges leaves out the oldest version, since it speaks only the
@@ -8,20 +7,15 @@ use crate::versions::Versions;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Hello {
     pub protocol_version: u32,
+    /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub streams: bool,
     pub client: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
     /// The hub takes a client on the network to be the device it authenticated as, whatever this says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::model::ClientDevice>,
-}
-
-impl Request for Hello {
-    type Reply = HelloReply;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::Hello(self)
-    }
 }
 
 /// What a hub that refuses a hello for its versions says of itself, so the client can say which of the two is older.
@@ -36,12 +30,8 @@ pub struct HubRefusing {
 pub struct HelloReply {
     /// The newest both sides speak.
     pub protocol_version: u32,
+    /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub streams: bool,
     pub hub_version: String,
-}
-
-impl Reply for HelloReply {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Hello(hello) = response else { return Err(response) };
-        Ok(hello)
-    }
 }

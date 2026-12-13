@@ -1,7 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Reply, Request, WorkerRequest, WorkerResponse};
-
 /// Serves tools over MCP on 127.0.0.1, on `port` if it's free and on one the system picks if not, or if there's none.
 /// Once serving, it replies with the port it's already on.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -10,24 +8,9 @@ pub struct ServeTools {
     pub port: Option<u16>,
 }
 
-impl Request for ServeTools {
-    type Reply = ToolsServing;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::ServeTools(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolsServing {
     pub port: u16,
-}
-
-impl Reply for ToolsServing {
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::ToolsServing(serving) = response else { return Err(response) };
-        Ok(serving)
-    }
 }
 
 crate::tokens!(

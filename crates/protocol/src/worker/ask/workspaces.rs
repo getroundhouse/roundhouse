@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Answer, Ask, AskReply, WorkerAsk};
 use crate::attachment::NewAttachment;
 use crate::capability::approvals::ModeChoice;
 use crate::capability::settings::Effort;
@@ -47,14 +46,6 @@ pub struct StartWorkspace {
     pub key: AskKey,
 }
 
-impl Ask for StartWorkspace {
-    type Answer = WorkspaceStarted;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::StartWorkspace(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceStarted {
     /// As it is now, which for a first answer is being made. `None` once it's gone, as for an ask repeated after
@@ -63,11 +54,4 @@ pub struct WorkspaceStarted {
     pub workspace: Option<Workspace>,
     /// The follow of its start, which tells the agent how it ends.
     pub follow: Follow,
-}
-
-impl Answer for WorkspaceStarted {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::WorkspaceStarted(answer) = reply else { return Err(reply) };
-        Ok(answer)
-    }
 }

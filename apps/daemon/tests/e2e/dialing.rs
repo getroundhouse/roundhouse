@@ -116,6 +116,7 @@ impl NextHub {
 
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
+        streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: None,
         keep_running_without_hub: true,
@@ -135,12 +136,28 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
         let mut worker = start_worker(dir.path(), &ticket);
 
         let (first, mut send, mut recv, key, said) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
-        let greeted = call(&mut send, &mut recv, 1, hello()).await;
+        let WorkerRequest::Hello(mut offer) = hello() else { unreachable!() };
+        offer.streams = true;
+        let greeted = call(&mut send, &mut recv, 1, WorkerRequest::Hello(offer)).await;
+        assert!(matches!(&greeted, WorkerOutcome::Response(WorkerResponse::Hello(reply)) if reply.streams));
+        let (mut held, _reply) = first.open_bi().await.unwrap();
+        held.write_all(br#"{"method":"file_read","#).await.unwrap();
+        let calls = connection_rpc::Calls::new(first.clone());
+        let log = calls.call(br#"{"method":"setup_log"}"#, protocol::rpc::Route::Call);
+        let log = tokio::time::timeout(TIMEOUT, log).await.unwrap().unwrap();
+        assert_eq!(
+            protocol::frame::decode::<serde_json::Value>(&log).unwrap(),
+            serde_json::json!({"response":{"text":""}})
+        );
         first.close(0u32.into(), b"the hub went");
         let (_again, mut send, mut recv, key_again, said_again) =
             tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
         let greeted_again = call(&mut send, &mut recv, 1, hello()).await;
-        let stopped = call(&mut send, &mut recv, 2, WorkerRequest::Stop).await;
+        // The next hub didn't offer streams. The very same RPC now needs a tagged reply on control.
+        let setup = WorkerRequest::SetupLog(protocol::worker::SetupLog { path: String::new() });
+        let log = call(&mut send, &mut recv, 2, setup).await;
+        assert!(matches!(log, WorkerOutcome::Response(WorkerResponse::SetupLog(log)) if log.text.is_empty()));
+        let stopped = call(&mut send, &mut recv, 3, WorkerRequest::Stop).await;
         send.finish().unwrap();
         let exited =
             waiting::thread::until_ok(TIMEOUT, || worker.try_wait().unwrap().ok_or("the worker is still running"));
@@ -148,7 +165,7 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
         assert_eq!((said.secret, said_again.secret), (secret.clone(), secret));
         assert!(matches!(greeted, WorkerOutcome::Response(WorkerResponse::Hello(_))), "{greeted:?}");
         assert_eq!(key_again, key, "the same worker, by its key");
-        assert!(matches!(greeted_again, WorkerOutcome::Response(WorkerResponse::Hello(_))), "{greeted_again:?}");
+        assert!(matches!(&greeted_again, WorkerOutcome::Response(WorkerResponse::Hello(reply)) if !reply.streams));
         assert_eq!(stopped, WorkerOutcome::Response(WorkerResponse::Ok));
         assert!(exited.success(), "{exited:?}");
         let log = std::fs::read_to_string(dir.path().join("worker.log")).unwrap();

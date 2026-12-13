@@ -83,6 +83,7 @@ async fn answer_dropping_once(
         while let Ok(call) = read_frame::<WorkerCall>(&mut admitted.recv).await {
             let response = match call.request {
                 WorkerRequest::Hello(hello) => WorkerResponse::Hello(HelloReply {
+                    streams: false,
                     protocol_version: hello.protocol_version,
                     build: None,
                     reports_what_it_holds: false,
@@ -127,6 +128,7 @@ async fn answer_until_quiet(mut admitted: worker_endpoint::Admitted, state_dir: 
     while let Ok(call) = read_frame::<WorkerCall>(&mut admitted.recv).await {
         let response = match call.request {
             WorkerRequest::Hello(hello) => WorkerResponse::Hello(HelloReply {
+                streams: false,
                 protocol_version: hello.protocol_version,
                 build: None,
                 reports_what_it_holds: false,

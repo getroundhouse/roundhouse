@@ -58,13 +58,18 @@ A map for finding your way before reading code: the parts and what connects them
  MODEL PROVIDERS: Anthropic, OpenAI, Google, or a cloud's API
 ```
 
+On both connections the peers say hello on the first QUIC stream. When both support separate streams, ordered messages stay on that first stream and each independent call gets a bidirectional stream. The caller knows which reply to decode from the request it sent on that stream. A chat or terminal feed can use a one-way stream. With an older peer, everything stays on the first stream.
+
 ## The crates
 
 One Cargo workspace. Each crate's own doc comment says more.
 
+The worker opens the connection, then serves calls from the hub. `worker-endpoint` handles the first part. The daemon hands the connection to `worker`, which serves the calls through `connection-rpc`. Each endpoint builds without the RPC runtime. The hub and worker build without the client crates except in tests.
+
 ```
 crates/
   protocol/        The client, worker and provider protocols' types
+  protocol-macros/ The attributes that generate typed dispatch from a protocol trait and encode numbered messages
   patching/        Making, reading and applying a patch of one file, with its lines matched exactly, what a save does to the file, and keeping an edit over another's change, for the app and the worker alike
   hub/             The hub
   github/          The hub's calls to GitHub
@@ -74,6 +79,7 @@ crates/
   agents/          An adapter for each agent's CLI
   providers/       The trait a provider implements, and the local provider
   connection-iroh/ Transport settings, hub addresses and the frames peers exchange as they connect over iroh
+  connection-rpc/  Calls and subscription feeds on separate streams of an established iroh connection
   hub-endpoint/    The endpoints a hub listens on, its key and address files, and the list of clients it admits
   worker-endpoint/ How a worker connects to the hub named in its ticket and presents the ticket's secret
   client-endpoint/ A device's key and the endpoints it uses to pair with a hub and connect to it

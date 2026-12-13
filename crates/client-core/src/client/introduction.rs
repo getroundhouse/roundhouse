@@ -42,8 +42,9 @@ impl Connection {
         if let Some(device) = &device {
             let _ = self.inner.device.set(device.id.clone());
         }
-        let HelloReply { protocol_version, hub_version } = self.call_until(
+        let HelloReply { streams, protocol_version, hub_version } = self.call_until(
             Hello {
+                streams: self.closer.streams().is_some(),
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 client,
                 // A client speaks only its own version, and a hub the one before its version as well after a break.
@@ -57,6 +58,14 @@ impl Connection {
                 format!("the hub chose protocol {protocol_version}, and this client speaks {CLIENT_PROTOCOL_VERSION}");
             let hub = HubRefusing { version: hub_version, speaks: Versions::only(protocol_version) };
             return Err(ApiError::versions_differ(message, hub).into());
+        }
+        // Goes at client protocol 7 if it requires streams on iroh. A hub on 6 can ignore the offer.
+        if streams && let Some(transport) = self.closer.streams() {
+            let inner = std::sync::Arc::downgrade(&self.inner);
+            transport.follow(Box::new(move |frame| {
+                inner.upgrade().is_some_and(|inner| super::frames::feed(&inner, frame))
+            }))?;
+            let _ = self.inner.streams.set(());
         }
         let _ = self.inner.hub_version.set(hub_version);
         Ok(())

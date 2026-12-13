@@ -3,7 +3,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::repo_source::RepoSource;
-use super::{Reply, Request, WorkerRequest, WorkerResponse};
 use crate::model::{BranchName, Branches, CommitId};
 
 /// Copies ignored files into it as setup does, without running the setup script. One there on the branch asked for, or
@@ -19,14 +18,6 @@ pub struct AddChildWorktree {
     /// anywhere else.
     pub path: String,
     pub on: ChildBranch,
-}
-
-impl Request for AddChildWorktree {
-    type Reply = ChildWorktreeAdded;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::AddChildWorktree(self)
-    }
 }
 
 /// A worker that doesn't know a kind refuses the request, rather than make the worktree some other way.
@@ -52,25 +43,10 @@ pub struct ChildWorktreeAdded {
     pub branches: Option<Branches>,
 }
 
-impl Reply for ChildWorktreeAdded {
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::ChildWorktreeAdded(added) = response else { return Err(response) };
-        Ok(added)
-    }
-}
-
 /// Watches a child worktree's branches, as [`WatchBranches`](super::WatchBranches) does the workspace's branches, until
 /// it's removed through this worker or the worker stops. A later watch of the same worktree replaces it, and the watch
 /// of the workspace's worktree stays.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WatchChildBranches {
     pub path: String,
-}
-
-impl Request for WatchChildBranches {
-    type Reply = ();
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::WatchChildBranches(self)
-    }
 }

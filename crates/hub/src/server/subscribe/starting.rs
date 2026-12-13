@@ -95,11 +95,11 @@ async fn feeding(
             Started { feeding, listed: Some(listed) }
         }
         Subject::Session { id, from } => {
-            session_level::feeding(hub, id, from, subscription_id, frames, closer).await?.into()
+            session_level::feeding(hub, id, from, subscription_id, connection.feed(), closer).await?.into()
         }
         Subject::Terminal { id } => {
             let watcher = hub.terminal_watch(&id)?;
-            let feeding: Feeding = Box::pin(Watching { subscription_id, frames }.watch(watcher));
+            let feeding: Feeding = Box::pin(Watching { subscription_id, frames: connection.feed() }.watch(watcher));
             feeding.into()
         }
         Subject::Reference { reference } => {

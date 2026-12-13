@@ -11,6 +11,10 @@ pub(crate) fn request(connection: u64, call: u64) -> Span {
     error_span!(parent: None, "request", connection, call)
 }
 
+pub(crate) fn stream_request(connection: u64, stream: u64) -> Span {
+    error_span!(parent: None, "request", connection, stream)
+}
+
 pub(crate) fn session(workspace_id: &WorkspaceId, session_id: &SessionId) -> Span {
     error_span!(parent: None, "session", %workspace_id, %session_id)
 }

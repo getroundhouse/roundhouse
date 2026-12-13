@@ -45,7 +45,12 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
     let dir = tempfile::tempdir().unwrap();
     let ours = WORKER_PROTOCOL_VERSION;
     let hello = |protocol_version, oldest_protocol_version| {
-        WorkerRequest::Hello(Hello { protocol_version, oldest_protocol_version, keep_running_without_hub: false })
+        WorkerRequest::Hello(Hello {
+            streams: false,
+            protocol_version,
+            oldest_protocol_version,
+            keep_running_without_hub: false,
+        })
     };
     let hellos = [hello(ours + 1, Some(ours)), hello(ours + 2, Some(ours + 1)), hello(ours, None)];
     let calls: Vec<_> = hellos
@@ -59,6 +64,7 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
 
     let build = Some("given".to_string());
     let chosen = WorkerOutcome::Response(WorkerResponse::Hello(HelloReply {
+        streams: false,
         protocol_version: ours,
         build,
         reports_what_it_holds: true,

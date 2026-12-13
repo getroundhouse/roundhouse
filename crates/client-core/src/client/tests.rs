@@ -77,7 +77,7 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
 fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
-    let newer = HelloReply { protocol_version: CLIENT_PROTOCOL_VERSION + 1, hub_version: "a".into() };
+    let newer = HelloReply { streams: false, protocol_version: CLIENT_PROTOCOL_VERSION + 1, hub_version: "a".into() };
     StandIn::greeting(ClientResponse::Hello(newer)).listen(&socket, |_| Does::Nothing);
 
     let connected = stand_in_hub::connect_at(&socket, "test");

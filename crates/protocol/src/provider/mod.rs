@@ -19,6 +19,7 @@ pub use worker_builds::{PublishedWorker, WorkerBinary, WorkerBuild, WorkerBuilds
 
 mod messages;
 pub use messages::{
-    ANSWERED_AS_THE_HUB_STARTS_WITHIN, ANSWERED_WITHIN, HELLO_ANSWERED_WITHIN, PROVIDER_PROTOCOL_VERSION, ProviderCall,
-    ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest, ProviderResponse, Reply, Request,
+    ANSWERED_AS_THE_HUB_STARTS_WITHIN, ANSWERED_WITHIN, HELLO_ANSWERED_WITHIN, Incoming, PROVIDER_PROTOCOL_VERSION,
+    ProviderCall, ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest, ProviderResponse, Reply, Request,
+    Respond,
 };

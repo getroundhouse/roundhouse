@@ -72,7 +72,8 @@ impl Dialing {
             let waiting = waiting.clone();
             async move {
                 let next = waiting.lock().await.recv().await;
-                next.ok_or_else(|| DialFailed::Unreachable("no hub is coming".into()))
+                next.map(|(read, write)| (read, write, None))
+                    .ok_or_else(|| DialFailed::Unreachable("no hub is coming".into()))
             }
         };
         let running = tokio::spawn(serve_dialing(dial, config, idle_limit, test_gone));
@@ -120,6 +121,7 @@ impl Hub {
     /// its agents, with that list.
     async fn greet(mut self, keep_running_without_hub: bool) -> (Self, Vec<WorkerFrame>, Vec<RunningAgent>) {
         let hello = WorkerRequest::Hello(Hello {
+            streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,
             keep_running_without_hub,

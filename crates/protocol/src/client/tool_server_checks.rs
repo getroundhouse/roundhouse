@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use super::project_tool_servers::ProjectToolServerAdd;
 use super::tool_servers::{ToolServerAdd, ToolServerEdit};
-use super::{ClientRequest, ClientResponse, Reply, Request};
 
 /// Asks the server for its tools from the hub's machine, for at most 15 seconds, changing nothing. Refused at once as
 /// [`ToolServerAdd`] and [`ToolServerEdit`] say, and with `Unavailable` when as many are being asked as may be.
@@ -26,14 +25,6 @@ pub enum ToolServerToCheck {
     Unknown,
 }
 
-impl Request for ToolServerCheck {
-    type Reply = ToolServerChecked;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolServerCheck(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolServerChecked {
@@ -50,13 +41,6 @@ pub enum ToolServerChecked {
     /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
-}
-
-impl Reply for ToolServerChecked {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::ToolServerChecked(checked) = response else { return Err(response) };
-        Ok(checked)
-    }
 }
 
 /// Why a server listed no tools, only in kinds and statuses, so it never holds what the server said.

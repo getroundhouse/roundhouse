@@ -1,5 +1,4 @@
-//! Serving clients over iroh. Each connection reads its requests in order,
-//! and answers them alongside one another, but for what `super::in_order` takes in the order it was sent.
+//! Serving clients over iroh. Control stays ordered while independent calls can finish in either order.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -57,8 +56,7 @@ pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::Unbo
     }
 }
 
-/// Serves the client protocol on the one stream a client opens on `connection`. The connection is closed at once if the
-/// client is revoked.
+/// Admit the first stream by key. Its hello can enable additional streams until it ends or the key is revoked.
 async fn serve_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection, endpoint: Endpoint) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");
@@ -70,7 +68,8 @@ async fn serve_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection, en
     };
     // Held here, so whether the connection was revoked is known once it has been served.
     let revoked = revoke.clone();
-    let gate = Gate::dialed(&hub, link, revoke, endpoint);
+    let mut gate = Gate::dialed(&hub, link, revoke, endpoint);
+    gate.dialed = Some(connection.clone());
     serve_connection(hub.clone(), recv, send, gate).await;
     if *revoked.borrow() {
         connection.close(REVOKED.into(), b"revoked");
@@ -124,6 +123,7 @@ async fn pair_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection) {
 
 pub(super) struct Connection {
     pub(super) id: u64,
+    pub(super) feeds: std::sync::OnceLock<connection_rpc::feeds::Feeds>,
     pub(super) frames: mpsc::Sender<Outgoing>,
     /// Each ended as it's dropped, which happens as the connection does.
     pub(super) subscriptions: Mutex<HashMap<u64, Served>>,
@@ -193,8 +193,14 @@ pub(super) async fn serve_connection(
     let closed = Arc::new(watch::Sender::new(false));
     let id = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
     let subscriptions = Mutex::new(HashMap::new());
-    let connection =
-        Arc::new(Connection { id, frames, subscriptions, closed: closed.clone(), closer: Closer::default() });
+    let connection = Arc::new(Connection {
+        id,
+        feeds: std::sync::OnceLock::new(),
+        frames,
+        subscriptions,
+        closed: closed.clone(),
+        closer: Closer::default(),
+    });
     let revoked = gate.revoked();
     let mut revoking = revoked.clone();
 
@@ -252,6 +258,7 @@ where
     let mut line = Vec::new();
     // Dropped as the connection stops reading, which ends its task once it has taken each `Subscribe` read before.
     let subscribes = Subscribes::start(hub, connection);
+    let mut calls = tokio::task::JoinSet::new();
     loop {
         line.clear();
         let read = tokio::select! {
@@ -284,14 +291,18 @@ where
         };
         let (outcome, close) = match gate.admit(hub, asked) {
             Admit::Handle(handled) => {
-                let read = match unreadable {
-                    Some(error) => Err(error),
-                    None => Ok(handled),
-                };
+                let read = unreadable.map_or(Ok(handled), Err);
                 answer(hub, connection, &subscribes, gate.greeting(), request.id, read).await;
                 continue;
             }
-            Admit::Answer(outcome) => (outcome, false),
+            Admit::Answer(outcome) => {
+                if let Some(dialed) = gate.dialed.take() {
+                    let _ = connection.feeds.set(connection_rpc::feeds::Feeds::new(dialed.clone()));
+                    let serving = super::streams::serve(dialed, hub.clone(), connection.clone(), gate);
+                    calls.spawn(serving);
+                }
+                (outcome, false)
+            }
             Admit::Refuse(outcome) => (outcome, true),
         };
         let _ = connection.frames.send(HubFrame::Reply { id: request.id, outcome }.into()).await;

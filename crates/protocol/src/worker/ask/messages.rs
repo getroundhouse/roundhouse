@@ -1,11 +1,10 @@
-#[cfg(test)]
-use pull_requests::ReadPullRequest;
-use pull_requests::{CancelWait, PullRequestAnswer, ReadWait, WaitAnswer};
+use protocol_macros::protocol;
+use pull_requests::{CancelWait, PullRequestAnswer, ReadPullRequest, ReadWait, WaitAnswer};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-use worktrees::WorktreeRemoval;
-use worktrees::{CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoved, Worktrees, WouldLose};
+use worktrees::{
+    CreateWorktree, RemoveWorktree, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+};
 
 use super::super::{ProxiedServer, WorkerRequest};
 use super::{
@@ -84,7 +83,9 @@ pub trait Ask {
     fn into_ask(self) -> WorkerAsk;
 }
 
-pub trait Answer: Sized {
+pub trait Answer: Sized + serde::Serialize + serde::de::DeserializeOwned + Send + 'static {
+    fn tagged(self) -> AskReply;
+
     #[expect(
         clippy::result_large_err,
         reason = "an answer is moved once, as it's read, so boxing one of another kind would only add an allocation"
@@ -92,50 +93,63 @@ pub trait Answer: Sized {
     fn read(reply: AskReply) -> Result<Self, AskReply>;
 }
 
-/// One with no fields is a variant with none, as [`WorkerRequest`] says of a request. A hub answers one it doesn't know
-/// with `Unsupported`, and a worker gives up on one the hub doesn't answer within a while.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub enum WorkerAsk {
-    /// See [`ReadPullRequest`](super::ReadPullRequest).
-    PullRequest,
-    PullRequests(ReadPullRequests),
-    StartPullRequestWait(StartPullRequestWait),
-    Wait(ReadWait),
-    CancelWait(CancelWait),
-    StartFollow(StartFollow),
-    StopFollow(StopFollow),
-    CreateWorktree(CreateWorktree),
-    RemoveWorktree(RemoveWorktree),
-    ListWorktrees,
-    /// See [`ReadDiffComments`](super::ReadDiffComments).
-    DiffComments,
-    Propose(Propose),
-    Revise(Revise),
-    Withdraw(Withdraw),
-    ReadProposal(ReadProposal),
-    /// See [`ReadProject`](super::ReadProject).
-    ReadProject,
-    RenewAgentLogin(super::RenewAgentLogin),
-    RenewToolServer(RenewToolServer),
-    AskForToolAccess(AskForToolAccess),
-    Browser(UseBrowser),
-    Computer(UseComputer),
-    StartWorkspace(StartWorkspace),
-    #[serde(other)]
-    Unknown,
+#[protocol(asks)]
+pub trait Worker {
+    #[call(stream = control, unit)]
+    fn read_project(request: super::ReadProject) -> ProjectRead;
+    #[call(stream = control)]
+    fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
+    #[call(stream = control)]
+    fn start_workspace(request: StartWorkspace) -> WorkspaceStarted;
+    #[call(stream = control, unit)]
+    fn pull_request(request: ReadPullRequest) -> PullRequestAnswer;
+    #[call(stream = control)]
+    fn pull_requests(request: ReadPullRequests) -> crate::model::PullRequestsSnapshot;
+    #[call(stream = control)]
+    fn start_pull_request_wait(request: StartPullRequestWait) -> WaitAnswer;
+    #[call(stream = control)]
+    fn wait(request: ReadWait) -> WaitAnswer;
+    #[call(stream = control)]
+    fn cancel_wait(request: CancelWait) -> WaitAnswer;
+    #[call(stream = control)]
+    fn start_follow(request: StartFollow) -> FollowAnswer;
+    #[call(stream = control)]
+    fn stop_follow(request: StopFollow) -> FollowAnswer;
+    #[call(stream = control)]
+    fn create_worktree(request: CreateWorktree) -> WorktreeCreated;
+    #[call(stream = control)]
+    fn remove_worktree(request: RemoveWorktree) -> WorktreeRemoval;
+    #[call(stream = control, unit)]
+    fn list_worktrees(request: super::ListWorktrees) -> Worktrees;
+    #[call(stream = control, unit)]
+    fn diff_comments(request: super::ReadDiffComments) -> DiffComments;
+    #[call(stream = control)]
+    fn propose(request: Propose) -> ProposalRecord;
+    #[call(stream = control)]
+    fn revise(request: Revise) -> ProposalRecord;
+    #[call(stream = control)]
+    fn withdraw(request: Withdraw) -> ProposalRecord;
+    #[call(stream = control)]
+    fn read_proposal(request: ReadProposal) -> ProposalRecord;
+    #[call(stream = control)]
+    fn renew_tool_server(request: RenewToolServer) -> ProxiedServer;
+    #[call(stream = control)]
+    fn ask_for_tool_access(request: AskForToolAccess) -> ToolAccess;
+    #[call(stream = control)]
+    fn browser(request: UseBrowser) -> BrowserAnswer;
+    #[call(stream = control)]
+    fn computer(request: UseComputer) -> ComputerAllowed;
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "result", rename_all = "snake_case")]
-pub enum AskReply {
+crate::rpc::shared_responses! {
+    AskReply, Answer;
     PullRequest(PullRequestAnswer),
     PullRequests(crate::model::PullRequestsSnapshot),
     Wait(WaitAnswer),
     Follow(FollowAnswer),
     WorktreeCreated(WorktreeCreated),
-    WorktreeRemoved(WorktreeRemoved),
-    WouldLose(WouldLose),
+    WorktreeRemoved[WorktreeRemoved],
+    WouldLose[WouldLose],
     Worktrees(Worktrees),
     DiffComments(DiffComments),
     Proposal(ProposalRecord),

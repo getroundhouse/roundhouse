@@ -13,7 +13,7 @@ use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
     GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Project,
-    Proposal, Session, Terminal, Workspace, WorktreeFiles,
+    Proposal, Record, Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{
@@ -36,7 +36,14 @@ pub trait Request {
     fn into_request(self) -> ClientRequest;
 }
 
-pub trait Reply: Sized {
+pub trait Reply: Sized + serde::Serialize + serde::de::DeserializeOwned + Send + 'static {
+    /// The records in an individual reply. A list has no revision, so applying one could replace a newer record.
+    fn records(&self) -> Vec<crate::model::Record> {
+        Vec::new()
+    }
+
+    fn tagged(self) -> ClientResponse;
+
     #[expect(
         clippy::result_large_err,
         reason = "a reply is moved once, as it's read, so boxing one of another kind would only add an allocation"
@@ -47,6 +54,10 @@ pub trait Reply: Sized {
 /// `Ok` once the hub has done it, or, for work that goes on, such as stopping the hub or following a log, once it has
 /// begun.
 impl Reply for () {
+    fn tagged(self) -> ClientResponse {
+        ClientResponse::Ok
+    }
+
     fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
         let ClientResponse::Ok = response else { return Err(response) };
         Ok(())
@@ -60,61 +71,71 @@ pub struct ClientFrame {
     pub request: ClientRequest,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "result", rename_all = "snake_case")]
-pub enum ClientResponse {
+crate::rpc::shared_responses! {
+    ClientResponse, Reply;
     Devices(super::devices::Devices),
     Pairing(crate::pairing::Pairing),
     Device(crate::pairing::Device),
     Hello(HelloReply),
     Ok,
     HubStatus(HubStatus),
-    HubSettings(HubSettings),
-    NewWorkspaceDraft(NewWorkspaceDraft),
+    HubSettings(HubSettings) => |value| vec![Record::HubSettings(value.clone())],
+    NewWorkspaceDraft(NewWorkspaceDraft) => |value| vec![Record::NewWorkspaceDraft(value.clone())],
     /// Boxed, so every other response isn't as large.
-    NewWorkspaceMade(Box<new_workspace::NewWorkspaceMade>),
-    Repo(Project),
+    NewWorkspaceMade[Box<new_workspace::NewWorkspaceMade>],
+    Repo(Project) => |value| vec![Record::Project(value.clone())],
     ProjectFolder(records::ProjectFolder),
     ProjectAddition(records::ProjectAddition),
     Repos(records::Projects),
     GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),
-    ModelList(crate::model::ModelList),
-    Workspace(Workspace),
+    ModelList(crate::model::ModelList) => |value| vec![Record::ModelList(value.clone())],
+    Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],
     Workspaces(workspaces::Workspaces),
     GitStatus(GitStatus),
     GitDiff(GitDiff),
     FileDiff(FileDiff),
     SetupLog(workspaces::SetupLog),
     PullRequest(workspaces::PullRequestReply),
-    Comment(DiffComment),
+    Comment(DiffComment) => |value| vec![Record::Comment(value.clone())],
     Comments(comments::Comments),
-    Session(Session),
+    Session(Session) => |value| vec![Record::Session(value.clone())],
     Sessions(sessions::Sessions),
     Events(log::Events),
     References(super::references::References),
-    Proposal(Proposal),
+    Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
     ProposalRevisions(proposals::ProposalRevisions),
     PlacedEvents(log::PlacedEvents),
     Prompts(log::Prompts),
     Compactions(log::Compactions),
     Found(Found),
     PromptRecorded(agent::PromptRecorded),
-    PromptSent(agent::PromptSent),
+    PromptSent(agent::PromptSent) => |value| match value {
+        agent::PromptSent::Queued { session } => vec![Record::Session((**session).clone())],
+        agent::PromptSent::Recorded { .. } | agent::PromptSent::Unknown => Vec::new(),
+    },
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
-    Account(Account),
+    Account(Account) => |value| vec![Record::Account(value.clone())],
     AccountSignInBegun(super::account_sign_ins::AccountSignInBegun),
-    AccountSignInEnded(super::account_sign_ins::AccountSignInEnded),
-    GithubAccount(GithubAccount),
-    GithubSignIn(GithubSignIn),
+    AccountSignInEnded(super::account_sign_ins::AccountSignInEnded) => |value| match value {
+        super::account_sign_ins::AccountSignInEnded::Connected { account } => vec![Record::Account(account.clone())],
+        super::account_sign_ins::AccountSignInEnded::Declined | super::account_sign_ins::AccountSignInEnded::Unknown => Vec::new(),
+    },
+    GithubAccount(GithubAccount) => |value| vec![Record::GithubAccount(value.clone())],
+    GithubSignIn(GithubSignIn) => |value| vec![Record::GithubSignIn(value.clone())],
     GhLogin(GhLogin),
     MachineLogins(MachineLogins),
-    GithubApp(GithubApp),
+    GithubApp(GithubApp) => |value| vec![Record::GithubApp(value.clone())],
     GithubAppManifest(github_apps::GithubAppManifest),
-    ToolServer(crate::model::ToolServer),
+    ToolServer(crate::model::ToolServer) => |value| vec![Record::ToolServer(value.clone())],
     ToolServerChecked(tool_server_checks::ToolServerChecked),
-    ToolServerSaved(tool_server_saves::ToolServerSaved),
+    ToolServerSaved(tool_server_saves::ToolServerSaved) => |value| match value {
+        tool_server_saves::ToolServerSaved::Saved { server } => vec![Record::ToolServer(server.clone())],
+        tool_server_saves::ToolServerSaved::NotListed { .. }
+        | tool_server_saves::ToolServerSaved::Cancelled
+        | tool_server_saves::ToolServerSaved::Unknown => Vec::new(),
+    },
     ToolSignInBegun(tool_sign_ins::ToolSignInBegun),
     WorktreeFiles(WorktreeFiles),
     FileContents(FileContents),
@@ -122,7 +143,7 @@ pub enum ClientResponse {
     FilePages(FilePages),
     FileRange(FileRange),
     FilePatched(FilePatched),
-    Terminal(Terminal),
+    Terminal(Terminal) => |value| vec![Record::Terminal(value.clone())],
     TerminalRows(TerminalRowsReply),
     TerminalBounds(TerminalBoundsReply),
     TerminalText(TerminalTextReply),
@@ -237,7 +258,8 @@ pub enum HubFrame {
     },
 }
 
-/// Every protocol's replies take this form, flattened into the frame beside the ID they answer.
+/// Every protocol's replies take this form. On shared streams it sits beside a call ID. A dedicated stream
+/// carries just the outcome, with the method's own success type.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome<T> {

@@ -311,6 +311,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
 
 fn greeted(dir: &Path, set: WorkerOutcome) -> String {
     let hello = WorkerResponse::Hello(HelloReply {
+        streams: false,
         protocol_version: versions::WORKERS.newest,
         build: None,
         reports_what_it_holds: false,

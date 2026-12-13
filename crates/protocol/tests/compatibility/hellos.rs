@@ -10,6 +10,7 @@ use protocol::worker::{Hello, HelloReply, WorkerRequest, WorkerResponse};
 #[test]
 fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     let ranges = ClientRequest::Hello(client::Hello {
+        streams: false,
         protocol_version: 4,
         client: "c".into(),
         oldest_protocol_version: Some(3),
@@ -23,6 +24,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(
         before_ranges,
         ClientRequest::Hello(client::Hello {
+            streams: false,
             protocol_version: 3,
             client: "c".into(),
             oldest_protocol_version: None,
@@ -31,13 +33,17 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     );
 
     let reply: ClientResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"hub_version":"a"}"#).unwrap();
-    assert_eq!(reply, ClientResponse::Hello(client::HelloReply { protocol_version: 3, hub_version: "a".into() }));
+    assert_eq!(
+        reply,
+        ClientResponse::Hello(client::HelloReply { streams: false, protocol_version: 3, hub_version: "a".into() })
+    );
 }
 
 /// A hello can only gain fields that older peers ignore.
 #[test]
 fn a_clients_hello_that_says_its_device_keeps_the_rest_of_its_form() {
     let hello = ClientRequest::Hello(client::Hello {
+        streams: false,
         protocol_version: 4,
         client: "desktop".into(),
         oldest_protocol_version: Some(4),
@@ -67,6 +73,7 @@ fn a_hubs_refusal_of_a_hello_keeps_its_form_saying_which_hub_it_is_and_not() {
 #[test]
 fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
     let hello = WorkerRequest::Hello(Hello {
+        streams: false,
         protocol_version: 4,
         oldest_protocol_version: Some(3),
         keep_running_without_hub: true,
@@ -77,6 +84,7 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
 
     let before_ranges: WorkerRequest = frame::decode(br#"{"method":"hello","protocol_version":3}"#).unwrap();
     let before = WorkerRequest::Hello(Hello {
+        streams: false,
         protocol_version: 3,
         oldest_protocol_version: None,
         keep_running_without_hub: false,
@@ -86,12 +94,18 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
     let reply: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3}"#).unwrap();
     assert_eq!(
         reply,
-        WorkerResponse::Hello(HelloReply { protocol_version: 3, build: None, reports_what_it_holds: false })
+        WorkerResponse::Hello(HelloReply {
+            streams: false,
+            protocol_version: 3,
+            build: None,
+            reports_what_it_holds: false
+        })
     );
     let named: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
     assert_eq!(
         named,
         WorkerResponse::Hello(HelloReply {
+            streams: false,
             protocol_version: 3,
             build: Some("0.1.9".into()),
             reports_what_it_holds: false
@@ -103,6 +117,7 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
 #[test]
 fn a_workers_hello_says_whether_it_reports_what_it_holds_and_reads_as_not_from_one_that_doesnt() {
     let says = WorkerResponse::Hello(HelloReply {
+        streams: false,
         protocol_version: 3,
         build: Some("0.1.9".into()),
         reports_what_it_holds: true,

@@ -49,6 +49,7 @@ where
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
 
 struct Link {
+    calls: connection_rpc::Calls,
     connection: Dialed,
     /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
     endpoint: Option<Closer>,
@@ -77,10 +78,29 @@ pub fn wire(
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
     let writer = Writer { send: dialed.send, connection: connection.clone() };
-    Transport::new(reader, writer, Link { connection, endpoint: Some(endpoint), hub_runs })
+    let calls = connection_rpc::Calls::new(connection.clone());
+    Transport::new(reader, writer, Link { calls, connection, endpoint: Some(endpoint), hub_runs })
+}
+
+impl client_core::Streams for Link {
+    fn follow(&self, take: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> io::Result<()> {
+        runtime()?.spawn(connection_rpc::feeds::receive(self.connection.clone(), take));
+        Ok(())
+    }
+
+    fn call(&self, request: &[u8], route: protocol::rpc::Route) -> Result<Vec<u8>, client_core::ClientError> {
+        match block_on(self.calls.call(request, route))? {
+            Err(_) if self.connection.close_reason().is_some() => Err(client_core::ClientError::Disconnected),
+            result => result.map_err(client_core::ClientError::Io),
+        }
+    }
 }
 
 impl Ends for Link {
+    fn streams(&self) -> Option<&dyn client_core::Streams> {
+        Some(self)
+    }
+
     fn end(&self) {
         // Not once the hub has closed it, since closing it again would put in place of why the hub did, such as that it
         // doesn't list this client's key, that this client did, and a client that asks why would be told nothing.

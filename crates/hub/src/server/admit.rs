@@ -46,6 +46,7 @@ impl Origin {
 }
 
 pub(super) struct Gate {
+    pub(super) dialed: Option<connection_iroh::Connection>,
     origin: Origin,
     /// Whether its hello has found a version of the client protocol both speak.
     greeted: bool,
@@ -56,6 +57,7 @@ pub(super) struct Gate {
     revoke: Revoke,
 }
 
+#[derive(Clone)]
 pub(super) struct Greeting {
     pub(super) device: Option<ClientDevice>,
 }
@@ -78,7 +80,7 @@ impl Gate {
             Endpoint::Loopback => Origin::Loopback { link, said: None },
             Endpoint::Relayed => Origin::Relayed { link },
         };
-        Gate { origin, greeted: false, _counted: Counted::client(hub), revoke }
+        Gate { dialed: None, origin, greeted: false, _counted: Counted::client(hub), revoke }
     }
 
     pub(super) fn greeting(&self) -> Greeting {
@@ -107,7 +109,13 @@ impl Gate {
         }
         if !self.greeted {
             return match hello(hub, &request) {
-                Ok(reply) => {
+                Ok(mut reply) => {
+                    // Goes at client protocol 8 if 7 requires streams on iroh. Until then a client on 6
+                    // can leave out the offer. A single-stream transport still has no dialed connection.
+                    if !matches!(request, ClientRequest::Hello(Hello { streams: true, .. })) {
+                        self.dialed = None;
+                    }
+                    reply.streams = self.dialed.is_some();
                     self.greeted = true;
                     // Only a client on the hub's machine says which device it's on. Any other is the one it proved.
                     if let Origin::Loopback { said, .. } = &mut self.origin {

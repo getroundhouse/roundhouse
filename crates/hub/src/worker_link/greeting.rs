@@ -52,6 +52,7 @@ impl WorkerLink {
     /// keys too. *Unconfirmed:* queueing the sets before the hello's answer.
     pub(super) async fn greet(&self, within: Duration, mut followings: Followings) -> Result<Followings, ApiError> {
         let hello = Hello {
+            streams: matches!(&self.carrier, super::carrier::Carrier::Dialed(_)),
             protocol_version: versions::WORKERS.newest,
             oldest_protocol_version: Some(versions::WORKERS.oldest),
             // So a restart leaves it running, for the next hub. The hub says when it means it to stop.
@@ -67,7 +68,8 @@ impl WorkerLink {
         let Ok(greeted) = greeted else {
             return Err(ApiError::new(ErrorCode::Worker, format!("the worker didn't answer within {within:?}")));
         };
-        let (HelloReply { protocol_version, build, reports_what_it_holds }, credential, tool_servers) = greeted?;
+        let (HelloReply { streams, protocol_version, build, reports_what_it_holds }, credential, tool_servers) =
+            greeted?;
         if !versions::WORKERS.speaks(protocol_version) {
             let message =
                 format!("the worker chose protocol {protocol_version}, and this hub speaks {}", versions::WORKERS);
@@ -82,6 +84,11 @@ impl WorkerLink {
         let deadline = Instant::now() + SET_WITHIN;
         following.answered(credential, deadline).await?;
         servers.answered(tool_servers, deadline).await?;
+        // Goes at worker protocol 8 if 7 requires streams on iroh. A worker on 6 can still omit
+        // acceptance. Workers reached through a command always share one stream.
+        if streams && let super::Carrier::Dialed(connection) = &self.carrier {
+            let _ = self.streams.set(connection_rpc::Calls::new(connection.clone()));
+        }
         Ok(followings)
     }
 }
@@ -100,6 +107,7 @@ mod tests {
             let link = WorkerLink::answering(move |request| {
                 if matches!(request, WorkerRequest::Hello(_)) {
                     return Some(Ok(WorkerResponse::Hello(HelloReply {
+                        streams: false,
                         protocol_version: versions::WORKERS.newest,
                         build: None,
                         reports_what_it_holds: false,

@@ -21,14 +21,14 @@ mod worktree;
 pub use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, Delivery};
 pub use archived::{ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, MAX_ARCHIVED_BUNDLE_BYTES};
 pub use ask::{
-    Answer, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserElement, BrowserTabId,
-    BrowserTool, BrowserToolName, CancelWait, ComputerAllowed, CreateWorktree, DiffComments, FollowAnswer, FormField,
-    ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage, PageImageBytes, ProjectRead, ProposalRecord,
-    Propose, PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest,
-    ReadPullRequests, ReadWait, RemoveWorktree, RenewAgentLogin, RenewToolServer, RepositoryRead, Revise,
-    ScrollDirection, StartFollow, StartPullRequestWait, StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser,
-    UseComputer, WaitAnswer, Withdraw, WorkerAsk, WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved,
-    Worktrees, WouldLose,
+    Answer, AnswerWith, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserElement,
+    BrowserTabId, BrowserTool, BrowserToolName, CancelWait, ComputerAllowed, CreateWorktree, DiffComments,
+    FollowAnswer, FormField, IncomingAsk, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage,
+    PageImageBytes, ProjectRead, ProposalRecord, Propose, PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments,
+    ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree, RenewAgentLogin,
+    RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow, StartPullRequestWait, StartWorkspace,
+    StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk, WorkspaceStarted,
+    WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
 };
 pub use base_images::{BaseImagePrepared, PrepareBaseImage};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};
@@ -59,5 +59,6 @@ pub use worktree::{
 
 mod messages;
 pub use messages::{
-    HUB_SPEAKS, Reply, Request, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerOutcome, WorkerRequest, WorkerResponse,
+    HUB_SPEAKS, Incoming, Reply, Request, Respond, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerOutcome, WorkerRequest,
+    WorkerResponse,
 };

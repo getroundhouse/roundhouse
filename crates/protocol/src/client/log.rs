@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::event::SessionEvent;
-use crate::find::Found;
 use crate::model::{CompactionLine, Place, PromptLine, Seq, SessionId, SubagentId};
 
 /// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
@@ -16,25 +14,10 @@ pub struct SessionRead {
     pub include_raw: bool,
 }
 
-impl Request for SessionRead {
-    type Reply = Events;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionRead(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Events {
     pub events: Vec<SessionEvent>,
     pub last_seq: Seq,
-}
-
-impl Reply for Events {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Events(events) = response else { return Err(response) };
-        Ok(events)
-    }
 }
 
 /// How much a read of a log sends: at most `events`, and none after the one that brings their size in the log to
@@ -82,26 +65,11 @@ pub struct SessionReadPlaces {
     pub include_raw: bool,
 }
 
-impl Request for SessionReadPlaces {
-    type Reply = PlacedEvents;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionReadPlaces(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PlacedEvents {
     pub events: Vec<SessionEvent>,
     /// 0 when there are none.
     pub last_place: Place,
-}
-
-impl Reply for PlacedEvents {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::PlacedEvents(events) = response else { return Err(response) };
-        Ok(events)
-    }
 }
 
 /// Oldest first, each as one line.
@@ -110,24 +78,9 @@ pub struct SessionPromptList {
     pub id: SessionId,
 }
 
-impl Request for SessionPromptList {
-    type Reply = Prompts;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionPromptList(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Prompts {
     pub prompts: Vec<PromptLine>,
-}
-
-impl Reply for Prompts {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Prompts(prompts) = response else { return Err(response) };
-        Ok(prompts)
-    }
 }
 
 /// Each compaction of the agent's conversation, not its subagents', oldest first, as one line.
@@ -136,24 +89,9 @@ pub struct SessionCompactionList {
     pub id: SessionId,
 }
 
-impl Request for SessionCompactionList {
-    type Reply = Compactions;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionCompactionList(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Compactions {
     pub compactions: Vec<CompactionLine>,
-}
-
-impl Reply for Compactions {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Compactions(compactions) = response else { return Err(response) };
-        Ok(compactions)
-    }
 }
 
 /// Finds `query` in the log of a chat or one of its subagents, as [`crate::find::Needle::is_in_event`] matches it. An
@@ -163,21 +101,6 @@ pub struct SessionFind {
     pub id: SessionId,
     pub subagent: Option<SubagentId>,
     pub query: String,
-}
-
-impl Request for SessionFind {
-    type Reply = Found;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::SessionFind(self)
-    }
-}
-
-impl Reply for Found {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Found(found) = response else { return Err(response) };
-        Ok(found)
-    }
 }
 
 #[cfg(test)]

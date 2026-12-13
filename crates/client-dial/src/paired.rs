@@ -135,9 +135,7 @@ mod tests {
 
     use super::*;
 
-    /// A hub on loopback that lists `listed` and says nothing to any stream a client opens, and what a device keeps of
-    /// it.
-    async fn silent_hub(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, tokio::task::JoinHandle<()>) {
+    async fn loopback(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, HubEndpoint) {
         let list = dir.join("authorized-clients");
         if let Some(key) = listed {
             client_list::add(&list, &key.public(), "test").unwrap();
@@ -148,6 +146,47 @@ mod tests {
         let address = hub.address().await;
         let paired =
             PairedHub { hub_name: "Studio".into(), hub_key: address.key.into(), relay: None, direct: address.direct };
+        (paired, hub)
+    }
+
+    /// An older hub ignores the offer in hello. It only knows how to answer a numbered call on that same stream.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_client_keeps_calls_on_control_when_the_hub_doesnt_accept_streams() {
+        use connection_iroh::{read_frame, write_frame};
+        use serde_json::{Value, json};
+
+        let dir = tempfile::tempdir().unwrap();
+        let key = ClientKey::make();
+        let (paired, hub) = loopback(dir.path(), Some(&key)).await;
+        let exchange = async move {
+            let peer = hub.accept().await.unwrap().await.unwrap();
+            let (mut send, mut recv) = peer.accept_bi().await.unwrap();
+            let hello: Value = read_frame(&mut recv).await.unwrap();
+            assert_eq!(hello["request"]["streams"], true);
+            let reply = json!({
+                "frame": "reply", "id": hello["id"],
+                "response": {"result": "hello", "protocol_version": 6, "hub_version": "older"}
+            });
+            write_frame(&mut send, &reply).await.unwrap();
+            let call: Value = tokio::select! {
+                read = read_frame(&mut recv) => read.unwrap(),
+                _ = peer.accept_bi() => panic!("client opened a stream without agreement"),
+            };
+            assert_eq!(call["request"], json!({"method":"repo_list"}));
+            assert!(call["id"].is_u64());
+            let reply = json!({"frame":"reply", "id":call["id"], "response":{"result":"repos", "repos":[]}});
+            write_frame(&mut send, &reply).await.unwrap();
+            peer.closed().await;
+        };
+        let serving = tokio::spawn(tokio::time::timeout(WITHIN, exchange));
+        let client = connect(&paired, &key, Route::Any, "test").unwrap();
+        assert!(client.project_list().unwrap().is_empty());
+        drop(client);
+        serving.await.unwrap().expect("the client finished its numbered call");
+    }
+
+    async fn silent_hub(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, tokio::task::JoinHandle<()>) {
+        let (paired, hub) = loopback(dir, listed).await;
         let holding = tokio::spawn(async move {
             // Held, so the connection and its stream stay open and nothing is said on them.
             let mut held = Vec::new();

@@ -32,6 +32,7 @@ pub mod paths;
 pub mod preflight;
 pub mod prompt;
 pub mod provider;
+pub mod rpc;
 mod service_builds;
 pub mod short_text;
 mod skipped;

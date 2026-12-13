@@ -35,6 +35,7 @@ const COMPUTER_HELPER: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_compu
 
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
+        streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: Some(WORKER_PROTOCOL_VERSION),
         keep_running_without_hub: false,
@@ -304,7 +305,7 @@ async fn hub_answers<R: AsyncRead + Unpin>(
 ) -> (SessionId, WorkerAsk) {
     let (id, session_id, ask) = timeout(Duration::from_secs(10), async {
         loop {
-            if let WorkerFrame::Ask { id, session_id, ask } = next_frame(frames).await {
+            if let WorkerFrame::Ask { id, session_id, ask, .. } = next_frame(frames).await {
                 return (id, session_id, ask);
             }
         }

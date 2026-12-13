@@ -18,8 +18,9 @@ fn steers() -> Box<Capabilities> {
 }
 
 #[test]
-fn every_reply_about_the_connection_and_the_workspace_keeps_its_form() {
+fn every_reply_about_the_connection_keeps_its_form() {
     let hello = WorkerResponse::Hello(worker::HelloReply {
+        streams: false,
         protocol_version: 4,
         build: Some("0.1.9".into()),
         reports_what_it_holds: false,
@@ -37,6 +38,10 @@ fn every_reply_about_the_connection_and_the_workspace_keeps_its_form() {
         r#"{"result":"running_agents","agents":[{"session_id":"s","run":4,"capabilities":{"conversation":{},"prompts":{"steer":{}},"output":{},"calls":{},"approvals":{},"asking":{},"settings":{},"turns":{},"context":{},"account":{},"background":{},"setup":{}}}]}"#,
     );
     answered(WorkerResponse::Ok, r#"{"result":"ok"}"#);
+}
+
+#[test]
+fn every_reply_about_the_workspace_keeps_its_form() {
     let names = WorkerResponse::NamesGitHas(worker::NamesGitHasReply { names: vec!["aspen".into(), "main".into()] });
     answered(names, r#"{"result":"names_git_has","names":["aspen","main"]}"#);
     let ready = WorkerResponse::WorkspaceReady(worker::WorkspaceReady {

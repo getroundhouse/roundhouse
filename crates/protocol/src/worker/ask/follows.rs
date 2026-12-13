@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Answer, Ask, AskReply, PullRequestWaitUntil, WorkerAsk};
+use super::PullRequestWaitUntil;
 use crate::model::{AskKey, Follow, FollowId, FollowNews, FollowUntil, PullRequestSelection, ToolUseId};
 
 /// Starts a follow of the pull requests, with the lower ones of each one's stack, and answers with it, saying the
@@ -24,27 +24,11 @@ pub struct StartFollow {
     pub key: AskKey,
 }
 
-impl Ask for StartFollow {
-    type Answer = FollowAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::StartFollow(self)
-    }
-}
-
 /// Ends one of the chat's follows, telling the agent nothing, since it asked. Asked again, or of one that has ended, it
 /// answers with the follow as it ended.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StopFollow {
     pub follow: FollowId,
-}
-
-impl Ask for StopFollow {
-    type Answer = FollowAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::StopFollow(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -58,11 +42,4 @@ pub struct FollowAnswer {
     /// ask, which now has this ask's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<FollowUntil>,
-}
-
-impl Answer for FollowAnswer {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::Follow(answer) = reply else { return Err(reply) };
-        Ok(answer)
-    }
 }

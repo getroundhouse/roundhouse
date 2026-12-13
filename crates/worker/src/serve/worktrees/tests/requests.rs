@@ -42,7 +42,9 @@ async fn an_archive_script_that_fails_refuses_the_archive_and_one_that_passes_le
         std::fs::write(worktree.join(".conductor/settings.toml"), settings).unwrap();
         let script = ArchiveScript { source: served.source.clone(), path: served.own.clone(), env: vec![] };
 
-        let answer = handle(&worker.state, &worker.forwarders, Ok(script.into_request())).await;
+        let answer =
+            handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(script.into_request()))
+                .await;
 
         assert_eq!(answer.as_ref().err().map(|e| e.code), refused, "exiting {exits}: {answer:?}");
         assert!(worktree.join("ran").exists(), "exiting {exits}: it didn't run in the worktree");
@@ -55,7 +57,7 @@ async fn a_workspace_made_from_a_clone_is_archived_and_put_back_through_the_work
     let remote = dir.path().join("remote.git");
     run(dir.path(), &["clone", "-q", "--bare", new_repo(dir.path()).to_str().unwrap(), remote.to_str().unwrap()]);
     let worker = Worker::new(config(dir.path()));
-    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let (source, branch) = (RepoSource::Clone { url: remote.to_string_lossy().into_owned() }, "alder/start");
     // As a hub asks for a workspace with its own machine.
     let folder = WorktreeFolder::Repository;
@@ -100,7 +102,7 @@ async fn capture_archive_and_restore_requests_wire_through_the_worker() {
     let remote = dir.path().join("remote.git");
     run(dir.path(), &["clone", "-q", "--bare", new_repo(dir.path()).to_str().unwrap(), remote.to_str().unwrap()]);
     let worker = Worker::new(config(dir.path()));
-    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let (source, branch) = (RepoSource::Clone { url: remote.to_string_lossy().into_owned() }, "alder/start");
     let making = PrepareWorkspace {
         repo_name: "repo".into(),
@@ -136,7 +138,7 @@ async fn a_base_image_is_prepared_by_the_script_the_hub_sends_and_a_workspace_ta
     let remote = dir.path().join("remote.git");
     run(dir.path(), &["clone", "-q", "--bare", origin.to_str().unwrap(), remote.to_str().unwrap()]);
     let worker = Worker::new(config(dir.path()));
-    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let ask = |request| handle::<protocol::worker::WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let source = RepoSource::Clone { url: remote.to_string_lossy().into_owned() };
     let preparing = PrepareBaseImage {
         repo_name: "repo".into(),
@@ -174,7 +176,7 @@ async fn a_base_image_is_prepared_by_the_script_the_hub_sends_and_a_workspace_ta
 async fn an_image_without_a_script_has_both_worktrees_and_a_workspace_takes_over_just_one() {
     let dir = tempfile::tempdir().unwrap();
     let worker = Worker::new(config(dir.path()));
-    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let ask = |request| handle::<WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let source =
         |owner: &str| RepoSource::Clone { url: dir.path().join(owner).join("repo").to_string_lossy().into_owned() };
     let root = dir.path().join("ws");

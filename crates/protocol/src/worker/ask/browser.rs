@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Answer, Ask, AskReply, WorkerAsk};
 use crate::attachment::MediaType;
 use crate::model::AskKey;
 
@@ -169,14 +168,6 @@ impl BrowserTabId {
     }
 }
 
-impl Ask for UseBrowser {
-    type Answer = BrowserAnswer;
-
-    fn into_ask(self) -> WorkerAsk {
-        WorkerAsk::Browser(self)
-    }
-}
-
 /// What the tool says, which the agent is given as its result. A tool that couldn't do what it's for, as while the
 /// hub's browser is off, says why with `failed` set, rather than the ask being refused.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -204,13 +195,6 @@ impl BrowserAnswer {
 
     pub fn failed(text: impl Into<String>) -> Self {
         Self { text: text.into(), image: None, failed: true, summary: None }
-    }
-}
-
-impl Answer for BrowserAnswer {
-    fn read(reply: AskReply) -> Result<Self, AskReply> {
-        let AskReply::Browser(answer) = reply else { return Err(reply) };
-        Ok(answer)
     }
 }
 

@@ -28,6 +28,7 @@ pub(super) fn answered(response: WorkerResponse, form: &str) {
 #[test]
 fn every_request_about_the_connection_keeps_its_form() {
     let hello = WorkerRequest::Hello(worker::Hello {
+        streams: false,
         protocol_version: 4,
         oldest_protocol_version: Some(3),
         keep_running_without_hub: true,

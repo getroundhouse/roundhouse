@@ -19,6 +19,15 @@ pub(super) fn metadata_for(target: &str) -> Value {
     serde_json::from_slice(&cargo_metadata(&["--filter-platform", target])).unwrap()
 }
 
+/// Cargo lists procedural macros as normal dependencies even though they run only in the compiler.
+pub(super) fn is_proc_macro(package: &Value) -> bool {
+    package["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|target| target["kind"].as_array().unwrap().iter().any(|kind| kind == "proc-macro"))
+}
+
 fn cargo_metadata(and: &[&str]) -> Vec<u8> {
     cargo(&["metadata", "--format-version", "1"], and)
 }

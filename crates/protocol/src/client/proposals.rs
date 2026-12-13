@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{ClientRequestId, OptionPlace, Proposal, ProposalId, ProposalRevision, RevisionNumber};
+use crate::model::{ClientRequestId, OptionPlace, ProposalId, ProposalRevision, RevisionNumber};
 
 /// The hub tells the agent what was chosen in a new prompt. Refused as an invalid request when
 /// [`Proposed::check_answer`](crate::model::Proposed::check_answer) refuses it, and as a conflict once the proposal's
@@ -17,14 +16,6 @@ pub struct ProposalAnswer {
     pub client_request_id: ClientRequestId,
 }
 
-impl Request for ProposalAnswer {
-    type Reply = Proposal;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ProposalAnswer(self)
-    }
-}
-
 /// The note says what to change. Refused as [`ProposalAnswer`] is, and as an invalid request without a note.
 ///
 /// It's a separate request, rather than a field of [`ProposalAnswer`] that a hub without the field would read as an
@@ -35,21 +26,6 @@ pub struct ProposalAnotherRound {
     pub revision: RevisionNumber,
     pub note: String,
     pub client_request_id: ClientRequestId,
-}
-
-impl Request for ProposalAnotherRound {
-    type Reply = Proposal;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ProposalAnotherRound(self)
-    }
-}
-
-impl Reply for Proposal {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::Proposal(proposal) = response else { return Err(response) };
-        Ok(proposal)
-    }
 }
 
 /// Oldest first, at most `limit`, and at least one when there are any from `from`, but never more than
@@ -67,23 +43,8 @@ impl ProposalRevisionsRead {
     pub const MOST: u32 = 8;
 }
 
-impl Request for ProposalRevisionsRead {
-    type Reply = ProposalRevisions;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ProposalRevisionsRead(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProposalRevisions {
     pub revisions: Vec<ProposalRevision>,
     pub newest: RevisionNumber,
-}
-
-impl Reply for ProposalRevisions {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::ProposalRevisions(revisions) = response else { return Err(response) };
-        Ok(revisions)
-    }
 }

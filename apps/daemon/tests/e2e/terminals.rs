@@ -159,3 +159,100 @@ fn the_job_a_killed_workers_terminal_ran_in_front_is_stopped() {
 
     wait_until("the job to be stopped", || !is_alive(job));
 }
+
+/// Leave the transfer half written. No code that waits on its bytes can produce either feed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_and_a_terminal_each_have_a_stream_while_a_transfer_is_stalled() {
+    let daemon = test_daemon();
+    let client = daemon.client();
+    let (workspace, session) = daemon.workspace(&client);
+    let terminal = TerminalId::from("terminal");
+    client.terminal_open(&workspace.id, &terminal, SIZE).unwrap();
+
+    let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
+    let endpoint = client_endpoint::ClientEndpoint::bind(&local_hub::paired_key().unwrap()).await.unwrap();
+    let mut peer = endpoint.dial(&address).await.unwrap();
+    let follow = async {
+        let (mut stalled, _reply) = peer.connection.open_bi().await.unwrap();
+        // The control stream must be first on this connection.
+        subscribe(&mut peer, workspace.id, session.id.clone(), terminal.clone(), &mut stalled).await;
+        client.session_prompt(&session.id, "say:hello", None).unwrap();
+        let chat = peer.connection.accept_uni().await.unwrap();
+        let terminal = peer.connection.accept_uni().await.unwrap();
+        let (one, two) = tokio::join!(next_update(chat), next_update(terminal));
+        assert!(matches!((one, two), (1, 2) | (2, 1)));
+        stalled.reset(0u32.into()).unwrap();
+    };
+    tokio::time::timeout(support::TIMEOUT, follow).await.expect("both subscriptions made progress");
+    client.terminal_close(&terminal).unwrap();
+}
+
+async fn subscribe(
+    peer: &mut client_endpoint::Dialed,
+    workspace: protocol::model::WorkspaceId,
+    session: protocol::model::SessionId,
+    terminal: TerminalId,
+    stalled: &mut connection_iroh::SendStream,
+) {
+    use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
+    use protocol::client::{
+        CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, Hello, HubFrame, Outcome,
+    };
+    use tokio::io::{AsyncBufReadExt as _, BufReader};
+
+    let hello = ClientRequest::Hello(Hello {
+        streams: true,
+        protocol_version: CLIENT_PROTOCOL_VERSION,
+        client: "test".into(),
+        oldest_protocol_version: None,
+        device: None,
+    });
+    connection_iroh::write_frame(&mut peer.send, &ClientFrame { id: 1, request: hello }).await.unwrap();
+    let reply: HubFrame = connection_iroh::read_frame(&mut peer.recv).await.unwrap();
+    assert!(
+        matches!(reply, HubFrame::Reply { id: 1, outcome: Outcome::Response(ClientResponse::Hello(answer)) } if answer.streams)
+    );
+    stalled.write_all(br#"{"method":"attachment_add","#).await.unwrap();
+    // A workspace list stays on control. Even enough lists to fill the feed limit shouldn't take a stream
+    // from the chat or the terminal. Follow one workspace under distinct IDs to avoid creating dozens.
+    let mut start: Vec<_> = (0..connection_rpc::feeds::MAX_FEEDS)
+        .map(|i| Subscription::new(i as u64 + 3, Subject::Workspace { id: workspace.clone() }))
+        .collect();
+    start.extend([
+        Subscription::new(1, Subject::Session { id: session, from: None }),
+        Subscription::new(2, Subject::Terminal { id: terminal }),
+    ]);
+    let request = ClientRequest::Subscribe(Subscribe { start, stop: vec![] });
+    connection_iroh::write_frame(&mut peer.send, &ClientFrame { id: 2, request }).await.unwrap();
+    let mut lines = BufReader::new(&mut peer.recv).lines();
+    let mut lists = 0;
+    loop {
+        let line = lines.next_line().await.unwrap().unwrap();
+        match protocol::frame::decode::<HubFrame>(line.as_bytes()).unwrap() {
+            HubFrame::Listed { subscription_id: 3.., .. } => lists += 1,
+            HubFrame::Notice { subscription_id: 3.., .. } => {}
+            HubFrame::Reply { id: 2, outcome: Outcome::Response(ClientResponse::Subscribed(answer)) } => {
+                assert!(answer.refused.is_empty());
+                assert_eq!(lists, connection_rpc::feeds::MAX_FEEDS);
+                return;
+            }
+            other => panic!("unexpected frame on control: {other:?}"),
+        }
+    }
+}
+
+async fn next_update(stream: connection_iroh::RecvStream) -> u64 {
+    use protocol::client::HubFrame;
+    use tokio::io::{AsyncBufReadExt as _, BufReader};
+    let mut lines = BufReader::new(stream).lines();
+    while let Some(line) = lines.next_line().await.unwrap() {
+        let frame: HubFrame = protocol::frame::decode(line.as_bytes()).unwrap();
+        if matches!(frame, HubFrame::Event { subscription_id: 1, .. }) {
+            return 1;
+        }
+        if matches!(frame, HubFrame::TerminalPicture { subscription_id: 2, .. }) {
+            return 2;
+        }
+    }
+    panic!("a feed ended before its first update")
+}

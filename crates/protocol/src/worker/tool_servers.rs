@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Request, WorkerRequest};
 use crate::capability::setup::ServerName;
 use crate::model::{ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl};
 
@@ -10,14 +9,6 @@ use crate::model::{ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ToolServersSet {
     pub servers: Vec<ProxiedServer>,
-}
-
-impl Request for ToolServersSet {
-    type Reply = ();
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::ToolServersSet(self)
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -85,6 +76,7 @@ crate::tokens!(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::worker::{Request as _, WorkerRequest};
 
     #[test]
     fn a_server_reads_back_as_it_was_set_with_a_header_and_without() {

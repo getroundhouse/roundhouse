@@ -6,8 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{ProjectId, ToolServer, ToolServerId, ToolSignInId};
+use crate::model::{ProjectId, ToolServerId, ToolSignInId};
 
 crate::tokens!(
     ToolSignInPage,
@@ -72,14 +71,6 @@ pub enum ToolSignInTo {
     Unknown,
 }
 
-impl Request for ToolSignInStart {
-    type Reply = ToolSignInBegun;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolSignInStart(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolSignInBegun {
@@ -134,13 +125,6 @@ pub enum NoToolSignIn {
     Unknown,
 }
 
-impl Reply for ToolSignInBegun {
-    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
-        let ClientResponse::ToolSignInBegun(begun) = response else { return Err(response) };
-        Ok(begun)
-    }
-}
-
 /// Answers with the server's record, and every client is told of it. Sent again, it answers with the record as it is
 /// then, until the server is signed in to once more or removed. `NotFound` means the sign-in waited too long, was
 /// cancelled, or was lost as the hub stopped, so the client starts another.
@@ -153,24 +137,8 @@ pub struct ToolSignInFinish {
     pub returned: ToolSignInReturned,
 }
 
-impl Request for ToolSignInFinish {
-    type Reply = ToolServer;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolSignInFinish(self)
-    }
-}
-
 /// One that's finished stays so, and sending it again does nothing more.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolSignInCancel {
     pub id: ToolSignInId,
-}
-
-impl Request for ToolSignInCancel {
-    type Reply = ();
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::ToolSignInCancel(self)
-    }
 }

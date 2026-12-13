@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{Reply, RepoSource, Request, WorkerRequest, WorkerResponse};
+use super::RepoSource;
 use crate::model::CommitId;
 
 /// Sets the worker's machine up to be kept as a base image, which each new workspace of the project then starts as a
@@ -18,14 +18,6 @@ pub struct PrepareBaseImage {
     pub env: Vec<(String, String)>,
 }
 
-impl Request for PrepareBaseImage {
-    type Reply = BaseImagePrepared;
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::PrepareBaseImage(self)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct BaseImagePrepared {
     /// What the script exited with, 0 where the hub sent none, and `None` if a signal ended it.
@@ -34,11 +26,4 @@ pub struct BaseImagePrepared {
     pub base_ref: String,
     /// The commit the worktree is at.
     pub commit: CommitId,
-}
-
-impl Reply for BaseImagePrepared {
-    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
-        let WorkerResponse::BaseImagePrepared(built) = response else { return Err(response) };
-        Ok(built)
-    }
 }

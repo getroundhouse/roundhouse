@@ -8,6 +8,7 @@ mod hello;
 mod holding;
 mod moves;
 mod outbox;
+mod pictures;
 mod scripts;
 mod server_icons;
 mod tool_reports;

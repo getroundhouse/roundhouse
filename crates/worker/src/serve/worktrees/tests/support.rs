@@ -5,9 +5,7 @@ use process::Program;
 use protocol::Build;
 use protocol::client::ApiError;
 use protocol::model::BranchName;
-use protocol::worker::{
-    AddChildWorktree, ChildBranch, ChildWorktreeAdded, RemoveWorkspace, RepoSource, WorkerFrame, WorkerResponse,
-};
+use protocol::worker::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, RemoveWorkspace, RepoSource, WorkerFrame};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
@@ -104,9 +102,9 @@ impl Served {
     }
 }
 
-pub(super) fn added(response: Result<WorkerResponse, ApiError>) -> ChildWorktreeAdded {
+pub(super) fn added(response: Result<ChildWorktreeAdded, ApiError>) -> ChildWorktreeAdded {
     match response {
-        Ok(WorkerResponse::ChildWorktreeAdded(added)) => added,
+        Ok(added) => added,
         other => panic!("not made: {other:?}"),
     }
 }
