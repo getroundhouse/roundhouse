@@ -301,23 +301,40 @@ impl Tab {
     ) -> Result<Acted, CommandError> {
         let read_by = until.checked_sub(TO_READ).unwrap_or(until).max(Instant::now());
         let mut page = self.page();
-        let mut read = self.read(reading, until).await?;
         let mut challenge = None;
-        while read.as_ref().is_some_and(|read| read.challenge) {
-            challenge = Some(Challenge::StillThere);
+        let read = loop {
+            // The navigation event can arrive on either side of the answer to this read.
             let at = Mark::of(&page.borrow());
             let changed = |state: &PageState| state.dialog.is_some() || state.document != at.document;
-            let looking = Instant::now() + LOOKING_AGAIN;
-            if waited(&mut page, looking.min(read_by), changed).await {
-                load = loaded(&mut page, at, Navigation::MayStayInPlace, read_by).await;
+            match self.read(reading, until).await {
+                Err(error) if error.navigated_or_closed() => {
+                    if !waited(&mut page, read_by, changed).await
+                        || page.borrow().document == at.document
+                        || Instant::now() >= until
+                    {
+                        return Err(error);
+                    }
+                }
+                Err(error) => return Err(error),
+                Ok(Some(read)) if read.challenge => {
+                    if challenge.is_some() && Instant::now() >= read_by {
+                        break Some(read);
+                    }
+                    challenge = Some(Challenge::StillThere);
+                    let looking = Instant::now() + LOOKING_AGAIN;
+                    if !waited(&mut page, looking.min(read_by), changed).await {
+                        continue;
+                    }
+                }
+                Ok(read) => {
+                    if challenge.is_some() && read.is_some() {
+                        challenge = Some(Challenge::WaitedOut);
+                    }
+                    break read;
+                }
             }
-            read = self.read(reading, until).await?;
-            if read.as_ref().is_some_and(|read| !read.challenge) {
-                challenge = Some(Challenge::WaitedOut);
-            } else if Instant::now() >= read_by {
-                break;
-            }
-        }
+            load = loaded(&mut page, at, Navigation::NewDocument, read_by).await;
+        };
         self.acted(before, load, read, challenge).await
     }
 
