@@ -87,8 +87,10 @@ impl FollowedModels {
         lookup: fn(&mut T) -> &mut Self,
     ) {
         let (agent, target) = (records.agents().of(session.agent), ModelTarget::Session(session.id.clone()));
-        // A chat moved to another account launches under its login, which may have another list.
-        if self.key().is_some_and(|key| session.account.is_some() && key.account != session.account) {
+        // The machine's login has no account in the list key, even after the worker identifies it for the chat.
+        if let Some(account) = session.hub_account()
+            && self.key().is_some_and(|key| key.account.as_ref() != Some(account))
+        {
             self.reset();
         }
         self.follow(hub, agent, target, records, again, cx, lookup);
