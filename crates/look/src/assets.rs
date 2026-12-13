@@ -47,6 +47,7 @@ gpui_kit::assets::icon_assets!(
         Terminal,
         TrainFront,
         Trash,
+        Unlink,
         Volume2,
         VolumeX,
         Wrench,
