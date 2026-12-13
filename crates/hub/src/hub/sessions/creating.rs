@@ -108,7 +108,7 @@ impl Hub {
 
     /// Returns the workspace's open chat, or makes a chat with `agent`. A workspace being made for another agent's
     /// chat gets a chat with that agent, so a client that asks as it shows the workspace makes the one chosen in the
-    /// new-workspace dialog.
+    /// new-workspace dialog, or the one an agent's start asked for, which is kept across a restart.
     pub(crate) async fn session_ensure(
         self: &Arc<Self>,
         workspace_id: WorkspaceId,
@@ -118,7 +118,14 @@ impl Hub {
         if let Some(open) = open(self.session_list(workspace_id.clone()).await?) {
             return Ok(open);
         }
-        let agent = self.first_chats.lock().get(&workspace_id).copied().unwrap_or(agent);
+        let chosen = self.first_chats.lock().get(&workspace_id).copied();
+        let agent = if let Some(chosen) = chosen {
+            chosen
+        } else {
+            let id = workspace_id.clone();
+            let start = self.blocking(move |store| store.pending_start(&id)).await?;
+            start.map_or(agent, |start| start.agent)
+        };
         // Before the lock, which every workspace's first chat takes, since the agent may be asked what it offers.
         let settings = self.initial_settings(agent, workspace_id.clone(), Settings::default()).await?;
         let _one_at_a_time = self.ensuring_session.lock().await;

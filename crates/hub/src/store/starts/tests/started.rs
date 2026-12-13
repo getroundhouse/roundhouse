@@ -4,15 +4,12 @@ use std::path::Path;
 
 use protocol::fixtures::start_follow;
 use protocol::model::{
-    AgentKind, AskKey, FollowEnd, QueuedPrompt, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId,
-    WorkspaceStatus,
+    AgentKind, AskKey, FollowEnd, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus,
 };
-use protocol::prompt::{Prompt, PromptFrom};
 
-use super::super::pending::{pending_on, set_pending_on};
 use super::super::{PendingStart, StartRecorded};
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Queued, Store, WorkspacePlacement, lock};
+use crate::store::{Store, WorkspacePlacement};
 
 pub(super) fn lisbon() -> Workspace {
     Workspace {
@@ -64,7 +61,7 @@ pub(super) fn chat() -> SessionId {
 }
 
 pub(super) fn pending(store: &Store) -> Option<PendingStart> {
-    pending_on(&lock(&store.writer), &lisbon_id()).unwrap()
+    store.pending_start(&lisbon_id()).unwrap()
 }
 
 /// Made, before its chat is recorded.
@@ -72,28 +69,24 @@ pub(super) fn made(store: &Store) {
     store.workspace_ready(&lisbon_id(), "/w-lisbon", &"lisbon".into(), "main").unwrap();
 }
 
-/// Made, with its chat `s-lisbon` recorded, before the prompt is queued.
-pub(super) fn with_its_chat(store: &Store) {
+/// Made, with its chat `s-lisbon`, before it's kept as the start's.
+pub(super) fn with_a_chat(store: &Store) {
     made(store);
     let mut chat = idle_session(1);
     (chat.session.id, chat.session.workspace_id) = (self::chat(), lisbon_id());
     store.insert_session(&chat, None).unwrap();
-    let start = PendingStart { session: Some(self::chat()), ..start() };
-    set_pending_on(&lock(&store.writer), &lisbon_id(), Some(&start)).unwrap();
+}
+
+/// Made, with its chat `s-lisbon` kept as the start's, before the prompt is queued.
+pub(super) fn with_its_chat(store: &Store) {
+    with_a_chat(store);
+    store.start_chat_made(&lisbon_id(), &"f".into(), &chat()).unwrap().expect("its start");
 }
 
 /// Its setup ended, so the prompt is queued in its chat, and nothing more is kept for the start to send.
 pub(super) fn with_its_prompt_queued(store: &Store) {
     with_its_chat(store);
-    let from = PromptFrom::Session { session: "s".into() };
-    let prompt = QueuedPrompt {
-        client_msg_id: start().prompt_id(),
-        prompt: Prompt::new(start().prompt),
-        from,
-        compaction: None,
-    };
-    let Queued::Done(_) = store.queue_prompt(&chat(), &prompt).unwrap() else { panic!("refused") };
-    set_pending_on(&lock(&store.writer), &lisbon_id(), None).unwrap();
+    store.queue_start_prompt(&lisbon_id(), &"f".into()).unwrap().expect("its start");
 }
 
 /// What the asking chat's queue has been told.

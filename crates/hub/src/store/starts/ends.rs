@@ -127,14 +127,34 @@ impl Store {
     /// The workspace an agent started is ready, but its chat couldn't be recorded or given the prompt, for `why`, which
     /// ends the follow of its start, and clears what the start would send.
     pub fn chat_not_started(&self, workspace: &WorkspaceId, why: &str) -> Result<Judged, StoreError> {
+        let news = FollowNews::ChatNotStarted { workspace: workspace.clone(), why: why.to_string() };
+        self.start_given_up(workspace, news)
+    }
+
+    /// The chat `session` that the start of `workspace` made couldn't be given the model, effort or mode the agent
+    /// asked for, for `why`, so its prompt isn't sent, which ends the follow of its start, and clears what the start
+    /// would send. The chat stays.
+    pub fn start_settings_refused(
+        &self,
+        workspace: &WorkspaceId,
+        session: &SessionId,
+        why: &str,
+    ) -> Result<Judged, StoreError> {
+        let news = FollowNews::SettingsRefused {
+            workspace: workspace.clone(),
+            session: session.clone(),
+            why: why.to_string(),
+        };
+        self.start_given_up(workspace, news)
+    }
+
+    /// Clears what the start of `workspace` would send, and ends its follow, if it's open, telling `news`.
+    fn start_given_up(&self, workspace: &WorkspaceId, news: FollowNews) -> Result<Judged, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         set_pending_on(&tx, workspace, None)?;
         let told = match open_start_on(&tx, workspace)? {
-            Some(open) => {
-                let news = FollowNews::ChatNotStarted { workspace: workspace.clone(), why: why.to_string() };
-                end_on(&tx, open, (FollowEnd::PromptNotTaken, news), self.clock.now_ms())?
-            }
+            Some(open) => end_on(&tx, open, (FollowEnd::PromptNotTaken, news), self.clock.now_ms())?,
             None => Judged::default(),
         };
         tx.commit()?;

@@ -1,33 +1,16 @@
 use anyhow::bail;
 use client_core::Connection;
-use protocol::model::{BranchName, Workspace};
+use protocol::model::{BranchName, Workspace, by_id_or_name};
 
 use crate::args::WorkspaceCmd;
 use crate::run::short;
-
-/// A full ID wins over a name, and a name wins over an abbreviated ID. Ties need a longer ID.
-fn matching<'a, T>(
-    choices: impl Iterator<Item = &'a T> + Clone,
-    query: &str,
-    fields: impl Fn(&T) -> (&str, &str),
-) -> Vec<&'a T> {
-    let exact = choices.clone().filter(|item| fields(item).0 == query).collect::<Vec<_>>();
-    if !exact.is_empty() {
-        return exact;
-    }
-    let named = choices.clone().filter(|item| fields(item).1 == query).collect::<Vec<_>>();
-    if !named.is_empty() {
-        return named;
-    }
-    choices.filter(|item| fields(item).0.starts_with(query)).collect()
-}
 
 fn resolve_repository(
     listed: &protocol::client::records::Projects,
     project: &str,
     repository: Option<&str>,
 ) -> anyhow::Result<(protocol::model::ProjectId, Option<protocol::model::RepositoryId>)> {
-    let matches = matching(listed.projects.iter(), project, |p| (p.id.as_str(), &p.name));
+    let matches = by_id_or_name(listed.projects.iter(), project, |p| (p.id.as_str(), &p.name));
     let found = match matches.as_slice() {
         [one] => *one,
         [] => bail!("no project matches {project}. Add one with `roundhouse repo add <path>`"),
@@ -35,7 +18,7 @@ fn resolve_repository(
     };
     let choices = listed.repositories.iter().filter(|r| r.project_id == found.id).collect::<Vec<_>>();
     let matching = match repository {
-        Some(name) => matching(choices.iter().copied(), name, |r| (r.id.as_str(), &r.name)),
+        Some(name) => by_id_or_name(choices.iter().copied(), name, |r| (r.id.as_str(), &r.name)),
         None => choices.clone(),
     };
     let repository_id = match matching.as_slice() {

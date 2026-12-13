@@ -14,6 +14,7 @@ use super::LeftAtWork;
 use super::disconnected_workspaces::Cause;
 use super::recovery::{Carried, interrupt};
 use crate::spans;
+use crate::store::Judged;
 use crate::worker_link::WorkerLink;
 
 pub(in super::super) fn not_connected() -> ApiError {
@@ -44,10 +45,12 @@ impl Hub {
             let at_work = sessions.remove(&id).unwrap_or_default();
             let untaken = Arc::new(Mutex::new(untaken));
             self.disconnected.begin_attempt(&id);
-            if self.carry_on_workspace(&id, at_work, being_moved, untaken).await == Carried::Done
-                && self.disconnected.clear_unless_dropped_again(&id)
-            {
-                return;
+            if let Carried::Done(told) = self.carry_on_workspace(&id, at_work, being_moved, untaken).await {
+                // The hub serves, so nothing else sends it.
+                self.after_judging(told).await;
+                if self.disconnected.clear_unless_dropped_again(&id) {
+                    return;
+                }
             }
         }
     }
@@ -168,8 +171,9 @@ impl Hub {
     }
 
     /// Interrupts the session through the store as the hub starts, when no session is live, and through the session
-    /// once a client following it has made it live.
-    pub(super) async fn interrupt_session(&self, id: SessionId, untaken: Vec<Seq>) {
+    /// once a client following it has made it live. Returns what interrupting it through the store told, as the follow
+    /// of a start tells of its prompt dropped, for the caller to send. The session tells what it records itself.
+    pub(super) async fn interrupt_session(&self, id: SessionId, untaken: Vec<Seq>) -> Judged {
         let live = self.sessions.lock().live.get(&id).cloned();
         let Some(live) = live else {
             return self.write(move |store| interrupt(store, &id, untaken)).await;
@@ -183,6 +187,7 @@ impl Hub {
         let reason =
             if self.disconnected.dropped(&live.workspace_id) { ExitReason::WorkerLost } else { ExitReason::HubRestart };
         live.interrupted_with_no_agent(waiting, reason).await;
+        Judged::default()
     }
 
     /// Ends the workers still disconnected as the hub stops for good, since nothing carries on with them. The hub has

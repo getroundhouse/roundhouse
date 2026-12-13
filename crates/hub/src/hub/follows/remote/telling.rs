@@ -28,23 +28,24 @@ impl Hub {
         for session in chats {
             let id = session.id.clone();
             self.notify(HubNotice::Session(session));
-            self.send_news(&id).await;
+            self.send_the_hubs(&id).await;
         }
         for session in unqueued {
             self.notify(HubNotice::Session(session));
         }
     }
 
-    /// The news is queued already, so a chat that can't be reached now sends it with the rest of its queue.
-    async fn send_news(self: &Arc<Self>, id: &SessionId) {
+    /// Sends what the hub queued in the chat, such as a follow's news. It's queued already, so a chat that can't be
+    /// reached now sends it with the rest of its queue.
+    pub(in crate::hub) async fn send_the_hubs(self: &Arc<Self>, id: &SessionId) {
         match self.live_session(id).await {
             Ok(session) => session.send_the_hubs_soon(),
             Err(e) => {
                 warn!(
-                    name: "follow.news_unsent",
+                    name: "queue.hubs_unsent_now",
                     session_id = %id,
                     error = e.message,
-                    "Couldn't send a follow's news to its chat now"
+                    "Couldn't send what the hub queued in a chat now"
                 );
             }
         }

@@ -47,3 +47,21 @@ pub struct Repository {
     pub link: Linking,
     pub rev: Rev,
 }
+
+/// Those of `choices` that `query` names, as a person or an agent types one, by the ID and the name `fields` gives: a
+/// full ID wins over a name, and a name wins over an abbreviated ID, so ties need a longer ID.
+pub fn by_id_or_name<'a, T>(
+    choices: impl Iterator<Item = &'a T> + Clone,
+    query: &str,
+    fields: impl Fn(&T) -> (&str, &str),
+) -> Vec<&'a T> {
+    let exact = choices.clone().filter(|item| fields(item).0 == query).collect::<Vec<_>>();
+    if !exact.is_empty() {
+        return exact;
+    }
+    let named = choices.clone().filter(|item| fields(item).1 == query).collect::<Vec<_>>();
+    if !named.is_empty() {
+        return named;
+    }
+    choices.filter(|item| fields(item).0.starts_with(query)).collect()
+}

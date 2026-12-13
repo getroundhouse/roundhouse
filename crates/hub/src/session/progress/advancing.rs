@@ -7,7 +7,7 @@ use super::super::status::{
     Approvals, Known, Open, after_background, never_started, next_status, of_the_turn, open_after, turn_edge,
 };
 use super::failing::{self, Failing, FailingAfter};
-use crate::store::{SessionChange, StatusChange, Store, StoreError, TurnEdge};
+use crate::store::{Judged, SessionChange, StatusChange, Store, StoreError, TurnEdge};
 
 /// [`Progress::step`] is the only thing that works out a change to any of it, whether the session is live or not, so a
 /// new kind of event, or a new piece of this, goes there. [`Progress::step_answered`] is the one exception.
@@ -193,13 +193,13 @@ impl Progress {
         self.outlives_this_hub = waiting && self.status.only_waits(&self.background_tasks);
     }
 
-    /// Records `body` from the hub as it's done before the hub serves, with no live copy and no agent running. A start
-    /// whose prompt it drops tells the agent that started it through that chat's queue, which the hub sends as it
-    /// starts to serve. One dropped once the hub serves waits there until that queue is next sent.
-    pub(crate) fn record_in(&mut self, store: &Store, id: &SessionId, body: EventBody) -> Result<(), StoreError> {
+    /// Records `body` from the hub with no live copy and no agent running, as before the hub serves, or once it serves
+    /// for a chat whose worker it reached only then. Returns what the follow of a start told, if `body` dropped the
+    /// start's prompt, which the caller sends.
+    pub(crate) fn record_in(&mut self, store: &Store, id: &SessionId, body: EventBody) -> Result<Judged, StoreError> {
         let Step { body, change, next, .. } = self.step(Origin::Hub, body, false);
         let appended = store.append(id, None, &body, None, None, Some(change))?;
         self.take(next, appended.event.seq, appended.event.ts_ms, appended.untaken);
-        Ok(())
+        Ok(appended.told)
     }
 }

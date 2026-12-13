@@ -141,3 +141,68 @@ async fn the_workspace_is_marked_disconnected_while_the_link_still_looks_open() 
     assert!(hub.disconnected.contains(&workspace.id));
     assert_eq!((ending, again, other), (Some(true), Some(false), None));
 }
+
+/// A restart leaves the prompt of a start sent to its chat's agent and not taken, with that chat at work. Its worker
+/// hasn't dialed as the hub starts, so it's waited for, and is found gone only once the hub serves, which drops the
+/// prompt. The chat that asked for the start is told at once, as of any end, with nothing else sending its queue.
+#[tokio::test]
+async fn a_starts_prompt_dropped_once_the_hub_serves_is_told_to_the_asking_chat_at_once() {
+    use github::{Script, StandIn};
+    use protocol::model::FollowOf;
+    use protocol::prompt::PromptFrom;
+    use protocol::worker::StartWorkspace;
+
+    use crate::hub::stand_in_workers::{TIMEOUT, hub_with_stand_in_workers_reading};
+
+    let dir = tempfile::tempdir().unwrap();
+    let serving = StandIn::with(Script::default()).await;
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), false, |_| None);
+    let (_, chat) = a_chat(&hub).await;
+    let asking = StartWorkspace {
+        prompt: "Make the build faster".into(),
+        repository: None,
+        agent: None,
+        model: None,
+        effort: None,
+        mode: None,
+        base_ref: None,
+        call: None,
+        key: "k".into(),
+    };
+    let follow = hub.start_workspace(&chat.workspace_id, chat.id.clone(), asking).await.unwrap().follow;
+    let FollowOf::Start { workspace: lisbon } = follow.of.clone() else { panic!("a start's follow") };
+    let given = || {
+        let started = hub.store.list_sessions(&lisbon).unwrap_or_default();
+        let given = started.first().filter(|started| !asked.prompts_given(&started.id).is_empty());
+        given.map(|started| started.id.clone()).ok_or("its chat's agent hasn't been given the prompt")
+    };
+    let started = waiting::task::until_ok(TIMEOUT, given).await;
+    hub.observations_written().await;
+    drop(hub);
+
+    let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), &serving.api(), true, |_| None);
+    asked.say_workers_are(WorkerLiveness::Gone);
+    let instance = hub.workspace(&lisbon).await.unwrap().instance_id;
+    hub.disconnected.mark(&lisbon, &instance, Cause::LeftByEarlierHub, true, None);
+    hub.clone().wait_for_worker(lisbon.clone()).await;
+    let told = || !asked.prompts_given(&chat.id).is_empty();
+    waiting::task::until(TIMEOUT, "the asking chat's agent to be told", told).await;
+
+    let log = hub.store.read_events(&chat.id, protocol::model::Seq::FIRST, 100, u64::MAX, false).unwrap();
+    let said: Vec<String> = log
+        .into_iter()
+        .filter_map(|event| {
+            let protocol::event::EventBody::UserPrompt { prompt, from: PromptFrom::Follow { .. }, .. } = event.body
+            else {
+                return None;
+            };
+            Some(prompt.text)
+        })
+        .collect();
+    let dropped = format!(
+        "The agent of roundhouse://chat/{started} in roundhouse://workspace/{lisbon} couldn't take your prompt, which \
+         ended roundhouse://follow/{}.",
+        follow.id
+    );
+    assert_eq!(said, [dropped]);
+}

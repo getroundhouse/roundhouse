@@ -32,6 +32,11 @@ impl ModeChoice {
         };
         mode.filter(|mode| mode.is_known())
     }
+
+    /// The choice that gives `mode` among `agent`'s modes, if one does.
+    pub fn of(mode: ApprovalMode, agent: &AgentDescription) -> Option<ModeChoice> {
+        [ModeChoice::FullAccess, ModeChoice::Plan].into_iter().find(|choice| choice.among(agent) == Some(mode))
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

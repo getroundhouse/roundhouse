@@ -62,6 +62,15 @@ pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why:
     }
 }
 
+/// The chat `session` couldn't be given what the agent asked for, for `why`, a clause, which loses any full stop.
+pub(super) fn refused(workspace: &WorkspaceId, session: &SessionId, why: &str) -> String {
+    format!(
+        "Roundhouse started {} but couldn't give it what you asked for ({}), so it didn't send your prompt",
+        in_workspace(workspace, session),
+        why.trim_end_matches('.')
+    )
+}
+
 /// The chat's link in its workspace's.
 fn in_workspace(workspace: &WorkspaceId, session: &SessionId) -> String {
     format!("{} in {}", Link::Session(session.clone()), Link::Workspace(workspace.clone()))

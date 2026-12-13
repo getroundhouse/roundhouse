@@ -111,6 +111,7 @@ impl Asks {
             | WorkerAsk::ReadProject
             | WorkerAsk::RenewToolServer(_)
             | WorkerAsk::AskForToolAccess(_)
+            | WorkerAsk::StartWorkspace(_)
             | WorkerAsk::Unknown => self.patience,
             WorkerAsk::Computer(_) => self.patience / AT_ONCE,
         }

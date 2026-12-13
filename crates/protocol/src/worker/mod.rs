@@ -26,8 +26,8 @@ pub use ask::{
     ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage, PageImageBytes, ProjectRead, ProposalRecord,
     Propose, PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest,
     ReadPullRequests, ReadWait, RemoveWorktree, RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow,
-    StartPullRequestWait, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk,
-    WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+    StartPullRequestWait, StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer,
+    Withdraw, WorkerAsk, WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
 };
 pub use base_images::{BaseImagePrepared, PrepareBaseImage};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};
