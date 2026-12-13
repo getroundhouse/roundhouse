@@ -14,7 +14,7 @@ pub struct Station {
     pub(crate) latitude: f32,
     pub(crate) longitude: f32,
     pub(super) article: &'static str,
-    pub(crate) story: &'static str,
+    pub(super) story: &'static str,
 }
 
 #[expect(clippy::expect_used, reason = "the bundled catalogue is checked in full by the station tests")]
@@ -65,12 +65,12 @@ impl Station {
         format!("https://en.wikipedia.org/wiki/{}", self.article)
     }
 
-    pub(crate) fn flag(self) -> String {
+    pub(super) fn flag(self) -> String {
         // The two regional indicators follow the same order as the letters A to Z.
         self.code.bytes().filter_map(|letter| char::from_u32(0x1f1e6 + u32::from(letter - b'A'))).collect()
     }
 
-    pub(crate) fn coordinates(self) -> (String, String) {
+    pub(super) fn coordinates(self) -> (String, String) {
         let (lat, lon) = (self.latitude, self.longitude);
         let north = if lat < 0.0 { 'S' } else { 'N' };
         let east = if lon < 0.0 { 'W' } else { 'E' };

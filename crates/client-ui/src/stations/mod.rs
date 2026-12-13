@@ -7,4 +7,4 @@ mod view;
 
 pub use catalog::Station;
 pub(crate) use map::land;
-pub(crate) use view::{Journey, back, country, station_card, train, wikipedia};
+pub(crate) use view::{Journey, back, station_card, train};

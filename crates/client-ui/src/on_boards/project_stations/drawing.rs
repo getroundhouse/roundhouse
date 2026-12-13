@@ -34,13 +34,6 @@ pub(super) fn stroke(window: &mut Window, width: f32, ink: Hsla, path: impl FnOn
     }
 }
 
-pub(super) fn segment(window: &mut Window, a: Position, b: Position, width: f32, ink: Hsla) {
-    stroke(window, width, ink, |p| {
-        p.move_to(a);
-        p.line_to(b);
-    });
-}
-
 pub(super) fn marker(window: &mut Window, p: Position, c: &Colors, active: bool, beat: f32) {
     arrival(window, p, c, if active { 1.0 } else { 0.0 }, beat);
 }
@@ -69,7 +62,13 @@ pub(super) fn arrival(window: &mut Window, p: Position, c: &Colors, amount: f32,
     }
 }
 
-pub(super) fn label(p: Position, name: &'static str, chosen: bool, window: &Window, cx: &App) -> Div {
+pub(super) fn label(
+    p: Position,
+    name: impl Into<gpui_kit::SharedString>,
+    chosen: bool,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let c = look::colors(cx);
     div()
         .absolute()
@@ -85,5 +84,5 @@ pub(super) fn label(p: Position, name: &'static str, chosen: bool, window: &Wind
         .typeset(Type::Detail, window)
         .emphasis()
         .text_color(if chosen { c.current } else { c.text_muted })
-        .child(name)
+        .child(name.into())
 }

@@ -105,7 +105,7 @@ pub(crate) fn station_card(
         .child(div().text_color(look::colors(cx).text_muted).child(station.story))
 }
 
-pub(crate) fn country(station: Station, window: &Window, cx: &App) -> Div {
+fn country(station: Station, window: &Window, cx: &App) -> Div {
     let text = div().typeset_code(window, cx).text_color(look::colors(cx).current).child(station.country);
     let flag = SharedString::from(station.flag());
     let run = TextRun { len: flag.len(), font: font(Type::Body.family(cx)), ..TextRun::default() };
@@ -122,7 +122,7 @@ fn single_emoji(line: &LineLayout) -> bool {
     matches!(&*run.glyphs, [glyph] if glyph.is_emoji && glyph.id != GlyphId(0))
 }
 
-pub(crate) fn wikipedia(station: Station, window: &Window) -> look::Button {
+fn wikipedia(station: Station, window: &Window) -> look::Button {
     let size = ControlSize::Small;
     look::button("station-wikipedia", ButtonKind::Quiet, size, "Wikipedia")
         .after(Icon::new(IconName::ArrowUpRight).sized(size.icon_with_words(), window))

@@ -1,10 +1,9 @@
-//! The full project laid out at once, and the country behind one visit.
-use gpui_kit::component::h_flex;
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, canvas, div, point, px};
-use look::{Colors, Corner, Shaped as _, Space, Strength, Type, Typeset as _};
+//! All the connections visible at once.
+use gpui_kit::{App, Div, Hsla, ParentElement as _, Styled as _, Window, canvas, div, px};
+use look::{Colors, Corner, Shaped as _, Strength};
 
-use super::drawing::{Position, dot, label, marker, segment, stroke, xy};
-use super::visits::{FIRST_SANTS, LAST, Location, location, station};
+use super::drawing::{Position, disc, dot, label, marker, stroke, xy};
+use super::visits::{LAST, Location, Sample, location, pins, station};
 use crate::stations::land;
 
 fn project((lat, lon): Location) -> Position {
@@ -12,67 +11,117 @@ fn project((lat, lon): Location) -> Position {
     xy(560.0 + across, 290.0 - lat * 3.15)
 }
 
-pub(super) fn world(window: &Window, cx: &App) -> Div {
-    let c = look::colors(cx);
+pub(super) fn world(window: &Window, cx: &App, sample: Sample, focus: bool) -> Div {
+    let many = sample != Sample::Short;
     let drawing = canvas(
         |_, _, _| {},
-        |bounds, (), w, cx| {
+        move |bounds, (), w, cx| {
             let origin = bounds.origin;
             let c = look::colors(cx);
             grid(origin, w, c);
-            w.paint_layer(|w| {
-                land((0.0, 0.0), (90.0, 180.0), |(lat, lon), country| {
-                    if (lat * 5.0 - 0.5).round() % 6.0 != 0.0 || (lon * 3.5).round() % 4.0 != 0.0 {
-                        return;
-                    }
-                    let p = project((lat, lon));
-                    let fade = (f32::from((p.y - px(24.0)).min(px(491.0) - p.y)) / 42.0).clamp(0.0, 1.0);
-                    let ink = if country == b"ES" {
-                        c.current
-                    } else {
-                        Strength::XStrong.of_fading(c.text_muted, fade * 0.9)
-                    };
-                    dot(w, p + origin, 1.15, ink);
-                });
-            });
-            for i in 1..=LAST {
-                connect(i, origin, w, c);
+            terrain(origin, w, c);
+            if focus {
+                arrivals(w, origin, c, sample);
+                return;
             }
-            for i in 0..=LAST {
-                if i != FIRST_SANTS {
-                    marker(w, origin + project(location(i)), c, i == LAST, 0.35);
+            if many {
+                route(w, origin, &sample.visits(), 1.0, 1.05, Strength::Strong.of(c.current));
+            } else {
+                route(w, origin, &Sample::Short.visits(), 1.0, 3.6, c.pane);
+                route(w, origin, &Sample::Short.visits(), 1.0, 1.4, Strength::XXStrong.of(c.current));
+            }
+            for s in pins(sample) {
+                let pos = origin + project((s.latitude, s.longitude));
+                let here = s.title() == station(LAST).title();
+                if many && !here {
+                    disc(w, pos, 3.4, c.pane);
+                    disc(w, pos, 2.1, c.text);
+                } else {
+                    marker(w, pos, c, here, 0.3);
                 }
             }
         },
     )
     .size_full();
-    let mut panel = div().relative().size_full().overflow_hidden().child(drawing);
-    for (i, offset) in [
-        (0, xy(12.0, -12.0)),
-        (1, xy(11.0, 10.0)),
-        (2, xy(-92.0, 15.0)),
-        (4, xy(10.0, -4.0)),
-        (5, xy(-98.0, 0.0)),
-        (6, xy(-124.0, 9.0)),
-        (LAST, xy(-152.0, -1.0)),
+    let mut panel = div().relative().w_full().h(px(512.0)).overflow_hidden().child(drawing);
+    if focus {
+        return arrival_labels(panel, sample, window, cx);
+    }
+    for (i, dx, dy) in [
+        (0, 11.0, -10.0),
+        (1, 10.0, 12.0),
+        (2, -76.0, 12.0),
+        (4, 10.0, -7.0),
+        (5, -87.0, 0.0),
+        (6, -112.0, 5.0),
+        (LAST, -106.0, 0.0),
     ] {
-        let p = project(location(i)) + offset;
-        let text = if i == LAST { "04 · 08".to_string() } else { format!("{:02}", i + 1) };
-        let tag = h_flex()
-            .absolute()
-            .left(p.x)
-            .top(p.y - px(12.0))
-            .h(px(24.0))
-            .gap(Space::Small)
-            .px(Space::Small)
-            .corners(Corner::Control)
-            .bg(c.pane)
-            .whitespace_nowrap()
-            .child(div().typeset_code(window, cx).text_color(c.current).child(text))
-            .child(div().typeset(Type::Detail, window).emphasis().child(station(i).place));
-        panel = panel.child(tag);
+        if many && i != LAST {
+            continue;
+        }
+        panel = panel.child(label(project(location(i)) + xy(dx, dy), station(i).place, i == LAST, window, cx));
     }
     panel
+}
+
+fn terrain(origin: Position, w: &mut Window, c: &Colors) {
+    let selected = station(LAST).code.as_bytes();
+    w.paint_layer(|w| {
+        land((0.0, 0.0), (90.0, 180.0), |(lat, lon), country| {
+            if (lat * 5.0 - 0.5).round() % 6.0 != 0.0 || (lon * 3.5).round() % 4.0 != 0.0 {
+                return;
+            }
+            let p = project((lat, lon));
+            let fade = (f32::from((p.y - px(24.0)).min(px(491.0) - p.y)) / 42.0).clamp(0.0, 1.0);
+            let ink =
+                if country == selected { c.current } else { Strength::XStrong.of_fading(c.text_muted, fade * 0.9) };
+            dot(w, p + origin, 1.15, ink);
+        });
+    });
+}
+
+pub(super) fn small(cx: &App) -> Div {
+    let drawing = canvas(
+        |_, _, _| {},
+        move |b, (), w, cx| {
+            let c = look::colors(cx);
+            let origin = b.origin + xy(0.0, 2.0);
+            let at = |place| origin + project(place) * (142.0 / 1120.0);
+            let all: Vec<_> = pins(Sample::Short).collect();
+            w.paint_layer(|w| {
+                land((0.0, 0.0), (90.0, 180.0), |(lat, lon), country| {
+                    if (lat * 5.0 - 0.5).round() % 22.0 != 0.0 || (lon * 3.5).round() % 15.0 != 0.0 {
+                        return;
+                    }
+                    if lat < -60.0 {
+                        return;
+                    }
+                    let active = all.iter().any(|s| s.code.as_bytes() == country);
+                    let ink = if active { Strength::XXStrong.of(c.current) } else { Strength::Strong.of(c.text) };
+                    dot(w, at((lat, lon)), 0.6, ink);
+                });
+            });
+            route(w, origin, &Sample::Short.visits(), 142.0 / 1120.0, 0.85, c.brand);
+            for s in all {
+                let p = at((s.latitude, s.longitude));
+                disc(w, p, 2.2, c.pane);
+                disc(w, p, 1.35, c.text);
+            }
+            let p = at(location(LAST));
+            disc(w, p, 4.0, Strength::Strong.of(c.brand));
+            disc(w, p, 2.7, c.pane);
+            disc(w, p, 1.8, c.current);
+        },
+    )
+    .size_full();
+    div()
+        .flex_none()
+        .w(px(142.0))
+        .h(px(72.0))
+        .bg(look::colors(cx).pane)
+        .corners(Corner::Control)
+        .overflow_hidden()
+        .child(drawing)
 }
 
 fn grid(origin: Position, w: &mut Window, c: &Colors) {
@@ -95,108 +144,84 @@ fn grid(origin: Position, w: &mut Window, c: &Colors) {
     });
 }
 
-fn connect(leg: usize, origin: Position, window: &mut Window, colors: &Colors) {
-    let start = origin + project(location(leg - 1));
-    let end = origin + project(location(leg));
-    let bend = match leg {
-        1 => xy(34.0, -4.0),
-        2 => xy(-34.0, -6.0),
-        3 => xy(-30.0, -38.0),
-        4 => xy(-9.0, 0.0),
-        5 => xy(-18.0, -51.0),
-        6 => xy(-58.0, 8.0),
-        _ => xy(66.0, 42.0),
-    };
-    let curve = |t: f32| start + (end - start) * t + bend * (4.0 * t * (1.0 - t));
-    let color = if leg == LAST { colors.current } else { Strength::XXStrong.of(colors.brand) };
-    for (width, ink) in [(4.0, colors.pane), (if leg == LAST { 2.0 } else { 1.35 }, color)] {
-        stroke(window, width, ink, |path| {
-            path.move_to(start);
-            for j in 1..=80_i16 {
-                path.line_to(curve(f32::from(j) / 80.0));
+fn vector(s: crate::Station) -> [f32; 3] {
+    let (up, radius) = s.latitude.to_radians().sin_cos();
+    let (east, front) = s.longitude.to_radians().sin_cos();
+    [radius * front, radius * east, up]
+}
+
+// Project points along the chord back onto the sphere to trace each great circle.
+fn route(window: &mut Window, origin: Position, visits: &[crate::Station], scale: f32, width: f32, ink: Hsla) {
+    let route: Vec<_> = visits.iter().copied().map(vector).collect();
+    stroke(window, width, ink, |path| {
+        for [start, end] in route.array_windows() {
+            let mut previous = 0.0;
+            let steps =
+                if start[0] * end[0] + start[1] * end[1] + start[2] * end[2] < -0.95 { 1500_i16 } else { 160_i16 };
+            for step in 0..=steps {
+                let t = f32::from(step) / f32::from(steps);
+                let part = |axis: usize| start[axis] * (1.0 - t) + end[axis] * t;
+                let (x, y) = (part(0), part(1));
+                let lat = part(2).atan2(x.hypot(y)).to_degrees();
+                let lon = y.atan2(x).to_degrees();
+                let p = origin + project((lat, lon)) * scale;
+                if step == 0 || (lon - previous).abs() > 180.0 {
+                    path.move_to(p);
+                } else {
+                    path.line_to(p);
+                }
+                previous = lon;
             }
-        });
-    }
-    let middle = curve(0.52);
-    let delta = middle - curve(0.49);
-    let angle = f32::from(delta.y).atan2(f32::from(delta.x));
-    for offset in [-0.48, 0.48] {
-        let (y, x) = (angle + offset).sin_cos();
-        segment(window, middle, middle - xy(6.0 * x, 6.0 * y), 1.5, color);
-    }
-}
-
-pub(super) fn regional(window: &Window, cx: &App) -> Div {
-    let s = station(LAST);
-    let (north, east) = s.coordinates();
-    let c = look::colors(cx);
-    let pin = iberia(location(LAST));
-    let drawing = canvas(
-        |_, _, _| {},
-        move |b, (), w, cx| {
-            draw_iberia(b, w, look::colors(cx), pin);
-        },
-    )
-    .size_full();
-    let coord = |text: String| {
-        div()
-            .typeset_code(window, cx)
-            .text_color(c.current)
-            .px(Space::Small)
-            .corners(Corner::Control)
-            .bg(c.pane)
-            .child(text)
-    };
-    div()
-        .relative()
-        .size_full()
-        .bg(c.sidebar)
-        .overflow_hidden()
-        .corners(Corner::Card)
-        .child(drawing)
-        .child(div().absolute().left(Space::Medium).top(pin.y - px(10.0)).child(coord(north)))
-        .child(
-            div()
-                .absolute()
-                .left(pin.x - px(47.0))
-                .w(px(94.0))
-                .flex()
-                .justify_center()
-                .bottom(Space::Medium)
-                .child(coord(east)),
-        )
-        .child(label(pin + xy(20.0, 0.0), s.place, true, window, cx))
-}
-
-fn iberia((lat, lon): Location) -> Position {
-    xy(339.0 + (lon + 1.8) * 27.2, 224.0 - (lat - 39.8) * 35.0)
-}
-fn draw_iberia(bounds: gpui_kit::Bounds<gpui_kit::Pixels>, window: &mut Window, colors: &Colors, pin: Position) {
-    let origin = bounds.origin;
-    let p = origin + pin;
-    let top = bounds.top();
-    let left = bounds.left();
-    for i in -7..=7_i16 {
-        let axes = origin + iberia((40.0 + f32::from(i) * 2.5, f32::from(i) * 2.5));
-        segment(window, point(axes.x, top), point(axes.x, bounds.bottom()), 0.6, Strength::XXSoft.of(colors.text));
-        segment(window, point(left, axes.y), point(bounds.right(), axes.y), 0.6, Strength::XXSoft.of(colors.text));
-    }
-    window.paint_layer(|window| {
-        land((39.8, -1.8), (8.0, 14.0), |(lat, lon), country| {
-            let pos = origin + iberia((lat, lon));
-            let edge = (pos.x - left).min(bounds.right() - pos.x).min(pos.y - top).min(bounds.bottom() - pos.y);
-            let light = (f32::from(edge) / 48.0).clamp(0.0, 1.0);
-            let ink = if country == b"ES" {
-                Strength::XXStrong.of_fading(colors.current, light)
-            } else {
-                Strength::Strong.of_fading(colors.text, light)
-            };
-            dot(window, pos, 2.1, ink);
-        });
+        }
     });
-    for (width, ink) in [(4.0, colors.sidebar), (0.8, Strength::XXStrong.of(colors.current))] {
-        segment(window, point(left, p.y), point(bounds.right(), p.y), width, ink);
-        segment(window, point(p.x, top), point(p.x, bounds.bottom()), width, ink);
+}
+
+fn starts(sample: Sample) -> Vec<crate::Station> {
+    sample.visits().array_windows().filter_map(|[a, b]| (b.title() == station(LAST).title()).then_some(*a)).collect()
+}
+
+fn arrivals(window: &mut Window, origin: Position, c: &Colors, sample: Sample) {
+    let here = station(LAST);
+    let pos = |s: crate::Station| origin + project((s.latitude, s.longitude));
+    route(window, origin, &sample.visits(), 1.0, 0.95, Strength::XSoft.of(c.current));
+    for s in pins(sample) {
+        disc(window, pos(s), 3.1, c.pane);
+        disc(window, pos(s), 1.92, Strength::XXStrong.of(c.text));
     }
-    marker(window, p, colors, true, 0.36);
+    let sources = starts(sample);
+    for s in &sources {
+        route(window, origin, &[*s, here], 1.0, 3.6, c.pane);
+        route(window, origin, &[*s, here], 1.0, 1.55, c.current);
+    }
+    for s in sources {
+        marker(window, pos(s), c, false, 0.0);
+    }
+    marker(window, pos(here), c, true, 0.3);
+}
+
+fn arrival_labels(mut panel: Div, sample: Sample, window: &Window, cx: &App) -> Div {
+    let sources = starts(sample);
+    let here = station(LAST);
+    let count = sample.visits().iter().filter(|s| s.title() == here.title()).count();
+    for s in sources {
+        let offset = if s.longitude < -40.0 {
+            xy(-100.0, 5.0)
+        } else if s.longitude < 1.0 {
+            xy(-72.0, -7.0)
+        } else if s.latitude > 48.0 && s.longitude < 12.0 {
+            xy(-39.0, -28.0)
+        } else if s.latitude < 26.0 {
+            xy(-77.0, 4.0)
+        } else {
+            xy(11.0, 0.0)
+        };
+        panel = panel.child(label(project((s.latitude, s.longitude)) + offset, s.place, false, window, cx));
+    }
+    panel.child(label(
+        project(location(LAST)) + xy(-188.0, if here.latitude > 48.0 { 28.0 } else { 12.0 }),
+        format!("{}   ·   {count} visits", here.title()),
+        true,
+        window,
+        cx,
+    ))
 }
