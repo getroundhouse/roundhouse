@@ -62,7 +62,7 @@ fn codex_given(mut said_of: Vec<ToolServerState>) -> TestHub {
     hub
 }
 
-fn on_codex(hub: &TestHub) {
+pub(super) fn on_codex(hub: &TestHub) {
     hub.offer_models(AgentKind::Codex, &models());
     let chat = hub.last_session_id().unwrap();
     hub.update_session(&chat, |session| {

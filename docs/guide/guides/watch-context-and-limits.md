@@ -1,6 +1,6 @@
 # Watch context and limits
 
-Three things run out in a long chat: the agent's context, your plan's limits, and the prompt cache. In a Claude chat, the composer shows the first two, and the chat says when the third is about to cost you. Antigravity shows context usage without plan limits or prompt cache estimates, and Codex shows context usage and plan limits without prompt cache estimates; indicators an agent doesn't report stay absent.
+Three things run out in a long chat: the agent's context, your plan's limits, and the prompt cache. In a Claude chat, the composer shows the first two, and the chat says when the third is about to cost you. Antigravity shows context usage without plan limits or prompt cache estimates, and Codex shows context usage and any limits its CLI reports. With a [ChatGPT plan connected to the hub](connect-codex.md), use **Manage usage** on the context ring’s card to see your limits in ChatGPT.
 
 ## How full the context is
 
@@ -37,11 +37,11 @@ A limit is your account's, not the chat's, so every chat under the same login sh
 
 ## Move a chat to another account
 
-Once you've added a Claude login in [Settings](../reference/settings.md#agents) that the chat isn't on, `Move` beside whose account it is moves the chat to another, such as when its account is close to a limit. With no bars, it's on the ring's card.
+Once you've added a Claude or Codex login in [Settings](../reference/settings.md#agents) that the chat isn't on, `Move` beside whose account it is moves the chat to another, such as when its account is close to a limit. With no bars, it's on the ring's card.
 
 ![The menu of accounts to move the chat to](../../spec/screens/usage-move-menu.png)
 
-The chat carries on under the account you chose from its next prompt, and stays on it until you move it again, whatever the default becomes. A chat whose agent is working asks first, since moving stops it. Each chat moves on its own, and a new chat is put on the default. The menu says how much of each account's week is left, so you can move the chat to one with room.
+The chat carries on under the account you chose from its next prompt, and stays on it until you move it again, whatever the default becomes. A chat whose agent is working asks first, since moving stops it. Each chat moves on its own, and a new chat is put on the default. For Claude, the menu says how much of each account's week is left, so you can move the chat to one with room.
 
 ## When an account uses its reserve
 

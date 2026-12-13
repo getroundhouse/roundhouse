@@ -8,7 +8,7 @@ You need:
 
 - **A Mac with Apple silicon.** For the Windows and Linux previews, see [Install](install.md).
 - **Git, and a repository to work in.**
-- **Your agent's CLI, `claude`, `codex` or `agy`, installed and signed in.** Run it once in a terminal to check. Claude can also use a login added in [Settings](../reference/settings.md#agents). Codex and Antigravity use their own sign-ins on the machine running the workspace.
+- **Your agent’s CLI, `claude`, `codex` or `agy`, installed.** Sign in on the machine running the workspace or connect [Claude Code](../reference/settings.md#agents) or [Codex](../guides/connect-codex.md) to the hub. Antigravity uses the machine’s login.
 - **GitHub's CLI, `gh`,** for the pull request, with a GitHub account added in [Settings](../reference/settings.md#git), or logged in. Everything before that works without it.
 
 > [!WARNING]

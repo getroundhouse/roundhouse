@@ -4,6 +4,7 @@ mod account_card;
 mod account_rows;
 mod agents;
 mod agents_page;
+mod codex;
 mod git;
 mod git_app;
 mod git_app_rows;

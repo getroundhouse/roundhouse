@@ -1,6 +1,6 @@
 # Codex asks its worker for an access token and calls OpenAI directly
 
-**Status:** Decided. Not built.
+**Status:** Decided.
 **First recorded:** 2026-12-12.
 
 Two Codex chats on the same Mac can use different accounts without changing the login a terminal uses. A chat in a fresh VM can use the same account as one on the Mac. The person connects each account to the hub once.

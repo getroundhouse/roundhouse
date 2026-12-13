@@ -27,6 +27,58 @@ const TOKEN: &str = "a-made-up-token";
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
+        name: "plan-menu",
+        hub: Some(super::worlds::plan_login),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("accounts-connect")],
+    },
+    Screen {
+        name: "plan-connect",
+        hub: Some(super::worlds::plan_login),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            AGENTS,
+            Step::Click("accounts-connect"),
+            Step::ClickItem("Codex"),
+            Step::WaitFor("accounts-panel"),
+            Step::Point("settings-page-agents"),
+        ],
+    },
+    Screen {
+        name: "plan-connected",
+        hub: Some(super::worlds::with_plan),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
+    },
+    Screen {
+        name: "plan-options",
+        hub: Some(super::worlds::with_plan),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-more-codex-login-0001")],
+    },
+    Screen {
+        name: "plan-renew",
+        hub: Some(super::worlds::with_plan),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            AGENTS,
+            Step::Click("account-more-codex-login-0001"),
+            Step::ClickItem("Renew"),
+            Step::WaitFor("accounts-panel"),
+            Step::Point("settings-page-agents"),
+        ],
+    },
+    Screen {
+        name: "plan-usage",
+        hub: Some(super::worlds::plan_usage),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("context"), shows: "account" }],
+    },
+    Screen {
         name: "settings-search",
         hub: Some(conversation),
         frame: Frame::Layout,

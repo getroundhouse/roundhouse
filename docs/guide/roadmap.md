@@ -20,7 +20,7 @@ What's built, and what's designed and not built. The order things are built in, 
 These are part of the design, and the app is built to take them. None is built.
 
 - **More agents,** beyond Claude, Codex and Antigravity.
-- **Codex and Antigravity logins managed by the hub,** rather than their worker machine’s native sign-ins.
+- **Antigravity logins managed by the hub.** The hub already supports Claude Code and [Codex](guides/connect-codex.md).
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.
 - **Computer use,** agents working in the apps on your computer.
 - **Agents working together,** agents starting workspaces and chats, following them, and sending them prompts.

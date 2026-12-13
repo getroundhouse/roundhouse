@@ -95,6 +95,7 @@ fn picker(
     let disabled = !kept.can_ask() || kept.choosing.pending.is_some() || choices.is_empty();
     let kept = drawing.kept.clone();
     let kind = agent.kind;
+    let can_choose_automatically = agent.login.is_some();
     let selected = selected
         .map(|choice| if choice.automatic { Choice::Automatic } else { Choice::Account(choice.account.clone()) });
     look::button(
@@ -114,7 +115,8 @@ fn picker(
         };
         let automatic = look::menu_row("Automatic").note("Most to spare", look::NoteKind::Detail);
         let automatic = automatic.chosen(selected == Some(Choice::Automatic)).on_choose(choose(Choice::Automatic));
-        let menu = menu.width(MENU_WIDTH).row(automatic).separator();
+        let menu = menu.width(MENU_WIDTH);
+        let menu = if can_choose_automatically { menu.row(automatic).separator() } else { menu };
         choices.iter().fold(menu, |menu, (account, name, week)| {
             let choice = Choice::Account(account.clone());
             let row = look::menu_row(name.clone()).chosen(selected.as_ref() == Some(&choice));

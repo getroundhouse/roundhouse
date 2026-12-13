@@ -3,10 +3,11 @@
 
 use gpui_kit::{App, Bounds, Context, FocusHandle, Pixels, ScrollHandle, Task, Window};
 use protocol::client::accounts::{AccountConnect, AccountDisconnect};
-use protocol::model::{Account, AccountId, AgentKind, LoginToken};
+use protocol::model::{Account, AccountId, AgentKind, AgentSignIn, LoginToken};
 
 use super::super::field::Field;
 use super::super::redraw::{RedrawAt, bring_into_sight};
+use super::signing_in::SignIn;
 use super::{Asking, words};
 use crate::asking::{self, Question};
 
@@ -27,12 +28,15 @@ pub(super) struct Kept {
 pub(super) struct Panel {
     pub(super) agent: AgentKind,
     pub(super) to: To,
-    pub(super) token: Field,
+    pub(super) form: Form,
     pub(super) refused: Option<String>,
-    /// It goes with the panel, so an answer to a panel that was closed, or replaced by another, lands on none.
-    connecting: Option<Task<()>>,
     reveal: bool,
     pub(super) focus: FocusHandle,
+}
+
+pub(super) enum Form {
+    Paste { token: Field, name: Option<Field>, connecting: Option<Task<()>> },
+    ChatGpt(SignIn),
 }
 
 impl Panel {
@@ -42,10 +46,13 @@ impl Panel {
 }
 
 pub(super) enum To {
-    /// Called what's typed here.
-    New { name: Field },
+    New,
     /// `held` is whether the hub holds its login, rather than it having been disconnected.
-    Account { id: AccountId, name: String, held: bool },
+    Account {
+        id: AccountId,
+        name: String,
+        held: bool,
+    },
 }
 
 impl Kept {
@@ -58,6 +65,7 @@ impl Kept {
     ) {
         (self.asking, self.settings_focus) = (asking, Some(settings_focus));
         self.redraw.set(changes_at_ms, cx);
+        self.finish_sign_in(cx);
     }
 
     pub(super) fn can_ask(&self) -> bool {
@@ -68,27 +76,24 @@ impl Kept {
         self.not_disconnected.as_ref().filter(|(of, _)| of == id).map(|(_, said)| said.as_str())
     }
 
-    pub(super) fn open_new(&mut self, agent: AgentKind, window: &mut Window, cx: &mut Context<Self>) {
-        let name = Field::new(window, cx, |input| input, Kept::connect);
-        self.open(agent, To::New { name }, window, cx);
-    }
-
-    pub(super) fn open_for(
+    pub(super) fn open(
         &mut self,
         agent: AgentKind,
-        account: &Account,
-        called: String,
+        sign_in: Option<AgentSignIn>,
+        to: To,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let to = To::Account { id: account.id.clone(), name: called, held: account.held_login.is_some() };
-        self.open(agent, to, window, cx);
-    }
-
-    fn open(&mut self, agent: AgentKind, to: To, window: &mut Window, cx: &mut Context<Self>) {
-        let token = Field::token(window, cx, Kept::connect);
+        let form = match sign_in {
+            Some(AgentSignIn::ChatGpt) => Form::ChatGpt(SignIn::default()),
+            Some(AgentSignIn::Unknown) => return,
+            None => {
+                let name = matches!(to, To::New).then(|| Field::new(window, cx, |input| input, Kept::connect));
+                Form::Paste { name, token: Field::token(window, cx, Kept::connect), connecting: None }
+            }
+        };
         let focus = cx.focus_handle();
-        self.panel = Some(Panel { agent, to, token, refused: None, connecting: None, reveal: true, focus });
+        self.panel = Some(Panel { agent, to, form, refused: None, reveal: true, focus });
         self.not_disconnected = None;
         cx.notify();
     }
@@ -110,11 +115,8 @@ impl Kept {
 
     pub(super) fn can_connect(&self, cx: &App) -> bool {
         let Some(panel) = &self.panel else { return false };
-        let named = match &panel.to {
-            To::New { name } => name.filled(cx),
-            To::Account { .. } => true,
-        };
-        self.can_ask() && panel.connecting.is_none() && panel.token.filled(cx) && named
+        let Form::Paste { name, token, connecting } = &panel.form else { return false };
+        self.can_ask() && connecting.is_none() && token.filled(cx) && name.as_ref().is_none_or(|name| name.filled(cx))
     }
 
     pub(super) fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -122,14 +124,15 @@ impl Kept {
             return;
         }
         let (Some(asking), Some(panel)) = (self.asking.clone(), self.panel.as_mut()) else { return };
-        let token = LoginToken::new(panel.token.value(cx));
+        let Form::Paste { name, token, connecting: task } = &mut panel.form else { return };
+        let token = LoginToken::new(token.value(cx));
         let (name, account) = match &panel.to {
-            To::New { name } => (name.value(cx), None),
+            To::New => (name.as_ref().map_or_default(|name| name.value(cx)), None),
             To::Account { id, name, .. } => (name.clone(), Some(id.clone())),
         };
         let (agent, renewing) = (panel.agent, account.is_some());
         let connecting = asking.hub.ask(AccountConnect { agent, name, token, account });
-        panel.connecting = Some(cx.spawn_in(window, async move |this, cx| {
+        *task = Some(cx.spawn_in(window, async move |this, cx| {
             let answer = connecting.recv().await;
             let _ = this.update_in(cx, |this, window, cx| this.answered(answer, renewing, window, cx));
         }));
@@ -150,7 +153,9 @@ impl Kept {
             Err(said) => {
                 let token = Field::token(window, cx, Kept::connect);
                 let Some(panel) = self.panel.as_mut() else { return };
-                (panel.token, panel.refused, panel.connecting) = (token, Some(said), None);
+                if let Form::Paste { token: field, connecting, .. } = &mut panel.form {
+                    (*field, panel.refused, *connecting) = (token, Some(said), None);
+                }
                 cx.notify();
             }
         }
@@ -164,12 +169,23 @@ impl Kept {
         }
     }
 
-    pub(super) fn ask_to_disconnect(&mut self, id: AccountId, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_to_disconnect(
+        &mut self,
+        id: AccountId,
+        name: &str,
+        sign_in: Option<AgentSignIn>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.not_disconnected = None;
         let asked = Question {
             id: "disconnect-agent-account",
             title: words::disconnect_asks(name).into(),
-            says: words::DISCONNECT_SAYS.into(),
+            says: if sign_in == Some(AgentSignIn::ChatGpt) {
+                words::DISCONNECT_PLAN.into()
+            } else {
+                words::DISCONNECT_SAYS.into()
+            },
             keep: "Cancel",
             act: "Disconnect",
             removes: true,

@@ -92,13 +92,13 @@ Your Mac says only whether Full Disk Access and Screen Recording are allowed, so
 
 ## Agents
 
-The accounts your agents run under: native logins found where agents ran, and Claude logins you've given the hub. Codex uses `codex login` and Antigravity uses `agy` on the worker's machine. Their credentials stay with their CLIs; this page doesn't add or move them.
+Agents shows the logins found on the machines where your agents run and the Claude Code and [Codex](../guides/connect-codex.md) accounts you’ve connected to this hub. Antigravity uses its own login on the worker’s machine.
 
 ![Agents, with Claude Code's own login and four you've added](../../spec/screens/settings-agents.png)
 
-- **Found** has Claude Code's own login on a machine, such as this Mac's, once an agent has run under it. Roundhouse reads who it is, and never copies it, so there's nothing to do with it here.
+- **Found** has the agent’s own login on a machine, such as this Mac's, once an agent has run under it. Roundhouse reads who it is, and never copies it, so there's nothing to do with it here.
 - **Default accounts** chooses the account new chats of each supported agent use across this hub. Choose Work or Personal for Claude Code. A chat is put on the default when its agent first starts, and stays on that account when you choose another default, until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account). For a chat that isn't on an account yet, an added default takes priority over machine credentials. With no added default, the agent uses its machine's own login, and its chat stays on it once you add one, until you move it. A chat that started with nobody signed in on the machine, or with an API key, goes on the default once you add one. So does a chat from before you updated that wasn't on an account, such as one that ran under the machine's own login, when its agent next starts.
-- **Automatic,** first in the same menu, has the hub choose for each new chat instead, as [below](#put-chats-on-accounts-automatically).
+- **Automatic,** in the Claude Code menu, has the hub choose for each new chat instead, as [below](#put-chats-on-accounts-automatically).
 - **Added** has the logins you've given the hub. The chosen account has the `Default` badge. Adding or renewing another account does not change your choice. Logins you've disconnected are listed last.
 - **Each row** says how its login was made: for one found, its plan and how it's logged in, such as `Max · Claude account`, and for one you've added, its agent, such as `Claude Code`. Then it says only what else needs saying: that its login ends soon, has ended or was disconnected, or else what's left of each of its limits, as the chat's limits' card does.
 - **Rest the pointer on a row,** or move to it with **Tab**, to see its card: which day you last used the account, when its login ends, and every limit with what's left and when it starts again, even while the row warns that the login ends soon. A screen reader reads the card out as it comes to the row.
@@ -109,7 +109,11 @@ The first account you connect becomes its agent's default. When updating a hub t
 
 ### Connect an account
 
-1. Click **Connect account**.
+For Codex, choose **Connect account → Codex**, then **Continue with ChatGPT**. Choose the account and workspace in your browser and allow Roundhouse to use the plan. See [Use your ChatGPT plan with Codex](../guides/connect-codex.md).
+
+For Claude Code, follow these steps.
+
+1. Click **Connect account** and choose **Claude Code**.
 2. Copy the command it shows, `claude setup-token`, and run it in your own terminal. It signs you in through Claude's own page, and prints a token that lasts a year.
 3. Paste the token, give the account a name, and click **Connect**.
 
@@ -135,7 +139,7 @@ The installation is a row in **Added**, by its bot's name, which you make the de
 
 ### Put chats on accounts automatically
 
-Choose **Automatic** in **Default accounts** to spread new chats across the accounts you've added. As each new chat's agent starts, the hub puts it on the account with the most of its week to spare: what's left beyond what you [reserve](#reserve-part-of-an-accounts-week), for each hour until the week starts again, shared among the chats working on it. So an account whose week starts again tomorrow is used before one with more left that lasts days. An account that's used all of a limit, such as its five hours, isn't chosen, and neither is a login found on a machine. The menu says how much of each account's week is left beside it.
+For Claude Code, choose **Automatic** in **Default accounts** to spread new chats across the accounts you've added. As each new chat's agent starts, the hub puts it on the account with the most of its week to spare: what's left beyond what you [reserve](#reserve-part-of-an-accounts-week), for each hour until the week starts again, shared among the chats working on it. So an account whose week starts again tomorrow is used before one with more left that lasts days. An account that's used all of a limit, such as its five hours, isn't chosen, and neither is a login found on a machine. The menu says how much of each account's week is left beside it.
 
 A chat stays on the account it's put on until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account), and its limits' card says `Chosen automatically`. If no account has usage to spare, a new chat doesn't start, and your message isn't sent. A card at the chat's end lists the accounts, with **Start on** for those with usage left, which spends what they reserve. Choose one, then send your message again. With every account out of a limit, the card says which is back first, and when. Choose an account in the same menu to stop choosing automatically.
 
@@ -145,14 +149,15 @@ A chat stays on the account it's put on until you [move it](../guides/watch-cont
 
 ### Reserve part of an account's week
 
-**Reserve usage…**, in an added account's **…** menu, sets how much of its week you keep for yourself: none, 10%, 25%, 50% or all of its 7d limit. Choose one in the panel that opens under the row, and **Save**. [Automatic](#put-chats-on-accounts-automatically) puts no new chat on an account that's down to what it reserves, and none at all on one that reserves all of it. What's reserved is split off the start of the week's bar, which turns amber once the account is down to it. It doesn't stop a chat already on the account, and use outside Roundhouse can spend it too, so a chat says when it's [using the reserve](../guides/watch-context-and-limits.md#when-an-account-uses-its-reserve).
+**Reserve usage…**, in an added Claude account's **…** menu, sets how much of its week you keep for yourself: none, 10%, 25%, 50% or all of its 7d limit. Choose one in the panel that opens under the row, and **Save**. [Automatic](#put-chats-on-accounts-automatically) puts no new chat on an account that's down to what it reserves, and none at all on one that reserves all of it. What's reserved is split off the start of the week's bar, which turns amber once the account is down to it. It doesn't stop a chat already on the account, and use outside Roundhouse can spend it too, so a chat says when it's [using the reserve](../guides/watch-context-and-limits.md#when-an-account-uses-its-reserve).
 
 ![Reserving a quarter of an account's week, in a panel under its row](../../spec/screens/settings-agents-reserving.png)
 
 ### Renew and disconnect
 
-- **A login warns a month before it ends,** in amber, and in red once it has. Choose **Renew** in the row's **…** menu, run `claude setup-token` again for the same account, and paste the new token in the panel that opens under it. The account keeps its name, its limits and its chats.
-- **Disconnect,** in the same menu, has the hub forget the token, and asks first. The account stays, with **Connect again** in its menu, which takes pasting a token again. It doesn't revoke the token, which still works wherever else you've kept it.
+- **Codex** renews access through the hub. Choose **Renew** to sign in again to the same ChatGPT account and workspace. **Disconnect** removes the login and asks ChatGPT to revoke it. A running chat may keep working until its access expires. Choose **Connect again** to restore it.
+- **A Claude login warns a month before it ends,** in amber, and in red once it has. Choose **Renew** in the row's **…** menu, run `claude setup-token` again for the same account, and paste the new token in the panel that opens under it. The account keeps its name, its limits and its chats.
+- **Disconnect** for Claude Code has the hub forget the token, and asks first. The account stays, with **Connect again** in its menu, which takes pasting a token again. It doesn't revoke the token, which still works wherever else you've kept it.
 
 ![An account's menu, with Reserve usage…, Renew and Disconnect](../../spec/screens/settings-agents-menu.png)
 

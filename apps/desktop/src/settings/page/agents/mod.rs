@@ -11,6 +11,7 @@ mod kept;
 mod panel;
 mod reserving;
 mod row;
+mod signing_in;
 #[cfg(test)]
 mod tests;
 mod words;

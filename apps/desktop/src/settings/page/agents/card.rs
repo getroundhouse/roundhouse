@@ -29,7 +29,7 @@ pub(super) fn card(
             (name, limit, reserve)
         })
         .collect();
-    let none_heard = heard.is_empty();
+    let none_heard = heard.is_empty() && !words::on_plan(records, account);
     if lines.is_empty() && limits.is_empty() && !none_heard {
         return None;
     }

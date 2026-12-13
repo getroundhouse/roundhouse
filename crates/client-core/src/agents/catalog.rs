@@ -33,7 +33,7 @@ impl Agents {
     }
 
     pub fn with_logins(&self) -> impl Iterator<Item = &AgentDescription> {
-        self.named().filter(|agent| agent.login.is_some())
+        self.named().filter(|agent| agent.accepts_login())
     }
 
     /// `None` for a kind the hub doesn't describe, one this build can't name, and before the hub has said.

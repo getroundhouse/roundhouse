@@ -10,7 +10,9 @@ Roundhouse runs your agent’s CLI as you. For Claude, run:
 claude
 ```
 
-For Codex, run `codex login` on the machine running the workspace; for Antigravity, run `agy` there and sign in. Roundhouse uses those native sign-ins; its Agents page does not supply a Codex or Antigravity credential. If any CLI asks you to sign in, do, then send the prompt again. A chat whose agent stopped short picks up its conversation at its next prompt.
+For a [ChatGPT plan connected to the hub](../guides/connect-codex.md), check the account in **Settings → Agents**. If it’s disconnected, choose **Connect again** and sign in to the same workspace. If you declined plan access, click **Continue with ChatGPT** again and allow it.
+
+For a machine login, run `codex login` for Codex or `agy` for Antigravity on the machine running the workspace. Sign in, then send the prompt again. A chat whose agent stopped short picks up its conversation at its next prompt.
 
 ## An agent reached its usage limit
 

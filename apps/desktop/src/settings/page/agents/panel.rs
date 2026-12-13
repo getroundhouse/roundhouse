@@ -8,52 +8,28 @@ use look::{Shaped as _, Typeset as _};
 
 use super::super::field::{FIELDS_WIDTH, labelled as field};
 use super::super::panel::{Closes, button, buttons as buttons_row};
-use super::kept::{Panel, To};
+use super::kept::{Form, Panel, To};
 use super::{Drawing, words};
 
 pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &App) -> AnyElement {
-    let colors = look::colors(cx);
-    let agent = drawing.agents.of(panel.agent);
-    let login = agent.and_then(|agent| agent.login.as_ref());
-    let lasting = login.and_then(|login| login.lasts_ms).and_then(words::lasting);
-    let said = Said::of(&panel.to, agent.map(|agent| agent.name.as_str()), lasting.as_deref());
-    let token = field(
-        "Token",
-        "accounts-token",
-        &panel.token.input,
-        "Paste what it prints. Only the hub keeps it.",
-        window,
-        cx,
-    );
-    let name = match &panel.to {
-        To::New { name } => Some(field(
-            "Name",
-            "accounts-name",
-            &name.input,
-            "So you can tell it from the others. A chat under it shows this name.",
-            window,
-            cx,
-        )),
-        To::Account { .. } => None,
-    };
-    let refused = panel.refused.clone().map(|refused| {
-        let refused = SharedString::from(refused);
-        let said = div().id("accounts-refused").role(Role::Alert).aria_label(refused.clone());
-        said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
-    });
     let (kept, scroll) = (drawing.kept.clone(), drawing.scroll.clone());
     let cancel = drawing.kept.clone();
     let closes = Closes::new(move |window, cx| cancel.update(cx, |kept, cx| kept.cancel(window, cx)));
     drawing.open_panel.drawn(&closes);
-    let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
-        .roomy()
-        .heading(look::card_heading(said.title))
-        .under_heading(div().text_color(colors.text_muted).child(said.lead))
-        .children(login.map(|login| command(&login.made_with, window, cx)))
-        .child(token)
-        .children(name)
-        .children(refused)
-        .child(buttons(drawing, said.act, &closes, cx));
+    let card = match &panel.form {
+        Form::Paste { .. } => paste(drawing, panel, &closes, window, cx),
+        Form::ChatGpt(sign_in) => {
+            let (close, proceed) = (drawing.kept.clone(), drawing.kept.clone());
+            client_ui::chatgpt::panel(
+                sign_in.view(&panel.to),
+                panel.refused.clone(),
+                drawing.kept.read(cx).can_ask(),
+                move |window, cx| close.update(cx, |kept, cx| kept.cancel(window, cx)),
+                move |_, cx| proceed.update(cx, super::kept::Kept::sign_in),
+                cx,
+            )
+        }
+    };
     div()
         .id("accounts-panel")
         .track_focus(&panel.focus)
@@ -61,6 +37,42 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &
         .child(card)
         .on_prepaint(move |bounds, window, cx| kept.update(cx, |kept, _| kept.laid_out(bounds, &scroll, window)))
         .test_support()
+        .into_any_element()
+}
+
+fn paste(drawing: &Drawing<'_>, panel: &Panel, closes: &Closes, window: &Window, cx: &App) -> AnyElement {
+    let Form::Paste { token, name, .. } = &panel.form else { unreachable!() };
+    let colors = look::colors(cx);
+    let agent = drawing.agents.of(panel.agent);
+    let login = agent.and_then(|agent| agent.login.as_ref());
+    let lasting = login.and_then(|login| login.lasts_ms).and_then(words::lasting);
+    let said = Said::of(&panel.to, agent.map(|agent| agent.name.as_str()), lasting.as_deref());
+    let token =
+        field("Token", "accounts-token", &token.input, "Paste what it prints. Only the hub keeps it.", window, cx);
+    let name = name.as_ref().map(|name| {
+        field(
+            "Name",
+            "accounts-name",
+            &name.input,
+            "So you can tell it from the others. A chat under it shows this name.",
+            window,
+            cx,
+        )
+    });
+    let refused = panel.refused.clone().map(|refused| {
+        let refused = SharedString::from(refused);
+        let said = div().id("accounts-refused").role(Role::Alert).aria_label(refused.clone());
+        said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
+    });
+    look::card(look::CardKind::InPlace, look::CardWidth::Fills)
+        .roomy()
+        .heading(look::card_heading(said.title))
+        .under_heading(div().text_color(colors.text_muted).child(said.lead))
+        .children(login.map(|login| command(&login.made_with, window, cx)))
+        .child(token)
+        .children(name)
+        .children(refused)
+        .child(buttons(drawing, said.act, closes, cx))
         .into_any_element()
 }
 
@@ -75,7 +87,7 @@ impl Said {
         let lasting = lasting.map_or_default(|lasting| format!(", which lasts {lasting}"));
         let run = "Run this in a terminal, and sign in";
         match to {
-            To::New { .. } => Said {
+            To::New => Said {
                 title: "Connect an account".to_string(),
                 lead: format!(
                     "{run} when it asks. It prints a token for {}{lasting}. Roundhouse never runs it, and never sees \

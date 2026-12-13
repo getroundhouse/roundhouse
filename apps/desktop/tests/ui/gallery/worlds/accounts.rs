@@ -106,6 +106,39 @@ pub(in crate::gallery) fn found() -> Heard {
     Heard { identity: Some(identity), ..Heard::of(account) }.limited(limits)
 }
 
+pub(in crate::gallery) fn plan_login() -> TestHub {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    super::scenarios::conversation_on(&hub);
+    hold(&hub, vec![work()]);
+    hub.accounts().set_default(&claude_default(&work().account.id));
+    hub
+}
+
+pub(in crate::gallery) fn with_plan() -> TestHub {
+    let hub = plan_login();
+    let account = Account {
+        login_agent: Some(AgentKind::Codex),
+        held_login: Some(HeldLogin { connected_at_ms: NOW_MS - HOUR_MS, ends_at_ms: None }),
+        ..added("codex-login-0001", "ada@example.com")
+    };
+    hub.accounts().add(&account);
+    hub.accounts().set_default(&AccountDefault { agent: AgentKind::Codex, account: account.id, automatic: false });
+    hub
+}
+
+pub(in crate::gallery) fn plan_usage() -> TestHub {
+    let hub = with_plan();
+    super::chat_servers::on_codex(&hub);
+    hub.on_model_preflight(|_, _| Ok(super::super::codex_screens::models()));
+    let chat = hub.last_session_id().unwrap();
+    hub.update_session(&chat, |session| {
+        session.account = Some("codex-login-0001".into());
+        session.account_source = Some(AccountSource::Hub);
+    });
+    hub.say_context(&chat, super::scenarios::how_full());
+    hub
+}
+
 fn work() -> Heard {
     let account = Account {
         held_login: Some(held(NOW_MS - 21 * DAY_MS)),

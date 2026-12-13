@@ -11,8 +11,13 @@ const YEAR_MS: i64 = 365 * DAY_MS;
 /// A month, so there's time to make a new token.
 const WARNS_AT_MOST_MS: i64 = 30 * DAY_MS;
 
-pub(super) const ABOUT: &str = "The accounts agents run under: the logins found where they ran, and those given to the \
-                                hub with a token, which can be connected, renewed and disconnected.";
+pub(super) const ABOUT: &str = "Connect, renew or disconnect accounts on this hub. Sign in with ChatGPT for Codex, \
+                                paste a token for Claude Code or use the machine’s login.";
+
+pub(super) const DISCONNECT_PLAN: &str = "The hub will forget this sign-in and ask ChatGPT to revoke it. A running \
+                                          chat may keep working until its access expires. Reconnect the account or \
+                                          move its chats to keep using them. If this is the default, choose another \
+                                          account for new chats.";
 
 pub(super) const NONE_ADDED: &str = "None yet. Connect an account to add its login to this hub.";
 
@@ -88,12 +93,20 @@ pub(super) enum Says {
     Nothing,
 }
 
+pub(super) fn on_plan(records: &Snapshot, account: &Account) -> bool {
+    account.login_agent.and_then(|kind| records.agents().of(kind)).and_then(|agent| agent.sign_in)
+        == Some(protocol::model::AgentSignIn::ChatGpt)
+}
+
 pub(super) fn says(records: &Snapshot, account: &Account, standing: Option<&Standing>, now_ms: i64) -> Says {
     match standing {
         Some(Standing::EndingSoon(said)) => return Says::Standing(said.clone(), Tone::Warning),
         Some(Standing::Ended(said)) => return Says::Standing(said.clone(), Tone::Problem),
         Some(Standing::Disconnected) => return Says::Standing("Disconnected".to_string(), Tone::Plain),
         Some(Standing::Held(_)) | None => {}
+    }
+    if on_plan(records, account) {
+        return Says::Standing("Using ChatGPT plan".to_string(), Tone::Plain);
     }
     let heard = records.account_limits(account).0;
     if heard.is_empty() {

@@ -161,6 +161,13 @@ fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, window: &Window, cx: &App) 
         v_flex().id("account").flex_1().min_w_0().gap(look::Space::XSmall).children(who).children(how).test_support();
     let move_button = usage.moves.as_ref().map(|moves| moving::button(moves, hold));
     let said = h_flex().items_center().gap(look::Space::Medium).child(said).children(move_button);
+    if usage.account.held_login.is_some()
+        && usage.account.login_agent.and_then(|kind| usage.records.agents().of(kind)).and_then(|agent| agent.sign_in)
+            == Some(protocol::model::AgentSignIn::ChatGpt)
+    {
+        let plan = client_ui::chatgpt::usage(window, cx);
+        return Some(v_flex().gap(look::Space::Small).child(said).child(plan).into_any_element());
+    }
     Some(said.into_any_element())
 }
 
