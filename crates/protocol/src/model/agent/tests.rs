@@ -1,11 +1,12 @@
 use serde_json::json;
 
 use super::*;
-use crate::capability::approvals::{ApprovalMode, Unasked};
-use crate::capability::settings::{Effort, ModelCatalog, Models, Settings};
+use crate::capability::approvals::{ApprovalMode, ModeChoice, Modes, Unasked};
+use crate::capability::settings::{Effort, ModelCatalog, ModelOffer, Models, Settings};
 use crate::fixtures::offer;
 
 const OPUS: ModelName = ModelName::named("opus");
+const SONNET: ModelName = ModelName::named("sonnet");
 const HAIKU: ModelName = ModelName::named("haiku");
 
 /// An agent offered Opus at two levels and Haiku at one, starting a chat on Opus at High, with plan mode as well as
@@ -54,6 +55,94 @@ fn a_chat_is_given_only_an_effort_and_a_mode_its_agent_is_offered_and_any_model(
     assert_eq!(described().default_mode(), Some(crate::fixtures::full_access()));
     let speedy = Settings { speed: Some(crate::capability::settings::Speed::Fast), ..Settings::default() };
     assert_eq!(agent.takes(&speedy), Err(NotOffered::Settings), "a setting it doesn't claim");
+}
+
+/// Claude offered Opus at five levels, starting a chat on it at Extra high, Sonnet at the same five, starting at High,
+/// and Haiku with no effort, in full access with plan mode as well.
+fn offering_three() -> AgentDescription {
+    let efforts = [Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max];
+    let no_effort =
+        ModelOffer { efforts: Vec::new(), default_effort: None, ..offer("haiku", "Haiku", &[], Effort::Low) };
+    let offered = vec![
+        offer("opus", "Opus", &efforts, Effort::Xhigh),
+        offer("sonnet", "Sonnet", &efforts, Effort::High),
+        no_effort,
+    ];
+    let mut claude = crate::fixtures::claude();
+    claude.capabilities.settings.models = Some(Models::Static(ModelCatalog { offered, default_model: Some(OPUS) }));
+    claude
+}
+
+#[test]
+fn a_model_an_effort_or_a_mode_the_agent_doesnt_offer_is_refused_in_words_that_say_what_it_offers() {
+    let claude = offering_three();
+    let mut planless = offering_three();
+    planless.capabilities.approvals.modes.as_mut().unwrap().others.clear();
+    let mut codex = AgentDescription { kind: AgentKind::Codex, ..offering_three() };
+    codex.capabilities.settings.models = Some(Models::Discoverable);
+    let asks_first = ApprovalMode { unasked: Unasked::Reads, ..crate::fixtures::full_access() };
+    let mut starts_asking = offering_three();
+    starts_asking.capabilities.approvals.modes = Some(Modes { default: asks_first, others: Vec::new() });
+    let turbo = Effort::parse("turbo").unwrap();
+
+    let refused = [
+        (&claude, Some(ModelName::named("opus-4")), None, None),
+        (&claude, None, Some(turbo), None),
+        (&claude, Some(HAIKU), Some(Effort::High), None),
+        (&planless, None, None, Some(ModeChoice::Plan)),
+        (&codex, Some(OPUS), None, None),
+        (&claude, None, None, Some(ModeChoice::Unknown)),
+        (&claude, Some(SONNET), Some(Effort::Unknown), None),
+        (&starts_asking, None, None, Some(ModeChoice::Plan)),
+        (&described(), Some(ModelName::named("opus-4")), None, None),
+        (&described(), Some(HAIKU), Some(Effort::Max), None),
+    ]
+    .map(|(agent, model, effort, mode)| agent.settings_for(model, effort, mode).unwrap_err().to_string());
+
+    assert_eq!(
+        refused,
+        [
+            "claude doesn't offer opus-4 in this project. It offers opus, sonnet and haiku. Leave model out for opus.",
+            "opus doesn't take the effort turbo. It takes low, medium, high, xhigh and max. Leave effort out for xhigh.",
+            "haiku takes no effort, so leave effort out.",
+            "claude has no plan mode. Leave mode out for full_access.",
+            "Roundhouse couldn't read which models codex offers in this project. Try again later.",
+            "claude has no such mode. Leave mode out for full_access.",
+            "sonnet doesn't take that effort. It takes low, medium, high, xhigh and max. Leave effort out for high.",
+            "claude has no plan mode.",
+            "claude doesn't offer opus-4 in this project. It offers opus and haiku. Leave model out for opus.",
+            "haiku doesn't take the effort max. It takes low. Leave effort out for low.",
+        ]
+    );
+}
+
+#[test]
+fn what_is_left_out_is_what_a_chat_that_names_nothing_starts_on_and_an_effort_left_out_is_the_models_default() {
+    let claude = offering_three();
+    let named = |model, effort, mode| claude.settings_for(model, effort, mode).unwrap();
+    let plan = crate::fixtures::plan_mode();
+
+    let chosen = [
+        named(None, None, None),
+        named(Some(SONNET), None, None),
+        named(None, Some(Effort::Low), Some(ModeChoice::Plan)),
+        named(Some(HAIKU), None, Some(ModeChoice::FullAccess)),
+    ];
+
+    let settings =
+        |model, effort, mode| Settings { model: Some(model), effort: Some(effort), mode, ..Settings::default() };
+    assert_eq!(
+        chosen,
+        [
+            claude.defaults(),
+            settings(SONNET, Effort::High, claude.default_mode()),
+            settings(OPUS, Effort::Low, Some(plan)),
+            settings(HAIKU, Effort::Unset, Some(crate::fixtures::full_access())),
+        ]
+    );
+    for each in &chosen {
+        assert_eq!(claude.takes(each), Ok(()), "{each:?}");
+    }
 }
 
 #[test]

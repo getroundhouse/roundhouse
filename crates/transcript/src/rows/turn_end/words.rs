@@ -21,8 +21,7 @@ fn names(models: &[ModelName]) -> Option<String> {
             names.push(name);
         }
     }
-    let last = names.pop()?;
-    Some(if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) })
+    protocol::words::listed(names.iter().map(String::as_str))
 }
 
 pub(super) struct Moment {

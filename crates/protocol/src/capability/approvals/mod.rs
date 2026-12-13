@@ -9,7 +9,7 @@ mod verdicts;
 
 pub use claims::{Capability, Claims, Requests};
 pub use decision::{AfterDenial, Decision, DecisionPart, Lasts, Remember};
-pub use modes::{ApprovalMode, Beyond, Modes, Sandbox, Unasked};
+pub use modes::{ApprovalMode, Beyond, ModeChoice, Modes, Sandbox, Unasked};
 pub use request::{Access, Asks, NetworkProtocol, Request};
 pub use rules::{Covers, Kept, Rule, RuleEffect};
 pub use verdicts::{Allowed, Denied, DeniedBy, Risk, Verdict};
