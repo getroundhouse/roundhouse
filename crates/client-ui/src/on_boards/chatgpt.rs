@@ -42,8 +42,17 @@ pub fn chatgpt(view: PlanView) -> Undecided {
                 ));
             }
         }
-        let mut panel =
-            look::card(look::CardKind::Inset, look::CardWidth::Fills).roomy().heading(look::card_heading(title));
+        let panel = look::card(look::CardKind::Inset, look::CardWidth::Fills).roomy();
+        if matches!(view, PlanView::Connect) {
+            let row = h_flex()
+                .w_full()
+                .flex_wrap()
+                .gap(Space::Large)
+                .child(div().min_w_0().emphasis().child(title))
+                .child(buttons.flex_none().ml_auto());
+            return panel.child(row).into_any_element();
+        }
+        let mut panel = panel.heading(look::card_heading(title));
         if let Some(lead) = lead {
             panel = panel.under_heading(div().text_color(colors.text_muted).child(lead));
         }

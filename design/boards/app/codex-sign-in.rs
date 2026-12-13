@@ -14,7 +14,7 @@ pub fn codex_sign_in() -> Board {
             screen("plan-menu").built("codex").window().ring(861, 554, 189, 122).id("menu"),
         ]),
         section("2. Choose Codex").id("open").of([
-            says("An inset panel opens above the accounts. Its edge separates it from the next row. The list scrolls to show it. Continue with ChatGPT opens the browser."),
+            says("The list scrolls to show an inset panel above the accounts. The title and buttons share one line. When space is tight, the buttons move together below the title. Continue with ChatGPT opens the browser."),
             screen("plan-connect").built("codex").window().id("inline"),
         ]),
         section("3. Sign in").id("sign-in").of([
