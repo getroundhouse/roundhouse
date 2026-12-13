@@ -8,7 +8,7 @@ use crate::store::{Ended, Move, Told, ToldProblem};
 
 fn archive(store: &Store) -> protocol::model::Workspace {
     store.start_move(&"w".into(), Move::Archive).unwrap().expect("it was ready");
-    store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap()
+    store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap().0
 }
 
 fn follow(id: &str) -> Follow {

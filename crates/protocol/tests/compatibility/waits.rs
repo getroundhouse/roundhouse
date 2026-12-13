@@ -69,7 +69,7 @@ fn a_follow_of_pull_requests_keeps_the_form_a_wait_had_with_its_kind() {
             r#""until":"required_checks"}"#,
         ),
     );
-    let newer = r#"{"id":"a","session_id":"s","workspace_id":"w","started_at_ms":1,"told_by":"queue","kind":"start","workspace":"w-lisbon"}"#;
+    let newer = r#"{"id":"a","session_id":"s","workspace_id":"w","started_at_ms":1,"told_by":"queue","kind":"a_schedule","at_ms":5}"#;
     let unknown = Follow { call: None, told_by: ToldBy::Queue, of: FollowOf::Unknown, ..open.clone() };
     assert_eq!(serde_json::from_str::<Follow>(newer).unwrap(), unknown);
     let before =
@@ -77,7 +77,31 @@ fn a_follow_of_pull_requests_keeps_the_form_a_wait_had_with_its_kind() {
     assert_eq!(serde_json::from_str::<Follow>(before).unwrap(), open, "one with no kind");
 }
 
-/// As a wait's were, which are also how the store keeps them, in the `until` and `ended` columns of `follows`.
+/// As `start_workspace`'s answer carries it, with the started workspace beside the follow's own fields, and with how it
+/// ended.
+#[test]
+fn a_follow_of_a_start_keeps_its_form() {
+    let open = Follow { call: Some("toolu_01AbC".into()), ..protocol::fixtures::start_follow("f-1", "w-lisbon") };
+    let ended = Follow { ended: Some(FollowEnded { at_ms: 9, how: FollowEnd::PromptTaken }), ..open.clone() };
+
+    keeps_its_form(
+        &open,
+        concat!(
+            r#"{"id":"f-1","session_id":"s","workspace_id":"w","call":"toolu_01AbC","started_at_ms":1,"#,
+            r#""told_by":"queue","kind":"start","workspace":"w-lisbon"}"#,
+        ),
+    );
+    keeps_its_form(
+        &ended,
+        concat!(
+            r#"{"id":"f-1","session_id":"s","workspace_id":"w","call":"toolu_01AbC","started_at_ms":1,"#,
+            r#""ended":{"at_ms":9,"how":"prompt_taken"},"told_by":"queue","kind":"start","workspace":"w-lisbon"}"#,
+        ),
+    );
+}
+
+/// As a wait's were, which are also how the store keeps them, in the `until` and `ended` columns of `follows`. A
+/// start's ends are kept the same way.
 #[test]
 fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
     let untils = [
@@ -104,6 +128,9 @@ fn a_follows_conditions_and_endings_keep_the_names_a_waits_had() {
         (FollowEnd::Cancelled, "cancelled"),
         (FollowEnd::CalledOffByPerson, "called_off_by_person"),
         (FollowEnd::Replaced, "replaced"),
+        (FollowEnd::PromptTaken, "prompt_taken"),
+        (FollowEnd::PromptNotTaken, "prompt_not_taken"),
+        (FollowEnd::NotMade, "not_made"),
     ];
 
     for (until, name) in untils {

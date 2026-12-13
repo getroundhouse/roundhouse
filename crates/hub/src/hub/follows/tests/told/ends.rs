@@ -129,7 +129,7 @@ async fn an_end_about_every_pull_request_names_those_it_was_asked_to_follow() {
     let seven = || vec![PullRequestNumber::try_from(7).unwrap()];
     let reached = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: seven() };
     let ends = [
-        FollowNews::StoppedByPerson { pull_requests: seven() },
+        FollowNews::StoppedByPerson { pull_requests: seven(), workspace: None },
         reached,
         FollowNews::TimedOut { pull_requests: seven() },
     ];

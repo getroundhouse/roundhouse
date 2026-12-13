@@ -347,10 +347,10 @@ impl LiveSession {
         let hub = self.hub()?;
         let closed_at = hub.now_ms();
         let id = self.id.clone();
-        {
+        let told = {
             // An agent being started right now either finishes first, and is stopped below, or sees this.
             let starts = self.configuring.lock().await;
-            let let_go_of = hub.blocking(move |store| store.set_session_closed(&id, Some(closed_at))).await?;
+            let (let_go_of, told) = hub.blocking(move |store| store.set_session_closed(&id, Some(closed_at))).await?;
             self.state.lock().closed_at_ms = Some(closed_at);
             // Closing it ended its waits, whose records keep what they last read from now, and which may have been
             // keeping the machine awake.
@@ -366,11 +366,13 @@ impl LiveSession {
                     "Couldn't take a closed chat's waits off its list"
                 );
             }
-        }
+            told
+        };
         // Past anything in the queue, so a prompt waiting on setup can't outlive this. It's closed whether
         // or not the agent stopped cleanly, so everyone hears that first.
         let stopped = self.handle_stop().await;
         let announced = self.announce(&hub).await;
+        hub.after_judging(told).await;
         stopped?;
         announced
     }

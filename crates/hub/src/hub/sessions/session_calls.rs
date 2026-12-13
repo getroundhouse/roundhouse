@@ -233,11 +233,12 @@ impl Hub {
     /// nothing of it is brought into memory only to be let go.
     pub(crate) async fn session_close(self: &Arc<Self>, id: SessionId) -> Result<Session, ApiError> {
         let owned = id.clone();
-        let Some((was, rev)) = self.blocking(move |store| store.delete_unused_session(&owned)).await? else {
+        let Some((was, rev, told)) = self.blocking(move |store| store.delete_unused_session(&owned)).await? else {
             return self.live_session(&id).await?.close().await;
         };
         let forgotten = self.sessions.lock().forget(&id);
         self.notify(HubNotice::Removed { record: RecordKey::Session { id: id.clone() }, rev });
+        self.after_judging(told).await;
         if let Some(session) = forgotten {
             session.end().await;
         }

@@ -17,7 +17,7 @@ columns! {
     /// `ask_key` is written but never read, since only finding a follow by it needs it.
     pub(super) struct FollowColumns {
         id, session_id, workspace_id, number, call, until, started_at_ms, ended_at_ms, ended, watch, told_by, told,
-        kind,
+        kind, followed,
     }
     written as FollowValues with { ask_key }
 }
@@ -124,7 +124,7 @@ impl Store {
 }
 
 /// Inserts `follow`, knowing `told`, on `tx`, if its chat is open in a ready workspace, and returns it as it's kept.
-pub(super) fn insert_on(
+pub(in crate::store) fn insert_on(
     tx: &Connection,
     follow: &Follow,
     told: &Told,
@@ -140,7 +140,7 @@ pub(super) fn insert_on(
         return Err(StoreError::NotFound { kind: "open chat in a ready workspace", id: follow.session_id.to_string() });
     }
     let watch = kept_watch(follow);
-    let KindColumns { kind, number, until } = kind_columns(follow);
+    let KindColumns { kind, number, until, followed } = kind_columns(follow);
     let values = FollowValues {
         id: &follow.id.as_str(),
         session_id: &follow.session_id.as_str(),
@@ -155,6 +155,7 @@ pub(super) fn insert_on(
         told_by: &text_of(&follow.told_by),
         told: &serde_json::to_string(told)?,
         kind: &text_of(&kind),
+        followed: &followed.as_ref().map(WorkspaceId::as_str),
         ask_key: &key.map(AskKey::as_str),
     };
     tx.prepare_cached(&format!("INSERT INTO follows {}", FollowValues::INSERT))?.execute(values.params())?;
@@ -198,7 +199,7 @@ fn call_off_on(
 }
 
 /// Those open `which` picks, with what each has told.
-pub(super) fn open_follows_on(
+pub(in crate::store) fn open_follows_on(
     tx: &Connection,
     which: &str,
     params: impl Params,
@@ -248,7 +249,7 @@ fn follow_by_call(conn: &Connection, session_id: &SessionId, call: &ToolUseId) -
     Ok(query.query_row([session_id.as_str(), call.as_str()], follow_from_row).optional()?)
 }
 
-pub(super) fn follow_by_key(
+pub(in crate::store) fn follow_by_key(
     conn: &Connection,
     session_id: &SessionId,
     key: &AskKey,

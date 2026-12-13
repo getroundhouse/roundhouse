@@ -15,7 +15,7 @@ pub enum PromptFrom {
     ProposalResponse { proposal: ProposalId, revision: RevisionNumber },
     /// The hub telling the agent what happened on one of the chat's follows told through its queue.
     Follow { follow: FollowId, news: FollowNews },
-    /// Another chat's agent wrote it, such as the brief of a workspace that chat started. It's drawn as its text, as
+    /// Another chat's agent wrote it, such as the prompt of a workspace that chat started. It's drawn as its text, as
     /// the person's is. The agent is handed a line naming the chat, in the prompt's hidden context.
     Session { session: SessionId },
     /// One this build doesn't know, from a newer hub, which isn't the person's.

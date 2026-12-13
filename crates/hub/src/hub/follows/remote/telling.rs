@@ -11,7 +11,7 @@ use super::{Arc, Hub};
 use crate::store::Judged;
 
 impl Hub {
-    pub(super) async fn after_judging(self: &Arc<Self>, Judged { changed, chats }: Judged) {
+    pub(crate) async fn after_judging(self: &Arc<Self>, Judged { changed, chats, unqueued }: Judged) {
         let ended: Vec<&Follow> = changed.iter().filter(|follow| follow.ended.is_some()).collect();
         if !ended.is_empty() {
             self.work_changed();
@@ -29,6 +29,9 @@ impl Hub {
             let id = session.id.clone();
             self.notify(HubNotice::Session(session));
             self.send_news(&id).await;
+        }
+        for session in unqueued {
+            self.notify(HubNotice::Session(session));
         }
     }
 

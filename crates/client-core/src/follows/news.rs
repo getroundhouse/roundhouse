@@ -57,8 +57,14 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
         FollowNews::Closed { pull_request } => ending("Closed", std::slice::from_ref(pull_request)),
         FollowNews::Gone { pull_request } => ending("Gone from GitHub", std::slice::from_ref(pull_request)),
         FollowNews::TimedOut { pull_requests } => stopped("time ran out", pull_requests),
-        FollowNews::StoppedByPerson { pull_requests } => stopped("by you", pull_requests),
-        FollowNews::Unknown => return None,
+        FollowNews::StoppedByPerson { pull_requests, .. } => stopped("by you", pull_requests),
+        // A start's news says the hub's text, as news this build doesn't know does, until #3759 draws its lines.
+        FollowNews::PromptTaken { .. }
+        | FollowNews::PromptDropped { .. }
+        | FollowNews::ChatNotStarted { .. }
+        | FollowNews::NotMade { .. }
+        | FollowNews::CutOff { .. }
+        | FollowNews::Unknown => return None,
     })
 }
 

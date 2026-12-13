@@ -98,7 +98,7 @@ fn insert_one(
         encoded,
     ])?;
     let _ = note_sent(tx, session_id, ts_ms, None, body, None)?;
-    let _ = note_prompts(tx, session_id, seq, body)?;
+    let _ = note_prompts(tx, session_id, (seq, ts_ms), body)?;
     let _ = note_approvals(tx, session_id, seq, body)?;
     let event = SessionEvent {
         session_id: session_id.clone(),

@@ -7,8 +7,8 @@ use protocol::client::{ClientFrame, ClientRequest, agent};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{
-    AttachmentId, FollowNews, FollowUntil, Place, PromptLine, PullRequestNumber, QueuedCompaction, QueuedPrompt,
-    RevisionNumber, Seq,
+    AttachmentId, FollowNews, FollowUntil, Place, PromptDrop, PromptLine, PullRequestNumber, QueuedCompaction,
+    QueuedPrompt, RevisionNumber, Seq, SetupStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
@@ -219,14 +219,74 @@ fn the_news_of_a_follow_keeps_its_form() {
             json!({"happened": "timed_out", "pull_requests": [7]}),
         ),
         (
-            FollowNews::StoppedByPerson { pull_requests: vec![pull_request()] },
+            FollowNews::StoppedByPerson { pull_requests: vec![pull_request()], workspace: None },
             json!({"happened": "stopped_by_person", "pull_requests": [7]}),
         ),
     ];
 
     for (news, form) in every {
-        let from = PromptFrom::Follow { follow: "f".into(), news };
-        keeps_its_json_form(&json!({"from": "follow", "follow": "f", "news": form}), &from);
+        keeps_its_form_as_news(news, &form);
+    }
+}
+
+fn keeps_its_form_as_news(news: FollowNews, form: &serde_json::Value) {
+    let from = PromptFrom::Follow { follow: "f".into(), news };
+    keeps_its_json_form(&json!({"from": "follow", "follow": "f", "news": form}), &from);
+}
+
+/// As the news of a follow of pull requests does.
+#[test]
+fn the_news_of_a_starts_follow_keeps_its_form() {
+    let every = [
+        (
+            FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace: Some("w-lisbon".into()) },
+            json!({"happened": "stopped_by_person", "pull_requests": [], "workspace": "w-lisbon"}),
+        ),
+        (
+            FollowNews::PromptTaken {
+                workspace: "w-lisbon".into(),
+                session: "s-lisbon".into(),
+                setup: SetupStatus::Failed { code: Some(1) },
+            },
+            json!({"happened": "prompt_taken", "workspace": "w-lisbon", "session": "s-lisbon",
+                "setup": {"state": "failed", "code": 1}}),
+        ),
+        (
+            FollowNews::PromptDropped { workspace: "w-lisbon".into(), session: None, why: PromptDrop::Archived },
+            json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "why": "archived"}),
+        ),
+        (
+            FollowNews::ChatNotStarted { workspace: "w-lisbon".into(), why: "the store couldn't be written".into() },
+            json!({"happened": "chat_not_started", "workspace": "w-lisbon", "why": "the store couldn't be written"}),
+        ),
+        (
+            FollowNews::NotMade {
+                workspace: "w-lisbon".into(),
+                name: "lisbon".into(),
+                why: "couldn't find origin/nope".into(),
+            },
+            json!({"happened": "not_made", "workspace": "w-lisbon", "name": "lisbon",
+                "why": "couldn't find origin/nope"}),
+        ),
+        (
+            FollowNews::CutOff { workspace: "w-lisbon".into(), name: "lisbon".into() },
+            json!({"happened": "cut_off", "workspace": "w-lisbon", "name": "lisbon"}),
+        ),
+    ];
+
+    for (news, form) in every {
+        keeps_its_form_as_news(news, &form);
+    }
+    let drops = [
+        (PromptDrop::Archived, "archived"),
+        (PromptDrop::ChatClosed, "chat_closed"),
+        (PromptDrop::Removed, "removed"),
+        (PromptDrop::NotTaken, "not_taken"),
+    ];
+    for (why, name) in drops {
+        let dropped = FollowNews::PromptDropped { workspace: "w-lisbon".into(), session: Some("s-lisbon".into()), why };
+        let form = json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "session": "s-lisbon", "why": name});
+        keeps_its_json_form(&form, &dropped);
     }
 }
 
@@ -254,6 +314,14 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
             json!({"happened": "reached", "until": "deployed"}),
             FollowNews::Reached { until: FollowUntil::Unknown, pull_requests: Vec::new() },
         ),
+        (
+            json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "session": "s-lisbon", "why": "expired"}),
+            FollowNews::PromptDropped {
+                workspace: "w-lisbon".into(),
+                session: Some("s-lisbon".into()),
+                why: PromptDrop::Unknown,
+            },
+        ),
     ];
     for (news, reads_as) in newer {
         let newer = json!({"from": "follow", "follow": "f", "news": news});
@@ -270,23 +338,23 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
     }
 }
 
-/// As the hub queues a brief another chat's agent wrote, records it as it's sent, and lists it among the chat's
-/// prompts.
+/// As the hub queues the prompt another chat's agent wrote, under the ID of the follow of the start it was written
+/// for, records it as it's sent, and lists it among the chat's prompts.
 #[test]
 fn a_prompt_another_chat_sent_keeps_its_form() {
     let sent_by = json!({"from": "session", "session": "s-split"});
     let from = || PromptFrom::Session { session: "s-split".into() };
     let text = "Move the JSON parser";
 
-    let queued = json!({"client_msg_id": "brief:f-1", "text": text, "from": sent_by});
+    let queued = json!({"client_msg_id": "start:f-1", "text": text, "from": sent_by});
     keeps_its_json_form(
         &queued,
-        &QueuedPrompt { client_msg_id: "brief:f-1".into(), prompt: Prompt::new(text), from: from(), compaction: None },
+        &QueuedPrompt { client_msg_id: "start:f-1".into(), prompt: Prompt::new(text), from: from(), compaction: None },
     );
-    let recorded = json!({"type": "user_prompt", "client_msg_id": "brief:f-1", "text": text, "from": sent_by});
+    let recorded = json!({"type": "user_prompt", "client_msg_id": "start:f-1", "text": text, "from": sent_by});
     keeps_its_json_form(
         &recorded,
-        &EventBody::UserPrompt { client_msg_id: Some("brief:f-1".into()), prompt: Prompt::new(text), from: from() },
+        &EventBody::UserPrompt { client_msg_id: Some("start:f-1".into()), prompt: Prompt::new(text), from: from() },
     );
     let line = json!({"seq": 7, "place": 6, "text": text, "files": 0, "from": sent_by});
     keeps_its_json_form(&line, &PromptLine::new(Seq::new(7), text, 0).placed(Place::new(6)).written_by(from()));

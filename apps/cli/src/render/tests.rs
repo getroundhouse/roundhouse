@@ -191,7 +191,7 @@ fn a_follows_news_is_printed_in_the_apps_words_or_as_the_hub_wrote_it_where_this
     let told = "#12's checks failed: lint (roundhouse://follow/f).";
 
     assert_eq!(prompted(&from(failed), told, &[]), "hub: Checks failed #12: lint");
-    let stopped = FollowNews::StoppedByPerson { pull_requests: vec![numbered] };
+    let stopped = FollowNews::StoppedByPerson { pull_requests: vec![numbered], workspace: None };
     let ended = "The person stopped following #12, which ended roundhouse://follow/f.";
     assert_eq!(prompted(&from(stopped), ended, &[]), "hub: Stopped following #12 \u{b7}\u{a0}by you");
     assert_eq!(prompted(&from(FollowNews::Unknown), "Something new", &[]), "hub: Something new");

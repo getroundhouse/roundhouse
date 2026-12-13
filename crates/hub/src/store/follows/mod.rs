@@ -15,8 +15,8 @@ mod tests;
 mod asked;
 pub use asked::FollowAsked;
 mod follow_rows;
-pub(super) use follow_rows::call_off_chat_follows_on;
 use follow_rows::{FollowColumns, follow_from_row, told_from_row};
+pub(super) use follow_rows::{call_off_chat_follows_on, follow_by_key, insert_on, open_follows_on};
 mod kinds;
 
 mod remote;
@@ -25,5 +25,6 @@ mod telling;
 pub use telling::Judged;
 #[cfg(test)]
 pub(crate) use telling::prompt as news_prompt;
+pub(super) use telling::tell_on;
 mod told;
 pub use told::{StackPlace, Told, ToldOf, ToldProblem};

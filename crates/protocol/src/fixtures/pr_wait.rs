@@ -102,6 +102,20 @@ pub fn pull_request_wait(id: &str) -> Follow {
     }
 }
 
+/// The chat `s`'s follow `id` of the start of `workspace`, told through its queue, as `start_workspace` starts one.
+pub fn start_follow(id: &str, workspace: &str) -> Follow {
+    Follow {
+        id: id.into(),
+        session_id: "s".into(),
+        workspace_id: "w".into(),
+        call: Some(format!("toolu_{id}").into()),
+        started_at_ms: 1,
+        ended: None,
+        told_by: ToldBy::Queue,
+        of: FollowOf::Start { workspace: workspace.into() },
+    }
+}
+
 /// What `follow` follows, which a test of a follow of pull requests knows it is.
 pub fn pull_requests_of(follow: &Follow) -> &PullRequestFollow {
     let FollowOf::PullRequests(followed) = &follow.of else { panic!("a follow of pull requests: {follow:?}") };

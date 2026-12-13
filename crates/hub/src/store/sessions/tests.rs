@@ -92,7 +92,7 @@ fn a_session_nothing_has_been_sent_in_is_deleted_with_a_new_revision() {
     let store = store_with_session(dir.path());
     let before = store.get_session(&"s".into()).unwrap().session;
 
-    let (was, rev) = store.delete_unused_session(&"s".into()).unwrap().unwrap();
+    let (was, rev, _) = store.delete_unused_session(&"s".into()).unwrap().unwrap();
 
     assert_eq!(was, before, "it's given back as it was");
     assert!(rev > before.rev, "the feed has to announce it");
@@ -121,7 +121,7 @@ fn kept_once(what: &str, send: impl Fn(&Store)) {
     send(&store);
     let before = store.get_session(&"s".into()).unwrap().session;
 
-    assert_eq!(store.delete_unused_session(&"s".into()).unwrap(), None, "{what}");
+    assert!(store.delete_unused_session(&"s".into()).unwrap().is_none(), "{what}");
 
     assert_eq!(store.get_session(&"s".into()).unwrap().session, before, "{what} leaves it as it was");
 }

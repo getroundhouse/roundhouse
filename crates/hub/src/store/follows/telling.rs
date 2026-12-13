@@ -13,13 +13,16 @@ use super::super::queue::push_on;
 use super::super::reading::session_on;
 use super::told::Told;
 
-/// What judging follows did, for the hub to tell once it's committed.
+/// What judging follows did, or ending one in another commit, as a start's ends, for the hub to tell once it's
+/// committed.
 #[derive(Default)]
 pub struct Judged {
     /// Each follow it changed, as it is now.
     pub changed: Vec<Follow>,
     /// Each chat whose follows queued news, as the judging left it, for its agent to have at its next chance.
     pub chats: Vec<Session>,
+    /// Each chat a start's end took the start's prompt out of the queue of, as it left it, for clients to be told.
+    pub unqueued: Vec<Session>,
 }
 
 /// The chats a judging queued news in, each read once its follows are written.
@@ -39,7 +42,7 @@ impl Chats {
 /// Queues `news` of `follow` in its chat, counting each in what it has told, and keeps what it has told, on `tx`, if
 /// it's told through the queue. One told by its task tells it through its task, since an agent told both ways would
 /// hear it twice. Returns whether it changed the queue.
-pub(super) fn tell_on(
+pub(in crate::store) fn tell_on(
     tx: &Connection,
     follow: &Follow,
     told: &mut Told,
@@ -79,7 +82,7 @@ pub(crate) fn prompt(follow: &Follow, told: &mut Told, news: FollowNews) -> Queu
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::PullRequestNumber;
+    use protocol::model::{PromptDrop, PullRequestNumber, SetupStatus, WorkspaceId};
 
     use super::*;
 
@@ -97,5 +100,85 @@ mod tests {
         assert_eq!(ended.prompt.text, "#7 was closed, which ended roundhouse://follow/f.");
         assert!(!first.from.is_person());
         assert_eq!(told.count, 2);
+    }
+
+    /// The prompt telling an end of the start `f-1` says `said`.
+    fn tells(news: FollowNews, said: &str) {
+        let follow = protocol::fixtures::start_follow("f-1", "w-lisbon");
+        let told = prompt(&follow, &mut Told::default(), news).prompt.text;
+        assert_eq!(told, format!("{said}, which ended roundhouse://follow/f-1."));
+    }
+
+    #[test]
+    fn each_end_of_a_starts_prompt_says_where_it_got_to_and_which_follow_it_ended() {
+        let workspace = WorkspaceId::from("w-lisbon");
+        let taken = |setup| FollowNews::PromptTaken { workspace: workspace.clone(), session: "s-lisbon".into(), setup };
+        let dropped = |session: Option<&str>, why| FollowNews::PromptDropped {
+            workspace: workspace.clone(),
+            session: session.map(SessionId::from),
+            why,
+        };
+        let chat_in = "roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon";
+
+        tells(taken(SetupStatus::Succeeded), &format!("{chat_in} has your prompt"));
+        let failed = format!(
+            "{chat_in} has your prompt, though its setup failed (exit 1), so its agent may find things missing"
+        );
+        tells(taken(SetupStatus::Failed { code: Some(1) }), &failed);
+        let archived = "The person archived roundhouse://workspace/w-lisbon before roundhouse://chat/s-lisbon had \
+                        your prompt";
+        tells(dropped(Some("s-lisbon"), PromptDrop::Archived), archived);
+        let archived_unmade = "The person archived roundhouse://workspace/w-lisbon before its chat had your prompt";
+        tells(dropped(None, PromptDrop::Archived), archived_unmade);
+        let closed = format!("The person closed {chat_in} before its agent had your prompt");
+        tells(dropped(Some("s-lisbon"), PromptDrop::ChatClosed), &closed);
+        let removed = format!("The person took your prompt out of the queue of {chat_in}");
+        tells(dropped(Some("s-lisbon"), PromptDrop::Removed), &removed);
+        let not_taken = format!("The agent of {chat_in} couldn't take your prompt");
+        tells(dropped(Some("s-lisbon"), PromptDrop::NotTaken), &not_taken);
+    }
+
+    /// A setup with no exit code to say, and a reason a newer hub gave.
+    #[test]
+    fn an_end_of_a_starts_prompt_with_less_to_go_on_says_what_it_can() {
+        let workspace = WorkspaceId::from("w-lisbon");
+        let chat_in = "roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon";
+
+        let stopped = FollowNews::PromptTaken {
+            workspace: workspace.clone(),
+            session: "s-lisbon".into(),
+            setup: SetupStatus::Failed { code: None },
+        };
+        let said = format!(
+            "{chat_in} has your prompt, though its setup was stopped before it finished, so its agent may find things \
+             missing"
+        );
+        tells(stopped, &said);
+        let no_chat =
+            FollowNews::PromptDropped { workspace: workspace.clone(), session: None, why: PromptDrop::Removed };
+        let said = "Your prompt never reached a chat in roundhouse://workspace/w-lisbon, for a reason only a newer \
+                    Roundhouse can name";
+        tells(no_chat, said);
+        let newer = FollowNews::PromptDropped { workspace, session: Some("s-lisbon".into()), why: PromptDrop::Unknown };
+        let said =
+            format!("Your prompt never reached the agent of {chat_in}, for a reason only a newer Roundhouse can name");
+        tells(newer, &said);
+    }
+
+    #[test]
+    fn each_end_of_a_starts_workspace_says_what_happened_and_which_follow_it_ended() {
+        let (workspace, lisbon) = (WorkspaceId::from("w-lisbon"), "lisbon".to_string());
+
+        let why = "the store couldn't be written".to_string();
+        let not_started = "Roundhouse made roundhouse://workspace/w-lisbon but couldn't start its chat (the store \
+                           couldn't be written)";
+        tells(FollowNews::ChatNotStarted { workspace: workspace.clone(), why }, not_started);
+        let why = "couldn't find origin/nope".to_string();
+        let not_made = FollowNews::NotMade { workspace: workspace.clone(), name: lisbon.clone(), why };
+        tells(not_made, "Roundhouse couldn't make roundhouse://workspace/w-lisbon: couldn't find origin/nope");
+        let cut_off = FollowNews::CutOff { workspace: workspace.clone(), name: lisbon };
+        tells(cut_off, "Roundhouse restarted while making roundhouse://workspace/w-lisbon, so it's gone");
+        let stopped = FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace: Some(workspace) };
+        tells(stopped, "The person stopped following the start of roundhouse://workspace/w-lisbon");
     }
 }

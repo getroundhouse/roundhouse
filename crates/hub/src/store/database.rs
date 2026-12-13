@@ -13,6 +13,7 @@ use serde_json::Value;
 use tracing::warn;
 
 use super::columns::{At, ByColumn, Column, OneValue};
+use super::follows::Judged;
 use super::{error, schema};
 use crate::browser_sessions::HubBrowser;
 use crate::clock::Clock;
@@ -57,6 +58,8 @@ pub struct Appended {
     pub subagents: Vec<SubagentId>,
     /// The run whose claims the event, its exit, took off the session's record.
     pub claims_taken_off: Option<RunId>,
+    /// What the follow of a start told, if the event settled the start's prompt.
+    pub told: Judged,
 }
 
 pub fn now_ms() -> i64 {

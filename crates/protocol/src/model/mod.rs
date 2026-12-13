@@ -33,6 +33,7 @@ mod references;
 mod reply_heard;
 mod session;
 mod site;
+mod start_news;
 mod started_by;
 mod subagent;
 mod terminal;
@@ -109,6 +110,7 @@ pub use references::{
 pub use reply_heard::{Ending, ReplyHeard, ReplyPlace, SettledBy, SpokenThrough};
 pub use session::{AgentKind, AskingToCompact, OpenApproval, Session, SessionStatus};
 pub use site::{site, web_site};
+pub use start_news::PromptDrop;
 pub use started_by::StartedBy;
 pub use subagent::{Lately, LatelyCall, LatelyResult, Said, Subagent, SubagentStatus, TouchedSubagents};
 pub use terminal::Terminal;
