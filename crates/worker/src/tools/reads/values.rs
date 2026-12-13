@@ -1,12 +1,10 @@
 use protocol::link::Link;
-use protocol::model::{SetupStatus, StartedBy};
+use protocol::model::StartedBy;
 use protocol::prompt::PromptFrom;
 use protocol::worker::reads::TARGET_ANSWER_BYTES;
 use serde_json::{Value, json};
 
-pub(super) fn time(ms: i64) -> String {
-    format!("{:.3}", jiff::Timestamp::from_millisecond(ms).unwrap_or_default())
-}
+pub(super) use crate::tools::values::{optional, time};
 
 pub(super) fn starter(s: &StartedBy) -> String {
     match s {
@@ -23,24 +21,6 @@ pub(super) fn sender(from: &PromptFrom) -> String {
         PromptFrom::Person => "person".into(),
         PromptFrom::Unknown => "unknown".into(),
     }
-}
-
-pub(super) fn setup(s: SetupStatus) -> Value {
-    match s {
-        SetupStatus::NotStarted => json!({"state":"not_started"}),
-        SetupStatus::Running => json!({"state":"running"}),
-        SetupStatus::Succeeded => json!({"state":"succeeded"}),
-        SetupStatus::Failed { code } => optional(json!({"state":"failed","exit_code":code})),
-        SetupStatus::Unknown => json!({"state":"unknown"}),
-    }
-}
-
-/// Only for optional fields of this object. Requested lists and known absences are set separately.
-pub(super) fn optional(mut value: Value) -> Value {
-    if let Some(map) = value.as_object_mut() {
-        map.retain(|_, v| !v.is_null() && !v.as_array().is_some_and(Vec::is_empty));
-    }
-    value
 }
 
 pub(super) fn size(value: &Value) -> usize {

@@ -1,10 +1,10 @@
 use protocol::link::Link;
-use protocol::model::{MergeState, PrState, Review, SetupStatus, WorkspaceStatus};
-use protocol::worker::reads::{CachedPullRequest, ChecksRead, WorkspaceRead, WorkspacesListed};
+use protocol::model::{SetupStatus, WorkspaceStatus};
+use protocol::worker::reads::{CachedPullRequest, ChecksRead, WorkspaceRead, WorkspacesListed, setup};
 use serde_json::{Value, json};
 
 use super::chats;
-use super::values::{optional, setup, starter, time};
+use super::values::{optional, starter, time};
 
 pub(super) fn list(page: &WorkspacesListed) -> Value {
     let header = json!({"total":page.total,"matched":page.matched});
@@ -50,30 +50,11 @@ fn pull_request(cached: &CachedPullRequest) -> Value {
         CachedPullRequest::Unknown => return json!({"state":"unknown"}),
         CachedPullRequest::Found { summary } => summary,
     };
-    let state = match pr.state {
-        PrState::Open => "open",
-        PrState::Closed => "closed",
-        PrState::Merged => "merged",
-        PrState::Unknown => "unknown",
-    };
-    let merge = match pr.merge_state {
-        MergeState::Behind => "behind",
-        MergeState::Blocked => "blocked",
-        MergeState::Clean => "clean",
-        MergeState::Dirty => "dirty",
-        MergeState::Draft => "draft",
-        MergeState::HasHooks => "has_hooks",
-        MergeState::Unstable => "unstable",
-        MergeState::Computing => "computing",
-        MergeState::Unknown => "unknown",
-    };
-    let review = match pr.review {
-        Review::Approved => "approved",
-        Review::ChangesRequested => "changes_requested",
-        Review::Required => "required",
-        Review::NotRequired => "not_required",
-        Review::Unknown => "unknown",
-    };
-    optional(json!({"number":pr.number,"state":state,"draft":pr.draft,"queued":pr.queued,"merge_state":merge,
-        "review":review,"observed_at":time(pr.observed_at_ms),"checks":pr.checks.as_ref().map(checks)}))
+    let mut item = crate::tools::pull_requests::summary(pr.state, pr.merge_state, pr.review, pr.queued, pr.draft);
+    item["number"] = json!(pr.number);
+    item["observed_at"] = json!(time(pr.observed_at_ms));
+    if let Some(c) = &pr.checks {
+        item["checks"] = checks(c);
+    }
+    item
 }

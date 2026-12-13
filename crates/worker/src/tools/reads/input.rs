@@ -30,10 +30,6 @@ impl<'a> Input<'a> {
         };
         if let Some(map) = args {
             for (field, value) in map {
-                // Antigravity attaches a display label outside the tool's own arguments.
-                if field == "toolSummary" && value.is_string() {
-                    continue;
-                }
                 if schema["properties"].get(field).is_none() {
                     let message =
                         if field == "turns" { "Use get_transcript to read turns." } else { "Remove this input." };

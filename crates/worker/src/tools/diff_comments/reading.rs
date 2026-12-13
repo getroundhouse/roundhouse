@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::super::mcp::Called;
 use crate::asks::Asks;
+use crate::tools::schema::{choices, object, positive, text};
 
 pub(in super::super) const NAME: &str = "get_diff_comments";
 
@@ -16,6 +17,11 @@ const DESCRIPTION: &str = "Reads the review comments the person has left on line
 pub(in super::super) fn definition() -> Value {
     json!({
         "name": NAME,
+        "outputSchema":object(&["comments"],json!({
+            "comments":{"type":"array","items":object(&["path","line","side","text"],json!({
+                "path":text(), "line":positive(), "side":choices(&["old","new","unknown"]), "text":text()
+            }))}
+        })),
         "title": "Get the diff's comments",
         "description": DESCRIPTION,
         "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
@@ -25,19 +31,13 @@ pub(in super::super) fn definition() -> Value {
 
 pub(in super::super) async fn call(asks: &Asks, session_id: &SessionId) -> Called {
     match asks.ask(session_id.clone(), ReadDiffComments).await {
-        Ok(DiffComments { comments }) => Called::text(describe(&comments)),
-        Err(e) => Called::failed(format!("Roundhouse couldn't read the diff's comments: {}", e.message)),
+        Ok(DiffComments { comments }) => Called::record(describe(&comments)),
+        Err(e) => Called::error("read_failed", format!("Roundhouse couldn't read the diff's comments: {}", e.message)),
     }
 }
 
-/// Each on a line as Add to chat puts one in the composer, with any lines it goes on to indented under it.
-pub(super) fn describe(comments: &[DiffComment]) -> String {
-    let count = match comments.len() {
-        0 => return "There are no comments on this workspace's diff.".to_string(),
-        1 => "1 comment".to_string(),
-        n => format!("{n} comments"),
-    };
-    let mut lines = vec![format!("{count} on this workspace's diff, oldest first:")];
-    lines.extend(comments.iter().map(|comment| format!("- {}", comment.for_agent().replace('\n', "\n  "))));
-    lines.join("\n")
+pub(super) fn describe(comments: &[DiffComment]) -> Value {
+    let rows: Vec<_> =
+        comments.iter().map(|c| json!({"path":c.path,"line":c.line,"side":c.side,"text":c.text})).collect();
+    json!({"comments":rows})
 }

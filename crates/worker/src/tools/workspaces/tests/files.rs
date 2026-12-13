@@ -130,6 +130,8 @@ async fn a_start_with_a_file_it_cant_carry_asks_the_hub_nothing() {
     let called = start(&asks, &caller(&worktree(&dir)), &params(&named)).await;
 
     assert!(called.is_error);
-    assert_eq!(called.text, "Roundhouse didn't start a workspace: logs/missing.log isn't there.");
+    let error: serde_json::Value = serde_json::from_str(&called.text).unwrap();
+    assert_eq!(error["code"], "invalid_input");
+    assert_eq!(error["message"], "Roundhouse didn't start a workspace: logs/missing.log isn't there.");
     assert!(sent.try_recv().is_err(), "the hub wasn't asked");
 }

@@ -3,9 +3,10 @@
 use protocol::model::{FollowEnd, FollowEnded, FollowUntil, PullRequestFollow, PullRequestWatch};
 use serde_json::{Value, json};
 
-use super::waiting::{how, iso};
+use super::waiting::{called_off, how};
 use crate::tools::mcp::Called;
-use crate::tools::pull_requests::{counts, describe};
+use crate::tools::pull_requests::{counts, watch};
+use crate::tools::values::time as iso;
 
 pub(super) fn progress(watch: &PullRequestWatch) -> String {
     let numbers = watch.numbers().iter().map(|number| format!("#{}", number.get())).collect::<Vec<_>>().join(", ");
@@ -30,21 +31,15 @@ pub(super) fn ending(wait: &PullRequestFollow, reason: FollowEnd) -> &'static st
 
 pub(super) fn result(wait: &PullRequestFollow, ended: FollowEnded) -> Value {
     let Some(result) = wait.result(ended) else {
-        return Called::failed("This wait has no terminal result.".into()).to_json();
+        return Called::error("missing_result", "This wait has no terminal result.").to_json();
     };
-    let affected = result.watch.affected.iter().map(|n| format!("#{}", n.get())).collect::<Vec<_>>().join(", ");
-    let reason = ending(wait, result.reason);
-    let prefix =
-        if affected.is_empty() { "The wait ended".to_owned() } else { format!("The wait ended for {affected}") };
-    let mut text = format!("{prefix}: {reason}\n\n{}", describe(&result.watch.snapshot));
-    if let Some(error) = &result.watch.read_error {
-        text.push_str("\nLast read error: ");
-        text.push_str(error);
-    }
+    let mut body = watch(&result.watch);
+    body["until"] = json!(wait.until);
+    body["outcome"] = json!(result.outcome);
+    body["reason"] = json!(result.reason);
+    body["ended_at"] = json!(iso(result.ended_at_ms));
     if result.reason == FollowEnd::CalledOffByPerson {
-        text.push_str("\nDon't start another unless the person asks.");
+        body["instruction"] = json!(called_off(result.reason));
     }
-    let mut called = Called::text(text).to_json();
-    called["structuredContent"] = json!(result);
-    called
+    Called::record(body).to_json()
 }

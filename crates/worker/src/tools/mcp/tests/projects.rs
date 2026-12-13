@@ -25,7 +25,8 @@ async fn a_hub_from_before_get_project_is_said_to_need_updating_in_either_versio
         assert_eq!(asked, WorkerAsk::ReadProject, "{version}");
         let result = &answer.to_json()["result"];
         assert_eq!(result["isError"], true, "{version}");
-        let said = "Roundhouse couldn't read this project: this hub can't until it's updated.";
-        assert_eq!(result["content"][0]["text"], said, "{version}");
+        assert!(result.get("structuredContent").is_none());
+        let error: serde_json::Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(error, json!({"code":"unsupported","message":"Update the hub to read this project."}), "{version}");
     }
 }

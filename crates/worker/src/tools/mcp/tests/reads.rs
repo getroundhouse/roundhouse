@@ -60,6 +60,10 @@ async fn wrong_links_and_invalid_windows_are_refused_before_asking_the_hub() {
             "invalid_input",
         ),
         ("get_proposal", json!({"proposal":"old-id"}), "invalid_link"),
+        ("start_workspace", json!({"prompt":"read","unexpected":true}), "invalid_input"),
+        ("stop_following", json!({"follow":"wrong"}), "invalid_input"),
+        ("follow_pull_requests", json!({"pull_requests":[1],"until":"invalid"}), "invalid_input"),
+        ("list_workspaces", json!({"toolSummary":42}), "unexpected_input"),
     ] {
         let call = body("tools/call", &json!({"name":name,"arguments":args}));
         let result = &answered(&asks, &said(), &call).await.to_json()["result"];

@@ -39,9 +39,6 @@ fn lisbon() -> Workspace {
     Workspace { status: WorkspaceStatus::Creating, started_by, ..protocol::fixtures::workspace("w-lisbon") }
 }
 
-const FOLLOWING: &str = "Now following its start until its chat's agent has your prompt: roundhouse://follow/f-1. \
-    To end it early, give stop_following its link.";
-
 /// With the hub answering the one ask it's sent with `reply`, the call's text and whether it failed, as a chat in a
 /// worktree with no files calls it.
 async fn called(input: &Value, reply: Result<AskReply, ApiError>) -> (String, bool, WorkerAsk) {
@@ -77,7 +74,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
         tool["description"],
         "Starts a workspace in this project, with its own branch and a chat whose agent gets your prompt once setup \
          is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in this chat \
-         when the prompt is taken, or why it wasn't. Each call starts another workspace."
+         when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with the follow link to stop waiting."
     );
     let input = &tool["inputSchema"];
     assert_eq!(input["required"], json!(["prompt"]));
@@ -162,20 +159,13 @@ fn a_start_asked_again_once_its_follow_ended_says_how_it_ended() {
     let not_made = again(FollowEnd::NotMade, None);
     let stopped = again(FollowEnd::CalledOffByPerson, Some(lisbon()));
 
-    assert_eq!(
-        taken.text,
-        "Started roundhouse://workspace/w-lisbon. Its chat's agent has your prompt, which ended roundhouse://follow/f-1."
-    );
-    assert_eq!(
-        not_made.text,
-        "Started roundhouse://workspace/w-lisbon. Roundhouse couldn't make it, so it's gone, which ended \
-         roundhouse://follow/f-1."
-    );
-    assert_eq!(
-        stopped.text,
-        "Started roundhouse://workspace/w-lisbon. The person stopped following the start of \
-         roundhouse://workspace/w-lisbon, which ended roundhouse://follow/f-1."
-    );
+    for (result, how) in [(taken, "prompt_taken"), (not_made, "not_made"), (stopped, "called_off_by_person")] {
+        let body = result.structured.unwrap();
+        assert_eq!(body["workspace"], "roundhouse://workspace/w-lisbon");
+        assert_eq!(body["follow"], "roundhouse://follow/f-1");
+        assert_eq!(body["ended"], true);
+        assert_eq!(body["end_reason"], how);
+    }
 }
 
 /// The hub's own words, after what didn't happen, and for a hub from before it could start one, which refuses the ask
@@ -207,7 +197,9 @@ async fn each_refusal_says_the_workspace_wasnt_started_and_why() {
         let (text, failed, asked) = called(&input, Err(ApiError::new(code, hub_said))).await;
 
         assert!(failed, "{hub_said}");
-        assert_eq!(text, format!("Roundhouse didn't start a workspace: {said}"));
+        let error: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(error["code"], "refused");
+        assert_eq!(error["message"], format!("Roundhouse didn't start a workspace: {said}"));
         assert!(matches!(asked, WorkerAsk::StartWorkspace(_)));
     }
 }
@@ -220,8 +212,10 @@ async fn a_start_the_hub_doesnt_answer_within_its_time_says_not_to_start_it_agai
     let called = start(&asks, &caller(Path::new("worktree")), &params(&json!({ "prompt": "Fix it" }))).await;
 
     assert!(called.is_error);
+    let error: Value = serde_json::from_str(&called.text).unwrap();
+    assert_eq!(error["code"], "start_unconfirmed");
     assert_eq!(
-        called.text,
+        error["message"],
         "Roundhouse didn't answer within a minute, so the workspace may have been started. Don't call start_workspace \
          again for this prompt, since each call starts another. Ask the person, who sees it in the sidebar."
     );
@@ -236,5 +230,10 @@ async fn a_started_workspace_is_said_by_its_link_and_the_follow_of_its_start() {
     let (text, failed, _) = called(&choosing, Ok(AskReply::WorkspaceStarted(answer))).await;
 
     assert!(!failed);
-    assert_eq!(text, format!("Started roundhouse://workspace/w-lisbon. {FOLLOWING}"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({
+            "workspace":"roundhouse://workspace/w-lisbon","follow":"roundhouse://follow/f-1","ended":false
+        })
+    );
 }

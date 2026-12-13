@@ -32,7 +32,9 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
 
     let answered = calls::run(&client, &chat.id, START, 1);
     let [(said, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(said.starts_with("Started "), "{said}");
+    let receipt: serde_json::Value = serde_json::from_str(said).unwrap();
+    assert_eq!(receipt["ended"], false);
+    assert!(receipt["follow"].as_str().unwrap().starts_with("roundhouse://follow/"));
     wait_for_pid("the new workspace's setup to start", &sleep);
     drop(client);
     daemon.kill_hub();
@@ -40,6 +42,7 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
 
     let client = daemon.client();
     let started = client.workspace_list(false).unwrap().into_iter().find(|it| it.id != asking.id).unwrap();
+    assert_eq!(receipt["workspace"], protocol::link::Link::Workspace(started.id.clone()).to_string());
     let mut chats = Vec::new();
     wait_until("its chat", || {
         chats = client.session_list(&started.id).unwrap();

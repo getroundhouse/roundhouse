@@ -62,7 +62,7 @@ async fn a_legacy_call_uses_the_same_hub_ask_and_legacy_result() {
     assert_eq!(
         answer.to_json()["result"],
         json!({"content":[{"type":"text",
-        "text":"This workspace's branch has no pull request on GitHub."}],"isError":false})
+        "text":r#"{"pull_request":null}"#}],"isError":false,"structuredContent":{"pull_request":null}})
     );
 }
 
@@ -79,7 +79,7 @@ async fn a_legacy_client_reads_the_diffs_comments_through_the_same_hub_ask() {
     assert_eq!(asked, WorkerAsk::DiffComments);
     assert_eq!(
         answer.to_json()["result"],
-        json!({"content":[{"type":"text","text":"There are no comments on this workspace's diff."}],"isError":false})
+        json!({"content":[{"type":"text","text":r#"{"comments":[]}"#}],"isError":false,"structuredContent":{"comments":[]}})
     );
 }
 
@@ -108,9 +108,12 @@ async fn a_legacy_client_follows_and_stops_through_the_same_hub_asks() {
     assert_eq!(stopping, WorkerAsk::StopFollow(StopFollow { follow: "f1".into() }));
     let (followed, unfollowed) = (followed.to_json(), unfollowed.to_json());
     assert!(followed["result"].get("resultType").is_none());
-    let text = followed["result"]["content"][0]["text"].as_str().unwrap_or_default();
-    assert!(text.starts_with("Now following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
-    assert_eq!(unfollowed["result"]["content"][0]["text"], "Stopped following #7: roundhouse://follow/f1.");
+    for (answer, ended) in [(followed, false), (unfollowed, true)] {
+        let body = &answer["result"]["structuredContent"];
+        assert_eq!(body["follow"], "roundhouse://follow/f1");
+        assert_eq!(body["ended"], ended);
+        assert_eq!(answer["result"]["content"][0]["text"], body.to_string());
+    }
 }
 
 #[tokio::test]

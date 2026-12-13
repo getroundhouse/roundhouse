@@ -1,4 +1,5 @@
 use protocol::model::{Local, PrState, Review, Summary};
+use serde_json::json;
 
 use super::*;
 
@@ -25,60 +26,59 @@ pub(in crate::tools) fn with(mut own: OwnPullRequest, change: impl FnOnce(&mut S
 #[test]
 fn a_queued_pull_request_is_said_not_to_be_merged_yet() {
     for queue in [QueueState::AwaitingChecks, QueueState::Locked, QueueState::Mergeable, QueueState::Queued] {
-        let text = describe(Some(&with(open_pr(), |said| said.queue = Some(queue))));
+        let read = describe(Some(&with(open_pr(), |said| said.queue = Some(queue))));
 
-        assert!(text.contains("in the merge queue"), "{queue:?}: {text}");
-        assert!(text.contains("isn't merged yet"), "{queue:?}: {text}");
+        assert_eq!(read["pull_request"]["state"], "open");
+        assert_eq!(read["pull_request"]["queued"], true);
+        assert!(read["standing"].as_str().unwrap().contains("isn't merged yet"));
     }
 }
 
 #[test]
-fn it_says_what_it_is_where_it_stands_and_what_github_and_the_worktree_say() {
-    let pr = OwnPullRequest { local: Local { uncommitted: 0, ahead: 1, behind: 0 }, ..checked(open_pr(), 3, 1, 2) };
+fn the_checkout_and_github_standings_are_distinct() {
+    let own = OwnPullRequest { local: Local { uncommitted: 0, ahead: 1, behind: 0 }, ..checked(open_pr(), 3, 1, 2) };
+    let body = describe(Some(&own));
 
-    let text = describe(Some(&pr));
-
-    assert_eq!(
-        text,
-        "Pull request #605, \"Wait on pull requests\", into main: https://github.com/o/r/pull/605\n\
-         1 commit here isn't on the pull request yet, so what GitHub says is about an older commit.\n\
-         Checks on its newest commit: 3 passed, 1 failed, 2 running.\n\
-         Review: approved.\n\
-         GitHub's merge state: CLEAN.\n\
-         This worktree: 0 files changed and not committed, 1 commit not pushed, and 0 commits on the pull request \
-         that aren't here."
-    );
+    let pr = &body["pull_request"];
+    assert_eq!(pr["title"], "Wait on pull requests");
+    assert_eq!(pr["number"], 605);
+    assert_eq!(pr["review"], "approved");
+    assert_eq!(pr["base_branch"], "main");
+    assert_eq!(pr["merge_state"], "clean");
+    assert_eq!(pr["checks"]["items"].as_array().unwrap().len(), 6);
+    assert_eq!(body["worktree"], json!({"uncommitted":0,"ahead":1,"behind":0}));
+    assert!(body["standing"].as_str().unwrap().contains("older commit"));
 }
 
-/// Its checks not read yet, as just after a chip's read found it, it says so rather than none.
 #[test]
-fn checks_not_read_yet_are_said_to_be() {
+fn unread_checks_are_distinct_from_no_checks() {
     let mut pr = open_pr();
     pr.pull_request.checks = None;
 
-    let text = describe(Some(&pr));
-
-    assert!(text.contains("Roundhouse hasn't read its checks yet"), "{text}");
-    assert!(text.contains("Checks on its newest commit: not read yet."), "{text}");
+    let body = describe(Some(&pr));
+    assert!(body["standing"].as_str().unwrap().contains("hasn't read its checks yet"));
+    assert!(body["pull_request"].get("checks").is_none());
+    let empty = describe(Some(&checked(pr, 0, 0, 0)));
+    assert_eq!(empty["pull_request"]["checks"]["items"], json!([]));
 }
 
 #[test]
-fn a_pull_request_thats_done_says_only_so() {
-    let merged = describe(Some(&with(open_pr(), |said| said.state = PrState::Merged)));
-    let closed = describe(Some(&with(open_pr(), |said| said.state = PrState::Closed)));
-
-    assert!(merged.ends_with("\nIt's merged."), "{merged}");
-    assert!(closed.ends_with("\nIt's closed, without being merged."), "{closed}");
+fn a_closed_or_merged_pull_request_has_no_local_comparison() {
+    for (state, name) in [(PrState::Merged, "merged"), (PrState::Closed, "closed")] {
+        let read = describe(Some(&with(open_pr(), |said| said.state = state)));
+        assert_eq!(read["pull_request"]["state"], name);
+        assert!(read.get("worktree").is_none());
+    }
 }
 
 #[test]
 fn a_branch_without_one_says_so() {
-    assert_eq!(describe(None), "This workspace's branch has no pull request on GitHub.");
+    assert_eq!(describe(None), json!({"pull_request":null}));
 }
 
 #[test]
 fn checks_still_running_say_how_many_are_done() {
-    let text = describe(Some(&checked(open_pr(), 2, 0, 3)));
+    let body = describe(Some(&checked(open_pr(), 2, 0, 3)));
 
-    assert!(text.contains("Its checks are still running: 2 of 5 are done."), "{text}");
+    assert_eq!(body["standing"], "Its checks are still running: 2 of 5 are done.");
 }

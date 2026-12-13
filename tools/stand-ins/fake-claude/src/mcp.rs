@@ -170,19 +170,13 @@ fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<
     }
     let text = result["content"][0]["text"].as_str().ok_or(format!("{} said nothing", server.name))?;
     let is_error = result["isError"].as_bool().unwrap_or(false);
-    // Check Roundhouse's actual answers against the schemas this connection discovered.
-    if server.name == SERVER
-        && !is_error
-        && let Some(schema) = definition.get("outputSchema")
-    {
-        let record = &result["structuredContent"];
-        let validator = jsonschema::validator_for(schema).map_err(|e| format!("{tool} schema: {e}"))?;
-        validator.validate(record).map_err(|e| format!("{tool} at {}: {e}", e.instance_path()))?;
-        if serde_json::from_str::<Value>(text).as_ref().ok() != Some(record) {
-            return Err(format!("{tool} returned different text and structured content"));
-        }
-    }
     let content = result["content"].as_array().map_or_default(Vec::as_slice);
+    if server.name == SERVER {
+        if content.len() != 1 || content[0]["type"] != "text" {
+            return Err(format!("{tool} must return one text block"));
+        }
+        check_answer(tool, definition, &result, text, is_error)?;
+    }
     if content.len() > 1 {
         let blocks = content.iter().map(|block| match block["type"].as_str() {
             Some("image") => json!({ "type": "image",
@@ -192,6 +186,24 @@ fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<
         return Ok(Answered::Blocks(blocks.collect(), is_error));
     }
     Ok(Answered::Result(text.to_string(), is_error))
+}
+
+/// Check the answer against what this connection discovered, before simulating a text-only client.
+fn check_answer(tool: &str, definition: &Value, result: &Value, text: &str, failed: bool) -> Result<(), String> {
+    let body: Value = serde_json::from_str(text).map_err(|e| format!("{tool} returned invalid JSON: {e}"))?;
+    if failed {
+        if result.get("structuredContent").is_some() || !body["code"].is_string() || !body["message"].is_string() {
+            return Err(format!("{tool} needs a code and message in text only"));
+        }
+        return Ok(());
+    }
+    let record = &result["structuredContent"];
+    if body != *record {
+        return Err(format!("{tool} returned different text and structured content"));
+    }
+    let validator =
+        jsonschema::validator_for(&definition["outputSchema"]).map_err(|e| format!("{tool} schema: {e}"))?;
+    validator.validate(record).map_err(|e| format!("{tool} at {}: {e}", e.instance_path()))
 }
 
 /// Kept beside the conversation until the task ends, as the real CLI keeps one, so `--resume` follows it again.

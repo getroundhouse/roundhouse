@@ -8,6 +8,9 @@ use crate::asks::Asks;
 mod tests;
 
 mod calls;
+mod records;
+pub(super) mod schemas;
 #[cfg(test)]
 use calls::read_arguments;
-pub(super) use calls::{READ, counts, definition, describe, numbers_schema, read, selection};
+pub(super) use calls::{READ, counts, definition, numbers_schema, read, selection};
+pub(super) use records::{record, snapshot, summary, watch};

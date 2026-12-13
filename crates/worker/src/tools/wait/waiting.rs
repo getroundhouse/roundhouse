@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use jiff::Timestamp;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Follow, FollowEnd, FollowOf, OwnPullRequest, PullRequestFollow, SessionId, Standing};
 use protocol::worker::{CancelWait, ReadWait, WaitAnswer};
@@ -9,6 +8,7 @@ use serde_json::{Value, json};
 use super::super::mcp::{Called, Code, RpcError};
 use super::super::pull_request;
 use crate::asks::Asks;
+use crate::tools::values::time as iso;
 
 /// `tasks/get`.
 pub(in super::super) async fn get(
@@ -86,7 +86,12 @@ pub(in crate::tools) fn task(
             task["result"] = if followed.watch.is_some() {
                 super::watched::result(followed, ended)
             } else {
-                Called::text(ended_text(followed, ended.how, pull_request)).to_json()
+                let mut body = pull_request::describe(pull_request);
+                body["watched_number"] = json!(followed.number);
+                body["until"] = json!(followed.until);
+                body["reason"] = json!(ended.how);
+                body["ended_at"] = json!(iso(ended.at_ms));
+                Called::record(body).to_json()
             };
             let reason =
                 if followed.watch.is_some() { super::watched::ending(followed, ended.how) } else { how(ended.how) };
@@ -98,18 +103,7 @@ pub(in crate::tools) fn task(
     task
 }
 
-/// Where the pull request stands is as last read, which for a task asked after again can be later than the read that
-/// ended it.
-fn ended_text(wait: &PullRequestFollow, how_it_ended: FollowEnd, pull_request: Option<&OwnPullRequest>) -> String {
-    format!(
-        "The wait on pull request #{} has ended: {}\n\nAs Roundhouse last read it:\n{}",
-        wait.number,
-        how(how_it_ended),
-        pull_request::describe(pull_request)
-    )
-}
-
-fn called_off(how: FollowEnd) -> &'static str {
+pub(super) fn called_off(how: FollowEnd) -> &'static str {
     match how {
         FollowEnd::CalledOffByPerson => "The person stopped this wait. Don't start another unless they ask.",
         FollowEnd::Replaced => "This wait was replaced by the one started after it, which goes on.",
@@ -158,9 +152,4 @@ pub(super) fn how(ended: FollowEnd) -> &'static str {
             "for a reason only a newer Roundhouse can name."
         }
     }
-}
-
-/// A time as MCP's tasks give one: ISO 8601, in UTC.
-pub(in crate::tools) fn iso(at_ms: i64) -> String {
-    format!("{:.3}", Timestamp::from_millisecond(at_ms).unwrap_or_default())
 }

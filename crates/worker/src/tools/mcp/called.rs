@@ -20,8 +20,8 @@ impl Called {
         Self { summary: None, text: value.to_string(), structured: Some(value), image: None, is_error: false }
     }
 
-    pub(in super::super) fn text(text: String) -> Self {
-        Self { summary: None, text, structured: None, image: None, is_error: false }
+    pub(in super::super) fn error(code: &str, message: impl AsRef<str>) -> Self {
+        Self::failed(json!({"code":code,"message":message.as_ref()}).to_string())
     }
 
     pub(in super::super) fn failed(text: String) -> Self {

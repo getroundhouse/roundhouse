@@ -11,12 +11,15 @@ mod tests;
 
 mod called;
 mod legacy;
+mod roundhouse;
 mod served;
 mod wire;
 pub(super) use called::Called;
+#[cfg(test)]
+use roundhouse::Tool;
 pub(super) use served::Served;
 #[cfg(test)]
 pub(super) use wire::{Answer, VERSION};
 #[cfg(test)]
-use wire::{CAPABILITIES_KEY, TASKS, Tool, VERSION_KEY};
+use wire::{CAPABILITIES_KEY, TASKS, VERSION_KEY};
 pub(super) use wire::{Code, Headers, Reply, RpcError, Said, answer};

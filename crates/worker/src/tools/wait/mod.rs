@@ -16,4 +16,4 @@ mod waiting;
 mod watched;
 #[cfg(test)]
 pub(super) use waiting::task;
-pub(super) use waiting::{cancel, get, iso};
+pub(super) use waiting::{cancel, get};

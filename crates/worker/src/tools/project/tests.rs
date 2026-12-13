@@ -22,7 +22,7 @@ fn it_takes_nothing_and_only_reads() {
 }
 
 #[test]
-fn each_repository_is_a_line_with_its_name_on_github_and_whether_this_workspace_is_in_it() {
+fn the_current_repository_is_named_among_those_the_agent_can_start_a_workspace_in() {
     let several = describe(&site(vec![
         repository("web", Some("getroundhouse/web"), true),
         repository("api", Some("getroundhouse/api"), false),
@@ -32,13 +32,12 @@ fn each_repository_is_a_line_with_its_name_on_github_and_whether_this_workspace_
 
     assert_eq!(
         several,
-        "This project is site. Its repositories:\n\
-         - web, getroundhouse/web on GitHub. This workspace is in it.\n\
-         - api, getroundhouse/api on GitHub.\n\
-         - notes."
+        json!({"name":"site","current_repository":"web","repositories":[
+            {"name":"web","github":"getroundhouse/web"},{"name":"api","github":"getroundhouse/api"},{"name":"notes"}
+        ]})
     );
     assert_eq!(
         one,
-        "This project is site. Its repository:\n- web, getroundhouse/web on GitHub. This workspace is in it."
+        json!({"name":"site","current_repository":"web","repositories":[{"name":"web","github":"getroundhouse/web"}]})
     );
 }

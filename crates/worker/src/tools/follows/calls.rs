@@ -12,16 +12,13 @@ use crate::tools::{call_of, key_of};
 pub(in crate::tools) const FOLLOW: &str = "follow_pull_requests";
 pub(in crate::tools) const STOP: &str = "stop_following";
 
-/// *Unconfirmed:* the words.
 const FOLLOW_DESCRIPTION: &str = "Follows pull requests across pushes until their checks pass or they merge, as \
-    until says, so you don't poll GitHub or sleep. It returns at once with the follow's link, and you can end your \
-    turn or carry on. Roundhouse tells you in this chat, as a prompt, of each problem, such as a failing check, and \
-    when the follow ends. Open pull requests below them in their stacks are followed too.";
+    until says. Open pull requests below them in their stacks are included. You can end your turn or carry on. \
+    Roundhouse sends each new problem and the end of the follow to this chat. It reports existing_problems again \
+    only if they clear and return. To end the follow early, pass its link to stop_following.";
 
-/// *Unconfirmed:* the words.
-const STOP_DESCRIPTION: &str = "Stops one of this chat's follows, by the link follow_pull_requests returned, which \
-    each prompt about it names too. You aren't told it stopped, since you stopped it. One that has already stopped \
-    stays as it stopped, and this says how.";
+const STOP_DESCRIPTION: &str = "Stops one of this chat's follows by the link follow_pull_requests or start_workspace \
+    returned. No further prompt announces a stop you requested. If the follow already ended, returns how it ended.";
 
 pub(in crate::tools) fn definitions() -> Vec<Value> {
     let follow = json!({
@@ -48,6 +45,7 @@ pub(in crate::tools) fn definitions() -> Vec<Value> {
             "title": "Follow pull requests",
             "description": FOLLOW_DESCRIPTION,
             "inputSchema": follow,
+            "outputSchema": super::schemas::started(),
             // It adds a follow to what the hub keeps, as proposing adds a proposal, and reads GitHub.
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true },
         }),
@@ -56,6 +54,7 @@ pub(in crate::tools) fn definitions() -> Vec<Value> {
             "title": "Stop following",
             "description": STOP_DESCRIPTION,
             "inputSchema": stop,
+            "outputSchema": super::schemas::stopped(),
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
         }),
     ]
@@ -65,22 +64,22 @@ pub(in crate::tools) fn definitions() -> Vec<Value> {
 pub(in crate::tools) async fn follow(asks: &Asks, session: &SessionId, params: &Map<String, Value>) -> Called {
     let asked = match arguments(params) {
         Ok(asked) => asked,
-        Err(problem) => return Called::failed(problem),
+        Err(problem) => return Called::error("invalid_input", problem),
     };
     match asks.ask(session.clone(), asked).await {
         Ok(answer) => started(&answer),
-        Err(error) => Called::failed(format!("Roundhouse couldn't start following: {}", error.message)),
+        Err(error) => Called::error("refused", format!("Roundhouse couldn't start following: {}", error.message)),
     }
 }
 
 pub(in crate::tools) async fn stop(asks: &Asks, session: &SessionId, params: &Map<String, Value>) -> Called {
     let follow = match linked(params) {
         Ok(follow) => follow,
-        Err(problem) => return Called::failed(problem),
+        Err(problem) => return Called::error("invalid_input", problem),
     };
     match asks.ask(session.clone(), StopFollow { follow }).await {
         Ok(FollowAnswer { follow, .. }) => stopped(&follow),
-        Err(error) => Called::failed(format!("Roundhouse couldn't stop following: {}", error.message)),
+        Err(error) => Called::error("refused", format!("Roundhouse couldn't stop following: {}", error.message)),
     }
 }
 

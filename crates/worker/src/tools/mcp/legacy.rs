@@ -2,8 +2,9 @@
 
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, computer, diff_comments, follows, project, proposals, pull_request, workspaces};
-use super::wire::{Code, Headers, RpcError, Said, agrees, listed, unsupported};
+use super::super::{browser, computer, pull_request};
+use super::roundhouse::{Tool, listed};
+use super::wire::{Code, Headers, RpcError, Said, agrees, unsupported};
 use super::{Called, Served};
 use crate::asks::Asks;
 use crate::tools::{Caller, Tools};
@@ -58,29 +59,16 @@ pub(super) async fn request(
 }
 
 async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Result<Called, RpcError> {
-    let session_id = &caller.session_id;
     let name = params.get("name").and_then(Value::as_str);
-    if let Some(read) = name.and_then(crate::tools::reads::Read::named) {
-        return Ok(read.call(asks, session_id, params).await);
+    if let Some(tool) = name.and_then(Tool::named)
+        && tool != Tool::PullRequests
+    {
+        return Ok(tool.call(asks, caller, params).await);
     }
-    Ok(match name {
-        Some(pull_request::NAME) => pull_request::call(asks, session_id).await,
-        Some(diff_comments::NAME) => diff_comments::call(asks, session_id).await,
-        Some(proposals::PROPOSE) => proposals::propose(asks, caller, params).await,
-        Some(proposals::REVISE) => proposals::revise(asks, caller, params).await,
-        Some(proposals::WITHDRAW) => proposals::withdraw(asks, caller, params).await,
-        Some(proposals::GET) => proposals::get(asks, session_id, params).await,
-        Some(project::NAME) => project::call(asks, session_id).await,
-        Some(follows::FOLLOW) => follows::follow(asks, session_id, params).await,
-        Some(follows::STOP) => follows::stop(asks, session_id, params).await,
-        Some(workspaces::START) => workspaces::start(asks, caller, params).await,
-        _ => {
-            let tools = definitions();
-            let offered: Vec<&str> = tools.iter().filter_map(|tool| tool["name"].as_str()).collect();
-            let offered = format!("this protocol offers only {}", offered.join(", "));
-            return Err(RpcError::new(Code::InvalidParams, offered));
-        }
-    })
+    let tools = definitions();
+    let offered: Vec<_> = tools.iter().filter_map(|tool| tool["name"].as_str()).collect();
+    let offered = format!("this protocol offers only {}", offered.join(", "));
+    Err(RpcError::new(Code::InvalidParams, offered))
 }
 
 pub(super) fn definitions() -> Vec<Value> {
