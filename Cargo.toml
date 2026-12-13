@@ -358,8 +358,6 @@ safetensors = { version = "0.8.0", default-features = false, features = ["alloc"
 same-file = "1.0.6"
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
-# `preserve_order` for a crate built alone, as `roundhouse-publish` is, whose feed the hub's install script reads in
-# order. gpui turns it on in every other build, so no test fails without it.
 serde_json = { version = "1.0.154", features = ["preserve_order", "raw_value"] }
 sha1_smol = "1.0.1"
 similar = "2.7.0"
