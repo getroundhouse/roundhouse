@@ -4,8 +4,8 @@ use protocol::event::{EventBody, ExitReason};
 use protocol::model::SessionStatus;
 
 use crate::support::{
-    TestDaemon, assert_gapless, assistant_text, is_alive, read_all, started_pid, wait_for_status, wait_for_turn_end,
-    wait_until,
+    TIMEOUT, TestDaemon, assert_gapless, assistant_text, is_alive, read_all, started_pid, wait_for_status,
+    wait_for_turn_end, wait_until,
 };
 
 #[cfg(unix)]
@@ -23,7 +23,12 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
     client.session_prompt(&session.id, "say:first; hang", None).unwrap();
     // Said, so the agent has taken the prompt, which a worker killed before it had would leave sent and not answered.
     wait_until("the agent to take the prompt", || assistant_text(&read_all(&client, &session.id)) == "first");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    let pid = started_pid(&read_all(&client, &session.id)).unwrap();
+    let before = daemon.recorded_processes(&workspace);
+    let Some(agent) = before.iter().find(|record| record.pid == pid) else {
+        panic!("the worker never recorded agent {pid}, recorded {before:?}");
+    };
+    assert!(agent.is_running(), "recorded {agent:?}, running since {:?}", process::start_time(pid));
 
     TestDaemon::kill_worker(daemon.worker_pid());
 
@@ -37,7 +42,20 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
         matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })
     };
     assert!(events.iter().any(lost), "{events:#?}");
-    wait_until("the agent to stop with its worker", || !is_alive(agent));
+    // The next worker can already have the agent's PID. A zombie still has its start time on Unix.
+    waiting::thread::until_or_say(
+        TIMEOUT,
+        "the agent to stop with its worker",
+        &mut (),
+        |()| !is_alive(pid) || process::start_time(pid).is_some_and(|started| started != agent.started),
+        |()| {
+            format!(
+                "before {before:?}, now {:?}, PID {pid} started {:?}",
+                daemon.recorded_processes(&workspace),
+                process::start_time(pid)
+            )
+        },
+    );
     client.session_prompt(&session.id, "say:back", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 1);
     assert_gapless(&events);
