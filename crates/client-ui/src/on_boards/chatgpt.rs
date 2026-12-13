@@ -42,10 +42,11 @@ pub fn chatgpt(view: PlanView) -> Undecided {
                 ));
             }
         }
-        let mut panel = look::card(look::CardKind::Inset, look::CardWidth::Fills)
-            .roomy()
-            .heading(look::card_heading(title))
-            .under_heading(div().text_color(colors.text_muted).child(lead));
+        let mut panel =
+            look::card(look::CardKind::Inset, look::CardWidth::Fills).roomy().heading(look::card_heading(title));
+        if let Some(lead) = lead {
+            panel = panel.under_heading(div().text_color(colors.text_muted).child(lead));
+        }
         if matches!(view, PlanView::Declined) {
             panel = panel.child(
                 div().text_color(colors.error).child("To continue, allow Roundhouse to use your plan in ChatGPT."),
@@ -55,24 +56,21 @@ pub fn chatgpt(view: PlanView) -> Undecided {
     })
 }
 
-fn words(view: PlanView) -> (&'static str, &'static str) {
+fn words(view: PlanView) -> (&'static str, Option<&'static str>) {
     match view {
-        PlanView::Connect | PlanView::Declined => (
-            "Use your ChatGPT plan with Codex",
-            "Chats, queued prompts and automatic titles use your plan or credits.\n\
-             Image generation isn’t included. Only connect a hub and workers you control.",
-        ),
+        PlanView::Connect | PlanView::Declined => ("Use your ChatGPT plan with Codex", None),
         PlanView::Waiting => (
             "Finish signing in with ChatGPT",
-            "Choose your account and workspace, then allow Roundhouse to use your plan.",
+            Some("Choose your account and workspace, then allow Roundhouse to use your plan."),
         ),
         PlanView::Confirm => (
             "You’re using your ChatGPT plan",
-            "Codex uses the plan or credits for ada@example.com. Manage limits in ChatGPT settings.",
+            Some("Codex uses the plan or credits for ada@example.com. Manage limits in ChatGPT settings."),
         ),
-        PlanView::Renew => {
-            ("Renew ada@example.com", "Sign in to the same ChatGPT account and workspace to keep your chats connected.")
-        }
+        PlanView::Renew => (
+            "Renew ada@example.com",
+            Some("Sign in to the same ChatGPT account and workspace to keep your chats connected."),
+        ),
         PlanView::Usage => unreachable!(),
     }
 }

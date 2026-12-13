@@ -347,6 +347,8 @@ If the identity is valid but the grant lacks `chatgpt.tokens.use.direct`, [OpenA
 
 The [self-hosted VM guide](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) describes finishing sign-in on the browser's machine and transferring one session to a VM with its own host ID. The VM takes over renewal. The [terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) distinguish where requests can run from where tokens can persist. They allow requests from a remote runtime only the user controls and require local storage under the user's control.
 
+Section 3.1 distinguishes requests arising from the user's activity from automations and background processes. It requires express consent for background use. It doesn't define background use or say whether a separate call to [title a chat](#automatic-titles) when the user sends a prompt counts.
+
 [`GET /v1/models`](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) lists the selected account's models. The example doesn't establish which efforts each takes. The [preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) allows local MCP tools, child agents and image input on models that accept it. It rejects Responses `tool_search`, hosted MCP servers and image generation, among other tools.
 
 ### Two logins on one machine
