@@ -35,3 +35,49 @@ pub const WAITS_TOOL: &str = "wait_for_pull_requests";
 
 /// Served before that one, and told apart the same way.
 pub const WAIT_TOOL: &str = "wait_for_pull_request";
+
+/// One authenticated POST to the built-in `roundhouse` server. The worker forwards only the MCP headers.
+/// The key stays with this request across reconnects even for CLIs that provide no tool use ID.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ForwardMcp {
+    pub key: crate::model::AskKey,
+    pub headers: crate::mcp::Headers,
+    pub body: String,
+}
+
+/// One batch can carry 128 MiB, about 179 MB as base64. At 6 Mbit/s the transfer alone takes four minutes.
+/// Leave another minute to read and encode the files. Only the call that requested files gets this extra time.
+pub const TOOL_FILE_TRANSFER: std::time::Duration = std::time::Duration::from_mins(5);
+
+/// The worker resolves the worktree from the pending request, never from a path supplied by the hub.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReadToolFiles {
+    pub session_id: crate::model::SessionId,
+    /// The worker's key for the original POST, even when the CLI supplied its own tool use ID.
+    pub key: crate::model::AskKey,
+    pub paths: Vec<String>,
+    pub kind: ToolFileKind,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolFileKind {
+    /// Fail the batch if any file can't be attached.
+    Required,
+    /// Omit missing files and anything that can't be displayed as an image or video.
+    AvailableMedia,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolFile {
+    /// The requested path, so a partial reply still identifies files with the same name in different folders.
+    pub path: String,
+    pub contents: crate::attachment::NewAttachment,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ToolFiles {
+    pub files: Vec<ToolFile>,
+}

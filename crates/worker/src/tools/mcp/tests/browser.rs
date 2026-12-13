@@ -13,8 +13,7 @@ use protocol::worker::{
 };
 use serde_json::{Value, json};
 
-use super::legacy::{body, said};
-use super::support::{answered, answered_at, asks, caller, code, headers, hub_answers, offering_tasks, request};
+use super::support::{answered_at, asks, body, caller, code, headers, hub_answers, offering_tasks, request, said};
 use super::*;
 use crate::tools::browser;
 
@@ -119,12 +118,6 @@ async fn each_server_refuses_the_others_tools_and_the_browser_any_task_or_a_tab_
     let tasks =
         at_browser(&asks, &headers("tasks/get", Some("w")), &offering_tasks("tasks/get", &json!({ "taskId": "w" })))
             .await;
-    let at_roundhouse = answered(
-        &asks,
-        &headers("tools/call", Some(browser::TAKE_SCREENSHOT)),
-        &call(browser::TAKE_SCREENSHOT, json!({})),
-    )
-    .await;
 
     for refused in &at_browser_refused {
         assert_eq!(code(refused), Code::InvalidParams);
@@ -133,7 +126,6 @@ async fn each_server_refuses_the_others_tools_and_the_browser_any_task_or_a_tab_
     assert_eq!(switch_to_a_number["content"][0]["text"], "`switch` is a tab's ID, as they're listed.");
     assert_eq!(switch_to_a_number["isError"], true, "the agent's to read, not MCP failing");
     assert_eq!(code(&tasks), Code::MethodNotFound);
-    assert_eq!(code(&at_roundhouse), Code::InvalidParams);
     assert!(sent.try_recv().is_err(), "refused before the hub is asked");
 }
 

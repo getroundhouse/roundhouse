@@ -5,7 +5,7 @@ use std::time::Duration;
 use hyper::{Method, StatusCode};
 use logging::testing::Logs;
 use protocol::model::ToolServerName;
-use protocol::worker::ProxiedServer;
+use protocol::worker::{AskReply, ProxiedServer, WorkerAsk};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -44,11 +44,16 @@ async fn never_answering(within: Duration) -> (ProxiedServer, mpsc::UnboundedRec
 
 /// Each call on a connection the agent keeps open, as a CLI that doesn't close one does.
 #[tokio::test]
-async fn a_server_that_never_answers_is_sent_only_so_many_calls_and_the_workers_own_tools_still_answer() {
+async fn a_server_that_never_answers_is_sent_only_so_many_calls_and_the_hub_still_lists_its_tools() {
     let logs = Logs::capture();
     let within = Duration::from_secs(10);
     let (server, mut taking) = never_answering(within).await;
-    let agent = Agent::with(vec![server]).await;
+    let agent = Agent::whose_hub(vec![server], |ask| {
+        let WorkerAsk::ForwardMcp(_) = ask else { panic!("{ask:?}") };
+        let body = json!({"jsonrpc":"2.0","id":7,"result":{"tools":[{"name":"from_the_hub"}]}});
+        Ok(AskReply::Mcp(protocol::mcp::Response { status: 200, body: Some(body) })).into()
+    })
+    .await;
     let path = agent.path().await;
     let (mut stuck, mut kept) = (Vec::new(), Vec::new());
     for (method, body) in [(Method::GET, ""), (Method::POST, CALL)].into_iter().cycle().take(MOST_UNDER_WAY) {
@@ -63,9 +68,13 @@ async fn a_server_that_never_answers_is_sent_only_so_many_calls_and_the_workers_
         refused.push(Answer::of(answer).await);
         kept.push(connection);
     }
-    let tools = agent.request(Method::POST, "/mcp", &LISTING, list()).await;
+    let list = protocol::fixtures::mcp::request("tools/list", &json!({}));
+    let listing = agent.request(Method::POST, "/mcp", &LISTING, list);
+    let tools = timeout(within, async { Answer::of(listing.await).await }).await.expect("the hub's tool list");
 
-    assert_eq!(tools.status(), StatusCode::OK);
+    assert_eq!(tools.status, StatusCode::OK);
+    let reply: Value = serde_json::from_str(&tools.body).unwrap();
+    assert_eq!(reply["result"]["tools"][0]["name"], "from_the_hub", "{reply}");
     let [notification, calls @ ..] = &refused[..] else { panic!("{refused:?}") };
     assert_eq!(calls.len(), MAX_CONNECTIONS, "each call was answered");
     assert_eq!((notification.status, notification.body.as_str()), (StatusCode::BAD_GATEWAY, TOO_MANY));
@@ -111,9 +120,3 @@ async fn a_call_counts_until_its_answer_ends_and_a_stream_of_events_until_its_be
 }
 
 const LISTING: [(&str, &str); 2] = [("mcp-protocol-version", "2026-07-28"), ("mcp-method", "tools/list")];
-
-fn list() -> String {
-    let meta = json!({ "io.modelcontextprotocol/protocolVersion": "2026-07-28" });
-    let list: Value = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": { "_meta": meta } });
-    list.to_string()
-}

@@ -110,3 +110,21 @@ fn an_image_on_the_web_or_written_into_the_text_isnt_read_from_the_worktree() {
     assert_eq!(LinkedImage::path("data:image/png;base64,R0lGODlh"), None);
     assert_eq!(LinkedImage::path(""), None);
 }
+
+#[cfg(feature = "markdown")]
+#[test]
+fn a_text_the_parser_panics_on_points_to_no_image() {
+    assert_eq!(LinkedImage::addresses("![The board](shot.png)\n\na\n===\n---\nb\n==="), Vec::<String>::new());
+}
+
+#[cfg(feature = "markdown")]
+#[test]
+fn images_are_found_as_markdown_draws_them() {
+    let of = LinkedImage::addresses;
+    assert_eq!(of("![a](one.png) then ![b](two.png) and ![a](one.png)"), ["one.png", "two.png"]);
+    assert_eq!(of("![The board][board]\n\n[board]: docs/board.png"), ["docs/board.png"]);
+    assert_eq!(of("![a](<a shot.png>)"), ["a shot.png"], "an address in brackets can have spaces");
+    assert_eq!(of("`![a](code.png)`\n\n```\n![b](fenced.png)\n```"), Vec::<String>::new(), "code isn't drawn");
+    assert_eq!(of("[a link](page.png)"), Vec::<String>::new(), "a link isn't an image");
+    assert_eq!(of("It costs $5 ![a](one.png) or $10"), ["one.png"], "dollars aren't math");
+}

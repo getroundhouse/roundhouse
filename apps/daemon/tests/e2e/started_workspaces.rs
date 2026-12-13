@@ -1,5 +1,5 @@
 //! What the hub keeps of an agent's start, refuses, and lets go of as it ends are the hub's own tests, in its
-//! `hub/workspaces/starts`, and what the tool reads of a worktree the worker's, in its `tools/workspaces`.
+//! `hub/workspaces/starts`, and what the tool reads of a worktree the worker's, in its `tools/files`.
 
 #![cfg(test)]
 

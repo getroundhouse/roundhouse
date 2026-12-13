@@ -169,6 +169,8 @@ pub trait Worker {
     #[call(stream = independent, retry = safe)]
     fn terminal_text(request: TerminalText) -> TerminalTextReply;
 
+    #[call(stream = transfer, retry = safe)]
+    fn read_tool_files(request: tools::ReadToolFiles) -> tools::ToolFiles;
     #[call(stream = transfer, retry = never)]
     fn capture_archive(request: CaptureArchive) -> ArchivedGit;
     #[call(stream = transfer, retry = never)]
@@ -222,6 +224,7 @@ crate::rpc::shared_responses! {
     Title(TitleReply),
     Account(AgentAccount),
     ToolsServing(ToolsServing),
+    ToolFiles(tools::ToolFiles),
     RepoUrl(RepoUrlReply),
     TerminalRows(TerminalRowsReply),
     TerminalBounds(TerminalBoundsReply),

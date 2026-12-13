@@ -5,7 +5,7 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
-use hyper::body::{Bytes, Incoming};
+use hyper::body::Incoming;
 use hyper::header::{ALLOW, AUTHORIZATION, HOST, HeaderMap, HeaderName, HeaderValue, ORIGIN, WWW_AUTHENTICATE};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
@@ -16,7 +16,7 @@ use protocol::worker::ToolsToken;
 use tokio::net::TcpStream;
 use tracing::debug;
 
-use super::super::mcp::{Code, Headers, Reply, Said, Served};
+use super::super::mcp::{Headers, Said, Served};
 use super::super::{BROWSER_PATH, COMPUTER_PATH, PATH, Tools, mcp, proxy};
 use super::{AnswerBody, empty, whole};
 use crate::tools::Caller;
@@ -52,31 +52,31 @@ pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Too
 }
 
 pub(super) enum Route {
-    /// A server the worker answers itself, rather than passes on to one of the hub's.
-    Own(Served),
+    Roundhouse,
+    Local(Served),
     Server(ToolServerId),
 }
 
 impl Route {
     fn of(path: &str) -> Option<Self> {
         match path {
-            PATH => Some(Route::Own(Served::Roundhouse)),
-            BROWSER_PATH => Some(Route::Own(Served::Browser)),
-            COMPUTER_PATH => Some(Route::Own(Served::Computer)),
+            PATH => Some(Route::Roundhouse),
+            BROWSER_PATH => Some(Route::Local(Served::Browser)),
+            COMPUTER_PATH => Some(Route::Local(Served::Computer)),
             _ => proxy::server_in(path).map(Route::Server),
         }
     }
 
     fn methods(&self) -> &'static [Method] {
         match self {
-            Route::Own(_) => &[Method::POST],
+            Route::Roundhouse | Route::Local(_) => &[Method::POST],
             Route::Server(_) => &proxy::METHODS,
         }
     }
 
     pub(super) fn max_body_bytes(&self) -> usize {
         match self {
-            Route::Own(_) => MAX_BODY_BYTES,
+            Route::Roundhouse | Route::Local(_) => MAX_BODY_BYTES,
             Route::Server(_) => MAX_PROXIED_BODY_BYTES,
         }
     }
@@ -114,7 +114,14 @@ where
         Err(_) => return empty(StatusCode::BAD_REQUEST),
     };
     match route {
-        Route::Own(served) => call(served, tools, &caller, headers, &body).await,
+        Route::Roundhouse => {
+            let reply = mcp::forward(tools, &caller, headers_of(headers), &body).await;
+            built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
+        }
+        Route::Local(served) => {
+            let reply = mcp::local(served, tools, &caller, &headers_of(headers), &body).await;
+            built_in(&caller, served.name(), reply.into())
+        }
         Route::Server(id) => {
             let asked = proxy::Asked { method, headers, body, caller: &caller, asks: &tools.asks };
             tools.proxy.forward(&id, asked).await
@@ -122,26 +129,13 @@ where
     }
 }
 
-async fn call(
-    served: Served,
-    tools: &Tools,
-    caller: &Arc<Caller>,
-    headers: &HeaderMap,
-    body: &Bytes,
-) -> Response<AnswerBody> {
-    match mcp::answer(served, tools, caller, &headers_of(headers), body).await {
-        Reply::Accepted => empty(StatusCode::ACCEPTED),
-        Reply::Answer(answer) => {
-            let status = match &answer.outcome {
-                Ok(result) => {
-                    caller.listed(served, result);
-                    StatusCode::OK
-                }
-                Err(error) => status_of(error.code),
-            };
-            whole(status, HeaderValue::from_static("application/json"), answer.to_json().to_string())
-        }
+fn built_in(caller: &Caller, server: &str, response: protocol::mcp::Response) -> Response<AnswerBody> {
+    let status = StatusCode::from_u16(response.status).unwrap_or(StatusCode::BAD_GATEWAY);
+    let Some(body) = response.body else { return empty(status) };
+    if let Some(result) = body.get("result") {
+        caller.listed(server, result);
     }
+    whole(status, HeaderValue::from_static("application/json"), body.to_string())
 }
 
 fn not_allowed(allowed: &[Method]) -> Response<AnswerBody> {
@@ -193,15 +187,5 @@ pub(super) fn decoded(name: &str) -> Said {
     match STANDARD.decode(encoded).ok().and_then(|bytes| String::from_utf8(bytes).ok()) {
         Some(name) => Said::Value(name),
         None => Said::Unreadable,
-    }
-}
-
-/// Streamable HTTP's status for each error: a request it can't take is a bad one, and a method it doesn't have isn't
-/// found. An error from a method it has is that method's answer.
-fn status_of(code: Code) -> StatusCode {
-    match code {
-        Code::Parse | Code::InvalidRequest | Code::HeaderMismatch | Code::UnsupportedVersion => StatusCode::BAD_REQUEST,
-        Code::MethodNotFound => StatusCode::NOT_FOUND,
-        Code::InvalidParams | Code::Internal | Code::MissingCapability => StatusCode::OK,
     }
 }

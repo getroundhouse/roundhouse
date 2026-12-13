@@ -1,0 +1,205 @@
+use protocol::model::RevisionNumber;
+use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
+use serde_json::{Map, Value, json};
+
+use super::super::{Called, Caller, call_of, key_of};
+use super::described::{describe, receipt};
+use super::input::{proposal_id, proposed, revise_schema, revised, schema};
+use super::{media, output};
+
+pub(in crate::hub::tools::mcp) const PROPOSE: &str = "propose";
+pub(in crate::hub::tools::mcp) const REVISE: &str = "revise_proposal";
+pub(in crate::hub::tools::mcp) const WITHDRAW: &str = "withdraw_proposal";
+pub(in crate::hub::tools::mcp) const GET: &str = "get_proposal";
+
+/// *Unconfirmed:* the words.
+const PROPOSE_DESCRIPTION: &str = "Asks the person to decide something too large for a question, as a proposal they \
+    read in a separate tab in Roundhouse and answer when they're ready. Use it rather than asking in the chat, or \
+    with a tool that asks questions, when an option needs more than a sentence to describe, or the person needs a \
+    comparison, code or a picture to judge the options, such as choosing between architectures. Give it 1 to 4 \
+    questions, each with 2 to 4 options, and each option a label, a one-line description and a body in \
+    Markdown that says what it is and what it costs. Draw a diagram in Mermaid, in a code block whose language is \
+    `mermaid`. To show another picture, such as a screenshot, or a video, such as a recording of a change at work, \
+    save it in the worktree and point to it with a Markdown image: Roundhouse keeps a copy with the proposal, as the \
+    file is when you propose. A video plays if it's a WebM in VP8 or VP9. Recommend one, and say why, \
+    when you have a view. It returns at once: the person answers later, and their answer, or their request for \
+    another round, which you answer with revise_proposal, comes to you as a prompt. To change it later, revise it \
+    rather than proposing again. Withdraw it with withdraw_proposal once it's obsolete or you won't use it, so it \
+    doesn't wait for the person. Don't ask them the same in the chat, or wait or poll for the answer: carry on with \
+    other work, or end your turn.";
+
+/// *Unconfirmed:* the words.
+const REVISE_DESCRIPTION: &str = "Writes a new revision of a proposal you made in this chat with the propose tool, \
+    by its link, whether or not the person has answered the newest, such as when they asked for another round, you \
+    learned something that changes the options, or they want to decide again what they answered. To change a proposal \
+    of yours, revise it rather than proposing again, so the decision stays one proposal, whose revisions the person \
+    reads in order. Write the whole proposal again, as you would to propose it, and say what changed since the \
+    revision before. Give each option you keep the letter it had, where that makes sense, so the person names it as \
+    they did: dropping B leaves C as C. The person reads the newest revision in its tab, and an answer to an earlier \
+    one they hadn't sent is refused. It returns at once, as propose does.";
+
+/// *Unconfirmed:* the words.
+const WITHDRAW_DESCRIPTION: &str = "Withdraws a proposal you made in this chat with the propose tool, by its link, once \
+    it's obsolete or you won't use it, such as when the person decided another way in the chat, or the work it was \
+    for moved on, so it no longer waits for them. Withdraw every proposal of yours that won't be answered, rather than \
+    leave it waiting. Say why in a sentence, which the person reads in its tab. One the person has chosen in can't be \
+    withdrawn, and a withdrawn one can't be answered or revised: propose again instead.";
+
+const GET_DESCRIPTION: &str = "Reads a proposal in this project by its link, \
+    which propose's result gives: its context, each question with its options and the recommendation, and the \
+    person's answer, or request for another round, once they've given it, with the note they wrote. It reads the \
+    newest revision, or the one you name, such as the one the person's answer names.";
+
+pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
+    let get = json!({
+        "type": "object",
+        "properties": {
+            "proposal": { "type": "string", "description": "The proposal's link." },
+            "revision": { "type": "integer", "minimum": 1, "description": "Which revision to read, when the person's answer named one. Leave it out for the newest." },
+        },
+        "required": ["proposal"],
+        "additionalProperties": false,
+    });
+    let withdraw = json!({
+        "type": "object",
+        "properties": {
+            "proposal": { "type": "string", "description": "The proposal's link." },
+            "why": { "type": "string", "description": "Why it's withdrawn, in a sentence, which the person reads in its tab." },
+        },
+        "required": ["proposal", "why"],
+        "additionalProperties": false,
+    });
+    vec![
+        json!({
+            "name": PROPOSE,
+            "outputSchema":output::receipt(),
+            "title": "Propose",
+            "description": PROPOSE_DESCRIPTION,
+            "inputSchema": schema(),
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
+        }),
+        json!({
+            "name": REVISE,
+            "outputSchema":output::receipt(),
+            "title": "Revise a proposal",
+            "description": REVISE_DESCRIPTION,
+            "inputSchema": revise_schema(),
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
+        }),
+        json!({
+            "name": WITHDRAW,
+            "outputSchema":output::receipt(),
+            "title": "Withdraw a proposal",
+            "description": WITHDRAW_DESCRIPTION,
+            "inputSchema": withdraw,
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+        }),
+        json!({
+            "name": GET,
+            "outputSchema":output::detail(),
+            "title": "Get a proposal",
+            "description": GET_DESCRIPTION,
+            "inputSchema": get,
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+        }),
+    ]
+}
+
+/// Keyed by the agent's call when its CLI names it, so a hub asked again makes it once, and carrying the images it
+/// points to in its worktree, as they are now.
+pub(in crate::hub::tools::mcp) async fn propose(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+    let proposed = match proposed(params) {
+        Ok(proposed) => proposed,
+        Err(problem) => return Called::error("invalid_input", &problem),
+    };
+    let call = call_of(params);
+    let key = key_of(call.as_ref(), &caller.key);
+    let asked = Propose { proposed, call, key, images: Vec::new(), attachments: Vec::new() };
+    match caller
+        .commit(asked, async |mut asked| {
+            (asked.images, asked.attachments) = media::collect(caller, &asked.proposed).await?;
+            caller.hub.propose(&caller.session.workspace_id, caller.session.id.clone(), asked).await
+        })
+        .await
+    {
+        Ok(ProposalRecord { proposal, .. }) => sent(&proposal),
+        Err(e) => refused(&e),
+    }
+}
+
+/// Keyed, and carrying images, as `propose` is. Its reply says when the person had responded to the revision before,
+/// since the prompt that says so may not have reached the agent yet.
+pub(in crate::hub::tools::mcp) async fn revise(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+    let (id, changed, proposed) = match revised(params) {
+        Ok(revised) => revised,
+        Err(problem) => return Called::error("invalid_input", &problem),
+    };
+    let call = call_of(params);
+    let key = key_of(call.as_ref(), &caller.key);
+    let asked = Revise { id, proposed, changed, call, key, images: Vec::new(), attachments: Vec::new() };
+    match caller
+        .commit(asked, async |mut asked| {
+            (asked.images, asked.attachments) = media::collect(caller, &asked.proposed).await?;
+            caller.hub.revise(&caller.session.id, asked).await
+        })
+        .await
+    {
+        Ok(ProposalRecord { proposal, .. }) => sent(&proposal),
+        Err(e) => refused(&e),
+    }
+}
+
+fn sent(p: &protocol::model::Proposal) -> Called {
+    let mut body = receipt(p);
+    body["message"] =
+        json!("The person's answer comes as a prompt. Carry on with other work or end your turn without polling.");
+    Called::record(body)
+}
+
+fn refused(e: &protocol::client::ApiError) -> Called {
+    if e.code == protocol::client::ErrorCode::NotFound {
+        return Called::error("not_found", "No such proposal or revision is available to this chat.");
+    }
+    Called::error("refused", &e.message)
+}
+
+/// Keyed by nothing, since withdrawing again leaves it as it was.
+pub(in crate::hub::tools::mcp) async fn withdraw(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+    let arguments = params.get("arguments");
+    let read = |name: &str| arguments.and_then(|args| args.get(name)).and_then(Value::as_str).map(str::trim);
+    let id = match proposal_id(read("proposal").unwrap_or_default()) {
+        Ok(id) => id,
+        Err(e) => return Called::error("invalid_link", &e),
+    };
+    let Some(why) = read("why").filter(|why| !why.is_empty()) else {
+        return Called::error("invalid_input", "Say why you're withdrawing it, in a sentence the person reads.");
+    };
+    let asked = Withdraw { id, why: why.to_string(), call: call_of(params) };
+    match caller.hub.withdraw(&caller.session.id, asked).await {
+        Ok(ProposalRecord { proposal, .. }) => {
+            let mut body = receipt(&proposal);
+            body["withdrawn"] = json!(true);
+            Called::record(body)
+        }
+        Err(e) => refused(&e),
+    }
+}
+
+pub(in crate::hub::tools::mcp) async fn get(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+    let id = params.get("arguments").and_then(|args| args.get("proposal")).and_then(Value::as_str);
+    let id = match proposal_id(id.unwrap_or_default()) {
+        Ok(id) => id,
+        Err(e) => return Called::error("invalid_link", &e),
+    };
+    let revision = match params.get("arguments").and_then(|args| args.get("revision")) {
+        None => None,
+        Some(v) => match v.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0) {
+            Some(n) => Some(RevisionNumber(n)),
+            None => return Called::error("invalid_input", "Give a positive revision number."),
+        },
+    };
+    match caller.hub.read_proposal_revision(&caller.session.id, ReadProposal { id, revision }).await {
+        Ok(ProposalRecord { proposal, revision }) => Called::record(describe(&proposal, revision.as_deref())),
+        Err(e) => refused(&e),
+    }
+}

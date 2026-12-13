@@ -11711,6 +11711,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "http",
+ "markdown",
  "percent-encoding",
  "proptest",
  "protocol",
@@ -17935,10 +17936,8 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "jiff 1.1.0",
  "logging",
  "login-standin",
- "markdown",
  "memchr",
  "notify 8.2.2",
  "parking_lot",

@@ -10,6 +10,8 @@ use protocol::testing::ENV_TEST_HUB_TIMERS;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "testing"), derive(serde::Serialize, serde::Deserialize))]
 pub struct Timers {
+    /// How often the agent's CLI is asked to check on a wait.
+    pub wait_poll: Duration,
     pub agent_spacing: Duration,
     /// How long the agent has to pick up again by itself once the last of its work in the background has gone between
     /// turns, before the hub takes it to be idle.
@@ -51,6 +53,9 @@ pub struct Timers {
 
 impl Timers {
     pub const DEFAULT: Self = Self {
+        // The hub reads the pull request less often than this, so this only sets how soon the agent hears a wait
+        // ended. *Unconfirmed*
+        wait_poll: Duration::from_secs(5),
         // Long enough that an agent asking in a loop reads at most six times a minute, and short enough that one
         // asking again after it pushes waits little.
         agent_spacing: Duration::from_secs(10),
@@ -101,6 +106,8 @@ impl Timers {
     /// can be slow. GitHub logins are checked as seldom as in the product, since a check the test didn't ask for would
     /// take one of the stand-in's scripted answers.
     pub const FOR_TESTS: Self = Self {
+        // The shortest interval the Claude CLI accepts.
+        wait_poll: Duration::from_millis(250),
         agent_spacing: Duration::from_millis(100),
         look_every: Duration::from_millis(100),
         read_pace: Duration::from_millis(100),
@@ -146,8 +153,9 @@ mod tests {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform15(duration())) {
+        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform16(duration())) {
             let [
+                wait_poll,
                 agent_spacing,
                 picks_up_within,
                 shutdown_grace,
@@ -165,6 +173,7 @@ mod tests {
                 look_for_browser_builds_every,
             ] = times;
             let given = Timers {
+                wait_poll,
                 agent_spacing,
                 picks_up_within,
                 shutdown_grace,

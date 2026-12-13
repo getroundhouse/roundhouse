@@ -1,4 +1,5 @@
 //! The hub checks the worker, the calling session and the project of each target.
+mod mcp;
 mod reads;
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use protocol::attachment::MediaType;
 use protocol::event::{ContentBlock, EventBody};
 
-use super::{addresses, keep};
+use super::keep;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 
@@ -66,11 +66,6 @@ fn a_drawing_a_text_points_to_is_kept_as_one() {
 }
 
 #[test]
-fn a_text_the_parser_panics_on_points_to_no_image() {
-    assert_eq!(addresses::of("![The board](shot.png)\n\na\n===\n---\nb\n==="), Vec::<String>::new());
-}
-
-#[test]
 fn an_address_is_read_once_for_an_event_however_many_texts_point_to_it() {
     let worktree = worktree_with(&[("shot.png", PNG)]);
     let mut body = said(&["![one](shot.png)", "![again](shot.png) and ![twice](shot.png)"]);
@@ -124,15 +119,4 @@ fn an_event_without_text_is_left_as_it_was() {
 
     assert!(kept.is_empty());
     assert_eq!(body, before);
-}
-
-#[test]
-fn images_are_found_as_markdown_draws_them() {
-    let of = |text: &str| addresses::of(text);
-    assert_eq!(of("![a](one.png) then ![b](two.png) and ![a](one.png)"), ["one.png", "two.png"]);
-    assert_eq!(of("![The board][board]\n\n[board]: docs/board.png"), ["docs/board.png"]);
-    assert_eq!(of("![a](<a shot.png>)"), ["a shot.png"], "an address in brackets can have spaces");
-    assert_eq!(of("`![a](code.png)`\n\n```\n![b](fenced.png)\n```"), Vec::<String>::new(), "code isn't drawn");
-    assert_eq!(of("[a link](page.png)"), Vec::<String>::new(), "a link isn't an image");
-    assert_eq!(of("It costs $5 ![a](one.png) or $10"), ["one.png"], "dollars aren't math");
 }

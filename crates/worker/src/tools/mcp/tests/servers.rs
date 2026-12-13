@@ -6,8 +6,7 @@ use std::sync::Arc;
 use protocol::worker::BrowserToolName;
 use serde_json::{Value, json};
 
-use super::legacy::{body, said};
-use super::support::{answered_at, asks, caller, headers, offering_tasks};
+use super::support::{answered_at, asks, body, caller, headers, offering_tasks, said};
 use super::*;
 use crate::tools::{browser, computer};
 
@@ -19,8 +18,7 @@ async fn at(served: Served, asks: &Arc<Asks>, headers: &Headers, body: &[u8]) ->
 #[tokio::test]
 async fn the_browser_and_the_computer_are_separate_servers_in_both_versions_with_only_their_tools_and_no_tasks() {
     let (asks, _) = asks();
-    let init =
-        body("initialize", &json!({ "protocolVersion": crate::tools::mcp::legacy::VERSION, "capabilities": {} }));
+    let init = body("initialize", &json!({ "protocolVersion": protocol::mcp::LEGACY, "capabilities": {} }));
     let nothing = Headers { version: Said::Nothing, method: Said::Nothing, name: Said::Nothing };
     let (discover, list) = (offering_tasks("server/discover", &json!({})), offering_tasks("tools/list", &json!({})));
     let list_before = body("tools/list", &json!({}));

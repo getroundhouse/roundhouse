@@ -209,7 +209,7 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
         .set("ROUNDHOUSE_CLAUDE_BIN", fake_agent())
         .set("FAKE_CLAUDE_STATE", dir.join("agent-state"))
         // So an agent started again doesn't sit through the CLI's 2 s before it asks after a task.
-        .set("FAKE_CLAUDE_POLL_DEFAULT_MS", worker::Timers::FOR_TESTS.wait_poll.as_millis().to_string())
+        .set("FAKE_CLAUDE_POLL_DEFAULT_MS", hub::Timers::FOR_TESTS.wait_poll.as_millis().to_string())
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)
         // Only a test about a background watcher turns it on, so unrelated pollers don't race the test.

@@ -5,7 +5,6 @@ use protocol::model::ToolServerId;
 use serde_json::Value;
 
 use super::Caller;
-use super::mcp::Served;
 
 #[derive(PartialEq, Eq, Hash)]
 pub(crate) enum Source {
@@ -21,9 +20,9 @@ pub(crate) enum Listing {
 }
 
 impl Caller {
-    pub(super) fn listed(&self, served: Served, result: &Value) {
+    pub(super) fn listed(&self, server: &str, result: &Value) {
         if let Some(tools) = result["tools"].as_array() {
-            let source = Source::BuiltIn(served.name().into());
+            let source = Source::BuiltIn(server.into());
             let tools = ServerTool::catalog(tools);
             let _sent = self.listings.try_send(Listing::Tools { source, tools, cursor: None, next: None });
         }

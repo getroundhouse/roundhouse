@@ -100,6 +100,10 @@ impl Attempts<AskReply> {
     ) -> Result<Option<Attempt<'_, AskReply>>, ApiError> {
         let caller = Some(session.as_str());
         let policy = policy(ask.durable_method(), operation_id, ask.retry())?;
+        // The MCP handler checks the parsed tool arguments and key. Discovery and reads need no receipt.
+        if matches!(ask, WorkerAsk::ForwardMcp(_)) {
+            return Ok(None);
+        }
         // A start's follow identifies it even if the worker asks with different settings. The store
         // checks the key again in the transaction that creates the workspace, covering concurrent asks.
         if matches!(ask, WorkerAsk::StartWorkspace(_)) {

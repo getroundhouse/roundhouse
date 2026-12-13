@@ -192,3 +192,32 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     assert_eq!((newest.current.number, newest.current.standing()), (RevisionNumber(2), RevisionStanding::Waiting));
     assert!(matches!(newest.revisions[0].response, Some(ResponseSummary::AnotherRound { .. })), "{newest:?}");
 }
+
+#[test]
+fn a_proposal_keeps_each_linked_image_once_from_the_callers_worktree() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, chat) = daemon.workspace(&client);
+    let worktree = std::path::PathBuf::from(workspace.path.unwrap());
+    std::fs::create_dir_all(worktree.join("docs")).unwrap();
+    let svg = b"<svg width=\"4\" height=\"4\"/>";
+    std::fs::write(worktree.join("docs/flow.svg"), svg).unwrap();
+    let png = crate::attachments::png(300);
+    std::fs::write(worktree.join("right now.png"), &png).unwrap();
+    let prompt = PROPOSE.replace("Find what was said.", r"![Flow][flow]\n\n[flow]: docs/flow.svg").replace(
+        "**In step** after a crash.",
+        "![Missing](gone.png) ![Now](right%20now.png) ![Again](docs/flow.svg) ![Alias](<right now.png>)",
+    );
+
+    let proposed = calls(&client, &chat.id, &prompt, 1);
+    assert!(matches!(proposed.as_slice(), [(_, _, false)]), "{proposed:?}");
+    std::fs::remove_file(worktree.join("right now.png")).unwrap();
+
+    let records = session_records(&client, &chat.id);
+    let images = &records.proposals[0].current.images;
+    let addresses: Vec<_> = images.iter().map(|image| image.address.as_str()).collect();
+    assert_eq!(addresses, ["docs/flow.svg", "right%20now.png", "right now.png"]);
+    assert_eq!(images[1].attachment, images[2].attachment);
+    assert_eq!(client.attachment_read(&chat.id, &images[0].attachment.id).unwrap(), svg);
+    assert_eq!(client.attachment_read(&chat.id, &images[1].attachment.id).unwrap(), png);
+}

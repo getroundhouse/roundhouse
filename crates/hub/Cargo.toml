@@ -28,13 +28,14 @@ fetching.workspace = true
 flate2.workspace = true
 github.workspace = true
 logging.workspace = true
+jiff.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
 connection-iroh.workspace = true
 connection-rpc.workspace = true
 hub-endpoint = { workspace = true, features = ["portmapper"] }
 process.workspace = true
-protocol.workspace = true
+protocol = { workspace = true, features = ["markdown"] }
 providers.workspace = true
 thiserror.workspace = true
 # A store in memory starts as a copy of a database.
@@ -61,8 +62,6 @@ fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
 # For the relay a test runs on its own machine, which a device pairs and dials through.
 iroh-relay = { workspace = true, features = ["server"] }
-# For the times GitHub gives, as a stand-in for it says them.
-jiff.workspace = true
 local-hub.workspace = true
 logging = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }

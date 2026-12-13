@@ -119,6 +119,6 @@ fn environment(root: &Path) -> WholeEnvironment {
         .set(watchers, none)
         .set(worker_timers, worker_short)
         // So an agent started again doesn't sit through the CLI's 2 s before it asks after a task.
-        .set("FAKE_CLAUDE_POLL_DEFAULT_MS", worker::Timers::FOR_TESTS.wait_poll.as_millis().to_string());
+        .set("FAKE_CLAUDE_POLL_DEFAULT_MS", hub::Timers::FOR_TESTS.wait_poll.as_millis().to_string());
     environment
 }

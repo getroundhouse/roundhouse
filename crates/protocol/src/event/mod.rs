@@ -10,6 +10,8 @@ pub use file_change::{FileChange, Hunk, HunkLine, LineMark};
 pub use task::{AgentTask, EndedTask, TaskChange, TaskKind, TaskTool};
 pub use tokens::TokenUsage;
 
+#[cfg(feature = "markdown")]
+mod addresses;
 mod approving;
 mod claims;
 mod compaction;

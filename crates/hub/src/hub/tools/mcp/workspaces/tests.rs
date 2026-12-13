@@ -1,0 +1,149 @@
+use protocol::capability::approvals::ModeChoice;
+use protocol::capability::settings::Effort;
+use protocol::model::{AgentKind, Follow, FollowEnd, FollowEnded, ModelName, StartedBy, Workspace, WorkspaceStatus};
+use protocol::worker::{StartWorkspace, WorkspaceStarted};
+use serde_json::{Map, Value, json};
+
+use super::calls::{START, definition};
+use super::said::{refused, started};
+
+fn params(arguments: &Value) -> Map<String, Value> {
+    json!({ "arguments": arguments }).as_object().unwrap().clone()
+}
+
+fn follow() -> Follow {
+    protocol::fixtures::start_follow("f-1", "w-lisbon")
+}
+
+/// Being made, as the first answer has it.
+fn lisbon() -> Workspace {
+    let started_by = StartedBy::Session { session_id: "s".into(), call: None };
+    Workspace { status: WorkspaceStatus::Creating, started_by, ..protocol::fixtures::workspace("w-lisbon") }
+}
+
+#[test]
+fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with_what_it_may_choose() {
+    let tool = definition();
+
+    assert_eq!(tool["name"], START);
+    assert_eq!(
+        tool["description"],
+        "Starts a workspace in this project, with its own branch and a chat whose agent gets your prompt once setup \
+         is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in this chat \
+         when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with the follow link to stop waiting."
+    );
+    let input = &tool["inputSchema"];
+    assert_eq!(input["required"], json!(["prompt"]));
+    let inputs: Vec<&str> = input["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(inputs, ["prompt", "files", "repository", "agent", "model", "effort", "mode", "base"]);
+    assert_eq!(
+        (&input["properties"]["files"]["items"], &input["properties"]["files"]["maxItems"]),
+        (&json!({ "type": "string" }), &json!(10))
+    );
+    assert_eq!(input["properties"]["agent"]["enum"], json!(["claude", "codex", "antigravity"]));
+    assert_eq!(input["properties"]["mode"]["enum"], json!(["full_access", "plan"]));
+    let described: Vec<&str> =
+        inputs.iter().map(|name| input["properties"][name]["description"].as_str().unwrap()).collect();
+    assert_eq!(
+        described,
+        [
+            "What the new chat's agent is sent first.",
+            "Files in your worktree that the prompt carries, by path.",
+            "One of this project's repositories, by name, as get_project lists them. Needed only when it has more \
+             than one.",
+            "The agent the new chat runs.",
+            "A model the agent offers in this project.",
+            "An effort the model takes.",
+            "The new chat's mode.",
+            "The branch or commit to start from, if not the repository's default branch.",
+        ]
+    );
+    let hints =
+        json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false });
+    assert_eq!(tool["annotations"], hints, "as proposing's");
+}
+
+#[test]
+fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
+    let key = "post".into();
+    let arguments = |params: &Map<String, Value>| super::calls::arguments(params, &key);
+    let named = json!({
+        "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "repository": "api",
+            "agent": "codex", "model": "gpt-5.5", "effort": "high", "mode": "plan", "base": "origin/main" },
+        "_meta": { "claudecode/toolUseId": "toolu_1" },
+    });
+
+    let (asked, paths) = arguments(named.as_object().unwrap()).unwrap();
+
+    let expected = StartWorkspace {
+        prompt: "Fix it".into(),
+        attachments: Vec::new(),
+        repository: Some("api".into()),
+        agent: Some(AgentKind::Codex),
+        model: Some(ModelName::named("gpt-5.5")),
+        effort: Some(Effort::High),
+        mode: Some(ModeChoice::Plan),
+        base_ref: Some("origin/main".into()),
+        call: Some("toolu_1".into()),
+        key: "toolu_1".into(),
+    };
+    assert_eq!((asked, paths), (expected, vec!["notes.md".to_string(), "logs/parser.log".to_string()]));
+    let (unnamed, _) = arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap();
+    assert_eq!((unnamed.call, unnamed.agent, unnamed.base_ref), (None, None, None));
+    assert_eq!(unnamed.key, key);
+    for wrong in [
+        json!({}),
+        json!({ "prompt": 1 }),
+        json!({ "prompt": "Fix it", "agent": 2 }),
+        json!({ "prompt": "Fix it", "brief": "x" }),
+    ] {
+        assert!(arguments(&params(&wrong)).is_err(), "{wrong}");
+    }
+    let refused = |files: Value| arguments(&params(&json!({ "prompt": "Fix it", "files": files }))).unwrap_err();
+    assert_eq!(refused(json!("notes.md")), "files is a list of paths");
+    assert_eq!(refused(json!(["notes.md", 1])), "files is a list of paths");
+    assert_eq!(refused(json!(vec!["notes.md"; 11])), "a prompt can carry at most 10 files");
+}
+
+/// Asked again once its follow has ended, as after a hub restarted before it answered, it says how it ended, as the
+/// news of the end did.
+#[test]
+fn a_start_asked_again_once_its_follow_ended_says_how_it_ended() {
+    let ended = |how| Follow { ended: Some(FollowEnded { at_ms: 9, how }), ..follow() };
+    let again = |how, workspace| started(&WorkspaceStarted { workspace, follow: ended(how) });
+
+    let taken = again(FollowEnd::PromptTaken, Some(lisbon()));
+    let not_made = again(FollowEnd::NotMade, None);
+    let stopped = again(FollowEnd::CalledOffByPerson, Some(lisbon()));
+
+    for (result, how) in [(taken, "prompt_taken"), (not_made, "not_made"), (stopped, "called_off_by_person")] {
+        let body = result.structured.unwrap();
+        assert_eq!(body["workspace"], "roundhouse://workspace/w-lisbon");
+        assert_eq!(body["follow"], "roundhouse://follow/f-1");
+        assert_eq!(body["ended"], true);
+        assert_eq!(body["end_reason"], how);
+    }
+}
+
+#[test]
+fn refusals_say_the_workspace_wasnt_started_and_why() {
+    for why in ["a prompt can't be empty", "No such repository in this project."] {
+        let answer = refused("refused", why);
+        assert!(answer.is_error);
+        let error: Value = serde_json::from_str(&answer.text).unwrap();
+        assert_eq!(error["code"], "refused");
+        assert_eq!(error["message"], format!("Roundhouse didn't start a workspace: {}.", why.trim_end_matches('.')));
+    }
+}
+
+#[test]
+fn a_started_workspace_is_said_by_its_link_and_the_follow_of_its_start() {
+    let answer = started(&WorkspaceStarted { workspace: Some(lisbon()), follow: follow() });
+    assert!(!answer.is_error);
+    assert_eq!(
+        serde_json::from_str::<Value>(&answer.text).unwrap(),
+        json!({
+            "workspace":"roundhouse://workspace/w-lisbon","follow":"roundhouse://follow/f-1","ended":false
+        })
+    );
+}

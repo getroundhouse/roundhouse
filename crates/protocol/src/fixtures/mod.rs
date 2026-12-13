@@ -2,6 +2,7 @@
 //! to a record changes its builder here rather than every test. A block is an enum's variant, which that syntax can't
 //! set, so a block has a builder for each shape tests make.
 
+pub mod mcp;
 mod pr_wait;
 mod proposal;
 pub use pr_wait::{checked, pull_request, pull_request_wait, pull_requests_of, pull_requests_of_mut, start_follow};

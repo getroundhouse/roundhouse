@@ -13,4 +13,4 @@ mod tests;
 
 mod pending;
 
-pub(crate) use pending::{Asks, QueuedAsk, Unheard};
+pub(crate) use pending::{Asks, QueuedAsk};

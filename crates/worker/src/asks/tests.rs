@@ -251,3 +251,46 @@ async fn a_click_still_in_the_queue_cannot_reach_the_next_hub() {
     let (answer, ()) = tokio::join!(biased; sending, reconnect);
     assert!(matches!(answer, Err(pending::Unheard::Uncertain)));
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_the_call_transferring_files_gets_more_time_and_a_reconnect_cannot_extend_it_again() {
+    use std::path::Path;
+
+    use protocol::worker::{ForwardMcp, ReadToolFiles, TOOL_FILE_TRANSFER, ToolFileKind};
+
+    let (asks, mut sent) = asks();
+    let start = tokio::time::Instant::now();
+    let call = async |key: &str| {
+        let request = ForwardMcp { headers: protocol::fixtures::mcp::said(), body: "{}".into(), key: key.into() };
+        let result = asks.forward("s".into(), Path::new("/worktree"), request).await;
+        assert!(matches!(result, Err(pending::Unheard::Late(_))));
+        start.elapsed()
+    };
+    let (done, plain_expired) = tokio::sync::oneshot::channel();
+    let plain = async {
+        let elapsed = call("plain").await;
+        done.send(()).unwrap();
+        elapsed
+    };
+    let hub = async {
+        asked(&mut sent).await;
+        asked(&mut sent).await;
+        let request = ReadToolFiles {
+            session_id: "s".into(),
+            key: "files".into(),
+            paths: vec!["a".into()],
+            kind: ToolFileKind::Required,
+        };
+        assert_eq!(asks.tool_worktree(&request).as_deref(), Some(Path::new("/worktree")));
+        plain_expired.await.unwrap();
+        asks.ask_again(None, true).await;
+        assert!(sent.try_recv().is_ok());
+        assert!(sent.try_recv().is_err(), "only the file transfer is still waiting");
+        assert!(asks.tool_worktree(&request).is_some());
+    };
+
+    let (plain, files, ()) = tokio::join!(plain, call("files"), hub);
+
+    assert_eq!(plain, asks.patience);
+    assert_eq!(files, asks.patience + TOOL_FILE_TRANSFER);
+}

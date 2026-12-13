@@ -99,6 +99,19 @@ pub trait Answer: Sized + serde::Serialize + serde::de::DeserializeOwned + Send 
 
 #[protocol(asks)]
 pub trait Worker {
+    #[call(stream = control, retry = keyed(key))]
+    fn forward_mcp(request: crate::worker::ForwardMcp) -> crate::mcp::Response;
+
+    #[call(stream = control, retry = safe)]
+    fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
+    #[call(stream = control, retry = keyed(key))]
+    fn create_worktree(request: CreateWorktree) -> WorktreeCreated;
+    #[call(stream = control, retry = never)]
+    fn remove_worktree(request: RemoveWorktree) -> WorktreeRemoval;
+    #[call(stream = control, retry = safe, unit)]
+    fn list_worktrees(request: super::ListWorktrees) -> Worktrees;
+
+    // Goes at worker protocol 8: workers on 6 that serve `roundhouse` themselves send these per-tool asks.
     #[call(stream = control, retry = safe)]
     fn read_workspace_diff(request: ReadWorkspaceDiff) -> WorkspaceDiffRead;
     #[call(stream = control, retry = safe)]
@@ -113,8 +126,6 @@ pub trait Worker {
     fn list_workspaces(request: ListWorkspaces) -> WorkspacesListed;
     #[call(stream = control, retry = safe, unit)]
     fn read_project(request: super::ReadProject) -> ProjectRead;
-    #[call(stream = control, retry = safe)]
-    fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
     #[call(stream = control, retry = keyed(key))]
     fn start_workspace(request: StartWorkspace) -> WorkspaceStarted;
     #[call(stream = control, retry = safe, unit)]
@@ -131,12 +142,6 @@ pub trait Worker {
     fn start_follow(request: StartFollow) -> FollowAnswer;
     #[call(stream = control, retry = safe)]
     fn stop_follow(request: StopFollow) -> FollowAnswer;
-    #[call(stream = control, retry = keyed(key))]
-    fn create_worktree(request: CreateWorktree) -> WorktreeCreated;
-    #[call(stream = control, retry = never)]
-    fn remove_worktree(request: RemoveWorktree) -> WorktreeRemoval;
-    #[call(stream = control, retry = safe, unit)]
-    fn list_worktrees(request: super::ListWorktrees) -> Worktrees;
     #[call(stream = control, retry = safe, unit)]
     fn diff_comments(request: super::ReadDiffComments) -> DiffComments;
     #[call(stream = control, retry = durable(key))]
@@ -147,6 +152,7 @@ pub trait Worker {
     fn withdraw(request: Withdraw) -> ProposalRecord;
     #[call(stream = control, retry = safe)]
     fn read_proposal(request: ReadProposal) -> ProposalRecord;
+
     #[call(stream = control, retry = safe)]
     fn renew_tool_server(request: RenewToolServer) -> ProxiedServer;
     #[call(stream = control, retry = safe)]
@@ -159,6 +165,7 @@ pub trait Worker {
 
 crate::rpc::shared_responses! {
     AskReply, Answer;
+    Mcp(crate::mcp::Response),
     PullRequest(PullRequestAnswer),
     PullRequests(crate::model::PullRequestsSnapshot),
     Wait(WaitAnswer),
@@ -188,6 +195,7 @@ impl AskReply {
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
+            AskReply::Mcp(_) => "mcp",
             AskReply::PullRequest(_) => "pull_request",
             AskReply::PullRequests(_) => "pull_requests",
             AskReply::Wait(_) => "wait",
