@@ -35,6 +35,12 @@ fn held(hub: &TestHub, id: &GithubAccountId) -> bool {
     accounts.iter().any(|account| &account.id == id && account.held_login.is_some())
 }
 
+/// Whether the window's copy of the account's record holds no login, which its menu goes by. Its row's label goes by
+/// the hub's settings, which can reach the window first.
+fn without_login(ui: &Ui<'_>, id: &GithubAccountId) -> bool {
+    ui.view().records().github_account(id).is_some_and(|account| account.held_login.is_none())
+}
+
 #[gpui_kit::test]
 fn an_installation_is_a_row_as_the_default_and_its_menu_disconnects_it_and_connects_it_again(cx: &mut TestAppContext) {
     let hub = TestHub::builder().github_script(making(vec![on_adalabs()])).build();
@@ -54,7 +60,9 @@ fn an_installation_is_a_row_as_the_default_and_its_menu_disconnects_it_and_conne
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("disconnect-github-account-act");
 
-    ui.wait("agents blocked", |ui| ui.has("git-blocked") && ui.shows_label(&row, "Disconnected"));
+    ui.wait("agents blocked, and its record without a login", |ui| {
+        ui.has("git-blocked") && ui.shows_label(&row, "Disconnected") && without_login(ui, &bot)
+    });
     assert!(!held(&hub, &bot));
     open_menu(&mut ui, format!("git-more-{bot}"));
     assert!(offers(&mut ui, "Connect again") && offers(&mut ui, "Install on GitHub"));
