@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ListsTools, ServerState, ServerTool, ToolServerState};
+use protocol::client::ClientRequest;
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
@@ -122,13 +123,23 @@ pub(super) fn on_codex(hub: &TestHub) {
 }
 
 pub(in super::super) fn chat_servers_to_sign_in_to() -> TestHub {
+    answer_sign_in(needs_sign_in(), page())
+}
+
+pub(in super::super) fn starting_sign_in() -> TestHub {
+    let hub = needs_sign_in();
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::ToolSignInStart(_)));
+    hub
+}
+
+fn needs_sign_in() -> TestHub {
     let linear = named("Linear", tool_server_needing_sign_in("linear"));
     let said_of = vec![
         said("Linear", Some("linear"), ServerState::Failed),
         with_tools("Notion", Some("notion"), 14),
         said("Runbooks", Some("runbooks"), ServerState::Failed),
     ];
-    answer_sign_in(with_servers(linear, said_of), page())
+    with_servers(linear, said_of)
 }
 
 pub(in super::super) fn chat_servers_wanting_more_access() -> TestHub {

@@ -7,7 +7,7 @@ use test_hub::TestHub;
 use super::frame::{CONTEXT, Frame, Part, TOOL_SERVERS};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
-use super::worlds::chat_servers::{claude_tools, connecting, reloaded, reloading};
+use super::worlds::chat_servers::{claude_tools, connecting, reloaded, reloading, starting_sign_in};
 use super::worlds::{
     chat_servers, chat_servers_background, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_turn_ends,
     chat_servers_wanting_more_access, context, context_capped, context_held_login, context_in_reserve,
@@ -148,6 +148,19 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::WaitFor("usage"), OPEN, Step::Point("mcp-hubs-1")],
     },
     Screen {
+        name: "mcp-servers-starting-sign-in",
+        hub: Some(starting_sign_in),
+        frame: TOOL_SERVERS,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WaitFor("usage"),
+            OPEN,
+            Step::Click("mcp-sign-in-linear"),
+            Step::WaitFor("mcp-end-sign-in"),
+            Step::Point("mcp"),
+        ],
+    },
+    Screen {
         name: "mcp-servers-signing-in",
         hub: Some(chat_servers_to_sign_in_to),
         frame: TOOL_SERVERS,
@@ -156,6 +169,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::WaitFor("usage"),
             OPEN,
             Step::Click("mcp-sign-in-linear"),
+            Step::WaitFor("mcp-reopen"),
             Step::Point("mcp"),
         ],
     },

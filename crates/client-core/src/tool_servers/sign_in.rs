@@ -1,4 +1,4 @@
-use protocol::model::{ToolServerAuth, ToolServerId, ToolSignInStatus};
+use protocol::model::{ToolServerAuth, ToolServerId, ToolSignInId, ToolSignInStatus};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignIn {
@@ -9,7 +9,7 @@ pub struct SignIn {
 /// There's none once it has signed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SignInStands {
-    UnderWay,
+    UnderWay { id: ToolSignInId, can_reopen: bool },
     CameToNothing(String),
 }
 

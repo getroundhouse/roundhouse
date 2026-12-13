@@ -181,7 +181,7 @@ fn one_that_wants_more_access_is_signed_in_to_again_for_it() {
     let again = || Some("Needs you to sign in again".to_owned());
 
     assert_eq!(linear(None), (again(), Some("Wants more access".into()), true));
-    assert_eq!(linear(Some(SignInStands::UnderWay)), (Some("Signing in".into()), None, false));
+    assert_eq!(linear(Some(under_way())), (Some("Signing in".into()), None, false));
     assert_eq!(linear(Some(came_to_nothing())), (again(), Some("It was refused".into()), true));
 }
 
@@ -196,8 +196,23 @@ fn only_a_sign_in_thats_gone_or_wants_more_access_is_the_persons_to_do() {
     assert_eq!([SignInFor::of(&ToolServerAuth::Neither), SignInFor::of(&ToolServerAuth::Unknown)], [None, None]);
 }
 
+fn under_way() -> SignInStands {
+    SignInStands::UnderWay { id: "attempt".into(), can_reopen: true }
+}
+
 fn came_to_nothing() -> SignInStands {
     SignInStands::CameToNothing("It was refused".into())
+}
+
+#[test]
+fn a_sign_in_in_progress_keeps_the_card_interactive_even_with_no_other_servers() {
+    let hub = held(vec![needing_sign_in("t-1", "Linear")], None);
+    let sign_in = SignIn { to: "t-1".into(), stands: under_way() };
+
+    let servers = ChatToolServers::of(&hub, &chat(true), Some(&sign_in), ReloadRequest::Known).unwrap();
+
+    assert!(servers.offers());
+    assert_eq!(servers.hubs[0].stands.to_sign_in_to(), None, "the current attempt can be cancelled");
 }
 
 #[test]
@@ -219,12 +234,12 @@ fn a_sign_in_is_said_of_the_server_its_to_while_the_hubs_record_says_it_needs_on
     let nothing = || (None, None, false);
 
     assert_eq!(
-        of("t-2", SignInStands::UnderWay),
+        of("t-2", under_way()),
         [nothing(), needs(), (Some("Signing in".into()), None, false)],
         "in the order of their names"
     );
     assert_eq!(of("t-2", came_to_nothing()), [nothing(), needs(), (needs().0, Some("It was refused".into()), true)]);
-    assert_eq!(of("t-3", SignInStands::UnderWay), [nothing(), needs(), needs()], "one that works");
+    assert_eq!(of("t-3", under_way()), [nothing(), needs(), needs()], "one that works");
     assert_eq!(of("t-9", came_to_nothing()), [nothing(), needs(), needs()]);
 }
 
@@ -260,7 +275,7 @@ fn each_state_is_said_in_a_few_words_and_only_whats_in_the_way_is_a_problem() {
         (of(ServerState::Disabled, None), Some("Turned off"), Tone::Plain),
         (of(ServerState::Unknown, None), None, Tone::Plain),
         (to_sign_in_to(None), Some("Needs you to sign in"), Tone::Problem),
-        (to_sign_in_to(Some(SignInStands::UnderWay)), Some("Signing in"), Tone::Coming),
+        (to_sign_in_to(Some(under_way())), Some("Signing in"), Tone::Coming),
         (to_sign_in_to(Some(came_to_nothing())), Some("Needs you to sign in"), Tone::Problem),
         (Stands::NotConnected, Some("Connects when idle"), Tone::Coming),
         (Stands::Removed, Some("Removed"), Tone::Plain),

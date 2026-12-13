@@ -84,7 +84,7 @@ Choose the right arrow (→) to connect sooner or the circular arrow to try agai
 | `Couldn’t connect` | The reason appears under the name when the agent gives one. Choose the circular arrow to try again |
 | **Sign in** | It's one of the hub's that needs you to sign in to it, and the plug is amber until you do. The button opens its page in your browser, and signs in for every chat |
 | `Wants more access`, with **Sign in** | It's one of the hub's that works, and refused a call that needs more than you allowed. Signing in again asks to be allowed that too |
-| `Signing in` | Its page waits in your browser for you to approve it, as [Settings](settings.md#sign-in) says |
+| `Signing in` | Approve the sign-in in your browser. If you closed the page, choose the link icon beside `Signing in` to reopen it |
 | `Sign in from its CLI` | Sign in there, for example with `codex mcp login`, then choose the circular arrow here |
 | `Removed` | It was removed from the hub after the agent started |
 | `Turned off` | The CLI's own settings turn it off |
@@ -100,7 +100,9 @@ Antigravity tries a failed server again at your next prompt.
 
 Once you've signed in, an agent that was started with the server connects to it once its turn ends, or at once if it's on none. Antigravity does at your next prompt. An agent connects again by itself to a server you edit, too, as [Settings](settings.md#edit) says.
 
-When a sign-in comes to nothing, why is on the line under the server, and **Sign in** starts it again. Settings › MCP servers shows the sign-in too, with a button that opens its page again and one that cancels it.
+Closing the card leaves the sign-in running. To start over, choose **Cancel**, then **Sign in** on the same row. [Settings › MCP servers](settings.md#sign-in) and every chat on this device share the same sign-in.
+
+If the sign-in fails, the reason appears under the server name. Choose **Sign in** to try again.
 
 An agent lists its servers when it starts a turn. Until then, the card says `Server list not known yet`. Antigravity never says, so only the hub's servers are listed there.
 
