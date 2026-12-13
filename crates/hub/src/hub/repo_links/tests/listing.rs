@@ -11,7 +11,7 @@ async fn every_accounts_repositories_are_listed_together_searched_and_a_page_at_
     let none = hub.github_repository_list(GithubRepositoryList::default()).await.unwrap_err();
     repositories.set("R_project", "example/project");
     repositories.set("R_mine", "ada/Mine");
-    let picture = "https://avatars.githubusercontent.com/u/7?s=64&v=4";
+    let picture = "https://avatars.githubusercontent.com/u/7?s=64&u=0123456789abcdef0123456789abcdef01234567&v=4";
     repositories.picture("R_mine", picture);
     repositories.picture("R_project", "https://avatars.githubusercontent.com/u/8?token=synthetic");
     repositories.show_only_to("R_mine", "a-token");
