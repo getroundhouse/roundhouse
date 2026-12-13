@@ -71,6 +71,13 @@ impl Caller<'_> {
         Ok(url)
     }
 
+    /// A set of signing keys must come from the issuer itself.
+    pub(crate) async fn get_direct(&self, url: &Url) -> Result<Answer, Failure> {
+        let headers = [(ACCEPT.as_str(), JSON)];
+        let sent = Sent { method: Method::GET, headers: &headers, body: Bytes::new(), reading: Reading::Whole };
+        within(&host(url), self.ask(url, &sent)).await
+    }
+
     /// Follows redirects only to addresses it would have fetched at first.
     pub(crate) async fn get(&self, url: &Url) -> Result<Answer, Failure> {
         let headers = [(ACCEPT.as_str(), JSON)];

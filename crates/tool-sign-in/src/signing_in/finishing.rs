@@ -3,8 +3,6 @@ use crate::fetch::{json, url_of};
 use crate::token_endpoint::{Refusal, granted};
 use crate::{AuthorizationCode, Failure, Granted, Registration, Renewable, ToolSignIn};
 
-const ACCESS_DENIED: &str = "access_denied";
-
 #[derive(Debug)]
 pub struct SignedIn {
     pub renewable: Renewable,
@@ -68,26 +66,10 @@ impl Pending {
     /// Nothing in `returned` is believed, not even a refusal, until its state and issuer are checked, as MCP has a
     /// client do.
     fn code(&self, returned: Returned) -> Result<AuthorizationCode, Failure> {
-        let Returned { code, state, iss, error, repeated } = returned;
-        if repeated || state.as_ref() != Some(&self.state) {
-            return Err(Failure::WrongState);
-        }
-        // RFC 9207, section 2.4: letter for letter, whether or not it said it would send it, and there if it did.
-        let from_issuer = match iss {
-            Some(iss) => iss == self.way.issuer.as_str(),
-            None => !self.way.says_iss,
-        };
-        if !from_issuer {
-            return Err(Failure::WrongIssuer);
-        }
-        match (error, code) {
-            (Some(error), _) if error.as_str() == ACCESS_DENIED => Err(Failure::RefusedByPerson),
-            (Some(error), _) => Err(Failure::RefusedAtPage(error)),
-            (None, Some(code)) => Ok(code),
-            (None, None) => {
-                let host = self.way.authorization_endpoint.host_str().unwrap_or_default().to_string();
-                Err(Failure::Unreadable { host, what: "neither a code nor an error" })
-            }
-        }
+        let (code, _) = returned.checked(&self.state, self.way.issuer.as_str(), self.way.says_iss)?;
+        code.ok_or_else(|| {
+            let host = self.way.authorization_endpoint.host_str().unwrap_or_default().to_string();
+            Failure::Unreadable { host, what: "neither a code nor an error" }
+        })
     }
 }
