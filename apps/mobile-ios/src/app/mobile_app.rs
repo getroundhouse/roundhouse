@@ -251,6 +251,12 @@ impl MobileApp {
         cx.notify();
     }
 
+    /// The first connection gives the workspace screen a snapshot before the hub sends its list.
+    #[cfg(feature = "testing")]
+    pub fn has_snapshot(&self, cx: &App) -> bool {
+        self.link().is_some_and(|link| link.read(cx).snapshot().is_some())
+    }
+
     #[cfg(any(test, feature = "testing"))]
     pub fn is_connected(&self, cx: &App) -> bool {
         self.link().is_some_and(|link| link.read(cx).is_ready())
