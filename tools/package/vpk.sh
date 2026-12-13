@@ -80,7 +80,7 @@ check_onnxruntime() {
   done
 }
 
-# `publish.py` lists the hub's archive in the feed by this name.
+# `roundhouse-publish` lists the hub's archive in the feed by this name.
 hub_archive_name() {
   echo "$PACK_ID-$VERSION-$1-hub.tar.gz"
 }

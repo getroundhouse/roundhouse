@@ -172,7 +172,7 @@ fn a_package_cut_short_is_not_kept() {
     assert!(!dir.path().join("package.partial").exists());
 }
 
-/// Releases whose hubs speak worker protocols 3 to 4, and 4 to 5, as `tools/package/publish.py` writes them, after one
+/// Releases whose hubs speak worker protocols 3 to 4, and 4 to 5, as `tools/publish` writes them, after one
 /// from before releases said.
 const SPEAKING: &str = r#"{"Assets":[
     {"PackageId":"Roundhouse","Version":"0.1.5","Type":"Full","FileName":"a","SHA1":"","Size":1},

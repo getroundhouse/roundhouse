@@ -187,7 +187,7 @@ impl Feed {
     }
 
     /// The newest release of each floor, which the publisher keeps for an app to step to, as `stepped_to` in
-    /// `tools/package/publish.py` picks them.
+    /// `tools/publish` picks them.
     fn steps(&self) -> Result<HashSet<[u64; 3]>, BadVersion> {
         let mut steps: HashMap<(u32, Option<[u64; 3]>), [u64; 3]> = HashMap::new();
         for release in self.releases() {

@@ -1,6 +1,6 @@
 //! Publishes what a release's workflow built, from the job that holds its keys. The workflow builds it in a job
-//! that holds none. It publishes a platform's list of providers, as `docs/decisions/providers-are-published-apart.md`
-//! says, and can publish a release as an update, which `tools/package/publish.py` still does for the workflow.
+//! that holds none. It publishes a release as an update, and a platform's list of providers, as
+//! `docs/decisions/providers-are-published-apart.md` says.
 //!
 //! A run's steps share a folder for each channel, `WORK`, which holds `releases/`, where packaging put what it made.
 //! Each step holds only the key it needs. CHANNEL is the platform: `macos-arm64`, `win-amd64` for Windows on amd64,
