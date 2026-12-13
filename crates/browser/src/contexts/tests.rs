@@ -34,8 +34,11 @@ impl Played {
         self.writes.write_all(format!("{message}\0").as_bytes()).unwrap();
     }
 
-    fn attaches(&mut self, session: &str, target: &str, kind: &str, opener: Option<&str>) {
-        let info = json!({ "targetId": target, "type": kind, "browserContextId": "C1", "openerId": opener });
+    fn attaches(&mut self, session: &str, target: &str, kind: &str, opener: Option<(&str, bool)>) {
+        let info = json!({
+            "targetId": target, "type": kind, "browserContextId": "C1",
+            "openerId": opener.map(|(id, _)| id), "canAccessOpener": opener.is_some_and(|(_, access)| access)
+        });
         let params = json!({ "sessionId": session, "targetInfo": info, "waitingForDebugger": true });
         self.say(&json!({ "method": "Target.attachedToTarget", "params": params }));
     }
@@ -105,38 +108,59 @@ async fn a_tab_runs_once_followed_and_hears_only_its_own_events_until_it_closes(
     assert_eq!(contexts.tab(tab.target()), None);
 }
 
-/// Every target the browser holds is let run, or it would hang, but a tab a page opens past the limit is closed first.
-/// A tab's page is watched before it runs.
+/// Chrome can detach the excess tab before answering the close. The page still waiting in `window.open` has its own
+/// session. A tab opened with `noopener` holds no page, and one whose opener has gone still has to close.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_tab_a_page_opens_past_the_limit_is_closed_without_running_and_anything_else_runs() {
+async fn a_tab_past_the_limit_closes_without_running_and_the_page_that_opened_it_resumes() {
     let (contexts, mut played, _client) = following().await;
-
     played.attaches("W", "worker", "service_worker", None);
-    for tab in 0..=TABS_AT_ONCE {
-        played.attaches(&format!("S{tab}"), &format!("T{tab}"), "page", Some("P"));
+    played.attaches("S0", "T0", "page", None);
+    for tab in 1..TABS_AT_ONCE {
+        played.attaches(&format!("S{tab}"), &format!("T{tab}"), "page", Some(("T0", true)));
     }
-    // Each tab's commands are sent one after another, so each is answered as it comes.
+    // The tabs' commands can interleave. Each tab must be watched before it runs.
     let mut settled = Vec::new();
-    while settled.len() < 1 + TABS_AT_ONCE * 3 + 2 {
+    while settled.len() < 1 + TABS_AT_ONCE * 3 {
         let command = played.command();
         played.say(&json!({ "id": command["id"], "result": {} }));
-        settled.push((command["method"].clone(), command["sessionId"].clone(), command["params"]["targetId"].clone()));
+        settled.push(command);
     }
-
     let of = |session: &str| -> Vec<_> {
-        settled.iter().filter(|(_, sent_to, _)| *sent_to == json!(session)).map(|(method, ..)| method.clone()).collect()
+        settled
+            .iter()
+            .filter(|command| command["sessionId"] == session)
+            .map(|command| command["method"].clone())
+            .collect()
     };
     let watched_and_run = ["Page.enable", "Page.setLifecycleEventsEnabled", "Runtime.runIfWaitingForDebugger"];
     assert_eq!(of("W"), ["Runtime.runIfWaitingForDebugger"]);
     for tab in 0..TABS_AT_ONCE {
         assert_eq!(of(&format!("S{tab}")), watched_and_run, "S{tab}");
     }
-    let past = format!("T{TABS_AT_ONCE}");
-    let closed =
-        settled.iter().position(|(method, _, target)| *method == "Target.closeTarget" && *target == json!(past));
-    let run = settled.iter().position(|(_, session, _)| *session == json!(format!("S{TABS_AT_ONCE}")));
-    assert!(closed.unwrap() < run.unwrap(), "the tab past the limit is closed before it's let run, so it never loads");
-    assert_eq!(of(&format!("S{TABS_AT_ONCE}")), ["Runtime.runIfWaitingForDebugger"], "and it isn't watched");
-    let ten = || contexts.tabs(&ContextId("C1".to_string())).len() == TABS_AT_ONCE;
-    waiting::task::until(Duration::from_secs(10), "the tabs that ran weren't listed", ten).await;
+    let context = ContextId("C1".to_string());
+    waiting::task::until(SENT_WITHIN, "the tabs that ran weren't listed", || {
+        contexts.tabs(&context).len() == TABS_AT_ONCE
+    })
+    .await;
+    let tabs = contexts.tabs(&context);
+
+    played.attaches("extra", "popup", "page", Some(("T1", true)));
+    let close = played.command();
+    assert_eq!(close["method"], "Target.closeTarget");
+    assert_eq!(close["params"]["targetId"], "popup");
+    played.say(
+        &json!({ "method": "Target.detachedFromTarget", "params": { "sessionId": "extra", "targetId": "popup" } }),
+    );
+    played.say(&json!({ "id": close["id"], "result": { "success": true } }));
+    let resumed = played.answer("Runtime.runIfWaitingForDebugger", &json!({}));
+
+    assert_eq!(resumed["sessionId"], "S1");
+    for (target, opener) in [("independent", ("T0", false)), ("orphan", ("gone", true))] {
+        played.attaches(target, target, "page", Some(opener));
+        let closed = played.answer("Target.closeTarget", &json!({ "success": true }));
+        assert_eq!(closed["params"]["targetId"], target);
+    }
+    played.attaches("next", "service", "service_worker", None);
+    assert_eq!(played.answer("Runtime.runIfWaitingForDebugger", &json!({}))["sessionId"], "next");
+    assert_eq!(contexts.tabs(&context), tabs);
 }

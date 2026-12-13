@@ -6,9 +6,10 @@ use serde_json::json;
 use tokio::sync::watch;
 use tracing::{debug, warn};
 
+use super::ids::TargetId;
 use super::known::{Arrived, Known, TargetInfo};
 use super::opening::ANSWERED_WITHIN;
-use crate::client::{Client, Event, Events, SessionId};
+use crate::client::{Client, CommandError, Event, Events, SessionId};
 
 /// Watches a tab's page as it attaches: its loads, navigations and dialogs, with the times its network went quiet.
 /// Neither command lets a page tell it's watched, as `docs/reference/chrome.md` says.
@@ -73,28 +74,13 @@ fn attached(following: &Arc<Following>, event: Event) {
     // Apart from the events, which go on arriving while the browser answers.
     tokio::spawn(async move {
         let Some(client) = following.client.upgrade() else { return };
-        // Sent before it's let run, so Chrome takes them first, since a dialog its page opens before `Page` is enabled
-        // is never told, and holds `Page.enable` until it's answered. They're answered together, since Chrome answers
-        // `Page.enable` in a tab a page opened only once it runs.
-        let watched = async {
-            if arrived == Arrived::Tab {
-                watch(&client, &session).await;
-            }
+        let settled = match &arrived {
+            // Enable Page before letting the tab run so we hear its first dialog. Chrome can wait for the
+            // tab to run before answering Page.enable, so send both without waiting for either answer.
+            Arrived::Tab => tokio::join!(watch(&client, &session), resume(&client, &session)).1,
+            Arrived::Other => resume(&client, &session).await,
+            Arrived::PastTheLimit { waiting } => close_excess_tab(&client, &target, waiting.as_ref()).await,
         };
-        let settling = async {
-            let running = client.send("Runtime.runIfWaitingForDebugger", json!({}), Some(&session), ANSWERED_WITHIN);
-            match arrived {
-                Arrived::Tab | Arrived::Other => running.await.map(|_| ()),
-                // Closed before it's let run, so it never loads. A page that opened it with an opener waits for it to
-                // run, closed or not, so it's let run too, after, which its session may already have gone for.
-                Arrived::PastTheLimit => {
-                    let closing =
-                        client.send("Target.closeTarget", json!({ "targetId": target }), None, ANSWERED_WITHIN);
-                    tokio::join!(closing, running).0.map(|_| ())
-                }
-            }
-        };
-        let ((), settled) = tokio::join!(watched, settling);
         if let Err(error) = settled {
             debug!(name: "browser.target.unsettled", %error, "A target the browser held went before it was let go");
             return;
@@ -104,6 +90,21 @@ fn attached(following: &Arc<Following>, event: Event) {
             following.changed.send_replace(());
         }
     });
+}
+
+/// Closing a popup can leave the opening page blocked in `window.open`. The popup's session can already be
+/// gone when Chrome answers the close, so release the wait through the opening page's own session.
+async fn close_excess_tab(client: &Client, target: &TargetId, waiting: Option<&SessionId>) -> Result<(), CommandError> {
+    client.send("Target.closeTarget", json!({ "targetId": target }), None, ANSWERED_WITHIN).await?;
+    if let Some(opener) = waiting {
+        resume(client, opener).await?;
+    }
+    Ok(())
+}
+
+async fn resume(client: &Client, session: &SessionId) -> Result<(), CommandError> {
+    client.send("Runtime.runIfWaitingForDebugger", json!({}), Some(session), ANSWERED_WITHIN).await?;
+    Ok(())
 }
 
 fn detached(following: &Following, event: Event) {

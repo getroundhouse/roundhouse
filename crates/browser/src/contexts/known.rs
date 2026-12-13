@@ -54,7 +54,7 @@ pub(super) enum Arrived {
     /// A tab in a context opened here, resumed once it's followed.
     Tab,
     /// A tab a page opened past [`TABS_AT_ONCE`], closed without running.
-    PastTheLimit,
+    PastTheLimit { waiting: Option<SessionId> },
     /// Anything else, such as a service worker or one of Chrome's pages, which only needs resuming.
     Other,
 }
@@ -69,6 +69,9 @@ pub(super) struct TargetInfo {
     pub(super) browser_context_id: Option<ContextId>,
     /// Set for a tab a page opened, `noopener` or not.
     pub(super) opener_id: Option<TargetId>,
+    /// False for `noopener`, where the page that opened the tab doesn't wait for it.
+    #[serde(default)]
+    can_access_opener: bool,
 }
 
 impl Known {
@@ -94,10 +97,15 @@ impl Known {
         if info.kind != "page" {
             return Arrived::Other;
         }
-        if info.opener_id.is_some()
+        if let Some(opener) = &info.opener_id
             && self.tabs.values().filter(|followed| followed.seen.context == context).count() >= TABS_AT_ONCE
         {
-            return Arrived::PastTheLimit;
+            let waiting = self
+                .tabs
+                .get(opener)
+                .filter(|tab| info.can_access_opener && tab.seen.context == context)
+                .map(|tab| tab.seen.session.clone());
+            return Arrived::PastTheLimit { waiting };
         }
         self.attached += 1;
         self.sessions.insert(session.clone(), info.target_id.clone());
