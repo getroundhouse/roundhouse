@@ -2,9 +2,8 @@
 mod tests;
 
 mod beginning;
-#[cfg(test)]
-use beginning::challenge_of;
 pub use beginning::{Pending, Started};
+pub(crate) use beginning::{challenge_of, random};
 mod finishing;
 pub use finishing::SignedIn;
 mod redirect;

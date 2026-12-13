@@ -1,8 +1,8 @@
-//! The hub's calls to MCP servers: signing in to one as an OAuth client, by MCP's authorization spec of 2026-07-28,
-//! and listing its tools. It keeps nothing, since the hub keeps what the calls return.
+//! OAuth for the hub’s tool servers and `ChatGPT` accounts. The hub keeps the credentials between calls.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+pub mod chatgpt;
 mod checking;
 mod client;
 pub use client::{CLIENT_DOCUMENT, ToolSignIn};

@@ -341,6 +341,10 @@ Several credentials have similar names and different uses.
 
 ### Sign in with ChatGPT
 
+Two workspaces can share both an email address and an ID token's subject. [Each registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) pairs that verified subject with the client ID issued in the first callback. On later sign-ins, the callback may omit the client ID. A different client ID or subject would change whose plan a chat uses.
+
+The [issuer's configuration](https://auth.openai.com/.well-known/openid-configuration) names the authorization, token, revocation and signing key endpoints. [Signing out](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) revokes the latest refresh token. The registration and the host ID stay for the next sign-in.
+
 The app [checks the identity and the granted scopes](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Identity alone gives no permission to use a plan. The [access token lasts an hour](https://developers.openai.com/siwc/token-sharing-open-source/token-reference). Each renewal replaces the refresh token and starts another 30 days. [Only one process at a time](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) can safely renew the same session.
 
 If the identity is valid but the grant lacks `chatgpt.tokens.use.direct`, [OpenAI says to keep the sign-in](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) with plan use disabled. When the person asks again, the app uses the issued client ID and the full set of scopes with `prompt=consent`. An ordinary sign-in can omit that prompt.

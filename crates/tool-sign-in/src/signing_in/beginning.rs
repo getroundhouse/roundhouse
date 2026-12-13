@@ -68,12 +68,12 @@ impl ToolSignIn {
     }
 }
 
-pub(super) fn challenge_of(verifier: &Verifier) -> String {
+pub(crate) fn challenge_of(verifier: &Verifier) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_str().as_bytes()))
 }
 
 /// 256 bits, in 43 characters a URL takes, as RFC 7636, section 4.1, has a verifier.
-fn random() -> Result<String, Failure> {
+pub(crate) fn random() -> Result<String, Failure> {
     let mut bytes = [0_u8; 32];
     SystemRandom::new().fill(&mut bytes).map_err(|_| Failure::NoRandomness)?;
     Ok(BASE64_URL_SAFE_NO_PAD.encode(bytes))
