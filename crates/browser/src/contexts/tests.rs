@@ -74,6 +74,54 @@ async fn following() -> (Contexts, Played, Arc<Client>) {
     (contexts, played, client)
 }
 
+/// Chrome has answered the navigation and can read the new page, but the tab hasn't heard
+/// `Page.frameNavigated` by the time it has to read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_navigation_with_a_new_loader_is_still_loading_until_the_tab_hears_of_the_document() {
+    use crate::{Load, Openable, Reading};
+
+    let (contexts, mut played, _client) = following().await;
+    played.attaches("S1", "T1", "page", None);
+    for method in ["Page.enable", "Page.setLifecycleEventsEnabled", "Runtime.runIfWaitingForDebugger"] {
+        played.answer(method, &json!({}));
+    }
+    let tab = waiting::task::until_ok(SENT_WITHIN, || {
+        contexts.tab(&TargetId("T1".to_owned())).ok_or("the tab hasn't started")
+    })
+    .await;
+    let address = "https://example.org/slow";
+    let reading = Reading { longest_address: 100 };
+    let to = Openable::parse(address).unwrap();
+
+    let navigating = tokio::spawn(async move {
+        // Give the call only the time it reserves for reading.
+        tab.navigate(&to, reading, tokio::time::Instant::now() + Duration::from_secs(2)).await
+    });
+    played.answer("Network.enable", &json!({}));
+    played.answer("Target.getTargetInfo", &json!({"targetInfo": {"url": "about:blank", "title": ""}}));
+    played.answer("Page.navigate", &json!({"frameId": "T1", "loaderId": "new"}));
+    let read = json!({
+        "address": address, "title": "Slow", "text": "The start",
+        "status": 200, "challenge": false, "refused": false
+    });
+    loop {
+        let command = played.command();
+        let result = match command["method"].as_str() {
+            Some("Target.getTargetInfo") => json!({"targetInfo": {"url": address, "title": "Slow"}}),
+            Some("Runtime.evaluate") => json!({"result": {"value": read}}),
+            Some("Network.disable") => json!({}),
+            _ => panic!("unexpected command {command}"),
+        };
+        played.say(&json!({"id": command["id"], "result": result}));
+        if command["method"] == "Network.disable" {
+            break;
+        }
+    }
+    let page = navigating.await.unwrap().unwrap();
+
+    assert_eq!((page.load, page.text.as_deref()), (Load::StillLoading, Some("The start")));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tab_runs_once_followed_and_hears_only_its_own_events_until_it_closes() {
     let (contexts, mut played, _client) = following().await;

@@ -22,6 +22,13 @@ struct History {
     entries: Vec<HistoryEntry>,
 }
 
+/// What Chrome has confirmed about the destination before the tab hears its navigation events.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Navigation {
+    NewDocument,
+    MayStayInPlace,
+}
+
 impl Tab {
     /// Opens `to` in the tab, and waits for it as [`Tab::arrival`] does.
     pub async fn navigate(&self, to: &Openable, reading: Reading, until: Instant) -> Result<Acted, CommandError> {
@@ -32,7 +39,14 @@ impl Tab {
             if let Some(error) = sent.as_ref().and_then(|sent| sent["errorText"].as_str()) {
                 return self.acted(&before, Load::Failed(error.to_string()), None, None).await;
             }
-            self.arrival(&before, reading, until).await
+            // Chrome gives a loader ID only for a new document. Its reply can reach us before the tab
+            // hears Page.frameNavigated, even when the new page's text is already visible.
+            let navigation = if sent.is_some_and(|reply| reply["loaderId"].is_string()) {
+                Navigation::NewDocument
+            } else {
+                Navigation::MayStayInPlace
+            };
+            self.arrival(&before, navigation, reading, until).await
         })
         .await
     }
@@ -58,7 +72,7 @@ impl Tab {
             let before = self.before().await?;
             let going = self.send_by("Page.navigateToHistoryEntry", json!({ "entryId": entry.id }), until);
             unless_dialog(going.await)?;
-            self.arrival(&before, reading, until).await
+            self.arrival(&before, Navigation::MayStayInPlace, reading, until).await
         })
         .await
     }
