@@ -113,7 +113,7 @@
         'longbridge/gpui-kit',
       ],
       prBodyNotes: [
-        '> [!WARNING]\n> This changes only `GPUI_KIT_RELEASE`. Set `GPUI_KIT_COMMIT` in `tools/third-party-sync/src/pin.rs` to the commit the new tag points at, run `cargo run -p third-party-sync -- gpui-kit`, and settle any conflicts, as `third_party/README.md` says, then run the full checks and the gallery, before merging. The policy test fails until the copy is on the release the tool pins.',
+        '> [!WARNING]\n> This changes only `GPUI_KIT_RELEASE` and `GPUI_KIT_COMMIT` in `tools/third-party-sync/src/pin.rs`. Run `cargo run -p third-party-sync -- gpui-kit`, which checks the tag is at that commit, and settle any conflicts, as `third_party/README.md` says, then run the full checks and the gallery, before merging. The policy test fails until the copy is on the release the tool pins.',
       ],
     },
     {
@@ -125,7 +125,7 @@
         'trycua/cua',
       ],
       prBodyNotes: [
-        '> [!WARNING]\n> This changes only `CUA_VERSION`. Set `CUA_COMMIT` in `tools/third-party-sync/src/pin.rs` to the commit the new `cua-driver-rs-v` tag points at, run `cargo run -p third-party-sync -- cua`, and settle any conflicts, as `third_party/README.md` says, then run the full checks, before merging. The policy test fails until the copy is on the release the tool pins.',
+        '> [!WARNING]\n> This changes only `CUA_VERSION` and `CUA_COMMIT` in `tools/third-party-sync/src/pin.rs`. Run `cargo run -p third-party-sync -- cua`, which checks the `cua-driver-rs-v` tag is at that commit, and settle any conflicts, as `third_party/README.md` says, then run the full checks, before merging. The policy test fails until the copy is on the release the tool pins.',
       ],
     },
     {
@@ -356,7 +356,7 @@
       ],
       allowedVersions: '!/-rc/',
       prBodyNotes: [
-        "> [!WARNING]\n> This changes only `LIBVPX_VERSION`. Set `LIBVPX_COMMIT` in `tools/libvpx-sync.sh` to the commit the new tag points at, run it, as `third_party/README.md` says, then `cargo test -p video` on a Mac, and let CI build it for Windows and x86 Linux, before merging. The policy test fails until `third_party/libvpx` is for the release the script pins.",
+        "> [!WARNING]\n> This changes only `LIBVPX_VERSION` and `LIBVPX_COMMIT`. Run `tools/libvpx-sync.sh`, which checks the tag is at that commit, as `third_party/README.md` says, then `cargo test -p video` on a Mac, and let CI build it for Windows and x86 Linux, before merging. The policy test fails until `third_party/libvpx` is for the release the script pins.",
       ],
     },
     {
@@ -475,6 +475,8 @@
       description: [
         'A version with a `# renovate:` comment on the line above it, such as',
         '`# renovate: datasource=crate depName=cargo-nextest` over the line that sets `NEXTEST_VERSION`.',
+        'Where the next line that sets anything sets a name ending `_COMMIT`, as under `LIBVPX_VERSION`, that commit is',
+        'the one the version tags, and moves with it.',
       ],
       managerFilePatterns: [
         '**/*.sh',
@@ -482,7 +484,7 @@
         '/(^|/)\\.github/.+\\.ya?ml$/',
       ],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*[\\w.-]+\\s*[=:]\\s*["\']?v?(?<currentValue>[^"\'\\s]+)',
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*[\\w.-]+\\s*[=:]\\s*["\']?v?(?<currentValue>[^"\'\\s]+)(?:["\']?\\s*\\n(?:\\s*#[^\\n]*\\n)*\\s*\\w+_COMMIT\\s*[=:]\\s*["\']?(?<currentDigest>[0-9a-f]{40}))?',
       ],
       versioningTemplate: '{{#if versioning}}{{{versioning}}}{{else}}loose{{/if}}',
       extractVersionTemplate: '^v?(?<version>.+)$',
@@ -493,12 +495,14 @@
         'A version in Rust with a `// renovate:` comment on the line above it, such as',
         "`// renovate: datasource=github-tags depName=longbridge/gpui-kit` over the line that sets third-party-sync's `GPUI_KIT_RELEASE`.",
         'An `extractVersion=` after the name reads the version from tags that start with something else, as Cua\'s do.',
+        'Where the next constant is one whose name ends `_COMMIT`, as under `GPUI_KIT_RELEASE`, that commit is the one',
+        'the version tags, and moves with it.',
       ],
       managerFilePatterns: [
         '**/*.rs',
       ],
       matchStrings: [
-        '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+: &str = "v?(?<currentValue>[^"]+)"',
+        '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s*\\n\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+: &str = "v?(?<currentValue>[^"]+)"(?:;\\s*\\n(?:\\s*//[^\\n]*\\n)*\\s*(?:pub(?:\\([\\w:]+\\))? )?const \\w+_COMMIT: &str = "(?<currentDigest>[0-9a-f]{40})")?',
       ],
       versioningTemplate: 'loose',
       extractVersionTemplate: '{{#if extractVersion}}{{{extractVersion}}}{{else}}^v?(?<version>.+)${{/if}}',
