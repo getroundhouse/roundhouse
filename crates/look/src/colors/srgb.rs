@@ -28,6 +28,13 @@ impl Srgb {
     }
 }
 
+impl From<Hsla> for Srgb {
+    fn from(color: Hsla) -> Self {
+        let rgb = color.to_rgb();
+        Self([rgb.r, rgb.g, rgb.b].map(|channel| byte(f64::from(channel) * 255.0)))
+    }
+}
+
 impl From<Srgb> for Hsla {
     fn from(color: Srgb) -> Self {
         hsla(color.rgba())

@@ -47,7 +47,7 @@ pub(super) fn card<W: Waiter>(
         div().flex().flex_wrap().gap(Space::XSmall).children(about.labels.iter().map(|label| {
             // GitHub keeps six hex digits. One that isn't is drawn in the muted colour of text that says little.
             let color = u32::from_str_radix(&label.color, 16).map_or(colors.text_muted, |color| rgb(color).into());
-            look::label(label.name.clone(), color)
+            look::label(label.name.clone(), color, colors.over)
         }))
     });
     let checks = pull_request.and_then(|pull_request| {

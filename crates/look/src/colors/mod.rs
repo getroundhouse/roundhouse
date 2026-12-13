@@ -13,6 +13,7 @@ mod palette;
 mod ramp;
 mod srgb;
 mod strength;
+mod tint;
 
 #[cfg(any(test, feature = "testing"))]
 pub use named::{Grey, NamedColor};
@@ -20,3 +21,4 @@ pub use named::{Grey, NamedColor};
 use palette::hsla;
 pub use palette::{Color, Colors, colors};
 pub use strength::Strength;
+pub use tint::Tint;

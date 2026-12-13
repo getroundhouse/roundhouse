@@ -66,6 +66,7 @@ const RED: Srgb = Srgb::from_hex(0xee_6f64);
 const PAGE: Stop = Stop(0);
 /// Where body text reads best.
 const TEXT: Contrast = Contrast(92.0);
+pub(super) const MUTED: Contrast = Contrast(60.0);
 const PROMPT: f64 = 0.18;
 /// The dark theme's recipe, so tuning the palette is changing one of these: eleven stops on the brand's hue, at a
 /// chroma faint enough to read as warm rather than coloured.
@@ -123,7 +124,7 @@ colors! {
         /// What to read.
         text = Text(TEXT),
         /// What's secondary, such as details beside the main text.
-        text_muted = Text(Contrast(60.0)),
+        text_muted = Text(MUTED),
         /// Quieter than muted, such as line numbers and hints.
         text_faint = Text(Contrast(30.0)),
     }

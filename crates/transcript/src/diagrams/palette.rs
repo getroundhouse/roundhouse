@@ -18,8 +18,7 @@ impl Global for Kept {}
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Palette {
     colors: Arc<[(Cow<'static, str>, String)]>,
-    /// Whether the theme is dark, which it works out lighter and darker shades by.
-    dark: bool,
+    pub(super) pane: Hsla,
 }
 
 impl Palette {
@@ -39,21 +38,22 @@ impl Palette {
         let roles = parts(colors).into_iter().chain(charts(colors));
         let roles = roles.map(|(name, color)| (Cow::Borrowed(name), look::hex(color)));
         let scales = scales(colors.brand).map(|(name, color)| (Cow::Owned(name), look::hex(color)));
-        Self { colors: roles.chain(scales).collect(), dark: colors.pane.l < 0.5 }
+        Self { colors: roles.chain(scales).collect(), pane: colors.pane }
     }
 
     /// The diagram's settings, with its labels as plain text rather than HTML, which only a browser draws.
     pub(super) fn config(&self, family: &str) -> Value {
+        let dark = self.pane.l < 0.5;
         let mut variables: Map<String, Value> =
             self.colors.iter().map(|(name, color)| (name.to_string(), Value::from(color.as_str()))).collect();
-        variables.insert("darkMode".into(), Value::Bool(self.dark));
+        variables.insert("darkMode".into(), Value::Bool(dark));
         variables.insert("fontFamily".into(), family.into());
         variables.insert("fontSize".into(), FONT_SIZE.into());
         // The dark theme's is a pale glow round each box, which the app draws nothing like.
         variables.insert("dropShadow".into(), "none".into());
         json!({
             "theme": "base",
-            "darkMode": self.dark,
+            "darkMode": dark,
             "fontFamily": family,
             "fontSize": FONT_SIZE,
             "htmlLabels": false,

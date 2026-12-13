@@ -107,7 +107,7 @@ impl Render for Badges {
             .collect();
         let labels = h_flex()
             .gap(look::Space::XSmall)
-            .children(LABELS.map(|(words, color)| look::label(words, Hsla::from(rgb(color)))));
+            .children(LABELS.map(|(words, color)| look::label(words, Hsla::from(rgb(color)), colors.pane)));
         rows.push(row("Labels".to_string(), labels.into_any_element(), window, cx));
         v_flex().size_full().bg(colors.pane).text_color(colors.text).p(px(MARGIN)).children(rows)
     }

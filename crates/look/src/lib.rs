@@ -83,7 +83,7 @@ pub use clock::{
     ago, changes_in_ms, date, date_and_time, day_ago, day_and_time, days_apart, hold_still, local_time, months_apart,
     next_day_at_ms, now_ms, time_of_day,
 };
-pub use colors::{Color, Colors, Strength, colors};
+pub use colors::{Color, Colors, Strength, Tint, colors};
 #[cfg(any(test, feature = "testing"))]
 pub use colors::{Grey, NamedColor};
 pub use control_sizes::ControlSize;

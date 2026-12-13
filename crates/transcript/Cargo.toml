@@ -47,6 +47,9 @@ merman = { workspace = true, features = [
     "diagram-timeline",
 ] }
 rustybuzz.workspace = true
+# Read a flowchart node's fill with the same CSS and colour parsers as usvg.
+simplecss.workspace = true
+svgtypes.workspace = true
 serde_json.workspace = true
 similar.workspace = true
 # Moves an end of what's selected by a character as a person sees one, such as a letter with its accent.

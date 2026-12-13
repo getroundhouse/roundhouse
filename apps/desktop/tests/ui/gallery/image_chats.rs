@@ -77,7 +77,10 @@ pub(super) fn diagrammed() -> TestHub {
                    P[Prompt] --> Q{Agent working?}\n  \
                    Q -->|No| S[Sent at once]\n  \
                    Q -->|Yes| T[Steers its turn]\n  \
-                   T -.->|Refused| W[Waits for the turn to end]\n\
+                   T -.->|Refused| W[Waits for the turn to end]\n  \
+                   style S fill:#d4edda,color:#155724\n  \
+                   style T fill:#bde2ff\n  \
+                   style W fill:#fff3cd,color:#856404\n\
                  ```\n\n\
                  The hub decides, so every client sends a prompt the same way.";
     let drawn = reply.find("```").map(|starts| format!("diagram/{starts}"));

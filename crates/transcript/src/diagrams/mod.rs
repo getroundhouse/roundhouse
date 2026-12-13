@@ -3,6 +3,7 @@
 //! under it.
 
 mod drawing;
+mod flowchart;
 mod measuring;
 mod not_drawn;
 mod palette;
