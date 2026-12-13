@@ -249,6 +249,7 @@ fn what_went_wrong_is_found_but_not_what_the_app_says_of_it() {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     };

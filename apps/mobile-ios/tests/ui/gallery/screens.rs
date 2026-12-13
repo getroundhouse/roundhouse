@@ -130,6 +130,12 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen { name: "question", hub: Hub::Holds(worlds::asking), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "tool-use", hub: Hub::Holds(worlds::asking_to_run), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "new-workspace", hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("new-workspace")] },
+    Screen { name: "model-rerouted", hub: Hub::Holds(worlds::rerouted), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen {
+        name: "turn-card-rerouted",
+        hub: Hub::Holds(worlds::rerouted),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::TapStarting("turn-end/")],
+    },
     Screen {
         name: "turn-card",
         hub: Hub::Holds(worlds::hub),

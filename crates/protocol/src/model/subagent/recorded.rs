@@ -136,6 +136,7 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => None,

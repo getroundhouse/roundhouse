@@ -4,7 +4,7 @@
 use rusqlite::params_from_iter;
 use rusqlite::types::Null;
 
-use super::super::recording::newest_own_failure;
+use super::super::recording::{REROUTES, newest_own_failure};
 use super::super::{Connection, lock};
 use crate::store::tests::store_with_session;
 use crate::store::{approvals, builds, lines};
@@ -17,6 +17,18 @@ fn plan(conn: &Connection, sql: &str) -> Vec<String> {
     let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
     let nulls = params_from_iter(std::iter::repeat_n(Null, statement.parameter_count()));
     statement.query_map(nulls, |row| row.get::<_, String>(3)).unwrap().map(Result::unwrap).collect()
+}
+
+#[test]
+fn a_turn_card_reads_only_reroutes_since_the_previous_reply_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let plan = plan(&lock(&store.reader), REROUTES);
+    assert!(
+        plan.iter().any(|step| step.contains("INDEX events_by_kind (session_id=? AND kind=? AND seq>?)")),
+        "{plan:?}"
+    );
+    assert!(plan.iter().all(|step| !step.contains("TEMP B-TREE")), "{plan:?}");
 }
 
 #[test]

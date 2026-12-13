@@ -22,7 +22,7 @@ pub(crate) async fn run_ingest(session: Arc<LiveSession>, mut items: mpsc::Recei
             Item::Delta { run, delta } => session.apply_delta(run, delta),
             Item::Tail { run, tail } => session.take_tail(run, tail),
             Item::Retrying { run, retrying } => session.retrying(run, retrying),
-            Item::Report { run, report, .. } => session.take_report(run, report).await,
+            Item::Report { run, report, seq } => session.take_report(run, report, seq).await,
             Item::AgentLost { link, reason } => {
                 session.agent_lost(link, reason).await;
             }
@@ -175,6 +175,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => {}

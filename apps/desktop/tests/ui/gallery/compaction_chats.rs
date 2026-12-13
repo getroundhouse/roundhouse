@@ -202,6 +202,7 @@ fn only_compacted(duration_ms: u64) -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: true,
         request_failed: false,
     }

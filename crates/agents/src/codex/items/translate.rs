@@ -121,10 +121,13 @@ impl Reader<'_> {
             {
                 run.reply = Some(text.to_owned());
             }
-        } else if plan {
-            state.plan = Some(text.to_owned());
         } else {
-            state.reply = Some(text.to_owned());
+            state.usage.answered();
+            if plan {
+                state.plan = Some(text.to_owned());
+            } else {
+                state.reply = Some(text.to_owned());
+            }
         }
     }
 

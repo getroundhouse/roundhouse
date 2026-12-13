@@ -39,7 +39,7 @@ pub(super) fn in_the_card(cache: &PromptCache, window: &Window, cx: &App) -> Opt
     };
     let muted = look::colors(cx).text_muted;
     let when = look::day_and_time(expires_at_ms, cx).map(|at| format!("{when} {at}"));
-    let left = card::row("Cache", left, Some(look::cache_mark(mark, muted).into_any_element()), cx);
+    let left = card::row(0, "Cache", left, Some(look::cache_mark(mark, muted).into_any_element()), cx);
     let lasts = h_flex()
         .justify_between()
         .gap(look::Space::XLarge)

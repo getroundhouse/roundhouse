@@ -134,8 +134,9 @@ async fn a_nested_agent_is_part_of_its_parents_work_until_that_ends() {
 
 #[tokio::test]
 async fn a_subagents_tokens_are_an_event_about_it_and_not_the_agents_own_context() {
+    let counts = json!({"inputTokens":4000,"cachedInputTokens":500,"outputTokens":321,"totalTokens":4321});
     let tokens = json!({"method":"thread/tokenUsage/updated","params":{"threadId":"child","turnId":"child-turn",
-        "tokenUsage":{"last":{"totalTokens":4321},"total":{"totalTokens":9999},"modelContextWindow":258_400}}});
+        "tokenUsage":{"last":counts,"total":counts,"modelContextWindow":258_400}}});
     let output = play(vec![
         turn("thread", "root-turn", "inProgress"),
         activity("thread", "root-turn", "child", "spawn", "started", true),
@@ -148,6 +149,7 @@ async fn a_subagents_tokens_are_an_event_about_it_and_not_the_agents_own_context
 
     let child = SubagentId::from("child");
     assert!(bodies(&output).contains(&&EventBody::SubagentContext { subagent: child, tokens: 4321 }));
+    assert!(bodies(&output).iter().any(|body| matches!(body, EventBody::TurnEnded { tokens: None, .. })));
     assert!(
         !output.iter().any(|out| matches!(out, AgentOutput::Report(protocol::capability::Report::Context { .. }))),
         "the agent's context isn't the subagent's"

@@ -127,6 +127,9 @@ pub enum Priority {
 pub struct Rerouted {
     pub from: ModelName,
     pub to: ModelName,
+    /// How many distinct models had replied in this turn when the agent reported the change.
+    #[serde(default, skip_serializing_if = "crate::skipped::is_zero")]
+    pub after_models: u64,
     pub why: RerouteReason,
     pub lasts: RerouteLasts,
 }

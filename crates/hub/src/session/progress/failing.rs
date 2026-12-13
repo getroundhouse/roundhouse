@@ -105,6 +105,7 @@ pub(super) fn keeps(body: &EventBody) -> bool {
         | EventBody::SubagentStarted { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => false,

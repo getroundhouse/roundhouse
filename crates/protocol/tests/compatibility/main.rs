@@ -191,8 +191,9 @@ fn a_turns_end_that_doesnt_say_its_start_models_or_tokens_has_none() {
         frame::decode(br#"{"session_id":"s","seq":1,"ts_ms":1,"place":1,"body":{"type":"turn_ended","outcome":"success","result":null,"duration_ms":9,"cost_usd":null,"num_turns":null}}"#)
             .unwrap();
 
-    let EventBody::TurnEnded { started_at_ms, models, tokens, .. } = event.body else { panic!("{event:?}") };
+    let EventBody::TurnEnded { started_at_ms, models, tokens, reroutes, .. } = event.body else { panic!("{event:?}") };
     assert_eq!((started_at_ms, models, tokens), (None, Vec::new(), None));
+    assert!(reroutes.is_empty());
 }
 
 #[test]
@@ -208,6 +209,20 @@ fn a_turns_end_keeps_the_form_of_its_models_and_tokens() {
     let counts = (tokens.input_tokens, tokens.output_tokens, tokens.cache_read_tokens, tokens.cache_write_tokens);
     assert_eq!(counts, (6, 550, 1_142_851, 1_615));
     assert_eq!(serde_json::to_vec(&event).unwrap(), stored, "and it's written the way it's read");
+}
+
+#[test]
+fn a_reroute_reads_the_same_on_its_own_and_in_the_turn_it_belongs_to() {
+    let stored = br#"{"type":"model_rerouted","from":"gpt-6-luna","to":"gpt-6.2-sol","after_ms":18000}"#;
+    let body: EventBody = frame::decode(stored).unwrap();
+    assert_eq!(body.kind(), "model_rerouted");
+    assert_eq!(serde_json::to_vec(&body).unwrap(), stored);
+    let EventBody::ModelRerouted(route) = body else { panic!("{body:?}") };
+    let end = br#"{"type":"turn_ended","outcome":"success","result":null,"errors":[],"duration_ms":19000,"cost_usd":null,"num_turns":null,"started_at_ms":1,"models":["gpt-6.2-sol"],"reroutes":[{"from":"gpt-6-luna","to":"gpt-6.2-sol","after_ms":18000}]}"#;
+    let body: EventBody = frame::decode(end).unwrap();
+    assert_eq!(serde_json::to_vec(&body).unwrap(), end);
+    let EventBody::TurnEnded { reroutes, .. } = body else { panic!("{body:?}") };
+    assert_eq!(reroutes, [route]);
 }
 
 /// The record is as one stored before the hub kept when a workspace was last worked in may be.

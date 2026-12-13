@@ -5,17 +5,54 @@ use look::Region;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{Seq, SessionStatus};
 use spec_screens::chats;
+use spec_screens::model_chats::{self, Change};
 use test_hub::TestHub;
 use test_hub::events::{command, printed, replied, text, turn_ending_with, user_prompt};
 
-use super::frame::{CHAT, Frame, Part, QUEUE, TABS};
+use super::frame::{CHAT, Frame, Part, QUEUE, TABS, TURN_CARD};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
-use super::worlds::{chat_world, conversation, queued};
+use super::worlds::{chat_world, conversation, queued, sidebar};
+
+fn changed(change: Change) -> TestHub {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let focus = sidebar(&hub);
+    let chat = hub.chat(&focus, SessionStatus::Idle, model_chats::finished(change));
+    hub.update_session(&chat, |s| change.on_codex(s));
+    hub.last_turn_took(&chat, 108_000);
+    hub
+}
+
+const SHOW_MODELS: &[Step] =
+    &[Step::Select(FOCUS), Step::Hover { on: Target::Id(model_chats::END), shows: Region::TurnCard.id() }];
 
 const UNTITLED_TAB: &str = "chat-chat-7";
 
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "model-rerouted",
+        hub: Some(|| changed(Change::AfterFirstReply)),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "turn-card-rerouted",
+        hub: Some(|| changed(Change::AfterFirstReply)),
+        frame: TURN_CARD,
+        steps: SHOW_MODELS,
+    },
+    Screen {
+        name: "turn-card-requested",
+        hub: Some(|| changed(Change::BeforeFirstReply)),
+        frame: TURN_CARD,
+        steps: SHOW_MODELS,
+    },
+    Screen {
+        name: "turn-card-after-plan",
+        hub: Some(|| changed(Change::AfterPlan)),
+        frame: TURN_CARD,
+        steps: SHOW_MODELS,
+    },
     Screen {
         name: "turn-endings",
         hub: Some(|| chat_world(SessionStatus::Idle, endings())),
@@ -130,6 +167,7 @@ fn ended(outcome: TurnOutcome, errors: Vec<String>, took_ms: u64) -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }

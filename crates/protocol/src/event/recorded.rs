@@ -15,6 +15,18 @@ use crate::model::{
 };
 use crate::prompt::{Prompt, PromptFrom};
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ModelReroute {
+    pub from: ModelName,
+    pub to: ModelName,
+    /// How many entries in `TurnEnded.models` precede this report. Its target can be among them.
+    #[serde(default, skip_serializing_if = "crate::skipped::is_zero")]
+    pub after_models: u64,
+    /// From the start of the turn until the hub heard the report. Absent without a known start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_ms: Option<u64>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionEvent {
     pub session_id: SessionId,
@@ -153,6 +165,8 @@ pub enum EventBody {
     ToolCallDropped {
         tool_use_id: ToolUseId,
     },
+    /// A request went to another model. The agent might make more requests in this turn.
+    ModelRerouted(ModelReroute),
     TurnEnded {
         outcome: TurnOutcome,
         result: Option<String>,
@@ -172,6 +186,9 @@ pub enum EventBody {
         /// Its subagents' left out. `None` from an agent that doesn't say, and in older ends.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tokens: Option<TokenUsage>,
+        /// Also kept here so the card can name a reroute outside the loaded part of the log.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        reroutes: Vec<ModelReroute>,
         /// The turn was only a compaction someone asked for, so the compaction says all there is to say of it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         only_compacted: bool,

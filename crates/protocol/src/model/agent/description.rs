@@ -25,7 +25,7 @@ pub struct AgentDescription {
     pub kind: AgentKind,
     /// What the kind's runs can do, unless a run says otherwise as it launches.
     pub capabilities: Capabilities,
-    /// What answered a turn, as its card says, such as "Opus 5.5 via Claude Code".
+    /// The name at the head of a turn’s card, such as "Claude Code".
     pub name: String,
     /// What the heading over the limits of the account it runs under says, such as "Claude usage".
     pub usage_heading: String,
