@@ -132,7 +132,7 @@ impl Github {
         self.client
             .get_or_try_init(|| async {
                 #[cfg(any(test, feature = "testing"))]
-                if let Some(client) = crate::stand_in::client(&self.config.api) {
+                if let Some(client) = stand_in(&self.config.api) {
                     return Ok(client);
                 }
                 let builder = Octocrab::builder().base_uri(self.config.api.as_str()).map_err(|e| not_reached(&e))?;
@@ -140,6 +140,28 @@ impl Github {
             })
             .await
     }
+}
+
+/// Octocrab's default connector reads the system's certificates even for the stand-in's plain HTTP. A busy Mac
+/// can fail that read before the stand-in gets a single request.
+#[cfg(any(test, feature = "testing"))]
+fn stand_in(api: &str) -> Option<Octocrab> {
+    use hyper_util::client::legacy::Client;
+    use hyper_util::rt::TokioExecutor;
+    use octocrab::service::middleware::base_uri::BaseUriLayer;
+    use octocrab::{AuthState, OctocrabBuilder};
+
+    let base = api.parse::<http::Uri>().ok()?;
+    if base.scheme_str() != Some("http") || base.host() != Some("127.0.0.1") {
+        return None;
+    }
+    let http = Client::builder(TokioExecutor::new()).build_http();
+    let Ok(client) = OctocrabBuilder::new_empty()
+        .with_service(http)
+        .with_layer(&BaseUriLayer::new(base))
+        .with_auth(AuthState::None)
+        .build();
+    Some(client)
 }
 
 fn owner(answer: Answered) -> Result<TokenOwner, ApiError> {

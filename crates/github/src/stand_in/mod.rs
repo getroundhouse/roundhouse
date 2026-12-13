@@ -20,24 +20,3 @@ mod stacks_and_checks;
 pub use script::Script;
 mod serving;
 pub use serving::StandIn;
-
-/// Octocrab's default connector reads the system's certificates even for the stand-in's plain HTTP. A busy Mac
-/// can fail that read before the stand-in gets a single request.
-pub(crate) fn client(api: &str) -> Option<octocrab::Octocrab> {
-    use hyper_util::client::legacy::Client;
-    use hyper_util::rt::TokioExecutor;
-    use octocrab::service::middleware::base_uri::BaseUriLayer;
-    use octocrab::{AuthState, OctocrabBuilder};
-
-    let base = api.parse::<http::Uri>().ok()?;
-    if base.scheme_str() != Some("http") || base.host() != Some("127.0.0.1") {
-        return None;
-    }
-    let http = Client::builder(TokioExecutor::new()).build_http();
-    let Ok(client) = OctocrabBuilder::new_empty()
-        .with_service(http)
-        .with_layer(&BaseUriLayer::new(base))
-        .with_auth(AuthState::None)
-        .build();
-    Some(client)
-}
