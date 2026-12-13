@@ -5,6 +5,7 @@
 // GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
 extern crate gpui_kit as gpui;
 
+pub mod chatgpt;
 mod composer_tray;
 pub mod dictation_model;
 pub mod dictation_status;

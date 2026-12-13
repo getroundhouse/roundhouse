@@ -15,7 +15,7 @@ mod working;
 
 pub(super) use accounts::{
     accounts, automatic, context_held_login, context_in_reserve, context_placed_automatically, context_to_move,
-    every_account_out, needs_an_account, none_found, reserves,
+    every_account_out, needs_an_account, none_found, plan_login, plan_usage, reserves, with_plan,
 };
 pub(super) use add_project::{
     repositories_reading, repositories_seen, repositories_unread, repository_gone, several_repositories,

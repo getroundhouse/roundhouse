@@ -387,6 +387,10 @@ In another trial on the same Mac, each process used a different credential comma
 
 On macOS with the same CLI, two processes ran the built `roundhoused codex-credential` against separate loopback listeners. Both first requests received 401. Each retry carried the right replacement, both turns finished and the stored login and configuration stayed unchanged. The listeners and model replies were scripted. This trial didn't exercise model discovery or a real account.
 
+In a repeat with persistent threads, both processes unsubscribed and resumed their original threads. Each reported the selected provider on both start and resume. Each authenticated its model request. With a synthetic `GET /v1/models` answer in the API’s list format containing a single model, app-server’s `model/list` returned 11 models. A CLI list alone doesn’t establish which models a plan can use.
+
+For a separate trial with an empty Codex home, `roundhoused preflight codex` received a synthetic login on stdin. A launcher redirected only the provider’s address to a loopback service. The access token was absent from the arguments and environment. Both model requests carried it. Preflight returned a catalog and default, the configuration stayed unchanged and no `auth.json` appeared.
+
 The command still received a variable from app-server's environment when the variable was in `shell_environment_policy.exclude`. With both the home and a trusted project's `config.toml` naming another base URL for the same provider, requests reached the URL set on the command line.
 
 ### Changing credentials during a turn

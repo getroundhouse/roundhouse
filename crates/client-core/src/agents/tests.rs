@@ -61,8 +61,19 @@ fn a_kind_has_a_login_the_hub_can_be_given_when_its_description_says_what_makes_
     let claude = AgentDescription { login: login.clone(), ..described(AgentKind::Claude) };
     let newer = AgentDescription { login, ..described(AgentKind::Unknown) };
 
-    let agents = Agents { described: vec![newer, described(AgentKind::Claude), claude.clone()] };
+    let codex = AgentDescription {
+        sign_in: Some(protocol::model::AgentSignIn::ChatGpt),
+        login: None,
+        ..described(AgentKind::Codex)
+    };
+    let unknown = AgentDescription {
+        sign_in: Some(protocol::model::AgentSignIn::Unknown),
+        login: None,
+        ..described(AgentKind::Antigravity)
+    };
+    let agents =
+        Agents { described: vec![newer, described(AgentKind::Claude), claude.clone(), codex.clone(), unknown] };
 
-    assert_eq!(agents.with_logins().collect::<Vec<_>>(), [&claude], "not one this build can't name, nor one without");
-    assert_eq!(agents.named().count(), 2);
+    assert_eq!(agents.with_logins().collect::<Vec<_>>(), [&claude, &codex], "only sign-ins the client knows");
+    assert_eq!(agents.named().count(), 4);
 }

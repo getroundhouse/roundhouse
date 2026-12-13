@@ -106,7 +106,7 @@ fn context_with(hub: &TestHub, account: accounts::Heard, context: ContextUsage) 
     accounts::hold(hub, vec![account]);
 }
 
-fn how_full() -> ContextUsage {
+pub(super) fn how_full() -> ContextUsage {
     let part = |name: &str, tokens, kind| ContextPart { name: name.to_string(), tokens, kind };
     ContextUsage {
         used_tokens: 313_500,

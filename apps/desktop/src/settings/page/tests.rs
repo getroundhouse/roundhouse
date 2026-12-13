@@ -92,7 +92,9 @@ fn real(cx: &mut TestAppContext) -> Vec<Section> {
 
 #[gpui_kit::test]
 fn agents_is_found_by_what_someone_would_look_for_it_by(cx: &mut TestAppContext) {
-    for search in ["agents", "accounts", "login", "token", "Connect", "renew", "disconnect"] {
+    for search in
+        ["agents", "accounts", "login", "token", "Connect", "renew", "disconnect", "Codex", "ChatGPT", "Claude Code"]
+    {
         let pages: Vec<PageId> =
             found(real(cx), search).iter().flat_map(|section| &section.pages).map(|page| page.id.clone()).collect();
 

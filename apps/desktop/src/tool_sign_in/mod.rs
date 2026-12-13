@@ -9,5 +9,6 @@ mod tests;
 mod under_way;
 mod words;
 
+pub(crate) use page::listen_for_plan;
 pub(crate) use signing_in::ToolSigningIn;
 pub(crate) use under_way::{EditedServer, NewServer, SignInTo, Stands, UnderWay};

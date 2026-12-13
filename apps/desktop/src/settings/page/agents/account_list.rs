@@ -6,7 +6,7 @@ use gpui_kit::{
     Anchor, AnyElement, App, Div, Entity, IntoElement, ParentElement as _, RenderOnce, ScrollHandle, Styled as _,
     Window, div,
 };
-use protocol::model::{Account, AccountDefault, AgentDescription, AgentKind};
+use protocol::model::{Account, AccountDefault, AgentDescription};
 
 use self::kept::{Kept, To};
 use super::super::account_row::COLUMN_WIDTH;
@@ -101,7 +101,7 @@ fn added_list(drawing: &Drawing<'_>, added: &[&Account], window: &Window, cx: &A
     let kept = drawing.kept.read(cx);
     let can_ask = kept.can_ask();
     let connect = connect_button(drawing, &kinds, can_ask);
-    let panel = kept.panel.as_ref().filter(|panel| matches!(panel.to, To::New { .. }));
+    let panel = kept.panel.as_ref().filter(|panel| matches!(panel.to, To::New));
     let panel = panel.map(|panel| div().py(look::Space::Large).child(panel::panel(drawing, panel, window, cx)));
     let said = (added.is_empty() && panel.is_none())
         .then(|| said_in_the_list("accounts-none-added", words::NONE_ADDED.into(), window, cx));
@@ -115,20 +115,22 @@ fn connect_button(drawing: &Drawing<'_>, kinds: &[&AgentDescription], on: bool) 
         look::button("accounts-connect", look::ButtonKind::Outlined, look::ControlSize::Regular, "Connect account")
             .icon(IconName::Plus)
             .off(!on || kinds.is_empty());
-    let open = |kept: &Entity<Kept>, agent: AgentKind| {
+    let open = |kept: &Entity<Kept>, agent, sign_in| {
         let kept = kept.clone();
-        move |window: &mut Window, cx: &mut App| kept.update(cx, |kept, cx| kept.open_new(agent, window, cx))
+        move |window: &mut Window, cx: &mut App| {
+            kept.update(cx, |kept, cx| kept.open(agent, sign_in, To::New, window, cx));
+        }
     };
     if let [only] = kinds {
-        let open = open(drawing.kept, only.kind);
+        let open = open(drawing.kept, only.kind, only.sign_in);
         return button.on_click(move |_, window, cx| open(window, cx)).into_any_element();
     }
-    let choices: Vec<(String, AgentKind)> = kinds.iter().map(|agent| (agent.name.clone(), agent.kind)).collect();
+    let choices: Vec<_> = kinds.iter().map(|agent| (agent.name.clone(), agent.kind, agent.sign_in)).collect();
     let kept = drawing.kept.clone();
     button
         .menu(Anchor::TopRight, move |menu: look::Menu, _, _| {
-            choices.iter().fold(menu, |menu, (name, agent)| {
-                let open = open(&kept, *agent);
+            choices.iter().fold(menu, |menu, (name, agent, sign_in)| {
+                let open = open(&kept, *agent, *sign_in);
                 menu.row(look::menu_row(name.clone()).on_choose(move |window, cx| open(window, cx)))
             })
         })

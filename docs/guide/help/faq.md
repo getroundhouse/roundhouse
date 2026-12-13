@@ -8,7 +8,7 @@ Claude, Codex and Antigravity, through their installed CLIs. Choose the agent in
 
 ## Do I need an account?
 
-No. There's no Roundhouse account. You need your agent's CLI installed and signed in. Claude can also use a login added in [Settings](../reference/settings.md#agents); Codex and Antigravity use the sign-in on the worker's machine. For pull requests, you need `gh`, with a GitHub account added in [Settings](../reference/settings.md#git), or logged in.
+No. Install your agent’s CLI. You can sign in on the machine running the workspace or add a [Claude Code](../reference/settings.md#agents) or [Codex](../guides/connect-codex.md) account to the hub. For pull requests, install `gh` and sign in or add a GitHub account in [Settings](../reference/settings.md#git).
 
 ## What does it cost?
 
