@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, WorkerAsk};
+use crate::attachment::NewAttachment;
 use crate::capability::approvals::ModeChoice;
 use crate::capability::settings::Effort;
 use crate::model::{AgentKind, AskKey, Follow, ModelName, ToolUseId, Workspace};
@@ -11,12 +12,17 @@ use crate::model::{AgentKind, AskKey, Follow, ModelName, ToolUseId, Workspace};
 /// Records a workspace in the asking chat's project, with the asking chat's follow of its start, and answers with both
 /// before the workspace is made. The hub then makes it, records its chat once it's ready, and queues the prompt there
 /// once its setup has ended. Refused before anything is recorded for an agent the hub doesn't run, a model, effort or
-/// mode the agent doesn't offer, or a repository the project doesn't have. Asked again with the same `key`, as a new
-/// hub is asked whatever the last didn't answer, it answers with the follow it started and the workspace as it is now.
+/// mode the agent doesn't offer, a repository the project doesn't have, or a file a prompt can't carry. Asked again
+/// with the same `key`, as a new hub is asked whatever the last didn't answer, it answers with the follow it started
+/// and the workspace as it is now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StartWorkspace {
     /// What the new chat's agent is sent, as the asking agent wrote it.
     pub prompt: String,
+    /// The files the prompt carries, read from the asking worktree as they were when the agent called, which the hub
+    /// keeps until it queues the prompt.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<NewAttachment>,
     /// One of the project's repositories, by its name or its ID. `None` in a project with one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,

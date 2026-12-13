@@ -29,7 +29,7 @@ impl Store {
         }
         let chats = chats.read_on(&tx)?;
         tx.commit()?;
-        Ok(Judged { changed, chats, unqueued: Vec::new() })
+        Ok(Judged { changed, chats, ..Judged::default() })
     }
 
     /// The scheduler is made again after a restart, so their groups are due at once.
@@ -91,7 +91,7 @@ impl Store {
         }
         let chats = chats.read_on(&tx)?;
         tx.commit()?;
-        Ok(Judged { changed, chats, unqueued: Vec::new() })
+        Ok(Judged { changed, chats, ..Judged::default() })
     }
 }
 

@@ -1,12 +1,13 @@
-use protocol::model::SessionId;
+use protocol::attachment::MAX_PER_PROMPT;
 use protocol::worker::StartWorkspace;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use super::files::{self, Limits};
 use super::said::{refused, refused_by_hub, started, unheard};
 use crate::asks::Asks;
 use crate::tools::mcp::Called;
-use crate::tools::{call_of, key_of};
+use crate::tools::{Caller, call_of, key_of};
 
 pub(in crate::tools) const START: &str = "start_workspace";
 
@@ -15,13 +16,15 @@ const DESCRIPTION: &str = "Starts a workspace in this project, with its own bran
     this chat when the prompt is taken, or why it wasn't. Each call starts another workspace.";
 
 /// Each input the tool takes.
-const INPUTS: [&str; 7] = ["prompt", "repository", "agent", "model", "effort", "mode", "base"];
+const INPUTS: [&str; 8] = ["prompt", "files", "repository", "agent", "model", "effort", "mode", "base"];
 
 pub(in crate::tools) fn definition() -> Value {
     let input = json!({
         "type": "object",
         "properties": {
             "prompt": { "type": "string", "description": "What the new chat's agent is sent first." },
+            "files": { "type": "array", "items": { "type": "string" }, "maxItems": MAX_PER_PROMPT,
+                "description": "Files in your worktree that the prompt carries, by path." },
             "repository": { "type": "string",
                 "description": "One of this project's repositories, by name, as get_project lists them. Needed only when it has more than one." },
             "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"],
@@ -46,29 +49,37 @@ pub(in crate::tools) fn definition() -> Value {
     })
 }
 
-/// Keyed by the agent's call when its CLI names it, so a hub asked again starts one workspace.
-pub(in crate::tools) async fn start(asks: &Asks, session: &SessionId, params: &Map<String, Value>) -> Called {
-    let asked = match arguments(params) {
-        Ok(asked) => asked,
+/// Keyed by the agent's call when its CLI names it, so a hub asked again starts one workspace. The files it names are
+/// read from the caller's worktree as they are now.
+pub(in crate::tools) async fn start(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
+    let (asked, paths) = match arguments(params) {
+        Ok(read) => read,
         Err(why) => return refused(&why),
     };
-    match asks.heard(session.clone(), asked).await {
+    let attachments = match files::read(&caller.worktree, paths, Limits::OF_A_START).await {
+        Ok(attachments) => attachments,
+        Err(why) => return refused(&why),
+    };
+    match asks.heard(caller.session_id.clone(), StartWorkspace { attachments, ..asked }).await {
         Ok(Ok(answer)) => started(&answer),
         Ok(Err(refusal)) => refused(&refused_by_hub(&refusal)),
         Err(not_heard) => unheard(&not_heard),
     }
 }
 
-/// What the call was given, or why it's refused before the hub is asked, as a sentence without its full stop.
-pub(super) fn arguments(params: &Map<String, Value>) -> Result<StartWorkspace, String> {
+/// What the call was given, with the paths of the files it names, unread, or why it's refused before the hub is asked,
+/// as a sentence without its full stop.
+pub(super) fn arguments(params: &Map<String, Value>) -> Result<(StartWorkspace, Vec<String>), String> {
     let args = params.get("arguments").and_then(Value::as_object).ok_or("give a prompt")?;
     if let Some(unknown) = args.keys().find(|key| !INPUTS.contains(&key.as_str())) {
         return Err(format!("it takes no {unknown}"));
     }
     let prompt = text(args, "prompt")?.ok_or("give a prompt")?;
+    let paths = files::paths(args)?;
     let call = call_of(params);
-    Ok(StartWorkspace {
+    let asked = StartWorkspace {
         prompt,
+        attachments: Vec::new(),
         repository: text(args, "repository")?,
         agent: text(args, "agent")?,
         model: text(args, "model")?,
@@ -77,7 +88,8 @@ pub(super) fn arguments(params: &Map<String, Value>) -> Result<StartWorkspace, S
         base_ref: text(args, "base")?,
         key: key_of(call.as_ref()),
         call,
-    })
+    };
+    Ok((asked, paths))
 }
 
 /// The input `name`, written as text, as what it names, with `null` as none.

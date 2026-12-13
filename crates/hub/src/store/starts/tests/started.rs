@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::start_follow;
 use protocol::model::{
     AgentKind, AskKey, FollowEnd, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus,
@@ -9,7 +10,7 @@ use protocol::model::{
 
 use super::super::{PendingStart, StartRecorded};
 use crate::store::tests::{idle_session, store_with_session};
-use crate::store::{Store, WorkspacePlacement};
+use crate::store::{Ended, Judged, Move, Store, WorkspacePlacement};
 
 pub(super) fn lisbon() -> Workspace {
     Workspace {
@@ -26,6 +27,7 @@ pub(super) fn start() -> PendingStart {
     PendingStart {
         follow: "f".into(),
         prompt: "Make the build faster".into(),
+        files: Vec::new(),
         agent: AgentKind::Claude,
         model: None,
         effort: None,
@@ -38,16 +40,35 @@ pub(super) fn key(call: &str) -> AskKey {
     call.into()
 }
 
+/// The file `notes.txt`, which [`started_carrying_notes`] carries.
+pub(super) fn notes() -> Attachment {
+    Attachment { id: "a-notes".into(), name: "notes.txt".into(), media_type: MediaType::Text, size_bytes: 5 }
+}
+
 pub(super) fn record(store: &Store, workspace: &Workspace, call: &str) -> Option<StartRecorded> {
+    record_carrying(store, workspace, call, Vec::new())
+}
+
+fn record_carrying(store: &Store, workspace: &Workspace, call: &str, files: Vec<Attachment>) -> Option<StartRecorded> {
     let follow = protocol::model::Follow { call: Some(call.into()), ..start_follow("f", workspace.id.as_str()) };
     let placement = WorkspacePlacement::local_checkout("/repo");
-    store.record_start(workspace, &placement, &start(), &follow, &key(call)).unwrap()
+    let start = PendingStart { files, ..start() };
+    store.record_start(workspace, &placement, &start, &follow, &key(call)).unwrap()
 }
 
 /// `store_with_session`'s chat `s` started `w-lisbon`, which is being made.
 pub(super) fn started(dir: &Path) -> Store {
+    started_with(dir, Vec::new())
+}
+
+/// As [`started`], with the prompt carrying [`notes`].
+pub(super) fn started_carrying_notes(dir: &Path) -> Store {
+    started_with(dir, vec![notes()])
+}
+
+fn started_with(dir: &Path, files: Vec<Attachment>) -> Store {
     let store = store_with_session(dir);
-    let recorded = record(&store, &lisbon(), "toolu_f");
+    let recorded = record_carrying(&store, &lisbon(), "toolu_f", files);
     assert!(matches!(recorded, Some(StartRecorded::Started { .. })), "{recorded:?}");
     store
 }
@@ -87,6 +108,12 @@ pub(super) fn with_its_chat(store: &Store) {
 pub(super) fn with_its_prompt_queued(store: &Store) {
     with_its_chat(store);
     store.queue_start_prompt(&lisbon_id(), &"f".into()).unwrap().expect("its start");
+}
+
+/// Archives it, or with [`Ended::PutBack`], puts it back as it was, with what that told.
+pub(super) fn archive(store: &Store, ended: Ended) -> Judged {
+    store.start_move(&lisbon_id(), Move::Archive).unwrap().expect("it was ready");
+    store.end_move(&lisbon_id(), Move::Archive, ended).unwrap().1
 }
 
 /// What the asking chat's queue has been told.

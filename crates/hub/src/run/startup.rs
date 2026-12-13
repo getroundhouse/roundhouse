@@ -227,6 +227,9 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     // Before carrying on with the agents an earlier hub left, since what they asked meanwhile comes in as soon as
     // their workers are connected again, and is answered as the settings say.
     hub.carry_out(&settings);
+    // Before carrying on listens for workers, since one asks again what the last hub didn't answer, and a start's files
+    // are written before it's recorded.
+    hub.tidy_start_files().await;
     hub.carry_on(left_at_work).await;
     hub.tidy_draft_files().await;
     let awake = hub.keep_awake();

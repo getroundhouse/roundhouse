@@ -335,7 +335,7 @@ async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Resu
         Some(Tool::Withdraw) => Ok(proposals::withdraw(asks, caller, params).await.to_json()),
         Some(Tool::GetProposal) => Ok(proposals::get(asks, session_id, params).await.to_json()),
         Some(Tool::GetProject) => Ok(project::call(asks, session_id).await.to_json()),
-        Some(Tool::StartWorkspace) => Ok(workspaces::start(asks, session_id, params).await.to_json()),
+        Some(Tool::StartWorkspace) => Ok(workspaces::start(asks, caller, params).await.to_json()),
         None => Err(RpcError::new(Code::InvalidParams, format!("there's no tool called {name}"))),
     }
 }

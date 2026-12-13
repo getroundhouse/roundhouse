@@ -6,6 +6,7 @@ use protocol::model::{FollowId, QueuedPrompt, SessionId, WorkspaceId};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{OptionalExtension, params};
 
+use super::super::attachments::{AddedBy, add_on};
 use super::super::queue::push_on;
 use super::super::reading::session_on;
 use super::super::{OneValue, Store, StoreError, StoredSession, lock};
@@ -51,9 +52,10 @@ impl Store {
         Ok(Some(session))
     }
 
-    /// Queues the prompt of `workspace`'s start in its chat, from the chat that asked for it, and clears the start, in
-    /// one commit, whether or not that chat still follows it. Returns the chat as it's kept now. `None`, writing
-    /// nothing, once the start has gone, or before its chat is kept.
+    /// Queues the prompt of `workspace`'s start in its chat, from the chat that asked for it, with its files recorded
+    /// as the chat's, and clears the start, in one commit, whether or not that chat still follows it. The hub has
+    /// written their bytes into the chat's folder first. Returns the chat as it's kept now. `None`, writing nothing,
+    /// once the start has gone, or before its chat is kept.
     pub fn queue_start_prompt(
         &self,
         workspace: &WorkspaceId,
@@ -69,9 +71,13 @@ impl Store {
             .query_row("SELECT session_id FROM follows WHERE id = ?", [follow.as_str()], OneValue::read::<String>)
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind: "follow", id: follow.to_string() })?;
+        let at_ms = self.clock.now_ms();
+        for file in &start.files {
+            add_on(&tx, session, file, AddedBy::Client, at_ms)?;
+        }
         let prompt = QueuedPrompt {
             client_msg_id: start.prompt_id(),
-            prompt: Prompt::new(start.prompt.as_str()),
+            prompt: Prompt::carrying(start.prompt.as_str(), start.files.clone()),
             from: PromptFrom::Session { session: asking.into() },
             compaction: None,
         };

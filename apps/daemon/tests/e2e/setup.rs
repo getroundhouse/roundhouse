@@ -3,7 +3,6 @@
 #![cfg(test)]
 
 use std::path::PathBuf;
-use std::process::Command;
 
 use client_core::{ClientError, Connection};
 use protocol::client::ErrorCode;
@@ -11,8 +10,8 @@ use protocol::model::{PORTS_PER_WORKSPACE, SetupStatus, Workspace};
 
 use crate::cut_off::{cut_off, mended};
 use crate::support::{
-    TestDaemon, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all, signal,
-    started_pid, wait_for_setup, wait_for_turn_end, wait_until,
+    TestDaemon, a_sleep_unique_to_this_run, assistant_text, commit_settings, git, is_alive, parent_of,
+    patient_with_workers, read_all, signal, started_pid, wait_for_pid, wait_for_setup, wait_for_turn_end, wait_until,
 };
 
 #[test]
@@ -80,24 +79,6 @@ fn stopping_setup_before_its_script_has_started_still_stops_it() {
     client.session_cancel(&session.id).unwrap();
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
-}
-
-/// Returns the pid from the look that found it, rather than a second, which can find nothing just after the first
-/// found it.
-fn wait_for_pid(what: &str, pattern: &str) -> u32 {
-    let mut found = None;
-    wait_until(what, || {
-        let out = Command::new("pgrep").args(["-f", pattern]).output().unwrap();
-        found = String::from_utf8_lossy(&out.stdout).split_whitespace().next().and_then(|p| p.parse().ok());
-        found.is_some()
-    });
-    found.unwrap()
-}
-
-/// Unique to this run, since another checkout's tests can be running at once.
-fn a_sleep_unique_to_this_run() -> String {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
-    format!("sleep {}.{:09}", 7000 + std::process::id() % 1000, now.subsec_nanos())
 }
 
 /// Returns the workspace and the PIDs of the agent and of the script. The script ends at once the first time, since a

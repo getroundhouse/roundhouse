@@ -45,7 +45,7 @@ pub(super) fn note_sent(
 ) -> Result<Sent, StoreError> {
     let dequeued = match (body, client_msg_id) {
         (EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }, Some(client_msg_id)) => {
-            take_out_on(tx, session_id, client_msg_id)?
+            take_out_on(tx, session_id, client_msg_id)?.is_some()
         }
         _ => false,
     };

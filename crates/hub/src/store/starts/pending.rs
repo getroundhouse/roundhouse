@@ -1,6 +1,7 @@
 //! What an agent's start of a workspace makes and sends, kept on the workspace's row in `start` until the prompt is
 //! queued, which the hub alone reads.
 
+use protocol::attachment::Attachment;
 use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ClientMessageId, FollowId, ModelName, SessionId, WorkspaceId};
@@ -15,6 +16,10 @@ pub struct PendingStart {
     /// The asking chat's follow of the start, which the prompt is sent under.
     pub follow: FollowId,
     pub prompt: String,
+    /// The files the prompt carries, whose bytes wait in the start's folder until the prompt is queued, when they
+    /// become its chat's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Attachment>,
     pub agent: AgentKind,
     /// `None` for the agent's default, as for each setting below.
     #[serde(default, skip_serializing_if = "Option::is_none")]

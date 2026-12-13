@@ -11,10 +11,11 @@ use rusqlite::{Connection, params};
 use super::super::StoreError;
 use super::super::queue::push_on;
 use super::super::reading::session_on;
+use super::super::starts::FilesLetGo;
 use super::told::Told;
 
-/// What judging follows did, or ending one in another commit, as a start's ends, for the hub to tell once it's
-/// committed.
+/// What judging follows did, or ending one in another commit, as a start's ends, for the hub to tell, and the bytes for
+/// it to remove, once it's committed.
 #[derive(Default)]
 pub struct Judged {
     /// Each follow it changed, as it is now.
@@ -23,12 +24,14 @@ pub struct Judged {
     pub chats: Vec<Session>,
     /// Each chat a start's end took the start's prompt out of the queue of, as it left it, for clients to be told.
     pub unqueued: Vec<Session>,
+    /// What a start's end, or its prompt taken out of the queue, let go of, whether or not the start was followed.
+    pub files: FilesLetGo,
 }
 
 impl Judged {
     /// With what `other` did too, telling each chat once.
     pub fn extend(&mut self, other: Judged) {
-        let Judged { changed, chats, unqueued } = other;
+        let Judged { changed, chats, unqueued, files } = other;
         self.changed.extend(changed);
         for chat in chats {
             if !self.chats.iter().any(|told| told.id == chat.id) {
@@ -36,6 +39,7 @@ impl Judged {
             }
         }
         self.unqueued.extend(unqueued);
+        self.files.extend(files);
     }
 }
 

@@ -31,7 +31,7 @@ struct OnRecord {
 }
 
 /// A kind from a newer client is refused as unsupported, so it can fall back to sending the file as `Other`.
-pub(super) fn checked(media_type: MediaType, data: &AttachmentBytes) -> Result<(), ApiError> {
+pub(in crate::hub) fn checked(media_type: MediaType, data: &AttachmentBytes) -> Result<(), ApiError> {
     let Err(problem) = media_type.check(data.as_slice()) else { return Ok(()) };
     let code = match problem {
         AttachmentProblem::Unsupported => ErrorCode::Unsupported,

@@ -160,6 +160,7 @@ async fn a_starts_prompt_dropped_once_the_hub_serves_is_told_to_the_asking_chat_
     let (_, chat) = a_chat(&hub).await;
     let asking = StartWorkspace {
         prompt: "Make the build faster".into(),
+        attachments: Vec::new(),
         repository: None,
         agent: None,
         model: None,

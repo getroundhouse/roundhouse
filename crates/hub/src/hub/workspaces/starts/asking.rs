@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use protocol::attachment::Attachment;
 use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
@@ -15,6 +16,7 @@ use tracing::Instrument as _;
 
 use super::super::super::{Hub, new_id};
 use super::super::naming::Names;
+use super::files::checked_files;
 use super::repositories;
 use crate::spans;
 use crate::store::{PendingStart, StartRecorded, Store, WorkspacePlacement};
@@ -32,12 +34,13 @@ pub(super) struct Making {
 impl Hub {
     /// Starts a workspace in the project of `asking`, as its chat `session`'s agent asked. It answers once the
     /// workspace is recorded, being made, with the chat's follow of its start, and makes it on a separate task. Asked
-    /// again with the same key, it answers with what the first ask started, whatever it would refuse now.
+    /// again with the same key, it answers with what the first ask started, whatever it would refuse now, and drops the
+    /// files it carries unread.
     pub(crate) async fn start_workspace(
         self: &Arc<Self>,
         asking: &WorkspaceId,
         session: SessionId,
-        asked: StartWorkspace,
+        mut asked: StartWorkspace,
     ) -> Result<WorkspaceStarted, ApiError> {
         let project = self.workspace(asking).await?.project_id;
         let (owned, key) = (session.clone(), asked.key.clone());
@@ -50,39 +53,31 @@ impl Hub {
         let (repository, placement) = self.workspace_on(&project, Some(&repository.id), provider.as_ref()).await?;
         let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };
         let workspace = self.unmade_workspace(&repository, provider_name, started_by).await?;
-        let follow = Follow {
-            id: FollowId::from(new_id()),
-            session_id: session,
-            workspace_id: asking.clone(),
-            call: asked.call.clone(),
-            started_at_ms: workspace.created_at_ms,
-            ended: None,
-            told_by: ToldBy::Queue,
-            of: FollowOf::Start { workspace: workspace.id.clone() },
-        };
-        let start = PendingStart {
-            follow: follow.id.clone(),
-            prompt: asked.prompt.clone(),
-            agent,
-            model: asked.model.clone(),
-            effort: asked.effort.clone(),
-            mode: asked.mode,
-            session: None,
-        };
-        let (kept, key) = (placement.clone(), asked.key.clone());
-        let recording =
-            move |store: &Store, record: &Workspace| store.record_start(record, &kept, &start, &follow, &key);
+        let follow = follow_of_start(asking, session, &asked, &workspace);
         let project_record = {
             let project = project.clone();
             self.blocking(move |store| store.get_project(&project)).await?
         };
+        let id = workspace.id.clone();
+        let files = self.keep_start_files(&id, std::mem::take(&mut asked.attachments)).await?;
+        let (start, kept, key) = (pending(&follow, &asked, agent, files), placement.clone(), asked.key.clone());
+        let recording =
+            move |store: &Store, record: &Workspace| store.record_start(record, &kept, &start, &follow, &key);
         let mut names = Names::new(None);
-        let (workspace, follow) =
-            match self.insert_under_a_name(&project_record, &mut names, workspace, recording).await? {
-                // Asked again while the first ask was being answered.
-                StartRecorded::Again(earlier) => return self.started_earlier(earlier).await,
-                StartRecorded::Started { workspace, follow } => (*workspace, follow),
-            };
+        let recorded = self.insert_under_a_name(&project_record, &mut names, workspace, recording).await;
+        let (workspace, follow) = match recorded {
+            Ok(StartRecorded::Started { workspace, follow }) => (*workspace, follow),
+            // Asked again while the first ask was being answered. The first's start keeps the files it wrote, so these
+            // go.
+            Ok(StartRecorded::Again(earlier)) => {
+                self.remove_start_files(&id).await;
+                return self.started_earlier(earlier).await;
+            }
+            Err(e) => {
+                self.remove_start_files(&id).await;
+                return Err(e);
+            }
+        };
         self.notify(HubNotice::Workspace(workspace.clone()));
         // An open follow told through the queue is work that goes on with no agent running.
         self.work_changed();
@@ -101,7 +96,8 @@ impl Hub {
         project: &ProjectId,
         asked: &StartWorkspace,
     ) -> Result<(Repository, AgentKind), ApiError> {
-        Prompt::<()>::new(asked.prompt.as_str()).check()?;
+        Prompt::carrying(asked.prompt.as_str(), asked.attachments.iter().collect()).check()?;
+        checked_files(&asked.attachments)?;
         let agent = asked.agent.unwrap_or_else(|| self.new_chat_kind());
         self.agent(agent)?;
         let repository = repositories::named(&self.project_repositories(project).await?, asked.repository.as_deref())?;
@@ -127,6 +123,34 @@ impl Hub {
             }
         };
         Ok(WorkspaceStarted { workspace, follow })
+    }
+}
+
+/// The asking chat's follow of the start of `workspace`.
+fn follow_of_start(asking: &WorkspaceId, session: SessionId, asked: &StartWorkspace, workspace: &Workspace) -> Follow {
+    Follow {
+        id: FollowId::from(new_id()),
+        session_id: session,
+        workspace_id: asking.clone(),
+        call: asked.call.clone(),
+        started_at_ms: workspace.created_at_ms,
+        ended: None,
+        told_by: ToldBy::Queue,
+        of: FollowOf::Start { workspace: workspace.id.clone() },
+    }
+}
+
+/// What the start `follow` follows makes and sends, with `files` kept already.
+fn pending(follow: &Follow, asked: &StartWorkspace, agent: AgentKind, files: Vec<Attachment>) -> PendingStart {
+    PendingStart {
+        follow: follow.id.clone(),
+        prompt: asked.prompt.clone(),
+        files,
+        agent,
+        model: asked.model.clone(),
+        effort: asked.effort.clone(),
+        mode: asked.mode,
+        session: None,
     }
 }
 

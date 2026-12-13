@@ -11,7 +11,9 @@ use super::{Arc, Hub};
 use crate::store::Judged;
 
 impl Hub {
-    pub(crate) async fn after_judging(self: &Arc<Self>, Judged { changed, chats, unqueued }: Judged) {
+    /// Lets go of the bytes nothing will send before telling anyone, so whoever hears of an end finds them gone.
+    pub(crate) async fn after_judging(self: &Arc<Self>, Judged { changed, chats, unqueued, files }: Judged) {
+        self.let_go_of_start_files(files).await;
         let ended: Vec<&Follow> = changed.iter().filter(|follow| follow.ended.is_some()).collect();
         if !ended.is_empty() {
             self.work_changed();

@@ -67,6 +67,8 @@ mod repos;
 mod restarting;
 #[cfg(unix)]
 mod setup;
+#[cfg(unix)]
+mod started_workspaces;
 #[cfg(target_os = "macos")]
 mod staying_awake;
 #[cfg(unix)]
