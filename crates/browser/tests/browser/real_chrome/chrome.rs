@@ -35,18 +35,15 @@ impl Chrome {
         self.dir.path().join("profile")
     }
 
-    /// A tab in a new context, at `url`.
-    pub(super) async fn tab_at(&self, url: &str) -> Tab {
+    /// A new tab already shows `about:blank`. Leave the first navigation to the test.
+    pub(super) async fn blank_tab(&self) -> Tab {
         let context = self.contexts.open().await.unwrap();
-        let tab = self.contexts.open_tab(&context).await.unwrap();
-        visit(&tab, url).await;
-        tab
+        self.contexts.open_tab(&context).await.unwrap()
     }
 
     /// A tab in a new context whose page at `url` has loaded, as [`show`] waits for it.
     pub(super) async fn tab_showing(&self, url: &str) -> Tab {
-        let context = self.contexts.open().await.unwrap();
-        let tab = self.contexts.open_tab(&context).await.unwrap();
+        let tab = self.blank_tab().await;
         show(&tab, url).await;
         tab
     }
@@ -68,18 +65,12 @@ pub(super) fn openable(address: &str) -> Openable {
     Openable::parse(address).unwrap()
 }
 
-/// Chrome's navigation reply once the page has started to load.
-pub(super) async fn visit(tab: &Tab, url: &str) -> Value {
-    let navigated = tab.send("Page.navigate", json!({ "url": url }), LIMIT).await.unwrap();
-    assert_eq!(navigated.get("errorText"), None, "{url}: {navigated}");
-    navigated
-}
-
 /// Opens `url` in the tab, and returns once its page has loaded. [`Tab::navigate`] then waits for the page's network
 /// to go quiet, which Chrome says about a second after a load, so a test that isn't about that opens its page here.
 pub(super) async fn show(tab: &Tab, url: &str) {
     let mut events = tab.events();
-    let navigated = visit(tab, url).await;
+    let navigated = tab.send("Page.navigate", json!({ "url": url }), LIMIT).await.unwrap();
+    assert_eq!(navigated.get("errorText"), None, "{url}: {navigated}");
     // Chrome can answer the script below before the tab has heard which document to number elements on.
     // A navigation within the same document has no new loader.
     if let Some(loader) = navigated["loaderId"].as_str() {
