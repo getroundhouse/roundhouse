@@ -4,18 +4,23 @@ use protocol::fixtures::{github_account, github_app, github_sign_in, github_user
 use protocol::model::{
     AddressForm, AgentKind, DiffComment, DiffSide, GithubAccount, GithubAppId, GithubAppSaid, GithubRepositoryName,
     GithubSettings, GithubUser, GithubUserId, HubSettings, Linking, ModelList, ModelListKey, ModelLookup, Observation,
-    Observed, Proposal, Reach, Record, RecordKey, Records, Repo, RepoLink, Rev, Session, Subagent, Terminal, Title,
+    Observed, Project, Proposal, Reach, Record, RecordKey, Records, RepoLink, Rev, Session, Subagent, Terminal, Title,
     ToolServer, ToolServerName, ToolServerUrl, Unlinked, Workspace,
 };
 
 use crate::records::HubRecords;
 
-fn repo(id: &str, name: &str) -> Repo {
-    Repo { name: name.into(), rev: Rev::new(1), ..protocol::fixtures::repo(id) }
+fn repo(id: &str, name: &str) -> Project {
+    Project { name: name.into(), rev: Rev::new(1), ..protocol::fixtures::project(id) }
 }
 
 fn workspace(id: &str, created_at_ms: i64, rev: u64) -> Workspace {
-    Workspace { created_at_ms, rev: Rev::new(rev), ..protocol::fixtures::workspace(id) }
+    Workspace {
+        repository_id: Some("repo-r".into()),
+        created_at_ms,
+        rev: Rev::new(rev),
+        ..protocol::fixtures::workspace(id)
+    }
 }
 
 fn session(id: &str, workspace: &str, created_at_ms: i64, rev: u64) -> Session {
@@ -51,7 +56,7 @@ fn subagent(session: &str, call: &str, started_at_ms: i64, rev: u64) -> Subagent
 
 fn listed() -> Records {
     Records {
-        repos: vec![repo("r2", "zeta"), repo("r", "alpha")],
+        projects: vec![repo("r2", "zeta"), repo("r", "alpha")],
         workspaces: vec![workspace("w2", 20, 3), workspace("w", 10, 2)],
         sessions: vec![session("s2", "w", 30, 5), session("s", "w", 10, 4), session("t", "w2", 0, 6)],
         comments: vec![comment("c", "w", 7)],
@@ -72,12 +77,12 @@ fn each_kind_is_listed_in_the_order_views_show_it_and_found_by_its_id() {
 
     let shown = held.snapshot();
 
-    assert_eq!(ids(shown.repos(), |r| r.name.as_str()), ["alpha", "zeta"], "by name");
+    assert_eq!(ids(shown.projects(), |r| r.name.as_str()), ["alpha", "zeta"], "by name");
     assert_eq!(ids(shown.workspaces(), |w| w.id.as_str()), ["w", "w2"], "oldest first");
     assert_eq!(ids(shown.sessions(&"w".into()), |s| s.id.as_str()), ["s", "s2"], "oldest first");
     assert_eq!(shown.session(&"t".into()).map(|s| s.workspace_id.as_str()), Some("w2"));
     assert_eq!(shown.workspace(&"w2".into()).map(|w| w.created_at_ms), Some(20));
-    assert_eq!(shown.repo(&"r".into()).map(|r| r.name.as_str()), Some("alpha"));
+    assert_eq!(shown.project(&"r".into()).map(|r| r.name.as_str()), Some("alpha"));
     assert_eq!(ids(shown.comments(&"w".into()), |c| c.id.as_str()), ["c"]);
     assert!(shown.comments(&"w2".into()).is_empty() && shown.sessions(&"gone".into()).is_empty());
     assert_eq!(ids(shown.terminals(&"w".into()), |t| t.id.as_str()), ["t2", "t1"], "in the order they opened");
@@ -118,8 +123,9 @@ fn a_view_is_told_which_parts_changed_since_it_last_looked() {
     assert!(!changes.model_lists(), "no list of models");
     assert!(!now.changes_since(&now).any());
     let key = ModelListKey {
+        repository: None,
         agent: AgentKind::Codex,
-        repo: "r".into(),
+        project: "r".into(),
         provider: "local".into(),
         account: None,
         cli_version: None,
@@ -262,23 +268,23 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
     let reason = "Permission denied to ada.".into();
     let refused = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
     let mut held = HubRecords::default();
-    held.apply_list(Records { observations: vec![reach_of("r", refused.clone(), 6)], ..listed() });
+    held.apply_list(Records { observations: vec![reach_of("repo-r", refused.clone(), 6)], ..listed() });
 
     let shown = held.snapshot();
-    assert_eq!(shown.github_reach(&"r".into()), Some(&refused));
+    assert_eq!(shown.github_reach(&"repo-r".into()), Some(&refused));
     assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(), Some(&refused), "its repository's");
     assert_eq!(shown.github_reach(&"r2".into()), None, "not checked yet");
 
-    held.apply_notice(HubNotice::Observation(reach_of("r", Reach::NotOnGithub, 8)));
+    held.apply_notice(HubNotice::Observation(reach_of("repo-r", Reach::NotOnGithub, 8)));
     assert_eq!(held.snapshot().in_workspace(&"w".into()).unwrap().github_reach(), Some(&Reach::NotOnGithub));
 }
 
 #[test]
 fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_isnt_linked() {
     let link = RepoLink::Github { id: "R_project".into(), by: AddressForm::Https };
-    let linked = Repo { link: Linking::Linked { link }, ..protocol::fixtures::repo("r") };
+    let linked = Project { link: Linking::Linked { link }, ..protocol::fixtures::project("r") };
     let not_linked = Linking::NotLinked { repository: GithubRepositoryName::named("example/private") };
-    let unlinked = Repo { link: not_linked, ..protocol::fixtures::repo("r2") };
+    let unlinked = Project { link: not_linked, ..protocol::fixtures::project("r2") };
     let said = |name: &str, rev| Observation::GithubRepository {
         id: "R_project".into(),
         said: Observed::Current { value: protocol::fixtures::github_repository_said(name) },
@@ -296,9 +302,9 @@ fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_is
     held.apply_notice(HubNotice::Observation(said("example/renamed", 9)));
 
     let named = |name| Some(GithubRepositoryName::named(name));
-    assert_eq!(before.github_name(&linked).cloned(), named("example/project"));
-    assert_eq!(held.snapshot().github_name(&linked).cloned(), named("example/renamed"), "renamed on GitHub");
-    assert_eq!(before.github_name(&unlinked), None);
+    assert_eq!(before.github_name(&linked.link).cloned(), named("example/project"));
+    assert_eq!(held.snapshot().github_name(&linked.link).cloned(), named("example/renamed"), "renamed on GitHub");
+    assert_eq!(before.github_name(&unlinked.link), None);
     assert_eq!(before.unlinked(&"r2".into()), Some(&Unlinked::NotFound { said: "Could not resolve.".into() }));
     assert_eq!(before.unlinked(&"r".into()), None);
 }
@@ -307,11 +313,12 @@ fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_is
 fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys_reach() {
     let repository = GithubRepositoryName::named("example/project");
     let refused = Reach::Refused { repository, username: "ada".into(), reason: "No.".into(), installation: None };
-    let observations = vec![reach_of("r", refused.clone(), 2)];
+    let observations = vec![reach_of("repo-r", refused.clone(), 2)];
     let on_vms = Workspace { provider: "vms".into(), ..workspace("w2", 20, 3) };
     let github =
         GithubSettings { account: None, sent: None, left_to_machine: vec!["local".into()], set_up: Vec::new() };
     let hub_settings = HubSettings {
+        clones: None,
         keep_awake: false,
         allow_asked_in_full_access: None,
         browser_on: None,

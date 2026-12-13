@@ -1,5 +1,5 @@
 use protocol::model::{
-    BranchName, ClientRequestId, GithubRepositoryName, IssueNumber, PORTS_PER_WORKSPACE, PullRequestLinked, RepoId,
+    BranchName, ClientRequestId, GithubRepositoryName, IssueNumber, PORTS_PER_WORKSPACE, ProjectId, PullRequestLinked,
     Rev, SetupStatus, Title, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -51,7 +51,7 @@ pub enum Ended {
 
 columns! {
     pub(in super::super) struct WorkspaceColumns {
-        id, repo_id, name, branch, base_ref, path, status, provider, instance_id, created_at_ms, archived_at_ms, setup,
+        id, project_id, repository_id, name, branch, base_ref, path, status, provider, instance_id, created_at_ms, archived_at_ms, setup,
         port_base, title, title_source, pull_request_link, user_active_at_ms, comment_draft, pull_request_branch,
         started_by,
     } then {
@@ -75,7 +75,8 @@ pub(in super::super) fn workspace_from_row(row: &Row) -> rusqlite::Result<Worksp
     let c = WorkspaceColumns::at(0);
     Ok(Workspace {
         id: row.at::<String>(c.id)?.into(),
-        repo_id: row.at::<String>(c.repo_id)?.into(),
+        repository_id: row.at::<Option<String>>(c.repository_id)?.map(Into::into),
+        project_id: row.at::<String>(c.project_id)?.into(),
         name: row.at(c.name)?,
         branch: row.at::<String>(c.branch)?.into(),
         base_ref: row.at(c.base_ref)?,
@@ -123,6 +124,7 @@ struct StoredLink<'a> {
 }
 
 fn with_workspace_values<R>(
+    conn: &Connection,
     workspace: &Workspace,
     placement: Option<&super::WorkspacePlacement>,
     client_request_id: Option<&ClientRequestId>,
@@ -130,9 +132,18 @@ fn with_workspace_values<R>(
 ) -> Result<R, StoreError> {
     let repo_source = placement.map(|p| serde_json::to_string(&p.source)).transpose()?.unwrap_or_default();
     let worker_env = placement.map(|p| serde_json::to_string(&p.environment)).transpose()?.unwrap_or_default();
+    let repository_id = match &workspace.repository_id {
+        Some(id) => id.to_string(),
+        None => conn.query_row(
+            "SELECT id FROM repositories WHERE project_id = ? AND position = 0",
+            [workspace.project_id.as_str()],
+            OneValue::read::<String>,
+        )?,
+    };
     let values = WorkspaceValues {
         id: &workspace.id.as_str(),
-        repo_id: &workspace.repo_id.as_str(),
+        project_id: &workspace.project_id.as_str(),
+        repository_id: &repository_id,
         name: &workspace.name,
         branch: &workspace.branch.as_str(),
         base_ref: &workspace.base_ref,
@@ -172,9 +183,9 @@ impl Store {
             return Ok(Some(Made::Earlier(made)));
         }
         let tx = conn.transaction()?;
-        let added = with_workspace_values(workspace, Some(placement), client_request_id, |values| {
+        let added = with_workspace_values(&tx, workspace, Some(placement), client_request_id, |values| {
             let insert =
-                format!("INSERT INTO workspaces {} ON CONFLICT (repo_id, name) DO NOTHING", WorkspaceValues::INSERT);
+                format!("INSERT INTO workspaces {} ON CONFLICT (project_id, name) DO NOTHING", WorkspaceValues::INSERT);
             Ok(tx.execute(&insert, values.params())?)
         })?;
         if added == 0 {
@@ -192,11 +203,13 @@ impl Store {
     /// new revision.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn seed_update_workspace(&self, workspace: &Workspace) -> Result<Workspace, StoreError> {
-        with_workspace_values(workspace, None, None, |values| {
+        let conn = lock(&self.writer);
+        with_workspace_values(&conn, workspace, None, None, |values| {
             let sql = format!("UPDATE workspaces SET {} WHERE id = ?", WorkspaceValues::UPDATE_SET);
-            lock(&self.writer).execute(&sql, values.update_params(&workspace.id.as_str()))?;
+            conn.execute(&sql, values.update_params(&workspace.id.as_str()))?;
             Ok(())
         })?;
+        drop(conn);
         self.get_workspace(&workspace.id)
     }
 
@@ -357,10 +370,10 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    pub fn names_in_repo(&self, repo_id: &RepoId) -> Result<Vec<String>, StoreError> {
+    pub fn names_in_project(&self, project_id: &ProjectId) -> Result<Vec<String>, StoreError> {
         let conn = lock(&self.reader);
-        let mut statement = conn.prepare_cached("SELECT name FROM workspaces WHERE repo_id = ?")?;
-        let rows = statement.query_map([repo_id.as_str()], OneValue::read)?;
+        let mut statement = conn.prepare_cached("SELECT name FROM workspaces WHERE project_id = ?")?;
+        let rows = statement.query_map([project_id.as_str()], OneValue::read)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 

@@ -79,12 +79,12 @@ fn pairs_from_a_pasted_link(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
+    let project = hub.project("signals");
     let mut phone = Phone::open_on(cx, &hub);
     phone.wait("the connection", |phone| phone.is_connected());
 
     phone.tap("new-workspace");
-    let row = ElementId::Name(format!("repo-{repo}").into());
+    let row = ElementId::Name(format!("repo-{project}").into());
     phone.wait("the repository", |phone| phone.has(row.clone()));
     phone.tap(row);
 
@@ -94,12 +94,44 @@ fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("echo: started from the phone"));
 }
 
+#[gpui_kit::test]
+fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut TestAppContext) {
+    use protocol::client::records::{AddTo, ProjectAdd, ProjectList, RepositoryChoice};
+    let hub = TestHub::scripted();
+    let client = hub.connect("desktop").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let choices = ["api", "web"].map(|name| {
+        let path = dir.path().join(name);
+        std::fs::create_dir_all(path.join(".git")).unwrap();
+        RepositoryChoice::Folder { path: path.to_string_lossy().into_owned() }
+    });
+    let plan = ProjectAdd {
+        client_request_id: client_core::new_request_id(),
+        project: AddTo::New { name: "Site".into() },
+        repositories: choices.to_vec(),
+        clones: None,
+    };
+    let project = client.call(plan).unwrap().added.unwrap();
+    let listed = client.call(ProjectList).unwrap();
+    let web = listed.repositories.iter().find(|r| r.name == "web").unwrap();
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.wait("the connection", |phone| phone.is_connected());
+    phone.tap("new-workspace");
+    let row = ElementId::Name(format!("repository-{}", web.id).into());
+    phone.wait("the web repository", |phone| phone.has(row.clone()));
+    phone.tap(row);
+    phone.wait("the new chat", |phone| phone.has("composer") && phone.transcript_shown());
+    let made = hub.workspaces().pop().unwrap();
+    assert_eq!(made.project_id, project);
+    assert_eq!(made.repository_id.as_ref(), Some(&web.id));
+}
+
 /// Making a chat in the older one puts it on top.
 #[gpui_kit::test]
 fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let (older, newer) = (hub.workspace(&repo, "older"), hub.workspace(&repo, "newer"));
+    let project = hub.project("signals");
+    let (older, newer) = (hub.workspace(&project, "older"), hub.workspace(&project, "newer"));
     let mut phone = Phone::open_on(cx, &hub);
     let row = |workspace: &WorkspaceId| ElementId::Name(format!("workspace-{workspace}").into());
     phone.wait("both workspaces", |phone| phone.has(row(&older)) && phone.has(row(&newer)));

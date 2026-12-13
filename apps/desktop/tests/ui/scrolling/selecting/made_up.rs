@@ -37,8 +37,8 @@ pub(super) fn open_on_chats_of(
     chats: Vec<Vec<EventBody>>,
 ) -> (TestHub, Ui<'_>, Vec<(SessionId, SessionEvent)>, Bounds<Pixels>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let ids = Vec::from_iter(chats.into_iter().map(|events| hub.chat(&workspace, SessionStatus::Idle, events)));
     let newest = |id: &SessionId| hub.events_from(id, Seq::default()).pop().unwrap();
     let chats = Vec::from_iter(ids.iter().map(|id| (id.clone(), newest(id))));

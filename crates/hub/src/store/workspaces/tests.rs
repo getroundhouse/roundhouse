@@ -1,5 +1,5 @@
 use protocol::model::{
-    BranchName, DiffComment, DiffSide, GithubRepositoryName, IssueNumber, PullRequestLink, PullRequestLinked, Repo,
+    BranchName, DiffComment, DiffSide, GithubRepositoryName, IssueNumber, Project, PullRequestLink, PullRequestLinked,
     Rev, Session, Workspace, WorkspaceId, WorkspaceStatus,
 };
 
@@ -88,7 +88,7 @@ fn a_workspace_from_before_records_kept_only_the_link_keeps_the_link_to_what_it_
 }
 
 #[test]
-fn workspace_names_are_unique_per_repo() {
+fn workspace_names_are_unique_per_project() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let mut duplicate = store.get_workspace(&"w".into()).unwrap();
@@ -197,7 +197,7 @@ fn records_are_listed_in_the_order_protocol_orders_them() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     for (id, name) in [("r-b", "birch"), ("r-a", "aspen"), ("r-0", "aspen")] {
-        store.add_repo(&id.into(), name, &format!("/{id}"), 0).unwrap();
+        store.add_project(&id.into(), &format!("repo-{id}").into(), name, &format!("/{id}"), 0).unwrap();
     }
     for (id, at) in [("w-b", 5), ("w-a", 5), ("w-c", 1)] {
         store
@@ -224,11 +224,11 @@ fn records_are_listed_in_the_order_protocol_orders_them() {
     }
 
     let listed = store.list_records().unwrap();
-    let (repos, workspaces) = (store.list_repos().unwrap(), store.list_workspaces(true).unwrap());
+    let (repos, workspaces) = (store.list_projects().unwrap(), store.list_workspaces(true).unwrap());
     let sessions = store.list_sessions(&"w".into()).unwrap();
 
-    assert_eq!(listed.repos, in_order(&listed.repos, Repo::by_name));
-    assert_eq!(repos, listed.repos);
+    assert_eq!(listed.projects, in_order(&listed.projects, Project::by_name));
+    assert_eq!(repos, listed.projects);
     assert_eq!(listed.workspaces, in_order(&listed.workspaces, Workspace::oldest_first));
     assert_eq!(workspaces, listed.workspaces);
     assert_eq!(listed.sessions, in_order(&listed.sessions, Session::oldest_first));

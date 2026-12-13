@@ -86,8 +86,8 @@ pub(crate) fn in_a_workspace(
     setup: impl FnOnce(&TestHub, &protocol::model::WorkspaceId),
 ) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     setup(&hub, &workspace);
     let mut ui = Ui::open_on(cx, &hub);
@@ -307,8 +307,8 @@ fn a_markdown_file_draws_the_images_it_points_to_in_the_worktree(cx: &mut TestAp
 #[gpui_kit::test]
 fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: Vec::new(), folders: vec!["docs".to_string()], truncated: false });
     hub.set_worktree_folder(

@@ -9,6 +9,10 @@ The app's own settings. A repository's are in [Repository settings](repository-s
 - **A setting takes effect at once, and lasts.** There's no Save button.
 - **A search at the top finds a setting** by what it's called or what it does. `Cmd-F` puts the cursor in it.
 
+## Projects
+
+Choose a [project](../concepts/projects.md) to rename it or see its repositories. **Manage repositories** lets you add more.
+
 ## General
 
 | Setting | What it does | Starts |

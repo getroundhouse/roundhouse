@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use client_core::workspace_order::Sort;
 use gpui_kit::Pixels;
-use protocol::model::{RepoId, WorkspaceId};
+use protocol::model::{ProjectId, WorkspaceId};
 
 use super::LineId;
 use super::drag::Dragging;
@@ -13,9 +13,9 @@ use crate::reorder::{Hold, Places};
 pub(crate) struct Kept {
     pub(super) places: Places<LineId>,
     /// Projects just folded or unfolded, until what comes after and the project's row have both got to their places.
-    pub(super) folding: HashSet<RepoId>,
+    pub(super) folding: HashSet<ProjectId>,
     /// Where each project's lines were on the last frame, which a dragged project's place is worked out from.
-    pub(super) groups: Vec<(RepoId, Range<Pixels>)>,
+    pub(super) groups: Vec<(ProjectId, Range<Pixels>)>,
     pub(super) dragging: Option<Dragging>,
     pub(super) hold: Hold<Sort>,
     /// Whether the menu of orders is open, so the button it's from shows wherever the pointer is.

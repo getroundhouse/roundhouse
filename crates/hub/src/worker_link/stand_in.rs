@@ -34,7 +34,7 @@ impl WorkerLink {
     }
 
     pub(crate) async fn set_as_opened(self: &Arc<Self>, hub: &Arc<Hub>, workspace_id: WorkspaceId) {
-        let project = hub.workspace(&workspace_id).await.unwrap().repo_id;
+        let project = hub.workspace(&workspace_id).await.unwrap().project_id;
         let mut servers = Following::new(Arc::clone(self), Servers::new(hub.sent_tool_servers(), project));
         let answer = servers.queue().await.unwrap();
         servers.answered(answer, Instant::now() + SET_WITHIN).await.unwrap();

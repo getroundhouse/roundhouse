@@ -12,8 +12,8 @@ use crate::support::open_on_the_chat;
 /// The chat the other directs, in `ledger`, and the directing chat, at work in `harbour`.
 fn directed(events: impl FnOnce(&SessionId) -> Vec<protocol::event::EventBody>) -> (TestHub, SessionId, SessionId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let (ledger, harbour) = (hub.workspace(&repo, "ledger"), hub.workspace(&repo, "harbour"));
+    let project = hub.project("signals");
+    let (ledger, harbour) = (hub.workspace(&project, "ledger"), hub.workspace(&project, "harbour"));
     let directing = hub.chat(&harbour, SessionStatus::Running, directed_chats::directing());
     let chat = hub.chat(&ledger, SessionStatus::Idle, events(&directing));
     (hub, directing, chat)

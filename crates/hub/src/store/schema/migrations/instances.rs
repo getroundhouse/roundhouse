@@ -16,3 +16,12 @@ pub(super) const BASE_IMAGES: &str = r"
     );
     CREATE INDEX base_images_by_repo ON base_images(repo_id);
 ";
+
+/// An image made by an earlier hub prepared only the first repository. An unfinished one has no commits.
+pub(super) const IMAGE_COMMITS: &str = r"
+    ALTER TABLE base_images RENAME COLUMN repo_id TO project_id;
+    ALTER TABLE base_images RENAME COLUMN commit_id TO commits;
+    UPDATE base_images SET commits = json_object(
+        (SELECT id FROM repositories WHERE project_id = base_images.project_id AND position = 0), commits
+    ) WHERE commits IS NOT NULL;
+";

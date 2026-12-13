@@ -5,6 +5,7 @@ mod cache;
 mod changes;
 mod client_device;
 mod compaction_line;
+mod configured_provider;
 mod context;
 mod counters;
 mod draft;
@@ -52,6 +53,7 @@ pub use changes::{
 };
 pub use client_device::ClientDevice;
 pub use compaction_line::CompactionLine;
+pub use configured_provider::{ConfiguredProvider, ProviderDeclaration, ProviderStatus};
 pub use context::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy};
 pub use counters::{Place, Rev, RunId, Seq};
 pub use draft::{
@@ -72,10 +74,10 @@ pub use github_account::{
     GhLogin, GhLoginWorks, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
     GithubLoginKind, GithubRepositoryName, GithubRepositoryNameError, GithubSignIn, GithubSignInStatus, GithubToken,
     GithubUser, GithubUserId, GithubUserNumber, HeldGithubLogin, InstalledApp, MachineLogins, Reach, SentCredential,
-    SshLogin, UnusableLogin,
+    SshLogin, UnusableLogin, public_github_picture,
 };
 pub use heard_limits::HeardLimits;
-pub use hub_settings::{AccountDefault, GithubSettings, HubSettings, HubSettingsChange};
+pub use hub_settings::{AccountDefault, CloneSettings, GithubSettings, HubSettings, HubSettingsChange};
 pub use hub_update::{HubUpdate, UpdateAttempt};
 pub use interaction::{Interaction, InteractionMode};
 pub use level::Level;
@@ -126,12 +128,14 @@ mod tokens;
 pub use ids::{
     AccountId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId, ClientMessageId,
     ClientRequestId, CommentId, CommitId, DeviceId, FollowId, GithubAccountId, GithubAppSlug, GithubRepositoryId,
-    GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId, ProposalId, ProviderName,
-    RemoteName, RepoId, SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId,
-    ToolUseId, WorkerTarget, WorkspaceId,
+    GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId, ProjectId, ProposalId,
+    ProviderName, RemoteName, RepositoryId, SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId,
+    ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
+mod project;
+pub use project::{Project, Repository};
 mod repo;
-pub use repo::{AddressForm, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, RepoUrlError, Unlinked};
+pub use repo::{AddressForm, Linking, RepoLink, RepoOrigin, RepoUrl, RepoUrlError, Unlinked};
 mod comment;
 pub use comment::{DiffComment, DiffSide};
 mod workspace;

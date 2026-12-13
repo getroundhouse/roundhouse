@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use github::{PullRequests, Repositories, Script, StandIn};
 use protocol::model::{
-    AddressForm, GithubAccountId, GithubRepositoryId, GithubRepositoryName, Repo, RepoLink, RepoUrl,
+    AddressForm, GithubAccountId, GithubRepositoryId, GithubRepositoryName, RepoLink, RepoUrl, Repository,
 };
 
 use crate::hub::tests::{hub_calling_github, pushed};
@@ -33,12 +33,12 @@ pub(super) async fn hub_reading(
     let hub = hub_calling_github(dir, github.api());
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     hub.branches_known(&"w".into(), pushed("head-7", "head-7", (0, 0))).await;
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&url(address))).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&url(address))).unwrap();
     (hub, repositories, pull_requests, github)
 }
 
-pub(super) fn repo(hub: &Hub) -> Repo {
-    hub.store.get_repo(&"r".into()).unwrap()
+pub(super) fn repo(hub: &Hub) -> Repository {
+    hub.store.repository_in(&"r".into(), None).unwrap()
 }
 
 /// Connects an account holding `token`, without asking GitHub whose it is. The first is the default.
@@ -56,12 +56,12 @@ pub(crate) fn linked_on_github(hub: &Hub, url: &RepoUrl) {
     let repository = url.on_github().expect("an address on github.com");
     let id = GithubRepositoryId::from(format!("R_{repository}"));
     let link = RepoLink::Github { id: id.clone(), by: AddressForm::of(url) };
-    hub.store.link_repo(&"r".into(), url, &link).unwrap();
+    hub.store.link_repo(&repo(hub).id, url, &link).unwrap();
     let said = protocol::fixtures::github_repository_said(repository.as_str());
     hub.observations.keep_as_read::<GithubRepository>(id, said, 0);
 }
 
 pub(crate) fn read_and_linked(hub: &Hub, url: &RepoUrl) {
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(url)).unwrap();
+    hub.store.read_repo_url(&repo(hub).id, "/repo", Some(url)).unwrap();
     linked_on_github(hub, url);
 }

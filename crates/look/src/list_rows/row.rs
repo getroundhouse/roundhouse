@@ -240,3 +240,25 @@ impl RenderOnce for ListRow {
         }
     }
 }
+
+/// The leading checkbox of a row where several choices can be made.
+pub fn checkbox(checked: bool, window: &Window, cx: &App) -> gpui_kit::AnyElement {
+    use gpui_kit::assets::IconName as Lucide;
+    use gpui_kit::component::Icon;
+
+    use crate::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, colors};
+    let colors = colors(cx);
+    let (fill, edge) = if checked { (colors.main, colors.main) } else { (colors.inset, colors.control_edge) };
+    div()
+        .flex_none()
+        .size(gpui_kit::px(16.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .corners(Corner::InlineControl)
+        .border(EDGE)
+        .border_color(edge)
+        .bg(fill)
+        .children(checked.then(|| Icon::new(Lucide::Check).sized(IconSize::Small, window).text_color(colors.on_main)))
+        .into_any_element()
+}

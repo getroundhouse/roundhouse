@@ -19,7 +19,7 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     let daemon = TestDaemon::quick_to_find_hub_gone();
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let id = ui.new_workspace();
     let first = ui.active_chat();
     ui.paste_text("say:before");
@@ -69,7 +69,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let archived = ui.new_workspace();
     let hidden = ui.new_workspace();
     ui.paste_text("say:still here");
@@ -106,13 +106,13 @@ fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAp
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let behind = ui.new_workspace();
     let diff = open_empty_diff(&mut ui);
     ui.new_workspace();
     assert!(ui.on("add-project"), "with a hub, a project can be added");
     ui.lose_the_hub(&daemon);
-    assert_eq!(ui.view().records().repos().len(), 1, "the repository is still listed");
+    assert_eq!(ui.view().records().projects().len(), 1, "the repository is still listed");
     assert!(ui.has("add-project"), "so the heading stays over it");
     assert!(ui.off("add-project"), "with no hub to add one to");
     local_hub::connect_or_start(&daemon.hub.paths, &real, "test").unwrap();
@@ -158,7 +158,7 @@ fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let workspace = hub.workspace(&repo, "ledger");
     let ran = Arc::new(AtomicBool::new(false));
     let ran_in_turn = Arc::clone(&ran);
@@ -203,7 +203,7 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
     let pid = daemon.crash_hub();
     ui.wait_for_new_hub(&daemon, pid);
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 }
 
 /// Enter waits, since the hub may be one being stopped, which would take the prompt and then cut its agent off.
@@ -212,7 +212,7 @@ fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut Test
     let daemon = TestDaemon::new();
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();
     ui.input("say:be");
     let pid = daemon.client().hub_status().unwrap().pid;

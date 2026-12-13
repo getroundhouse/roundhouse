@@ -150,7 +150,7 @@ impl TestHubBuilder {
         let config =
             build_hub_config(self.build, clock.clone(), agents, github_config, registry.clone(), &stand_ins, browser);
         let files = config.files.clone();
-        let hub = Hub::in_memory(config).unwrap();
+        let hub = runtime::block_on(Hub::in_memory(config)).unwrap();
         let credential_notices = {
             let _entered = runtime::handle().enter();
             hub.spawn_credential_notices()

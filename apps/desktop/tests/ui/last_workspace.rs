@@ -52,7 +52,7 @@ fn a_window_left_on_a_workspace_archived_since_opens_on_the_first_of_its_project
     for gone in [&archived, &last] {
         hub.update_workspace(gone, |w| w.status = WorkspaceStatus::Archived);
     }
-    let third = hub.repo("tracks");
+    let third = hub.project("tracks");
     let below = with_a_chat(&hub, &third, "below");
     let (_dir, source) = left_on(&archived, &hub);
     let settings = source.paths.data_dir.join("settings.json");

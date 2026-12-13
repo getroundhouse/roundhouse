@@ -50,7 +50,7 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
     let store = Arc::new(store_with_session(dir));
     store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     let address = model::RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
-    store.read_repo_url(&"r".into(), "/repo", Some(&address)).unwrap();
+    store.read_repo_url(&"repo-r".into(), "/repo", Some(&address)).unwrap();
     let providers = ProviderSet::only(provider.clone());
     let github = Github::new(github::GithubConfig::at(api));
     let (dirs, timers) = (HubDirs::in_dir(dir), Timers::FOR_TESTS);
@@ -76,7 +76,7 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
 fn hub_timed(dir: &Path, provider: &Arc<dyn Provider>, timers: Timers) -> Arc<Hub> {
     let store = Arc::new(store_with_session(dir));
     store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
-    store.read_repo_url(&"r".into(), "/repo", None).unwrap();
+    store.read_repo_url(&"repo-r".into(), "/repo", None).unwrap();
     let providers = ProviderSet::only(provider.clone());
     let github = Github::new(github::GithubConfig::at(NO_GITHUB.to_string()));
     let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));

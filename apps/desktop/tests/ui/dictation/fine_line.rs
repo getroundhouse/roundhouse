@@ -12,8 +12,8 @@ use crate::support::{Ui, open_on_the_chat};
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
     // Several agents, so the new-workspace dialog draws its agent picker before the model picker.
     let hub = TestHub::builder().agents(agents::descriptions()).build();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);

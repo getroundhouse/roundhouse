@@ -99,7 +99,7 @@ async fn started(open: Open) -> ProgramProvider {
 }
 
 /// One whose hub reads nothing a release published.
-fn linked(name: &str, hello_within: Duration, open: Open) -> ProgramProvider {
+pub(super) fn linked(name: &str, hello_within: Duration, open: Open) -> ProgramProvider {
     let published = Arc::new(PublishedWorkers::none());
     ProgramProvider::new(name.into(), "h".into(), Build::UNSTAMPED, hello_within, open, published)
 }

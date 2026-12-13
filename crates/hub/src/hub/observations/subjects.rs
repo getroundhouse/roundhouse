@@ -2,7 +2,7 @@ use std::hash::Hash;
 
 use protocol::model::{
     AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId, ModelListKey, ReferenceAsk,
-    RepoId, SessionId, WorkspaceId,
+    RepositoryId, SessionId, WorkspaceId,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ pub(crate) enum GoesWith<'a> {
     /// Goes with its session and its workspace too, and as it ends.
     Follow(&'a WaitKey),
     Account(&'a AccountId),
-    Repo(&'a RepoId),
+    Repository(&'a RepositoryId),
     GithubAccount(&'a GithubAccountId),
     App(&'a GithubAppId),
     /// Never gone, and goes only as the hub lets go of it.
@@ -40,7 +40,7 @@ impl<'a> GoesWith<'a> {
             GoesWith::Session(session) => Some(&session.workspace_id),
             GoesWith::Follow(follow) => Some(&follow.workspace_id),
             GoesWith::Account(_)
-            | GoesWith::Repo(_)
+            | GoesWith::Repository(_)
             | GoesWith::GithubAccount(_)
             | GoesWith::App(_)
             | GoesWith::Hub => None,
@@ -56,7 +56,7 @@ impl<'a> GoesWith<'a> {
             GoesWith::Session(key) => Record::Session(key.session_id.clone()),
             GoesWith::Follow(key) => Record::Follow(key.wait.clone()),
             GoesWith::Account(id) => Record::Account(id.clone()),
-            GoesWith::Repo(id) => Record::Repo(id.clone()),
+            GoesWith::Repository(id) => Record::Repository(id.clone()),
             GoesWith::GithubAccount(id) => Record::GithubAccount(id.clone()),
             GoesWith::App(id) => Record::App(*id),
             GoesWith::Hub => return None,
@@ -80,6 +80,18 @@ impl Subject for ReferenceAsk {
 /// Two of the hub's repositories can be linked to one GitHub repository, so it goes with the hub. The hub lets go of it
 /// once none is linked.
 impl Subject for GithubRepositoryId {
+    fn goes_with(&self) -> Option<GoesWith<'_>> {
+        Some(GoesWith::Hub)
+    }
+}
+
+impl Subject for protocol::model::GithubUsername {
+    fn goes_with(&self) -> Option<GoesWith<'_>> {
+        Some(GoesWith::Hub)
+    }
+}
+
+impl Subject for protocol::model::ProviderName {
     fn goes_with(&self) -> Option<GoesWith<'_>> {
         Some(GoesWith::Hub)
     }
@@ -140,9 +152,9 @@ impl Subject for AccountId {
     }
 }
 
-impl Subject for RepoId {
+impl Subject for RepositoryId {
     fn goes_with(&self) -> Option<GoesWith<'_>> {
-        Some(GoesWith::Repo(self))
+        Some(GoesWith::Repository(self))
     }
 }
 

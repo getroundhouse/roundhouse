@@ -76,7 +76,7 @@ pub struct FilesInMemory {
 }
 
 impl Hub {
-    pub fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
+    pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
         let browser = HubBrowser::of(config.browser.as_ref());
         let store = Arc::new(Store::in_memory(config.clock, config.database.as_deref(), browser)?);
         let file = Arc::new(CacheFile::in_memory_alone());
@@ -92,7 +92,7 @@ impl Hub {
             github_secrets,
         ));
         let dial = Arc::new(WorkerDial::in_memory(Arc::clone(&store), config.dial));
-        Ok(Arc::new(Self::from_parts(HubParts {
+        let hub = Arc::new(Self::from_parts(HubParts {
             build: config.build,
             logins: Arc::new(Logins::in_memory(Arc::clone(&store), account_secrets)),
             github_logins,
@@ -120,6 +120,8 @@ impl Hub {
             authorized_clients: AuthorizedClients::in_memory(client_list),
             pairing_host: config.pairing,
             store,
-        })))
+        }));
+        hub.publish_providers().await;
+        Ok(hub)
     }
 }

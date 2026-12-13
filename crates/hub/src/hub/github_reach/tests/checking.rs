@@ -30,12 +30,12 @@ async fn listed(hub: &Hub) -> Option<Observed<Reach>> {
     let records = hub.records_list().await.unwrap();
     records.observations.into_iter().find_map(|observation| {
         let Observation::RepositoryReach { repo, reach, .. } = observation else { return None };
-        (repo.as_str() == "r").then_some(reach)
+        (repo.as_str() == "repo-r").then_some(reach)
     })
 }
 
 fn left_by_the_last_run(hub: &Hub, reach: &Reach, answered_at_ms: i64) {
-    hub.observations.keep_as_read::<RepositoryReach>("r".into(), reach.clone(), answered_at_ms);
+    hub.observations.keep_as_read::<RepositoryReach>("repo-r".into(), reach.clone(), answered_at_ms);
 }
 
 /// Whether `feed` tells of no reach within half a second, in which a check of a GitHub that can't be reached ends.
@@ -57,8 +57,8 @@ async fn as_the_hub_starts_each_repository_the_last_run_recorded_is_checked_agai
     let _checking = checking(&hub, following);
     let reach = told(&mut feed).await;
 
-    assert_eq!((reach.repo.as_str(), &reach.observed), ("r", &Observed::Current { value: refused_as("ada") }));
-    let answered_at_ms = hub.observations.read_at::<RepositoryReach>(&"r".into());
+    assert_eq!((reach.repo.as_str(), &reach.observed), ("repo-r", &Observed::Current { value: refused_as("ada") }));
+    let answered_at_ms = hub.observations.read_at::<RepositoryReach>(&"repo-r".into());
     assert!(answered_at_ms.is_some_and(|at| at >= started_ms), "{answered_at_ms:?}");
     assert_eq!(listed(&hub).await, Some(reach.observed));
     assert!(github.asked()[0].starts_with("get /cli/cli.git/info/refs?service=git-receive-pack "));
@@ -116,7 +116,7 @@ async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
     let _checking = checking(&hub, following);
 
     let elsewhere = told(&mut feed).await;
-    hub.store.add_repo(&"again".into(), "repo", "/repo", 0).unwrap();
+    hub.store.add_project(&"again".into(), &"repo-again".into(), "repo", "/repo", 0).unwrap();
     reads(&hub, "git@github.com:cli/cli.git").await;
     let on_github = told(&mut feed).await;
 
@@ -182,7 +182,7 @@ async fn every_half_hour_each_repository_is_checked_again() {
     let _checking = checking(&hub, following);
     says_cli(&hub).await;
     told(&mut feed).await;
-    hub.observations.keep_as_read::<RepositoryReach>("r".into(), Reach::NotOnGithub, 0);
+    hub.observations.keep_as_read::<RepositoryReach>("repo-r".into(), Reach::NotOnGithub, 0);
 
     tokio::time::pause();
     let started = tokio::time::Instant::now();
@@ -251,8 +251,8 @@ async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_ask
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
     let cli = RepoUrl::try_from("https://github.com/cli/cli.git".to_owned()).unwrap();
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&cli)).unwrap();
-    hub.observations.keep_as_read::<RepositoryUnlinked>("r".into(), Unlinked::NoAccount, 5);
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&cli)).unwrap();
+    hub.observations.keep_as_read::<RepositoryUnlinked>("repo-r".into(), Unlinked::NoAccount, 5);
     let mut feed = hub.subscribe_feed();
     let (credential, following) = watch::channel(no_account());
     let _checking = checking(&hub, following);
@@ -261,7 +261,7 @@ async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_ask
     credential.send_replace(account("ada", "a-token"));
     let not_asked_as_ada = told(&mut feed).await;
     let not_found = Unlinked::NotFound { said: "Could not resolve to a Repository.".into() };
-    hub.observations.keep_as_read::<RepositoryUnlinked>("r".into(), not_found, 6);
+    hub.observations.keep_as_read::<RepositoryUnlinked>("repo-r".into(), not_found, 6);
     // As the hub's links tell it, once they've looked for the link again as the new account.
     hub.links.read.notify_one();
     let not_found = told(&mut feed).await;

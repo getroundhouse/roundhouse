@@ -57,7 +57,7 @@ fn the_app_opens_on_the_chat_it_was_left_on_until_someone_goes_back_to_the_list(
     assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 
     phone.tap("back");
-    let made_since = daemon.client().workspace_create(&workspace.repo_id, None, None, None).unwrap();
+    let made_since = daemon.client().workspace_create(&workspace.project_id, None, None, None).unwrap();
     phone.wait("the list, with one made since", |phone| phone.has(row(&workspace)) && phone.has(row(&made_since)));
     assert!(!phone.has("composer"), "the records changing doesn't open it again");
     wait_until_kept(&mut phone, &hub, dir.path(), None);
@@ -98,7 +98,7 @@ fn what_someone_opened_before_the_hub_was_reached_stays_open(cx: &mut TestAppCon
 
     assert!(phone.has("forget"), "the hub's own screen");
     phone.tap("back");
-    let made_since = hub.workspace_record(&hub.workspace(&workspace.repo_id, "made-since"));
+    let made_since = hub.workspace_record(&hub.workspace(&workspace.project_id, "made-since"));
     phone.wait("the list, with one made since", |phone| phone.has(row(&made_since)));
     assert!(!phone.has("composer"), "nor does the records changing open the chat once it's put away");
 }
@@ -131,8 +131,8 @@ fn forgetting_a_hub_forgets_where_the_app_was_left_on_it_and_pairing_with_anothe
 #[gpui_kit::test]
 fn a_hub_that_caught_up_while_another_showed_opens_where_it_was_left_once_its_shown(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let id = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let id = hub.workspace(&project, "ledger");
     hub.chat(&id, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
     let workspace = hub.workspace_record(&id);
     let mut preferences = Preferences::in_memory();

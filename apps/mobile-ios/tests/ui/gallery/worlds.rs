@@ -14,17 +14,17 @@ pub(super) const FOCUS_ROW: &str = "workspace-ws-4";
 
 pub(super) fn empty() -> TestHub {
     let hub = TestHub::new();
-    hub.repo("roundhouse");
-    hub.repo("signal-box");
+    hub.project("roundhouse");
+    hub.project("signal-box");
     hub
 }
 
 fn workspaces() -> (TestHub, WorkspaceId) {
     let hub = TestHub::new();
-    let roundhouse = hub.repo("roundhouse");
-    let signal_box = hub.repo("signal-box");
-    let made = |hub: &TestHub, repo, name: &str, title: Option<&str>, status| {
-        let id = hub.workspace(repo, name);
+    let roundhouse = hub.project("roundhouse");
+    let signal_box = hub.project("signal-box");
+    let made = |hub: &TestHub, project, name: &str, title: Option<&str>, status| {
+        let id = hub.workspace(project, name);
         hub.update_workspace(&id, |w| w.title = title.and_then(Title::tidied));
         if let Some(status) = status {
             hub.chat(&id, status, Vec::new());
@@ -141,8 +141,8 @@ pub(super) fn directed() -> TestHub {
 
 /// Links `focus`'s repository to GitHub, where #182 is open, or queued.
 fn on_github(hub: &TestHub, focus: &WorkspaceId, queued: bool) {
-    let repo = hub.workspaces().into_iter().find(|workspace| workspace.id == *focus).unwrap().repo_id;
-    hub.add_reference(follow_chats::on_github(&hub.link_to_github(&repo), queued));
+    let project = hub.workspaces().into_iter().find(|workspace| workspace.id == *focus).unwrap().project_id;
+    hub.add_reference(follow_chats::on_github(&hub.link_to_github(&project), queued));
 }
 
 pub(super) fn several_chats() -> TestHub {

@@ -22,6 +22,20 @@ pub(in crate::gallery) fn repositories_seen() -> TestHub {
     with_two_accounts(Some(make_repositories()))
 }
 
+pub(in crate::gallery) fn several_repositories() -> TestHub {
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
+    let hub = repositories_seen();
+    let plan = ProjectAdd {
+        client_request_id: client_core::new_request_id(),
+        project: AddTo::Existing { id: "repo-1".into() },
+        repositories: vec![RepositoryChoice::Github { id: "R_signals".into() }],
+        clones: None,
+    };
+    let added = hub.connect("desktop").unwrap().call(plan).unwrap();
+    assert!(added.added.is_some(), "{added:?}");
+    hub
+}
+
 pub(in crate::gallery) fn repository_gone() -> TestHub {
     let repos = make_repositories();
     repos.hide_from_lookup("R_signals");

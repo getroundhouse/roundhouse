@@ -30,6 +30,10 @@ pub(crate) fn worker(workspace_id: &WorkspaceId, instance_id: &InstanceId) -> Sp
 }
 
 /// One that builds a base image, on an instance no workspace has.
+pub(crate) fn project_worker(instance_id: &InstanceId) -> Span {
+    error_span!(parent: None, "project_worker", %instance_id)
+}
+
 pub(crate) fn base_image_worker(instance_id: &InstanceId) -> Span {
     error_span!(parent: None, "base_image_worker", %instance_id)
 }

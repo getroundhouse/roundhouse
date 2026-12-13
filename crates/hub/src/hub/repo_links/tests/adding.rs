@@ -26,8 +26,9 @@ async fn a_repository_picked_from_githubs_list_is_added_linked_by_its_id_with_no
     assert_eq!(again, added, "the first record, unchanged");
     assert!(
         std::iter::from_fn(|| feed.try_recv().ok())
-            .any(|notice| matches!(&*notice, protocol::client::HubNotice::Repo(repo) if repo.id == added.id))
+            .any(|notice| matches!(&*notice, protocol::client::HubNotice::Project(repo) if repo.id == added.id))
     );
+    let added = hub.store.repository_in(&added.id, None).unwrap();
     assert_eq!(hub.github_name_of(&added), Some(super::named("example/project")));
     assert_eq!(hub.clone_url_of(&added, &"incus".into()).unwrap(), url("https://github.com/example/project"));
 }
@@ -59,6 +60,7 @@ async fn a_pass_that_reads_the_links_as_a_project_is_added_keeps_what_github_sai
     let added = adding.await.unwrap();
     passing.await.unwrap();
 
+    let added = hub.store.repository_in(&added.id, None).unwrap();
     assert_eq!(hub.github_name_of(&added), Some(super::named("example/project")));
     assert_eq!(hub.clone_url_of(&added, &"incus".into()).unwrap(), url("https://github.com/example/project"));
 }
@@ -83,8 +85,13 @@ async fn an_address_typed_is_linked_as_a_checkouts_origin_is_and_one_no_account_
     assert_eq!(ssh.origin, RepoOrigin::Remote { url: url("git@github.com:example/project.git") });
     assert_eq!(plain.link, Linking::Linked { link: RepoLink::Plain { url: url("https://gitlab.com/ada/tools.git") } });
     assert_eq!((plain.name.as_str(), unseen.code), ("tools", ErrorCode::NotFound));
-    let listed = hub.repo_list().await.unwrap();
-    assert_eq!(listed.len(), 3, "the fixture's repository, and the two added: {listed:?}");
+    let listed = hub.project_list().await.unwrap();
+    assert_eq!(listed.projects.len(), 3, "the fixture's project and the two added");
+    assert_eq!(listed.repositories.len(), 3);
+    for project in listed.projects {
+        let repo = listed.repositories.iter().find(|r| r.project_id == project.id).unwrap();
+        assert_ne!(repo.id.as_str(), project.id.as_str());
+    }
 }
 
 #[test]

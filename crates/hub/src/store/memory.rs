@@ -57,7 +57,7 @@ fn open_rest(uri: &str, writer: Connection, clock: Clock, browser: HubBrowser) -
 #[cfg(test)]
 mod tests {
     use protocol::event::{EventBody, NoticeLevel};
-    use protocol::model::{RepoId, Seq, SessionId};
+    use protocol::model::{ProjectId, Seq, SessionId};
 
     use super::*;
     use crate::store::tests::{idle_session, workspace_w};
@@ -68,9 +68,9 @@ mod tests {
         let clock = Clock::fixed(1_700_000_000_000);
         let first = Store::in_memory(clock.clone(), migrated_for_memory(), HubBrowser::CantRun).unwrap();
         let second = Store::in_memory(Clock::fixed(1_700_000_060_000), None, HubBrowser::CantRun).unwrap();
-        let repo = RepoId::from("r");
+        let repo = ProjectId::from("r");
         let session = SessionId::from("s");
-        first.add_repo(&repo, "repo", "/repo", clock.now_ms()).unwrap();
+        first.add_project(&repo, &"repo-r".into(), "repo", "/repo", clock.now_ms()).unwrap();
         first
             .insert_workspace(&workspace_w(clock.now_ms()), &WorkspacePlacement::local_checkout("/repo"), None)
             .unwrap();
@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(first.read_events(&session, Seq::new(1), 10, u64::MAX, false).unwrap().len(), 1);
         let needle = protocol::find::Needle::new("needle").unwrap();
         assert_eq!(first.find_events(&session, None, &needle).unwrap().places.len(), 1);
-        assert!(second.list_repos().unwrap().is_empty(), "separate memdb URIs stay isolated");
+        assert!(second.list_projects().unwrap().is_empty(), "separate memdb URIs stay isolated");
         // Verify lasting writes skip fullfsync pragma toggling when non-durable.
         let fullfsync: i64 =
             lock(&first.writer).pragma_query_value(None, "fullfsync", super::super::OneValue::read).unwrap();
@@ -93,9 +93,9 @@ mod tests {
     fn clock_advances_and_controls_store_timestamps() {
         let clock = Clock::fixed(10_000);
         let store = Store::in_memory(clock.clone(), migrated_for_memory(), HubBrowser::CantRun).unwrap();
-        let repo = RepoId::from("r");
+        let repo = ProjectId::from("r");
         let session = SessionId::from("s");
-        store.add_repo(&repo, "repo", "/repo", 10_000).unwrap();
+        store.add_project(&repo, &"repo-r".into(), "repo", "/repo", 10_000).unwrap();
         store.insert_workspace(&workspace_w(10_000), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
         store.insert_session(&idle_session(10_000), None).unwrap();
 
@@ -110,9 +110,9 @@ mod tests {
     #[test]
     fn seed_events_preserves_seq_place_and_subagent_and_prompt_invariants() {
         let store = Store::in_memory(Clock::fixed(20_000), migrated_for_memory(), HubBrowser::CantRun).unwrap();
-        let repo = RepoId::from("r");
+        let repo = ProjectId::from("r");
         let session = SessionId::from("s");
-        store.add_repo(&repo, "repo", "/repo", 10_000).unwrap();
+        store.add_project(&repo, &"repo-r".into(), "repo", "/repo", 10_000).unwrap();
         store.insert_workspace(&workspace_w(10_000), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
         store.insert_session(&idle_session(10_000), None).unwrap();
 

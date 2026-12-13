@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::capability::settings::Settings;
+use protocol::client::admin::ModelTarget;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
@@ -23,7 +24,7 @@ impl Hub {
         made_of: NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        let Some(repo_id) = made_of.repo_id.clone() else {
+        let Some(project_id) = made_of.project_id.clone() else {
             let message = "a workspace is made in a repository, and none was named";
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
         };
@@ -36,8 +37,13 @@ impl Hub {
             && let (Some(agent), Some(model)) = (made_of.agent, made_of.model.as_ref())
             && self.agent(agent)?.discovers_models()
         {
-            let description =
-                self.agent_for(agent, protocol::client::admin::ModelTarget::Project(repo_id.clone())).await?;
+            let target = match &made_of.repository_id {
+                Some(repository) => {
+                    ModelTarget::Repository { project: project_id.clone(), repository: repository.clone() }
+                }
+                None => ModelTarget::Project(project_id.clone()),
+            };
+            let description = self.agent_for(agent, target).await?;
             if description.label(model).is_none() {
                 return Err(ApiError::new(
                     ErrorCode::InvalidRequest,
@@ -51,7 +57,16 @@ impl Hub {
         let files = self.dialog_files(&made_of, again).await?;
         // Its first chat is the one chosen, even if a client showing the workspace asks for it first.
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
-        let workspace = self.make_workspace(repo_id, None, None, Some(client_request_id.clone()), first_chat).await?;
+        let workspace = self
+            .make_workspace(
+                project_id,
+                made_of.repository_id.clone(),
+                None,
+                None,
+                Some(client_request_id.clone()),
+                first_chat,
+            )
+            .await?;
         let (session, unchosen) = self.first_chat(&workspace.id, &made_of).await?;
         let first = self.first_prompt(session, unchosen.clone(), &made_of, &files, &client_request_id);
         let (session, unsent, taken) = first.await;
@@ -183,7 +198,8 @@ impl Hub {
     pub(super) async fn done_with_dialog(&self, made_of: &NewWorkspaceDraftToKeep) {
         let now = made_of.clone();
         let emptied = NewWorkspaceDraftToKeep {
-            repo_id: made_of.repo_id.clone(),
+            project_id: made_of.project_id.clone(),
+            repository_id: made_of.repository_id.clone(),
             agent: made_of.agent,
             model: made_of.model.clone(),
             effort: made_of.effort.clone(),

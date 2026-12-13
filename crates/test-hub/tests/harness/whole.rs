@@ -41,8 +41,8 @@ where
 #[test]
 fn live_hub_serves_records_github_observations_and_live_events_through_real_hub() {
     let hub = TestHub::new();
-    let repo = hub.repo("aspen");
-    let ws = hub.workspace(&repo, "elm");
+    let project = hub.project("aspen");
+    let ws = hub.workspace(&project, "elm");
     let chat = hub.chat(
         &ws,
         SessionStatus::Idle,
@@ -65,7 +65,7 @@ fn live_hub_serves_records_github_observations_and_live_events_through_real_hub(
     waiting::thread::until(WAIT, "hub records", || records.connected());
 
     let snap = records.snapshot();
-    assert_eq!(snap.repos().len(), 1);
+    assert_eq!(snap.projects().len(), 1);
     assert_eq!(snap.workspaces().len(), 1);
     assert_eq!(snap.sessions(&ws).len(), 1);
     assert_eq!(snap.workspace(&ws).unwrap().user_active_at_ms, Some(test_hub::NOW_MS));
@@ -96,8 +96,8 @@ fn live_hub_serves_records_github_observations_and_live_events_through_real_hub(
 #[test]
 fn wire_holds_hub_list_records_asked_and_hangs_up_on_file_read() {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let ws = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws = hub.workspace(&project, "ledger");
     hub.update_workspace(&ws, |w| w.provider = "remote".into());
     hub.worker(&ws).worktree_texts().write("src/lib.rs", "fn main() {}\n");
     let (held, asked, hangs) = (hub.wire().held_list.clone(), hub.asked(), hub.wire().hangs_up_reading.clone());
@@ -129,8 +129,8 @@ fn row_text(frame: &client_core::drawn::Frame, index: usize) -> String {
 #[test]
 fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
     let hub = TestHub::new();
-    let repo = hub.repo("aspen");
-    let ws = hub.workspace(&repo, "elm");
+    let project = hub.project("aspen");
+    let ws = hub.workspace(&project, "elm");
     let lines = (0..100).fold(String::new(), |mut out, n| {
         let _ = writeln!(out, "line {n}\r");
         out
@@ -263,8 +263,8 @@ fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
     use protocol::model::{GithubSettings, Observation, SentCredential, UnusableLogin, WaitRead};
 
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let ws = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws = hub.workspace(&project, "ledger");
     let chat = hub.chat(&ws, SessionStatus::Background, Vec::new());
 
     let mut wait = protocol::fixtures::pull_request_wait("w1");

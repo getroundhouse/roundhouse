@@ -219,6 +219,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
         Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
     let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
     let hub = Arc::new(Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, timers));
+    hub.publish_providers().await;
     // Before any client is served, so none is told the hub doesn't read the feed while it's starting to.
     read_update_feed(&hub, update_feed, build, &paths);
     // Before clients are served, so none is told the hub holds a login whose token is gone.

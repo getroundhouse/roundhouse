@@ -121,7 +121,7 @@ fn references() -> Vec<Reference> {
 
 /// Links each repository to GitHub, so a chip names one in the chat's repository by its number alone.
 fn on_github(hub: &TestHub) {
-    for repo in hub.repos() {
+    for repo in hub.projects() {
         hub.link_to_github(&repo.id);
     }
 }

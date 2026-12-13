@@ -24,8 +24,8 @@ fn last_active(ui: &Ui, workspaces: &[WorkspaceId]) -> Vec<i64> {
 /// The last made is at the top. The hub goes with the test, so it's returned to be kept.
 pub(crate) fn three_workspaces_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 3]) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let made = ["first", "second", "third"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let made = ["first", "second", "third"].map(|name| with_a_chat(&hub, &project, name));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
     let times = last_active(&ui, &made);

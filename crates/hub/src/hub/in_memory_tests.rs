@@ -13,7 +13,7 @@ use protocol::model::{
     GithubAccountId, GithubApp, GithubAppId, GithubLoginKind, GithubRepositoryName, GithubSettings, GithubSignIn,
     GithubSignInId, GithubSignInStatus, GithubUserId, GithubUserNumber, HeldGithubLogin, HeldLogin, HubUpdate, Issue,
     IssueNumber, IssueState, IssueSummary, Level, LineCounts, ModelList, ModelListKey, ModelLookup, Observation,
-    ObservationKey, Observed, ProviderName, Read, Reference, RepoId, Reserve, Rev, SessionId, SshLogin, ToolServer,
+    ObservationKey, Observed, ProjectId, ProviderName, Read, Reference, Reserve, Rev, SessionId, SshLogin, ToolServer,
     ToolServerAuth, ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl, WorkspaceId,
 };
 use protocol::pairing::{PairingCode, PairingLink};
@@ -32,7 +32,7 @@ use crate::store::tests::{idle_session, workspace_w};
 
 #[tokio::test]
 async fn in_memory_attachments_and_bundles_work_without_disk() {
-    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).unwrap();
+    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).await.unwrap();
     let session = FileFor::Session(SessionId::from("s-1"));
     let id = AttachmentId::from("a-1");
 
@@ -117,9 +117,9 @@ fn seeded_issue(repo: GithubRepositoryName, number: IssueNumber, at_ms: i64) -> 
 #[tokio::test]
 async fn in_memory_accounts_github_and_tool_servers_survive_tidying_without_disk() {
     let config = InMemoryHub { agents: vec![described()], ..in_memory_hub(Clock::fixed(50_000)) };
-    let hub = Hub::in_memory(config).unwrap();
-    let repo = RepoId::from("r-1");
-    hub.store().add_repo(&repo, "repo", "/repo", 50_000).unwrap();
+    let hub = Hub::in_memory(config).await.unwrap();
+    let repo = ProjectId::from("r-1");
+    hub.store().add_project(&repo, &"repo-r".into(), "repo", "/repo", 50_000).unwrap();
 
     let account = seeded_account(50_000);
     hub.seed_account(&account, None).unwrap();
@@ -170,7 +170,7 @@ async fn in_memory_accounts_github_and_tool_servers_survive_tidying_without_disk
     assert_eq!(records.github_apps.len(), 1);
     assert_eq!(records.github_sign_ins.len(), 1);
     assert_eq!(records.tool_servers.len(), 1);
-    assert_eq!(records.repos[0].tool_servers, Some(BTreeSet::from([ToolServerId::from("srv-1")])));
+    assert_eq!(records.projects[0].tool_servers, Some(BTreeSet::from([ToolServerId::from("srv-1")])));
 }
 
 #[tokio::test]
@@ -191,6 +191,7 @@ async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
         })),
         ..in_memory_hub(clock)
     })
+    .await
     .unwrap();
 
     assert_eq!(
@@ -221,8 +222,8 @@ async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
 #[tokio::test]
 async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
     let pinned = 1_700_000_000_000;
-    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(pinned))).unwrap();
-    hub.store().add_repo(&RepoId::from("r"), "repo", "/repo", pinned).unwrap();
+    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(pinned))).await.unwrap();
+    hub.store().add_project(&ProjectId::from("r"), &"repo-r".into(), "repo", "/repo", pinned).unwrap();
     hub.store().insert_workspace(&workspace_w(pinned), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     hub.store().insert_session(&idle_session(pinned), None).unwrap();
 
@@ -233,8 +234,9 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
     };
     hub.seed_observation(lines).await.unwrap();
     let list_key = ModelListKey {
+        repository: None,
         provider: ProviderName::from("local"),
-        repo: RepoId::from("r"),
+        project: ProjectId::from("r"),
         agent: AgentKind::Claude,
         account: None,
         cli_version: None,
@@ -277,7 +279,7 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
 async fn a_client_served_over_a_stream_is_admitted_by_its_listed_key_and_closed_as_that_is_revoked() {
     let config = in_memory_hub(Clock::fixed(10_000));
     config.files.client_list.list("the-key", "the app");
-    let hub = Hub::in_memory(config).unwrap();
+    let hub = Hub::in_memory(config).await.unwrap();
     let (mut replies, mut requests, serving) = served(&hub, "the-key");
 
     let status = ClientFrame { id: 1, request: ClientRequest::HubStatus };
@@ -294,7 +296,7 @@ async fn a_client_served_over_a_stream_is_admitted_by_its_listed_key_and_closed_
 
 #[tokio::test]
 async fn a_client_served_over_a_stream_whose_key_isnt_listed_is_closed_at_once() {
-    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).unwrap();
+    let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).await.unwrap();
     let (mut replies, _requests, serving) = served(&hub, "unlisted");
 
     tokio::time::timeout(Duration::from_secs(10), serving).await.unwrap().unwrap();

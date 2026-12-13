@@ -28,8 +28,8 @@ fn show_home(ui: &mut Ui<'_>) {
 #[gpui_kit::test]
 fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&hub, &project, name));
     hub.update_workspace(&first, |w| w.user_active_at_ms = Some(NOW_MS));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());

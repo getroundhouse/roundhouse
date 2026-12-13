@@ -1,7 +1,8 @@
 use super::{HubNotice, ObservationNotice, RecordNotice};
 use crate::model::{
-    DiffComment, DiffSide, Ending, GithubAccount, GithubSignIn, HubSettings, Level, LineCounts, NewWorkspaceDraft,
-    Observation, ObservationKey, Observed, Record, RecordKey, ReplyHeard, Repo, Rev, SettledBy, Subagent, Terminal,
+    ConfiguredProvider, DiffComment, DiffSide, Ending, GithubAccount, GithubSignIn, HubSettings, Level, LineCounts,
+    NewWorkspaceDraft, Observation, ObservationKey, Observed, Project, ProviderStatus, Record, RecordKey, ReplyHeard,
+    Rev, SettledBy, Subagent, Terminal,
 };
 
 fn subagent(rev: u64) -> Subagent {
@@ -10,7 +11,7 @@ fn subagent(rev: u64) -> Subagent {
 
 /// Each with the key and revision it's of.
 fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
-    let repo = Repo { rev: Rev::new(2), ..crate::fixtures::repo("r") };
+    let project = Project { rev: Rev::new(2), ..crate::fixtures::project("r") };
     let comment = DiffComment {
         id: "c".into(),
         workspace_id: "w".into(),
@@ -25,10 +26,21 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
     let terminal = Terminal { id: "t".into(), workspace_id: "w".into(), opened_at_ms: 0, rev: Rev::new(8) };
     let gone = RecordKey::Session { id: "s".into() };
     vec![
-        (HubNotice::Repo(repo), RecordKey::Repo { id: "r".into() }, Rev::new(2)),
+        (
+            HubNotice::Provider(ConfiguredProvider {
+                name: "cloud".into(),
+                is_default: true,
+                status: ProviderStatus::Connecting,
+                rev: Rev::new(1),
+            }),
+            RecordKey::Provider { name: "cloud".into() },
+            Rev::new(1),
+        ),
+        (HubNotice::Project(project), RecordKey::Project { id: "r".into() }, Rev::new(2)),
         (HubNotice::Comment(comment), RecordKey::Comment { id: "c".into() }, Rev::new(3)),
         (
             HubNotice::HubSettings(HubSettings {
+                clones: None,
                 account_defaults: None,
                 keep_awake: true,
                 allow_asked_in_full_access: Some(true),

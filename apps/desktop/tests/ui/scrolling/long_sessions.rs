@@ -31,8 +31,8 @@ pub(super) fn open_on_a_chat_saying(
     say: impl Fn(usize) -> String,
 ) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let mut events = Vec::new();
     for said in Vec::from_iter(0..count).chunks(TO_A_PROMPT) {
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &say(i)));
@@ -50,8 +50,8 @@ pub(super) fn open_on_a_chat_saying(
 /// Gives the newest event too, to settle at again. The hub goes with the test, so it's returned to be kept.
 pub(super) fn open_on_a_chat(cx: &mut TestAppContext, events: Vec<EventBody>) -> (TestHub, Ui<'_>, SessionEvent) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let newest = hub.events_from(&chat, Seq::default()).pop().unwrap();
     let mut ui = Ui::open_on(cx, &hub);

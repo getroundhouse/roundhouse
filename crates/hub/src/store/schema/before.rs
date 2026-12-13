@@ -53,3 +53,7 @@ pub(crate) const BEFORE_COMPUTER_ON: usize = 119;
 pub(crate) const BEFORE_STARTED_BY: usize = 121;
 
 pub(crate) const BEFORE_FOLLOW_KINDS: usize = 122;
+
+pub(crate) const BEFORE_REPOSITORIES: usize = 123;
+
+pub(crate) const BEFORE_INDEPENDENT_IDS: usize = 126;

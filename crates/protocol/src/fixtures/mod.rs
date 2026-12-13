@@ -11,7 +11,7 @@ mod references;
 pub use references::issue;
 
 mod repo;
-pub use repo::{github_repository_said, repo};
+pub use repo::{github_repository_said, project};
 
 mod typed;
 pub use typed::{

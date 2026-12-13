@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use client_core::this_device::{Choice, NotKept, Saver, read_json, write_json};
 use client_core::workspace_order::Sort;
 use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
-use protocol::model::RepoId;
+use protocol::model::ProjectId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sound::Quieting;
@@ -32,10 +32,10 @@ pub(crate) struct Settings {
     pub(crate) sidebar_sort: Sort,
     /// Nothing takes out a project that's no longer listed, since it may be another hub's.
     #[serde(default)]
-    pub(crate) collapsed_projects: BTreeSet<RepoId>,
+    pub(crate) collapsed_projects: BTreeSet<ProjectId>,
     /// For a project this doesn't name, and until one is dragged, the hub's order holds.
     #[serde(default)]
-    pub(crate) project_order: Vec<RepoId>,
+    pub(crate) project_order: Vec<ProjectId>,
     /// On unless turned off, since an agent finishing while you're elsewhere is what the app is for.
     #[serde(default = "on")]
     pub(crate) notify: bool,

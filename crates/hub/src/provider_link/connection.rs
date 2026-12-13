@@ -2,23 +2,21 @@ use std::io;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use async_trait::async_trait;
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::dialing::WorkerTicket;
-use protocol::model::{HubId, InstanceId};
+use protocol::model::{HubId, ProviderDeclaration};
 use protocol::provider::{
-    ANSWERED_WITHIN, Create, Destroy, EndWorker, Hello, HelloReply, KillWorker, List, MakeBaseImage, ProviderCall,
-    ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest, ProviderResponse, Reply, Request, Start,
-    WorkerLiveness, WorkerState,
+    ANSWERED_WITHIN, Hello, HelloReply, ProviderCall, ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest,
+    ProviderResponse, Reply, Request,
 };
 use protocol::{Build, frame};
-use providers::{Capabilities, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment};
+use providers::ProviderError;
 use tokio::io::AsyncRead;
 use tokio::sync::{Mutex as AsyncMutex, watch};
 use tracing::{info, warn};
 
 use super::opening::{Open, Opened};
+use super::state::{ProgramState, Reporting};
 use crate::calls::{Calls, NotSent};
 use crate::child_process::ChildProcess;
 use crate::frames::FrameReader;
@@ -34,8 +32,7 @@ pub(crate) struct ProgramProvider {
     pub(super) build: Build,
     pub(super) hello_within: Duration,
     pub(super) open: Open,
-    pub(super) capabilities: Mutex<Capabilities>,
-    pub(super) environment: Mutex<WorkerEnvironment>,
+    pub(super) state: watch::Sender<ProgramState>,
     pub(super) connection: AsyncMutex<Option<Arc<Connection>>>,
     /// Set once the hub is shutting down, which gives up on a hello in flight and starts no more programs.
     pub(super) shut: watch::Sender<bool>,
@@ -59,12 +56,15 @@ impl ProgramProvider {
             build,
             hello_within,
             open,
-            capabilities: Mutex::new(Capabilities::default()),
-            environment: Mutex::new(WorkerEnvironment::default()),
+            state: watch::channel(ProgramState::starting()).0,
             connection: AsyncMutex::new(None),
             shut: watch::channel(false).0,
             published,
         }
+    }
+
+    pub(crate) fn state(&self) -> watch::Receiver<ProgramState> {
+        self.state.subscribe()
     }
 
     /// Connects to the provider, so a problem with it is found before anything needs it.
@@ -91,6 +91,7 @@ impl ProgramProvider {
         if *shut.borrow() {
             return Err(shutting_down());
         }
+        let reporting = Reporting::connecting(&self.state);
         let opened = tokio::select! {
             opened = (self.open)() => opened,
             _ = shut.wait_for(|shut| *shut) => return Err(shutting_down()),
@@ -122,8 +123,7 @@ impl ProgramProvider {
             return Err(failed(io::Error::other(chose)));
         }
         info!(name: "provider.said_hello", provider = self.name, called, build, "A provider's program said hello");
-        *self.capabilities.lock() = capabilities;
-        *self.environment.lock() = environment;
+        connection.connected(reporting, ProviderDeclaration { capabilities, environment });
         *current = Some(connection.clone());
         Ok(connection)
     }
@@ -175,6 +175,7 @@ fn unexpected(response: &ProviderResponse) -> ProviderError {
 
 pub(super) struct Connection {
     pub(super) calls: Calls<ProviderOutcome>,
+    reporting: Mutex<Option<Reporting>>,
     /// Taken once it's being ended.
     pub(super) process: Mutex<Option<ChildProcess>>,
 }
@@ -182,7 +183,11 @@ pub(super) struct Connection {
 impl Connection {
     pub(super) fn start(opened: Opened) -> Arc<Self> {
         let exited = opened.process.as_ref().map(ChildProcess::exited);
-        let connection = Arc::new(Self { calls: Calls::new(opened.writer), process: Mutex::new(opened.process) });
+        let connection = Arc::new(Self {
+            calls: Calls::new(opened.writer),
+            reporting: Mutex::default(),
+            process: Mutex::new(opened.process),
+        });
         tokio::spawn(read_frames(Arc::downgrade(&connection), opened.reader));
         // Its stdout can outlive it, held by something it started, so its exit ends the connection too.
         if let Some(exited) = exited {
@@ -191,11 +196,26 @@ impl Connection {
                 exited.await;
                 if let Some(connection) = connection.upgrade().filter(|c| c.calls.is_open()) {
                     warn!(name: "provider.exited", "A provider's program exited");
-                    connection.calls.end();
+                    connection.disconnected();
                 }
             });
         }
         connection
+    }
+
+    fn connected(&self, reporting: Reporting, declaration: ProviderDeclaration) {
+        let mut held = self.reporting.lock();
+        reporting.connected(declaration);
+        if self.calls.is_open() {
+            *held = Some(reporting);
+        }
+    }
+
+    fn disconnected(&self) {
+        // Give up the old connection's right to report before another hello can start.
+        let mut held = self.reporting.lock();
+        held.take();
+        self.calls.end();
     }
 
     /// `None` if the provider has gone without answering.
@@ -209,7 +229,7 @@ impl Connection {
     }
 
     pub(super) async fn end(&self, grace: Duration) {
-        self.calls.end();
+        self.disconnected();
         let process = self.process.lock().take();
         if let Some(process) = process {
             process.end(grace).await;
@@ -260,7 +280,7 @@ async fn read_frames(connection: Weak<Connection>, reader: Box<dyn AsyncRead + S
         }
     }
     if let Some(connection) = connection.upgrade() {
-        connection.calls.end();
+        connection.disconnected();
     }
 }
 
@@ -274,85 +294,5 @@ fn heard(event: &ProviderEvent) {
             warn!(name: "instance.lost", %instance_id, reason, "An instance was lost");
         }
         ProviderEvent::Unknown => {}
-    }
-}
-
-#[async_trait]
-impl Provider for ProgramProvider {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn capabilities(&self) -> Capabilities {
-        self.capabilities.lock().clone()
-    }
-
-    async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
-        self.say_hello().await?;
-        Ok(*self.environment.lock())
-    }
-
-    fn starts_or_stops_within(&self) -> Duration {
-        // Each request to the provider has as long, which is meant for a cloud's VM starting, since a provider doesn't
-        // say how long it takes. A start, up to its worker running, is two of them, a start and a connect.
-        ANSWERED_WITHIN.saturating_mul(2)
-    }
-
-    async fn create(
-        &self,
-        instance_id: &InstanceId,
-        from: Option<&InstanceId>,
-        size: Option<Size>,
-    ) -> Result<(), ProviderError> {
-        self.call(Create { instance_id: instance_id.clone(), from: from.cloned(), size }).await
-    }
-
-    async fn start(
-        &self,
-        instance_id: &InstanceId,
-        workers: &WorkerBuilds,
-        ticket: Option<&WorkerTicket>,
-    ) -> Result<(), ProviderError> {
-        // The hub gives every start a ticket but the local provider's, and this is never that one.
-        let ticket = ticket.cloned().ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
-        // Its targets come with its hello, which a start can be the first to need.
-        self.say_hello().await?;
-        let targets = self.capabilities.lock().targets.clone();
-        let published = self.published.for_targets(&targets, &workers.files).await.map_err(|e| {
-            ProviderError::io(format!("finding the worker for provider {}'s machines", self.name), io::Error::other(e))
-        })?;
-        let workers = WorkerBuilds { files: workers.files.clone(), published };
-        self.call(Start { instance_id: instance_id.clone(), workers, ticket }).await
-    }
-
-    async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.call(EndWorker { instance_id: instance_id.clone() }).await
-    }
-
-    async fn kill_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.call(KillWorker { instance_id: instance_id.clone() }).await
-    }
-
-    async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.call(Destroy { instance_id: instance_id.clone() }).await
-    }
-
-    async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
-        Ok(self.call(List).await?.instances)
-    }
-
-    async fn open_preflight(
-        &self,
-        launch: &providers::OpenPreflight,
-    ) -> Result<protocol::provider::Command, ProviderError> {
-        self.call(launch.clone()).await
-    }
-
-    async fn worker_state(&self, instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
-        Ok(self.call(WorkerState { instance_id: instance_id.clone() }).await?.state)
-    }
-
-    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.call(MakeBaseImage { instance_id: instance_id.clone() }).await
     }
 }

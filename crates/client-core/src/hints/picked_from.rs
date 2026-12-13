@@ -53,7 +53,7 @@ fn in_workspace(workspace: &Workspace<'_>) -> hint_words::Workspace {
     hint_words::Workspace {
         name: record.name.clone(),
         branches,
-        repo: shown.all().repo(&record.repo_id).map(|repo| repo.name.clone()),
+        repo: shown.all().project(&record.project_id).map(|repo| repo.name.clone()),
         commented: shown.comments().iter().rev().map(|comment| comment.path.clone()).collect(),
         pull_request: workspace.pull_request.map(|pull_request| pull_request.summary.about.title.clone()),
     }

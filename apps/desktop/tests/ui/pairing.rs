@@ -90,7 +90,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.paste_text(&pairing.link.to_string());
     ui.press("enter");
     ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
-    adds_a_project_there_by_its_address(&mut ui, &remote, &local);
+    only_github_on_another_machine(&mut ui);
 
     // The hub lists every client it admits by its key, the test's own among them, so this looks for the one that
     // paired.
@@ -145,19 +145,12 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
 }
 
-fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &TestDaemon, local: &TestDaemon) {
+fn only_github_on_another_machine(ui: &mut Ui<'_>) {
     ui.click("add-project");
     ui.wait("Add project's dialog", |ui| ui.has("add-project-dialog"));
-    assert!(!ui.has("add-project-folder"), "no folder to choose on the other machine");
-
-    ui.click("add-project-address");
-    ui.paste_text("https://gitlab.com/ada/elsewhere.git");
-    ui.click("add-project-confirm");
-    ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
-
-    let named = |daemon: &TestDaemon| {
-        daemon.client().repo_list().unwrap().into_iter().map(|repo| repo.name).collect::<Vec<_>>()
-    };
-    assert_eq!(named(remote), ["elsewhere"], "added to the remote hub");
-    assert!(!named(local).contains(&"elsewhere".to_owned()), "and not to this machine's");
+    assert!(!ui.has("add-project-folder"));
+    assert!(!ui.has("add-project-clones"));
+    assert!(!ui.has("add-project-address"));
+    ui.click("cancel-add-project");
+    ui.wait("the dialog to close", |ui| !ui.has_dialog());
 }

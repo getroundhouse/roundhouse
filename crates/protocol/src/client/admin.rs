@@ -134,7 +134,11 @@ impl Reply for Agents {
 #[serde(rename_all = "snake_case")]
 pub enum ModelTarget {
     /// The new-workspace dialog's first chat, before its workspace exists.
-    Project(crate::model::RepoId),
+    Project(crate::model::ProjectId),
+    Repository {
+        project: crate::model::ProjectId,
+        repository: crate::model::RepositoryId,
+    },
     Workspace(crate::model::WorkspaceId),
     Session(crate::model::SessionId),
 }

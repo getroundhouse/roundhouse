@@ -14,8 +14,8 @@ const RIGHT_USUALLY: Pixels = px(432.0);
 
 fn with_two_workspaces(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
+    let project = hub.project("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&project, name));
     for workspace in &workspaces {
         hub.chat(workspace, SessionStatus::Idle, Vec::new());
     }

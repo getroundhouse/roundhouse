@@ -1,7 +1,7 @@
 use protocol::model::{
     AddressForm, GithubRepositoryId, GithubRepositoryName, Level, Linking, Observation, ObservationKey, Observed,
-    OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, Reference, ReferenceAsk,
-    ReferenceSaid, RepoId, RepoLink, RepoOrigin, RepositoryUnseen, Rev, WorkspaceId,
+    OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, ProjectId, PullRequestDetail, Reference,
+    ReferenceAsk, ReferenceSaid, RepoLink, RepoOrigin, RepositoryUnseen, Rev, WorkspaceId,
 };
 
 use crate::builder::NOW_MS;
@@ -12,12 +12,12 @@ use crate::runtime;
 impl TestHub {
     /// Links the repository to GitHub as `example/<its name>`, as GitHub last read it, so a chip names a pull request
     /// in a chat's repository by its number alone. Returns the name.
-    pub fn link_to_github(&self, repo: &RepoId) -> GithubRepositoryName {
-        let repo = self.repos().into_iter().find(|listed| listed.id == *repo).unwrap();
+    pub fn link_to_github(&self, repo: &ProjectId) -> GithubRepositoryName {
+        let repo = self.projects().into_iter().find(|listed| listed.id == *repo).unwrap();
         let path = repo.origin.checkout().unwrap_or_default().to_string();
         let said = protocol::fixtures::github_repository_said(&format!("example/{}", repo.name));
         let id = GithubRepositoryId::from(format!("R_{}", repo.name));
-        self.update_repo(&repo.id, |r| {
+        self.update_project(&repo.id, |r| {
             r.origin = RepoOrigin::Linked { path, url: said.https.clone() };
             r.link = Linking::Linked { link: RepoLink::Github { id: id.clone(), by: AddressForm::Https } };
         });

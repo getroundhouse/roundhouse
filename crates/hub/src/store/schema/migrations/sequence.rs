@@ -61,4 +61,8 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::follows::CHANGES_MOVE_THE_CHAT),
     Sql(super::started_by::STARTED_BY),
     Sql(super::follows::KINDS),
+    Sql(super::repos::REPOSITORIES),
+    Sql(super::instances::IMAGE_COMMITS),
+    Sql(super::repos::SHORT_NAMES),
+    Rust(super::repos::independent_ids),
 ];

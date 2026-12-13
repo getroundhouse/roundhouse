@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::model::{GithubUsername, Linking, Reach, RepoId};
+use protocol::model::{GithubUsername, Linking, Reach, RepositoryId};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -32,15 +32,15 @@ impl Hub {
 pub(super) struct Checks {
     hub: Arc<Hub>,
     credential: watch::Receiver<DefaultCredential>,
-    pushes_to: HashMap<RepoId, PushesTo>,
+    pushes_to: HashMap<RepositoryId, PushesTo>,
     under_way: JoinSet<Checked>,
     /// The number of each repository's newest check. Only its answer is recorded.
-    newest: HashMap<RepoId, u64>,
+    newest: HashMap<RepositoryId, u64>,
     started: u64,
 }
 
 struct Checked {
-    repo: RepoId,
+    repo: RepositoryId,
     number: u64,
     reach: Reach,
     answered_at_ms: Option<i64>,
@@ -105,8 +105,8 @@ impl Checks {
     /// One whose address a worker is still to read is checked for the one its last check was of, so it isn't left
     /// unchecked until a worker on the hub's machine links. *Unconfirmed.* One whose last check the hub doesn't hold
     /// isn't checked, since which repository it is can't be told. `None` if the store can't say.
-    async fn recorded(&self) -> Option<HashMap<RepoId, PushesTo>> {
-        let read = |store: &Store| Ok((store.list_repos()?, store.repos_to_read()?));
+    async fn recorded(&self) -> Option<HashMap<RepositoryId, PushesTo>> {
+        let read = |store: &Store| Ok((store.list_repositories()?, store.repos_to_read()?));
         let (repos, to_read) = match self.hub.blocking(read).await {
             Ok(recorded) => recorded,
             Err(e) => {
@@ -161,7 +161,7 @@ impl Checks {
         }
     }
 
-    async fn newly_read(&mut self) -> Vec<RepoId> {
+    async fn newly_read(&mut self) -> Vec<RepositoryId> {
         let Some(recorded) = self.recorded().await else { return Vec::new() };
         let read = recorded.iter().filter(|&(repo, pushes_to)| self.pushes_to.get(repo) != Some(pushes_to));
         let read = read.map(|(repo, _)| repo.clone()).collect();
@@ -171,7 +171,7 @@ impl Checks {
 
     /// Each on its own task, so a GitHub that doesn't answer for one holds up none of the others. None while the
     /// hub doesn't know the default's username, which each answer names.
-    fn check(&mut self, credential: &DefaultCredential, repos: Vec<RepoId>) {
+    fn check(&mut self, credential: &DefaultCredential, repos: Vec<RepositoryId>) {
         if matches!(credential, DefaultCredential::Unnamed { .. }) {
             return;
         }

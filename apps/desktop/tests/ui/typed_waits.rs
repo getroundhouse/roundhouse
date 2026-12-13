@@ -59,8 +59,8 @@ fn a_chat_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut
 #[gpui_kit::test]
 fn a_workspace_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     let mut ui = Ui::open_on(cx, &hub);
@@ -75,8 +75,8 @@ fn a_workspace_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx:
 #[gpui_kit::test]
 fn rename_goes_off_once_the_link_stops_being_caught_up_after_connecting_was_shown(cx: &mut TestAppContext) {
     let test_hub = TestHub::new();
-    let repo = test_hub.repo("signals");
-    let workspace = test_hub.workspace(&repo, "ledger");
+    let project = test_hub.project("signals");
+    let workspace = test_hub.workspace(&project, "ledger");
     let held = test_hub.wire().held_list.clone();
     let mut ui = Ui::open_on(cx, &test_hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());

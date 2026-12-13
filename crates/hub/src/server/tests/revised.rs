@@ -102,8 +102,8 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::NewWorkspaceMade(made) => {
             vec![Record::Workspace(made.workspace.clone()), Record::Session(made.session.clone())]
         }
-        C::Repo(repo) => vec![Record::Repo(repo.clone())],
-        C::Repos(repos) => repos.repos.iter().cloned().map(Record::Repo).collect(),
+        C::Repo(repo) => vec![Record::Project(repo.clone())],
+        C::Repos(repos) => repos.projects.iter().cloned().map(Record::Project).collect(),
         C::ModelList(model_list) => vec![Record::ModelList(model_list.clone())],
         C::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
         C::Workspaces(workspaces) => workspaces.workspaces.iter().cloned().map(Record::Workspace).collect(),
@@ -134,6 +134,8 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::Hello(_)
         | C::Ok
         | C::HubStatus(_)
+        | C::ProjectFolder(_)
+        | C::ProjectAddition(_)
         | C::Agents(_)
         | C::GitStatus(_)
         | C::GitDiff(_)

@@ -1,0 +1,177 @@
+use std::collections::hash_map::Entry;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use protocol::client::records::{
+    AddTo, ProjectAdd, ProjectAddition, ProjectProgress, ProjectRename, RepositoryChoice, RepositoryStep,
+};
+use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::model::{ClientRequestId, Project, ProjectId};
+use tokio::sync::{OnceCell, watch};
+
+use super::checking::{self, Checked};
+use crate::hub::{Hub, new_id};
+use crate::store::AddedProject;
+use crate::worker_link::WorkerLink;
+
+pub(in crate::hub) struct Attempt {
+    plan: ProjectAdd,
+    progress: Mutex<ProjectAddition>,
+    cancel: watch::Sender<bool>,
+    outcome: OnceCell<Result<ProjectAddition, ApiError>>,
+}
+
+struct Running<'a> {
+    hub: &'a Hub,
+    id: &'a ClientRequestId,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.hub.additions.lock().remove(self.id);
+    }
+}
+
+impl Attempt {
+    fn new(plan: ProjectAdd) -> Self {
+        let progress = ProjectAddition { steps: vec![RepositoryStep::Waiting; plan.repositories.len()], added: None };
+        Self { plan, progress: Mutex::new(progress), cancel: watch::channel(false).0, outcome: OnceCell::new() }
+    }
+
+    pub(super) fn step(&self, index: usize, step: RepositoryStep) {
+        self.progress.lock().steps[index] = step;
+    }
+
+    pub(super) fn failed(&self, index: usize, error: ApiError) {
+        self.step(index, RepositoryStep::Failed { message: error.message });
+    }
+}
+
+pub(super) fn invalid(message: impl Into<String>) -> ApiError {
+    ApiError::new(ErrorCode::InvalidRequest, message)
+}
+
+fn check_name(name: &str) -> Result<(), ApiError> {
+    if name.trim().is_empty() || name.chars().any(char::is_control) {
+        return Err(invalid("Give the project a name."));
+    }
+    Ok(())
+}
+
+impl Hub {
+    pub(crate) async fn rename_project(&self, asked: ProjectRename) -> Result<Project, ApiError> {
+        check_name(&asked.name)?;
+        let project = self.blocking(move |store| store.rename_project(&asked.id, asked.name.trim())).await?;
+        self.notify(HubNotice::Project(project.clone()));
+        Ok(project)
+    }
+
+    pub(crate) fn project_progress(&self, asked: &ProjectProgress) -> ProjectAddition {
+        let Some(attempt) = self.additions.lock().get(&asked.client_request_id).cloned() else {
+            return ProjectAddition::default();
+        };
+        if asked.cancel {
+            attempt.cancel.send_replace(true);
+        }
+        attempt.progress.lock().clone()
+    }
+
+    pub(crate) async fn add_project(self: &Arc<Self>, plan: ProjectAdd) -> Result<ProjectAddition, ApiError> {
+        if plan.repositories.is_empty() {
+            return Err(invalid("Choose a repository."));
+        }
+        if let AddTo::New { name } = &plan.project {
+            check_name(name)?;
+        }
+        let attempt = match self.additions.lock().entry(plan.client_request_id.clone()) {
+            Entry::Vacant(entry) => Arc::clone(entry.insert(Arc::new(Attempt::new(plan)))),
+            Entry::Occupied(entry) if entry.get().plan == plan => Arc::clone(entry.get()),
+            Entry::Occupied(_) => return Err(ApiError::new(ErrorCode::Conflict, "This ID is adding another project.")),
+        };
+        // The server's request task outlives its connection. A retry joins it through worker cleanup, then a
+        // failed plan can start afresh and a successful one is answered from the store.
+        attempt
+            .outcome
+            .get_or_init(|| async {
+                let _running = Running { hub: self, id: &attempt.plan.client_request_id };
+                self.run_add(&attempt).await
+            })
+            .await
+            .clone()
+    }
+
+    async fn run_add(self: &Arc<Self>, attempt: &Attempt) -> Result<ProjectAddition, ApiError> {
+        let plan = &attempt.plan;
+        let request = plan.client_request_id.clone();
+        if let Some(id) = self.blocking(move |store| store.project_added(&request)).await? {
+            return Ok(ProjectAddition {
+                steps: vec![RepositoryStep::Ready; plan.repositories.len()],
+                added: Some(id),
+            });
+        }
+        let id = match &plan.project {
+            AddTo::New { .. } => ProjectId::from(new_id()),
+            AddTo::Existing { id } => {
+                let project = id.clone();
+                self.blocking(move |store| store.get_project(&project)).await?.id
+            }
+        };
+        let needs_git = plan.repositories.iter().any(|r| matches!(r, RepositoryChoice::Folder { .. }))
+            || plan.clones.as_ref().is_some_and(|c| !c.managed);
+        if needs_git {
+            self.with_project_worker(async |link| self.carry_out_add(id, attempt, Some(&link)).await).await
+        } else {
+            self.carry_out_add(id, attempt, None).await
+        }
+    }
+
+    async fn carry_out_add(
+        &self,
+        id: ProjectId,
+        attempt: &Attempt,
+        worker: Option<&WorkerLink>,
+    ) -> Result<ProjectAddition, ApiError> {
+        let plan = &attempt.plan;
+        let mut cancelled = attempt.cancel.subscribe();
+        let steps = self.prepare_repositories(plan, &id, attempt, worker);
+        let checked = tokio::select! {
+            biased;
+            _ = cancelled.wait_for(|&cancel| cancel) => return Err(invalid("Adding the project was cancelled.")),
+            result = steps => result?,
+        };
+        if checked.len() != plan.repositories.len() {
+            return Ok(attempt.progress.lock().clone());
+        }
+        let _adding = self.links.adding.lock().await;
+        if *cancelled.borrow() {
+            return Err(invalid("Adding the project was cancelled."));
+        }
+        // Another client may have finished adding to the same project while we cloned.
+        let held = self.project_repositories(&id).await?;
+        for (index, row) in checked.iter().enumerate() {
+            if held.iter().any(|r| checking::same(r, &row.repo)) {
+                attempt.failed(index, invalid(format!("{} is already in this project.", row.repo.name)));
+                return Ok(attempt.progress.lock().clone());
+            }
+        }
+        let qualified = self.qualified_names(&held, &checked);
+        let mut repositories = Vec::new();
+        for Checked { repo, found, .. } in checked {
+            if let Some(found) = found {
+                self.observation_read::<crate::hub::GithubRepository>(found.id, found.said, self.now_ms()).await;
+            }
+            repositories.push(repo);
+        }
+        let plan = plan.clone();
+        let AddedProject { project, repositories, settings } =
+            self.blocking(move |store| store.finish_project(&plan, &id, &repositories, &qualified)).await?;
+        for repo in repositories {
+            self.notify(HubNotice::Repository(repo));
+        }
+        self.notify(HubNotice::HubSettings(settings));
+        attempt.progress.lock().added = Some(project.id.clone());
+        self.notify(HubNotice::Project(project));
+        self.links.wanted.notify_one();
+        Ok(attempt.progress.lock().clone())
+    }
+}

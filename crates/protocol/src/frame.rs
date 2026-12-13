@@ -67,7 +67,7 @@ pub fn clear_buffer(buffer: &mut Vec<u8>) {
 mod tests {
     use super::*;
     use crate::event::{ContentBlock, EventBody, FileChange, LineMark};
-    use crate::model::{AgentKind, DiffSide, RepoId, SessionId, SessionStatus, WorkspaceId, WorkspaceStatus};
+    use crate::model::{AgentKind, DiffSide, ProjectId, SessionId, SessionStatus, WorkspaceId, WorkspaceStatus};
     use crate::prompt::{Prompt, PromptFrom};
 
     #[test]
@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(encode(&SessionId::from("abc")).unwrap(), b"\"abc\"\n");
         assert_eq!(decode::<SessionId>(br#""abc""#).unwrap(), SessionId::from("abc"));
         assert_eq!(decode::<WorkspaceId>(br#""abc""#).unwrap(), WorkspaceId::from("abc"));
-        assert_eq!(decode::<RepoId>(br#""abc""#).unwrap(), RepoId::from("abc"));
+        assert_eq!(decode::<ProjectId>(br#""abc""#).unwrap(), ProjectId::from("abc"));
     }
 
     #[test]

@@ -303,9 +303,26 @@ These observations are from Codex 0.177.1 on macOS, with the scripted model, sep
 - **The completion reached the client without starting a turn.** In a trial with exit code 7, no turn or model request followed in the 30 seconds after the command ended. A new prompt started a turn. Calling `write_stdin` with empty input and the original session ID returned the remaining output and exit code, even though the command had left the terminal list.
 - **The output deltas can omit the start.** A command printed three lines with a pause between each. The model waited on the yielded session. Only the second and third lines came as `item/commandExecution/outputDelta`. The completed item's `aggregatedOutput` held all three.
 
+## Where Codex lists models
+
+Codex 0.177.1 on a Mac answered `model/list` in an empty folder, before any thread or turn. With a fresh Codex home and no login, it returned the same 11 models and efforts there as in a trusted git checkout.
+
+In that checkout, setting `model` and `model_reasoning_effort` in `.codex/config.toml` changed what `config/read` returned and left the list and its default unchanged. Setting `model_catalog_json` there to the path of a catalog with one synthetic model changed the list to that model alone.
+
+With a synthetic ChatGPT login and a stand-in for the catalog service, the same CLI in an empty folder picked up a new model and its effort from the service. The first `model/list` after `initialize` and `initialized` behaved differently depending on the Codex home.
+
+- **With a fresh home,** it waited for the stand-in's delayed reply and listed the new model. When the stand-in answered 404 instead, the call succeeded with the same 11 models as without a login.
+- **With a previous list on disk,** a new app-server process returned that list before the stand-in answered. A second `model/list` after the reply returned the new model. Neither answer said where the list came from or when it was fetched.
+
+In a separate trial with the [scripted Responses API](#the-scripted-api), `model/list` omitted a synthetic model. Given its ID in `thread/start` and `turn/start`, Codex sent that ID and the requested `high` effort to the stand-in. This leaves open what a real service or another provider would accept.
+
+On ARM64 Fedora CoreOS 45, Codex 0.177.1 ran as an unprivileged user in a Fedora Minimal 45 container under Podman with SELinux enforcing. With no network or login, `model/list` returned 11 models and `permissionProfile/list` returned three profiles in an empty folder. The container had a read-only root and writable temporary filesystems for the home and `/tmp`.
+
+Even before a thread, app-server created SQLite databases and unpacked skills under `~/.codex`. In a separate Fedora Minimal container with no writable home or temporary directory, it failed to initialize SQLite. A home under `/tmp` let it list models but drew a warning that it couldn't set up helper binaries there.
+
 ## What isn't established
 
-These observations cover only the versions and cases named here. They don't establish Windows or Linux process behavior, how to recover an unanswered request across process death, handle MCP tasks, fork or rewind, interpret all usage fields, or obtain and refresh a subscription login for remote workers. A real turn reporting the account's limits doesn't establish that a hub can share its credentials.
+The Linux trial covered discovery alone. The trials don't cover Windows process behavior, versions beyond those named, every tool or every failure path. They don't establish how to recover an unanswered request across process death, handle MCP tasks, fork or rewind, interpret all usage fields, or obtain and refresh a subscription login for remote workers. The account's limits being reported on a real turn isn't evidence that a hub can share its credentials.
 
 For the local path, `model/list` offered GPT-6.1 Sol and Terra, GPT-6 Astra, Sol and Luna, and GPT-5.6 Sol, Terra and Luna. All offered Low through Max; all except the two Luna models also offered Ultra. GPT-6.1 Sol was the native default, at Low. A later probe with 0.169.0 returned a different default. After initialization, the adapter reads every page of `model/list` using `nextCursor`. Each visible entry names the model sent at launch in `model`, its label in `displayName`, the initial choice in `isDefault`, and the effort IDs in `supportedReasoningEfforts[].reasoningEffort` and `defaultReasoningEffort`. This lookup needs no thread or turn. `account/read` with `refreshToken: false` identified a ChatGPT login, and the CLI used that login for the real trials. No credential was read or copied by the probe.
 

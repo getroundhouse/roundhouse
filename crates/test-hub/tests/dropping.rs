@@ -49,7 +49,7 @@ struct Busy {
 fn busy_hub(stage: Stage) -> Busy {
     let script = GithubScript { users: vec![("held", GithubAnswer::Never)], ..GithubScript::default() };
     let hub = TestHub::builder().scripted_agent().github_script(script).build();
-    let workspace = hub.workspace(&hub.repo("aspen"), "elm");
+    let workspace = hub.workspace(&hub.project("aspen"), "elm");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let following = client.follow(Subject::Hub).unwrap();
@@ -91,7 +91,7 @@ fn busy_hub(stage: Stage) -> Busy {
             // Both connect before a reply is held, since the hub's reply to a client's hello would be held too.
             let (asking, listing) = (hub.connect("held").unwrap(), hub.connect("held").unwrap());
             let request = hub.wire().hold(|asked| matches!(asked, ClientRequest::RepoList));
-            held.push(Box::new(std::thread::spawn(move || listing.repo_list().is_err())));
+            held.push(Box::new(std::thread::spawn(move || listing.project_list().is_err())));
             waiting::thread::until(WAIT, "a request to be held", || request.held() > 0);
             hub.wire().held_replies.hold();
             held.push(Box::new(std::thread::spawn(move || asking.hub_status().is_err())));

@@ -106,7 +106,7 @@ pub use hover::{HoldOpen, HoverCard, bind_hover_card_keys, hover_card, hover_car
 pub use icon_sizes::{IconSize, IconSizing};
 pub use keys::{Key, KeyKind, key};
 pub use lines::{Line, Lined, line};
-pub use list_rows::{ListRow, ROWS_INSET, list_row};
+pub use list_rows::{ListRow, ROWS_INSET, checkbox, list_row};
 pub use mark::{Signal, Size, chat_mark, mark, template_mark, template_mark_size};
 #[cfg(any(test, feature = "testing"))]
 pub use menus::shown_menu;

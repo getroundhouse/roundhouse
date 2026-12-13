@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepoId, Rev, SessionId, WorkspaceId,
+    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepositoryId, Rev, SessionId, WorkspaceId,
     WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
@@ -24,7 +24,7 @@ pub(crate) enum Record {
     /// There until it ends.
     Follow(FollowId),
     Account(AccountId),
-    Repo(RepoId),
+    Repository(RepositoryId),
     GithubAccount(GithubAccountId),
     App(GithubAppId),
 }
@@ -54,7 +54,7 @@ pub(crate) struct RecordsThere {
     /// Those that haven't ended.
     follows: HashSet<FollowId>,
     accounts: HashSet<AccountId>,
-    repos: HashSet<RepoId>,
+    repositories: HashSet<RepositoryId>,
     github_accounts: HashSet<GithubAccountId>,
     apps: HashSet<GithubAppId>,
 }
@@ -68,7 +68,7 @@ impl RecordsThere {
             Record::Session(id) => self.sessions.contains(id),
             Record::Follow(id) => self.follows.contains(id),
             Record::Account(id) => self.accounts.contains(id),
-            Record::Repo(id) => self.repos.contains(id),
+            Record::Repository(id) => self.repositories.contains(id),
             Record::GithubAccount(id) => self.github_accounts.contains(id),
             Record::App(id) => self.apps.contains(id),
         }
@@ -86,7 +86,7 @@ impl Store {
             sessions: ids(&conn, "SELECT id FROM sessions", [])?,
             follows: ids(&conn, "SELECT id FROM follows WHERE ended_at_ms IS NULL", [])?,
             accounts: ids(&conn, "SELECT id FROM accounts", [])?,
-            repos: ids(&conn, "SELECT id FROM repos", [])?,
+            repositories: ids(&conn, "SELECT id FROM repositories", [])?,
             github_accounts: ids(&conn, "SELECT id FROM github_accounts", [])?,
             apps: conn
                 .prepare("SELECT id FROM github_apps")?
@@ -116,7 +116,7 @@ fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
         Record::Session(id) => found(conn, "SELECT 1 FROM sessions WHERE id = ?", [id.as_str()]),
         Record::Follow(id) => found(conn, "SELECT 1 FROM follows WHERE id = ? AND ended_at_ms IS NULL", [id.as_str()]),
         Record::Account(id) => found(conn, "SELECT 1 FROM accounts WHERE id = ?", [id.as_str()]),
-        Record::Repo(id) => found(conn, "SELECT 1 FROM repos WHERE id = ?", [id.as_str()]),
+        Record::Repository(id) => found(conn, "SELECT 1 FROM repositories WHERE id = ?", [id.as_str()]),
         Record::GithubAccount(id) => found(conn, "SELECT 1 FROM github_accounts WHERE id = ?", [id.as_str()]),
         Record::App(id) => found(conn, "SELECT 1 FROM github_apps WHERE id = ?", [id.get()]),
     }

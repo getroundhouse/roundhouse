@@ -31,7 +31,12 @@ pub(super) fn page(hub: &OfHub) -> Page {
     let draw = Box::new(move |_: &super::Within| {
         ProvidersPage { records: records.clone(), asking: asking.clone() }.into_any_element()
     });
-    Page { id: PageId::Providers, name: "Providers", icon: Lucide::Server, body: Body::Own { about: ABOUT, draw } }
+    Page {
+        id: PageId::Providers,
+        name: "Providers".into(),
+        icon: Lucide::Server,
+        body: Body::Own { about: ABOUT, draw },
+    }
 }
 
 #[derive(IntoElement)]

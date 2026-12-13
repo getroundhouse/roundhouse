@@ -41,8 +41,8 @@ fn older_hub(on_demand: bool) -> TestHub {
 
 /// Returns the screen's own workspace, which comes after the first repository's others.
 pub(in super::super) fn sidebar(hub: &TestHub) -> WorkspaceId {
-    let roundhouse = hub.repo("roundhouse");
-    let signal_box = hub.repo("signal-box");
+    let roundhouse = hub.project("roundhouse");
+    let signal_box = hub.project("signal-box");
     for (name, status) in
         [("alder", SessionStatus::Idle), ("birch", SessionStatus::Running), ("cedar", SessionStatus::WaitingApproval)]
     {

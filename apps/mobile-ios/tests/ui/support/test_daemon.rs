@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use client_core::Connection;
 use process::testing::WholeEnvironment;
-use protocol::model::{Repo, Workspace};
+use protocol::model::{Project, Workspace};
 use protocol::paths::{ENV_HOME, ENV_WORKSPACES, Paths};
 use tempfile::TempDir;
 
@@ -37,7 +37,7 @@ impl TestDaemon {
         daemon
     }
 
-    pub(crate) fn add_repo(&self) -> Repo {
+    pub(crate) fn add_repo(&self) -> Project {
         self.client().repo_add(self.dir.path().join("repo").to_str().unwrap()).unwrap()
     }
 

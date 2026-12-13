@@ -96,8 +96,8 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     let hub = test_hub::TestHub::builder()
         .build_info(test_hub::HubBuild::older("0.9.0", test_hub::BUILD_NUMBER - 1, true))
         .build();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, protocol::model::SessionStatus::Running, Vec::new());
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);

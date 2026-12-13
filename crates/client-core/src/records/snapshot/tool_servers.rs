@@ -1,4 +1,4 @@
-use protocol::model::{Repo, Session, SessionId, ToolServer, ToolServerId, ToolServerUrl};
+use protocol::model::{Project, Session, SessionId, ToolServer, ToolServerId, ToolServerUrl};
 
 use super::Snapshot;
 use crate::tool_servers::ToolServerNames;
@@ -22,8 +22,8 @@ impl Snapshot {
         ToolServerNames::of(&self.records.tool_servers, project, self.tool_servers_said(session))
     }
 
-    fn project_of(&self, session: &Session) -> Option<&Repo> {
-        self.workspace(&session.workspace_id).and_then(|workspace| self.repo(&workspace.repo_id))
+    fn project_of(&self, session: &Session) -> Option<&Project> {
+        self.workspace(&session.workspace_id).and_then(|workspace| self.project(&workspace.project_id))
     }
 
     pub fn tool_server(&self, id: &ToolServerId) -> Option<&ToolServer> {

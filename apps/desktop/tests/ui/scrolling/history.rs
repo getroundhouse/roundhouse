@@ -314,8 +314,8 @@ fn open_on_a_few_very_long_rows(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
 
 fn long_session() -> (TestHub, SessionEvent) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let mut events = Vec::new();
     for said in Vec::from_iter(0..LONG).chunks(25) {
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));

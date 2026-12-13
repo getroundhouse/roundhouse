@@ -21,6 +21,7 @@ pub struct SeenPage {
 pub struct Seen {
     pub found: RepositoryFound,
     pub private: bool,
+    pub picture: Option<String>,
 }
 
 impl Github {
@@ -38,7 +39,7 @@ pub(super) fn query(after: Option<&str>) -> String {
     format!(
         "query {{ viewer {{ repositories(first:{A_PAGE}{after},affiliations:{affiliations},\
          ownerAffiliations:{affiliations},orderBy:{{field:NAME,direction:ASC}}) {{ \
-         nodes {{ id nameWithOwner url sshUrl isPrivate }} pageInfo {{ hasNextPage endCursor }} }} }} \
+         nodes {{ id nameWithOwner url sshUrl isPrivate owner {{ avatarUrl(size:64) }} }} pageInfo {{ hasNextPage endCursor }} }} }} \
          rateLimit {{ limit remaining resetAt }} }}"
     )
 }
@@ -53,7 +54,11 @@ fn page(answer: &Value) -> Result<SeenPage, ApiError> {
         .iter()
         .map(|node| {
             let found = found(node)?;
-            Ok(Seen { found, private: node["isPrivate"].as_bool().ok_or_else(incomplete)? })
+            let picture = node["owner"]["avatarUrl"]
+                .as_str()
+                .filter(|url| protocol::model::public_github_picture(url))
+                .map(str::to_owned);
+            Ok(Seen { found, picture, private: node["isPrivate"].as_bool().ok_or_else(incomplete)? })
         })
         .collect::<Result<_, ApiError>>()?;
     let next = match connection["pageInfo"]["hasNextPage"].as_bool() {

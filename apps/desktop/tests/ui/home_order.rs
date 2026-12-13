@@ -122,10 +122,10 @@ fn typing_a_search_lists_the_workspaces_in_their_new_order_at_once_though_the_po
 #[gpui_kit::test]
 fn the_rows_a_search_keeps_are_in_their_places_at_once_rather_than_sliding_there(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let first = with_a_chat(&hub, &repo, "ledger");
+    let project = hub.project("signals");
+    let first = with_a_chat(&hub, &project, "ledger");
     for name in ["points", "sidings"] {
-        with_a_chat(&hub, &repo, name);
+        with_a_chat(&hub, &project, name);
     }
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.pane().is_some());

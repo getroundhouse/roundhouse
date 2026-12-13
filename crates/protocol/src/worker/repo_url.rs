@@ -30,3 +30,18 @@ impl Reply for RepoUrlReply {
         Ok(read)
     }
 }
+
+/// Makes a normal checkout in a folder the person chose. A retry may find the same checkout already there.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CloneRepository {
+    pub url: RepoUrl,
+    pub path: String,
+}
+
+impl Request for CloneRepository {
+    type Reply = RepoUrlReply;
+
+    fn into_request(self) -> WorkerRequest {
+        WorkerRequest::CloneRepository(self)
+    }
+}

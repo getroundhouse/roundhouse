@@ -102,8 +102,8 @@ fn open_two_chats_on_a_hub(
     cx: &mut TestAppContext,
 ) -> (TestHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let first = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let second = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
@@ -221,8 +221,8 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_zooms_and_a_click_or_esc
     };
     let hub = TestHub::new();
     hub.attachments().add(carried.id.clone(), shot);
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let prompt = EventBody::UserPrompt {
         client_msg_id: None,
         prompt: Prompt::carrying("Look.".to_string(), vec![carried.clone()]),

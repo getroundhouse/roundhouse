@@ -83,7 +83,7 @@ impl Hub {
         // A copy of its project's base image, as a new workspace's is. Its worker takes the image's worktree over as
         // it puts the archived one back.
         let made = async {
-            let image = self.base_image_for(&workspace.repo_id, &workspace.provider).await?;
+            let image = self.base_image_for(&workspace.project_id, &workspace.provider).await?;
             self.make_workspace_instance(workspace, provider.as_ref(), image.as_ref()).await
         };
         if let Err(e) = made.await {

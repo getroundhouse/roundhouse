@@ -1,13 +1,13 @@
 use github::{Leaving, RepositoryAnswer, RepositoryAsk, RepositoryFound};
 use protocol::client::records::RepoToAdd;
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{AddressForm, Repo, RepoId, RepoLink, RepoUrl};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{AddressForm, Project, ProjectId, RepoLink, RepoUrl};
 
 use crate::hub::{GithubRepository, Hub, new_id, off_thread};
 
 impl Hub {
     /// Adding the same again returns the first record.
-    pub(crate) async fn repo_add_linked(&self, asked: RepoToAdd) -> Result<Repo, ApiError> {
+    pub(crate) async fn repo_add_linked(&self, asked: RepoToAdd) -> Result<Project, ApiError> {
         let (ask, typed) = match asked {
             RepoToAdd::Github { id } => (RepositoryAsk::Id(id), None),
             RepoToAdd::Address { url } => {
@@ -37,18 +37,21 @@ impl Hub {
         self.add_linked(name, url, link).await
     }
 
-    async fn add_linked(&self, name: String, url: RepoUrl, link: RepoLink) -> Result<Repo, ApiError> {
-        let id = RepoId::from(new_id());
-        let repo =
-            self.blocking(move |store| store.add_linked_repo(&id, &name, &url, &link, store.clock().now_ms())).await?;
-        self.notify(HubNotice::Repo(repo.clone()));
+    async fn add_linked(&self, name: String, url: RepoUrl, link: RepoLink) -> Result<Project, ApiError> {
+        let id = ProjectId::from(new_id());
+        let repo = self
+            .blocking(move |store| {
+                store.add_linked_project(&id, &new_id().into(), &name, &url, &link, store.clock().now_ms())
+            })
+            .await?;
+        self.announce_added_project(&repo).await?;
         self.links.read.notify_one();
         Ok(repo)
     }
 
     /// `NotFound` when no account can see it, and `Unavailable` with no account to ask as, or when GitHub failed for
     /// one and none found it.
-    async fn found_as_any(&self, ask: &RepositoryAsk) -> Result<RepositoryFound, ApiError> {
+    pub(in crate::hub) async fn found_as_any(&self, ask: &RepositoryAsk) -> Result<RepositoryFound, ApiError> {
         let (logins, clock) = (std::sync::Arc::clone(&self.github_logins), self.clock().clone());
         let readers = off_thread(move || logins.readers(clock.now_ms())).await?;
         if readers.is_empty() {

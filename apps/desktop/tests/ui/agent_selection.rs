@@ -60,9 +60,9 @@ fn on(session: &Session) -> (AgentKind, &str, Effort) {
 #[gpui_kit::test]
 fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx: &mut TestAppContext) {
     let hub = codex_hub();
-    let repo = hub.repo("signals");
+    let project = hub.project("signals");
     hub.offer_models(AgentKind::Codex, &codex_models());
-    let workspace = hub.workspace(&repo, "ledger");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
@@ -102,9 +102,9 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
 #[gpui_kit::test]
 fn plan_mode_in_the_dialog_follows_the_picked_agent(cx: &mut TestAppContext) {
     let hub = codex_hub();
-    hub.repo("signals");
+    hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let mode = |ui: &Ui<'_>| ui.cx.read_entity(&ui.dialog(), |d, _| d.mode());
     ui.open_new_workspace();
     ui.press("shift-tab");
@@ -166,7 +166,7 @@ fn codex_models() -> ModelCatalog {
 #[gpui_kit::test]
 fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) {
     let hub = codex_hub();
-    hub.repo("signals");
+    hub.project("signals");
     let repaired = Arc::new(AtomicBool::new(false));
     let is_repaired = Arc::clone(&repaired);
     hub.on_model_preflight(move |_agent, _origin| {
@@ -178,7 +178,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     });
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the project", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the project", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.input("read the project");
     ui.pick_item("new-workspace-agent", "Codex");

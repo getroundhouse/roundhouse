@@ -9,7 +9,7 @@ use protocol::capability::approvals::Decision;
 use protocol::client::agent::PromptSent;
 use protocol::client::{HubStart, HubStatus, admin};
 use protocol::event::SessionEvent;
-use protocol::model::{ApprovalId, Records, Repo, RepoOrigin, Session, UpdateAttempt};
+use protocol::model::{ApprovalId, Records, RepoOrigin, Session, UpdateAttempt};
 use protocol::paths::Paths;
 use protocol::prompt::Prompt;
 use protocol::versions::Versions;
@@ -160,19 +160,29 @@ fn repo_command(client: &Connection, command: RepoCmd) -> anyhow::Result<()> {
         RepoCmd::Add { path } => {
             let absolute = std::path::absolute(&path).with_context(|| format!("resolving {path}"))?;
             let repo = client.repo_add(&absolute.to_string_lossy())?;
-            println!("{}  {}", repo.name, place(&repo));
+            println!("{}  {}", repo.name, place(&repo.origin));
         }
         RepoCmd::List => {
-            for repo in client.repo_list()? {
-                println!("{}  {}  {}", short(repo.id.as_str()), repo.name, place(&repo));
+            let listed = client.call(protocol::client::records::ProjectList)?;
+            for project in &listed.projects {
+                let repos = listed.repositories.iter().filter(|r| r.project_id == project.id).collect::<Vec<_>>();
+                let id = short(project.id.as_str());
+                if repos.len() < 2 {
+                    println!("{}  {}  {}", id, project.name, place(&project.origin));
+                } else {
+                    println!("{}  {}", id, project.name);
+                    for repo in repos {
+                        println!("  {}  {}  {}", short(repo.id.as_str()), repo.name, place(&repo.origin));
+                    }
+                }
             }
         }
     }
     Ok(())
 }
 
-fn place(repo: &Repo) -> String {
-    match &repo.origin {
+fn place(origin: &RepoOrigin) -> String {
+    match origin {
         RepoOrigin::Checkout { path } | RepoOrigin::Linked { path, .. } => path.clone(),
         RepoOrigin::Remote { url } => url.to_string(),
         RepoOrigin::Unknown => "somewhere this build can't say".to_owned(),

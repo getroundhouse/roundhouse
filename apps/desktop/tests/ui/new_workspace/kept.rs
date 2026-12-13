@@ -92,7 +92,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
 
     ui.open_again_on();
 
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.wait("the file it kept", |ui| ui.dialog_attached() == ["notes.txt"]);
     assert_eq!(ui.dialog_text(), "effort; attached");
@@ -124,10 +124,10 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
 #[gpui_kit::test]
 fn a_change_made_to_the_dialog_elsewhere_shows_in_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let elsewhere = hub.connect("elsewhere").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.open_new_workspace();
     ui.input("typed here");
     ui.view().drafts().flushed().recv().unwrap();

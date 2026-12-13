@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use protocol::model::{RepoId, ToolServer, ToolServerAuth, ToolServerId, ToolSignInId};
+use protocol::model::{ProjectId, ToolServer, ToolServerAuth, ToolServerId, ToolSignInId};
 use protocol::worker::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
 use tokio::sync::watch;
 use tracing::{error, warn};
@@ -33,7 +33,7 @@ struct Sent {
 impl SentToolServers {
     /// What the worker of a workspace of `project` is sent, which is the servers that project has, and how it then
     /// has each. So a server's key reaches no machine but those of its projects' workspaces.
-    pub(crate) fn to(&self, project: &RepoId) -> (ToolServersSet, ServersAsSent) {
+    pub(crate) fn to(&self, project: &ProjectId) -> (ToolServersSet, ServersAsSent) {
         let theirs = self.sent.iter().filter(|sent| sent.projects.has(project));
         let servers: Vec<ProxiedServer> = theirs.map(|sent| sent.server.clone()).collect();
         let as_sent = self.as_sent.of_only(servers.iter().map(|server| &server.id));
@@ -101,7 +101,7 @@ impl ToolServers {
     }
 
     /// `None` when `project`'s workers aren't sent it, or the hub hasn't it.
-    pub(crate) fn sent_server(&self, id: &ToolServerId, project: &RepoId) -> Option<ProxiedServer> {
+    pub(crate) fn sent_server(&self, id: &ToolServerId, project: &ProjectId) -> Option<ProxiedServer> {
         let sent = self.sent.borrow();
         let theirs = sent.sent.iter().find(|sent| sent.server.id == *id && sent.projects.has(project));
         theirs.map(|sent| sent.server.clone())

@@ -162,8 +162,8 @@ pub(super) fn open_on_a_turn(cx: &mut TestAppContext, did: Vec<EventBody>) -> (T
     events.extend(did);
     events.push(finished_turn(12, 0.04));
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the turn's end", |ui| ui.events().iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));

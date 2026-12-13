@@ -37,11 +37,17 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
 #[gpui_kit::test]
 fn the_model_picker_waits_for_a_list_a_lookup_answered(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let key =
-        ModelListKey { agent: AgentKind::Codex, repo, provider: "local".into(), account: None, cli_version: None };
+    let key = ModelListKey {
+        repository: hub.workspace_record(&workspace).repository_id,
+        agent: AgentKind::Codex,
+        project,
+        provider: "local".into(),
+        account: None,
+        cli_version: None,
+    };
     hub.add_model_list(ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() }, None);
     let mut ui = Ui::open_on(cx, &hub);
 

@@ -121,7 +121,7 @@ fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroye
     store.base_image_building(&"old".into(), &project, &provider).unwrap();
     let current = |provider: &str| store.current_base_image(&project, &provider.into()).unwrap().map(|image| image.id);
     let while_building = current("incus");
-    store.base_image_built(&"old".into(), &"abc123".into()).unwrap();
+    store.base_image_built(&"old".into(), &[("repo-r".into(), "abc123".into())].into()).unwrap();
     store.base_image_building(&"new".into(), &project, &provider).unwrap();
     let with_another_building = current("incus");
     let elsewhere = current("ec2");
@@ -143,7 +143,7 @@ fn a_project_s_base_images_past_keeping_on_a_provider_are_all_but_its_newest_two
     let (project, provider) = ("r".into(), "incus".into());
     let built = |id: &str, provider: &str, commit: &str| {
         store.base_image_building(&id.into(), &project, &provider.into()).unwrap();
-        store.base_image_built(&id.into(), &commit.into()).unwrap();
+        store.base_image_built(&id.into(), &[("repo-r".into(), commit.into())].into()).unwrap();
     };
 
     built("first", "incus", "aaa");
@@ -155,7 +155,11 @@ fn a_project_s_base_images_past_keeping_on_a_provider_are_all_but_its_newest_two
     store.base_image_building(&"fifth".into(), &project, &provider).unwrap();
 
     let current = store.current_base_image(&project, &provider).unwrap().unwrap();
-    assert_eq!((current.id.as_str(), current.commit.as_str()), ("fourth", "ccc"), "the newest that was built");
+    assert_eq!(
+        (current.id.as_str(), current.commits[&protocol::model::RepositoryId::from("repo-r")].as_str()),
+        ("fourth", "ccc"),
+        "the newest that was built"
+    );
     assert!(with_two.is_empty(), "the one a workspace is a copy of, and the one before it, are kept: {with_two:?}");
     let past = store.base_images_past_keeping(&project, &provider).unwrap();
     let past: Vec<String> = past.iter().map(ToString::to_string).collect();

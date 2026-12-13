@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use protocol::client::records::{RepoList, Repos};
+use protocol::client::records::{ProjectList, Projects};
 use protocol::client::subscriptions::Subject;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{ChangedFileAt, FileDiff, FileDiffBody, FileVersion};
@@ -26,7 +26,10 @@ fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection
         if request != ClientRequest::RepoList {
             return doesnt_know();
         }
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Repos { repos: Vec::new() }))))
+        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Projects {
+            repositories: vec![],
+            projects: Vec::new(),
+        }))))
     });
     (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
@@ -72,16 +75,16 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let chat = hub.open_session(&protocol::fixtures::session("s"), View::Own);
     let round_catching_up = hub.round();
 
-    let while_catching_up = hub.ask(RepoList).wait();
+    let while_catching_up = hub.ask(ProjectList).wait();
     let prompt_while_catching_up = chat.start_sending(Written::new(Prompt::new("hello"))).wait();
-    let once_kept_while_catching_up = hub.ask_once_kept(RepoList).wait();
+    let once_kept_while_catching_up = hub.ask_once_kept(ProjectList).wait();
     let file = hub.open_file(&"w".into(), &"c".into(), "f");
     waiting::thread::until(TIMEOUT, "the file never failed", || {
         file.read(|opening| matches!(opening, Opening::Failed))
     });
     list.send(()).unwrap();
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
-    let once_caught_up = hub.ask(RepoList).wait();
+    let once_caught_up = hub.ask(ProjectList).wait();
 
     assert!(matches!(while_catching_up, Err(ClientError::Disconnected)), "{while_catching_up:?}");
     assert!(matches!(once_kept_while_catching_up, Err(ClientError::Disconnected)), "{once_kept_while_catching_up:?}");
@@ -90,7 +93,7 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
         panic!("the prompt wasn't handed back: {prompt_while_catching_up:?}")
     };
     assert_eq!(prompt.text, "hello");
-    assert_eq!(once_caught_up.unwrap(), Repos { repos: Vec::new() });
+    assert_eq!(once_caught_up.unwrap(), Projects { repositories: vec![], projects: Vec::new() });
     let heard: Vec<ClientRequest> = heard.try_iter().collect();
     let asked = heard.iter().filter(|request| **request == ClientRequest::RepoList).count();
     assert_eq!(asked, 1, "only what was asked once it had caught up was sent");
@@ -107,7 +110,10 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
         } else if request == ClientRequest::RepoList {
-            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Repos { repos: Vec::new() }))))
+            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Projects {
+                repositories: vec![],
+                projects: Vec::new(),
+            }))))
         } else if matches!(request, ClientRequest::WorkspaceCommentDraft(_)) {
             Does::After(kept.clone(), Box::new(doesnt_know()))
         } else {
@@ -122,13 +128,13 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
     let comment_draft = |request: &ClientRequest| matches!(request, ClientRequest::WorkspaceCommentDraft(_));
     waiting::thread::until(TIMEOUT, "what's typed never went", || heard.try_iter().any(|r| comment_draft(&r)));
 
-    let asked = hub.ask_once_kept(RepoList);
+    let asked = hub.ask_once_kept(ProjectList);
     waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
     let before = heard.try_iter().filter(|request| *request == ClientRequest::RepoList).count();
     keep.send(()).unwrap();
 
     assert_eq!(before, 0, "asked before what's typed was kept");
-    assert_eq!(asked.wait().unwrap(), Repos { repos: Vec::new() });
+    assert_eq!(asked.wait().unwrap(), Projects { repositories: vec![], projects: Vec::new() });
 }
 
 #[test]
@@ -147,7 +153,7 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     link.connect_now();
     followed(&first_heard, "the first connection");
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
-    drop(hub.ask(RepoList));
+    drop(hub.ask(ProjectList));
 
     followed(&second_heard, "the second connection");
     waiting::thread::until(TIMEOUT, "never followed there", || open.connected());
@@ -165,7 +171,7 @@ fn a_hub_is_on_this_machine_as_its_newest_connection_said_once_that_has_gone() {
     link.connect_now();
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
 
-    drop(hub.ask(RepoList));
+    drop(hub.ask(ProjectList));
 
     waiting::thread::until(TIMEOUT, "the connection never went", || !hub.caught_up());
     assert!(!before_any, "nothing says where it is before a connection");

@@ -334,8 +334,8 @@ fn the_key_does_nothing_where_the_card_cant_show(cx: &mut TestAppContext) {
 fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: &mut TestAppContext) {
     let this_mac = ClientDevice { id: "this-mac".into(), name: "This Mac".into() };
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let started = EventBody::ConversationStarted { device: this_mac.clone() };
     let chat = hub.chat(&workspace, SessionStatus::Idle, vec![started]);
     hub.update_session(&chat, |session| {

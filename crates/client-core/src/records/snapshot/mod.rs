@@ -12,6 +12,7 @@ mod observed;
 mod of_accounts;
 mod of_chats;
 mod of_models;
+mod of_providers;
 mod of_references;
 mod of_workspaces;
 mod tool_servers;

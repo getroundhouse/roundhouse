@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::{RepoId, ToolServer};
+use protocol::model::{ProjectId, ToolServer};
 use protocol::worker::{ProxiedServer, RenewToolServer};
 use tool_sign_in::Renewal;
 use tracing::{error, warn};
@@ -49,7 +49,7 @@ impl Hub {
     pub(crate) async fn tool_server_refused(
         self: &Arc<Self>,
         asked: RenewToolServer,
-        project: &RepoId,
+        project: &ProjectId,
     ) -> Result<ProxiedServer, ApiError> {
         let RenewToolServer { server, refused } = asked;
         loop {

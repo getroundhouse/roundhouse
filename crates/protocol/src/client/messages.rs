@@ -12,8 +12,8 @@ use crate::event::SessionEvent;
 use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
-    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Proposal, Repo,
-    Session, Terminal, Workspace, WorktreeFiles,
+    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Project,
+    Proposal, Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{
@@ -73,8 +73,10 @@ pub enum ClientResponse {
     NewWorkspaceDraft(NewWorkspaceDraft),
     /// Boxed, so every other response isn't as large.
     NewWorkspaceMade(Box<new_workspace::NewWorkspaceMade>),
-    Repo(Repo),
-    Repos(records::Repos),
+    Repo(Project),
+    ProjectFolder(records::ProjectFolder),
+    ProjectAddition(records::ProjectAddition),
+    Repos(records::Projects),
     GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),
     ModelList(crate::model::ModelList),
@@ -274,7 +276,7 @@ mod tests {
         assert_eq!(sent(admin::HubShutdownIfIdle.into_request()), r#"{"method":"hub_shutdown_if_idle"}"#);
         assert_eq!(sent(admin::HubRestart.into_request()), r#"{"method":"hub_restart"}"#);
         assert_eq!(sent(admin::AgentList.into_request()), r#"{"method":"agent_list"}"#);
-        assert_eq!(sent(records::RepoList.into_request()), r#"{"method":"repo_list"}"#);
+        assert_eq!(sent(records::ProjectList.into_request()), r#"{"method":"repo_list"}"#);
     }
 
     #[test]

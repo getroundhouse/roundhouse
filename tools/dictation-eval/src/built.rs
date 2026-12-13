@@ -4,7 +4,7 @@ use client_core::session_log::SessionLog;
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
-use protocol::model::{Place, ProposalOption, ProposalQuestion, Proposed, PullRequestSaid, Records, Repo, Rev, Seq};
+use protocol::model::{Place, Project, ProposalOption, ProposalQuestion, Proposed, PullRequestSaid, Records, Rev, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::case::{Case, ChatEntry, FieldKind, Invalid, ProposalCase, QuestionCase, WorkspaceCase};
@@ -93,10 +93,10 @@ fn in_workspace(case: &WorkspaceCase) -> InWorkspace {
     let mut workspace = fixtures::workspace("w1");
     workspace.name.clone_from(&case.name);
     workspace.branch = case.branch.as_str().into();
-    workspace.repo_id = "r1".into();
-    let repo = Repo { name: case.repo.clone(), rev: Rev::new(1), ..fixtures::repo("r1") };
+    workspace.project_id = "r1".into();
+    let repo = Project { name: case.repo.clone(), rev: Rev::new(1), ..fixtures::project("r1") };
     let mut records = HubRecords::default();
-    records.apply_list(Records { repos: vec![repo], workspaces: vec![workspace], ..Records::default() });
+    records.apply_list(Records { projects: vec![repo], workspaces: vec![workspace], ..Records::default() });
     records.snapshot().in_workspace(&"w1".into()).unwrap_or_else(|| unreachable!("the workspace was just listed"))
 }
 

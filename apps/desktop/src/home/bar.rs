@@ -12,14 +12,14 @@ pub(super) fn bar(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> 
     let choices = h_flex()
         .flex_none()
         .gap(look::Space::XSmall)
-        .child(repos(app, cx))
+        .child(projects(app, cx))
         .child(archived(app, cx))
         .child(sort(app, cx))
         .child(
             look::button("home-create", look::ButtonKind::Main, look::ControlSize::Regular, "Create")
                 .icon(IconName::Plus)
                 // The dialog opens while another workspace is being made, and its Create waits.
-                .off(app.current_repo().is_none())
+                .off(app.current_project().is_none())
                 .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
         );
     look::bar(look::BarKind::Words, look::BarSize::Regular)
@@ -39,11 +39,11 @@ fn filter(id: &'static str, icon: impl Into<Icon>, label: String) -> look::Butto
     look::button(id, look::ButtonKind::Quiet, look::ControlSize::Regular, label).icon(icon)
 }
 
-fn repos(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
-    let current = app.home_repo().cloned();
-    let name = current.as_ref().and_then(|id| app.repo(id)).map(|r| r.name.clone());
+fn projects(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
+    let current = app.home_project().cloned();
+    let name = current.as_ref().and_then(|id| app.project(id)).map(|r| r.name.clone());
     let label = name.map_or_else(|| "All projects".to_string(), |name| format!("In {name}"));
-    let choices: Vec<_> = app.records().repos().iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+    let choices: Vec<_> = app.records().projects().iter().map(|r| (r.id.clone(), r.name.clone())).collect();
     let this = cx.weak_entity();
     filter("home-repos", IconName::Folder, label).menu(
         gpui_kit::Anchor::TopLeft,

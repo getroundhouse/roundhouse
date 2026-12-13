@@ -1,7 +1,7 @@
 use hub::{ToolServerScript, ToolServerStandIn};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRemove};
 use protocol::model::{
-    RepoId, ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId, ToolServerKey,
+    ProjectId, ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId, ToolServerKey,
 };
 
 use crate::harness::TestHub;
@@ -61,8 +61,8 @@ impl ToolServersHandle<'_> {
         self.0.ask(ToolServerRemove { id: id.clone() }).unwrap();
     }
 
-    pub fn set_for_repo(&self, repo: &RepoId, servers: &[ToolServerId]) {
-        self.0.hub.seed_repo_tool_servers(repo, servers).unwrap();
+    pub fn set_for_project(&self, project: &ProjectId, servers: &[ToolServerId]) {
+        self.0.hub.seed_project_tool_servers(project, servers).unwrap();
     }
 
     pub fn check_sign_ins(&self) {

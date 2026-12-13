@@ -13,8 +13,8 @@ pub(super) const DAY_MS: i64 = 24 * 60 * 60_000;
 
 pub(super) fn thought_then_answered() -> TestHub {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let events = first_turn(
         user_prompt("Ponder it"),
         [thought("msg-1", "Weighing the levers"), text("msg-2", "first answer"), finished_turn(4, 0.01)],

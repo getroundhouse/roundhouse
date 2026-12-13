@@ -50,11 +50,11 @@ mod tests {
     use crate::hub::Hub;
     use crate::hub::doubles::in_memory_hub;
 
-    #[test]
-    fn hub_starts_in_memory_with_pinned_clock() {
+    #[tokio::test]
+    async fn hub_starts_in_memory_with_pinned_clock() {
         let pinned = 1_700_000_000_000;
         let clock = Clock::fixed(pinned);
-        let hub = Hub::in_memory(in_memory_hub(clock.clone())).unwrap();
+        let hub = Hub::in_memory(in_memory_hub(clock.clone())).await.unwrap();
 
         assert_eq!(hub.status().started_at_ms, pinned);
         assert_eq!(hub.now_ms(), pinned);

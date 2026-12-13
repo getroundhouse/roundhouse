@@ -1,16 +1,18 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Account, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, HubUpdate, ModelList, NewWorkspaceDraft,
-    Observation, ObservationKey, Proposal, Record, RecordKey, ReplyHeard, Repo, Rev, Session, Subagent, Terminal,
-    ToolServer, Workspace,
+    Account, ConfiguredProvider, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, HubUpdate,
+    ModelList, NewWorkspaceDraft, Observation, ObservationKey, Project, Proposal, Record, RecordKey, ReplyHeard,
+    Repository, Rev, Session, Subagent, Terminal, ToolServer, Workspace,
 };
 
 /// Carries the whole record and its revision, so a client only ever replaces its copy with a newer one.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "notice", rename_all = "snake_case")]
 pub enum HubNotice {
-    Repo(Repo),
+    #[serde(rename = "repo")]
+    Project(Project),
+    Repository(Repository),
     Workspace(Workspace),
     Session(Session),
     Comment(DiffComment),
@@ -32,6 +34,7 @@ pub enum HubNotice {
     Proposal(Proposal),
     /// A client keeps those of the sessions it's showing.
     ReplyHeard(ReplyHeard),
+    Provider(ConfiguredProvider),
     HubUpdate(HubUpdate),
     Removed {
         record: RecordKey,
@@ -83,7 +86,8 @@ impl TryFrom<HubNotice> for RecordNotice {
 
     fn try_from(notice: HubNotice) -> Result<Self, HubNotice> {
         let record = match notice {
-            HubNotice::Repo(repo) => Record::Repo(repo),
+            HubNotice::Project(project) => Record::Project(project),
+            HubNotice::Repository(repository) => Record::Repository(repository),
             HubNotice::Workspace(workspace) => Record::Workspace(workspace),
             HubNotice::Session(session) => Record::Session(session),
             HubNotice::Comment(comment) => Record::Comment(comment),
@@ -99,6 +103,7 @@ impl TryFrom<HubNotice> for RecordNotice {
             HubNotice::ModelList(list) => Record::ModelList(list),
             HubNotice::Proposal(proposal) => Record::Proposal(proposal),
             HubNotice::ReplyHeard(heard) => Record::ReplyHeard(heard),
+            HubNotice::Provider(p) => Record::Provider(p),
             HubNotice::HubUpdate(update) => Record::HubUpdate(update),
             HubNotice::Removed { record, rev } => return Ok(RecordNotice::Removed { record, rev }),
             HubNotice::Observation(_)
@@ -113,7 +118,8 @@ impl TryFrom<HubNotice> for RecordNotice {
 impl From<Record> for HubNotice {
     fn from(record: Record) -> Self {
         match record {
-            Record::Repo(repo) => HubNotice::Repo(repo),
+            Record::Project(project) => HubNotice::Project(project),
+            Record::Repository(repository) => HubNotice::Repository(repository),
             Record::Workspace(workspace) => HubNotice::Workspace(workspace),
             Record::Session(session) => HubNotice::Session(session),
             Record::Comment(comment) => HubNotice::Comment(comment),
@@ -129,6 +135,7 @@ impl From<Record> for HubNotice {
             Record::ModelList(list) => HubNotice::ModelList(list),
             Record::Proposal(proposal) => HubNotice::Proposal(proposal),
             Record::ReplyHeard(heard) => HubNotice::ReplyHeard(heard),
+            Record::Provider(p) => HubNotice::Provider(p),
             Record::HubUpdate(update) => HubNotice::HubUpdate(update),
         }
     }

@@ -31,8 +31,8 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let drafted = hub.workspace(&repo, "drafted");
+    let project = hub.project("signals");
+    let drafted = hub.workspace(&project, "drafted");
     let chat = hub.chat(&drafted, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
@@ -92,8 +92,8 @@ fn kept_once_there(ui: &mut Ui<'_>, client: &Connection, chat: &SessionId, name:
 #[gpui_kit::test]
 fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let closing = hub.chat(&workspace, SessionStatus::Idle, first_turn(user_prompt("hi"), [text("m1", "hi")]));
     let client = hub.connect("test").unwrap();
@@ -130,8 +130,8 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
 #[gpui_kit::test]
 fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_not(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let elsewhere = hub.connect("elsewhere").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
@@ -183,8 +183,8 @@ fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_n
 #[gpui_kit::test]
 fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
@@ -211,8 +211,8 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
 #[gpui_kit::test]
 fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let showing = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let next = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
@@ -247,8 +247,8 @@ fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx
 #[gpui_kit::test]
 fn a_change_made_elsewhere_while_something_from_here_is_on_its_way_shows_once_its_arrived(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);

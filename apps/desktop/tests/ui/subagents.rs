@@ -103,8 +103,8 @@ fn a_finished_subagent_s_line_opens_its_tab_which_sits_after_the_file_tab_names_
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let first = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec!["a.txt".into()], folders: Vec::new(), truncated: false });
     hub.set_worktree_file("a.txt", FileContents::Text { text: "one\n".into(), version: None });

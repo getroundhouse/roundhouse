@@ -8,7 +8,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{RowSize, Space, Type, Typeset as _};
-use protocol::model::{Repo, Session, Workspace, WorkspaceId};
+use protocol::model::{Project, Session, Workspace, WorkspaceId};
 
 use super::{Followed, MobileApp, Panel};
 use crate::chat::ChatView;
@@ -61,14 +61,14 @@ impl MobileApp {
         let muted = look::colors(cx).text_muted;
         let mut sections = v_flex().w_full().px(look::ROWS_INSET).pb(bottom);
         let workspaces = records.workspaces();
-        for repo in records.repos() {
-            let in_repo = |&w: &usize| workspaces[w].repo_id == repo.id && listed(&workspaces[w]);
-            let mut shown: Vec<usize> = (0..workspaces.len()).filter(in_repo).collect();
+        for project in records.projects() {
+            let in_project = |&w: &usize| workspaces[w].project_id == project.id && listed(&workspaces[w]);
+            let mut shown: Vec<usize> = (0..workspaces.len()).filter(in_project).collect();
             if shown.is_empty() {
                 continue;
             }
             Sort::default().sort(&mut shown, workspaces);
-            sections = sections.child(heading(repo, muted, window));
+            sections = sections.child(heading(project, muted, window));
             for workspace in shown.into_iter().map(|w| &workspaces[w]) {
                 sections = sections.child(self.row(workspace, records, ready, window, cx));
             }
@@ -122,7 +122,7 @@ impl MobileApp {
     }
 }
 
-fn heading(repo: &Repo, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
+fn heading(project: &Project, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
     div()
         .h(RowSize::Small.height(window))
         .flex()
@@ -132,6 +132,6 @@ fn heading(repo: &Repo, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
         .typeset(Type::Detail, window)
         .emphasis()
         .text_color(muted)
-        .child(repo.name.clone())
+        .child(project.name.clone())
         .into_any_element()
 }

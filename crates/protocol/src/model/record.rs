@@ -3,17 +3,22 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Account, AccountId, CommentId, DiffComment, GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubSignIn,
-    GithubSignInId, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft, Observation,
-    Proposal, ProposalId, ReplyHeard, Repo, RepoId, Rev, Session, SessionId, Subagent, SubagentId, Terminal,
-    TerminalId, ToolServer, ToolServerId, Workspace, WorkspaceId,
+    Account, AccountId, CommentId, ConfiguredProvider, DiffComment, GithubAccount, GithubAccountId, GithubApp,
+    GithubAppId, GithubSignIn, GithubSignInId, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey,
+    NewWorkspaceDraft, Observation, Project, ProjectId, Proposal, ProposalId, ProviderName, ReplyHeard, Repository,
+    RepositoryId, Rev, Session, SessionId, Subagent, SubagentId, Terminal, TerminalId, ToolServer, ToolServerId,
+    Workspace, WorkspaceId,
 };
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RecordKey {
-    Repo {
-        id: RepoId,
+    #[serde(rename = "repo")]
+    Project {
+        id: ProjectId,
+    },
+    Repository {
+        id: RepositoryId,
     },
     Workspace {
         id: WorkspaceId,
@@ -52,6 +57,9 @@ pub enum RecordKey {
     Terminal {
         id: TerminalId,
     },
+    Provider {
+        name: ProviderName,
+    },
     ModelList(ModelListKey),
     /// Never removed, so this isn't sent.
     HubUpdate,
@@ -70,7 +78,8 @@ pub enum RecordKey {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Record {
-    Repo(Repo),
+    Project(Project),
+    Repository(Repository),
     Workspace(Workspace),
     Session(Session),
     Comment(DiffComment),
@@ -84,6 +93,7 @@ pub enum Record {
     GithubApp(GithubApp),
     ToolServer(ToolServer),
     Terminal(Terminal),
+    Provider(ConfiguredProvider),
     ModelList(ModelList),
     HubUpdate(HubUpdate),
     Proposal(Proposal),
@@ -93,7 +103,8 @@ pub enum Record {
 impl Record {
     pub fn key(&self) -> RecordKey {
         match self {
-            Record::Repo(repo) => RecordKey::Repo { id: repo.id.clone() },
+            Record::Repository(repository) => RecordKey::Repository { id: repository.id.clone() },
+            Record::Project(project) => RecordKey::Project { id: project.id.clone() },
             Record::Workspace(workspace) => RecordKey::Workspace { id: workspace.id.clone() },
             Record::Session(session) => RecordKey::Session { id: session.id.clone() },
             Record::Comment(comment) => RecordKey::Comment { id: comment.id.clone() },
@@ -108,6 +119,7 @@ impl Record {
             Record::GithubApp(app) => RecordKey::GithubApp { id: app.id },
             Record::ToolServer(server) => RecordKey::ToolServer { id: server.id.clone() },
             Record::Terminal(terminal) => RecordKey::Terminal { id: terminal.id.clone() },
+            Record::Provider(p) => RecordKey::Provider { name: p.name.clone() },
             Record::ModelList(list) => RecordKey::ModelList(list.key.clone()),
             Record::HubUpdate(_) => RecordKey::HubUpdate,
             Record::Proposal(proposal) => RecordKey::Proposal { id: proposal.id.clone() },
@@ -119,7 +131,8 @@ impl Record {
 
     pub fn rev(&self) -> Rev {
         match self {
-            Record::Repo(repo) => repo.rev,
+            Record::Project(project) => project.rev,
+            Record::Repository(repository) => repository.rev,
             Record::Workspace(workspace) => workspace.rev,
             Record::Session(session) => session.rev,
             Record::Comment(comment) => comment.rev,
@@ -132,6 +145,7 @@ impl Record {
             Record::GithubApp(app) => app.rev,
             Record::ToolServer(server) => server.rev,
             Record::Terminal(terminal) => terminal.rev,
+            Record::Provider(p) => p.rev,
             Record::ModelList(list) => list.rev,
             Record::HubUpdate(update) => update.rev,
             Record::Proposal(proposal) => proposal.rev,
@@ -144,7 +158,10 @@ impl Record {
 /// own level.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Records {
-    pub repos: Vec<Repo>,
+    #[serde(rename = "repos")]
+    pub projects: Vec<Project>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repositories: Vec<Repository>,
     pub workspaces: Vec<Workspace>,
     pub sessions: Vec<Session>,
     pub comments: Vec<DiffComment>,
@@ -165,6 +182,8 @@ pub struct Records {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub terminals: Vec<Terminal>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<ConfiguredProvider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_lists: Vec<ModelList>,
     /// `None` but from a hub installed as a service, once it has read the feed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -181,7 +200,8 @@ impl Records {
     /// It leaves out the observations, which aren't records.
     pub fn into_records(self) -> impl Iterator<Item = Record> {
         let Records {
-            repos,
+            projects,
+            repositories,
             workspaces,
             sessions,
             comments,
@@ -193,12 +213,14 @@ impl Records {
             github_apps,
             tool_servers,
             terminals,
+            providers,
             model_lists,
             hub_update,
             observations: _,
             rev: _,
         } = self;
-        let records = repos.into_iter().map(Record::Repo);
+        let records = projects.into_iter().map(Record::Project);
+        let records = records.chain(repositories.into_iter().map(Record::Repository));
         let records = records.chain(workspaces.into_iter().map(Record::Workspace));
         let records = records.chain(sessions.into_iter().map(Record::Session));
         let records = records.chain(comments.into_iter().map(Record::Comment));
@@ -210,6 +232,7 @@ impl Records {
         let records = records.chain(github_apps.into_iter().map(Record::GithubApp));
         let records = records.chain(tool_servers.into_iter().map(Record::ToolServer));
         let records = records.chain(terminals.into_iter().map(Record::Terminal));
+        let records = records.chain(providers.into_iter().map(Record::Provider));
         let records = records.chain(model_lists.into_iter().map(Record::ModelList));
         records.chain(hub_update.into_iter().map(Record::HubUpdate))
     }

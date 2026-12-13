@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 #[cfg(test)]
-use protocol::model::RepoId;
+use protocol::model::ProjectId;
 #[cfg(test)]
 use serde_json::Value;
 

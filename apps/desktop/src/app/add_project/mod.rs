@@ -2,7 +2,8 @@
 
 mod dialog;
 mod drawn;
+mod pictures;
 mod rows;
 mod window;
 
-pub(crate) use dialog::{Adding, InPlace, Opened, open};
+pub(crate) use dialog::{Adding, Opened, open};

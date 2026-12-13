@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::ApiError;
-use protocol::model::{CommitId, InstanceId, ProviderName, RepoId, Workspace};
+use protocol::model::{CommitId, InstanceId, ProjectId, ProviderName, RepositoryId, Workspace};
 use providers::Provider;
 use tracing::warn;
 
@@ -14,7 +14,7 @@ use crate::store::BaseImage;
 /// How old a project's base image is, by the hub's clock, before a workspace made from it has another built.
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) struct Ages {
-    /// Where the project's default branch has moved since. A build of another that failed isn't tried again sooner
+    /// Where a repository's default branch has moved since. A build of another that failed isn't tried again sooner
     /// than this either.
     pub(in super::super) behind: Duration,
     /// Whatever has changed.
@@ -33,12 +33,12 @@ impl Ages {
 }
 
 /// Whether another image is to be built in place of `image`: one that's old, whatever has changed, and one less old
-/// where the project's default branch has moved on from the commit it was built at. `default_tip` is that branch's
+/// where a repository's default branch has moved on from the commit it was built at. `default_tip` is that branch's
 /// newest commit, and `None` where whoever asks doesn't know it. Not while a build that failed is recent, so a script
 /// that fails isn't run again for every workspace made.
 pub(super) fn due(
     image: &BaseImage,
-    default_tip: Option<&CommitId>,
+    default_tip: Option<(&RepositoryId, &CommitId)>,
     failed_at_ms: Option<i64>,
     now_ms: i64,
     ages: Ages,
@@ -48,14 +48,14 @@ pub(super) fn due(
         return false;
     }
     let age = since(image.built_at_ms);
-    let behind = default_tip.is_some_and(|tip| *tip != image.commit);
+    let behind = default_tip.is_some_and(|(repo, tip)| image.commits.get(repo).is_some_and(|built| built != tip));
     age >= ages.old || (behind && age >= ages.behind)
 }
 
 impl Hub {
     /// Has another image built for the workspace's project on its provider where `copied`, the image the workspace
     /// was just made a copy of, is due one. On a task apart, so the workspace doesn't wait. `default_tip` is the
-    /// newest commit of the project's default branch, where the workspace started there.
+    /// newest commit of a repository's default branch, where the workspace started there.
     pub(in super::super) async fn renew_base_image(
         self: &Arc<Self>,
         workspace: &Workspace,
@@ -63,7 +63,7 @@ impl Hub {
         default_tip: Option<&CommitId>,
     ) {
         let Some(copied) = copied else { return };
-        let (project, provider_name) = (&workspace.repo_id, &workspace.provider);
+        let (project, provider_name) = (&workspace.project_id, &workspace.provider);
         // Held by a build under way, whose image is the newer one.
         let Ok(mut building) = self.base_image_gates.of(project, provider_name).try_lock_owned() else { return };
         let image = match self.current_base_image(project, provider_name).await {
@@ -80,7 +80,8 @@ impl Hub {
                 return;
             }
         };
-        if !due(&image, default_tip, *building, self.now_ms(), self.base_image_ages) {
+        let tip = workspace.repository_id.as_ref().zip(default_tip);
+        if !due(&image, tip, *building, self.now_ms(), self.base_image_ages) {
             return;
         }
         let (hub, project, provider_name) = (Arc::clone(self), project.clone(), provider_name.clone());
@@ -93,7 +94,7 @@ impl Hub {
     /// One that fails leaves the project the image it has.
     async fn build_another_base_image(
         self: &Arc<Self>,
-        project: &RepoId,
+        project: &ProjectId,
         provider_name: &ProviderName,
     ) -> Result<(), ApiError> {
         let provider = self.provider(provider_name)?;
@@ -105,12 +106,12 @@ impl Hub {
     /// One its provider can't destroy is left for the next hub to, as any instance is.
     async fn destroy_base_images_past_keeping(
         &self,
-        project: &RepoId,
+        project: &ProjectId,
         provider_name: &ProviderName,
         provider: &dyn Provider,
     ) {
-        let (repo, name) = (project.clone(), provider_name.clone());
-        let past = match self.blocking(move |store| store.base_images_past_keeping(&repo, &name)).await {
+        let (project_id, name) = (project.clone(), provider_name.clone());
+        let past = match self.blocking(move |store| store.base_images_past_keeping(&project_id, &name)).await {
             Ok(past) => past,
             Err(unread) => {
                 warn!(

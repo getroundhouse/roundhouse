@@ -36,6 +36,7 @@ pub(super) fn records(
 
 pub(super) fn listed(records: Records, default: Option<&str>) -> Snapshot {
     let settings = HubSettings {
+        clones: None,
         keep_awake: true,
         allow_asked_in_full_access: None,
         browser_on: None,

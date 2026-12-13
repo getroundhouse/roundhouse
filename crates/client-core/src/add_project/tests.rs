@@ -1,8 +1,8 @@
 use protocol::client::github_repositories::{GithubRepositories, GithubRepositoryList, GithubRepositorySeen};
-use protocol::client::records::{RepoAddLinked, RepoToAdd};
+use protocol::client::records::{AddTo, ProjectAddition, RepositoryChoice, RepositoryStep};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::{github_account, github_user, observed};
-use protocol::model::{GithubAccount, GithubRepositoryName, Records, RepoUrl};
+use protocol::model::{GithubAccount, GithubRepositoryName, Records};
 
 use super::*;
 use crate::ClientError;
@@ -29,13 +29,6 @@ fn unavailable(message: &str) -> ClientError {
 
 fn ids(adding: &AddProject) -> Vec<&str> {
     adding.listed().repositories().iter().map(|seen| seen.id.as_str()).collect()
-}
-
-fn read_and_picked() -> AddProject {
-    let (mut adding, ask) = AddProject::open(true);
-    adding.read(&ask.unwrap(), page(&["R_a", "R_b"], None));
-    adding.choose("R_a".into());
-    adding
 }
 
 #[test]
@@ -106,58 +99,28 @@ fn a_page_that_fails_keeps_what_was_read_and_says_why_and_one_that_fails_first_i
 }
 
 #[test]
-fn what_was_picked_is_added_by_its_id_and_an_address_typed_is_added_in_its_place() {
-    let mut picked = read_and_picked();
-    let mut typed = read_and_picked();
-    typed.address_typed(" https://gitlab.com/ada/notes.git ");
-
-    let by_id = picked.add();
-    let by_address = typed.add();
-
-    assert_eq!(by_id, Some(RepoAddLinked { repository: RepoToAdd::Github { id: "R_a".into() } }));
-    let url = RepoUrl::try_from("https://gitlab.com/ada/notes.git".to_owned()).unwrap();
-    assert_eq!(by_address, Some(RepoAddLinked { repository: RepoToAdd::Address { url } }));
-    assert_eq!(typed.chosen(), None, "the address replaces what was picked");
-    assert!(picked.adding() && !picked.can_add(), "nothing else is added meanwhile");
-    assert_eq!(picked.add(), None);
-}
-
-#[test]
-fn picking_empties_the_address_and_a_new_search_keeps_the_pick_only_while_it_lists_it() {
-    let mut adding = read_and_picked();
-    adding.address_typed("https://gitlab.com/ada/notes.git");
-    adding.choose("R_b".into());
-    let kept = adding.search_typed("b").and_then(|typed| adding.pause_ended(typed.turn)).unwrap();
-    adding.read(&kept, page(&["R_b"], None));
-    let picked_then = adding.chosen().cloned();
-    let gone = adding.search_typed("a").and_then(|typed| adding.pause_ended(typed.turn)).unwrap();
-    adding.read(&gone, page(&["R_a"], None));
-
-    assert_eq!(picked_then, Some("R_b".into()));
-    assert_eq!(adding.chosen(), None);
-    assert!(!adding.can_add(), "neither an address nor a pick");
-}
-
-#[test]
-fn an_address_that_cant_be_one_and_a_refusal_each_say_why_and_a_project_already_there_is_returned() {
-    let mut credential = read_and_picked();
-    credential.address_typed("https://ada:ghp_secret@github.com/ada/notes.git");
-    let mut refused = read_and_picked();
-    let mut there = read_and_picked();
-
-    let not_sent = credential.add();
-    refused.add().unwrap();
-    let not_added = refused.added(Err(ClientError::Api(ApiError::new(ErrorCode::NotFound, "no account sees it"))));
-    there.add().unwrap();
-    let project = protocol::fixtures::repo("r1");
-    let shown = there.added(Ok(project.clone()));
-
-    assert_eq!(not_sent, None);
-    assert_eq!(credential.failure(), Some("Couldn't add the project: a repository's address can't hold a credential"));
-    assert_eq!(not_added, None);
-    assert_eq!(refused.failure(), Some("Couldn't add the project: no account sees it"));
-    assert!(refused.can_add(), "it can be added again");
-    assert_eq!(shown, Some(project));
+fn a_search_keeps_every_pick_and_a_retry_after_a_failed_clone_sends_the_same_plan() {
+    let (mut adding, first) = AddProject::open(true);
+    adding.read(&first.unwrap(), page(&["web"], None));
+    let pick =
+        |id: &str| PickedRepository { choice: RepositoryChoice::Github { id: id.into() }, name: format!("ada/{id}") };
+    adding.toggle(pick("web"));
+    let pause = adding.search_typed("api").unwrap();
+    let ask = adding.pause_ended(pause.turn).unwrap();
+    adding.read(&ask, page(&["api"], None));
+    adding.toggle(pick("api"));
+    assert_eq!(adding.selected(), [pick("web"), pick("api")]);
+    assert_eq!(adding.suggested_name(), "web");
+    let project = AddTo::New { name: "Site".into() };
+    let plan = adding.add(project.clone(), None).unwrap();
+    assert!(!adding.can_add());
+    let failed = ProjectAddition {
+        steps: vec![RepositoryStep::Ready, RepositoryStep::Failed { message: "No access".into() }],
+        added: None,
+    };
+    assert_eq!(adding.added(Ok(failed)), None);
+    assert_eq!(adding.failure(), Some("No access"));
+    assert_eq!(adding.add(project, None), Some(plan));
 }
 
 #[test]
@@ -207,26 +170,21 @@ fn a_next_page_is_asked_only_of_the_search_the_list_shows_and_what_it_failed_wit
 #[test]
 fn the_pick_moves_a_row_at_a_time_from_the_first_stays_in_the_list_and_reads_more_at_its_end() {
     let (mut adding, first) = AddProject::open(true);
-    let before_any_row = adding.step(Toward::Next);
+    let before_any_row = adding.step(Toward::Next, |_| false);
     adding.read(&first.unwrap(), page(&["R_a", "R_b"], Some("50")));
-    let up_with_none = adding.step(Toward::Previous);
-    adding.address_typed("https://gitlab.com/ada/notes.git");
+    let up_with_none = adding.step(Toward::Previous, |_| false);
 
-    let down = adding.step(Toward::Next).unwrap();
+    let down = adding.step(Toward::Next, |_| false).unwrap();
     let picked_first = adding.chosen().cloned();
-    let to_last = adding.step(Toward::Next).unwrap();
-    let past_last = adding.step(Toward::Next).unwrap();
-    let up = adding.step(Toward::Previous).unwrap();
-    let past_first = adding.step(Toward::Previous).unwrap();
+    let to_last = adding.step(Toward::Next, |_| false).unwrap();
+    let past_last = adding.step(Toward::Next, |_| false).unwrap();
+    let up = adding.step(Toward::Previous, |_| false).unwrap();
+    let past_first = adding.step(Toward::Previous, |_| false).unwrap();
 
     assert_eq!((before_any_row, up_with_none), (None, None));
     assert_eq!((down.at, down.more), (0, None));
     assert_eq!(picked_first, Some("R_a".into()));
-    assert_eq!(
-        adding.add(),
-        Some(RepoAddLinked { repository: RepoToAdd::Github { id: "R_a".into() } }),
-        "in place of the address"
-    );
+    assert!(adding.selected().is_empty(), "moving does not tick a box");
     assert_eq!(to_last.at, 1);
     assert_eq!(
         to_last.more.map(|ask| ask.request.after),

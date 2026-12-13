@@ -3,7 +3,7 @@ use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Read;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
-use protocol::model::{Place, Records, Repo, Rev, Seq};
+use protocol::model::{Place, Project, Records, Rev, Seq};
 
 use crate::hints::Workspace;
 use crate::records::{HubRecords, InWorkspace};
@@ -14,9 +14,9 @@ pub(super) fn sample_workspace() -> InWorkspace {
     let mut ws = fixtures::workspace("w1");
     ws.name = "entrecampos".to_string();
     ws.branch = "entrecampos/dictation-hints".into();
-    ws.repo_id = "r1".into();
-    let repo = Repo { name: "roundhouse".into(), rev: Rev::new(1), ..fixtures::repo("r1") };
-    records.apply_list(Records { repos: vec![repo], workspaces: vec![ws], ..Records::default() });
+    ws.project_id = "r1".into();
+    let repo = Project { name: "roundhouse".into(), rev: Rev::new(1), ..fixtures::project("r1") };
+    records.apply_list(Records { projects: vec![repo], workspaces: vec![ws], ..Records::default() });
     records.snapshot().in_workspace(&"w1".into()).unwrap()
 }
 

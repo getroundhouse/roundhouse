@@ -1,6 +1,6 @@
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, RepoId};
+use protocol::model::{AgentKind, ModelName, ProjectId};
 
 const OPUS: ModelName = ModelName::named("opus");
 
@@ -15,7 +15,8 @@ fn log_file(id: &str) -> Attachment {
 fn typed(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep {
         agent: None,
-        repo_id: Some(RepoId::from("r")),
+        project_id: Some(ProjectId::from("r")),
+        repository_id: Some("web".into()),
         text: text.to_string(),
         files: files.iter().map(|&id| id.into()).collect(),
         model: Some(OPUS),
@@ -46,7 +47,7 @@ fn whats_kept_is_there_until_something_else_is() {
     let (replaced, _) = store.set_new_workspace_draft(&typed("fix the logout", &[])).unwrap();
 
     assert!(changed && kept.rev > before);
-    assert_eq!((kept.repo_id.as_ref(), kept.text.as_str()), (Some(&RepoId::from("r")), "fix the login"));
+    assert_eq!((kept.project_id.as_ref(), kept.text.as_str()), (Some(&ProjectId::from("r")), "fix the login"));
     let planning = Some(protocol::fixtures::plan_mode());
     assert_eq!((kept.model.clone(), kept.effort.clone(), kept.mode), (Some(OPUS), Some(Effort::High), planning));
     assert!(replaced.rev > kept.rev);

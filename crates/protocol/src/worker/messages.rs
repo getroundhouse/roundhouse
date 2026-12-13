@@ -9,7 +9,7 @@ use connection::{Hello, HelloReply, Received, RunningAgentsReply};
 use connection::{RunningAgents, Stop};
 use git_credential::GitCredentialSet;
 use one_off::{AccountFor, TitleFor, TitleReply};
-use repo_url::{ReadRepoUrl, RepoUrlReply};
+use repo_url::{CloneRepository, ReadRepoUrl, RepoUrlReply};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use terminals::RunningTerminals;
@@ -123,6 +123,7 @@ pub enum WorkerRequest {
     GitCredentialSet(GitCredentialSet),
     ToolServersSet(ToolServersSet),
     ReadRepoUrl(ReadRepoUrl),
+    CloneRepository(CloneRepository),
     TerminalStart(TerminalStart),
     TerminalTyped(TerminalTyped),
     TerminalFit(TerminalFit),

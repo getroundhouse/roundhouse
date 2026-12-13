@@ -16,8 +16,8 @@ use crate::support::{Ui, sidebar_row, with_a_chat};
 /// Gives the first workspace, which isn't showing.
 fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [other, showing] = ["ledger", "points"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [other, showing] = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
     let mut ui = Ui::open_on(cx, &hub);
     ui.click(sidebar_row(&showing));
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.transcript().is_some());

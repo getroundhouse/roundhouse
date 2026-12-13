@@ -68,9 +68,11 @@ pub struct Hub {
     pub(super) gh: Arc<dyn Gh>,
     pub(super) ssh: Arc<dyn Ssh>,
     pub(crate) machine: MachineEnvironment,
+    pub(super) additions: Mutex<HashMap<ClientRequestId, Arc<super::project_add::Attempt>>>,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
     pub(super) providers: ProviderSet,
+    pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
     pub(super) agents: Vec<AgentDescription>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
     pub(crate) disconnected: super::Disconnected,
@@ -253,11 +255,12 @@ impl Hub {
     }
 
     pub(crate) async fn records_list(&self) -> Result<Records, ApiError> {
+        let providers = self.provider_records.lock().await;
         let listing = self.model_lists.listed_with(self.blocking(Store::list_records));
         let listing = self.updates.listed_with(self.terminals.listed_with(listing));
         let ((((listed, model_lists), terminals), hub_update), observations) =
             self.observations.listed_with(&Level::Hub, listing).await;
-        Ok(Records { terminals, model_lists, hub_update, observations, ..listed? })
+        Ok(Records { providers: providers.clone(), terminals, model_lists, hub_update, observations, ..listed? })
     }
 
     pub(crate) async fn workspace(&self, id: &WorkspaceId) -> Result<Workspace, ApiError> {

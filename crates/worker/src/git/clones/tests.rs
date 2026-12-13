@@ -8,9 +8,9 @@ use process::Environment;
 use protocol::client::ErrorCode;
 use protocol::worker::RepoSource;
 
-use super::Clones;
 use super::making::WAITING;
 use super::place::MAKING;
+use super::{Clones, clone_repository};
 use crate::git::tests::{new_repo, prepare, run};
 use crate::git::worktrees::tests::until_logged;
 use crate::testing::given;
@@ -167,4 +167,21 @@ async fn a_checkout_is_used_as_it_is_and_an_address_like_an_option_is_refused() 
     assert_eq!((&made, &clones.repository(&checkout)), (&repo, &repo));
     assert_eq!(refused.code, ErrorCode::InvalidRequest);
     assert!(!dir.path().join("clones").exists());
+}
+
+#[tokio::test]
+async fn a_checkout_never_replaces_a_folder_created_after_the_hub_checked_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let remote = Remote::new(dir.path());
+    let parent = dir.path().join("code");
+    let target = parent.join("site");
+    std::fs::create_dir_all(&target).unwrap();
+    let url = protocol::model::RepoUrl::try_from(remote.url()).unwrap();
+    let (_stop, stopping) = tokio::sync::watch::channel(false);
+
+    let refused = clone_repository(&given(), &url, &target, stopping).await.unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::Worker);
+    assert_eq!(listed(&parent), ["site"]);
+    assert!(listed(&target).is_empty(), "the folder stays empty");
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use protocol::client::records::{RepoList, Repos};
+use protocol::client::records::{ProjectList, Projects};
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 use protocol::prompt::Prompt;
 
@@ -19,7 +19,7 @@ fn hub_holding(
     let heard = stand_in_hub::listen(socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
-        } else if repo_list(&request) || prompt(&request) || queued(&request) {
+        } else if project_list(&request) || prompt(&request) || queued(&request) {
             Does::After(release.clone(), Box::new(then()))
         } else {
             doesnt_know()
@@ -30,7 +30,10 @@ fn hub_holding(
 
 /// What answers a list of repositories, and refuses a prompt, which answers it all the same.
 fn answers() -> Does {
-    Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Repos { repos: Vec::new() }))))
+    Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Projects {
+        repositories: vec![],
+        projects: Vec::new(),
+    }))))
 }
 
 /// A `Hub` carried on to another stand-in once the first has heard what `asks` asked, with what lets the first go on.
@@ -60,7 +63,7 @@ fn carried_on_after<T>(
     CarriedOn { hub, asked, release, _dir: dir }
 }
 
-fn repo_list(request: &ClientRequest) -> bool {
+fn project_list(request: &ClientRequest) -> bool {
     *request == ClientRequest::RepoList
 }
 
@@ -74,7 +77,7 @@ fn queued(request: &ClientRequest) -> bool {
 
 #[test]
 fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
-    let on = carried_on_after(answers, |hub| hub.ask(RepoList), repo_list);
+    let on = carried_on_after(answers, |hub| hub.ask(ProjectList), project_list);
     let finished = on.hub.commands().finished();
     waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
     let before = finished.try_recv().is_ok();
@@ -117,7 +120,7 @@ fn a_prompt_queued_on_the_connection_before_shows_until_it_s_answered() {
 
 #[test]
 fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
-    let on = carried_on_after(|| Does::HangsUp, |hub| hub.ask(RepoList), repo_list);
+    let on = carried_on_after(|| Does::HangsUp, |hub| hub.ask(ProjectList), project_list);
     let finished = on.hub.commands().finished();
     on.release.send(()).unwrap();
 

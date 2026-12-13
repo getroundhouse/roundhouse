@@ -8,7 +8,7 @@ use gpui_kit::{
     AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta,
     TestAppContext, point, px, size,
 };
-use protocol::model::{RepoId, WorkspaceId};
+use protocol::model::{ProjectId, WorkspaceId};
 use test_hub::TestHub;
 
 use crate::support::{MORE_THAN_FIT, Ui, project_row, sidebar_row as row, top, two_projects_hub, with_a_chat};
@@ -37,7 +37,7 @@ fn saved_order(settings: &Path) -> Vec<String> {
     order.iter().map(|id| id.as_str().unwrap().to_string()).collect()
 }
 
-fn two_projects(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4]) {
+fn two_projects(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [ProjectId; 2], [WorkspaceId; 4]) {
     let (hub, projects, four) = two_projects_hub();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 4);
@@ -49,7 +49,7 @@ const SHORTER: Pixels = px(220.0);
 
 /// The long project is over twice as tall as what shows of the list, so one held near either end has a long way to
 /// scroll.
-fn one_long(cx: &mut TestAppContext, long: usize) -> (TestHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4], WorkspaceId) {
+fn one_long(cx: &mut TestAppContext, long: usize) -> (TestHub, Ui<'_>, [ProjectId; 2], [WorkspaceId; 4], WorkspaceId) {
     let (hub, projects, four) = two_projects_hub();
     let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&hub, &projects[long], &format!("more-{i}")));
     let mut ui = Ui::open_on(cx, &hub);

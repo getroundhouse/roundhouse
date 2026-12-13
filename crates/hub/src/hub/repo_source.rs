@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ProviderName, Repo, RepoUrl, Workspace, WorkspaceId};
+use protocol::model::{ProjectId, ProviderName, RepoUrl, Repository, RepositoryId, Workspace, WorkspaceId};
 use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem, WorkerMachines};
 use protocol::worker::RepoSource;
 use providers::Provider;
@@ -11,7 +11,7 @@ use crate::store::WorkspacePlacement;
 /// Refuses any unknown axis, so the hub never guesses. On the hub's machine, a checkout is used when the repository has
 /// one, so local ignored files and settings come along. On a separate machine, only an address is ever sent.
 pub(super) fn resolve_placement(
-    repo: &Repo,
+    repo: &Repository,
     clone: Result<RepoUrl, ApiError>,
     provider_name: &str,
     environment: WorkerEnvironment,
@@ -62,14 +62,34 @@ fn unknown_environment(provider_name: &str) -> ApiError {
 }
 
 impl Hub {
-    pub(crate) async fn resolve_workspace_placement(
+    /// A machine with its own filesystem needs a source for every repository, even when it starts from a
+    /// previously built image. A local workspace only needs the checkout or address it will actually use.
+    pub(super) async fn workspace_on(
         &self,
-        repo: &Repo,
+        project: &ProjectId,
+        chosen: Option<&RepositoryId>,
         provider: &dyn Provider,
-    ) -> Result<WorkspacePlacement, ApiError> {
+    ) -> Result<(Repository, WorkspacePlacement), ApiError> {
         let environment = provider.environment().await.map_err(|e| provider_failed(&e))?;
-        let clone = self.clone_url_of(repo, &ProviderName::from(provider.name()));
-        resolve_placement(repo, clone, provider.name(), environment)
+        let mut repositories = self.project_repositories(project).await?;
+        let selected = repositories
+            .iter()
+            .position(|repo| chosen.is_none_or(|id| *id == repo.id))
+            .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "No such repository in this project."))?;
+        let repo = repositories.swap_remove(selected);
+        let name = ProviderName::from(provider.name());
+        if environment.filesystem == WorkerFilesystem::Separate {
+            for other in &repositories {
+                self.clone_url_of(other, &name)?;
+            }
+        }
+        let placement = resolve_placement(&repo, self.clone_url_of(&repo, &name), provider.name(), environment)?;
+        Ok((repo, placement))
+    }
+
+    pub(super) async fn project_repositories(&self, project: &ProjectId) -> Result<Vec<Repository>, ApiError> {
+        let project = project.clone();
+        self.blocking(move |store| store.repositories_in(&project)).await
     }
 
     /// The workspace's placement as recorded, without contacting its provider.

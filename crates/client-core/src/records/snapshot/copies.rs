@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use protocol::model::{
     Account, AccountId, DiffComment, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
-    Proposal, ProposalId, Reach, Record, ReplyHeard, Repo, RepoId, Session, SessionId, Subagent, SubagentId, Terminal,
-    ToolServer, Workspace, WorkspaceId,
+    Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId, Session, SessionId,
+    Subagent, SubagentId, Terminal, ToolServer, Workspace, WorkspaceId,
 };
 
 use super::super::Taken;
@@ -25,8 +25,10 @@ pub struct Snapshot {
 
 #[derive(Debug, Default)]
 pub(in super::super) struct Listed {
-    pub(super) repos: Vec<Repo>,
-    pub(super) repo_at: HashMap<RepoId, usize>,
+    pub(super) providers: Vec<protocol::model::ConfiguredProvider>,
+    pub(super) projects: Vec<Project>,
+    pub(super) repositories: Vec<Repository>,
+    pub(super) project_at: HashMap<ProjectId, usize>,
     pub(super) workspaces: Vec<Workspace>,
     pub(super) workspace_at: HashMap<WorkspaceId, (usize, Taken)>,
     pub(super) sessions: HashMap<WorkspaceId, Group<Session>>,
@@ -72,7 +74,9 @@ impl Listed {
             (Vec::new(), HashMap::new(), HashMap::new(), HashMap::new());
         for (record, taken) in held {
             match record {
-                Record::Repo(repo) => listed.repos.push(repo.clone()),
+                Record::Provider(provider) => listed.providers.push(provider.clone()),
+                Record::Project(project) => listed.projects.push(project.clone()),
+                Record::Repository(repository) => listed.repositories.push(repository.clone()),
                 Record::Workspace(workspace) => workspaces.push((workspace.clone(), taken)),
                 Record::Session(session) => {
                     let its: &mut Vec<_> = sessions.entry(session.workspace_id.clone()).or_default();
@@ -102,9 +106,11 @@ impl Listed {
                 Record::Subagent(_) | Record::Proposal(_) | Record::ReplyHeard(_) => {}
             }
         }
-        listed.repos.sort_by(Repo::by_name);
+        listed.projects.sort_by(Project::by_name);
+        listed.providers.sort_by(|a, b| a.name.cmp(&b.name));
+        listed.repositories.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         listed.tool_servers.sort_by(ToolServer::by_name);
-        listed.repo_at = listed.repos.iter().enumerate().map(|(at, repo)| (repo.id.clone(), at)).collect();
+        listed.project_at = listed.projects.iter().enumerate().map(|(at, project)| (project.id.clone(), at)).collect();
         workspaces.sort_by(|(a, _), (b, _)| a.oldest_first(b));
         listed.workspace_at = workspaces
             .iter()
@@ -143,12 +149,24 @@ impl Snapshot {
     }
 
     /// By name.
-    pub fn repos(&self) -> &[Repo] {
-        &self.records.repos
+    pub fn projects(&self) -> &[Project] {
+        &self.records.projects
     }
 
-    pub fn repo(&self, id: &RepoId) -> Option<&Repo> {
-        self.records.repo_at.get(id).map(|&at| &self.records.repos[at])
+    pub fn all_repositories(&self) -> &[Repository] {
+        &self.records.repositories
+    }
+
+    pub fn repositories(&self, project: &ProjectId) -> impl Iterator<Item = &Repository> {
+        self.records.repositories.iter().filter(move |repo| &repo.project_id == project)
+    }
+
+    pub fn repository(&self, id: &RepositoryId) -> Option<&Repository> {
+        self.records.repositories.iter().find(|repo| &repo.id == id)
+    }
+
+    pub fn project(&self, id: &ProjectId) -> Option<&Project> {
+        self.records.project_at.get(id).map(|&at| &self.records.projects[at])
     }
 
     /// Oldest first, archived ones included.
@@ -332,7 +350,7 @@ impl InWorkspace {
         if github.is_some_and(|github| !github.sets_up(&workspace.provider)) {
             return None;
         }
-        self.all.github_reach(&workspace.repo_id)
+        self.all.github_reach(workspace.repository_id.as_ref()?)
     }
 
     pub fn comments(&self) -> &[DiffComment] {

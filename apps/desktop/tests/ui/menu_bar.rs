@@ -23,7 +23,7 @@ fn kept_in_the_menu_bar<'a>(cx: &'a mut gpui_kit::TestAppContext, daemon: &TestD
 /// Opens the app, kept in the menu bar, on a hub, for tests that never stop or restart the hub.
 fn kept_in_the_menu_bar_on_a_hub(cx: &mut gpui_kit::TestAppContext) -> (TestHub, TempDir, Ui<'_>) {
     let hub = TestHub::builder().build_info(HubBuild::on_demand()).build();
-    hub.repo("signals");
+    hub.project("signals");
     let (dir, source) = direct_source(&hub);
     keep_in_the_menu_bar(&source.paths.data_dir.join("settings.json"));
     let ui = Ui::open_on_source(cx, source);
@@ -87,7 +87,7 @@ fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &
 #[gpui_kit::test]
 fn a_build_from_a_checkout_quits_as_its_window_closes_until_the_setting_is_on(cx: &mut gpui_kit::TestAppContext) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
 

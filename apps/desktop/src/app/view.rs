@@ -36,7 +36,7 @@ impl Render for AppView {
         if let Some(shown) = &self.settings {
             // The workspace's keys are left out, since what they'd act on is hidden.
             let back = cx.listener(|t, _, window, cx| t.close_settings(window, cx));
-            let (hub, width, chosen) = (self.settings_of_hub(), Side::Left.width(cx), shown.chosen.clone());
+            let (hub, width, chosen) = (self.settings_of_hub(cx), Side::Left.width(cx), shown.chosen.clone());
             return self
                 .root(div(), window, cx)
                 .child(crate::settings::page(&self.settings_focus, width, back, hub, chosen))
@@ -94,7 +94,7 @@ impl AppView {
             Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped(_) => {
                 match self.pane_to_draw() {
                     Some(pane) => pane.into_any_element(),
-                    None if self.records.repos().is_empty() => self.no_projects(cx),
+                    None if self.records.projects().is_empty() => self.no_projects(cx),
                     None => empty_state(
                         "Start a workspace",
                         "Pick a project in the sidebar and press + to give an agent its own branch.",

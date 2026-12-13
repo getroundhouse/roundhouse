@@ -9,6 +9,7 @@ mod notifications;
 mod panel;
 mod permission_row;
 mod permissions;
+mod project;
 mod providers;
 mod redraw;
 mod rows;

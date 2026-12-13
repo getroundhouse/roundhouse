@@ -42,8 +42,8 @@ fn every_name_the_hub_assigns_has_a_station() {
 
 fn station_hub() -> (test_hub::TestHub, protocol::model::SessionId) {
     let hub = test_hub::TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "sants-4");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "sants-4");
     hub.update_workspace(&workspace, |workspace| {
         workspace.title = protocol::model::Title::tidied("Add the timetable");
         workspace.path = Some("/Users/ada/Developer/roundhouse/workspaces/signals/sants-4".into());
@@ -140,8 +140,8 @@ fn the_train_opens_in_place_and_back_returns_to_the_workspace(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn opening_the_station_leaves_neither_button_under_the_train_or_its_name(cx: &mut TestAppContext) {
     let hub = test_hub::TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ogilvie-2");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ogilvie-2");
     let chat = hub.chat(&workspace, SessionStatus::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     show_card(&mut ui);

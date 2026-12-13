@@ -37,8 +37,8 @@ index 0000000..5d6e7f8
 /// Two workspaces each make that change.
 fn reviewing_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff, WorkspaceId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
+    let project = hub.project("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&project, name));
     let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     for workspace in &workspaces {
         for _ in 0..2 {
@@ -176,8 +176,8 @@ fn a_folder_closed_stays_closed_when_a_new_file_splits_its_row(cx: &mut TestAppC
         }
     };
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.observe(summary(&workspace, &["a.txt", "docs/spec/files.md"]));
     let mut ui = Ui::open_on(cx, &hub);

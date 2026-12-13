@@ -29,7 +29,7 @@ fn served() -> Connection {
     let elm = Workspace { name: "elm".into(), ..fixtures::workspace("ws-elm") };
     let oak = Workspace { name: "oak".into(), ..fixtures::workspace("ws-oak") };
     let records = Records {
-        repos: vec![fixtures::repo("repo-1")],
+        projects: vec![fixtures::project("repo-1")],
         workspaces: vec![elm.clone(), oak.clone()],
         rev: Rev::new(1),
         ..Records::default()

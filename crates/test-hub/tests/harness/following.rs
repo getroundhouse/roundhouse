@@ -31,8 +31,8 @@ fn events_through_the_turn(followed: &Subscription) -> Vec<SessionEvent> {
 #[test]
 fn a_dropped_subscription_is_followed_no_more_and_its_connection_carries_on() {
     let hub = TestHub::scripted();
-    let repo = hub.repo("aspen");
-    let workspace = hub.workspace(&repo, "elm");
+    let project = hub.project("aspen");
+    let workspace = hub.workspace(&project, "elm");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let following = hub.following();
     let client = hub.connect("test").unwrap();
@@ -58,8 +58,8 @@ fn a_dropped_subscription_is_followed_no_more_and_its_connection_carries_on() {
 #[test]
 fn a_client_copy_of_the_records_keeps_up_with_what_the_hub_lists() {
     let hub = TestHub::scripted();
-    let repo = hub.repo("aspen");
-    let workspace = hub.workspace(&repo, "elm");
+    let project = hub.project("aspen");
+    let workspace = hub.workspace(&project, "elm");
     let client = hub.connect("test").unwrap();
     let feed = RecordsFeed::start(&hub.connect("the copy").unwrap());
     waiting::thread::until(TIMEOUT, "the copy to follow", || feed.connected());
@@ -85,7 +85,7 @@ fn a_client_copy_of_the_records_keeps_up_with_what_the_hub_lists() {
             workspace.rev = Rev::default();
         }
         let comments: Vec<_> = workspaces.iter().map(|w| records.comments(&w.id).to_vec()).collect();
-        (records.repos().to_vec(), workspaces, sessions, comments)
+        (records.projects().to_vec(), workspaces, sessions, comments)
     };
     let listed = || {
         let mut listed = HubRecords::default();

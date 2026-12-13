@@ -77,7 +77,8 @@ impl TestHub {
         }
         let draft = NewWorkspaceDraftToKeep {
             agent: draft.agent,
-            repo_id: draft.repo_id.clone(),
+            project_id: draft.project_id.clone(),
+            repository_id: draft.repository_id.clone(),
             text: draft.text.clone(),
             files: draft.files.iter().map(|file| file.id.clone()).collect(),
             model: draft.model.clone(),

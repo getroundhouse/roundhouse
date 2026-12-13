@@ -97,6 +97,12 @@ Start a fresh conversation with `session/new`, or continue an existing one with 
 - **Automatic titles:** `title_for` launches `agy acp --disable-telemetry --include-default-customizations=false` in an empty temporary directory on `gemini-3.8-flash` at `low` effort in `plan` mode (with plan-holding off and `mcpServers: []`), aborts immediately if a server request arrives, sends `session/close` with a short timeout when a title is returned, and removes `conversations/<id>.db`, `annotations/<id>.pbtxt` and `brain/<id>/` when `BinaryLookup.home` is set.
 - **App data directory and settings (pain point):** Passing `--app-data-dir <dir>` to `agy acp` causes `session/new` to fail with `-32603`, and `--settings` is rejected by `agy acp` (`unknown flag: --settings`). Real chats therefore run against the worker machine's default `~/.gemini/antigravity-cli`, while scripted trials isolate `agy` by setting `HOME` to a scratch directory.
 
+## Listing models in a container
+
+On ARM64 Fedora CoreOS 45, `agy models` 1.5.30 ran as an unprivileged user in a Fedora Minimal 45 container under Podman with SELinux enforcing. The container had no network, a read-only root and writable temporary filesystems for the home and `/tmp`. With `modelProvider` set to `gemini` and a synthetic `GEMINI_API_KEY`, it listed 25 model and effort pairs. That list alone can't establish that a key works.
+
+In a separate Fedora Minimal container, the same command created logs, a conversation summaries database and built-in skills under `~/.gemini/antigravity-cli`. Without a login or key it asked for sign-in. With no writable home or temporary directory it failed to create its directories.
+
 ## The scripted API
 
 `agy` honours `GOOGLE_GEMINI_BASE_URL` and `GEMINI_API_KEY` when talking to Gemini models:

@@ -30,11 +30,11 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     assert!(!ui.has("mcp"), "a chat with no servers has no plug");
-    let repo = hub.repos()[0].id.clone();
+    let project = hub.projects()[0].id.clone();
 
     let t1 = named("Linear (Northwind)", tool_server("t-1"));
     hub.tool_servers().add(&t1);
-    hub.tool_servers().set_for_repo(&repo, std::slice::from_ref(&t1.id));
+    hub.tool_servers().set_for_project(&project, std::slice::from_ref(&t1.id));
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers"));
     ui.hover("mcp");
     ui.wait_out_a_tooltip();
@@ -51,7 +51,7 @@ fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut Te
     let t1_renamed = named("Linear", t1);
     hub.tool_servers().add(&t2);
     hub.tool_servers().add(&t1_renamed);
-    hub.tool_servers().set_for_repo(&repo, &[t1_renamed.id.clone(), t2.id.clone()]);
+    hub.tool_servers().set_for_project(&project, &[t1_renamed.id.clone(), t2.id.clone()]);
 
     ui.wait("the server added", |ui| {
         ui.shows_label("mcp-card", "Docs, Not connected, Connects once the agent is idle, or on reload")
@@ -160,9 +160,9 @@ fn signed_in_elsewhere(hub: &TestHub, stand_in: &ToolServerStandIn) -> ToolServe
 #[gpui_kit::test]
 fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_says_it_works(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let first = with_a_chat(&hub, &repo, "first");
-    let second = with_a_chat(&hub, &repo, "second");
+    let project = hub.project("signals");
+    let first = with_a_chat(&hub, &project, "first");
+    let second = with_a_chat(&hub, &project, "second");
     let serving = TestHub::start_tool_server(ToolServerScript { lasts: Some(60), ..ToolServerScript::default() });
     let linear = signed_in_elsewhere(&hub, &serving);
     serving.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));

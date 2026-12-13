@@ -38,10 +38,10 @@ fn new_chat(ui: &mut Ui<'_>) -> SessionId {
 fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and_closes_chats(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     tick_on_new_chat(&hub);
-    hub.repo("signals");
+    hub.project("signals");
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let before = ui.view().records().workspaces().len();
     ui.open_new_workspace();
     ui.click("new-workspace-create");
@@ -95,8 +95,8 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
 #[gpui_kit::test]
 fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let first_events = first_turn(
         user_prompt("say:from the first chat"),
         [text("msg-1", "from the first chat"), finished_turn(10, 0.01)],
@@ -205,8 +205,8 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
 fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let working = hub.chat(&workspace, SessionStatus::Running, Vec::new());
     // Idle, but following a pull request, which closing it would stop.
     let showing = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
@@ -286,8 +286,8 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
 
 fn left_a_command_and_a_monitor_going() -> TestHub {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let tasks =
         vec![task(TaskKind::Command, "toolu-1", "Run the tests"), task(TaskKind::Monitor, "toolu-2", "Watch the run")];
     let reply = "Both are going.";

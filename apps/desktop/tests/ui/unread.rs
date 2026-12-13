@@ -46,7 +46,7 @@ fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) ->
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, daemon);
     ui.bring_to_front();
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let workspace = ui.new_workspace();
     let chat = ui.active_chat();
     (ui, workspace, chat)
@@ -126,7 +126,7 @@ fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
 fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let other = hub.workspace(&repo, "points");
     hub.chat(&other, SessionStatus::Idle, Vec::new());
     let workspace = hub.workspace(&repo, "ledger");
@@ -279,7 +279,7 @@ fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_
 fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_opened(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let elsewhere = hub.workspace(&repo, "ledger");
     let chat = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
     let other = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());

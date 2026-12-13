@@ -80,8 +80,8 @@ async fn a_server_one_client_adds_to_a_project_edits_and_removes_reaches_another
         panic!("{reply:?}")
     };
     told(&mut second, &HubNotice::ToolServer(added.clone())).await;
-    let listing = store_of(&hub).get_repo(&"r".into()).unwrap();
-    told(&mut second, &HubNotice::Repo(listing.clone())).await;
+    let listing = store_of(&hub).get_project(&"r".into()).unwrap();
+    told(&mut second, &HubNotice::Project(listing.clone())).await;
     let rename =
         ToolServerEdit { id: "t".into(), name: Some("Sentry".into()), url: None, auth: None, saved_anyway: false };
     let edited = ask(&mut adds, 3, rename).await;
@@ -100,8 +100,8 @@ async fn a_server_one_client_adds_to_a_project_edits_and_removes_reaches_another
     assert_eq!(edited.name.as_str(), "Sentry");
     assert_eq!(listing.tool_servers, Some(["t".into()].into()));
     assert_eq!(removed, edited);
-    let without = store_of(&hub).get_repo(&"r".into()).unwrap();
-    told(&mut second, &HubNotice::Repo(without.clone())).await;
+    let without = store_of(&hub).get_project(&"r".into()).unwrap();
+    told(&mut second, &HubNotice::Project(without.clone())).await;
     assert_eq!(without.tool_servers, Some([].into()));
 }
 

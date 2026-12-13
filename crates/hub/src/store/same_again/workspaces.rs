@@ -4,13 +4,17 @@ use protocol::model::{BranchName, ChildStatus, ChildWorktree, DiffComment, DiffS
 use super::super::Store;
 use super::rule::Said;
 
+pub(super) fn repository(store: &Store) -> Rev {
+    store.repository_in(&"r".into(), None).unwrap().rev
+}
+
 pub(super) fn repo(store: &Store) -> Rev {
-    store.get_repo(&"r".into()).unwrap().rev
+    store.get_project(&"r".into()).unwrap().rev
 }
 
 pub(super) fn read_address(store: &Store) -> Said {
     let url = RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap();
-    Said::Changed(store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap().is_some())
+    Said::Changed(store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap().is_some())
 }
 
 pub(super) fn workspace(store: &Store) -> Rev {

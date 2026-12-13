@@ -49,8 +49,8 @@ pub(crate) fn changed_on_a_hub<'a>(
     base: &[(&str, String)],
 ) -> (TestHub, Ui<'a>, Diff, WorkspaceId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
+    let project = hub.project("signals");
+    let workspaces = ["ledger", "points"].map(|name| hub.workspace(&project, name));
     let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     for workspace in &workspaces {
         hub.chat(workspace, SessionStatus::Idle, Vec::new());

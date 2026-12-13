@@ -3,7 +3,7 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::{LineCounts, Observation, Observed, RepoId, Rev, WorkspaceId, WorkspaceStatus};
+use protocol::model::{LineCounts, Observation, Observed, ProjectId, Rev, WorkspaceId, WorkspaceStatus};
 use protocol::worker::WorkerRequest;
 use test_hub::TestHub;
 
@@ -21,8 +21,8 @@ fn to_home(ui: &mut Ui) {
 /// The workspace that isn't showing is first.
 fn open_home_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId, WorkspaceId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let made = [with_a_chat(&hub, &repo, "ledger"), with_a_chat(&hub, &repo, "points")];
+    let project = hub.project("signals");
+    let made = [with_a_chat(&hub, &project, "ledger"), with_a_chat(&hub, &project, "points")];
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     let showing = ui.view().selected().cloned().unwrap();
@@ -48,8 +48,8 @@ fn home_shows_in_place_of_the_workspace_until_one_is_picked(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace_id = with_a_chat(&hub, &repo, "ledger");
+    let project = hub.project("signals");
+    let workspace_id = with_a_chat(&hub, &project, "ledger");
     let lines = Observed::Current { value: LineCounts { added: 12, removed: 3 } };
     hub.observe(Observation::WorkspaceLines { workspace_id: workspace_id.clone(), lines, rev: Rev::default() });
     let mut ui = Ui::open_on(cx, &hub);
@@ -64,8 +64,8 @@ fn a_row_shows_its_workspaces_lines_added_and_removed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_were(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [going, coming, staying] = ["ledger", "points", "sidings"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [going, coming, staying] = ["ledger", "points", "sidings"].map(|name| with_a_chat(&hub, &project, name));
     hub.update_workspace(&going, |w| w.status = WorkspaceStatus::Archiving);
     hub.update_workspace(&coming, |w| w.status = WorkspaceStatus::Restoring);
     let mut ui = Ui::open_on(cx, &hub);
@@ -170,7 +170,7 @@ fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_move
 #[gpui_kit::test]
 fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let (signals, depot) = (hub.repo("signals"), hub.repo("depot"));
+    let (signals, depot) = (hub.project("signals"), hub.project("depot"));
     let [alder, birch, fir, elm] = ["alder", "birch", "fir", "elm"].map(|name| with_a_chat(&hub, &signals, name));
     let cedar = with_a_chat(&hub, &depot, "cedar");
     hub.update_workspace(&fir, |w| w.status = WorkspaceStatus::Archived);
@@ -193,19 +193,19 @@ fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestA
     assert!(!ui.has(home_row(&elm)) && !ui.has(home_row(&cedar)));
 }
 
-fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> RepoId {
+fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> ProjectId {
     open(ui);
     ui.wait("the new-workspace dialog", Ui::has_dialog);
-    let repo = ui.cx.read_entity(&ui.dialog(), |dialog, _| dialog.repo().clone());
+    let project = ui.cx.read_entity(&ui.dialog(), |dialog, _| dialog.project().clone());
     ui.press("escape");
     ui.wait_out_the_dialog_going();
-    repo
+    project
 }
 
 #[gpui_kit::test]
 fn create_opens_the_dialog_for_the_project_home_shows_or_else_the_selected_workspaces(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let (signals, depot) = (hub.repo("signals"), hub.repo("depot"));
+    let (signals, depot) = (hub.project("signals"), hub.project("depot"));
     with_a_chat(&hub, &signals, "ledger");
     // Not in the first project, which Create falls back to with nothing selected.
     let sidings = with_a_chat(&hub, &depot, "sidings");

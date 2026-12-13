@@ -29,7 +29,7 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
 
     let draft = NewWorkspaceDraftToKeep {
         agent: Some(AgentKind::Codex),
-        repo_id: Some(repo.id),
+        project_id: Some(repo.id),
         model: Some(model.clone()),
         effort: Some(effort),
         text: "read the project".into(),
@@ -104,6 +104,10 @@ fn lists_asked(daemon: &TestDaemon) -> usize {
 }
 
 fn offer_models(daemon: &TestDaemon, model: &ModelName) {
+    offer_in(&daemon.repo(), model);
+}
+
+fn offer_in(repo: &std::path::Path, model: &ModelName) {
     let other = json!({"model":"without-effort","displayName":"No effort control","isDefault":false,"hidden":false,"supportedReasoningEfforts":[]});
     let native = json!({"model":model,"displayName":"Discovery model","isDefault":true,"hidden":false,
         "supportedReasoningEfforts":[{"reasoningEffort":"none"},{"reasoningEffort":"deliberate","displayName":"Take time"}],"defaultReasoningEffort":"deliberate"});
@@ -112,9 +116,9 @@ fn offer_models(daemon: &TestDaemon, model: &ModelName) {
         {"on":"model/list","params":{"cursor":"page-two","includeHidden":false},"actions":[{"result":{"data":[other],"nextCursor":null}}]},
         {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}
     ]);
-    std::fs::write(daemon.repo().join("native-script.json"), script.to_string()).unwrap();
-    git(&daemon.repo(), &["add", "native-script.json"]);
-    git(&daemon.repo(), &["commit", "-qm", "the project's model source"]);
+    std::fs::write(repo.join("native-script.json"), script.to_string()).unwrap();
+    git(repo, &["add", "native-script.json"]);
+    git(repo, &["commit", "-qm", "the project's model source"]);
 }
 
 fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
@@ -155,4 +159,44 @@ fn a_model_list_that_failed_is_answered_once_asked_again_after_the_agent_can_ans
     assert_eq!(again.key, first.key);
     let catalog = answered(&daemon, &first.key, 1);
     assert_eq!(catalog.default_model, Some(model));
+}
+
+#[test]
+fn before_any_workspace_each_repository_answers_for_the_models_its_checkout_offers() {
+    use protocol::client::records::{AddTo, ProjectAdd, ProjectList, RepositoryChoice};
+    let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
+    let daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let client = daemon.client();
+    let api = daemon.path("api");
+    process::testing::repository_with_a_commit(&api);
+    let web = ModelName::named("web-model");
+    let backend = ModelName::named("api-model");
+    offer_in(&daemon.repo(), &web);
+    offer_in(&api, &backend);
+    let plan = ProjectAdd {
+        client_request_id: client_core::new_request_id(),
+        project: AddTo::New { name: "Site".into() },
+        repositories: [daemon.repo(), api]
+            .map(|p| RepositoryChoice::Folder { path: p.to_string_lossy().into_owned() })
+            .to_vec(),
+        clones: None,
+    };
+    let project = client.call(plan).unwrap().added.unwrap();
+    let listed = client.call(ProjectList).unwrap();
+    assert_eq!(listed.repositories.len(), 2);
+    for repo in &listed.repositories {
+        let target = ModelTarget::Repository { project: project.clone(), repository: repo.id.clone() };
+        let list = client.models_for(ModelsFor { agent: AgentKind::Codex, target, again: false }).unwrap();
+        assert_eq!(list.key.repository.as_ref(), Some(&repo.id));
+        let expected = if repo.name == "api" { &backend } else { &web };
+        wait_until("the selected repository's own model", || {
+            client.records().unwrap().observations.iter().any(|observation| match observation {
+                Observation::ModelCatalog { list: key, catalog, .. } if key == &list.key => {
+                    known(catalog).and_then(|catalog| catalog.default_model.as_ref()) == Some(expected)
+                }
+                _ => false,
+            })
+        });
+    }
+    assert!(client.workspace_list(true).unwrap().is_empty());
 }

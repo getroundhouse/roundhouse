@@ -12,8 +12,8 @@ fn what_is_saved_reads_back_the_same() {
     let chosen = Settings {
         always_expand_thinking: true,
         sidebar_sort: Sort::Oldest,
-        collapsed_projects: BTreeSet::from([RepoId::from("one"), RepoId::from("another")]),
-        project_order: vec![RepoId::from("another"), RepoId::from("one")],
+        collapsed_projects: BTreeSet::from([ProjectId::from("one"), ProjectId::from("another")]),
+        project_order: vec![ProjectId::from("another"), ProjectId::from("one")],
         mute_while_dictating: true,
         pause_while_dictating: true,
         keep_in_menu_bar: Some(false),

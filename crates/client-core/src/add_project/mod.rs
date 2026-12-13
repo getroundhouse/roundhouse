@@ -5,7 +5,7 @@ mod listed;
 mod picking;
 mod seen_by;
 
-pub use adding::{AddProject, Ask, Pause, SEARCH_PAUSE, Turn};
+pub use adding::{AddProject, Ask, Pause, PickedRepository, SEARCH_PAUSE, Turn};
 pub use listed::Listed;
 pub use picking::{Stepped, Toward};
 pub use seen_by::{accounts_connected, who_can_see};

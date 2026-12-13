@@ -4,7 +4,7 @@ use protocol::client::ApiError;
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerToCheck};
 use protocol::client::tool_servers::ToolServerAdd;
-use protocol::model::{RepoId, ToolServerAuth, ToolServerId, ToolServerUrl};
+use protocol::model::{ProjectId, ToolServerAuth, ToolServerId, ToolServerUrl};
 use protocol::worker::ServerHeader;
 
 use super::ToolServers;
@@ -33,7 +33,7 @@ impl ToolServers {
         self.checking_in(&self.files.lock(), asked.of)
     }
 
-    fn checking_add(&self, add: ToolServerAdd, project: Option<RepoId>) -> Result<Checking, ApiError> {
+    fn checking_add(&self, add: ToolServerAdd, project: Option<ProjectId>) -> Result<Checking, ApiError> {
         Ok(match self.adding(add, project)? {
             ToAdd::There(_) => Checking::Nothing,
             ToAdd::New(Adding { url, auth, secret, .. }) => {

@@ -115,7 +115,7 @@ Stopping the agent is for a chat, so it does nothing unless the chat shows, such
 | Key | Action |
 |---|---|
 | Down, Up | In the search, pick the repository below, and above, in the list. Down picks the first when none is picked |
-| Return | Add the repository picked, or the address typed |
+| Return | Add the checked repositories, or the highlighted one if none is checked |
 | Escape | Close |
 
 ## Reviewing

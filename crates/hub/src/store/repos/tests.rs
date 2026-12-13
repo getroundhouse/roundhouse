@@ -1,4 +1,4 @@
-use protocol::model::{AddressForm, GithubRepositoryName, Linking, Repo, RepoLink, RepoOrigin, RepoUrl};
+use protocol::model::{AddressForm, GithubRepositoryName, Linking, RepoLink, RepoOrigin, RepoUrl, Repository};
 
 use crate::store::Store;
 use crate::store::columns::OneValue;
@@ -10,8 +10,9 @@ fn roundhouse() -> RepoUrl {
     RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap()
 }
 
-fn added(store: &Store) -> Repo {
-    store.add_repo(&"r".into(), "repo", "/repo", 0).unwrap()
+fn added(store: &Store) -> Repository {
+    store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 0).unwrap();
+    store.repository_in(&"r".into(), None).unwrap()
 }
 
 fn to_read(store: &Store) -> Vec<String> {
@@ -24,7 +25,7 @@ fn an_address_read_is_kept_once_and_moves_the_revision_only_when_it_changes_the_
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
     let repo = added(&store);
-    assert_eq!(to_read(&store), ["r"], "a new one is to be read");
+    assert_eq!(to_read(&store), ["repo-r"], "a new one is to be read");
 
     let linked = store.read_repo_url(&repo.id, "/repo", Some(&roundhouse())).unwrap();
     let answered_again = store.read_repo_url(&repo.id, "/repo", None).unwrap();
@@ -37,7 +38,7 @@ fn an_address_read_is_kept_once_and_moves_the_revision_only_when_it_changes_the_
     assert_eq!(linked.origin, RepoOrigin::Linked { path: "/repo".into(), url: roundhouse() });
     assert!(linked.rev > repo.rev);
     assert_eq!((answered_again, same_again), (None, None), "nothing changed");
-    assert_eq!(store.get_repo(&repo.id).unwrap(), linked);
+    assert_eq!(store.repository_in(&repo.project_id, Some(&repo.id)).unwrap(), linked);
     assert_eq!(store.list_records().unwrap().rev, linked.rev, "nothing since moved the hub's revision");
     assert_eq!(to_read(&store), [] as [String; 0]);
 }
@@ -49,12 +50,13 @@ fn adding_a_checkout_again_returns_its_record_and_has_its_address_read_again() {
     let first = added(&store);
     let linked = store.read_repo_url(&first.id, "/repo", Some(&roundhouse())).unwrap().unwrap();
 
-    let again = store.add_repo(&"other".into(), "repo", "/repo", 1).unwrap();
+    let before = store.get_project(&linked.project_id).unwrap();
+    let again = store.add_project(&"other".into(), &"repo-other".into(), "repo", "/repo", 1).unwrap();
     let to_read_again = to_read(&store);
     let gone = store.read_repo_url(&first.id, "/repo", None).unwrap();
 
-    assert_eq!(again, linked, "the record is as it was, at the same revision");
-    assert_eq!(to_read_again, ["r"]);
+    assert_eq!(again, before, "the record is as it was, at the same revision");
+    assert_eq!(to_read_again, ["repo-r"]);
     let gone = gone.expect("its origin having gone changed the record");
     assert_eq!(gone.origin, RepoOrigin::Checkout { path: "/repo".into() });
     assert!(gone.rev > linked.rev);
@@ -69,8 +71,8 @@ fn an_address_read_from_another_checkout_than_the_repositorys_is_not_kept() {
     let kept = store.read_repo_url(&repo.id, "/elsewhere", Some(&roundhouse())).unwrap();
 
     assert_eq!(kept, None);
-    assert_eq!(store.get_repo(&repo.id).unwrap(), repo);
-    assert_eq!(to_read(&store), ["r"]);
+    assert_eq!(store.repository_in(&repo.project_id, Some(&repo.id)).unwrap(), repo);
+    assert_eq!(to_read(&store), ["repo-r"]);
 }
 
 /// Each change moves the revision once.
@@ -111,15 +113,15 @@ fn a_repository_from_before_links_is_linked_by_an_address_elsewhere_and_left_to_
 
     let store = store_from_before(dir.path(), BEFORE_REPO_LINKS, rows);
 
-    let plain = store.get_repo(&"r".into()).unwrap();
+    let plain = store.get_project(&"r".into()).unwrap();
     let gitlab = RepoUrl::try_from("https://gitlab.com/ada/project.git".to_owned()).unwrap();
     assert_eq!(plain.link, Linking::Linked { link: RepoLink::Plain { url: gitlab } });
     assert!(plain.rev.get() > 1, "a record that changed moves its revision");
     let on_github = Linking::NotLinked { repository: GithubRepositoryName::named("ada/gh") };
-    assert_eq!(store.get_repo(&"g".into()).unwrap().link, on_github);
-    assert_eq!(store.get_repo(&"n".into()).unwrap().link, Linking::NoAddress);
+    assert_eq!(store.get_project(&"g".into()).unwrap().link, on_github);
+    assert_eq!(store.get_project(&"n".into()).unwrap().link, Linking::NoAddress);
     let to_link: Vec<_> = store.repos_to_link().unwrap().into_iter().map(|repo| repo.id.to_string()).collect();
-    assert_eq!(to_link, ["g"]);
+    assert_eq!(to_link, [store.repository_in(&"g".into(), None).unwrap().id.to_string()]);
 }
 
 #[test]
@@ -131,15 +133,23 @@ fn repositories_with_no_checkout_are_added_once_for_each_link() {
     let github = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Https };
     let by_ssh = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Ssh };
 
-    let on_github = store.add_linked_repo(&"g".into(), "roundhouse", &roundhouse(), &github, 1).unwrap();
-    let plain = store.add_linked_repo(&"p".into(), "tools", &gitlab, &RepoLink::Plain { url: gitlab.clone() }, 2);
-    let again = store.add_linked_repo(&"g2".into(), "roundhouse", &gitlab, &by_ssh, 3).unwrap();
+    let on_github =
+        store.add_linked_project(&"g".into(), &"repo-g".into(), "roundhouse", &roundhouse(), &github, 1).unwrap();
+    let plain = store.add_linked_project(
+        &"p".into(),
+        &"repo-p".into(),
+        "tools",
+        &gitlab,
+        &RepoLink::Plain { url: gitlab.clone() },
+        2,
+    );
+    let again = store.add_linked_project(&"g2".into(), &"repo-g2".into(), "roundhouse", &gitlab, &by_ssh, 3).unwrap();
 
     assert_eq!(on_github.origin, RepoOrigin::Remote { url: roundhouse() });
     assert_eq!(plain.unwrap().origin, RepoOrigin::Remote { url: gitlab });
     assert_eq!(again, on_github);
-    assert_eq!(store.list_repos().unwrap().len(), 3);
-    assert_eq!(to_read(&store), ["r"], "no address of theirs is to be read");
+    assert_eq!(store.list_projects().unwrap().len(), 3);
+    assert_eq!(to_read(&store), ["repo-r"], "no address of theirs is to be read");
 }
 
 /// Its table's definition changed only in that, and every row and reference to one as it was.
@@ -149,23 +159,18 @@ fn a_database_from_before_links_takes_a_repository_with_no_checkout_and_keeps_it
     let store = store_from_before(dir.path(), BEFORE_REPO_LINKS, "UPDATE repos SET url_to_read = 0 WHERE id = 'r';");
     let link = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Https };
 
-    let added = store.add_linked_repo(&"g".into(), "roundhouse", &roundhouse(), &link, 1).unwrap();
+    let added = store.add_linked_project(&"g".into(), &"repo-g".into(), "roundhouse", &roundhouse(), &link, 1).unwrap();
     drop(store);
 
     let db = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
     let read = |sql: &str| db.query_row(sql, [], OneValue::read::<String>).unwrap();
-    let definition = read("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'repos'");
-    assert_eq!(
-        definition,
-        "CREATE TABLE repos (\n        id TEXT PRIMARY KEY,\n        name TEXT NOT NULL,\n        path TEXT UNIQUE,\n        \
-         created_at_ms INTEGER NOT NULL\n    , rev INTEGER NOT NULL DEFAULT 0, url TEXT, url_to_read INTEGER NOT NULL \
-         DEFAULT 1, link TEXT)"
-    );
     assert_eq!(added.origin, RepoOrigin::Remote { url: roundhouse() });
     assert_eq!(read("PRAGMA integrity_check"), "ok");
     let broken: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], OneValue::read).unwrap();
     assert_eq!(broken, 0, "every workspace's reference to its repository holds");
-    let checkout = read("SELECT path FROM repos WHERE id = 'r'");
-    let of_workspace = read("SELECT repo_id FROM workspaces WHERE id = 'w'");
-    assert_eq!((checkout.as_str(), of_workspace.as_str()), ("/repo", "r"));
+    let checkout = read("SELECT path FROM repositories WHERE project_id = 'r'");
+    let of_workspace = read("SELECT repository_id FROM workspaces WHERE id = 'w'");
+    assert_eq!(checkout, "/repo");
+    assert_ne!(of_workspace, "r");
+    assert_eq!(of_workspace, read("SELECT id FROM repositories WHERE project_id = 'r'"));
 }

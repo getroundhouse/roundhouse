@@ -21,6 +21,7 @@ macro_rules! pinned {
 
 pinned! {
     "client_calls/devices.rs" => [Devices(_), Pairing(_), Device(_)],
+    "client_calls/projects.rs" => [ProjectFolder(_), ProjectAddition(_)],
     "client_calls/replies.rs" => [
         Hello(_), Ok, HubStatus(_), HubSettings(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Repos(_),
         Agents(_), Workspace(_), Workspaces(_), GitStatus(_), GitDiff(_), SetupLog(_), PullRequest(_),

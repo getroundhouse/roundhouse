@@ -8,8 +8,9 @@ use crate::keeps_its_form;
 
 fn key() -> ModelListKey {
     ModelListKey {
+        repository: None,
         agent: protocol::model::AgentKind::Codex,
-        repo: "r".into(),
+        project: "r".into(),
         provider: "local".into(),
         account: None,
         cli_version: None,
@@ -100,4 +101,10 @@ fn an_agents_models_say_whether_theyre_discovered_beside_the_models_offered() {
     keeps_its_form(&Models::Static(ModelCatalog::default()), r#"{"offered":[]}"#);
     let starting = ModelCatalog { offered: Vec::new(), default_model: Some(ModelName::named("opus")) };
     keeps_its_form(&Models::Static(starting), r#"{"offered":[],"default_model":"opus"}"#);
+}
+
+#[test]
+fn a_catalog_for_a_specific_repository_keeps_its_form() {
+    let key = ModelListKey { repository: Some("web".into()), ..key() };
+    keeps_its_form(&key, r#"{"agent":"codex","repo":"r","repository":"web","provider":"local","account":null}"#);
 }

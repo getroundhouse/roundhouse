@@ -1,16 +1,17 @@
 //! Records a test chooses the ID and times of, written as they're given and told of as the hub tells of each.
 
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{DiffComment, Proposal, ProposalRevision, Repo, Workspace};
+use protocol::model::{DiffComment, Project, Proposal, ProposalRevision, Workspace};
 
 use super::super::Hub;
 use super::super::workspaces::name_taken;
 use crate::store::{Made, WorkspacePlacement};
 
 impl Hub {
-    pub fn seed_repo(&self, repo: &Repo) -> Result<Repo, ApiError> {
-        let stored = self.store.seed_repo(repo)?;
-        self.notify(HubNotice::Repo(stored.clone()));
+    pub fn seed_project(&self, project: &Project) -> Result<Project, ApiError> {
+        let stored = self.store.seed_project(project)?;
+        self.notify(HubNotice::Repository(self.store.repository_in(&project.id, None)?));
+        self.notify(HubNotice::Project(stored.clone()));
         Ok(stored)
     }
 
@@ -21,7 +22,7 @@ impl Hub {
                 Ok(made)
             }
             Some(Made::Earlier(made)) => Ok(made),
-            None => Err(name_taken(&workspace.name, &self.store.get_repo(&workspace.repo_id)?)),
+            None => Err(name_taken(&workspace.name, &self.store.get_project(&workspace.project_id)?)),
         }
     }
 

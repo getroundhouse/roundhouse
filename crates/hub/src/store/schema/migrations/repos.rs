@@ -63,3 +63,102 @@ pub(super) fn without_checkouts(tx: &Transaction<'_>) -> Result<(), StoreError> 
     tx.pragma_update(None, "schema_version", version + 1)?;
     Ok(())
 }
+
+/// Keep the project IDs and their references. The first repository temporarily shares its project's ID
+/// until `independent_ids` moves the references together. Clearing and renaming the checkout column keeps
+/// its unique constraint for the add request without rebuilding a table other records refer to.
+pub(super) const REPOSITORIES: &str = r"
+    ALTER TABLE hub_settings ADD COLUMN clones TEXT;
+    DROP TRIGGER repos_rev_on_update;
+    ALTER TABLE repos RENAME TO projects;
+    CREATE TABLE repositories (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        added_by TEXT UNIQUE,
+        name TEXT NOT NULL,
+        path TEXT,
+        url TEXT,
+        url_to_read INTEGER NOT NULL DEFAULT 0,
+        link TEXT,
+        rev INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (project_id, position),
+        UNIQUE (project_id, path)
+    );
+    INSERT INTO repositories (id, project_id, position, name, path, url, url_to_read, link, rev)
+        SELECT id, id, 0, name, path, url, url_to_read, link, rev FROM projects;
+
+    UPDATE projects SET path = NULL;
+    ALTER TABLE projects RENAME COLUMN path TO client_request_id;
+    ALTER TABLE projects DROP COLUMN url;
+    ALTER TABLE projects DROP COLUMN url_to_read;
+    ALTER TABLE projects DROP COLUMN link;
+    CREATE TRIGGER projects_rev_on_update AFTER UPDATE OF name, created_at_ms ON projects
+        WHEN NEW.rev = OLD.rev BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE projects SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER repositories_rev_on_insert AFTER INSERT ON repositories BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repositories SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER repositories_rev_on_update AFTER UPDATE OF name, path, url, link ON repositories
+        WHEN NEW.rev = OLD.rev BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repositories SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+        UPDATE projects SET rev = (SELECT value FROM counters WHERE name = 'rev')
+            WHERE id = NEW.project_id AND NEW.position = 0;
+    END;
+    CREATE TRIGGER repositories_rev_on_delete AFTER DELETE ON repositories BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+    END;
+
+    ALTER TABLE workspaces ADD COLUMN repository_id TEXT REFERENCES repositories(id);
+    UPDATE workspaces SET repository_id = repo_id;
+    CREATE TRIGGER workspace_repository_on_insert BEFORE INSERT ON workspaces
+        WHEN NOT EXISTS (SELECT 1 FROM repositories WHERE id = NEW.repository_id AND project_id = NEW.repo_id)
+        BEGIN SELECT RAISE(ABORT, 'repository outside project'); END;
+    CREATE TRIGGER workspace_repository_on_update BEFORE UPDATE OF repo_id, repository_id ON workspaces
+        WHEN NOT EXISTS (SELECT 1 FROM repositories WHERE id = NEW.repository_id AND project_id = NEW.repo_id)
+        BEGIN SELECT RAISE(ABORT, 'repository outside project'); END;
+";
+
+/// Keep a shared short name reserved when a later addition needs a distinct folder too.
+pub(super) const SHORT_NAMES: &str = "ALTER TABLE repositories ADD COLUMN short_name TEXT;";
+
+/// Projects keep their IDs. Move only repositories that still share one with their project, including
+/// ones added by a hub that already split the records. Check foreign keys once both sides have moved.
+pub(super) fn independent_ids(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(
+        "ALTER TABLE workspaces RENAME COLUMN repo_id TO project_id;
+         ALTER TABLE project_tool_servers RENAME COLUMN repo_id TO project_id;
+         DROP INDEX base_images_by_repo;
+         CREATE INDEX base_images_by_project ON base_images(project_id);
+         PRAGMA defer_foreign_keys = ON;",
+    )?;
+    let projects = tx
+        .prepare("SELECT id FROM repositories WHERE id = project_id")?
+        .query_map([], OneValue::read::<String>)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut change = tx.prepare("UPDATE repositories SET id = ?2 WHERE id = ?1")?;
+    let mut workspaces =
+        tx.prepare("UPDATE workspaces SET repository_id = ?2 WHERE project_id = ?1 AND repository_id = ?1")?;
+    let mut images = tx.prepare(
+        "UPDATE base_images SET commits = (
+             SELECT json_group_object(CASE WHEN key = ?1 THEN ?2 ELSE key END, value) FROM json_each(commits)
+         ) WHERE project_id = ?1 AND commits IS NOT NULL",
+    )?;
+    let mut draft = tx.prepare(
+        "UPDATE new_workspace_draft SET draft = json_replace(draft, '$.repository_id', ?2)
+         WHERE json_valid(draft) AND json_extract(draft, '$.repository_id') = ?1",
+    )?;
+    for project in projects {
+        let repository = uuid::Uuid::new_v4().to_string();
+        let ids = [project.as_str(), repository.as_str()];
+        change.execute(ids)?;
+        workspaces.execute(ids)?;
+        images.execute(ids)?;
+        draft.execute(ids)?;
+    }
+    Ok(())
+}

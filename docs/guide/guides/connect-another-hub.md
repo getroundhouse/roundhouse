@@ -2,7 +2,7 @@
 
 Use the hub switcher above Home in the sidebar to choose this device or a saved hub. The workspace list, chats and changes belong to the selected hub. Switching leaves agents running on their own machine, preserves each hub's open panes and drafts in the window, and shows how many workspaces need a look on background hubs.
 
-Add a project to the other machine's hub from here, with `Add project`: pick one of the repositories its GitHub accounts can see, or type the repository's address. Its workspaces clone it. A folder on the other machine can be added only in the app there, since this machine can't see its folders. A background hub's dialogs wait until you switch back to it.
+To add a [project](../concepts/projects.md) to the other machine's hub, click **Add project** and choose one or more repositories its GitHub accounts can see. The hub manages its clones. A folder on the other machine can be added only in the app there, since this machine can't see its folders. A background hub's dialogs wait until you switch back to it.
 
 ## Pair once
 

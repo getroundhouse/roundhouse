@@ -238,7 +238,7 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     let transcript = ui.transcript().unwrap();
     let panel = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.question().unwrap().entity_id());
     let before = panel(&ui);
-    let repo = hub.repos()[0].id.clone();
+    let project = hub.projects()[0].id.clone();
     let mut follow = |shown: &str| {
         let found = |ui: &mut Ui<'_>| format!("the header says {:?}", ui.labels_in("question-header"));
         ui.wait_saying(shown, |ui| ui.shows_label("question-header", shown), found);
@@ -246,7 +246,7 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     hub.tool_servers().remove(&"github".into());
     let replacement = named("github-2", "GitHub, Northwind");
     hub.tool_servers().add(&replacement);
-    hub.tool_servers().set_for_repo(&repo, std::slice::from_ref(&replacement.id));
+    hub.tool_servers().set_for_project(&project, std::slice::from_ref(&replacement.id));
     follow("Create issue · GitHub, Northwind");
     hub.tool_servers().remove(&"github-2".into());
     follow("Create issue · GitHub_Northwind");
@@ -267,8 +267,8 @@ fn asked_to_remove(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
         [command("msg-1", "toolu-1", REMOVAL, Some(says_its_for)), request.into()],
     );
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::WaitingApproval, events);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the request", |ui| ui.shows_label("question-given", REMOVAL));

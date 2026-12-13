@@ -1,6 +1,5 @@
-//! The worker's clones of the repositories it's told of by their address, shared by every worker its provider runs on
-//! the machine. Each is made in a folder where nothing looks for a clone and moved into place once whole, so one a stop
-//! cut short is never taken for whole.
+//! Workers share managed clones on the same machine. An add can also clone into a folder the person chose.
+//! Both move a clone into place only once Git has finished, so a retry cannot adopt a partial checkout.
 
 mod archive;
 #[cfg(test)]
@@ -11,4 +10,5 @@ mod place;
 mod tests;
 
 pub(crate) use archive::{capture_archived, restore_archived};
+pub(crate) use making::clone_repository;
 pub(crate) use place::Clones;

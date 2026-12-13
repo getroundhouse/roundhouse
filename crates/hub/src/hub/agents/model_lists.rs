@@ -327,7 +327,14 @@ mod tests {
 
     fn key(cli_version: Option<&str>) -> ModelListKey {
         let cli_version = cli_version.map(|v| serde_json::from_value(v.into()).unwrap());
-        ModelListKey { agent: AgentKind::Codex, repo: "r".into(), provider: "local".into(), account: None, cli_version }
+        ModelListKey {
+            repository: None,
+            agent: AgentKind::Codex,
+            project: "r".into(),
+            provider: "local".into(),
+            account: None,
+            cli_version,
+        }
     }
 
     fn held(lists: &ModelLists, key: &ModelListKey, lookup: ModelLookup, answered: bool) {

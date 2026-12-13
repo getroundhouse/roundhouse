@@ -28,6 +28,10 @@ pub enum ClientRequest {
     HubUpdateTo(admin::HubUpdateTo),
     HubConfigure(admin::HubConfigure),
 
+    ProjectAdd(records::ProjectAdd),
+    CheckProjectFolder(records::CheckProjectFolder),
+    ProjectProgress(records::ProjectProgress),
+    ProjectRename(records::ProjectRename),
     RepoAdd(records::RepoAdd),
     RepoAddLinked(records::RepoAddLinked),
     GithubRepositoryList(github_repositories::GithubRepositoryList),

@@ -6,7 +6,7 @@ use crate::link::{Connect, Link, Lost, Refused, Waits};
 
 /// A link to a real hub, for a test. It goes on connecting while it's held, with no device, as the command line does.
 pub struct OnHub {
-    _link: Link<Via>,
+    link: Link<Via>,
     hub: Hub,
 }
 
@@ -17,7 +17,12 @@ impl OnHub {
         let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
         let link = Link::start_waiting(Via(Box::new(connect)), waits);
         let hub = link.hub();
-        OnHub { _link: link, hub }
+        OnHub { link, hub }
+    }
+
+    /// Drops the current connection and starts another. The hub's round changes when it catches up.
+    pub fn reconnect(&self) {
+        self.link.connect_now();
     }
 
     pub fn hub(&self) -> &Hub {

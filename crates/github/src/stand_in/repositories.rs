@@ -18,6 +18,7 @@ struct Set {
     hidden_from_lookup: BTreeSet<String>,
     only_to: BTreeMap<String, String>,
     private: BTreeSet<String>,
+    pictures: BTreeMap<String, String>,
     served_at: BTreeMap<String, String>,
     failing: bool,
     queries: usize,
@@ -26,6 +27,10 @@ struct Set {
 impl Repositories {
     pub fn set(&self, id: &str, repository: &str) {
         self.0.lock().named.insert(id.to_string(), repository.to_string());
+    }
+
+    pub fn picture(&self, id: &str, url: &str) {
+        self.0.lock().pictures.insert(id.to_owned(), url.to_owned());
     }
 
     pub fn hide(&self, id: &str, hidden: bool) {
@@ -135,6 +140,11 @@ impl Set {
             .take(first)
             .map(|(id, _)| {
                 let mut node = self.repository(id);
+                if query.contains("avatarUrl")
+                    && let Some(url) = self.pictures.get(*id)
+                {
+                    node["owner"] = json!({"avatarUrl":url});
+                }
                 node["isPrivate"] = json!(self.private.contains(*id));
                 node
             })

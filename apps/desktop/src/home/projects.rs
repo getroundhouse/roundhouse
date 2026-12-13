@@ -10,7 +10,7 @@ use gpui_kit::{
     Pixels, ScrollHandle, Styled, Subscription, Window, div, px,
 };
 use look::{InRegion as _, LineText, Placed, Region, RowSize};
-use protocol::model::{RepoId, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
 
 use super::bar;
 use crate::app::AppView;
@@ -21,12 +21,12 @@ use crate::{prompt_cache, reorder};
 /// As a table's rows are. The list places each row by its size, so what's drawn there takes it from here too.
 const ROW_SIZE: RowSize = RowSize::Large;
 /// Wide enough for most names.
-const REPO_WIDTH: Pixels = px(160.0);
+const PROJECT_WIDTH: Pixels = px(160.0);
 
 pub(crate) struct Home {
     pub(crate) search: Entity<InputState>,
-    /// `None` for all repositories.
-    pub(crate) repo: Option<RepoId>,
+    /// `None` for all projects.
+    pub(crate) project: Option<ProjectId>,
     pub(crate) archived: ArchiveFilter,
     pub(crate) sort: Sort,
     /// The list is made again each frame, so it can't keep that itself.
@@ -40,7 +40,7 @@ pub(crate) struct Home {
 /// Changing any of it lists them again at once, even while the order holds.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Showing {
-    pub(super) repo: Option<RepoId>,
+    pub(super) project: Option<ProjectId>,
     pub(super) archived: ArchiveFilter,
     pub(super) sort: Sort,
     pub(super) search: String,
@@ -56,7 +56,7 @@ impl Home {
         });
         Self {
             search,
-            repo: None,
+            project: None,
             archived: ArchiveFilter::Hide,
             sort: Sort::LastActive,
             scroll: ScrollHandle::new(),
@@ -109,7 +109,7 @@ pub(crate) const SORTS: [Sort; 3] = [Sort::LastActive, Sort::Newest, Sort::Name]
 /// The search matches the name or the branch, in any case.
 pub(super) fn listed(
     workspaces: &[Workspace],
-    repo: Option<&RepoId>,
+    project: Option<&ProjectId>,
     archived: ArchiveFilter,
     sort: Sort,
     search: &str,
@@ -123,7 +123,7 @@ pub(super) fn listed(
     let mut listed: Vec<usize> = (0..workspaces.len())
         .filter(|&i| {
             let w = &workspaces[i];
-            repo.is_none_or(|repo| &w.repo_id == repo) && archived.lists(w.status) && matches(w)
+            project.is_none_or(|project| &w.project_id == project) && archived.lists(w.status) && matches(w)
         })
         .collect();
     sort.sort(&mut listed, workspaces);
@@ -141,13 +141,13 @@ pub(crate) struct Rows {
 pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &App) -> Rows {
     let home = &app.home;
     let showing = Showing {
-        repo: app.home_repo().cloned(),
+        project: app.home_project().cloned(),
         archived: home.archived,
         sort: home.sort,
         search: home.search.read(cx).value().to_string(),
     };
     let workspaces = app.records().workspaces();
-    let mut listed = listed(workspaces, showing.repo.as_ref(), home.archived, home.sort, &showing.search);
+    let mut listed = listed(workspaces, showing.project.as_ref(), home.archived, home.sort, &showing.search);
     if let Some(held) = home.hold.held(&showing, cx.background_executor().now()) {
         reorder::keep_held(&mut listed, workspaces, held);
     }
@@ -189,7 +189,7 @@ pub(crate) fn page(app: &AppView, rows: Rows, window: &Window, cx: &mut Context<
 fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Context<AppView>) -> AnyElement {
     let muted = look::colors(cx).text_muted;
     let Standing { signal, work, needs_a_look } = standing(app, workspace, cx);
-    let repo = app.repo(&workspace.repo_id).map_or_default(|r| r.name.clone());
+    let project = app.project(&workspace.project_id).map_or_default(|r| r.name.clone());
     let its_chats = app.records().sessions(&workspace.id).iter().filter(|_| prompt_cache::told_of(workspace));
     let expiring = prompt_cache::soonest_expiring(app.records(), its_chats, look::now_ms(cx))
         .map(|left_ms| line_text.detail.set(div().flex_none().text_color(muted).child(look::expires_in(left_ms))));
@@ -209,7 +209,7 @@ fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Cont
         )
         .children(expiring)
         .children(lines)
-        .child(line_text.detail.set(div().flex_none().w(REPO_WIDTH).truncate().text_color(muted).child(repo)))
+        .child(line_text.detail.set(div().flex_none().w(PROJECT_WIDTH).truncate().text_color(muted).child(project)))
         .child(row_button(app, workspace, &line_text.detail, cx));
     // In from the pane's edges, as a list's rows are, since the list places each row itself.
     div().w_full().px(look::ROWS_INSET).child(row).into_any_element()

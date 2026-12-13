@@ -3,7 +3,7 @@ use gpui_kit::{AppContext as _, Context, Window};
 use in_view::InView;
 use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore};
-use protocol::model::{Repo, RepoId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{Project, ProjectId, WorkspaceId, WorkspaceStatus};
 
 use super::super::AppView;
 use super::{in_view, made};
@@ -70,22 +70,22 @@ impl AppView {
         cx.notify();
     }
 
-    /// Home's repository while Home shows, or else the selected workspace's, or the first repository.
-    pub fn current_repo(&self) -> Option<RepoId> {
-        let home = self.home_repo().filter(|_| self.home_showing());
+    /// Home's project while Home shows, or else the selected workspace's, or the first project.
+    pub fn current_project(&self) -> Option<ProjectId> {
+        let home = self.home_project().filter(|_| self.home_showing());
         let selected = self.selected().and_then(|id| self.records.workspace(id));
-        let selected = selected.map(|w| &w.repo_id);
-        home.or(selected).or_else(|| self.records.repos().first().map(|r| &r.id)).cloned()
+        let selected = selected.map(|w| &w.project_id);
+        home.or(selected).or_else(|| self.records.projects().first().map(|r| &r.id)).cloned()
     }
 
     pub(crate) fn new_workspace_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(repo) = self.current_repo() {
-            self.open_new_workspace(repo, window, cx);
+        if let Some(project) = self.current_project() {
+            self.open_new_workspace(project, window, cx);
         }
     }
 
-    pub(crate) fn repo(&self, id: &RepoId) -> Option<&Repo> {
-        self.records.repo(id)
+    pub(crate) fn project(&self, id: &ProjectId) -> Option<&Project> {
+        self.records.project(id)
     }
 
     /// One on its way back shows once it's there.
@@ -112,7 +112,7 @@ impl AppView {
             return Err(Box::new(request));
         }
         let asked_from = self.in_view();
-        self.set_busy(Busy::Creating(request.repo.clone()), cx);
+        self.set_busy(Busy::Creating(request.project.clone()), cx);
         cx.notify();
         // Once what Create had the hub keep is kept, so the hub makes the workspace from what was asked for.
         let asked =

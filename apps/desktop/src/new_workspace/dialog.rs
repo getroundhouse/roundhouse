@@ -14,7 +14,7 @@ use keeping::Keeping;
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, RepoId};
+use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, ProjectId, RepositoryId};
 use protocol::prompt::Prompt;
 
 use super::{Request, keeping};
@@ -26,7 +26,7 @@ const WIDTH: Pixels = px(720.0);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Offer {
-    pub(crate) repos: Vec<(RepoId, String)>,
+    pub(crate) projects: Vec<(ProjectId, String)>,
     pub(crate) can_create: bool,
     pub(crate) agents: Agents,
     pub(crate) models: ModelsOffered,
@@ -38,7 +38,7 @@ pub(crate) struct ModelsOffered(pub(crate) Snapshot);
 
 impl PartialEq for ModelsOffered {
     fn eq(&self, other: &Self) -> bool {
-        !self.0.changes_since(&other.0).model_lists()
+        !self.0.changes_since(&other.0).model_lists() && self.0.all_repositories() == other.0.all_repositories()
     }
 }
 
@@ -54,7 +54,8 @@ pub(crate) enum DialogEvent {
 
 pub struct NewWorkspaceDialog {
     pub(super) model_lookup: client_ui::FollowedModels,
-    pub(super) repo: RepoId,
+    pub(super) project: ProjectId,
+    pub(super) repository: Option<RepositoryId>,
     pub(super) offer: Offer,
     pub(super) prompt: Entity<TextareaState>,
     pub(super) dictation: Entity<dictation_ui::Field>,
@@ -113,14 +114,14 @@ impl NewWorkspaceDialog {
     fn dictation_about(&self, cx: &App) -> dictation_ui::About {
         let typed = self.prompt.read(cx).text().to_string();
         let attached = self.attached.names();
-        let chosen_repo = self.offer.repos.iter().find(|(id, _)| id == &self.repo).map(|(_, name)| name.as_str());
-        let repos = self.offer.repos.iter().map(|(_, name)| name.as_str()).collect();
-        let field = Field::NewWorkspace { typed: &typed, attached: &attached, chosen_repo, repos };
+        let chosen_repo = self.offer.projects.iter().find(|(id, _)| id == &self.project).map(|(_, name)| name.as_str());
+        let projects = self.offer.projects.iter().map(|(_, name)| name.as_str()).collect();
+        let field = Field::NewWorkspace { typed: &typed, attached: &attached, chosen_repo, repos: projects };
         dictation_ui::About::new(dictation_ui::Within::default(), field.picked())
     }
 
     pub(crate) fn new(
-        repo: RepoId,
+        project: ProjectId,
         offer: Offer,
         keeping: Keeping,
         window: &mut Window,
@@ -158,7 +159,8 @@ impl NewWorkspaceDialog {
         });
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
         Self {
-            repo,
+            project,
+            repository: None,
             offer,
             prompt,
             model_lookup: client_ui::FollowedModels::default(),
@@ -182,13 +184,29 @@ impl NewWorkspaceDialog {
         }
     }
 
-    pub(crate) fn set_repo(&mut self, repo: RepoId, cx: &mut Context<Self>) {
-        if repo != self.repo {
-            self.repo = repo;
+    pub(crate) fn set_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+        if project != self.project {
+            self.project = project;
+            self.repository = None;
             self.follow_models(false, cx);
             self.keep(true, cx);
             cx.notify();
         }
+    }
+
+    pub(super) fn selected_repository(&self) -> Option<RepositoryId> {
+        let mut repos = self.offer.models.0.repositories(&self.project);
+        self.repository
+            .clone()
+            .filter(|id| repos.any(|repo| repo.id == *id))
+            .or_else(|| self.offer.models.0.repositories(&self.project).next().map(|repo| repo.id.clone()))
+    }
+
+    pub(super) fn select_repository(&mut self, id: RepositoryId, cx: &mut Context<Self>) {
+        self.repository = Some(id);
+        self.follow_models(false, cx);
+        self.keep(true, cx);
+        cx.notify();
     }
 
     pub(super) fn create(&mut self, cx: &mut Context<Self>) {
@@ -206,8 +224,8 @@ impl NewWorkspaceDialog {
             && self.base_agent().is_none_or(|agent| !agent.discovers_models() || self.selection_available())
     }
 
-    /// Keeps the repository, model and effort for the next workspace. The hub goes on keeping what's asked for until
-    /// the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears of.
+    /// Keeps the project, repository, model and effort for the next workspace. The hub goes on keeping what's asked for
+    /// until the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears of.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
         if self.base_agent().is_some_and(AgentDescription::discovers_models) {
             (self.model, self.effort) = self.to_run();
@@ -217,14 +235,14 @@ impl NewWorkspaceDialog {
         let text = self.prompt.read(cx).text().to_string();
         self.dictation.update(cx, |field, cx| field.sent(dictation_ui::Within::default(), text.clone(), cx));
         self.prompt.update(cx, |field, cx| field.set_value("", window, cx));
-        let (repo, (model, effort)) = (self.repo.clone(), self.to_run());
+        let (project, (model, effort)) = (self.project.clone(), self.to_run());
         let mode = self.mode.take();
         let files = self.attached.take();
         let coming_back = self.stop_bringing_back();
         cx.notify();
         let agent = self.chosen_agent.unwrap_or_else(|| self.offer.agents.for_new_chat());
         let prompt = Prompt::carrying(text, files);
-        Request { repo, prompt, coming_back, agent, model, effort, mode, made_of }
+        Request { project, prompt, coming_back, agent, model, effort, mode, made_of }
     }
 
     /// Puts `prompt` back in the dialog, before anything typed or attached since, so nothing is lost. Files still
@@ -293,7 +311,7 @@ impl NewWorkspaceDialog {
         self.mode = if planning { self.base_agent().and_then(AgentDescription::plan_mode) } else { None };
     }
 
-    /// The line under the repository is the edge too. In plan mode a dialog's own line would hardly show on copper.
+    /// The line under the project is the edge too. In plan mode a dialog's own line would hardly show on copper.
     pub(super) fn colors(&self, cx: &App) -> (Hsla, Hsla) {
         plan_mode::colors(self.planning(), look::colors(cx).edge, cx)
     }
@@ -313,8 +331,8 @@ impl Focusable for NewWorkspaceDialog {
 
 #[cfg(any(test, feature = "testing"))]
 impl NewWorkspaceDialog {
-    pub fn repo(&self) -> &RepoId {
-        &self.repo
+    pub fn project(&self) -> &ProjectId {
+        &self.project
     }
 
     pub fn prompt_text(&self, cx: &App) -> String {

@@ -89,8 +89,15 @@ impl TestHub {
 
     /// Offers `catalog` for `agent` in every repository currently on this hub, on the local provider.
     pub fn offer_models(&self, agent: AgentKind, catalog: &ModelCatalog) {
-        for repo in self.repos() {
-            let key = ModelListKey { agent, repo: repo.id, provider: "local".into(), account: None, cli_version: None };
+        for repo in self.repositories() {
+            let key = ModelListKey {
+                repository: Some(repo.id),
+                agent,
+                project: repo.project_id,
+                provider: "local".into(),
+                account: None,
+                cli_version: None,
+            };
             let list = ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() };
             self.add_model_list(list, Some(catalog.clone()));
         }

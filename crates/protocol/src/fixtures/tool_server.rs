@@ -1,6 +1,7 @@
-use super::{repo, session, workspace};
+use super::{project, session, workspace};
 use crate::model::{
-    Records, Repo, Rev, ToolServer, ToolServerAuth, ToolServerHeader, ToolServerName, ToolServerUrl, ToolSignInStatus,
+    Project, Records, Rev, ToolServer, ToolServerAuth, ToolServerHeader, ToolServerName, ToolServerUrl,
+    ToolSignInStatus,
 };
 
 #[expect(clippy::unwrap_used, reason = "Authorization is a header a key can be sent in")]
@@ -16,11 +17,11 @@ pub fn tool_server(id: &str) -> ToolServer {
 }
 
 /// What a hub with `tool_servers` lists, with the chat `s` in the workspace `w` of the project `r`, as [`session`],
-/// [`workspace`] and [`repo`] make them, since a chat has the servers its project has. The project has each of them.
+/// [`workspace`] and [`project`] make them, since a chat has the servers its project has. The project has each of them.
 pub fn chat_with_tool_servers(tool_servers: Vec<ToolServer>) -> Records {
     let ids = tool_servers.iter().map(|server| server.id.clone()).collect();
     Records {
-        repos: vec![Repo { tool_servers: Some(ids), ..repo("r") }],
+        projects: vec![Project { tool_servers: Some(ids), ..project("r") }],
         workspaces: vec![workspace("w")],
         sessions: vec![session("s")],
         tool_servers,

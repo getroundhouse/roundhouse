@@ -47,6 +47,8 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     assert_eq!(after, before, "the chat's record, its revision and all");
     assert_eq!(account_after, Some(account), "the account's record, its revision and all");
     assert_eq!(limits_after, limits, "and its limits");
+    let [local] = all_after.providers.as_slice() else { panic!("the local provider") };
+    assert!(local.rev > all_before.rev, "the new hub published the local provider again");
     assert_eq!(kept(all_after), kept(all_before), "every record the hub keeps, revisions and all");
     let expired = events.iter().filter(|e| matches!(e.body, EventBody::CacheExpired { .. }));
     assert_eq!(expired.count(), 1, "the hub that came back knows when the request before was sent");
@@ -64,8 +66,11 @@ fn wait_for_something_cached(client: &Connection, session: &SessionId) {
     });
 }
 
-/// The records without the list's own revision and its observations: the hub that comes back gives each record a newer
-/// revision, and reads the workspace's lines again as it takes on its worker.
-fn kept(records: Records) -> Records {
+/// At startup the hub republishes the configured providers and reads observations again as it takes on its workers.
+/// Compare the providers too, apart from those fresh revisions and the revision of the list itself.
+fn kept(mut records: Records) -> Records {
+    for provider in &mut records.providers {
+        provider.rev = Rev::default();
+    }
     Records { observations: Vec::new(), rev: Rev::default(), ..records }
 }

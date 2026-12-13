@@ -18,9 +18,9 @@ use crate::support::{CLAUDE_STARTS_WITH, Ui, sidebar_row, with_a_chat};
 
 fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     (hub, ui)
 }
 
@@ -61,7 +61,7 @@ fn a_prompt_the_hub_couldnt_give_the_new_chat_whole_goes_back_to_the_dialog(cx: 
 
 fn create(ui: &mut Ui<'_>, prompt: Prompt<FileToSend>) {
     let chosen = (Some(CLAUDE_STARTS_WITH.0), Some(CLAUDE_STARTS_WITH.1));
-    let request = Request::new(ui.first_repo_id(), prompt, AgentKind::Claude, chosen, None);
+    let request = Request::new(ui.first_project_id(), prompt, AgentKind::Claude, chosen, None);
     let view = ui.view.clone();
     ui.cx.update_entity(&view, |v, cx| v.create_workspace(request, cx)).unwrap();
 }
@@ -120,9 +120,9 @@ fn a_prompt_the_new_chat_couldnt_be_sent_goes_to_its_composer_which_shows_though
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let first = with_a_chat(&hub, &repo, "ledger");
-    let second = with_a_chat(&hub, &repo, "points");
+    let project = hub.project("signals");
+    let first = with_a_chat(&hub, &project, "ledger");
+    let second = with_a_chat(&hub, &project, "points");
     let files = tempfile::tempdir().unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the second workspace", |ui| ui.view().selected() == Some(&second) && ui.pane().is_some());

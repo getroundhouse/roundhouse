@@ -133,3 +133,35 @@ fn workspace_listed() -> WorkspaceObservations {
     let observation = Observation::WorkspaceLines { workspace_id: "w".into(), lines, rev: Rev::new(3) };
     WorkspaceObservations { workspace_id: "w".into(), observations: vec![observation], rev: Rev::new(11) }
 }
+
+#[test]
+fn a_provider_and_its_declaration_keep_their_form_on_the_hub_feed() {
+    use protocol::client::HubNotice;
+    use protocol::model::{ConfiguredProvider, ProviderDeclaration, ProviderStatus};
+    use protocol::provider::{Capabilities, WorkerEnvironment};
+
+    let provider = ConfiguredProvider {
+        name: "cloud".into(),
+        is_default: true,
+        status: ProviderStatus::Connected,
+        rev: Rev::new(3),
+    };
+    keeps_its_form(
+        &HubNotice::Provider(provider),
+        r#"{"notice":"provider","name":"cloud","is_default":true,"status":"connected","rev":3}"#,
+    );
+    let value =
+        ProviderDeclaration { capabilities: Capabilities::default(), environment: WorkerEnvironment::default() };
+    let declaration = Observation::ProviderDeclared {
+        name: "cloud".into(),
+        declaration: Observed::Current { value },
+        rev: Rev::new(2),
+    };
+    keeps_its_form(
+        &HubNotice::Observation(declaration),
+        concat!(
+            r#"{"notice":"observation","kind":"provider_declared","name":"cloud","declaration":{"freshness":"current","#,
+            r#""value":{"capabilities":{"targets":[],"features":[]},"environment":{"filesystem":"separate","clones":"ephemeral"}}},"rev":2}"#
+        ),
+    );
+}

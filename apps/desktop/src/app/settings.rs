@@ -11,9 +11,13 @@ pub(super) struct Shown {
 }
 
 impl AppView {
-    pub(super) fn settings_of_hub(&self) -> OfHub {
+    pub(super) fn settings_of_hub(&self, cx: &Context<Self>) -> OfHub {
         let asking = self.feed().filter(|_| self.is_connected()).map(|feed| Asking { hub: self.linked.clone(), feed });
-        OfHub { records: self.records.clone(), asking, tool_sign_in: self.tool_sign_in.clone() }
+        let this = cx.weak_entity();
+        let manage = std::rc::Rc::new(move |id, window: &mut Window, cx: &mut gpui_kit::App| {
+            let _ = this.update(cx, |this, cx| this.manage_repositories(Some(id), window, cx));
+        });
+        OfHub { manage, records: self.records.clone(), asking, tool_sign_in: self.tool_sign_in.clone() }
     }
 
     pub(super) fn settings_open(&self) -> bool {
@@ -24,9 +28,15 @@ impl AppView {
         self.open_settings_at(None, window, cx);
     }
 
-    /// Settings already showing stays at the page it's on.
+    /// Opening Settings again keeps the current page unless the caller names one.
     pub(crate) fn open_settings_at(&mut self, page: Option<PageId>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings_open() {
+        if let Some(shown) = &self.settings {
+            if page.is_some() && shown.chosen.read(cx) != &page {
+                shown.chosen.update(cx, |chosen, cx| {
+                    *chosen = page;
+                    cx.notify();
+                });
+            }
             return;
         }
         self.settings = Some(Shown { focus_before: window.focused(cx), chosen: cx.new(|_| page) });
