@@ -100,6 +100,11 @@ impl Attempts<AskReply> {
     ) -> Result<Option<Attempt<'_, AskReply>>, ApiError> {
         let caller = Some(session.as_str());
         let policy = policy(ask.durable_method(), operation_id, ask.retry())?;
+        // A start's follow identifies it even if the worker asks with different settings. The store
+        // checks the key again in the transaction that creates the workspace, covering concurrent asks.
+        if matches!(ask, WorkerAsk::StartWorkspace(_)) {
+            return Ok(None);
+        }
         // Reading the same Markdown twice gives its images fresh attachment IDs. The proposal keeps the first copies.
         if let WorkerAsk::Propose(Propose { proposed, call, key: _, images: _, attachments: _ }) = ask {
             return self.enter(caller, policy, operation_id.is_some(), &(proposed, call));

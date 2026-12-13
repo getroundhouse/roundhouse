@@ -17,6 +17,9 @@ impl ProposalView {
             return;
         }
         if proposal.current.number == self.proposal.current.number {
+            if proposal.current.response.is_some() {
+                self.answering.confirmed();
+            }
             self.newest = None;
             self.proposal = proposal;
         } else if self.waits() && (self.in_sight || self.has_unsent(cx)) {

@@ -26,6 +26,26 @@ fn an_answer_sent_again_after_a_failure_is_the_same_request(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn an_answer_seen_after_a_lost_reply_and_then_taken_back_is_a_new_request(cx: &mut TestAppContext) {
+    let (view, asked) = view(cx);
+    view.update(cx, |view, cx| {
+        view.choose(0, Some(OptionPlace(1)), cx);
+        view.send(cx);
+    });
+    until_heard(1, &view, &asked, cx);
+
+    view.update(cx, |view, cx| {
+        view.set_proposal(answered(), cx);
+        view.set_proposal(protocol::fixtures::proposal("p").into(), cx);
+        view.send(cx);
+    });
+    until_heard(2, &view, &asked, cx);
+    let asked = answers(&asked);
+    assert_eq!(asked[1].chosen, asked[0].chosen);
+    assert_ne!(asked[1].client_request_id, asked[0].client_request_id);
+}
+
+#[gpui_kit::test]
 fn an_answer_changed_after_a_failure_is_a_new_request(cx: &mut TestAppContext) {
     let (view, asked) = view(cx);
 
