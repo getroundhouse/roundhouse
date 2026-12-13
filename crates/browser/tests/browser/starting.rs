@@ -71,8 +71,7 @@ struct Record(PathBuf);
 
 impl Record {
     fn lines(&self) -> Vec<Value> {
-        let read = fs::read_to_string(&self.0).unwrap_or_default();
-        read.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+        browser::testing::stand_in_record(&self.0).unwrap()
     }
 
     fn starts(&self) -> Vec<Vec<String>> {
