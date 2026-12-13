@@ -3,7 +3,7 @@ use std::time::Duration;
 use client_core::Connection;
 use client_endpoint::{ClientKey, Route};
 
-use super::Running;
+use super::{Running, WITHIN};
 
 // A device connected to several hubs at once, and pairing with one while connected to another, only through their
 // relays, as `Route::RelaysOnly` says why. A relay passes a key's packets to the one endpoint that last took the key's
@@ -32,6 +32,23 @@ fn answers(connection: &Connection) -> bool {
     let (connection, (answered, answer)) = (connection.clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || answered.send(connection.hub_status().is_ok()));
     answer.recv_timeout(ANSWERS_WITHIN).unwrap_or(false)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
+    let mut running = Running::start().await;
+    let key = ClientKey::make();
+    let device = connected(&paired(&running, &key).await, &key).await;
+
+    // The client accepts a disconnect during shutdown. Check separately that the hub actually exited.
+    let requests = std::thread::spawn(move || {
+        device.pairing_start().unwrap();
+        device.hub_status().unwrap();
+        device.hub_shutdown().unwrap();
+    });
+    waiting::task::until(WITHIN, "the paired device's requests never finished", || requests.is_finished()).await;
+    requests.join().unwrap();
+    running.stopped();
 }
 
 /// Whether the second hub is on the first's relay or its own relay, the device stays connected to both.
