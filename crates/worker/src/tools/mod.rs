@@ -20,6 +20,7 @@ mod follows;
 mod http;
 mod input;
 mod mcp;
+mod project;
 mod proposals;
 mod proxy;
 mod pull_request;

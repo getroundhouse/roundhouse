@@ -39,6 +39,7 @@ mod interactions;
 mod model_lists;
 mod observations;
 mod outputs;
+mod projects;
 mod prompts;
 mod proposals;
 mod provider_messages;

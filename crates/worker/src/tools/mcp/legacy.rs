@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::super::{browser, computer, diff_comments, follows, proposals, pull_request};
+use super::super::{browser, computer, diff_comments, follows, project, proposals, pull_request};
 use super::wire::{Code, Headers, RpcError, Said, agrees, listed, unsupported};
 use super::{Called, Served};
 use crate::asks::Asks;
@@ -65,6 +65,7 @@ async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Resu
         Some(proposals::REVISE) => proposals::revise(asks, caller, params).await,
         Some(proposals::WITHDRAW) => proposals::withdraw(asks, caller, params).await,
         Some(proposals::GET) => proposals::get(asks, session_id, params).await,
+        Some(project::NAME) => project::call(asks, session_id).await,
         Some(follows::FOLLOW) => follows::follow(asks, session_id, params).await,
         Some(follows::STOP) => follows::stop(asks, session_id, params).await,
         _ => {

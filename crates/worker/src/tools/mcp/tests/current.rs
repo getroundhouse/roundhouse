@@ -52,6 +52,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         proposals::REVISE,
         proposals::WITHDRAW,
         proposals::GET,
+        project::NAME,
     ];
     assert_eq!(names(&answer), all);
     assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);

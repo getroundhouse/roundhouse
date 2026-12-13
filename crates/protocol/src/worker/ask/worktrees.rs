@@ -95,6 +95,7 @@ impl Answer for WorktreeRemoval {
             | AskReply::Worktrees(_)
             | AskReply::DiffComments(_)
             | AskReply::Proposal(_)
+            | AskReply::ProjectRead(_)
             | AskReply::ToolServer(_)
             | AskReply::ToolAccess(_)
             | AskReply::Browser(_)

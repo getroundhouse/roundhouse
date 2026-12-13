@@ -1,5 +1,5 @@
 #[cfg(test)]
-use super::{diff_comments, follows, proposals, pull_request};
+use super::{diff_comments, follows, project, proposals, pull_request};
 #[cfg(test)]
 use crate::asks::Asks;
 

@@ -82,6 +82,7 @@ impl Hub {
             WorkerAsk::ReadProposal(asked) => {
                 self.read_proposal_revision(&session_id, asked).await.map(AskReply::Proposal)
             }
+            WorkerAsk::ReadProject => self.project_for_agent(workspace_id).await.map(AskReply::ProjectRead),
             WorkerAsk::DiffComments => {
                 let comments = self.comment_list(workspace_id.clone()).await?;
                 Ok(AskReply::DiffComments(DiffComments { comments }))
