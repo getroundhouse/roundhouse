@@ -1,11 +1,11 @@
-//! Clients admitted by key, listed in `dialing::client_list` on disk, or in a map in a hub that keeps everything in
-//! memory.
+//! Clients admitted by key, listed in `hub_endpoint::client_list` on disk, or in a map in a hub that keeps everything
+//! in memory.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use dialing::client_list::Listed;
+use hub_endpoint::client_list::Listed;
 use parking_lot::Mutex;
 use protocol::client::ApiError;
 
@@ -42,7 +42,7 @@ impl AuthorizedClients {
 
     pub(crate) async fn read(&self) -> Result<Vec<Listed>, ApiError> {
         match &self.backing {
-            Backing::Disk(path) => on_disk(path, dialing::client_list::read).await,
+            Backing::Disk(path) => on_disk(path, hub_endpoint::client_list::read).await,
             Backing::Memory(list) => {
                 Ok(list.0.lock().iter().map(|(key, name)| Listed { key: key.clone(), name: name.clone() }).collect())
             }
@@ -51,14 +51,16 @@ impl AuthorizedClients {
 
     pub(crate) async fn remove(&self, key: String) -> Result<bool, ApiError> {
         match &self.backing {
-            Backing::Disk(path) => on_disk(path, move |list| dialing::client_list::remove(list, &key)).await,
+            Backing::Disk(path) => on_disk(path, move |list| hub_endpoint::client_list::remove(list, &key)).await,
             Backing::Memory(list) => Ok(list.0.lock().remove(&key).is_some()),
         }
     }
 
     pub(crate) async fn set_name(&self, key: String, name: String) -> Result<(), ApiError> {
         match &self.backing {
-            Backing::Disk(path) => on_disk(path, move |list| dialing::client_list::set_name(list, &key, &name)).await,
+            Backing::Disk(path) => {
+                on_disk(path, move |list| hub_endpoint::client_list::set_name(list, &key, &name)).await
+            }
             Backing::Memory(list) => {
                 list.list(&key, &name);
                 Ok(())
@@ -68,7 +70,7 @@ impl AuthorizedClients {
 
     pub(crate) async fn name_of(&self, key: String) -> Result<Option<String>, ApiError> {
         match &self.backing {
-            Backing::Disk(path) => on_disk(path, move |list| dialing::client_list::name_of(list, &key)).await,
+            Backing::Disk(path) => on_disk(path, move |list| hub_endpoint::client_list::name_of(list, &key)).await,
             Backing::Memory(list) => Ok(list.0.lock().get(&key).cloned()),
         }
     }
@@ -76,7 +78,7 @@ impl AuthorizedClients {
 
 async fn on_disk<T: Send + 'static>(
     path: &Path,
-    work: impl FnOnce(&Path) -> Result<T, dialing::DialError> + Send + 'static,
+    work: impl FnOnce(&Path) -> Result<T, hub_endpoint::EndpointError> + Send + 'static,
 ) -> Result<T, ApiError> {
     let list = path.to_path_buf();
     tokio::task::spawn_blocking(move || work(&list))

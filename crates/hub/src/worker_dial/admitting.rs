@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use client_endpoint::{Incoming, read_frame, write_frame};
-use dialing::{HubEndpoint, remote_key};
+use connection_iroh::{Incoming, read_frame, remote_key, write_frame};
+use hub_endpoint::HubEndpoint;
 use protocol::client::{ApiError, ErrorCode, Outcome};
 use protocol::dialing::{Admission, Admitted, CLIENT_ALPN, PAIR_ALPN};
 use tokio::sync::mpsc;

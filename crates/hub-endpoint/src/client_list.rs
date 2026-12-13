@@ -6,12 +6,11 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use client_endpoint::NOT_LISTED;
 use iroh::endpoint::{AfterHandshakeOutcome, Connection, EndpointHooks, VarInt};
-use protocol::dialing::CLIENT_ALPN;
+use protocol::dialing::{CLIENT_ALPN, NOT_LISTED};
 use tracing::{info, warn};
 
-use crate::DialError;
+use crate::EndpointError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
@@ -19,9 +18,10 @@ pub struct Listed {
     pub name: String,
 }
 
-/// A `name` with a control character in it, which would break the file's lines, or none, is [`DialError::ClientList`].
-pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
-    let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
+/// A `name` with a control character in it, which would break the file's lines, or none, is
+/// [`EndpointError::ClientList`].
+pub fn add(path: &Path, key: &str, name: &str) -> Result<(), EndpointError> {
+    let failed = |why: String| EndpointError::ClientList { path: path.to_path_buf(), why };
     check(path, key, name)?;
     if let Some(dir) = path.parent() {
         private_files::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
@@ -37,8 +37,8 @@ pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
 
 /// Lists `key` under `name`, replacing the name it was listed under, in one rewrite under one lock, so a connected
 /// client is never off the list meanwhile. The same rules for `name` as [`add`].
-pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
-    let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
+pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), EndpointError> {
+    let failed = |why: String| EndpointError::ClientList { path: path.to_path_buf(), why };
     check(path, key, name)?;
     if let Some(dir) = path.parent() {
         private_files::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
@@ -72,8 +72,8 @@ pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
 
 /// Takes `key` off the list at `path`, and returns whether it was there. Whoever removes a key closes what it has open,
 /// which the list doesn't do.
-pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {
-    let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
+pub fn remove(path: &Path, key: &str) -> Result<bool, EndpointError> {
+    let failed = |why: String| EndpointError::ClientList { path: path.to_path_buf(), why };
     let _locked = Locked::take(path).map_err(|e| failed(e.to_string()))?;
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -93,13 +93,13 @@ pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {
 }
 
 /// Whether `key` and `name` can be a line of the list: neither is empty, and neither would make two lines of one.
-fn check(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
+fn check(path: &Path, key: &str, name: &str) -> Result<(), EndpointError> {
     if name.trim().is_empty()
         || name.chars().any(char::is_control)
         || key.is_empty()
         || key.contains(char::is_whitespace)
     {
-        return Err(DialError::ClientList {
+        return Err(EndpointError::ClientList {
             path: path.to_path_buf(),
             why: format!("{name:?} can't be a client's name"),
         });
@@ -112,8 +112,8 @@ fn is_key(key: &str, line: &str) -> bool {
 }
 
 /// Every client on the list at `path`, in the order listed. A list that isn't there has none.
-pub fn read(path: &Path) -> Result<Vec<Listed>, DialError> {
-    let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
+pub fn read(path: &Path) -> Result<Vec<Listed>, EndpointError> {
+    let failed = |why: String| EndpointError::ClientList { path: path.to_path_buf(), why };
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(parse(&text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -121,7 +121,7 @@ pub fn read(path: &Path) -> Result<Vec<Listed>, DialError> {
     }
 }
 
-pub fn name_of(path: &Path, key: &str) -> Result<Option<String>, DialError> {
+pub fn name_of(path: &Path, key: &str) -> Result<Option<String>, EndpointError> {
     Ok(read(path)?.into_iter().find(|listed| listed.key == key).map(|listed| listed.name))
 }
 
@@ -175,7 +175,7 @@ impl EndpointHooks for OnTheList {
         if connection.alpn() != CLIENT_ALPN {
             return AfterHandshakeOutcome::Accept;
         }
-        let key = connection.remote_id().to_string();
+        let key = connection_iroh::remote_key(connection);
         let path = self.path.clone();
         let wanted = key.clone();
         let listed = tokio::task::spawn_blocking(move || is_listed(&path, &wanted))

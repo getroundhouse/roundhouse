@@ -1,0 +1,30 @@
+[package]
+name = "hub-endpoint"
+description = "The iroh endpoints a hub listens on, its key and address files, and the list of clients it admits."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# Only the hub asks its router for port mapping. Leave it off for local stand-ins and the phone.
+portmapper = ["iroh/portmapper"]
+
+[dependencies]
+base64.workspace = true
+connection-iroh.workspace = true
+iroh.workspace = true
+private-files.workspace = true
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+client-endpoint.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

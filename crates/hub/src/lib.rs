@@ -42,7 +42,6 @@ mod watchers;
 mod worker_dial;
 mod worker_link;
 
-pub use dialing::Relays;
 pub use github::GithubConfig;
 #[cfg(any(test, feature = "testing"))]
 pub use github::{
@@ -50,6 +49,7 @@ pub use github::{
     PullRequestState as GithubPullRequestState, PullRequests as GithubPullRequests, Repositories as GithubRepositories,
     Script as GithubScript, StandIn as GithubStandIn,
 };
+pub use hub_endpoint::Relays;
 #[cfg(any(test, feature = "testing"))]
 pub use tool_sign_in::{
     Asks as ToolServerAsks, AuthorizationPage as ToolServerPage, Gate as ToolServerGate, Person as ToolServerPerson,

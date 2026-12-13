@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
-use client_endpoint::{ClientEndpoint, Connection as Dialed, DialError};
-use dialing::client_list;
+use client_endpoint::{ClientEndpoint, DialError};
+use connection_iroh::Connection as Dialed;
+use hub_endpoint::client_list;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 
 /// The endpoint closes as its link is dropped, so the hub sees the client has gone at once, not once the connection
@@ -177,9 +178,9 @@ mod tests {
         // The other admits this client, so only the key can tell them apart.
         connect_local(&other, "test").unwrap();
         let address_file = |paths: &Paths| paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
-        let address = |paths: &Paths| client_endpoint::address_file::read(&address_file(paths)).unwrap();
+        let address = |paths: &Paths| connection_iroh::address_file::read(&address_file(paths)).unwrap();
         let other_place = protocol::dialing::HubAddress { direct: address(&other).direct, ..address(&paths) };
-        dialing::address_file::write(&address_file(&paths), &other_place).unwrap();
+        hub_endpoint::address_file::write(&address_file(&paths), &other_place).unwrap();
 
         let reached = connect_local(&paths, "test");
 

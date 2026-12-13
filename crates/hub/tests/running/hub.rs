@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use client_core::Connection;
-use dialing::Relays;
+use hub_endpoint::Relays;
 use protocol::dialing::HubAddress;
 use protocol::pairing::PairingLink;
 use protocol::paths::Paths;
@@ -34,7 +34,7 @@ fn keep_this_processs_client_key_apart() {
 fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::JoinHandle<()>, Connection) {
     let config = hub::HubConfig {
         build: protocol::Build::UNSTAMPED,
-        relays: Relays::Named(dialing::RelayUrls::parse(url).unwrap()),
+        relays: Relays::Named(hub_endpoint::RelayUrls::parse(url).unwrap()),
         endpoint_ports: hub::EndpointPorts::PRODUCT,
         worker_exe: root.join("unused-worker"),
         paths: paths.clone(),

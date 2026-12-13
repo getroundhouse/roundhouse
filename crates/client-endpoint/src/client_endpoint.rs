@@ -4,12 +4,13 @@ use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use connection_iroh::{TransportError, address_file, direct_address, loopback_only, no_relay_transport, relay_url};
 use iroh::endpoint::{ConnectOptions, Connection, ConnectionError, RecvStream, SendStream, presets};
-use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl};
+use iroh::{Endpoint, EndpointAddr, RelayMap, RelayMode};
 use protocol::client::Outcome;
-use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, PAIR_ALPN, PairRequest};
+use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest};
 
-use crate::{ClientKey, DialError, address_file, no_relay_transport, not_listed};
+use crate::{ClientKey, DialError};
 
 /// Far longer than a loopback handshake needs, and short enough that a client sent to a gone hub by a stale address
 /// file finds out at once.
@@ -76,8 +77,8 @@ impl ClientEndpoint {
             .transport_config(no_relay_transport(IDLE_WITHIN)?)
             .clear_ip_transports()
             .bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
-            .map_err(|e| DialError::Bind(e.to_string()))?;
-        let endpoint = builder.bind().await.map_err(|e| DialError::Bind(e.to_string()))?;
+            .map_err(|e| TransportError::Bind(e.to_string()))?;
+        let endpoint = builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?;
         Ok(Self { endpoint })
     }
 
@@ -88,12 +89,7 @@ impl ClientEndpoint {
     /// Reads the address file each time, so a hub that came back on another port is found.
     pub async fn dial(&self, address_file: &Path) -> Result<Dialed, DialError> {
         let hub = address_file::read(address_file)?;
-        let named = |e: &dyn std::fmt::Display| DialError::Ticket(e.to_string());
-        let id: EndpointId = hub.key.parse().map_err(|e| named(&e))?;
-        let mut addr = EndpointAddr::new(id);
-        for direct in &hub.direct {
-            addr = addr.with_ip_addr(*direct);
-        }
+        let addr = direct_address(&hub)?;
         open(connect(&self.endpoint, addr, CLIENT_ALPN, HANDSHAKE_WITHIN, ConnectOptions::new()).await?).await
     }
 
@@ -133,8 +129,8 @@ impl PairedEndpoint {
     pub async fn pair(&self, hub: &HubAddress, request: &PairRequest) -> Result<DevicePaired, DialError> {
         let connection = dial_paired(&self.0, hub, PAIR_ALPN).await?;
         let (mut send, mut recv) = connection.open_bi().await.map_err(|e| dial_error(&e))?;
-        crate::write_frame(&mut send, request).await?;
-        let outcome = crate::read_frame::<Outcome<DevicePaired>>(&mut recv).await;
+        connection_iroh::write_frame(&mut send, request).await?;
+        let outcome = connection_iroh::read_frame::<Outcome<DevicePaired>>(&mut recv).await;
         connection.close(0u32.into(), b"paired");
         match outcome? {
             Outcome::Response(paired) => Ok(paired),
@@ -157,8 +153,6 @@ impl PairedEndpoint {
 /// hub with no relay and only loopback addresses, such as a test's hub, is dialed only on loopback, as a worker's hub
 /// is. So the endpoint listens on no other interface.
 async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoint, DialError> {
-    let on_loopback =
-        hub.relay.is_none() && !hub.direct.is_empty() && hub.direct.iter().all(|direct| direct.ip().is_loopback());
     let home = hub.relay.as_deref().map(relay_url).transpose()?;
     let relays = home.map_or_else(RelayMap::empty, RelayMap::from);
     let builder = Endpoint::builder(presets::Minimal)
@@ -166,34 +160,26 @@ async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoin
         .relay_mode(RelayMode::Custom(relays))
         .portmapper_config(iroh::endpoint::PortmapperConfig::Disabled);
     let bound = |builder: iroh::endpoint::Builder, at: Ipv4Addr| {
-        builder.bind_addr(SocketAddr::from((at, 0))).map_err(|e| DialError::Bind(e.to_string()))
+        builder.bind_addr(SocketAddr::from((at, 0))).map_err(|e| TransportError::Bind(e.to_string()))
     };
     let builder = match route {
-        Route::Any if on_loopback => bound(builder.clear_ip_transports(), Ipv4Addr::LOCALHOST)?,
+        Route::Any if loopback_only(hub) => bound(builder.clear_ip_transports(), Ipv4Addr::LOCALHOST)?,
         Route::Any => bound(builder, Ipv4Addr::UNSPECIFIED)?,
         #[cfg(any(test, feature = "testing"))]
         Route::RelaysOnly => builder.clear_ip_transports(),
     };
-    builder.bind().await.map_err(|e| DialError::Bind(e.to_string()))
+    Ok(builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?)
 }
 
 /// Through the relay `hub` names, and the direct addresses, if it names any, as a worker's ticket does. Only a hub with
 /// no relay is dialed directly, so it gets as long as one on loopback, and is kept alive as a worker with no relay is.
 async fn dial_paired(endpoint: &Endpoint, hub: &HubAddress, alpn: &[u8]) -> Result<Connection, DialError> {
-    let id: EndpointId = hub.key.parse().map_err(|e| DialError::Ticket(format!("{e}")))?;
-    let mut addr = EndpointAddr::new(id);
-    for direct in &hub.direct {
-        addr = addr.with_ip_addr(*direct);
-    }
+    let addr = direct_address(hub)?;
     let (addr, within, options) = match hub.relay.as_deref() {
         Some(relay) => (addr.with_relay_url(relay_url(relay)?), RELAYED_HANDSHAKE_WITHIN, ConnectOptions::new()),
         None => (addr, HANDSHAKE_WITHIN, ConnectOptions::new().with_transport_config(no_relay_transport(IDLE_WITHIN)?)),
     };
     connect(endpoint, addr, alpn, within, options).await
-}
-
-fn relay_url(relay: &str) -> Result<RelayUrl, DialError> {
-    relay.parse().map_err(|e| DialError::Ticket(format!("{e}")))
 }
 
 /// Connects to `addr` on `alpn`, within `within`. A hub that refuses the client's key can close the connection before
@@ -211,12 +197,18 @@ async fn connect(
     };
     tokio::time::timeout(within, connecting)
         .await
-        .map_err(|_| DialError::Dial(format!("no handshake within {within:?}")))?
+        .map_err(|_| TransportError::Dial(format!("no handshake within {within:?}")))?
 }
 
 async fn open(connection: Connection) -> Result<Dialed, DialError> {
     let (send, recv) = connection.open_bi().await.map_err(|e| dial_error(&e))?;
     Ok(Dialed { connection, send, recv })
+}
+
+/// Whether the hub closed the connection because it no longer lists this client's key.
+#[must_use]
+pub fn not_listed(error: &ConnectionError) -> bool {
+    matches!(error, ConnectionError::ApplicationClosed(closed) if closed.error_code == NOT_LISTED.into())
 }
 
 /// [`DialError::NotListed`] if the hub closed the connection because it doesn't list the client's key, wherever in the
@@ -229,7 +221,7 @@ fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError {
         }
         cause = error.source();
     }
-    DialError::Dial(error.to_string())
+    TransportError::Dial(error.to_string()).into()
 }
 
 #[cfg(test)]

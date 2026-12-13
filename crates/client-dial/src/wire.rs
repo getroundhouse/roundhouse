@@ -4,7 +4,8 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use client_core::{Ends, Transport};
-use client_endpoint::{Closer, Connection as Dialed, RecvStream, SendStream, not_listed};
+use client_endpoint::{Closer, not_listed};
+use connection_iroh::{Connection as Dialed, RecvStream, SendStream};
 use tokio::runtime::{Handle, Runtime};
 
 /// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once

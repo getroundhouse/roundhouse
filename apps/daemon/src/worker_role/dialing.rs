@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Context;
-use dialing::{Admitted, DialError, WorkerEndpoint};
 use protocol::dialing::WorkerTicket;
 use tracing::{debug, info, warn};
 use worker::DialFailed;
+use worker_endpoint::{Admitted, DialError, WorkerEndpoint};
 
 use crate::runtime::run_to_end;
 use crate::worker_role::{Given, config};
@@ -97,7 +97,7 @@ struct LookingUp {
 impl LookingUp {
     fn again(&self, endpoint: &WorkerEndpoint) -> bool {
         let Some(file) = &self.file else { return false };
-        let address = match client_endpoint::address_file::read(file) {
+        let address = match connection_iroh::address_file::read(file) {
             Ok(address) => address,
             Err(e) => {
                 debug!(name: "hub.address_unread", error = %e, "Couldn't read where the hub is now");
@@ -144,8 +144,8 @@ fn start_detached(on_stdin: Option<&WorkerTicket>, log: &Path) -> anyhow::Result
 /// Closing a connection drops whatever the hub hasn't yet acknowledged, such as what agents said as they stopped, so
 /// shutting this waits, up to [`HUB_HAS_IT_WITHIN`], until the hub has acknowledged all of it.
 struct Holding {
-    send: client_endpoint::SendStream,
-    _connection: client_endpoint::Connection,
+    send: connection_iroh::SendStream,
+    _connection: connection_iroh::Connection,
     acknowledged: Acknowledged,
 }
 
@@ -159,7 +159,7 @@ enum Acknowledged {
 const HUB_HAS_IT_WITHIN: Duration = Duration::from_secs(5);
 
 impl Holding {
-    fn new(send: client_endpoint::SendStream, connection: client_endpoint::Connection) -> Self {
+    fn new(send: connection_iroh::SendStream, connection: connection_iroh::Connection) -> Self {
         Self { send, _connection: connection, acknowledged: Acknowledged::Finishing }
     }
 }

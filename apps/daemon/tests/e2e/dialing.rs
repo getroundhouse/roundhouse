@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::process::{Child, Stdio};
 
-use client_endpoint::{read_frame, write_frame};
-use dialing::{HubEndpoint, LOOPBACK_PORTS, Relays, remote_key};
+use connection_iroh::{read_frame, remote_key, write_frame};
+use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Relays};
 use process::testing::WholeEnvironment;
 use protocol::client::Outcome;
 use protocol::dialing::{Admission, Admitted, Ticket, TicketSecret, WorkerTicket};
@@ -33,7 +33,7 @@ fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
 }
 
 type AdmittedWorker =
-    (client_endpoint::Connection, client_endpoint::SendStream, client_endpoint::RecvStream, String, Admission);
+    (connection_iroh::Connection, connection_iroh::SendStream, connection_iroh::RecvStream, String, Admission);
 
 /// Admitted as instance `i` whatever it says, passing over a connection that ends before it says it, as the hub does.
 /// A worker that gives up on a slow handshake closes a connection the hub may already have accepted.
@@ -49,8 +49,8 @@ async fn admit(hub: &HubEndpoint) -> AdmittedWorker {
 }
 
 async fn call(
-    send: &mut client_endpoint::SendStream,
-    recv: &mut client_endpoint::RecvStream,
+    send: &mut connection_iroh::SendStream,
+    recv: &mut connection_iroh::RecvStream,
     id: u64,
     request: WorkerRequest,
 ) -> WorkerOutcome {
@@ -68,9 +68,9 @@ async fn call(
 pub(crate) struct NextHub {
     runtime: tokio::runtime::Runtime,
     hub: HubEndpoint,
-    _connection: client_endpoint::Connection,
-    send: client_endpoint::SendStream,
-    recv: client_endpoint::RecvStream,
+    _connection: connection_iroh::Connection,
+    send: connection_iroh::SendStream,
+    recv: connection_iroh::RecvStream,
 }
 
 impl NextHub {

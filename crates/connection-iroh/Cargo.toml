@@ -1,0 +1,18 @@
+[package]
+name = "connection-iroh"
+description = "Shared iroh transport settings, hub addresses and the frames peers exchange during admission."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+iroh.workspace = true
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
