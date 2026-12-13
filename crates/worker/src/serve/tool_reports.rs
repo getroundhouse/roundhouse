@@ -41,21 +41,22 @@ impl ToolReports {
         }
     }
 
-    /// A listing may arrive either side of the CLI's own report. Only that report counts as the answer to a reload.
+    /// Tool lists can arrive before or after the CLI reports its servers. Only the server report answers a reload.
     pub(super) async fn next(&mut self, output: &mut mpsc::Receiver<AgentOutput>) -> Option<AgentOutput> {
         loop {
             tokio::select! {
                 item = output.recv() => {
-                    let (servers, details) = match item? {
+                    let item = item?;
+                    let (servers, details) = match item {
                         AgentOutput::Report(Report::ToolServers { servers }) => (servers, false),
                         AgentOutput::Report(Report::ToolServerDetails { servers }) => (servers, true),
-                        other => {
-                            if matches!(other, AgentOutput::Exited { .. }) {
-                                self.reported.clear();
-                                self.sent.clear();
-                            }
-                            return Some(other);
+                        AgentOutput::Exited { .. } => {
+                            self.reported.clear();
+                            self.sent.clear();
+                            return Some(item);
                         }
+                        AgentOutput::Event { .. } | AgentOutput::Delta(_) | AgentOutput::Retrying(_)
+                        | AgentOutput::Report(_) => return Some(item),
                     };
                     self.reported = match &*self.given.lock() {
                         Some(tools) => tools.with_sources(servers),

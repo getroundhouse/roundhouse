@@ -196,10 +196,7 @@ fn sent(h: &Harness) -> Vec<Value> {
     sent.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
-/// The thread is resumed with the servers in its `config`, as it was started. Codex says nothing of one it no longer
-/// has, so that one is left out of what's reported from then.
-#[tokio::test]
-async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is_no_longer_reported() {
+fn resuming_with_new_tools() -> Value {
     let said = vec![moved("thread", "roundhouse", "ready", None), moved("thread", "Linear", "ready", None)];
     let opened_again = [
         json!({"result":{"thread":{"id":"thread"}}}),
@@ -214,7 +211,7 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
         rule["at"] = json!(at);
         rule
     };
-    let rules = json!([
+    json!([
         {"on":"turn/start","at":1,"actions":turn_saying("first", said)},
         {"on":"thread/backgroundTerminals/list","actions":[{"result":{"data":[],"nextCursor":null}}]},
         {"on":"thread/unsubscribe","actions":[{"result":{"status":"unsubscribed"}}]},
@@ -224,8 +221,13 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
         answers("roundhouse", "connected", &json!({"review":{}})),
         answers("Linear", "connected", &json!({"find":{},"read":{}})),
         answers("Sentry", "connected", &json!({"issues":{},"events":{}})),
-    ]);
-    let mut h = Harness::with_tools(&rules, Some(launched_with(vec![hub("t-1", "Linear")])));
+    ])
+}
+
+/// Codex reconnects every server on resume but says nothing about the ones it no longer has.
+#[tokio::test]
+async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is_no_longer_reported() {
+    let mut h = Harness::with_tools(&resuming_with_new_tools(), Some(launched_with(vec![hub("t-1", "Linear")])));
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("Look it up")).await.unwrap();
     let roundhouse = is("roundhouse", ServerState::Connected, None, Some(&["propose"]));
@@ -235,7 +237,7 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
     agent.set_tool_servers(vec![hub("t-2", "Sentry")]).await.unwrap();
 
     let starting = is("roundhouse", ServerState::Starting, None, None);
-    assert_eq!(reported(&mut h).await, [starting.clone()], "the old thread's tools are gone");
+    assert_eq!(reported(&mut h).await, std::slice::from_ref(&starting), "the old thread's tools are gone");
     assert_eq!(reported(&mut h).await, [is("Sentry", ServerState::Starting, None, None), starting]);
     let resumed = [
         is("Sentry", ServerState::Connected, None, Some(&["events", "issues"])),
