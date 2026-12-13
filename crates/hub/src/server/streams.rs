@@ -27,7 +27,9 @@ pub(super) fn serve(
             }
             let request = read.map_err(|error| hub.unsupported(Some(&error)))?;
             let _under_way = Counted::request(&hub);
-            dispatch::handle(&hub, &connection, greeting, request).instrument(spans::request(connection.id, id)).await
+            dispatch::handle(&hub, &connection, greeting, request)
+                .instrument(spans::stream_request(connection.id, id))
+                .await
         }
     };
     connection_rpc::serve(dialed, ClientRequest::route, handle)

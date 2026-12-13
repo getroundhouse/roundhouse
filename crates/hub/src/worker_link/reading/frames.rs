@@ -15,7 +15,7 @@ use crate::frames::FrameReader;
 use crate::hub::Hub;
 use crate::session::Item;
 
-fn unreadable_reply(error: &serde_json::Error) -> ApiError {
+pub(in crate::worker_link) fn unreadable_reply(error: &serde_json::Error) -> ApiError {
     ApiError::new(
         ErrorCode::Worker,
         format!("a reply from the worker this hub can't read: {}", JsonProblem::from(error)),

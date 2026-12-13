@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::ApiError;
 use protocol::worker::{Request, WorkerCall, WorkerFrame};
 
 use super::connection::lost;
@@ -28,7 +28,7 @@ impl WorkerLink {
             let response = streams.call(&line, route).await.map_err(|_| lost())?;
             let decode = move || {
                 protocol::frame::decode::<protocol::client::Outcome<R::Reply>>(&response)
-                    .map_err(|e| ApiError::new(ErrorCode::Worker, format!("couldn't read the worker's reply: {e}")))?
+                    .map_err(|e| super::reading::unreadable_reply(&e))?
                     .into_result()
             };
             return if route == protocol::rpc::Route::Transfer {

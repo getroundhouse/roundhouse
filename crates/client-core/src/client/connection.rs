@@ -231,7 +231,9 @@ impl Connection {
             if self.is_disconnected() {
                 return Err(ClientError::Disconnected);
             }
-            let unexpected = |e: serde_json::Error| ClientError::Unexpected(e.to_string());
+            let unexpected = |e: serde_json::Error| {
+                ClientError::Unexpected(format!("{:?} error at line {}, column {}", e.classify(), e.line(), e.column()))
+            };
             let bytes = frame::encode(&request).map_err(unexpected)?;
             let reply = streams.call(&bytes, route).inspect_err(|error| {
                 if matches!(error, ClientError::Disconnected) {

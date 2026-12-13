@@ -13,4 +13,4 @@ mod tests;
 
 mod frames;
 
-pub(super) use frames::{newest_runs, read_frames, route};
+pub(super) use frames::{newest_runs, read_frames, route, unreadable_reply};

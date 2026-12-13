@@ -126,7 +126,9 @@ pub trait Worker {
     fn remove_workspace(request: RemoveWorkspace) -> ();
     #[call(stream = independent)]
     fn worktree_there(request: WorktreeThere) -> WorktreeThereReply;
-    #[call(stream = independent)]
+    // The hub reconciles a missing reply only after the link closes. A reset on a separate stream could leave
+    // the link open after Git has made the worktree.
+    #[call(stream = control)]
     fn add_child_worktree(request: AddChildWorktree) -> ChildWorktreeAdded;
     #[call(stream = independent)]
     fn git_status(request: GitStatus) -> model::GitStatus;
@@ -146,7 +148,7 @@ pub trait Worker {
     fn folder_read(request: FolderRead) -> WorktreeFiles;
     #[call(stream = independent)]
     fn file_open_at(request: FileOpenAt) -> FileOpened;
-    #[call(stream = independent)]
+    #[call(stream = transfer)]
     fn title_for(request: TitleFor) -> TitleReply;
     #[call(stream = independent)]
     fn account_for(request: AccountFor) -> AgentAccount;

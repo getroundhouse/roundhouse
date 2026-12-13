@@ -143,4 +143,17 @@ mod tests {
         assert_eq!(list.into_request().route(), Route::Call);
         assert_eq!(range.into_request().route(), Route::Transfer);
     }
+
+    #[test]
+    fn a_lost_child_worktree_reply_must_also_close_the_link() {
+        use crate::worker::{AddChildWorktree, ChildBranch, RepoSource};
+
+        let add = AddChildWorktree {
+            source: RepoSource::Checkout { path: "repo".into() },
+            own: "parent".into(),
+            path: ".children/parent/topic".into(),
+            on: ChildBranch::Existing { branch: "topic".into() },
+        };
+        assert_eq!(add.into_request().route(), Route::Ordered);
+    }
 }
