@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use client_core::Restart;
+use client_core::{Connection, Restart};
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{BranchName, Branches, Head, Seq, SetupStatus};
+use protocol::model::{BranchName, Branches, Head, Seq, SessionId, SetupStatus};
 use protocol::worker::{WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
 
 use crate::dialing::NextHub;
@@ -48,29 +48,38 @@ pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &
     assert_eq!(count(events, |b| matches!(b, EventBody::TurnEnded { .. })), 1, "{events:#?}");
 }
 
+/// The old hub sees the start of the call and the new one gets its result and the end of the turn.
+pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection, session: &SessionId) {
+    let go = Gate::new(daemon, "go");
+    let finished = daemon.path("finished");
+    let script = format!("say:before; hang-until:{go}; say:after; finished:{}", finished.display());
+    client.session_prompt(session, &script, None).unwrap();
+    support::calls::wait_for_tool(&client, session);
+    let before = read_all(&client, session);
+    assert_eq!(assistant_text(&before), "before");
+    let agent = started_pid(&before).unwrap();
+    assert!(client.hub_status().unwrap().keeps_workers, "so the app knows it can restart this hub at once");
+    drop(client);
+
+    restart(daemon);
+    assert!(is_alive(agent), "the restart left the agent running");
+    go.open();
+    wait_until("the agent to send its result with the hub gone", || finished.exists());
+    daemon.start_hub();
+
+    let events = wait_for_turn_end(&daemon.client(), session, 1);
+    assert_one_agent_said_it_all_once(&events, "beforeafter");
+    assert_eq!(support::calls::results(&events), [("finished hanging".to_string(), false)]);
+}
+
 #[test]
 fn a_restart_leaves_the_agent_at_work_and_the_next_hub_carries_on_with_it() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
-    let (go, finished) = (daemon.path("go"), daemon.path("finished"));
-    // Quoted, since a path on Windows has backslashes.
-    let script = format!("say:before; hang-until:{}; say:after; tool:touch '{}'", go.display(), finished.display());
-    client.session_prompt(&session.id, &script, None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
-    assert!(client.hub_status().unwrap().keeps_workers, "so the app knows it can restart this hub at once");
-    drop(client);
 
-    restart(&mut daemon);
-    assert!(is_alive(agent), "the restart left the agent running");
-    // So the agent finishes its turn with no hub there.
-    std::fs::write(&go, "").unwrap();
-    wait_until("the agent to run its last call", || finished.exists());
-    daemon.start_hub();
+    finish_during_restart(&mut daemon, client, &session.id);
 
-    let events = wait_for_turn_end(&daemon.client(), &session.id, 1);
-    assert_one_agent_said_it_all_once(&events, "beforeafter");
     let log =
         std::fs::read_to_string(protocol::paths::worker_log(&daemon.paths().worker_logs_dir, &workspace.instance_id));
     assert_eq!(log.unwrap().matches("\"event\":\"hub.admitted\"").count(), 2);

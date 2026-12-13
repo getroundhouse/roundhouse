@@ -58,12 +58,17 @@ pub(crate) fn run_turn(
     begin(config, out);
 
     let mut turn = Turn { config, out, within: None };
+    let mut finished = Vec::new();
     let mut stopped = false;
     let mut pending: VecDeque<String> = VecDeque::from([first.text.clone()]);
     let mut taken = vec![first];
     while let Some(next) = pending.pop_front() {
-        for command in next.split(';') {
-            stopped = run_command(&mut turn, command.trim(), rx, queued, eof);
+        for command in next.split(';').map(str::trim) {
+            if let Some(file) = command.strip_prefix("finished:") {
+                finished.push(file.to_string());
+                continue;
+            }
+            stopped = run_command(&mut turn, command, rx, queued, eof);
             if stopped {
                 break;
             }
@@ -83,29 +88,36 @@ pub(crate) fn run_turn(
     if let Some(failed) = fail::ended(&config.session_id) {
         emit(out, failed);
     } else if stopped {
-        // As the worker asks with `cancel_queued`, what hadn't been taken goes unread.
-        for prompt in queued.drain(..) {
-            lifecycle(out, &prompt, "cancelled");
-        }
-        emit(
-            out,
-            json!({"type":"user","message":{"role":"user","content":[{"type":"text",
-            "text":"[Request interrupted by user]"}]},"parent_tool_use_id":null,"session_id":config.session_id}),
-        );
-        emit(
-            out,
-            json!({"type":"result","subtype":"error_during_execution","is_error":true,
-            "terminal_reason":"aborted_tools","duration_ms":1,"num_turns":1,"total_cost_usd":0.0,
-            "errors":["[ede_diagnostic]"],"session_id":config.session_id}),
-        );
+        cancelled(config, out, queued);
     } else {
         emit(out, crate::result::success(&config.session_id));
+        for file in finished {
+            std::fs::write(file, "").unwrap();
+        }
     }
     let ended = if stopped { "cancelled" } else { "completed" };
     for prompt in &taken {
         lifecycle(out, prompt, ended);
     }
     state_event(config, out, "idle");
+}
+
+fn cancelled(config: &Config, out: &Out, queued: &mut VecDeque<Prompt>) {
+    // As the worker asks with `cancel_queued`, what hadn't been taken goes unread.
+    for prompt in queued.drain(..) {
+        lifecycle(out, &prompt, "cancelled");
+    }
+    emit(
+        out,
+        json!({"type":"user","message":{"role":"user","content":[{"type":"text",
+            "text":"[Request interrupted by user]"}]},"parent_tool_use_id":null,"session_id":config.session_id}),
+    );
+    emit(
+        out,
+        json!({"type":"result","subtype":"error_during_execution","is_error":true,
+            "terminal_reason":"aborted_tools","duration_ms":1,"num_turns":1,"total_cost_usd":0.0,
+            "errors":["[ede_diagnostic]"],"session_id":config.session_id}),
+    );
 }
 
 fn answer(turn: &Turn, command: &str) -> Option<String> {

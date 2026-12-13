@@ -4,12 +4,11 @@ use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers,
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_repositories::GithubRepositoryList;
 use protocol::client::records::{RepoAddLinked, RepoToAdd};
-use protocol::event::EventBody;
 use protocol::model::{GithubToken, Observation, Observed, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
-use crate::support::{TestDaemon, assistant_text, git, is_alive, read_all, started_pid, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, assistant_text, git, wait_for_turn_end, wait_until};
 
 /// Its limit for the hello here is far longer than the test waits for the hub to serve, so a hub that waited for the
 /// hello first fails, however fast or slow the machine.
@@ -221,23 +220,9 @@ fn a_providers_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
     assert_eq!(workspace.provider.as_str(), "recording");
-    let (go, finished) = (daemon.path("go"), daemon.path("finished"));
-    let script = format!("say:before; hang-until:{}; say:after; tool:touch {}", go.display(), finished.display());
-    client.session_prompt(&session.id, &script, None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
-    drop(client);
 
-    crate::carrying_on::restart(&mut daemon);
-    assert!(is_alive(agent), "the restart left the agent running");
-    std::fs::write(&go, "").unwrap();
-    wait_until("the agent to run its last call", || finished.exists());
-    daemon.start_hub();
+    crate::carrying_on::finish_during_restart(&mut daemon, client, &session.id);
 
-    let events = wait_for_turn_end(&daemon.client(), &session.id, 1);
-    assert_eq!(assistant_text(&events), "beforeafter", "{events:#?}");
-    let started = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
-    assert_eq!(started, 1, "the same agent carried on: {events:#?}");
     assert_eq!(daemon.tickets_given().len(), 1, "the worker dialed the next hub without a second ticket");
 }
 
