@@ -157,7 +157,7 @@ async fn a_workspace_removed_has_its_lines_and_files_gone() {
     let ObservationNotice::Copy(files) = next_observation(&mut feed).await else { panic!("not a copy") };
 
     let provider = hub.provider(&workspace.provider).unwrap();
-    hub.discard_workspace(&workspace, provider.as_ref()).await;
+    hub.discard_workspace(&workspace, provider.as_ref(), "couldn't fetch").await;
 
     let removed = [next_observation(&mut feed).await, next_observation(&mut feed).await];
     let [

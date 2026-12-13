@@ -158,7 +158,7 @@ fn a_workspace_is_moved_by_one_request_at_a_time_and_put_back_as_it_was() {
     let archiving = store.start_move(&id, Move::Archive).unwrap().unwrap();
     let twice = store.start_move(&id, Move::Archive).unwrap();
     let restoring_too = store.start_move(&id, Move::Restore).unwrap();
-    let put_back = store.end_move(&id, Move::Archive, Ended::PutBack).unwrap();
+    let put_back = store.end_move(&id, Move::Archive, Ended::PutBack).unwrap().0;
 
     assert_eq!(archiving.status, WorkspaceStatus::Archiving);
     assert!(archiving.rev > ready.rev, "so the feed tells every client");
@@ -167,11 +167,11 @@ fn a_workspace_is_moved_by_one_request_at_a_time_and_put_back_as_it_was() {
     assert!(put_back.rev > archiving.rev);
 
     store.start_move(&id, Move::Archive).unwrap().unwrap();
-    let archived = store.end_move(&id, Move::Archive, Ended::Done).unwrap();
+    let archived = store.end_move(&id, Move::Archive, Ended::Done).unwrap().0;
     let restoring = store.start_move(&id, Move::Restore).unwrap().unwrap();
-    let not_restored = store.end_move(&id, Move::Restore, Ended::PutBack).unwrap();
+    let not_restored = store.end_move(&id, Move::Restore, Ended::PutBack).unwrap().0;
     store.start_move(&id, Move::Restore).unwrap().unwrap();
-    let restored = store.end_move(&id, Move::Restore, Ended::Done).unwrap();
+    let restored = store.end_move(&id, Move::Restore, Ended::Done).unwrap().0;
 
     let archived_at = archived.archived_at_ms;
     assert_eq!(archived.status, WorkspaceStatus::Archived);
@@ -186,7 +186,7 @@ fn putting_back_leaves_a_workspace_the_move_isnt_holding() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
 
-    let left = store.end_move(&"w".into(), Move::Restore, Ended::PutBack).unwrap();
+    let left = store.end_move(&"w".into(), Move::Restore, Ended::PutBack).unwrap().0;
 
     assert_eq!(left.status, WorkspaceStatus::Ready, "it wasn't being restored, so it isn't put back as archived");
 }

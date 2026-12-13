@@ -112,13 +112,13 @@ fn closing_a_session_takes_its_draft_and_lets_go_of_the_files_only_the_draft_nam
         .unwrap();
     store.append(&id(), None, &prompt_carrying("also sent"), None, None, None).unwrap();
 
-    let let_go_of = store.set_session_closed(&id(), Some(1)).unwrap();
+    let (let_go_of, _) = store.set_session_closed(&id(), Some(1)).unwrap();
 
     assert_eq!(let_go_of, [AttachmentId::from("drafted")]);
     assert_eq!(store.get_session(&id()).unwrap().session.draft, Draft::default());
     assert!(store.attachment(&id(), &"also sent".into()).unwrap().is_some());
     let typed_late = store.set_draft(&id(), &DraftToKeep::new("typed as it closed"), None).unwrap();
     assert!(!typed_late.changed, "a closed session keeps none");
-    assert_eq!(store.set_session_closed(&id(), None).unwrap(), [], "and none comes back as it opens again");
+    assert_eq!(store.set_session_closed(&id(), None).unwrap().0, [], "and none comes back as it opens again");
     assert_eq!(store.get_session(&id()).unwrap().session.draft, Draft::default());
 }

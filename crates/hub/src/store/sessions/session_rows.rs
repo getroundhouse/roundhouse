@@ -1,19 +1,17 @@
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
 use protocol::model::{
-    Account, AccountId, AccountSource, AgentKind, AttachmentId, ClientRequestId, Draft, Follow, Interaction, ModelName,
-    QueuedPrompt, Rev, RunId, Session, SessionId, SessionStatus, Title, WorkspaceId,
+    Account, AccountId, AccountSource, AgentKind, ClientRequestId, Draft, Follow, Interaction, ModelName, QueuedPrompt,
+    RunId, Session, SessionId, SessionStatus, Title, WorkspaceId,
 };
-use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::super::accounts::name_account;
-use super::super::drafts::forget_drafts;
-use super::super::follows::call_off_chat_follows_on;
 use super::super::made::{Made, inserted, made_by};
 use super::super::started_by::{started_by_at, started_by_column};
 use super::super::{
-    ByColumn, Columns, OneValue, Store, StoreError, StoredSession, columns, current_rev, json_at, lock, maybe_text_at,
-    required_json_at, rev_of, seq_column, seq_of, text_at, text_of,
+    ByColumn, Columns, Store, StoreError, StoredSession, columns, json_at, lock, maybe_text_at, required_json_at,
+    rev_of, seq_column, seq_of, text_at, text_of,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -36,7 +34,7 @@ columns! {
     } then {
         follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
             'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch),
-            'told_by', told_by, 'kind', kind))
+            'told_by', told_by, 'kind', kind, 'workspace', followed))
             FROM (SELECT * FROM follows WHERE follows.session_id = sessions.id AND ended_at_ms IS NULL
                 ORDER BY started_at_ms, id))",
         rev,
@@ -274,55 +272,6 @@ impl Store {
             let held = "UPDATE sessions SET queue_held = 1 WHERE id = ? AND NOT queue_held";
             Ok(tx.execute(held, [id.as_str()])? > 0)
         })
-    }
-
-    /// Closes the session, or opens it again with `None`. Its draft goes as it closes, with any answer being typed, and
-    /// each file the draft named that nothing else will send, which this returns, so the caller lets go of their bytes
-    /// too. Its follows are called off, and its agent hears of each told through the queue if it goes on, once it's
-    /// opened again. One transaction, so a draft kept meanwhile either comes first and goes too, or finds the session
-    /// closed.
-    pub fn set_session_closed(
-        &self,
-        id: &SessionId,
-        closed_at_ms: Option<i64>,
-    ) -> Result<Vec<AttachmentId>, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(at_ms) = closed_at_ms {
-            call_off_chat_follows_on(&tx, id, at_ms)?;
-        }
-        tx.execute("UPDATE sessions SET closed_at_ms = ? WHERE id = ?", params![closed_at_ms, id.as_str()])?;
-        let let_go_of = if closed_at_ms.is_some() { forget_drafts(&tx, id)? } else { Vec::new() };
-        tx.commit()?;
-        Ok(let_go_of)
-    }
-
-    /// Deletes the session if it's unused, with what it knows of any files added to it. `None`, leaving it be, once
-    /// anything has been sent. One transaction, so a prompt being recorded either comes first and keeps the session, or
-    /// finds it gone.
-    pub fn delete_unused_session(&self, id: &SessionId) -> Result<Option<(Session, Rev)>, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let Some(stored) = tx
-            .query_row(
-                &format!("SELECT {} FROM sessions WHERE id = ?", SessionColumns::LIST),
-                [id.as_str()],
-                session_from_row,
-            )
-            .optional()?
-        else {
-            return Err(StoreError::NotFound { kind: "session", id: id.to_string() });
-        };
-        let logged: bool =
-            tx.query_row("SELECT EXISTS (SELECT 1 FROM events WHERE session_id = ?)", [id.as_str()], OneValue::read)?;
-        if logged || !stored.session.queued.is_empty() {
-            return Ok(None);
-        }
-        tx.execute("DELETE FROM attachments WHERE session_id = ?", [id.as_str()])?;
-        tx.execute("DELETE FROM sessions WHERE id = ?", [id.as_str()])?;
-        let rev = current_rev(&tx)?;
-        tx.commit()?;
-        Ok(Some((stored.session, rev)))
     }
 
     /// In a turn or in the background.

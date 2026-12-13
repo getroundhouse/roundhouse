@@ -194,14 +194,16 @@ impl LiveSession {
     pub(crate) async fn unqueue(&self, client_msg_id: ClientMessageId) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         let id = self.id.clone();
-        let Unqueued { reading, taken_back } = {
+        let Unqueued { reading, taken_back, told } = {
             let _not_while_sending = self.queue_lock.lock().await;
             hub.blocking(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?
         };
         if let Some(proposal) = taken_back {
             hub.notify(HubNotice::Proposal(proposal));
         }
-        Ok(self.changed_queue(reading))
+        let session = self.changed_queue(reading);
+        hub.after_judging(told).await;
+        Ok(session)
     }
 
     pub(in super::super) fn ready_for_queue(&self) -> bool {

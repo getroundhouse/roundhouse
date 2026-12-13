@@ -33,6 +33,11 @@ pub fn icon(news: &FollowNews) -> IconName {
         | FollowNews::Reached { .. }
         | FollowNews::Closed { .. }
         | FollowNews::Gone { .. }
+        | FollowNews::PromptTaken { .. }
+        | FollowNews::PromptDropped { .. }
+        | FollowNews::ChatNotStarted { .. }
+        | FollowNews::NotMade { .. }
+        | FollowNews::CutOff { .. }
         | FollowNews::Unknown => IconName::GitPullRequest,
     }
 }

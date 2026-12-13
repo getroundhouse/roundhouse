@@ -34,6 +34,10 @@ pub struct Follow {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FollowOf {
     PullRequests(PullRequestFollow),
+    /// A workspace a chat's agent started, until the agent of the workspace's chat has the prompt it was given.
+    Start {
+        workspace: WorkspaceId,
+    },
     /// One a newer hub follows.
     Unknown,
 }
@@ -45,6 +49,9 @@ impl<'de> Deserialize<'de> for FollowOf {
         #[serde(remote = "FollowOf", tag = "kind", rename_all = "snake_case")]
         enum Named {
             PullRequests(PullRequestFollow),
+            Start {
+                workspace: WorkspaceId,
+            },
             #[serde(other)]
             Unknown,
         }
@@ -160,6 +167,12 @@ pub enum FollowEnd {
     CalledOffByPerson,
     /// Called off by a subsequent wait on a hub that allows one active wait per chat.
     Replaced,
+    /// The agent of the chat a start made took the prompt.
+    PromptTaken,
+    /// The prompt never reached the agent of the chat a start made, or that chat couldn't be started.
+    PromptNotTaken,
+    /// The workspace a start was making couldn't be made, or the hub stopped while making it, so it's gone.
+    NotMade,
     #[serde(other)]
     Unknown,
 }
@@ -181,6 +194,9 @@ impl FollowEnd {
             | FollowEnd::NeedsRebase
             | FollowEnd::TimedOut
             | FollowEnd::Unavailable
+            | FollowEnd::PromptTaken
+            | FollowEnd::PromptNotTaken
+            | FollowEnd::NotMade
             | FollowEnd::Unknown => false,
         }
     }
@@ -212,7 +228,7 @@ impl From<&Follow> for EndedWait {
     fn from(follow: &Follow) -> Self {
         let watching = match &follow.of {
             FollowOf::PullRequests(followed) => followed.watching(),
-            FollowOf::Unknown => Watching::Unknown,
+            FollowOf::Start { .. } | FollowOf::Unknown => Watching::Unknown,
         };
         EndedWait { id: follow.id.clone(), watching, ended: follow.ended }
     }
@@ -245,7 +261,10 @@ impl PullRequestFollow {
             FollowEnd::TimedOut => super::WaitOutcome::TimedOut,
             FollowEnd::Unavailable => super::WaitOutcome::Unavailable,
             FollowEnd::Cancelled | FollowEnd::CalledOffByPerson | FollowEnd::Replaced => super::WaitOutcome::Cancelled,
-            FollowEnd::Unknown => super::WaitOutcome::Unknown,
+            // Only a start's follow ends so.
+            FollowEnd::PromptTaken | FollowEnd::PromptNotTaken | FollowEnd::NotMade | FollowEnd::Unknown => {
+                super::WaitOutcome::Unknown
+            }
             FollowEnd::Closed
             | FollowEnd::Conflicts
             | FollowEnd::ChecksFailed

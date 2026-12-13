@@ -118,7 +118,9 @@ impl Hub {
             FollowOf::PullRequests(PullRequestFollow { watch: None, .. }) => {
                 self.known_of(&self.workspace(&follow.workspace_id).await?).and_then(|found| found.pull_request)
             }
-            FollowOf::PullRequests(PullRequestFollow { watch: Some(_), .. }) | FollowOf::Unknown => None,
+            FollowOf::PullRequests(PullRequestFollow { watch: Some(_), .. })
+            | FollowOf::Start { .. }
+            | FollowOf::Unknown => None,
         };
         Ok(WaitAnswer { wait: follow, pull_request })
     }

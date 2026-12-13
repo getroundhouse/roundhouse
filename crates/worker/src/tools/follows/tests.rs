@@ -145,4 +145,16 @@ fn stopping_says_it_stopped_or_how_it_had_already() {
         "roundhouse://follow/f1 had already stopped following #7. Time ran out following #7."
     );
     assert!(stopped(&following()).is_error, "the hub left it going");
+    let start = |how| Follow {
+        ended: Some(FollowEnded { at_ms: 2, how }),
+        ..protocol::fixtures::start_follow("f-1", "w-lisbon")
+    };
+    assert_eq!(
+        stopped(&start(FollowEnd::Cancelled)).text,
+        "Stopped following the start of roundhouse://workspace/w-lisbon: roundhouse://follow/f-1."
+    );
+    assert_eq!(
+        stopped(&start(FollowEnd::PromptTaken)).text,
+        "roundhouse://follow/f-1 had already stopped following the start of roundhouse://workspace/w-lisbon."
+    );
 }

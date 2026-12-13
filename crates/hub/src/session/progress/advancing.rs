@@ -193,7 +193,9 @@ impl Progress {
         self.outlives_this_hub = waiting && self.status.only_waits(&self.background_tasks);
     }
 
-    /// Records `body` from the hub as it's done before the hub serves, with no live copy and no agent running.
+    /// Records `body` from the hub as it's done before the hub serves, with no live copy and no agent running. A start
+    /// whose prompt it drops tells the agent that started it through that chat's queue, which the hub sends as it
+    /// starts to serve. One dropped once the hub serves waits there until that queue is next sent.
     pub(crate) fn record_in(&mut self, store: &Store, id: &SessionId, body: EventBody) -> Result<(), StoreError> {
         let Step { body, change, next, .. } = self.step(Origin::Hub, body, false);
         let appended = store.append(id, None, &body, None, None, Some(change))?;

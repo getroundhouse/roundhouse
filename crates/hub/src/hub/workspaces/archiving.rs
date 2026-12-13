@@ -251,7 +251,7 @@ impl Hub {
         before_announcing: impl AsyncFnOnce(Workspace) -> Result<Workspace, ApiError>,
     ) -> Result<Workspace, ApiError> {
         let owned = id.clone();
-        let recorded = self.blocking(move |store| store.end_move(&owned, moving, ended)).await?;
+        let (recorded, told) = self.blocking(move |store| store.end_move(&owned, moving, ended)).await?;
         // Archived, or back to it as a restore that failed is, so its worktree is gone, and nothing said of it is kept
         // from now, as `crate::hub::observations` asks the database. Its worker says it again once it's restored. What
         // GitHub says of it stays, since Home draws an archived workspace's pull request.
@@ -262,6 +262,7 @@ impl Hub {
         if let Ok(workspace) = &announced {
             self.notify(HubNotice::Workspace(workspace.clone()));
         }
+        self.after_judging(told).await;
         // Announced or not, it's recorded, and awaited, so whoever asked for the move is answered once it's told.
         self.changes_watching(id).await;
         announced

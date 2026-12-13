@@ -15,7 +15,7 @@ use super::super::ready::ReadyWorkspace;
 use super::super::{Hub, new_id};
 use super::naming;
 use crate::error::{internal, provider_failed};
-use crate::store::{Made, Store, WorkspacePlacement};
+use crate::store::{Made, Store, StoreError, WorkspacePlacement};
 
 impl Hub {
     #[cfg(test)]
@@ -69,8 +69,8 @@ impl Hub {
         let made = self
             .prepare_new_workspace(&repository, &placement, workspace.clone(), &mut names, base_ref, provider.as_ref())
             .await;
-        if made.is_err() {
-            self.discard_workspace(&workspace, provider.as_ref()).await;
+        if let Err(e) = &made {
+            self.discard_workspace(&workspace, provider.as_ref(), &e.message).await;
         }
         made
     }
@@ -100,7 +100,7 @@ impl Hub {
     ) -> Result<Made<Workspace>, ApiError> {
         let id = WorkspaceId::from(new_id());
         let now = self.now_ms();
-        let mut workspace = Workspace {
+        let workspace = Workspace {
             id: id.clone(),
             repository_id: Some(repository.id.clone()),
             project_id: project.id.clone(),
@@ -125,19 +125,35 @@ impl Hub {
             comment_draft: None,
             pull_request_branch: None,
         };
+        let placement = placement.clone();
+        let inserting = move |store: &Store, record: &Workspace| {
+            store.insert_workspace(record, &placement, client_request_id.as_ref())
+        };
+        let made = self.insert_under_a_name(project, names, workspace, inserting).await?;
+        if let Made::New(made) = &made {
+            if let Some(agent) = first_chat {
+                self.first_chats.lock().insert(made.id.clone(), agent);
+            }
+            self.notify(HubNotice::Workspace(made.clone()));
+        }
+        Ok(made)
+    }
+
+    /// Records `workspace` under the next of `names` that `insert` finds free in `project`, as `insert` returns `None`
+    /// for a name another workspace there has.
+    pub(super) async fn insert_under_a_name<T: Send + 'static>(
+        &self,
+        project: &Project,
+        names: &mut Names,
+        mut workspace: Workspace,
+        insert: impl Fn(&Store, &Workspace) -> Result<Option<T>, StoreError> + Clone + Send + 'static,
+    ) -> Result<T, ApiError> {
         let mut taken = None;
         while let Some(name) = names.next(self, &project.id).await? {
             (workspace.name, workspace.branch) = (name.clone(), crate::names::start_branch(&name));
-            let (record, placement, request) = (workspace.clone(), placement.clone(), client_request_id.clone());
-            match self.blocking(move |store| store.insert_workspace(&record, &placement, request.as_ref())).await? {
-                Some(Made::New(made)) => {
-                    if let Some(agent) = first_chat {
-                        self.first_chats.lock().insert(made.id.clone(), agent);
-                    }
-                    self.notify(HubNotice::Workspace(made.clone()));
-                    return Ok(Made::New(made));
-                }
-                Some(earlier) => return Ok(earlier),
+            let (record, insert) = (workspace.clone(), insert.clone());
+            match self.blocking(move |store| insert(store, &record)).await? {
+                Some(inserted) => return Ok(inserted),
                 None => taken = Some(name_taken(&name, project)),
             }
         }
@@ -207,7 +223,13 @@ impl Hub {
         self.start_setup(ready).await
     }
 
-    pub(in super::super) async fn discard_workspace(&self, workspace: &Workspace, provider: &dyn Provider) {
+    /// Its making failed for `why`, which the agent that started it, if one did, is told.
+    pub(in super::super) async fn discard_workspace(
+        self: &Arc<Self>,
+        workspace: &Workspace,
+        provider: &dyn Provider,
+        why: &str,
+    ) {
         let id = &workspace.id;
         self.first_chats.lock().remove(id);
         let link = self.workers.lock().get(id).cloned();
@@ -222,10 +244,14 @@ impl Hub {
                 "Couldn't clean up a failed workspace"
             );
         }
-        let owned = id.clone();
-        match self.blocking(move |store| store.delete_workspace(&owned)).await {
-            Ok(Some(rev)) => self.notify(HubNotice::Removed { record: RecordKey::Workspace { id: id.clone() }, rev }),
-            Ok(None) => {}
+        let (owned, why) = (id.clone(), why.to_string());
+        match self.blocking(move |store| store.discard_workspace(&owned, &why)).await {
+            Ok((rev, told)) => {
+                if let Some(rev) = rev {
+                    self.notify(HubNotice::Removed { record: RecordKey::Workspace { id: id.clone() }, rev });
+                }
+                self.after_judging(told).await;
+            }
             Err(e) => {
                 return error!(
                     name: "workspace.failed_unremoved",

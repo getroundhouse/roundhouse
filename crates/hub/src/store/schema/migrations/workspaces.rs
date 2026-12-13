@@ -108,3 +108,8 @@ pub(super) const WORKER_BUILD_OBSERVED: &str = r"
         UPDATE workspaces SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE rowid = NEW.rowid;
     END;
 ";
+
+/// What an agent's start of a workspace makes once the workspace is ready, and sends once its setup has ended, in the
+/// hub's `PendingStart` form, until it's sent. No client is sent it, so it moves no revision. NULL for every other
+/// workspace.
+pub(super) const START: &str = "ALTER TABLE workspaces ADD COLUMN start TEXT;";

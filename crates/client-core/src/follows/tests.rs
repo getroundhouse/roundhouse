@@ -73,7 +73,7 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why_it_stopp
     let failed = FollowNews::ChecksFailed { pull_request: number(12), checks: vec!["lint".into(), "test".into()] };
     let passed = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![number(6), number(7)] };
     let closed = FollowNews::Closed { pull_request: number(7) };
-    let stopped = FollowNews::StoppedByPerson { pull_requests: vec![number(12)] };
+    let stopped = FollowNews::StoppedByPerson { pull_requests: vec![number(12)], workspace: None };
     let timed_out = FollowNews::TimedOut { pull_requests: vec![number(12)] };
 
     let failed = words(&failed).unwrap();

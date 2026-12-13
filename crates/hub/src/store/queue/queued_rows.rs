@@ -2,8 +2,10 @@ use protocol::model::{Account, ClientMessageId, Proposal, QueuedCompaction, Queu
 use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, OptionalExtension, params};
 
+use super::super::follows::Judged;
 use super::super::proposals::take_back_answer_on;
 use super::super::sent::queued_by_the_person;
+use super::super::starts::prompt_removed_on;
 use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
@@ -25,6 +27,8 @@ pub struct Unqueued {
     pub reading: Reading,
     /// When the prompt was the one telling the agent of it.
     pub taken_back: Option<Proposal>,
+    /// What the follow of a start told, when the prompt was the one the start was to send.
+    pub told: Judged,
 }
 
 pub struct Queuing {
@@ -116,12 +120,16 @@ impl Store {
     }
 
     /// One telling the agent the answer to a proposal takes the answer back with it, in the same commit, so no answer
-    /// is kept that its agent won't be told of.
+    /// is kept that its agent won't be told of. One a start was to send ends the follow of the start.
     pub fn unqueue_prompt(&self, id: &SessionId, client_msg_id: &ClientMessageId) -> Result<Unqueued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let mut queue = read_queue(&tx, id)?;
         let taken = queue.iter().position(|queued| queued.client_msg_id == *client_msg_id).map(|at| queue.remove(at));
+        let told = match &taken {
+            Some(_) => prompt_removed_on(&tx, id, client_msg_id.as_str(), self.clock.now_ms())?,
+            None => Judged::default(),
+        };
         let taken_back = match taken.map(|taken| taken.from) {
             Some(PromptFrom::ProposalResponse { proposal, revision }) => {
                 Some(take_back_answer_on(&tx, &proposal, revision)?)
@@ -130,7 +138,7 @@ impl Store {
         };
         let reading = rewrite_queue(&tx, id, &queue)?;
         tx.commit()?;
-        Ok(Unqueued { reading, taken_back })
+        Ok(Unqueued { reading, taken_back, told })
     }
 
     pub fn queue(&self, id: &SessionId) -> Result<Vec<QueuedPrompt>, StoreError> {
@@ -158,8 +166,9 @@ impl Store {
     }
 }
 
-/// Takes the prompt `client_msg_id` out of the queue, in the transaction that records it.
-pub(in super::super) fn take_out_recorded(
+/// Takes the prompt `client_msg_id` out of the queue, on `conn`, and says whether it was there: in the transaction that
+/// records it, or in the one that ends a start's follow before its prompt is sent.
+pub(in super::super) fn take_out_on(
     conn: &Connection,
     id: &SessionId,
     client_msg_id: &ClientMessageId,

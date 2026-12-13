@@ -4,10 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Follow, FollowEnd, FollowOf, FollowUntil, PullRequestNumber};
+use super::start_news::{self, PromptDrop};
+use super::{Follow, FollowEnd, FollowOf, FollowUntil, PullRequestNumber, SessionId, SetupStatus, WorkspaceId};
+use crate::link::Link;
 
-/// One event, told once. Each names the pull request it's about, and an end that's about them all names those it was
-/// asked to follow.
+/// One event, told once. Each of a follow of pull requests names the pull request it's about, and an end that's about
+/// them all names those it was asked to follow. Each of a start's names the workspace, and its chat once it has one.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "happened", rename_all = "snake_case")]
 pub enum FollowNews {
@@ -61,10 +63,45 @@ pub enum FollowNews {
         #[serde(default)]
         pull_requests: Vec<PullRequestNumber>,
     },
-    /// The person ended it, with Stop on its line.
+    /// The person ended it, with Stop on its line. `workspace` is the one a follow of a start followed.
     StoppedByPerson {
         #[serde(default)]
         pull_requests: Vec<PullRequestNumber>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workspace: Option<WorkspaceId>,
+    },
+    /// The agent of the chat a start made took the prompt, which ended the follow. `setup` is how the workspace's setup
+    /// had ended, since the prompt is sent after one that failed too.
+    PromptTaken {
+        workspace: WorkspaceId,
+        session: SessionId,
+        setup: SetupStatus,
+    },
+    /// The prompt never reached the agent of the chat a start made, which ended the follow. `session` is `None` when
+    /// the workspace was archived before its chat was recorded.
+    PromptDropped {
+        workspace: WorkspaceId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session: Option<SessionId>,
+        why: PromptDrop,
+    },
+    /// The workspace a start made is ready, but its chat couldn't be recorded or given the prompt, which ended the
+    /// follow.
+    ChatNotStarted {
+        workspace: WorkspaceId,
+        why: String,
+    },
+    /// Making the workspace failed, so it's gone, which ended the follow. `name` is for a client to draw it by, since
+    /// its record is gone.
+    NotMade {
+        workspace: WorkspaceId,
+        name: String,
+        why: String,
+    },
+    /// The hub stopped while making the workspace, and the next one removed it, which ended the follow.
+    CutOff {
+        workspace: WorkspaceId,
+        name: String,
     },
     /// News a newer hub told.
     #[serde(other)]
@@ -87,15 +124,30 @@ impl FollowNews {
             | FollowNews::Closed { .. }
             | FollowNews::Gone { .. }
             | FollowNews::TimedOut { .. }
-            | FollowNews::StoppedByPerson { .. } => Some(true),
+            | FollowNews::StoppedByPerson { .. }
+            | FollowNews::PromptTaken { .. }
+            | FollowNews::PromptDropped { .. }
+            | FollowNews::ChatNotStarted { .. }
+            | FollowNews::NotMade { .. }
+            | FollowNews::CutOff { .. } => Some(true),
             FollowNews::Unknown => None,
         }
     }
 
     /// What `follow`'s end tells, so an end is told as it's kept. None while it's open, and for an end its agent asked
-    /// for, which it knows, or one only a follow told by its task comes to. None for a kind this build doesn't know.
+    /// for, which it knows, or one only a follow told by its task comes to. None for a kind this build doesn't know. A
+    /// start's end tells only the person's Stop this way, since its other ends say more than the follow keeps, so
+    /// each is told where it happens.
     pub fn of_end(follow: &Follow) -> Option<FollowNews> {
-        let FollowOf::PullRequests(followed) = &follow.of else { return None };
+        let followed = match &follow.of {
+            FollowOf::PullRequests(followed) => followed,
+            FollowOf::Start { workspace } => {
+                let workspace = Some(workspace.clone());
+                return (follow.ended?.how == FollowEnd::CalledOffByPerson)
+                    .then(|| FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace });
+            }
+            FollowOf::Unknown => return None,
+        };
         let pull_requests = followed.followed();
         let affected =
             (followed.watch.as_ref()).and_then(|watch| watch.affected.first()).or(pull_requests.first()).copied();
@@ -106,7 +158,7 @@ impl FollowNews {
             FollowEnd::Closed => affected.map(|pull_request| FollowNews::Closed { pull_request }),
             FollowEnd::NoPullRequest => affected.map(|pull_request| FollowNews::Gone { pull_request }),
             FollowEnd::TimedOut => Some(FollowNews::TimedOut { pull_requests }),
-            FollowEnd::CalledOffByPerson => Some(FollowNews::StoppedByPerson { pull_requests }),
+            FollowEnd::CalledOffByPerson => Some(FollowNews::StoppedByPerson { pull_requests, workspace: None }),
             FollowEnd::Conflicts
             | FollowEnd::ChecksFailed
             | FollowEnd::ChangesRequested
@@ -117,6 +169,9 @@ impl FollowNews {
             | FollowEnd::Unavailable
             | FollowEnd::Cancelled
             | FollowEnd::Replaced
+            | FollowEnd::PromptTaken
+            | FollowEnd::PromptNotTaken
+            | FollowEnd::NotMade
             | FollowEnd::Unknown => None,
         }
     }
@@ -144,8 +199,24 @@ impl FollowNews {
             FollowNews::Closed { pull_request } => format!("{} was closed", n(pull_request)),
             FollowNews::Gone { pull_request } => format!("{} is gone from GitHub", n(pull_request)),
             FollowNews::TimedOut { pull_requests } => format!("Time ran out following {}", all(pull_requests)),
-            FollowNews::StoppedByPerson { pull_requests } => {
+            FollowNews::StoppedByPerson { workspace: Some(workspace), .. } => {
+                format!("The person stopped following the start of {}", Link::Workspace(workspace.clone()))
+            }
+            FollowNews::StoppedByPerson { pull_requests, workspace: None } => {
                 format!("The person stopped following {}", all(pull_requests))
+            }
+            FollowNews::PromptTaken { workspace, session, setup } => start_news::taken(workspace, session, *setup),
+            FollowNews::PromptDropped { workspace, session, why } => {
+                start_news::dropped(workspace, session.as_ref(), *why)
+            }
+            FollowNews::ChatNotStarted { workspace, why } => {
+                format!("Roundhouse made {} but couldn't start its chat ({why})", Link::Workspace(workspace.clone()))
+            }
+            FollowNews::NotMade { workspace, why, .. } => {
+                format!("Roundhouse couldn't make {}: {why}", Link::Workspace(workspace.clone()))
+            }
+            FollowNews::CutOff { workspace, .. } => {
+                format!("Roundhouse restarted while making {}, so it's gone", Link::Workspace(workspace.clone()))
             }
             FollowNews::Unknown => "Something happened".into(),
         }
@@ -188,7 +259,11 @@ mod tests {
         assert_eq!(FollowNews::Unavailable { pull_request: None }.ends_it(), Some(false));
         let reached = FollowNews::Reached { until: FollowUntil::RequiredChecks, pull_requests: vec![seven()] };
         assert_eq!(reached.ends_it(), Some(true));
-        assert_eq!(FollowNews::StoppedByPerson { pull_requests: vec![seven()] }.ends_it(), Some(true));
+        let stopped = FollowNews::StoppedByPerson { pull_requests: vec![seven()], workspace: None };
+        assert_eq!(stopped.ends_it(), Some(true));
+        let taken =
+            FollowNews::PromptTaken { workspace: "w".into(), session: "s".into(), setup: SetupStatus::Succeeded };
+        assert_eq!(taken.ends_it(), Some(true), "a start's news each ends it");
         assert_eq!((newer.clone(), newer.ends_it()), (FollowNews::Unknown, None));
     }
 
@@ -210,5 +285,19 @@ mod tests {
         assert_eq!(stopped.said(), "The person stopped following #7");
         assert_eq!(ended(FollowEnd::Cancelled, Vec::new()), None);
         assert_eq!(FollowNews::of_end(&crate::fixtures::pull_request_wait("f")), None, "while it's open");
+    }
+
+    /// Its other ends say more than the follow keeps, so they're told where they happen.
+    #[test]
+    fn a_starts_end_tells_only_the_persons_stop_of_itself() {
+        let ended = |how| {
+            let follow = crate::fixtures::start_follow("f", "w-lisbon");
+            FollowNews::of_end(&Follow { ended: Some(super::super::FollowEnded { at_ms: 2, how }), ..follow })
+        };
+
+        let stopped = FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace: Some("w-lisbon".into()) };
+        assert_eq!(ended(FollowEnd::CalledOffByPerson), Some(stopped));
+        assert_eq!(ended(FollowEnd::PromptTaken), None);
+        assert_eq!(ended(FollowEnd::Cancelled), None);
     }
 }

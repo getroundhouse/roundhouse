@@ -1,13 +1,15 @@
 use protocol::model::{
     BranchName, ClientRequestId, GithubRepositoryName, IssueNumber, PORTS_PER_WORKSPACE, ProjectId, PullRequestLinked,
-    Rev, SetupStatus, Title, Workspace, WorkspaceId, WorkspaceStatus,
+    SetupStatus, Title, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
+use super::super::follows::Judged;
 use super::super::instances::{InstanceStage, record_instance};
 use super::super::made::{Made, inserted, made_by};
 use super::super::started_by::{started_by_at, started_by_column};
+use super::super::starts::archived_on;
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
 
 const FIRST_PORT_BASE: u16 = 55_000;
@@ -169,6 +171,28 @@ fn with_workspace_values<R>(
     write(values)
 }
 
+/// Inserts `workspace` with its instance, on `conn`, and says whether it did, which it doesn't if its name is taken in
+/// its project.
+pub(in super::super) fn insert_workspace_on(
+    conn: &Connection,
+    workspace: &Workspace,
+    placement: &super::WorkspacePlacement,
+    client_request_id: Option<&ClientRequestId>,
+) -> Result<bool, StoreError> {
+    let added = with_workspace_values(conn, workspace, Some(placement), client_request_id, |values| {
+        let insert =
+            format!("INSERT INTO workspaces {} ON CONFLICT (project_id, name) DO NOTHING", WorkspaceValues::INSERT);
+        Ok(conn.execute(&insert, values.params())?)
+    })?;
+    if added == 0 {
+        return Ok(false);
+    }
+    let stage =
+        if workspace.status == WorkspaceStatus::Creating { InstanceStage::Creating } else { InstanceStage::Ready };
+    record_instance(conn, &workspace.instance_id, &workspace.provider, stage, workspace.created_at_ms)?;
+    Ok(true)
+}
+
 impl Store {
     /// `None` if its name is taken in its repository. Its instance is recorded with it, so it's recorded before its
     /// provider is asked for it.
@@ -183,17 +207,9 @@ impl Store {
             return Ok(Some(Made::Earlier(made)));
         }
         let tx = conn.transaction()?;
-        let added = with_workspace_values(&tx, workspace, Some(placement), client_request_id, |values| {
-            let insert =
-                format!("INSERT INTO workspaces {} ON CONFLICT (project_id, name) DO NOTHING", WorkspaceValues::INSERT);
-            Ok(tx.execute(&insert, values.params())?)
-        })?;
-        if added == 0 {
+        if !insert_workspace_on(&tx, workspace, placement, client_request_id)? {
             return Ok(None);
         }
-        let stage =
-            if workspace.status == WorkspaceStatus::Creating { InstanceStage::Creating } else { InstanceStage::Ready };
-        record_instance(&tx, &workspace.instance_id, &workspace.provider, stage, workspace.created_at_ms)?;
         let made = inserted(&tx, workspace.id.as_str())?;
         tx.commit()?;
         Ok(Some(made))
@@ -211,11 +227,6 @@ impl Store {
         })?;
         drop(conn);
         self.get_workspace(&workspace.id)
-    }
-
-    /// `None` if there was nothing to remove.
-    pub fn delete_workspace(&self, id: &WorkspaceId) -> Result<Option<Rev>, StoreError> {
-        self.delete("workspaces", id.as_str())
     }
 
     pub fn workspace_ready(
@@ -264,26 +275,34 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// When it was archived moves only as archiving is done, and goes only as restoring is.
-    pub fn end_move(&self, id: &WorkspaceId, moving: Move, ended: Ended) -> Result<Workspace, StoreError> {
-        let conn = lock(&self.writer);
+    /// When it was archived moves only as archiving is done, and goes only as restoring is. Archiving one an agent
+    /// started before its chat's agent has the prompt ends the follow of its start, which this returns what it told of.
+    pub fn end_move(&self, id: &WorkspaceId, moving: Move, ended: Ended) -> Result<(Workspace, Judged), StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let mut told = Judged::default();
         match ended {
             Ended::Done => {
                 let archived_at = (moving == Move::Archive).then(|| self.clock.now_ms());
-                conn.execute(
+                tx.execute(
                     "UPDATE workspaces SET status = ?, archived_at_ms = ? WHERE id = ?",
                     params![text_of(&moving.after()), archived_at, id.as_str()],
                 )?;
+                if let Some(at_ms) = archived_at {
+                    told = archived_on(&tx, id, at_ms)?;
+                }
             }
             // Only from where the move left it, so nothing else is undone.
             Ended::PutBack => {
-                conn.execute(
+                tx.execute(
                     "UPDATE workspaces SET status = ? WHERE id = ? AND status = ?",
                     params![text_of(&moving.before()), id.as_str(), text_of(&moving.during())],
                 )?;
             }
         }
-        workspace_on(&conn, id)
+        let workspace = workspace_on(&tx, id)?;
+        tx.commit()?;
+        Ok((workspace, told))
     }
 
     /// Their records go on saying so until the next hub has settled each.
@@ -375,25 +394,5 @@ impl Store {
         let mut statement = conn.prepare_cached("SELECT name FROM workspaces WHERE project_id = ?")?;
         let rows = statement.query_map([project_id.as_str()], OneValue::read)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
-    }
-
-    /// Its instance is marked to be destroyed, however far it got, since nothing else names it once the workspace goes.
-    pub fn take_unfinished_workspaces(&self) -> Result<Vec<Workspace>, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        let creating = text_of(&WorkspaceStatus::Creating);
-        let workspaces = {
-            let mut statement =
-                tx.prepare_cached(&format!("SELECT {} FROM workspaces WHERE status = ?", WorkspaceColumns::LIST))?;
-            let rows = statement.query_map([&creating], workspace_from_row)?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
-        };
-        tx.execute(
-            "UPDATE instances SET stage = ?1 WHERE id IN (SELECT instance_id FROM workspaces WHERE status = ?2)",
-            params![text_of(&InstanceStage::Destroying), creating],
-        )?;
-        tx.execute("DELETE FROM workspaces WHERE status = ?", [&creating])?;
-        tx.commit()?;
-        Ok(workspaces)
     }
 }

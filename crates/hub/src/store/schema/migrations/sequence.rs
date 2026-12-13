@@ -65,4 +65,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::instances::IMAGE_COMMITS),
     Sql(super::repos::SHORT_NAMES),
     Rust(super::repos::independent_ids),
+    Sql(workspaces::START),
 ];

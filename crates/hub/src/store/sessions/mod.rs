@@ -7,6 +7,7 @@ use super::{Store, StoreError, lock};
 #[cfg(test)]
 mod tests;
 
+mod closing;
 mod conversations;
 mod session_login;
 pub(crate) use session_login::SessionLogin;

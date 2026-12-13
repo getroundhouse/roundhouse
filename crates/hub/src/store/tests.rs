@@ -222,14 +222,14 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
     newer(workspace(&store), "a branch");
     newer(store.retitle_workspace(&"w".into(), &title, Retitle::FirstLine).unwrap().record.rev, "a title");
     newer(store.start_move(&"w".into(), Move::Archive).unwrap().unwrap().rev, "being archived");
-    newer(store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap().rev, "archiving");
+    newer(store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap().0.rev, "archiving");
     let mut half_made = store.get_workspace(&"w".into()).unwrap();
     half_made.id = "w2".into();
     half_made.name = "birch".into();
     half_made.instance_id = "w2".into();
     store.insert_workspace(&half_made, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     newer(store.get_workspace(&"w2".into()).unwrap().rev, "a new workspace");
-    newer(store.delete_workspace(&"w2".into()).unwrap().unwrap(), "removing a workspace");
+    newer(store.discard_workspace(&"w2".into(), "couldn't fetch").unwrap().0.unwrap(), "removing a workspace");
     let mut another = store.get_session(&"s".into()).unwrap();
     another.session.id = "s2".into();
     store.insert_session(&another, None).unwrap();

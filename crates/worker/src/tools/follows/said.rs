@@ -66,14 +66,17 @@ pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) 
 /// The agent hears nothing more of it.
 pub(super) fn stopped(follow: &Follow) -> Called {
     let link = Link::Follow(follow.id.clone());
-    let FollowOf::PullRequests(of) = &follow.of else {
+    let followed = match &follow.of {
+        FollowOf::PullRequests(of) => PullRequestNumber::named(&of.followed()),
+        FollowOf::Start { workspace } => format!("the start of {}", Link::Workspace(workspace.clone())),
         // One of a kind this build doesn't know, which only its link names.
-        return match follow.ended {
-            Some(_) => Called::text(format!("Stopped following {link}.")),
-            None => Called::failed(format!("Roundhouse didn't stop {link}.")),
-        };
+        FollowOf::Unknown => {
+            return match follow.ended {
+                Some(_) => Called::text(format!("Stopped following {link}.")),
+                None => Called::failed(format!("Roundhouse didn't stop {link}.")),
+            };
+        }
     };
-    let followed = PullRequestNumber::named(&of.followed());
     match follow.ended {
         Some(ended) if ended.how == FollowEnd::Cancelled => {
             Called::text(format!("Stopped following {followed}: {link}."))

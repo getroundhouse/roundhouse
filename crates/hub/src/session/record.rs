@@ -96,13 +96,15 @@ impl LiveSession {
         let made = Made::of(&change, waits);
         let id = self.id.clone();
         let client_msg_id = sent_as(&body).cloned();
-        let appended = hub
+        let mut appended = hub
             .blocking(move |store| store.append(&id, run, &body, raw.as_deref(), client_msg_id.as_ref(), Some(change)))
             .await?;
         if appended.duplicate {
             return Ok((appended.event, true));
         }
+        let told = std::mem::take(&mut appended.told);
         self.after_commit(&hub, vec![(origin, &appended, next)], made).await;
+        hub.after_judging(told).await;
         Ok((appended.event, false))
     }
 
@@ -122,11 +124,15 @@ impl LiveSession {
         let made = Made::of(&change, asked.waits || answered.waits);
         let (id, run) = (self.id.clone(), origin.run());
         let (request, answer) = (asked.body, answered.body);
-        let both = hub
+        let mut both = hub
             .blocking(move |store| store.append_answered(&id, run, (&request, raw.as_deref()), &answer, change))
             .await?;
+        let told = both.each_mut().map(|appended| std::mem::take(&mut appended.told));
         let [request, answer] = &both;
         self.after_commit(&hub, vec![(origin, request, asked.next), (Origin::Hub, answer, answered.next)], made).await;
+        for told in told {
+            hub.after_judging(told).await;
+        }
         Ok(())
     }
 

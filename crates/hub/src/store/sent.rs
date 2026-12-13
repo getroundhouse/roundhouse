@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 
 use super::StoreError;
 use super::accounts::used_by_session;
-use super::queue::take_out_recorded;
+use super::queue::take_out_on;
 
 /// A prompt, or an answer they decided rather than the hub's settings. Only the hub records them, so one with a run
 /// came from the agent, and a prompt taken out of the queue as it's recorded was counted when it was queued.
@@ -45,7 +45,7 @@ pub(super) fn note_sent(
 ) -> Result<Sent, StoreError> {
     let dequeued = match (body, client_msg_id) {
         (EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }, Some(client_msg_id)) => {
-            take_out_recorded(tx, session_id, client_msg_id)?
+            take_out_on(tx, session_id, client_msg_id)?
         }
         _ => false,
     };

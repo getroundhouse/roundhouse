@@ -145,7 +145,8 @@ pub fn why_it_ended(how: FollowEnd) -> &'static str {
         FollowEnd::Cancelled => "Called off",
         FollowEnd::CalledOffByPerson => "Stopped",
         FollowEnd::Replaced => "Replaced by another wait",
-        FollowEnd::Unknown => "Ended",
+        // Only a start's follow ends so, and it's never told by its task, whose ends these name.
+        FollowEnd::PromptTaken | FollowEnd::PromptNotTaken | FollowEnd::NotMade | FollowEnd::Unknown => "Ended",
     }
 }
 

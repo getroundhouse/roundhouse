@@ -1,0 +1,68 @@
+//! What a follow of a start tells of the prompt its chat was to be sent: why it never reached the agent, and the words
+//! for it reaching the agent or not, naming the chat and its workspace by their links.
+
+use serde::{Deserialize, Serialize};
+
+use super::{SessionId, SetupStatus, WorkspaceId};
+use crate::link::Link;
+
+/// Why the prompt a start's chat was to be sent never reached its agent.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptDrop {
+    /// The person archived the workspace first.
+    Archived,
+    /// The person closed the chat first.
+    ChatClosed,
+    /// The person took it out of the chat's queue.
+    Removed,
+    /// The agent couldn't take it, as when it couldn't start, or the hub restarted while it launched.
+    NotTaken,
+    /// One a newer hub told.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The prompt reached the agent of `session`, after a setup that ended as `setup` says.
+pub(super) fn taken(workspace: &WorkspaceId, session: &SessionId, setup: SetupStatus) -> String {
+    let had = format!("{} has your prompt", in_workspace(workspace, session));
+    match setup {
+        SetupStatus::Failed { code: Some(code) } => {
+            format!("{had}, though its setup failed (exit {code}), so its agent may find things missing")
+        }
+        SetupStatus::Failed { code: None } => {
+            format!("{had}, though its setup was stopped before it finished, so its agent may find things missing")
+        }
+        SetupStatus::NotStarted | SetupStatus::Running | SetupStatus::Succeeded | SetupStatus::Unknown => had,
+    }
+}
+
+/// The prompt never reached the agent of `session`, or of no chat yet, for `why`.
+pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why: PromptDrop) -> String {
+    let link = Link::Workspace(workspace.clone());
+    let Some(session) = session else {
+        return match why {
+            PromptDrop::Archived => format!("The person archived {link} before its chat had your prompt"),
+            PromptDrop::ChatClosed | PromptDrop::Removed | PromptDrop::NotTaken | PromptDrop::Unknown => {
+                format!("Your prompt never reached a chat in {link}, for a reason only a newer Roundhouse can name")
+            }
+        };
+    };
+    let chat = in_workspace(workspace, session);
+    match why {
+        PromptDrop::Archived => {
+            format!("The person archived {link} before {} had your prompt", Link::Session(session.clone()))
+        }
+        PromptDrop::ChatClosed => format!("The person closed {chat} before its agent had your prompt"),
+        PromptDrop::Removed => format!("The person took your prompt out of the queue of {chat}"),
+        PromptDrop::NotTaken => format!("The agent of {chat} couldn't take your prompt"),
+        PromptDrop::Unknown => {
+            format!("Your prompt never reached the agent of {chat}, for a reason only a newer Roundhouse can name")
+        }
+    }
+}
+
+/// The chat's link in its workspace's.
+fn in_workspace(workspace: &WorkspaceId, session: &SessionId) -> String {
+    format!("{} in {}", Link::Session(session.clone()), Link::Workspace(workspace.clone()))
+}
