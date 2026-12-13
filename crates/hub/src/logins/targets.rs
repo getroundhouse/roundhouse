@@ -1,9 +1,10 @@
 //! All of it durable hub state, never inferred from the worker's machine or renewal order.
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AgentKind, AgentLogin, HubSettings, LoginToken};
+use protocol::model::{AccountId, AgentKind, HubSettings};
 
 use super::automatic::{self, Candidate, Heard};
+use super::secret::Secret;
 use super::{Handed, Logins};
 use crate::error::internal;
 use crate::login_files::Locked;
@@ -175,7 +176,7 @@ impl Logins {
 
     fn choosable(
         &self,
-        files: &Locked<'_, LoginToken>,
+        files: &Locked<'_, Secret>,
         agent: AgentKind,
         account: &AccountId,
         now_ms: i64,
@@ -187,7 +188,7 @@ impl Logins {
     /// Refused with `Conflict`, saying what `needs_a_login` says, when it can't be used.
     fn available(
         &self,
-        files: &Locked<'_, LoginToken>,
+        files: &Locked<'_, Secret>,
         agent: AgentKind,
         account: &AccountId,
         now_ms: i64,
@@ -201,11 +202,12 @@ impl Logins {
         if !login.works_at(now_ms) {
             return Err(unavailable());
         }
-        let token = files
+        let secret = files
             .read(&file)
             .map_err(|e| internal(format!("couldn't read {called}'s login: {e}")))?
             .secret()
             .ok_or_else(unavailable)?;
-        Ok(Handed { account: account.clone(), login: AgentLogin { token }, placed: Placed::ByDefault })
+        let (login, access_ends_at_ms) = secret.for_worker();
+        Ok(Handed { account: account.clone(), login, access_ends_at_ms, placed: Placed::ByDefault })
     }
 }

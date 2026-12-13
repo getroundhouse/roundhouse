@@ -22,16 +22,29 @@ impl Hub {
     }
 
     pub(crate) async fn account_disconnect(&self, id: AccountId) -> Result<Account, ApiError> {
+        let _gate = self.plans.serial(&id).await;
         let gone = id.clone();
-        let change = self.on_logins(move |logins| logins.disconnect(&id)).await?;
+        let (change, revoke) = self.on_logins(move |logins| logins.disconnect(&id)).await?;
         self.forget_model_lists(|key| key.account.as_ref() == Some(&gone)).await;
-        Ok(self.announce_account(change))
+        let account = self.announce_account(change);
+        if let Some(session) = revoke {
+            self.revoke_plan(&session).await?;
+        }
+        Ok(account)
     }
 
     pub(crate) async fn account_set_reserve(&self, asked: AccountSetReserve) -> Result<Account, ApiError> {
         let AccountSetReserve { account, reserve } = asked;
         let change = self.on_logins(move |logins| logins.set_reserve(&account, reserve)).await?;
         Ok(self.announce_account(change))
+    }
+
+    fn check_login(&self, agent: AgentKind) -> Result<(), ApiError> {
+        if self.agent(agent)?.accepts_login() {
+            Ok(())
+        } else {
+            Err(ApiError::new(ErrorCode::InvalidRequest, "the hub can hold no login for that kind of agent"))
+        }
     }
 
     fn login_of(&self, agent: AgentKind) -> Result<LoginDescription, ApiError> {
@@ -57,14 +70,22 @@ impl Hub {
     pub(crate) async fn launching(&self, agent: AgentKind, on: SessionLogin) -> Result<Launching, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
-        self.on_logins(move |logins| logins.to_launch(agent, &on, &heard, clock.now_ms())).await
+        let launch = self.on_logins(move |logins| logins.to_launch(agent, &on, &heard, clock.now_ms())).await?;
+        match launch {
+            Launching::Handed(handed) => self.fresh(handed).await.map(Launching::Handed),
+            other @ (Launching::Ambient | Launching::NoAccountToSpare) => Ok(other),
+        }
     }
 
     /// `None` for a chat on the ambient login. The hub's login wins over ambient credentials on every provider.
     pub(crate) async fn login_for(&self, agent: AgentKind, on: SessionLogin) -> Result<Option<Handed>, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
-        self.on_logins(move |logins| logins.to_hand(agent, &on, &heard, clock.now_ms())).await
+        let handed = self.on_logins(move |logins| logins.to_hand(agent, &on, &heard, clock.now_ms())).await?;
+        match handed {
+            Some(handed) => self.fresh(handed).await.map(Some),
+            None => Ok(None),
+        }
     }
 
     /// Puts the chat on an account, not through the session's queue, which a prompt waiting on setup holds.
@@ -77,13 +98,13 @@ impl Hub {
     }
 
     pub(crate) async fn can_move_to(&self, agent: AgentKind, account: AccountId) -> Result<(), ApiError> {
-        self.login_of(agent)?;
+        self.check_login(agent)?;
         let clock = self.clock().clone();
         self.on_logins(move |logins| logins.can_move_to(agent, &account, clock.now_ms())).await
     }
 
     pub(crate) async fn account_set_default(&self, asked: AccountSetDefault) -> Result<HubSettings, ApiError> {
-        self.login_of(asked.agent)?;
+        self.check_login(asked.agent)?;
         let agent = asked.agent;
         let clock = self.clock().clone();
         let settings =

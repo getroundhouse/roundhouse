@@ -228,6 +228,7 @@ fn listing_the_client() -> FilesInMemory {
 
 pub(crate) fn default_claude() -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         login: Some(LoginDescription {
             made_with: "claude setup-token".into(),
             lasts_ms: Some(365 * 24 * 60 * 60 * 1000),

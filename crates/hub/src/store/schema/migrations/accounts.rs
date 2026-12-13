@@ -17,3 +17,9 @@ pub(super) const IDENTITY_OBSERVED: &str = r"
 pub(super) const LIMITS_OBSERVED: &str = r"
     DROP TABLE account_limits;
 ";
+
+/// The issued client and verified identity survive disconnect so the next sign-in can use the same registration.
+/// The renewable session lives only in the private file that `login_file` names.
+pub(super) const CHATGPT: &str = r"
+    ALTER TABLE accounts ADD COLUMN chatgpt_registration TEXT;
+";

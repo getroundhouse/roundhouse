@@ -158,8 +158,8 @@ fn disconnecting_forgets_the_token_and_keeps_the_record_and_again_changes_nothin
     let (logins, _) = logins_in(dir.path());
     let id = logins.connect(&connect("Work", "a-made-up-token", None)).unwrap().account.id;
 
-    let disconnected = logins.disconnect(&id).unwrap();
-    let again = logins.disconnect(&id).unwrap();
+    let (disconnected, _) = logins.disconnect(&id).unwrap();
+    let (again, _) = logins.disconnect(&id).unwrap();
 
     assert!(disconnected.changed);
     let account = &disconnected.account;

@@ -224,6 +224,12 @@ pub(super) async fn handle(
         R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }) => {
             C::Session(hub.session_restart_agent(id, run, force).await?)
         }
+        R::AccountSignInStart(asked) => C::AccountSignInBegun(hub.account_sign_in_start(asked).await?),
+        R::AccountSignInFinish(asked) => C::AccountSignInEnded(hub.account_sign_in_finish(asked).await?),
+        R::AccountSignInCancel(asked) => {
+            hub.account_sign_in_cancel(&asked.id);
+            C::Ok
+        }
         R::AccountConnect(asked) => C::Account(hub.account_connect(asked).await?),
         R::AccountDisconnect(accounts::AccountDisconnect { id }) => C::Account(hub.account_disconnect(id).await?),
         R::AccountSetReserve(asked) => C::Account(hub.account_set_reserve(asked).await?),

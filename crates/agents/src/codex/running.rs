@@ -27,6 +27,7 @@ pub(super) struct Shared {
 
 pub(super) struct CodexProcess {
     pub(super) shared: Arc<Shared>,
+    _credential: Option<super::credential::Credential>,
 }
 
 impl Drop for CodexProcess {
@@ -103,7 +104,7 @@ pub(super) async fn transport(
     options: &AgentOptions,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
-    let launched = crate::starting::start_piped("Codex", bin, &launch::ARGS, cwd, env, options)?;
+    let (launched, credential) = super::credential::start(bin, cwd, env, options).await?;
     let shared = Arc::new(Shared {
         rpc: Rpc::new(launched.stdin, super::rpc::Dialect::Bare, "Codex", tap.clone()),
         state: Mutex::new(Conversation::new(settings)),
@@ -118,7 +119,7 @@ pub(super) async fn transport(
     tokio::spawn(
         supervise::supervise(launched.child, launched.stdout, launched.stderr, shared.clone()).in_current_span(),
     );
-    let process = Arc::new(CodexProcess { shared });
+    let process = Arc::new(CodexProcess { shared, _credential: credential });
     if let Err(error) = launch::initialize(&process.shared).await {
         process.shared.run.stop().await;
         return Err(error);

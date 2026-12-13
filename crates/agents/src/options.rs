@@ -3,7 +3,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use process::Environment;
-use protocol::model::AgentLogin;
+use protocol::model::{AgentLogin, LoginToken};
+use tokio::sync::{mpsc, oneshot};
+
+/// The adapter asks its worker only after the agent has been refused. The worker knows the run and its hub.
+#[derive(Debug)]
+pub struct RenewLogin {
+    pub refused: LoginToken,
+    pub reply: oneshot::Sender<Result<AgentLogin, protocol::client::ApiError>>,
+}
 
 use crate::ToolServers;
 
@@ -28,6 +36,7 @@ pub struct AgentOptions {
     pub instructions: Option<Instructions>,
     /// `None` runs it under this machine's own login.
     pub login: Option<AgentLogin>,
+    pub renewal: Option<mpsc::Sender<RenewLogin>>,
     /// Goes on the CLI last as it starts.
     pub environment: Environment,
     /// The part of `environment` that the agent's commands must have too, which a CLI that filters what its commands

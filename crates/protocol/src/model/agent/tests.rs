@@ -23,6 +23,7 @@ fn described() -> AgentDescription {
     claims.context.compaction =
         Some(crate::capability::context::Compaction { keeping: crate::capability::context::Keeping::Read });
     AgentDescription {
+        sign_in: None,
         capabilities: claims,
         kind: AgentKind::Claude,
         name: "Agent".to_string(),

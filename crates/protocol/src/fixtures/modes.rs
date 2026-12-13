@@ -42,6 +42,7 @@ pub fn claude_models() -> Models {
 
 pub fn claude() -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         kind: AgentKind::Claude,
         capabilities: claude_claims(),
         name: "Claude Code".to_string(),

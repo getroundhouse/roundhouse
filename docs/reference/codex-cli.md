@@ -385,6 +385,8 @@ The scripted service waited for both requests before answering either. Each prom
 
 In another trial on the same Mac, each process used a different credential command with `refresh_interval_ms = 0`. The service refused both first model requests with 401. Each process retried with its command's replacement token and both turns finished. With both commands made to fail on renewal, both turns failed and the service saw no second model request. The saved login and configuration stayed unchanged in both trials.
 
+On macOS with the same CLI, two processes ran the built `roundhoused codex-credential` against separate loopback listeners. Both first requests received 401. Each retry carried the right replacement, both turns finished and the stored login and configuration stayed unchanged. The listeners and model replies were scripted. This trial didn't exercise model discovery or a real account.
+
 The command still received a variable from app-server's environment when the variable was in `shell_environment_policy.exclude`. With both the home and a trusted project's `config.toml` naming another base URL for the same provider, requests reached the URL set on the command line.
 
 ### Changing credentials during a turn

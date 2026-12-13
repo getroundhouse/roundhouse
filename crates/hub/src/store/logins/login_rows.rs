@@ -1,5 +1,6 @@
 use protocol::model::{Account, AccountId, AgentKind, HeldLogin, HubSettings};
 use rusqlite::{OptionalExtension as _, Row, params};
+use tool_sign_in::chatgpt::Registration;
 
 use super::super::accounts::account_or_missing;
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, text_of};
@@ -40,6 +41,7 @@ pub(crate) struct Connecting<'a> {
     pub(crate) file: &'a LoginFile,
     pub(crate) connected_at_ms: i64,
     pub(crate) ends_at_ms: Option<i64>,
+    pub(crate) registration: Option<&'a Registration>,
 }
 
 columns! {
@@ -49,6 +51,10 @@ columns! {
 
 columns! {
     struct OwnerColumns { id }
+}
+
+columns! {
+    struct RegistrationColumns { id, chatgpt_registration }
 }
 
 /// It holds one only when the file is one the hub names and it says when it was connected. One that names another file
@@ -80,6 +86,23 @@ fn owned_login_at(row: &Row<'_>) -> rusqlite::Result<(AccountId, Option<(LoginFi
 }
 
 impl Store {
+    pub(crate) fn registrations(&self, agent: AgentKind) -> Result<Vec<(AccountId, Registration)>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT {} FROM accounts WHERE login_agent = ? AND chatgpt_registration IS NOT NULL",
+            RegistrationColumns::LIST,
+        ))?;
+        let c = RegistrationColumns::at(0);
+        let rows = statement.query_map([text_of(&agent)], |row| {
+            Ok((row.at::<String>(c.id)?.into(), row.at::<String>(c.chatgpt_registration)?))
+        })?;
+        rows.map(|row| {
+            let (id, json) = row?;
+            Ok((id, serde_json::from_str(&json)?))
+        })
+        .collect()
+    }
+
     /// The one connected most recently first.
     pub(crate) fn held_logins(&self, agent: AgentKind) -> Result<Vec<Held>, StoreError> {
         let conn = lock(&self.reader);
@@ -113,20 +136,22 @@ impl Store {
     /// of. On disk before this returns, so a login the hub has said it holds isn't lost to a power cut, and the hub
     /// lets go of the replaced login's file only after.
     pub(crate) fn connect_login(&self, connecting: &Connecting<'_>) -> Result<Connected, StoreError> {
-        let Connecting { account: id, agent, name, file, connected_at_ms, ends_at_ms } = *connecting;
+        let Connecting { account: id, agent, name, file, connected_at_ms, ends_at_ms, registration } = *connecting;
+        let registration = registration.map(serde_json::to_string).transpose()?;
         self.lasting(|tx| {
             let replaced: Option<String> = tx
                 .query_row("SELECT login_file FROM accounts WHERE id = ?", [id.as_str()], OneValue::read)
                 .optional()?
                 .flatten();
             tx.execute(
-                "INSERT INTO accounts (id, name, login_agent, login_file, login_connected_at_ms, login_ends_at_ms)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO accounts (id, name, login_agent, login_file, login_connected_at_ms, login_ends_at_ms, chatgpt_registration)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                      ON CONFLICT (id) DO UPDATE
                      SET name = excluded.name, login_agent = excluded.login_agent, login_file = excluded.login_file,
                          login_connected_at_ms = excluded.login_connected_at_ms,
-                         login_ends_at_ms = excluded.login_ends_at_ms",
-                params![id.as_str(), name, text_of(&agent), file.as_str(), connected_at_ms, ends_at_ms],
+                         login_ends_at_ms = excluded.login_ends_at_ms,
+                         chatgpt_registration = excluded.chatgpt_registration",
+                params![id.as_str(), name, text_of(&agent), file.as_str(), connected_at_ms, ends_at_ms, registration],
             )?;
             let record = account_or_missing(tx, id)?;
             let first = tx.execute(

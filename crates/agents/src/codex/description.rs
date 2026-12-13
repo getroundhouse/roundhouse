@@ -2,6 +2,7 @@ use protocol::model::{AgentDescription, AgentKind};
 
 pub fn description() -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         kind: AgentKind::Codex,
         // Its models are discovered where a chat would launch, so it names none, nor one a chat starts on.
         capabilities: super::claims::claims(),

@@ -28,7 +28,15 @@ fn runs_given_logins(store: &Store) -> Vec<(String, u64, String)> {
 }
 
 fn connecting<'a>(account: &'a AccountId, name: &'a str, file: &'a LoginFile) -> Connecting<'a> {
-    Connecting { account, agent: AgentKind::Claude, name, file, connected_at_ms: 100, ends_at_ms: None }
+    Connecting {
+        account,
+        agent: AgentKind::Claude,
+        name,
+        file,
+        connected_at_ms: 100,
+        ends_at_ms: None,
+        registration: None,
+    }
 }
 
 fn store_with_a_login(dir: &Path) -> Store {

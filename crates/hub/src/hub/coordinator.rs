@@ -63,6 +63,7 @@ pub struct Hub {
     pub(super) github_logins: Arc<GithubLogins>,
     pub(super) tool_servers: Arc<ToolServers>,
     pub(super) tool_sign_ins: ToolSignIns,
+    pub(super) plans: super::logins::Plans,
     pub(crate) browser: BrowserSessions,
     pub(super) github: Github,
     pub(super) gh: Arc<dyn Gh>,

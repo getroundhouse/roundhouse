@@ -59,6 +59,7 @@ mod tests {
         let mut claims = protocol::fixtures::claude_claims();
         claims.approvals.modes = Some(modes);
         AgentDescription {
+            sign_in: None,
             capabilities: claims,
             kind: AgentKind::Codex,
             name: "Codex".to_string(),

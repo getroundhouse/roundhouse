@@ -116,6 +116,7 @@ pub enum WorkerAsk {
     ReadProposal(ReadProposal),
     /// See [`ReadProject`](super::ReadProject).
     ReadProject,
+    RenewAgentLogin(super::RenewAgentLogin),
     RenewToolServer(RenewToolServer),
     AskForToolAccess(AskForToolAccess),
     Browser(UseBrowser),
@@ -139,6 +140,7 @@ pub enum AskReply {
     DiffComments(DiffComments),
     Proposal(ProposalRecord),
     ProjectRead(ProjectRead),
+    AgentLogin(crate::model::AgentLogin),
     ToolServer(ProxiedServer),
     ToolAccess(ToolAccess),
     Browser(BrowserAnswer),
@@ -162,6 +164,7 @@ impl AskReply {
             AskReply::DiffComments(_) => "diff_comments",
             AskReply::Proposal(_) => "proposal",
             AskReply::ProjectRead(_) => "project_read",
+            AskReply::AgentLogin(_) => "agent_login",
             AskReply::ToolServer(_) => "tool_server",
             AskReply::ToolAccess(_) => "tool_access",
             AskReply::Browser(_) => "browser",

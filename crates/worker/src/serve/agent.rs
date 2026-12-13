@@ -45,6 +45,7 @@ fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin
         tools: None,
         instructions: None,
         login,
+        renewal: None,
         environment: (*given).clone(),
         required_environment: required_environment(&given),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
@@ -70,6 +71,18 @@ pub(crate) async fn account_for(
     let options = one_off(state, agent, "account", login);
     let account = agents::account(agent, &options, &state.config.scratch_dir);
     Ok(WorkerResponse::Account(until_stopping(state, account).await??))
+}
+
+fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agents::RenewLogin> {
+    let (tx, mut rx) = mpsc::channel::<agents::RenewLogin>(1);
+    let asks = Arc::clone(&state.asks);
+    tokio::spawn(async move {
+        while let Some(agents::RenewLogin { refused, reply }) = rx.recv().await {
+            let asked = protocol::worker::RenewAgentLogin { run, refused };
+            let _ = reply.send(asks.ask(session.clone(), asked).await);
+        }
+    });
+    tx
 }
 
 pub(crate) async fn start_agent(
@@ -107,6 +120,7 @@ pub(crate) async fn start_agent(
             file: agent_file("instructions.txt"),
         }),
         // Taken out of the spec, so the agent's options hold the one copy.
+        renewal: spec.login.as_ref().map(|_| renewals(state, session_id.clone(), run)),
         login: spec.login.take(),
         environment: (*given).clone(),
         required_environment: required_environment(&given),

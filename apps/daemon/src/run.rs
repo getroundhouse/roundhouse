@@ -34,6 +34,9 @@ enum Role {
         #[arg(required = true)]
         paths: Vec<PathBuf>,
     },
+    /// Called by a Codex process that the worker started with a hub login.
+    #[command(hide = true)]
+    CodexCredential,
     /// Answers git as its credential helper for github.com, with what the worker whose files are in `dir` was given.
     #[command(hide = true)]
     GitCredential {
@@ -142,7 +145,8 @@ fn start_log(role: &Role) -> anyhow::Result<()> {
         Role::Hub { .. } | Role::Worker { .. } | Role::Delete { .. } | Role::ComputerHelper => {
             !std::io::stderr().is_terminal()
         }
-        Role::GitCredential { .. }
+        Role::CodexCredential
+        | Role::GitCredential { .. }
         | Role::WorkerVersions
         | Role::PrintEnvironment
         | Role::StartInSession { .. }
@@ -195,6 +199,10 @@ fn hub_start(on_demand: bool, service: bool) -> HubStart {
     }
 }
 
+fn agent_binary(variable: &str) -> Option<PathBuf> {
+    std::env::var_os(variable).filter(|bin| !bin.is_empty()).map(PathBuf::from)
+}
+
 pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // First, whatever this runs as, so nothing it starts has them.
     forget_a_parent_claude_session();
@@ -211,10 +219,9 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         service_log::begin_anew_if_long(&paths.log);
     }
     start_log(&args.role)?;
-    let codex_bin = std::env::var_os(worker::ENV_CODEX_BIN).filter(|bin| !bin.is_empty()).map(PathBuf::from);
-    let claude_bin = std::env::var_os(worker::ENV_CLAUDE_BIN).filter(|bin| !bin.is_empty()).map(PathBuf::from);
-    let antigravity_bin =
-        std::env::var_os(worker::ENV_ANTIGRAVITY_BIN).filter(|bin| !bin.is_empty()).map(PathBuf::from);
+    let codex_bin = agent_binary(worker::ENV_CODEX_BIN);
+    let claude_bin = agent_binary(worker::ENV_CLAUDE_BIN);
+    let antigravity_bin = agent_binary(worker::ENV_ANTIGRAVITY_BIN);
     // A worker that detaches runs nothing in a workspace, and passes them on to the worker it starts, which forgets
     // them itself.
     let detaches = matches!(args.role, Role::Worker { detach: true, .. });
@@ -225,6 +232,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // Only a hub says something by how it exits.
     let ran = match args.role {
         Role::Hub { on_demand, service } => return hub_role::run(hub_start(on_demand, service), config),
+        Role::CodexCredential => Ok(agents::codex::print_credential()?),
         Role::GitCredential { dir, action } => Ok(worker::answer_credential_request(
             &dir,
             &action,

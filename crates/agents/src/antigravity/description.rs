@@ -52,6 +52,7 @@ pub(super) fn models() -> protocol::capability::settings::Models {
 
 pub fn description() -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         kind: AgentKind::Antigravity,
         capabilities: super::claims::claims(),
         name: "Antigravity".into(),

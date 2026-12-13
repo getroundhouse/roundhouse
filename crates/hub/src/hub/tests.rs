@@ -32,6 +32,7 @@ use crate::worker_link::WorkerLink;
 /// lasts [`A_TOKEN_LASTS_MS`].
 pub(super) fn described() -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         capabilities: claimed(),
         kind: AgentKind::Claude,
         name: "Claude".to_string(),

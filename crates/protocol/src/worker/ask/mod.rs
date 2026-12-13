@@ -3,6 +3,8 @@
 
 mod browser;
 mod comments;
+mod login;
+pub use login::RenewAgentLogin;
 mod computer;
 mod follows;
 mod pr_watch;

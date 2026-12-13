@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode, error_chain};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{Session, SessionId, WorkspaceId};
 use protocol::worker::{
     AskReply, CancelWait, CreateWorktree, DiffComments, PullRequestAnswer, ReadWait, RemoveWorktree, ServeTools,
     ToolsServing, ToolsToken, UseBrowser, UseComputer, WorkerAsk,
@@ -41,6 +41,14 @@ impl Hub {
         self.blocking(move |store| store.tools_token(&id, &made)).await
     }
 
+    async fn session_for_ask(&self, workspace_id: &WorkspaceId, id: SessionId) -> Result<Session, ApiError> {
+        let session = self.session_get(id).await?;
+        if session.workspace_id != *workspace_id {
+            return Err(ApiError::new(ErrorCode::NotFound, "that chat isn't in this workspace"));
+        }
+        Ok(session)
+    }
+
     /// The session has to be one of `workspace_id`'s. Answered through `link`, so answering never starts a worker.
     pub(crate) async fn answer_ask(
         self: &Arc<Self>,
@@ -49,9 +57,7 @@ impl Hub {
         session_id: SessionId,
         ask: WorkerAsk,
     ) -> Result<AskReply, ApiError> {
-        if self.session_get(session_id.clone()).await?.workspace_id != *workspace_id {
-            return Err(ApiError::new(ErrorCode::NotFound, "that chat isn't in this workspace"));
-        }
+        let session = self.session_for_ask(workspace_id, session_id.clone()).await?;
         match ask {
             WorkerAsk::PullRequest => {
                 let pull_request = self.pull_request_for_agent(workspace_id).await?;
@@ -87,6 +93,7 @@ impl Hub {
                 let comments = self.comment_list(workspace_id.clone()).await?;
                 Ok(AskReply::DiffComments(DiffComments { comments }))
             }
+            WorkerAsk::RenewAgentLogin(asked) => self.renew_agent_login(session, asked).await.map(AskReply::AgentLogin),
             WorkerAsk::RenewToolServer(asked) => {
                 let project = self.project_with(workspace_id, &asked.server).await?;
                 self.tool_server_refused(asked, &project).await.map(AskReply::ToolServer)

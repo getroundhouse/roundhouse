@@ -23,6 +23,7 @@ const A_TOKEN_LASTS_MS: i64 = 365 * 24 * 60 * 60 * 1000;
 
 pub fn description() -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         kind: AgentKind::Claude,
         capabilities: super::claims::claims(),
         name: "Claude Code".to_string(),

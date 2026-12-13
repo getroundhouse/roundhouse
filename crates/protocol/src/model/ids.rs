@@ -38,6 +38,8 @@ ids!(
     /// An account an agent runs under, as its adapter names it: the same for every agent under the same login, and
     /// saying which kind of agent it's for.
     AccountId,
+    /// Chosen by the desktop for one attempt, known only to it and its hub.
+    AccountSignInId,
     ProjectId,
     RepositoryId,
     WorkspaceId,

@@ -73,6 +73,7 @@ pub(super) struct HubParts {
 impl Hub {
     #[expect(clippy::too_many_lines, reason = "one struct literal initializing each field of Hub from HubParts")]
     pub(super) fn from_parts(parts: HubParts) -> Self {
+        let sign_in = Arc::new(parts.tool_sign_in);
         Self {
             remote: Remote::new(),
             dial: parts.dial,
@@ -83,7 +84,8 @@ impl Hub {
             github_logins: parts.github_logins,
             started_at_ms: parts.started_at_ms,
             tool_servers: parts.tool_servers,
-            tool_sign_ins: ToolSignIns::new(parts.tool_sign_in),
+            tool_sign_ins: ToolSignIns::new(Arc::clone(&sign_in)),
+            plans: super::logins::Plans::new(sign_in),
             browser: parts.browser,
             github: parts.github,
             ssh: parts.ssh,
