@@ -32,6 +32,6 @@ pub(crate) fn hub_environment() -> WholeEnvironment {
         .set(worker_timers, worker_short)
         .set("FAKE_CLAUDE_STATE", scratch.join("ui-agent-state"))
         // So an agent started again doesn't sit through the CLI's 2 s before it asks after a task.
-        .set("FAKE_CLAUDE_POLL_DEFAULT_MS", worker::Timers::FOR_TESTS.wait_poll.as_millis().to_string());
+        .set("FAKE_CLAUDE_POLL_DEFAULT_MS", hub::Timers::FOR_TESTS.wait_poll.as_millis().to_string());
     environment
 }

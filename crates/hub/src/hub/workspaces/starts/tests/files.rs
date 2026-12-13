@@ -166,6 +166,38 @@ async fn a_start_asked_twice_keeps_one_set_of_files() {
     assert_eq!(start_folders(dir.path()), [] as [String; 0]);
 }
 
+#[tokio::test]
+async fn a_forwarded_start_finds_the_older_workers_start_even_if_the_files_are_gone() {
+    use protocol::fixtures::mcp::{headers, offering_tasks};
+    use protocol::worker::{AskReply, ForwardMcp, WorkerAsk};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_, chat) = a_chat(&hub).await;
+    let before = workspaces(&hub);
+    let first = start(&hub, &chat, carrying(shot_and_log(), "toolu_1")).await.unwrap();
+    let workspace = started_one(&first);
+    let (given, _) = given_a_prompt(&hub, &asked, &workspace).await;
+    let params =
+        json!({"name":"start_workspace","arguments":{"prompt":"Fix the parser","files":["error.png","parser.log"]}});
+    let retry = ForwardMcp {
+        headers: headers("tools/call", Some("start_workspace")),
+        body: String::from_utf8(offering_tasks("tools/call", &params)).unwrap(),
+        key: "new-request".into(),
+    };
+    let offline = crate::worker_link::WorkerLink::unconnected();
+
+    let reply = hub.answer_ask(&chat.workspace_id, &offline, chat.id, WorkerAsk::ForwardMcp(retry)).await.unwrap();
+
+    let AskReply::Mcp(answer) = reply else { panic!("an MCP reply") };
+    let record = &answer.body.unwrap()["result"]["structuredContent"];
+    assert_eq!(record["workspace"], protocol::link::Link::Workspace(workspace).to_string());
+    assert_eq!(record["follow"], protocol::link::Link::Follow(first.follow.id).to_string());
+    assert_eq!(workspaces(&hub), before + 1);
+    assert_eq!(carried(&hub, &given)[0].0.len(), 2);
+}
+
 /// As a hub that stopped once the workspace was ready leaves it.
 #[tokio::test]
 async fn a_hub_carries_on_a_start_with_its_files() {

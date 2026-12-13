@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -6,7 +7,10 @@ use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::SessionId;
 use protocol::rpc::Retry;
-use protocol::worker::{Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, WorkerAsk, WorkerFrame};
+use protocol::worker::{
+    Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, ForwardMcp, ReadToolFiles, TOOL_FILE_TRANSFER, WorkerAsk,
+    WorkerFrame,
+};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 
@@ -61,6 +65,12 @@ pub(super) struct Waiting {
     pub(super) session_id: SessionId,
     pub(super) ask: WorkerAsk,
     operation_id: Option<protocol::model::RpcId>,
+    files: Option<ToolCall>,
+}
+
+struct ToolCall {
+    worktree: PathBuf,
+    reading: bool,
 }
 
 /// Why the hub's answer didn't come, unlike the hub refusing, which is its answer.
@@ -100,12 +110,40 @@ impl Asks {
         session_id: SessionId,
         ask: A,
     ) -> Result<Result<A::Answer, ApiError>, Unheard> {
-        let outcome = self.reply_to(session_id, ask.into_ask()).await?;
+        let outcome = self.reply_to(session_id, ask.into_ask(), None).await?;
         Ok(outcome.into_result().and_then(read::<A>))
     }
 
+    pub(crate) async fn forward(
+        &self,
+        session_id: SessionId,
+        worktree: &Path,
+        request: ForwardMcp,
+    ) -> Result<Result<protocol::mcp::Response, ApiError>, Unheard> {
+        let files = ToolCall { worktree: worktree.to_owned(), reading: false };
+        let outcome = self.reply_to(session_id, request.into_ask(), Some(files)).await?;
+        Ok(outcome.into_result().and_then(read::<ForwardMcp>))
+    }
+
+    /// Only an outstanding POST can ask for files. A new run may already have replaced this session's caller.
+    pub(crate) fn tool_worktree(&self, request: &ReadToolFiles) -> Option<PathBuf> {
+        let mut pending = self.pending.lock();
+        let waiting = pending.as_mut()?.waiting.values_mut().find(|waiting| {
+            waiting.session_id == request.session_id
+                && matches!(&waiting.ask, WorkerAsk::ForwardMcp(sent) if sent.key == request.key)
+        })?;
+        let files = waiting.files.as_mut()?;
+        files.reading = true;
+        Some(files.worktree.clone())
+    }
+
     /// Sending counts as waiting, since the way to the hub is shared with everything the agents say.
-    pub(super) async fn reply_to(&self, session_id: SessionId, ask: WorkerAsk) -> Result<AskOutcome, Unheard> {
+    async fn reply_to(
+        &self,
+        session_id: SessionId,
+        ask: WorkerAsk,
+        files: Option<ToolCall>,
+    ) -> Result<AskOutcome, Unheard> {
         let id = AskId::new(self.next.fetch_add(1, Ordering::Relaxed));
         let (answered, answer) = oneshot::channel();
 
@@ -120,6 +158,7 @@ impl Asks {
                 let operation_id =
                     if pending.durable { ask.operation_id(|| uuid::Uuid::new_v4().to_string()) } else { None };
                 let waiting = Waiting {
+                    files,
                     answered,
                     operation_id: operation_id.clone(),
                     session_id: session_id.clone(),
@@ -131,13 +170,31 @@ impl Asks {
             }
             answer.await.map_err(|_| Unheard::Gone)?
         };
-        tokio::time::timeout(patience, asking).await.map_err(|_| Unheard::Late(patience))?
+        tokio::pin!(asking);
+        if let Ok(answer) = tokio::time::timeout(patience, &mut asking).await {
+            return answer;
+        }
+        // A file transfer is part of this call. Allow for it once, even across hub replacements.
+        let reading = self
+            .pending
+            .lock()
+            .as_ref()
+            .and_then(|pending| pending.waiting.get(&id))
+            .and_then(|waiting| waiting.files.as_ref())
+            .is_some_and(|files| files.reading);
+        if !reading {
+            return Err(Unheard::Late(patience));
+        }
+        tokio::time::timeout(TOOL_FILE_TRANSFER, asking)
+            .await
+            .map_err(|_| Unheard::Late(patience + TOOL_FILE_TRANSFER))?
     }
 
     pub(super) fn patience_for(&self, ask: &WorkerAsk) -> Duration {
         match ask {
             WorkerAsk::CreateWorktree(_) | WorkerAsk::RemoveWorktree(_) | WorkerAsk::Browser(_) => self.patience * SLOW,
-            WorkerAsk::PullRequest
+            WorkerAsk::ForwardMcp(_)
+            | WorkerAsk::PullRequest
             | WorkerAsk::StartPullRequestWait(_)
             | WorkerAsk::PullRequests(_)
             | WorkerAsk::Wait(_)

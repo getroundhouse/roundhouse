@@ -15,8 +15,8 @@ use std::time::Duration;
 use process::Program;
 use protocol::model::{AgentKind, RunId, SessionId};
 use protocol::worker::{
-    AgentSpec, AskAnswer, AskOutcome, AskReply, Hello, PullRequestAnswer, RepoSource, RunningAgentsReply, ServeTools,
-    SetupDone, SetupWorkspace, ToolsServing, ToolsToken, WORKER_PROTOCOL_VERSION, WorkerAsk, WorkerCall, WorkerFrame,
+    AgentSpec, AskAnswer, AskOutcome, AskReply, Hello, RepoSource, RunningAgentsReply, ServeTools, SetupDone,
+    SetupWorkspace, ToolsServing, ToolsToken, WORKER_PROTOCOL_VERSION, WorkerAsk, WorkerCall, WorkerFrame,
     WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 use protocol::{Build, frame};
@@ -146,16 +146,21 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     let token = server["headers"]["Authorization"].as_str().unwrap().strip_prefix("Bearer ").unwrap().to_string();
 
     let calling = tokio::spawn(async move { call_tool(port, &token).await });
-    let answer = AskReply::PullRequest(PullRequestAnswer { pull_request: None });
+    let expected = json!({"future":true});
+    let response = json!({"jsonrpc":"2.0","id":1,"result":{"isError":false,"structuredContent":expected,
+        "content":[{"type":"text","text":expected.to_string()}]}});
+    let answer = AskReply::Mcp(protocol::mcp::Response { status: 200, body: Some(response) });
     let (session_id, ask) = hub_answers(&mut frames, &mut hub_write, answer).await;
     let response = timeout(Duration::from_secs(10), calling).await.expect("the call was never answered").unwrap();
 
-    assert_eq!((session_id.as_str(), ask), ("s", WorkerAsk::PullRequest));
+    assert_eq!(session_id.as_str(), "s");
+    let WorkerAsk::ForwardMcp(asked) = ask else { panic!("expected one forwarded request") };
+    assert_eq!(asked.headers.name, protocol::mcp::Said::Value("future_tool".into()));
+    assert_eq!(serde_json::from_str::<Value>(&asked.body).unwrap()["params"]["name"], "future_tool");
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     let (_, body) = response.split_once("\r\n\r\n").unwrap();
     let reply: Value = serde_json::from_str(body).unwrap();
     let result = &reply["result"];
-    let expected = json!({"pull_request":null});
     assert_eq!(result["isError"], false);
     assert_eq!(result["structuredContent"], expected);
     assert_eq!(result["content"], json!([{"type":"text","text":expected.to_string()}]));
@@ -339,10 +344,10 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
     .unwrap_or_else(|_| panic!("call {to} was never answered"))
 }
 
-/// Calls `get_pull_request` as the Claude CLI does, offering tasks. The fake agent's
+/// Calls a tool unknown to the worker as the Claude CLI does, offering tasks. The fake agent's
 /// `tools/stand-ins/fake-claude/src/mcp.rs` writes the same, so a change goes in both.
 async fn call_tool(port: u16, token: &str) -> String {
-    call_tool_at(port, token, "/mcp", "get_pull_request", "{}").await
+    call_tool_at(port, token, "/mcp", "future_tool", "{}").await
 }
 
 /// Calls the tool `name` of the worker's server at `path` with `arguments`, as [`call_tool`] calls Roundhouse's.

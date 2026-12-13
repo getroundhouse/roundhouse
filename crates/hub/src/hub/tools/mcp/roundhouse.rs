@@ -1,0 +1,70 @@
+//! The two MCP versions list different PR reads and share the same calls.
+use serde_json::{Map, Value};
+
+use super::{
+    Called, Caller, diff_comments, follows, project, proposals, pull_request, pull_requests, reads, workspaces,
+};
+
+/// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
+pub(super) fn listed(reading: Value) -> Vec<Value> {
+    let mut tools = vec![reading];
+    tools.extend(follows::definitions());
+    tools.push(diff_comments::definition());
+    tools.extend(proposals::definitions());
+    tools.push(project::definition());
+    tools.extend(reads::definitions());
+    tools.push(workspaces::definition());
+    tools
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Tool {
+    PullRequest,
+    PullRequests,
+    Follow,
+    StopFollowing,
+    DiffComments,
+    Propose,
+    Revise,
+    Withdraw,
+    GetProposal,
+    GetProject,
+    StartWorkspace,
+    Read(&'static reads::Read),
+}
+
+impl Tool {
+    pub(super) fn named(name: &str) -> Option<Self> {
+        match name {
+            pull_requests::READ => Some(Tool::PullRequests),
+            follows::FOLLOW => Some(Tool::Follow),
+            follows::STOP => Some(Tool::StopFollowing),
+            pull_request::NAME => Some(Tool::PullRequest),
+            diff_comments::NAME => Some(Tool::DiffComments),
+            proposals::PROPOSE => Some(Tool::Propose),
+            proposals::REVISE => Some(Tool::Revise),
+            proposals::WITHDRAW => Some(Tool::Withdraw),
+            proposals::GET => Some(Tool::GetProposal),
+            project::NAME => Some(Tool::GetProject),
+            workspaces::START => Some(Tool::StartWorkspace),
+            _ => reads::Read::named(name).map(Tool::Read),
+        }
+    }
+
+    pub(super) async fn call(self, caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
+        match self {
+            Tool::PullRequests => pull_requests::read(caller, params).await,
+            Tool::Follow => follows::follow(caller, params).await,
+            Tool::StopFollowing => follows::stop(caller, params).await,
+            Tool::PullRequest => pull_request::call(caller).await,
+            Tool::DiffComments => diff_comments::call(caller).await,
+            Tool::Propose => proposals::propose(caller, params).await,
+            Tool::Revise => proposals::revise(caller, params).await,
+            Tool::Withdraw => proposals::withdraw(caller, params).await,
+            Tool::GetProposal => proposals::get(caller, params).await,
+            Tool::Read(read) => read.call(caller, params).await,
+            Tool::GetProject => project::call(caller).await,
+            Tool::StartWorkspace => workspaces::start(caller, params).await,
+        }
+    }
+}

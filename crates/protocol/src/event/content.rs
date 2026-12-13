@@ -60,6 +60,11 @@ pub struct LinkedImage {
 }
 
 impl LinkedImage {
+    /// Every image in Markdown, whether it gives its address or refers to one, starts with `![`.
+    pub fn might_have(text: &str) -> bool {
+        text.contains("![")
+    }
+
     /// The path an image's address names, decoded, which a worker reads it from to keep a copy, and the file tab reads
     /// from beside the file. `None` if it's somewhere else, such as on the web or a `data:` URL, which a client draws
     /// from the text.

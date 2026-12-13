@@ -17,7 +17,7 @@
 | Older client, newer hub | Client ignores additions | Hub supports the previous client version until the next break |
 | Newer client, older hub | Client hides unsupported features | Only works if the hub already speaks the new version. The desktop app replaces an incompatible local hub it started |
 | Older worker, newer hub | Works except for terminals below | Hub supports the previous worker version |
-| Newer worker, older hub after rollback | Works | Incompatible |
+| Newer worker, older hub after rollback | Works except for [`roundhouse` tools when the hub predates forwarding](../decisions/hub-serves-roundhouse-tools.md) | Incompatible |
 
 A break can follow another as soon as needed. A peer two breaks behind is incompatible. A client reports the mismatch. At startup the hub stops incompatible workers and their agents.
 

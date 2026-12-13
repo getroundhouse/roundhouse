@@ -72,16 +72,23 @@ impl Hub {
         let session = self.session_for_ask(workspace_id, session_id.clone()).await?;
         let attempt = self.worker_attempts.enter_ask(&session_id, &ask, operation_id.as_ref())?;
         let Some(attempt) = attempt else { return self.perform_ask(workspace_id, link, session, ask).await };
-        let operation = operation_id.and_then(|_| attempt.operation());
+        self.run_attempt(attempt, operation_id.is_some(), || self.perform_ask(workspace_id, link, session, ask)).await
+    }
+
+    pub(super) async fn run_attempt<F: Future<Output = Result<AskReply, ApiError>>>(
+        &self,
+        attempt: crate::retries::Attempt<'_, AskReply>,
+        durable: bool,
+        work: impl FnOnce() -> F,
+    ) -> Result<AskReply, ApiError> {
+        let operation = attempt.operation().filter(|_| durable);
         attempt
             .run(async || {
-                let Some(operation) = operation else {
-                    return self.perform_ask(workspace_id, link, session, ask).await;
-                };
+                let Some(operation) = operation else { return work().await };
                 if let Some(saved) = self.recorded(operation).await? {
                     return self.replay_ask(saved).await;
                 }
-                operation.run(self.perform_ask(workspace_id, link, session, ask)).await
+                operation.run(work()).await
             })
             .await
     }
@@ -115,6 +122,19 @@ impl Hub {
     ) -> Result<AskReply, ApiError> {
         let session_id = session.id.clone();
         match ask.dispatch::<AskReply>() {
+            R::CreateWorktree(CreateWorktree { on, key }, reply) => {
+                self.create_child(workspace_id, link, session_id, on, key).await.map(reply)
+            }
+            R::RemoveWorktree(RemoveWorktree { path, force }, reply) => {
+                self.remove_child(workspace_id, link, path, force).await.map(reply)
+            }
+            R::ListWorktrees(reply) => self.list_worktrees(workspace_id, link).await.map(reply),
+            R::RenewAgentLogin(asked, reply) => self.renew_agent_login(session, asked).await.map(reply),
+            R::ForwardMcp(request, reply) => {
+                // A tool can start a workspace. Keep its future off the stack of every other worker ask.
+                Ok(reply(Box::pin(super::mcp::answer(self, link, &session, request)).await))
+            }
+            // Goes at worker protocol 8: workers on 6 can still dispatch individual tools.
             R::PullRequest(reply) => {
                 let pull_request = self.pull_request_for_agent(workspace_id).await?;
                 Ok(reply(PullRequestAnswer { pull_request }))
@@ -127,13 +147,6 @@ impl Hub {
             R::CancelWait(CancelWait { wait }, reply) => self.cancel_wait(&session_id, wait).await.map(reply),
             R::StartFollow(asked, reply) => self.start_queue_follow(workspace_id, session_id, asked).await.map(reply),
             R::StopFollow(asked, reply) => self.stop_follow(&session_id, asked).await.map(reply),
-            R::CreateWorktree(CreateWorktree { on, key }, reply) => {
-                self.create_child(workspace_id, link, session_id, on, key).await.map(reply)
-            }
-            R::RemoveWorktree(RemoveWorktree { path, force }, reply) => {
-                self.remove_child(workspace_id, link, path, force).await.map(reply)
-            }
-            R::ListWorktrees(reply) => self.list_worktrees(workspace_id, link).await.map(reply),
             R::Propose(asked, reply) => self.propose(workspace_id, session_id, asked).await.map(reply),
             R::Revise(asked, reply) => self.revise(&session_id, asked).await.map(reply),
             R::Withdraw(asked, reply) => self.withdraw(&session_id, asked).await.map(reply),
@@ -145,7 +158,6 @@ impl Hub {
             R::ReadPrompts(ask, reply) => self.agent_prompts(&session, ask).await.map(reply),
             R::ReadWorkspaceDiff(ask, reply) => self.agent_diff(&session, ask).await.map(reply),
             R::ReadProject(reply) => self.project_for_agent(workspace_id).await.map(reply),
-            R::RenewAgentLogin(asked, reply) => self.renew_agent_login(session, asked).await.map(reply),
             R::StartWorkspace(asked, reply) => self.start_workspace(workspace_id, session_id, asked).await.map(reply),
             R::DiffComments(reply) => {
                 let comments = self.comment_list(workspace_id.clone()).await?;

@@ -45,7 +45,8 @@ pub use terminals::{
 };
 pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
 pub use tools::{
-    BROWSER_SERVER, COMPUTER_SERVER, ServeTools, TOOLS_SERVER, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL,
+    BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, ReadToolFiles, ServeTools, TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile,
+    ToolFileKind, ToolFiles, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL,
 };
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,

@@ -235,3 +235,36 @@ fn a_branch_keeps_its_form_in_what_a_hub_and_its_worker_send() {
     };
     assert_eq!(status.branch, Some("birch".into()));
 }
+
+#[test]
+fn the_worker_relays_mcp_without_interpreting_the_tool_name() {
+    use protocol::mcp::{Headers, Response, Said};
+    use protocol::worker::{ForwardMcp, ReadToolFiles, ToolFileKind, ToolFiles};
+
+    use super::worker_calls::{answered, asked};
+
+    let headers = Headers { version: Said::Value("v".into()), method: Said::Nothing, name: Said::Unreadable };
+    let request = ForwardMcp { key: "k".into(), headers, body: "{}".into() };
+    super::keeps_its_form(
+        &WorkerAsk::ForwardMcp(request),
+        r#"{"method":"forward_mcp","key":"k","headers":{"version":{"value":"v"},"method":"nothing","name":"unreadable"},"body":"{}"}"#,
+    );
+    super::keeps_its_form(&AskReply::Mcp(Response { status: 202, body: None }), r#"{"result":"mcp","status":202}"#);
+    let files = |kind| {
+        WorkerRequest::ReadToolFiles(ReadToolFiles {
+            session_id: "s".into(),
+            key: "k".into(),
+            paths: vec!["a".into()],
+            kind,
+        })
+    };
+    asked(
+        files(ToolFileKind::Required),
+        r#"{"method":"read_tool_files","session_id":"s","key":"k","paths":["a"],"kind":"required"}"#,
+    );
+    asked(
+        files(ToolFileKind::AvailableMedia),
+        r#"{"method":"read_tool_files","session_id":"s","key":"k","paths":["a"],"kind":"available_media"}"#,
+    );
+    answered(WorkerResponse::ToolFiles(ToolFiles::default()), r#"{"result":"tool_files","files":[]}"#);
+}

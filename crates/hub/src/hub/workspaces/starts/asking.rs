@@ -6,8 +6,8 @@ use protocol::attachment::Attachment;
 use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, Follow, FollowId, FollowOf, ProjectId, Refusal, Repository, SessionId, StartedBy, ToldBy, Workspace,
-    WorkspaceId,
+    AgentKind, AskKey, Follow, FollowId, FollowOf, ProjectId, Refusal, Repository, SessionId, StartedBy, ToldBy,
+    Workspace, WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use protocol::worker::{StartWorkspace, WorkspaceStarted};
@@ -43,9 +43,8 @@ impl Hub {
         mut asked: StartWorkspace,
     ) -> Result<WorkspaceStarted, ApiError> {
         let project = self.workspace(asking).await?.project_id;
-        let (owned, key) = (session.clone(), asked.key.clone());
-        if let Some(earlier) = self.blocking(move |store| store.follow_of_key(&owned, &key)).await? {
-            return self.started_earlier(earlier).await;
+        if let Some(earlier) = self.previous_start(&session, &asked.key).await? {
+            return Ok(earlier);
         }
         let (repository, agent) = self.checked(&project, &asked).await?;
         let (provider_name, provider) = self.providers.for_new_workspace()?;
@@ -107,6 +106,18 @@ impl Hub {
             .settings_for(asked.model.clone(), asked.effort.clone(), asked.mode)
             .map_err(|refusal| ApiError::new(ErrorCode::InvalidRequest, refusal.to_string()))?;
         Ok((repository, agent))
+    }
+
+    pub(in crate::hub) async fn previous_start(
+        self: &Arc<Self>,
+        session: &SessionId,
+        key: &AskKey,
+    ) -> Result<Option<WorkspaceStarted>, ApiError> {
+        let (owned, key) = (session.clone(), key.clone());
+        let Some(earlier) = self.blocking(move |store| store.follow_of_key(&owned, &key)).await? else {
+            return Ok(None);
+        };
+        self.started_earlier(earlier).await.map(Some)
     }
 
     /// The answer to an ask heard again, with the workspace as it is now, or `None` once it's gone.

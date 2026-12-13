@@ -170,7 +170,7 @@ impl Worker {
                 config.timers,
             ),
             outbox,
-            tools: Arc::new(Tools::new(asks.clone(), config.build, config.timers.wait_poll, computers(&config))),
+            tools: Arc::new(Tools::new(asks.clone(), config.build, computers(&config))),
             clones: Clones::new(config.clones_dir.clone()),
             changes: ChangeSummaries::default(),
             config,
@@ -381,6 +381,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             title_for(state, agent, &Prompt::carrying(prompt, images), login).await.map(reply)
         }
         Incoming::AccountFor(AccountFor { agent, login }, reply) => account_for(state, agent, login).await.map(reply),
+        Incoming::ReadToolFiles(request, reply) => state.tools.read_files(request).await.map(reply),
         Incoming::ServeTools(ServeTools { port }, reply) => {
             Ok(reply(ToolsServing { port: state.tools.serve(port).await? }))
         }

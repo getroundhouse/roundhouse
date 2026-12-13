@@ -1,15 +1,11 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use protocol::attachment::{Attachment, AttachmentBytes, MAX_BYTES_PER_FRAME, NewAttachment};
+use protocol::attachment::{Attachment, MAX_BYTES_PER_FRAME, NewAttachment};
 use protocol::event::{ContentBlock, EventBody, LinkedImage};
-use protocol::model::AttachmentId;
-use tracing::debug;
-
-use super::addresses;
 
 pub(crate) async fn keep_in(worktree: &Path, body: EventBody) -> (EventBody, Vec<NewAttachment>) {
-    if !texts(&body).any(addresses::might_have) {
+    if !texts(&body).any(LinkedImage::might_have) {
         return (body, Vec::new());
     }
     let (worktree, unchanged) = (worktree.to_path_buf(), body.clone());
@@ -20,24 +16,6 @@ pub(crate) async fn keep_in(worktree: &Path, body: EventBody) -> (EventBody, Vec
     });
     // Only a panic ends it early, and the event still goes, without its images.
     keeping.await.unwrap_or((unchanged, Vec::new()))
-}
-
-pub(crate) async fn keep_for(worktree: &Path, texts: Vec<String>) -> (Vec<LinkedImage>, Vec<NewAttachment>) {
-    if !texts.iter().any(|text| addresses::might_have(text)) {
-        return (Vec::new(), Vec::new());
-    }
-    let worktree = worktree.to_path_buf();
-    let reading = tokio::task::spawn_blocking(move || {
-        let mut reading = Reading::new(&worktree, MAX_BYTES_PER_FRAME);
-        let mut named: Vec<LinkedImage> = Vec::new();
-        for image in texts.iter().flat_map(|text| reading.images_in(text)) {
-            if !named.iter().any(|known| known.address == image.address) {
-                named.push(image);
-            }
-        }
-        (named, reading.kept)
-    });
-    reading.await.unwrap_or_default()
 }
 
 /// One that isn't there, isn't an image inside the worktree, or is past the `left` bytes the event can carry, is left
@@ -65,9 +43,10 @@ impl<'a> Reading<'a> {
     /// Each image `text` points to, in order, once for each place it does, reading any not read yet.
     fn images_in(&mut self, text: &str) -> Vec<LinkedImage> {
         let mut images = Vec::new();
-        for address in addresses::of(text) {
+        for address in LinkedImage::addresses(text) {
             let attachment = self.read.entry(address.clone()).or_insert_with(|| {
-                let image = read_one(self.worktree, &address, &mut self.left)?;
+                let path = LinkedImage::path(&address)?;
+                let image = crate::images::attachment(self.worktree, &path, &mut self.left)?;
                 let attachment = image.attachment.clone();
                 self.kept.push(image);
                 Some(attachment)
@@ -78,21 +57,6 @@ impl<'a> Reading<'a> {
         }
         images
     }
-}
-
-/// `None` unless it's an image or video inside the worktree that fits in what's `left`.
-fn read_one(worktree: &Path, address: &str, left: &mut u64) -> Option<NewAttachment> {
-    let path = LinkedImage::path(address)?;
-    // A file bigger than what's left is read no further than that.
-    let (media_type, bytes) = crate::images::read(worktree, &path, *left)
-        .inspect_err(|e| debug!(name: "image.not_kept", path, error = %e, "Not keeping what an agent's text points to"))
-        .ok()?;
-    let size_bytes = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    *left = left.saturating_sub(size_bytes);
-    let id = AttachmentId::from(uuid::Uuid::new_v4().to_string());
-    let name = Path::new(&path).file_name().map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
-    let attachment = Attachment { id, name, media_type, size_bytes };
-    Some(NewAttachment { attachment, data: AttachmentBytes::new(bytes) })
 }
 
 fn texts(body: &EventBody) -> impl Iterator<Item = &str> {

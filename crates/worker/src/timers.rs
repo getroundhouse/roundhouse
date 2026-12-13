@@ -7,8 +7,6 @@ use protocol::testing::ENV_TEST_WORKER_TIMERS;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "testing"), derive(serde::Serialize, serde::Deserialize))]
 pub struct Timers {
-    /// How often the agent's CLI is asked to check on a wait.
-    pub wait_poll: Duration,
     pub terminal_stop_grace: Duration,
     pub look_in_front_every: Duration,
     pub agent_drain: Duration,
@@ -21,9 +19,6 @@ pub struct Timers {
 
 impl Timers {
     pub const DEFAULT: Self = Self {
-        // The hub reads the pull request less often than this, so this only sets how soon the agent hears a wait
-        // ended. *Unconfirmed*
-        wait_poll: Duration::from_secs(5),
         // Long enough for a program that saves as it's hung up on, such as an editor writing its recovery file, and
         // short enough that closing a tab, or archiving a workspace, doesn't seem to hang.
         terminal_stop_grace: Duration::from_secs(2),
@@ -36,10 +31,8 @@ impl Timers {
 
 #[cfg(any(test, feature = "testing"))]
 impl Timers {
-    /// A wait is asked after every 250 ms, the most often the Claude CLI takes. The terminal stop grace stays at the
-    /// default, since it's a limit that guards against a slow process, as on a busy runner.
-    pub const FOR_TESTS: Self =
-        Self { wait_poll: Duration::from_millis(250), look_in_front_every: Duration::from_millis(50), ..Self::DEFAULT };
+    /// Keep the usual terminal stop grace so a slow process has time to stop on a busy runner.
+    pub const FOR_TESTS: Self = Self { look_in_front_every: Duration::from_millis(50), ..Self::DEFAULT };
     /// For a test that waits for a worker or a hub to find the other end of their connection killed, which each does
     /// only once the connection has been silent for [`Timers::hub_silent_within`]. At 3 s, a test that killed workers
     /// and hubs took past the 10 s a test may take on a busy runner. And a worker resumed after SIGSTOP can read what
@@ -80,14 +73,12 @@ mod tests {
 
         #[test]
         fn a_worker_takes_the_timers_a_test_gives_it(
-            (secs, nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (grace_secs, grace_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (look_secs, look_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (drain_secs, drain_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (silent_secs, silent_nanos) in (any::<u64>(), 0..1_000_000_000u32),
         ) {
             let given = Timers {
-                wait_poll: Duration::new(secs, nanos),
                 terminal_stop_grace: Duration::new(grace_secs, grace_nanos),
                 look_in_front_every: Duration::new(look_secs, look_nanos),
                 agent_drain: Duration::new(drain_secs, drain_nanos),

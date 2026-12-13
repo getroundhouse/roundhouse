@@ -88,6 +88,7 @@ impl Answer for WorktreeRemoval {
             | AskReply::ToolAccess(_)
             | AskReply::Browser(_)
             | AskReply::Computer(_)
+            | AskReply::Mcp(_)
             | AskReply::WorkspaceStarted(_) => Err(reply),
         }
     }

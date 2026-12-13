@@ -8,10 +8,13 @@ license.workspace = true
 [features]
 # What only tests use: made-up records and events, for the tests of every crate.
 testing = []
+# The worker collects media for chat messages and the hub for proposals.
+markdown = ["dep:markdown"]
 
 [dependencies]
 base64.workspace = true
 http.workspace = true
+markdown = { workspace = true, optional = true }
 percent-encoding.workspace = true
 protocol-macros.workspace = true
 serde = { workspace = true, features = ["rc"] }

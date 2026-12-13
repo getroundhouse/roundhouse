@@ -27,6 +27,7 @@ fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_w
     client.session_prompt(&session.id, &format!("background:{}", done.display()), None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Background);
     let older = parent_of(started_pid(&read_all(&client, &session.id)).unwrap());
+    assert_eq!(crate::tools::roundhouse_version(&daemon), "older");
     drop(client);
 
     update(&mut daemon);
@@ -46,6 +47,11 @@ fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_w
         })
     };
     assert_eq!(build(&client).as_deref(), Some("older"), "the workspace doesn't say its worker is the older build");
+    assert_eq!(
+        crate::tools::roundhouse_version(&daemon),
+        protocol::Build::UNSTAMPED.version(),
+        "the same worker now serves the new hub's definitions"
+    );
     std::fs::write(&done, "").unwrap();
     wait_for_turn_end(&client, &session.id, 2);
     wait_until("the worker from the older build to stop", || !is_alive(older));

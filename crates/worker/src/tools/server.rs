@@ -57,7 +57,6 @@ pub(crate) struct Addresses {
 pub(crate) struct Tools {
     pub(super) asks: Arc<Asks>,
     pub(super) build: Build,
-    pub(super) wait_poll: Duration,
     /// Kept while the worker runs, since a session's token doesn't change.
     pub(super) tokens: Mutex<HashMap<ToolsToken, Arc<Caller>>>,
     pub(crate) proxy: Proxy,
@@ -79,17 +78,17 @@ pub(super) enum Serving {
 }
 
 impl Tools {
-    pub(crate) fn new(asks: Arc<Asks>, build: Build, wait_poll: Duration, computers: Computers) -> Self {
+    pub(crate) fn new(asks: Arc<Asks>, build: Build, computers: Computers) -> Self {
         let (tokens, serving) = (Mutex::new(HashMap::new()), tokio::sync::Mutex::new(Serving::NotYet));
         let computers = Arc::new(computers);
-        Self { asks, build, wait_poll, tokens, proxy: Proxy::default(), computers, serving }
+        Self { asks, build, tokens, proxy: Proxy::default(), computers, serving }
     }
 
     /// Its chats' helpers are stand-ins, which record their PIDs nowhere a test reads.
     #[cfg(test)]
     pub(crate) fn for_a_test(asks: Arc<Asks>) -> Self {
         let computers = Computers::stand_in(PathBuf::from("/no/records"));
-        Self::new(asks, Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll, computers)
+        Self::new(asks, Build::UNSTAMPED, computers)
     }
 
     pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) {

@@ -26,6 +26,7 @@ pub mod frame;
 mod hub_copies;
 pub mod link;
 pub mod markdown_path;
+pub mod mcp;
 pub mod model;
 pub mod pairing;
 pub mod paths;

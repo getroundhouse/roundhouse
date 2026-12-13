@@ -6,4 +6,6 @@ mod tests;
 
 mod reading;
 
-pub(crate) use reading::read;
+pub(crate) use reading::attachment;
+#[cfg(test)]
+use reading::read;

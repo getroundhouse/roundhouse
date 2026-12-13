@@ -15,30 +15,21 @@ mod browser;
 mod calls;
 mod computer;
 mod definition;
-mod diff_comments;
-mod follows;
+mod files;
 mod http;
 mod input;
 mod listings;
 pub(crate) use listings::{Listing, Source};
 mod mcp;
-mod project;
-mod proposals;
 mod proxy;
-mod pull_request;
-mod pull_requests;
-mod reads;
-mod schema;
 #[cfg(test)]
 mod tests;
-mod values;
-mod wait;
-mod workspaces;
 
 mod server;
-use calls::{call_of, key_of};
+use calls::key_of;
 pub use computer::ComputerHelper;
 pub(crate) use computer::{Computers, Lease};
+use protocol::mcp::call_of;
 pub(crate) use server::{Addresses, Caller, Tools};
 use server::{BROWSER_PATH, COMPUTER_PATH, PATH};
 #[cfg(test)]
