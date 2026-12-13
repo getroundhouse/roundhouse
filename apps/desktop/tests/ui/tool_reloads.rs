@@ -46,6 +46,12 @@ fn open<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'
     ui
 }
 
+/// The hub’s server list can put the plug and its card on screen before the agent’s report reaches the chat.
+fn open_card_showing(ui: &mut Ui<'_>, row: &str) {
+    open_card(ui);
+    ui.wait(row, |ui| ui.shows_label("mcp-card", row));
+}
+
 fn notion(tool: &str) -> ToolServerState {
     ToolServerState {
         catalog: ServerTool::catalog(&[serde_json::json!({"name":tool,"description":"Search the docs."})]),
@@ -59,12 +65,12 @@ fn a_saved_edit_keeps_the_tools_available_and_a_pending_connection_has_an_arrow(
     let (hub, chat) = with_servers();
     let waits = |server| ToolServerState { connects_again: Some(ConnectsAgain::WhenItsTurnEnds), ..server };
     let servers = vec![waits(notion("find")), waits(said("Runbooks", Some("runbooks"), ServerState::Failed))];
-    hub.observe(observed::tool_servers(chat.clone(), servers));
     let asked: Asked = hub.asked();
     let mut ui = open(cx, &hub, &chat);
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 14 tools");
 
-    assert!(ui.shows_label("mcp-card", "Notion, Updates after this turn"));
+    hub.observe(observed::tool_servers(chat, servers));
+    ui.wait("the saved edit", |ui| ui.shows_label("mcp-card", "Notion, Updates after this turn"));
     assert!(ui.shows_label("mcp-card", "Runbooks, Connects after this turn"));
     assert!(ui.visible("mcp-reload-Runbooks") && ui.shows_label("mcp-card", "Connect Runbooks now"));
     ui.hover("mcp-hubs-0");
@@ -84,7 +90,7 @@ fn reload_keeps_the_tool_list_open_until_claude_lists_the_new_tools(cx: &mut Tes
     let asked: Asked = hub.asked();
     let mut ui = open(cx, &hub, &chat);
     ui.bring_to_front();
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 1 tool");
     ui.click("mcp-hubs-0");
     ui.press("tab");
     assert!(focused(&mut ui, "mcp-tool-0"));
@@ -132,7 +138,7 @@ fn the_open_list_uses_the_report_for_timing_and_the_description_for_the_agents_n
     show(notion("find"));
     let mut ui = open(cx, &hub, &chat);
     ui.bring_to_front();
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 1 tool");
     ui.click("mcp-hubs-0");
     assert!(ui.has("mcp-tools"), "{:?}", ui.labels_in("mcp-card"));
 
@@ -155,7 +161,7 @@ fn a_failed_reload_leaves_the_reason_and_a_way_to_try_again(cx: &mut TestAppCont
     let show = |server| hub.observe(observed::tool_servers(chat.clone(), vec![server]));
     show(notion("find"));
     let mut ui = open(cx, &hub, &chat);
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 1 tool");
     ui.click("mcp-hubs-0");
     ui.click("mcp-reload-Notion");
     show(said("Notion", Some("notion"), ServerState::Starting));
@@ -184,10 +190,8 @@ fn a_press_asks_the_hub_to_have_the_agent_connect_to_that_server_again(cx: &mut 
     let (hub, chat) = with_servers();
     let asked: Asked = hub.asked();
     let mut ui = open(cx, &hub, &chat);
-    open_card(&mut ui);
-    for server in
-        ["Notion, 14 tools", "Runbooks, Couldn’t connect, Connection refused", "docs-search, Sign in from its CLI"]
-    {
+    open_card_showing(&mut ui, "Notion, 14 tools");
+    for server in ["Runbooks, Couldn’t connect, Connection refused", "docs-search, Sign in from its CLI"] {
         assert!(ui.shows_label("mcp-card", server), "{server}");
     }
     assert!(ui.shows_label("mcp-card", "Reload Notion") && ui.shows_label("mcp-card", "Connect Runbooks now"));
@@ -216,7 +220,7 @@ fn what_the_hub_refuses_is_said_as_the_panes_other_refusals_are(cx: &mut TestApp
         ApiError::new(ErrorCode::Conflict, "the chat's agent isn't running"),
     );
     let mut ui = open(cx, &hub, &chat);
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 14 tools");
 
     ui.click("mcp-reload-Runbooks");
 
@@ -234,7 +238,7 @@ fn a_hub_that_doesnt_know_it_is_asked_once_and_then_no_row_has_it_until_the_next
         ApiError::new(ErrorCode::Unsupported, "unknown request"),
     );
     let mut ui = open(cx, &hub, &chat);
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 14 tools");
 
     ui.click("mcp-reload-Runbooks");
 
@@ -249,7 +253,7 @@ fn a_hub_that_doesnt_know_it_is_asked_once_and_then_no_row_has_it_until_the_next
 fn every_one_is_off_while_the_hub_is_away(cx: &mut TestAppContext) {
     let (hub, chat) = with_servers();
     let mut ui = open(cx, &hub, &chat);
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 14 tools");
     assert!(ui.on("mcp-reload-Notion") && ui.on("mcp-reload-Runbooks"));
 
     let pane = ui.pane().unwrap();
@@ -263,7 +267,7 @@ fn a_press_on_the_plug_or_its_card_leaves_the_focus_in_the_composer(cx: &mut Tes
     let (hub, chat) = with_servers();
     let mut ui = open(cx, &hub, &chat);
     ui.press("a");
-    open_card(&mut ui);
+    open_card_showing(&mut ui, "Notion, 14 tools");
 
     ui.click("mcp");
     ui.press("b");
@@ -289,6 +293,7 @@ fn the_keyboard_reaches_every_button_of_the_card_through_the_plug(cx: &mut TestA
         ui.has("mcp-card")
     });
     assert!(tabs.is_some(), "no stop of Tab's showed the card");
+    ui.wait("the agent's servers", |ui| ui.has("mcp-reload-docs-search"));
     for button in ["mcp-reload-Notion", "mcp-reload-Runbooks", "mcp-reload-docs-search"] {
         ui.press("tab");
         assert!(focused(&mut ui, button) && ui.visible(button), "{button}");
