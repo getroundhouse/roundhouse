@@ -91,7 +91,7 @@ impl Running {
     /// Stops the hub by what its clients can ask of it, and starts the next on the same files, as an update does.
     pub(crate) fn restart(&mut self) {
         self.local.hub_shutdown().unwrap();
-        self.task.take().unwrap().join().unwrap();
+        self.stopped();
         let (task, local) = launch(&self.url, self.dir.path(), &self.paths);
         self.task = Some(task);
         self.local = local;
@@ -99,7 +99,9 @@ impl Running {
 
     /// Waits for the hub to have stopped, as a client asked it to.
     pub(crate) fn stopped(&mut self) {
-        self.task.take().unwrap().join().unwrap();
+        let task = self.task.take().unwrap();
+        waiting::thread::until(WITHIN, "the hub never stopped", || task.is_finished());
+        task.join().unwrap();
     }
 
     /// Where a device finds the hub, as its pairing link says.

@@ -156,18 +156,17 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
     let mut running = Running::start().await;
-    let pairing = running.local.pairing_start().unwrap();
-    let device = Device::of(&pairing.link).await;
-    device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
-    let mut asking = dialed(&device).await;
+    let key = ClientKey::make();
+    let device = connected(&paired(&running, &key).await, &key).await;
 
-    let next = asking.ask(ClientRequest::PairingStart).await;
-    let status = asking.ask(ClientRequest::HubStatus).await;
-    let shutdown = asking.ask(ClientRequest::HubShutdown).await;
-
-    assert!(matches!(next, ReplyOutcome::Response(ClientResponse::Pairing(_))), "{next:?}");
-    assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(_))), "{status:?}");
-    assert!(matches!(shutdown, ReplyOutcome::Response(_)), "{shutdown:?}");
+    // The client accepts a disconnect during shutdown. Check separately that the hub actually exited.
+    let requests = std::thread::spawn(move || {
+        device.pairing_start().unwrap();
+        device.hub_status().unwrap();
+        device.hub_shutdown().unwrap();
+    });
+    waiting::task::until(WITHIN, "the paired device's requests never finished", || requests.is_finished()).await;
+    requests.join().unwrap();
     running.stopped();
 }
 
