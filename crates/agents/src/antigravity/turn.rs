@@ -233,6 +233,7 @@ pub(super) async fn record_compacted_end(
                 started_at_ms: None,
                 models,
                 tokens,
+                reroutes: Vec::new(),
                 only_compacted,
                 request_failed: false,
             },

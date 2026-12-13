@@ -13,7 +13,7 @@ use super::super::{
     Appended, ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, place_column, place_of,
     seq_column, seq_of, text_of,
 };
-use super::change::{SessionChange, change_session};
+use super::change::{SessionChange, TurnEdge, change_session};
 
 impl Appended {
     pub(super) fn already_recorded(event: SessionEvent) -> Self {
@@ -71,13 +71,41 @@ struct Recording<'a> {
     pub(super) change: Option<SessionChange>,
 }
 
+pub(super) const REROUTES: &str = "SELECT body FROM events WHERE session_id = ?1 AND kind = 'model_rerouted'
+     AND seq > (SELECT reply_seq FROM sessions WHERE id = ?1) AND run = ?2 ORDER BY seq";
+
+impl Recording<'_> {
+    /// Read before the new reply takes the previous one's place. The log keeps reports through a hub restart.
+    /// Limiting the read to this run leaves out any from a run interrupted since the previous reply.
+    fn body_for_log(&self, tx: &Connection, session_id: &SessionId) -> Result<EventBody, StoreError> {
+        let mut body = self.body.clone();
+        let status = self.change.as_ref().and_then(|change| change.status.as_ref());
+        if let (Some(run), EventBody::TurnEnded { reroutes, .. }) = (self.run, &mut body)
+            && status.is_some_and(|status| matches!(status.turn, TurnEdge::Ends(_)))
+        {
+            let mut statement = tx.prepare_cached(REROUTES)?;
+            let mut rows = statement.query(params![session_id.as_str(), run.get().cast_signed()])?;
+            reroutes.clear();
+            while let Some(row) = rows.next()? {
+                let encoded: String = row.at(OneValue)?;
+                if let EventBody::ModelRerouted(route) = serde_json::from_str(&encoded)? {
+                    reroutes.push(route);
+                }
+            }
+        }
+        Ok(body)
+    }
+}
+
 fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
-    let Recording { ts_ms, run, body, raw, client_msg_id, change } = recording;
+    let recorded = recording.body_for_log(tx, session_id)?;
+    let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
     let last_seq = tx
         .query_row("SELECT last_seq FROM sessions WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
         .optional()?;
     let last_seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
     let seq = last_seq.next();
+    let body = &recorded;
     let encoded = serde_json::to_string(body)?;
     let subagent = body.subagent();
     let place = last_place(tx, session_id, subagent)?.next();
@@ -112,12 +140,12 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
         subagent: subagent.cloned(),
         place,
         interaction,
-        body: body.clone(),
+        body: recorded,
         raw: None,
     };
     let subagents = note_subagents(tx, &event)?;
-    clear_decision_draft(tx, session_id, body)?;
-    let claims_taken_off = clear_claims(tx, session_id, run, body)?;
+    clear_decision_draft(tx, session_id, &event.body)?;
+    let claims_taken_off = clear_claims(tx, session_id, run, &event.body)?;
     Ok(Appended {
         event,
         duplicate: false,

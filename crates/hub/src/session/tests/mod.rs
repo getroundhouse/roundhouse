@@ -5,4 +5,5 @@ mod failing;
 mod ingest;
 mod logged;
 mod own_turns;
+mod rerouting;
 mod status;

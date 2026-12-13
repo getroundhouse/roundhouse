@@ -1,28 +1,4 @@
 use gpui_kit::App;
-use protocol::model::ModelName;
-
-use crate::model_names::model_name;
-
-/// The models and the agent a turn ran on, as "Opus 5.5 via Claude Code". Only the agent, from a turn whose end doesn't
-/// say which models, and only the models with an agent the hub hasn't described. `None` with neither.
-pub(super) fn heading(models: &[ModelName], agent: Option<&str>) -> Option<String> {
-    let models = names(models);
-    match (models, agent) {
-        (Some(models), Some(agent)) => Some(format!("{models} via {agent}")),
-        (models, agent) => models.or(agent.map(str::to_string)),
-    }
-}
-
-/// Each once: "Opus 5.5", "Sonnet 5.5 and Haiku 5.5".
-fn names(models: &[ModelName]) -> Option<String> {
-    let mut names: Vec<String> = Vec::new();
-    for name in models.iter().map(model_name) {
-        if !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    protocol::words::listed(names.iter().map(String::as_str))
-}
 
 pub(super) struct Moment {
     date: String,
@@ -39,10 +15,10 @@ impl Moment {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Times {
+pub(crate) struct Times {
     /// The day, said once when it started and ended on one day. Each row says its own otherwise.
-    pub(super) day: Option<String>,
-    pub(super) rows: Vec<(&'static str, String)>,
+    pub(crate) day: Option<String>,
+    pub(crate) rows: Vec<(&'static str, String)>,
 }
 
 /// On one day, the day is said once and the rows say times, and across midnight each row says its whole date.
@@ -56,23 +32,6 @@ pub(super) fn times(started: Option<&Moment>, ended: &Moment, took: Option<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_heading_says_the_models_in_order_each_once_and_the_agent_they_answered_through() {
-        let models = |ids: &[&'static str]| ids.iter().map(|id| ModelName::named(id)).collect::<Vec<_>>();
-        let heading = |ids: &[&'static str], agent| heading(&models(ids), agent);
-
-        assert_eq!(heading(&["claude-opus-5-5"], Some("Claude Code")).as_deref(), Some("Opus 5.5 via Claude Code"));
-        assert_eq!(
-            heading(&["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"], Some("Claude Code")).as_deref(),
-            Some("Sonnet 5.5, Haiku 5.5 and Opus 5.5 via Claude Code")
-        );
-        let one_twice = ["claude-opus-5-5", "claude-opus-5-5[1m]"];
-        assert_eq!(heading(&one_twice, Some("Claude Code")).as_deref(), Some("Opus 5.5 via Claude Code"));
-        assert_eq!(heading(&[], Some("Claude Code")).as_deref(), Some("Claude Code"), "a turn that doesn't say");
-        assert_eq!(heading(&["claude-opus-5-5"], None).as_deref(), Some("Opus 5.5"));
-        assert_eq!(heading(&[], None), None);
-    }
 
     fn moment(date: &str, time: &str) -> Moment {
         Moment { date: date.to_string(), time: time.to_string(), whole: format!("{date}, {time}") }

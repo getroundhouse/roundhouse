@@ -1,6 +1,3 @@
-//! What's being designed and isn't decided, built as it would be, for boards only. Nothing but a board uses it, and a
-//! board uses each piece of it, as the policy tests hold, so what's chosen moves out of here and the rest is deleted.
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::{AppContext as _, Div, IntoElement, ParentElement as _, SharedString, WeakEntity, Window, div};

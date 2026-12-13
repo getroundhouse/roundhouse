@@ -21,6 +21,7 @@ mod chats;
 mod claiming;
 #[cfg(unix)]
 mod client_restart;
+mod codex;
 mod compacting;
 #[cfg(target_os = "macos")]
 mod computer;

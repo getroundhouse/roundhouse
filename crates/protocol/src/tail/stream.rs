@@ -224,6 +224,7 @@ impl Tail {
             | EventBody::SubagentContext { .. }
             | EventBody::TaskChanged { .. }
             | EventBody::AgentOther { .. }
+            | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => {}

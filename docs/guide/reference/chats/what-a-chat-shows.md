@@ -28,9 +28,23 @@ A finished turn ends with how long it took and when, such as `1m, 48s · 2:15 PM
 
 On a Mac, the speaker before Copy reads that message aloud, on your Mac, with Markdown's marks taken out. While it reads, it's a Stop button, and pressing it again stops. Pressing another turn's speaker reads that one instead. It reads with speech's voice, so the first time, a card asks to turn speech on, which downloads the voice, about 65 MB, and reads the message once it's ready. With speech Off in [Settings](../settings.md), there's no speaker, and a chat in [conversation mode](../../guides/talk-with-the-agent.md) has none, since its replies are read out already.
 
-Rest the pointer on that line for the turn's card: the details its agent reports, such as which model answered and how many tokens its requests took, read, written and cached, alongside when the turn started and ended. Codex does not report per-turn token counts through Roundhouse.
+Rest the pointer on the time, or tap it on a phone, to open the turn's card. The card shows which models answered, when the turn started and ended, and how long it took. If you changed models after approving a plan, **First used** and **Also used** name the two models.
+
+When the agent reports token counts, the card adds up its requests for that turn, leaving out subagents. **Input** counts fresh input. **Cache read** and **Cache write** count input read from or written to the cache. **Output** includes thinking.
+
+Codex gives a zero for cache writes when the model leaves that count out. It doesn't say when the cache expires, so there's no countdown.
 
 ![A finished turn's card](../../../spec/screens/turn-card.png)
+
+### When Codex reroutes a request
+
+A line in the chat marks where Codex reported the change. On the card, **Rerouted to** names the model that answered that request. **Reported** says how far into the turn the report arrived. If the original model hadn't answered yet, the card labels it **Requested**.
+
+Codex reports only the first reroute in each of its turns, so a different model may have finished the work. Planning and carrying out an approved plan can each have a report on the same card.
+
+![A change of model in the chat](../../../spec/screens/model-rerouted.png)
+
+![The turn card names both models and shows when Codex reported the change](../../../spec/screens/turn-card-rerouted.png)
 
 ## Selecting text
 

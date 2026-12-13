@@ -111,19 +111,7 @@ async fn dispatch(
                 return Ok(());
             }
             let id: TurnId = serde_json::from_value(params["turn"]["id"].clone())?;
-            let compacting = {
-                let mut state = shared.state.lock();
-                state.turn = Some(id.clone());
-                state.reply = None;
-                state.retries = 0;
-                state.plan = None;
-                // The turn Codex compacts in, which takes the compaction asked for, as the person's message takes a
-                // prompt.
-                state.compaction.as_mut().filter(|asked| asked.turn.is_none()).map(|asked| {
-                    asked.turn = Some(id);
-                    asked.asked
-                })
-            };
+            let compacting = shared.state.lock().started(id);
             shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, Some(raw)).await;
             tool_servers::turn_started(shared).await;
             if let Some(prompt) = compacting {
@@ -148,6 +136,7 @@ async fn dispatch(
         }
         "serverRequest/resolved" => approvals::resolved(shared, &params["requestId"]).await,
         "thread/tokenUsage/updated" => usage::tokens(shared, params, scope, raw).await,
+        "model/rerouted" if scope.parent.is_none() => usage::rerouted(shared, params).await?,
         "account/rateLimits/updated" => usage::limits(shared, params, scope, raw).await,
         "warning" => notices::warning(shared, params, scope, raw).await,
         "error" => notices::error(shared, params, scope, raw).await,
@@ -232,9 +221,9 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
 
 /// A cancelled turn has no reply, since what it last said was cut off.
 pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Option<TurnError>, raw: Option<String>) {
-    let (reply, compacted) = {
+    let (reply, compacted, (models, tokens)) = {
         let mut state = shared.state.lock();
-        (state.reply.take(), state.compaction.take_if(|asked| asked.turn.is_some()))
+        (state.reply.take(), state.compaction.take_if(|asked| asked.turn.is_some()), state.usage.finish())
     };
     // Codex compacts in a new turn, whose end is drawn as the compaction's. One that went wrong is drawn, to say
     // what went wrong.
@@ -255,8 +244,9 @@ pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Opt
         cost_usd: None,
         num_turns: None,
         started_at_ms: None,
-        models: Vec::new(),
-        tokens: None,
+        models,
+        tokens,
+        reroutes: Vec::new(),
         only_compacted,
         request_failed,
     };

@@ -24,4 +24,4 @@ mod tokens;
 mod recorded;
 #[cfg(test)]
 mod tests;
-pub use recorded::{AgentRunState, EventBody, NoticeLevel, SessionEvent};
+pub use recorded::{AgentRunState, EventBody, ModelReroute, NoticeLevel, SessionEvent};

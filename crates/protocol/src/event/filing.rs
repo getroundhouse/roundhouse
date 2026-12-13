@@ -32,6 +32,7 @@ impl EventBody {
             EventBody::CompactionAsked { .. } => "compaction_asked",
             EventBody::AgentCompacting { .. } => "agent_compacting",
             EventBody::AgentCompacted { .. } => "agent_compacted",
+            EventBody::ModelRerouted(_) => "model_rerouted",
             EventBody::CacheExpired { .. } => "cache_expired",
             EventBody::ConversationStarted { .. } => "conversation_started",
             EventBody::Unknown => "unknown",
@@ -75,6 +76,7 @@ impl EventBody {
             | EventBody::AgentMode { .. }
             | EventBody::AgentCompacting { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => None,

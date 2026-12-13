@@ -244,6 +244,7 @@ impl HintCollector {
             | EventBody::AgentCompacting { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => {}

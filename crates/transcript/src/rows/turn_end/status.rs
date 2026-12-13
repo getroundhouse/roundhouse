@@ -11,6 +11,7 @@ use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 
 use super::super::around::{Around, Heard};
 use super::super::{empty, marked_line, muted_line, row, turn_times};
+use super::words::{self, Moment};
 use super::{cache, card};
 use crate::find::{FindLook, Marks, Part};
 use crate::item_key::ItemKey;
@@ -27,7 +28,8 @@ pub(in super::super) fn line(
 ) -> AnyElement {
     let colors = look::colors(cx);
     let (agent, cache, heard) = (around.agent.clone(), around.cache.as_ref(), around.heard);
-    let EventBody::TurnEnded { outcome, result, errors, duration_ms, started_at_ms, models, tokens, .. } = &ended.body
+    let EventBody::TurnEnded { outcome, result, errors, duration_ms, started_at_ms, models, tokens, reroutes, .. } =
+        &ended.body
     else {
         return empty();
     };
@@ -45,14 +47,13 @@ pub(in super::super) fn line(
             let card = TurnCard {
                 agent,
                 models: models.clone(),
-                started_at_ms,
-                ended_at_ms: ended.ts_ms,
-                took: took_ms.map(|ms| turn_times::took(Duration::from_millis(ms))),
+                reroutes: reroutes.clone(),
                 tokens: *tokens,
                 cache: cache.map(|cache| cache.cache.clone()),
             };
             let mark = cache.and_then(|cache| cache::on_the_line(cache, cx));
-            let ending = Ending { result: result.as_deref(), card, mark, heard };
+            let took = took_ms.map(|ms| turn_times::took(Duration::from_millis(ms)));
+            let ending = Ending { result: result.as_deref(), card, started_at_ms, took, mark, heard };
             finished(ended, ending, window, cx)
         }
     }
@@ -69,15 +70,18 @@ fn timed(ended_at_ms: i64, started_at_ms: Option<i64>, duration_ms: Option<u64>)
 struct Ending<'a, M> {
     result: Option<&'a str>,
     card: TurnCard,
+    started_at_ms: Option<i64>,
+    took: Option<String>,
     mark: Option<M>,
     heard: Option<Heard>,
 }
 
 /// Resting the pointer on how long it took, when it ended or the mark shows the turn's card.
 fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: &Window, cx: &App) -> AnyElement {
-    let Ending { result, card, mark, heard } = ending;
+    let Ending { result, card, started_at_ms, took, mark, heard } = ending;
+    let ended_at_ms = ended.ts_ms;
     let when = look::day_and_time(ended.ts_ms, cx);
-    let said = card.took.clone().into_iter().chain(when).collect::<Vec<_>>().join(" · ");
+    let said = took.clone().into_iter().chain(when).collect::<Vec<_>>().join(" · ");
     // It only shows something while the pointer rests on it, so it keeps the arrow. The card opens centred above it,
     // where it covers neither the line nor the composer, and moves only to stay in the window.
     // The mark is part of what the card opens from, since the card says what it means.
@@ -90,7 +94,13 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: 
     let said = look::hover_card(ItemKey::Event(ended.seq, 0).element("turn-card"))
         .anchor(Anchor::BottomCenter)
         .trigger(said)
-        .content(move |_, window, cx| card.card(window, cx));
+        .content(move |_, window, cx| {
+            let times = Moment::at(ended_at_ms, cx).map(|ended| {
+                let started = started_at_ms.and_then(|at_ms| Moment::at(at_ms, cx));
+                words::times(started.as_ref(), &ended, took.clone())
+            });
+            card.card(times, window, cx)
+        });
     // The buttons are taller than the text. They're centred on the line without making the line taller, so the line
     // sits where any other muted line would.
     let on_the_line = |button| div().flex().items_center().h_0().child(button);

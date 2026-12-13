@@ -8,10 +8,31 @@ use super::state::Work;
 use super::subagents::Scope;
 use crate::AgentOutput;
 
+/// Codex 0.177.1 sends this fixed pair of names even when `model/rerouted` names two different models.
+/// Keep the original line in the log. Only the structured report can say which models were involved.
+const REROUTE_WARNING: &str = "Your account was flagged for potentially high-risk cyber activity and this request was routed to \
+     gpt-5.2 as a fallback. To regain access to gpt-5.3-codex, apply for trusted access: \
+     https://chatgpt.com/cyber or learn more: https://developers.openai.com/codex/concepts/cyber-safety";
+
+fn already_reported(shared: &Shared, params: &Value) -> bool {
+    let mut state = shared.state.lock();
+    let (Some(thread), Some(turn)) = (&state.thread, &state.turn) else { return false };
+    if params["threadId"] != thread.0
+        || state.usage.warning_for.as_ref() != Some(turn)
+        || params.get("turnId").is_some_and(|id| *id != turn.0)
+    {
+        return false;
+    }
+    state.usage.warning_for = None;
+    true
+}
+
 pub(super) async fn warning(shared: &Shared, params: &Value, scope: &Scope, raw: String) {
     let body = match params["message"].as_str() {
-        Some(message) => notice(NoticeLevel::Warning, message.into(), scope),
-        None => EventBody::AgentOther { kind: "warning".into(), subagent: scope.parent.clone() },
+        Some(message) if message != REROUTE_WARNING || !already_reported(shared, params) => {
+            notice(NoticeLevel::Warning, message.into(), scope)
+        }
+        _ => EventBody::AgentOther { kind: "warning".into(), subagent: scope.parent.clone() },
     };
     shared.run.event(body, Some(raw)).await;
 }

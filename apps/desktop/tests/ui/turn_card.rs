@@ -1,7 +1,9 @@
 #![cfg(test)]
 
 use gpui_kit::{SharedString, TestAppContext, px};
+use protocol::event::EventBody;
 use protocol::model::SessionStatus;
+use spec_screens::model_chats::{self, Change};
 use test_hub::TestHub;
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 
@@ -36,7 +38,7 @@ fn resting_on_a_finished_turn_shows_what_it_asked_of_the_model_just_above_its_li
 
     assert!(ui.visible("turn-card"), "resting on it does");
     // What the fake hub's turns ask of the model.
-    for said in ["Input 6", "Output 1.8k", "Cache read 412k", "Cache write 9.6k"] {
+    for said in ["Model Opus 5.5", "Input 6", "Output 1.8k", "Cache read 412k", "Cache write 9.6k"] {
         assert_eq!(ui.labelled(said).len(), 1, "{said}");
     }
     assert_eq!(ui.labelled("Cache 59 min left").len(), 1, "what the hub keeps of the turn's request");
@@ -53,4 +55,24 @@ fn a_card_with_no_room_above_its_line_moves_down_only_as_far_as_it_has_to(cx: &m
     assert!(line.top() - card.size.height < px(0.0), "this line is too near the top for the card: {line:?}");
     assert!(card.top() >= px(0.0) && card.top() < px(8.0), "in the window, at its top: {card:?}");
     assert!((card.center().x - line.center().x).abs() < px(1.0), "still centred on it: {card:?} over {line:?}");
+}
+
+#[gpui_kit::test]
+fn the_card_can_explain_a_reroute_even_when_the_report_is_outside_the_loaded_log(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let mut events = model_chats::finished(Change::BeforeFirstReply);
+    events.retain(|body| !matches!(body, EventBody::ModelRerouted(_)));
+    let line = SharedString::from(format!("turn-end/event/{}/0", events.len()));
+    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    hub.update_session(&chat, |s| Change::BeforeFirstReply.on_codex(s));
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("its line", |ui| ui.visible(line.clone()));
+    ui.hover(line);
+    ui.wait_out_a_tooltip();
+
+    for said in ["Requested GPT-6 Luna", "Rerouted to GPT-6.2 Sol", "Reported 2s in"] {
+        assert_eq!(ui.labelled(said).len(), 1, "{said}");
+    }
 }

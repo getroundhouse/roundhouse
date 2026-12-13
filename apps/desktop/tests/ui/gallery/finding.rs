@@ -76,6 +76,7 @@ fn what_went_wrong() -> Vec<EventBody> {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     };

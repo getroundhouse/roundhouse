@@ -300,6 +300,28 @@ Codex builds the environment of each command it runs by `shell_environment_polic
 
 Codex's source applies a non-empty `include_only` after `set`, so a person's `include_only` can still drop them. That wasn't tried.
 
+## What a turn used
+
+With Codex 0.177.1 and a scripted model, a turn that ran a command took two requests. The first used 110 tokens and the second 131. The final `thread/tokenUsage/updated` gave 131 under `last.totalTokens` and 241 under `total.totalTokens`. The context gauge uses `last`. The turn card counts increases in `total` on the agent's own thread, across the plan and any work after approval.
+
+Resuming a thread can replay its earlier total. Compaction repeated the previous request's counts, reported the compaction's own usage, then gave a context estimate under `last` with no further increase in `total`. Without a previous total to compare against, the adapter takes only the latest request.
+
+As in [OpenAI's prompt caching guide](https://developers.openai.com/api/docs/guides/prompt-caching), fresh input is `inputTokens` less `cachedInputTokens` and `cacheWriteInputTokens`. Output includes `reasoningOutputTokens`. [The CLI](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/codex-api/src/sse/responses.rs) gives zero for a missing write count.
+
+The [app server](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server/src/request_processors/turn_processor.rs) leaves `prompt_cache_ttl` unset. Adding `promptCacheTtl` or `promptCacheOptions` to `turn/start` still sent only `prompt_cache_key` upstream. Even when the scripted response included `prompt_cache_options.ttl`, neither the usage notifications nor `thread/read` gave a lifetime. The experimental schema has no method to ask how much time remains. The Responses API's minimum lifetimes don't establish when a Codex chat's cache expires.
+
+### When another model answers
+
+Codex 0.177.1 requested Luna five times in one turn. The scripted provider reported Luna, Sol, Sol, Terra and Luna in the `openai-model` response headers. Codex sent one `model/rerouted`, before Sol's first item. It named the thread, turn and both models, with no timestamp. [The CLI stops checking after the first mismatch in a turn](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/core/src/session/turn.rs#L3729-L3741). A switch during a requested compaction brought no notification either. These reports can't identify the final responder.
+
+[Codex assigns `highRiskCyberActivity` to the mismatch itself](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/core/src/session/mod.rs#L4995-L5029). The accompanying `warning` names a fixed pair of models, even in this scripted trial with different models. Neither field establishes why a service routed a request.
+
+When that exact warning follows a reroute in the same turn and thread, Roundhouse keeps it in the raw log and shows the model names from the report in the chat. A different warning or one without a matching report still appears in the chat.
+
+The elapsed time runs from the start of the Roundhouse turn until the hub received the report. The adapter also records how many distinct models had replied at that point. A plan and the work after approval share a card, so a request can go back to the model that wrote the plan. The hub copies the reports onto the finished turn so a client reading only the end can still show the changes in order.
+
+The experimental [`thread/start` option `allowProviderModelFallback`](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L74-L78) defaults to false. It lets a provider with a fixed catalog substitute its default when the requested model is unavailable. With the option explicitly set to false, Codex still reported the first reroute and completed all five requests. The app server has no setting to fail a turn when a response reports a different model.
+
 ## Commands across turns
 
 These observations are from Codex 0.177.1 on macOS, with the scripted model, separate home directories and `experimentalApi` enabled. The probes used the app server directly unless they say they went through the adapter.

@@ -52,6 +52,7 @@ fn only_what_the_log_says_about_the_prompt_settles_it() {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     };
@@ -99,6 +100,7 @@ fn turn_ended() -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }

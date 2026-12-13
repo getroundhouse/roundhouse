@@ -172,6 +172,7 @@ pub fn turn_ended(outcome: TurnOutcome) -> EventBody {
         started_at_ms: None,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }

@@ -284,6 +284,7 @@ impl AgentTurn {
             started_at_ms: None,
             models,
             tokens: None,
+            reroutes: Vec::new(),
             only_compacted: false,
             request_failed: false,
         });

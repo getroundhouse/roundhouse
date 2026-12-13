@@ -45,6 +45,7 @@ fn ended(started_at_ms: Option<i64>) -> EventBody {
         started_at_ms,
         models: Vec::new(),
         tokens: None,
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }

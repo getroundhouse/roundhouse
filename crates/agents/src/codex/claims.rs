@@ -15,6 +15,7 @@ pub(super) fn claims() -> Capabilities {
     });
     claims.output.stream_thinking = Some(Claimed {});
     claims.output.retries = Some(Claimed {});
+    claims.output.rerouting = Some(Claimed {});
     claims.output.todos = Some(Claimed {});
     claims.background.subagents = Some(Claimed {});
     claims.background.background_commands =
@@ -30,6 +31,7 @@ pub(super) fn claims() -> Capabilities {
     // Taking them kills the thread's background commands.
     claims.setup.tool_server_changes = Some(setup::ToolServerChanges { taken: setup::Taken::WhenIdle });
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
+    claims.turns.tokens = Some(Claimed {});
     claims.approvals.modes = Some(approvals::Modes { default: full_access(), others: vec![plan()] });
     claims.approvals.requests = Some(approvals::Requests {
         parts: vec![approvals::DecisionPart::Stop, approvals::DecisionPart::ForConversation],

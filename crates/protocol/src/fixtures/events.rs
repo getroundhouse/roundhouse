@@ -233,6 +233,7 @@ pub fn finished_turn(seconds: u64, cost_usd: f64) -> EventBody {
         started_at_ms: None,
         models: vec![ModelName::named("claude-opus-5-5")],
         tokens: Some(tokens),
+        reroutes: Vec::new(),
         only_compacted: false,
         request_failed: false,
     }

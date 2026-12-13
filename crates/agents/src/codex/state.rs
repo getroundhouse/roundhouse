@@ -121,6 +121,7 @@ pub(super) struct Conversation {
     pub(super) held_end: Option<Ended>,
     pub(super) retries: u32,
     pub(super) settings: Launch,
+    pub(super) usage: super::usage::Usage,
     /// Settings accepted while working belong to the next turn, not the one finishing.
     pub(super) turn_mode: Option<ApprovalMode>,
     pub(super) untaken: VecDeque<PendingPrompt>,
@@ -145,6 +146,7 @@ impl Conversation {
             held_end: None,
             retries: 0,
             settings,
+            usage: super::usage::Usage::default(),
             turn_mode: None,
             untaken: VecDeque::new(),
             compaction: None,
@@ -156,6 +158,21 @@ impl Conversation {
             reply: None,
             cancelling: false,
         }
+    }
+
+    pub(super) fn started(&mut self, id: TurnId) -> Option<Seq> {
+        self.turn = Some(id.clone());
+        self.reply = None;
+        self.retries = 0;
+        self.plan = None;
+        let Some(asked) = self.compaction.as_mut().filter(|asked| asked.turn.is_none()) else {
+            self.usage.model.get_or_insert_with(|| self.settings.model.clone());
+            return None;
+        };
+        // Codex chooses the model for a compaction we ask for and can omit a reroute.
+        self.usage.model = None;
+        asked.turn = Some(id);
+        Some(asked.asked)
     }
 
     /// A subagent's request is on its own thread, so it holds up nothing on the agent's thread.

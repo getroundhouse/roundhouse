@@ -2,11 +2,13 @@
 
 #![cfg(test)]
 
+use protocol::capability::settings::{Effort, ModelCatalog, Models};
 use protocol::fixtures::observed;
 use protocol::model::{
-    CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title, WorkspaceId, WorkspaceStatus,
+    AgentDescription, AgentKind, CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title,
+    WorkspaceId, WorkspaceStatus,
 };
-use spec_screens::{chats, directed_chats, follow_chats, proposal_chats, question_chats, subagent_chats};
+use spec_screens::{chats, directed_chats, follow_chats, model_chats, proposal_chats, question_chats, subagent_chats};
 use test_hub::TestHub;
 
 /// The fourth workspace made, which each screen about a chat opens.
@@ -20,7 +22,10 @@ pub(super) fn empty() -> TestHub {
 }
 
 fn workspaces() -> (TestHub, WorkspaceId) {
-    let hub = TestHub::new();
+    workspaces_in(TestHub::new())
+}
+
+fn workspaces_in(hub: TestHub) -> (TestHub, WorkspaceId) {
     let roundhouse = hub.project("roundhouse");
     let signal_box = hub.project("signal-box");
     let made = |hub: &TestHub, project, name: &str, title: Option<&str>, status| {
@@ -58,6 +63,28 @@ pub(super) fn hub() -> TestHub {
     let chat = hub.chat(&focus, SessionStatus::Idle, chats::finished());
     hub.last_turn_took(&chat, 108_000);
     hub.read_reply(&chat);
+    hub
+}
+
+pub(super) fn rerouted() -> TestHub {
+    let mut capabilities = protocol::capability::Capabilities::default();
+    capabilities.settings.models = Some(Models::Static(ModelCatalog {
+        offered: vec![protocol::fixtures::offer("gpt-6-luna", "GPT-6 Luna", &[Effort::Xhigh], Effort::Xhigh)],
+        default_model: None,
+    }));
+    let codex = AgentDescription {
+        kind: AgentKind::Codex,
+        name: "Codex".into(),
+        usage_heading: "Codex usage".into(),
+        login: None,
+        capabilities,
+    };
+    let hub = TestHub::builder().agents(vec![protocol::fixtures::claude(), codex]).build();
+    let (hub, focus) = workspaces_in(hub);
+    let change = model_chats::Change::AfterFirstReply;
+    let chat = hub.chat(&focus, SessionStatus::Idle, model_chats::finished(change));
+    hub.update_session(&chat, |s| change.on_codex(s));
+    hub.last_turn_took(&chat, 108_000);
     hub
 }
 

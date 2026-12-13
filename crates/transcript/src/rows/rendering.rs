@@ -225,6 +225,7 @@ pub(super) fn render_event(
             failed_request::card(seq, failure, around, shared, find, window, cx)
         }
         EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
+        EventBody::ModelRerouted(route) => super::reroute_line(seq, around.agent.as_deref(), route, window, cx),
         EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
             cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, window, cx)
         }

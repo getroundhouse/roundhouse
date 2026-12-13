@@ -225,6 +225,7 @@ fn changes_gather_into_one_range_until_a_view_looks() {
             started_at_ms: None,
             models: Vec::new(),
             tokens: None,
+            reroutes: Vec::new(),
             only_compacted: false,
             request_failed: false,
         },

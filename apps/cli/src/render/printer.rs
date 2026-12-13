@@ -123,6 +123,12 @@ impl Printer {
             EventBody::CompactionAsked { keeping, .. } => self.line(event.seq, &asked_to_compact(keeping.as_deref())),
             EventBody::AgentCompacting { written_chars } => self.line(event.seq, &compacting(*written_chars)),
             EventBody::AgentCompacted { outcome, .. } => self.line(event.seq, &compacted(outcome)),
+            EventBody::ModelRerouted(route) => {
+                self.line(
+                    event.seq,
+                    &format!("Request rerouted from {} to {}", route.from.as_str(), route.to.as_str()),
+                );
+            }
             EventBody::CacheExpired { idle_ms, written_tokens, .. } => {
                 self.line(event.seq, &cache_expired(*idle_ms, *written_tokens));
             }

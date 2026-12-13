@@ -36,13 +36,14 @@ pub(super) async fn send(shared: &Shared, input: Vec<Value>) -> Result<(), Agent
 }
 
 async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
-    let (thread, settings) = {
+    let (thread, settings, last_ended) = {
         let mut state = shared.state.lock();
         if state.asking() {
             return Err(AgentError::Refused("Answer Codex's open request before sending another prompt".into()));
         }
         state.turn_mode = Some(state.settings.mode);
-        (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone())
+        state.usage.model = Some(state.settings.model.clone());
+        (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone(), state.last_ended.clone())
     };
     let plan = settings.mode.plan;
     let response = shared.rpc.ask("turn/start", json!({
@@ -55,7 +56,8 @@ async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
     })).await?;
     let id: TurnId = serde_json::from_value(response["turn"]["id"].clone())?;
     let mut state = shared.state.lock();
-    if state.last_ended.as_ref() != Some(&id) {
+    // By the time the caller takes the reply, the reader can have finished this turn and even the next one.
+    if state.turn.is_none() && state.last_ended == last_ended {
         state.turn = Some(id);
     }
     Ok(())

@@ -21,6 +21,21 @@ fn turn(id: &str, complete: bool) -> Vec<serde_json::Value> {
 }
 
 #[tokio::test]
+async fn a_late_start_reply_cannot_reopen_a_turn_after_another_has_finished() {
+    let mut actions = turn("first", true);
+    let reply = actions.remove(0);
+    actions.extend(turn("next", true).into_iter().skip(1));
+    actions.push(reply);
+    let mut h = Harness::new(&json!([{"on":"turn/start","actions":actions}]));
+    let agent = h.started().await;
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+
+    let active = agent.shared.state.lock().turn.clone();
+    agent.stop().await;
+    assert_eq!(active, None, "a prompt now would steer the finished turn");
+}
+
+#[tokio::test]
 async fn steering_crosses_completion_in_either_order_without_losing_or_duplicating_the_prompt() {
     // What Codex answers a steer of a turn that has ended.
     let refusal = json!({"error":{"code":-32600,"message":"no active turn to steer"}});
