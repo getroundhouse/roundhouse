@@ -40,8 +40,7 @@ pub(crate) struct Record(PathBuf);
 
 impl Record {
     pub(crate) fn lines(&self) -> Vec<Value> {
-        let read = std::fs::read_to_string(&self.0).unwrap_or_default();
-        read.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+        browser::testing::stand_in_record(&self.0).unwrap()
     }
 
     /// The process of each start, after the first, which only asks the build its user agent.

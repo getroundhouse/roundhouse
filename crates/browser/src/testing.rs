@@ -1,10 +1,10 @@
 //! Archives and listings as Chrome for Testing publishes them, for tests to serve, and the build of Chrome the real
 //! browser's test starts.
 
-use std::io::{Cursor, Write as _};
+use std::io::{self, Cursor, Write as _};
 use std::path::Path;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use zip::ZipWriter;
 use zip::result::ZipResult;
 use zip::write::SimpleFileOptions;
@@ -84,4 +84,40 @@ pub fn builds_for_tests() -> Option<Builds> {
     let source = Source::googles()?;
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/chrome-for-testing");
     Some(Builds::new(dir.join(source.platform.listed_as()), source))
+}
+
+/// The stand-in records each start and command before answering. While it writes, even the last UTF-8
+/// character can be incomplete, so only decode lines that end in a newline.
+pub fn stand_in_record(path: &Path) -> io::Result<Vec<Value>> {
+    let bytes = match std::fs::read(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        read => read?,
+    };
+    bytes
+        .split_inclusive(|byte| *byte == b'\n')
+        .take_while(|line| line.ends_with(b"\n"))
+        .map(|line| serde_json::from_slice(line).map_err(Into::into))
+        .collect()
+}
+
+#[test]
+fn the_record_shows_each_command_once_its_line_is_complete() {
+    use std::fs;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("standin-record.jsonl");
+    assert!(stand_in_record(&path).unwrap().is_empty());
+
+    let first = json!({"method": "Page.enable"});
+    let second = json!({"title": "café"});
+    let lines = format!("{first}\n{second}\n");
+    for end in first.to_string().len() + 1..lines.len() {
+        fs::write(&path, &lines.as_bytes()[..end]).unwrap();
+        assert_eq!(stand_in_record(&path).unwrap(), std::slice::from_ref(&first));
+    }
+    fs::write(&path, lines).unwrap();
+    assert_eq!(stand_in_record(&path).unwrap(), [first, second]);
+
+    fs::write(&path, "{\n").unwrap();
+    assert!(stand_in_record(&path).is_err());
 }

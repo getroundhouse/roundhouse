@@ -7,6 +7,7 @@ use browser::Key;
 use process::testing::is_running;
 use process::{Signal, signal_group};
 use protocol::model::{SessionId, WorkspaceId};
+use tokio::time::Instant;
 
 use super::stand_in::{LIMIT, stopped, turned_on, with_a_stand_in};
 use crate::browser_sessions::table::{AT_ONCE, UNUSED_FOR};
@@ -68,9 +69,8 @@ async fn two_first_calls_of_a_chat_at_once_leave_it_one_tab() {
     assert_ne!(closed[0], first.tab.target().0.as_str());
 }
 
-/// One call acts on a tab at a time, whichever chat's it is. A key pressed holds it for the second it waits to see
-/// whether a page loads, since the stand-in's never does. The time a call waits for the tab counts against that call's
-/// limit, moved on tokio's clock.
+/// A key press holds the tab while it waits for a page to load. For the timeout, hold the same lock directly,
+/// since advancing the clock past the screenshot's deadline would also end the key press's wait.
 #[tokio::test]
 async fn a_call_on_a_tab_another_call_is_acting_on_waits_for_it_and_fails_saying_so_once_its_time_is_up() {
     let dir = tempfile::tempdir().unwrap();
@@ -79,38 +79,31 @@ async fn a_call_on_a_tab_another_call_is_acting_on_waits_for_it_and_fails_saying
     let (w, a, b) = (WorkspaceId::from("w"), SessionId::from("a"), SessionId::from("b"));
     let tab = chat_tab(&sessions, "w", "a").await.tab;
     sessions.switch(&w, &b, tab.target()).unwrap();
-    let press = || BrowserCall::PressKey { key: Key::parse("Enter").unwrap(), given: "Enter".to_string() };
-    let methods = |from: usize| -> Vec<String> {
-        let lines = record.lines().into_iter().skip(from);
-        lines.filter_map(|line| line["method"].as_str().map(str::to_string)).collect()
-    };
+    let press = BrowserCall::PressKey { key: Key::parse("Enter").unwrap(), given: "Enter".to_string() };
 
     let (pressed, shot) = tokio::join!(
-        sessions.use_tool(&w, &a, press(), None),
+        sessions.use_tool(&w, &a, press, None),
         sessions.use_tool(&w, &b, BrowserCall::TakeScreenshot, None)
     );
-    let in_turn = methods(0);
-    let sent_before = record.lines().len();
-    let (_, held_out, while_held) = tokio::join!(
-        sessions.use_tool(&w, &a, press(), None),
-        sessions.use_tool(&w, &b, BrowserCall::TakeScreenshot, None),
-        async {
-            // Read once the key's call waits, with nothing sent, so no line is being written.
-            waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
-            let sent = methods(sent_before);
-            later(CALL_LIMIT).await;
-            sent
-        }
-    );
+    let in_turn = record.lines();
+
+    let held = tab.acting(Instant::now() + LIMIT).await.unwrap();
+    tokio::time::pause();
+    let started = Instant::now();
+    let held_out = sessions.use_tool(&w, &b, BrowserCall::TakeScreenshot, None).await;
+    let waited = started.elapsed();
+    tokio::time::resume();
+    drop(held);
     sessions.stop().await;
 
     assert!(!pressed.failed && !shot.failed, "{pressed:?} {shot:?}");
-    let shot_at = in_turn.iter().position(|method| method == "Page.captureScreenshot").unwrap();
-    let pressed_until = in_turn.iter().rposition(|method| method == "Network.disable").unwrap();
+    assert_eq!(in_turn.iter().filter(|line| line["method"] == "Input.dispatchKeyEvent").count(), 2);
+    let shot_at = in_turn.iter().position(|line| line["method"] == "Page.captureScreenshot").unwrap();
+    let pressed_until = in_turn.iter().rposition(|line| line["method"] == "Network.disable").unwrap();
     assert!(shot_at > pressed_until, "the screenshot was taken as the key's call acted: {in_turn:?}");
-    let pressed_while_held = while_held.iter().filter(|method| *method == "Input.dispatchKeyEvent").count();
-    assert_eq!(pressed_while_held, 2, "the key's call wasn't waiting as the clock moved: {while_held:?}");
-    assert!(!while_held.iter().any(|method| method == "Page.captureScreenshot"), "taken as the key's call acted");
+    assert!(waited >= CALL_LIMIT, "gave up early after {waited:?}");
+    let sent = record.lines();
+    assert!(!sent[in_turn.len()..].iter().any(|line| line["method"] == "Page.captureScreenshot"));
     let said = "Couldn't take a screenshot: another call was still acting on the tab, which takes one call at a time, \
                 so this one did nothing.";
     assert_eq!((held_out.failed, held_out.text.as_str()), (true, said));
