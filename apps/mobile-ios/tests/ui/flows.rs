@@ -188,9 +188,7 @@ fn archives_a_workspace_from_its_menu_once_asked(cx: &mut TestAppContext) {
     phone.choose("Archive");
     phone.tap("archive");
 
-    phone.wait("the workspace to go from the list", |phone| !phone.has(row.clone()));
-    let archived = hub.workspace_record(&workspace.id);
-    assert!(matches!(archived.status, WorkspaceStatus::Archiving | WorkspaceStatus::Archived));
+    wait_for_archive(&mut phone, &hub, &workspace.id, &row);
 }
 
 #[gpui_kit::test]
@@ -207,17 +205,23 @@ fn archiving_a_workspace_with_uncommitted_work_asks_again_before_losing_it(cx: &
     let mut phone = Phone::open_on(cx, &hub);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
-    let status = || hub.workspace_record(&workspace.id).status;
 
     phone.press_long(row.clone());
     phone.choose("Archive");
     phone.tap("archive");
     phone.wait("it to ask again", |phone| phone.has("archive-anyway"));
-    assert_eq!(status(), WorkspaceStatus::Ready, "the first Archive doesn't force");
+    assert_eq!(hub.workspace_record(&workspace.id).status, WorkspaceStatus::Ready, "the first Archive doesn't force");
 
     phone.tap("archive-anyway");
-    phone.wait("the workspace to go from the list", |phone| !phone.has(row.clone()));
-    assert!(matches!(status(), WorkspaceStatus::Archiving | WorkspaceStatus::Archived));
+    wait_for_archive(&mut phone, &hub, &workspace.id, &row);
+}
+
+// Even an archive that asks again takes the workspace off the list while the hub checks for uncommitted work.
+// The phone can still be showing that list when Archive anyway is tapped.
+fn wait_for_archive(phone: &mut Phone<'_>, hub: &TestHub, id: &WorkspaceId, row: &ElementId) {
+    phone.wait("the hub to archive the workspace and the phone to take it off the list", |phone| {
+        hub.workspace_record(id).status == WorkspaceStatus::Archived && !phone.has(row.clone())
+    });
 }
 
 #[gpui_kit::test]
