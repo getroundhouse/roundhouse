@@ -1,5 +1,39 @@
 use serde::{Deserialize, Serialize};
 
+use crate::model::AgentDescription;
+
+/// A mode an agent asks for by what it does, whatever the agent, as `start_workspace`, `start_chat` and `change_chat`
+/// will take it (#3672). The hub refuses `Unknown`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ModeChoice {
+    FullAccess,
+    Plan,
+    #[serde(other)]
+    Unknown,
+}
+
+impl ModeChoice {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ModeChoice::FullAccess => "full_access",
+            ModeChoice::Plan => "plan",
+            ModeChoice::Unknown => "unknown",
+        }
+    }
+
+    /// Full access is the first of the agent's modes that asks about nothing, and plan is its plan mode. `None` where
+    /// it has no such mode, or only one this build couldn't pass on to it.
+    pub fn among(self, agent: &AgentDescription) -> Option<ApprovalMode> {
+        let mode = match self {
+            ModeChoice::FullAccess => agent.modes().into_iter().find(|mode| mode.is_full_access()),
+            ModeChoice::Plan => agent.plan_mode(),
+            ModeChoice::Unknown => None,
+        };
+        mode.filter(|mode| mode.is_known())
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Modes {
     pub default: ApprovalMode,

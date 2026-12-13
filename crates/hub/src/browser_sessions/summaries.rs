@@ -5,6 +5,7 @@
 use browser::{ElementNumber, Named, TextField};
 use protocol::model::web_site;
 use protocol::short_text::first_line;
+use protocol::words::listed;
 use protocol::worker::BrowserAnswer;
 
 use super::calls::BrowserCall;
@@ -75,7 +76,7 @@ impl Deed {
                 (format!("click {element}"), format!("Clicked {element}"))
             }
             BrowserCall::FillForm { fields } => {
-                let fields = named_fields(fields.iter().map(|(number, _)| element(*number)).collect());
+                let fields = named_fields(&fields.iter().map(|(number, _)| element(*number)).collect::<Vec<_>>());
                 (format!("fill {fields}"), format!("Filled {fields}"))
             }
             BrowserCall::Scroll { direction } => {
@@ -179,15 +180,10 @@ fn element(named: Option<Named>) -> String {
 }
 
 /// A form's fields by their names, or how many there are.
-fn named_fields(mut names: Vec<String>) -> String {
+fn named_fields(names: &[String]) -> String {
     match names.len() {
-        0 => "no fields".to_string(),
-        1 => names.remove(0),
         count if count > NAMED_FIELDS => format!("{count} fields"),
-        _ => {
-            let last = names.pop().unwrap_or_default();
-            format!("{} and {last}", names.join(", "))
-        }
+        _ => listed(names.iter().map(String::as_str)).unwrap_or_else(|| "no fields".to_string()),
     }
 }
 

@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::super::{AgentKind, ModelName};
+use super::Refusal;
 use crate::capability::Capabilities;
-use crate::capability::approvals::ApprovalMode;
+use crate::capability::approvals::{ApprovalMode, ModeChoice};
 use crate::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Models, Settings};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -152,6 +153,56 @@ impl AgentDescription {
 
     pub fn mode_for(&self, planning: bool) -> Option<ApprovalMode> {
         if planning { self.plan_mode() } else { self.default_mode() }
+    }
+
+    /// What a chat runs on, given the model, effort and mode an agent asked for, as `start_workspace`, `start_chat` and
+    /// `change_chat` will take them (#3672). Each left out is what [`AgentDescription::defaults`] gives, and an effort
+    /// left out is the default of the model asked for. Only a model offered is taken, as in the new-workspace dialog.
+    pub fn settings_for(
+        &self,
+        model: Option<ModelName>,
+        effort: Option<Effort>,
+        mode: Option<ModeChoice>,
+    ) -> Result<Settings, Refusal> {
+        if self.discovers_models() {
+            return Err(Refusal::ModelsUnread { agent: self.kind });
+        }
+        let defaults = self.defaults();
+        let model = match model {
+            Some(asked) if self.offer(&asked).is_none() => {
+                let offered = self.models().iter().map(|offer| offer.model.clone()).collect();
+                return Err(Refusal::Model { agent: self.kind, asked, offered, default: defaults.model });
+            }
+            asked => asked.or(defaults.model),
+        };
+        let effort = match (&model, effort) {
+            (Some(model), Some(asked)) if !self.offers_effort(model, &asked) => {
+                return Err(self.effort_refused(model.clone(), asked));
+            }
+            (Some(model), None) => Some(self.effort_for_choice(model, None)),
+            (_, asked) => asked,
+        };
+        let mode = match mode {
+            Some(asked) => Some(asked.among(self).ok_or_else(|| self.mode_refused(asked))?),
+            None => defaults.mode,
+        };
+        Ok(Settings { model, mode, effort, ..Settings::default() })
+    }
+
+    fn effort_refused(&self, model: ModelName, asked: Effort) -> Refusal {
+        let takes = self.efforts_for(&model);
+        if takes.is_empty() {
+            return Refusal::NoEffort { model };
+        }
+        Refusal::Effort { default: self.effort_for_choice(&model, None), model, asked, takes }
+    }
+
+    /// It says to leave mode out for the choice that gives the mode a chat starts in, where one does.
+    fn mode_refused(&self, asked: ModeChoice) -> Refusal {
+        let starts_in = self.default_mode();
+        let gives_it = |choice: &ModeChoice| choice.among(self).is_some_and(|mode| starts_in == Some(mode));
+        let default = [ModeChoice::FullAccess, ModeChoice::Plan].into_iter().find(gives_it);
+        Refusal::Mode { agent: self.kind, asked, default }
     }
 
     /// Never a mode or an effort this build has no name for, since neither could be passed on to the agent. Any model

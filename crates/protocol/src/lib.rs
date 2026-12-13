@@ -40,6 +40,7 @@ pub mod terminal;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod versions;
+pub mod words;
 pub mod worker;
 
 pub use build::{Build, StampedBuild};

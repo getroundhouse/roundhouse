@@ -43,7 +43,7 @@ pub use account::{
     Account, AccountSource, AgentAccount, AgentLogin, HeldLogin, LimitWindow, LoginToken, ModelLabel, Reserve,
     ReserveOutOfRange, UsageLimit,
 };
-pub use agent::{AgentDescription, LoginDescription, NotOffered, RunCapabilities};
+pub use agent::{AgentDescription, LoginDescription, NotOffered, Refusal, RunCapabilities};
 pub use branches::{Apart, Branch, Branches, Head, Upstream};
 pub use cache::{CACHE_WORTH_TELLING_TOKENS, CacheRequest, CacheState, CacheTtl, PromptCache};
 pub use changes::{
