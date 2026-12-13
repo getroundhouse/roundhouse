@@ -119,11 +119,11 @@ fn fetch(url: &str, sha256: [u8; 32], version: &str, kept: &Path) -> io::Result<
     let fetcher = Fetcher::for_big_files(STALLED);
     let expected = Expected { size_bytes: size(&fetcher, url)?, sha256 };
     let archive = PathBuf::from(format!("{version}.tar.gz"));
-    let fetched = fetcher
+    let ended = fetcher
         .checked_file(&lock, url, &archive, &expected, &mut |_| ControlFlow::Continue(()))
         .map_err(io::Error::other)?;
     // Nothing here says to stop.
-    if fetched == Fetched::Stopped {
+    if ended == Fetched::Stopped {
         return Err(io::Error::other("the fetch was stopped"));
     }
     let archive = kept.join(archive);
