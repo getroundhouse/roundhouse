@@ -236,7 +236,7 @@ fn a_diagram_in_a_streaming_reply_opens_as_soon_as_its_fence_closes(cx: &mut Tes
 
     more.open();
     ui.wait("the embedded picture in the same block", |ui| ui.shown("linked-image/").len() == 1);
-    assert_eq!(ui.shown("diagram/"), [diagram.clone()]);
+    assert_eq!(ui.shown("diagram/"), std::slice::from_ref(&diagram));
     finish.open();
     ui.wait_idle_with("the recorded reply", |text| text.contains("![After]"));
     assert_eq!(ui.shown("diagram/"), [diagram]);
