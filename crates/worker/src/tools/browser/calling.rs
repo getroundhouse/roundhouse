@@ -43,5 +43,5 @@ fn called(answer: BrowserAnswer) -> Called {
         }
         image => image,
     };
-    Called { summary, text, image, is_error: failed }
+    Called { summary, text, structured: None, image, is_error: failed }
 }

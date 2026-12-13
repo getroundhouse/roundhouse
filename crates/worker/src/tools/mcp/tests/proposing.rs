@@ -24,8 +24,10 @@ async fn a_proposal_is_asked_for_by_the_call_that_made_it() {
     let WorkerAsk::Propose(Propose { proposed, call, key, .. }) = asked else { panic!("asked to propose: {asked:?}") };
     assert_eq!((call.as_ref().map(ToolUseId::as_str), key.as_str()), (Some("toolu_1"), "toolu_1"));
     assert_eq!(proposed.questions[0].options[1].label, "Client");
-    let text = answer.to_json()["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string();
-    assert!(text.starts_with("Proposed \"Search\" as p1."), "{text}");
+    let body = &answer.to_json()["result"]["structuredContent"];
+    assert_eq!(body["proposal"], "roundhouse://proposal/p1");
+    assert_eq!(body["revision"], 1);
+    assert!(body["message"].as_str().unwrap().contains("prompt"));
 }
 
 /// Each image goes once, however many parts point to it, as it is now, so the proposal keeps what it showed.
@@ -59,7 +61,7 @@ async fn a_proposal_carries_the_images_it_points_to_in_the_worktree() {
 #[tokio::test]
 async fn a_revision_is_asked_for_with_what_changed_and_says_what_the_person_said_before() {
     let (asks, mut sent) = asks();
-    let arguments = json!({ "proposal": "p1", "changed": "Dropped B.", "title": "Search", "context": "",
+    let arguments = json!({ "proposal": "roundhouse://proposal/p1", "changed": "Dropped B.", "title": "Search", "context": "",
         "questions": [{ "header": "Index", "question": "Where?", "options": [
             { "label": "Hub", "description": "", "body": "" },
             { "label": "Both", "description": "", "body": "", "letter": "c" }], "recommended": "C" }] });
@@ -89,17 +91,19 @@ async fn a_revision_is_asked_for_with_what_changed_and_says_what_the_person_said
     let question = &proposed.questions[0];
     assert_eq!(question.letter(OptionPlace(1)).map(|l| l.to_string()).as_deref(), Some("C"));
     assert_eq!(question.recommended.as_ref().map(|r| r.option), Some(OptionPlace(1)), "recommended by its letter");
-    let text = answer.to_json()["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string();
-    assert!(text.starts_with("Revised \"Search\" as revision 2 of p1."), "{text}");
-    assert!(text.contains("The person chose B, In each client, in revision 1, before you revised it."), "{text}");
-    assert!(text.ends_with("get_proposal reads what they said, with their note, given revision 1."), "{text}");
+    let body = &answer.to_json()["result"]["structuredContent"];
+    assert_eq!(body["proposal"], "roundhouse://proposal/p1");
+    assert_eq!(body["revision"], 2);
+    assert_eq!(body["previous_response"]["revision"], 1);
+    assert_eq!(body["previous_response"]["kind"], "answered");
 }
 
 /// One with no reason isn't asked of the hub.
 #[tokio::test]
 async fn a_withdrawal_is_asked_for_with_why_by_the_call_that_withdrew() {
     let (asks, mut sent) = asks();
-    let arguments = json!({ "proposal": "p1", "why": " Dispatch decides where holds live now. " });
+    let arguments =
+        json!({ "proposal": "roundhouse://proposal/p1", "why": " Dispatch decides where holds live now. " });
     let call = offering_tasks("tools/call", &json!({ "name": proposals::WITHDRAW, "arguments": arguments }));
     let headers = headers("tools/call", Some(proposals::WITHDRAW));
     let calling = answered(&asks, &headers, &call);
@@ -113,11 +117,14 @@ async fn a_withdrawal_is_asked_for_with_why_by_the_call_that_withdrew() {
         (id.as_str(), why.as_str(), call.as_ref().map(ToolUseId::as_str)),
         ("p1", "Dispatch decides where holds live now.", Some("toolu_1"))
     );
-    let text = answer.to_json()["result"]["content"][0]["text"].as_str().unwrap_or_default().to_string();
-    assert!(text.starts_with("Withdrew \"Search\" (p1)."), "{text}");
+    let body = &answer.to_json()["result"]["structuredContent"];
+    assert_eq!(body["proposal"], "roundhouse://proposal/p1");
+    assert_eq!(body["withdrawn"], true);
 
-    let unsaid =
-        offering_tasks("tools/call", &json!({ "name": proposals::WITHDRAW, "arguments": { "proposal": "p1" } }));
+    let unsaid = offering_tasks(
+        "tools/call",
+        &json!({ "name": proposals::WITHDRAW, "arguments": { "proposal": "roundhouse://proposal/p1" } }),
+    );
     let refused = answered(&asks, &headers, &unsaid).await.to_json();
     assert_eq!(refused["result"]["isError"], true, "{refused}");
 }

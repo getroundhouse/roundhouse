@@ -115,7 +115,9 @@ pub(super) fn linked(params: &Map<String, Value>) -> Result<FollowId, String> {
     let written = args.get("follow").and_then(Value::as_str).ok_or("give the follow's link as text")?;
     let problem = match written.trim().parse() {
         Ok(Link::Follow(id)) => return Ok(id),
-        Ok(other @ (Link::Workspace(_) | Link::Session(_))) => format!("it's a link to a {}", other.kind()),
+        Ok(
+            other @ (Link::Workspace(_) | Link::Session(_) | Link::Proposal(_) | Link::Question(..) | Link::Queued(..)),
+        ) => format!("it's a link to a {}", other.kind()),
         Err(problem) => problem.to_string(),
     };
     Err(format!(

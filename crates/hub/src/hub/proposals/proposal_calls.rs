@@ -101,7 +101,7 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: None })
     }
 
-    /// Another chat's proposal is refused as not found, so an agent reads only what was proposed in its own chat.
+    /// Only the author may revise or withdraw. Reading a revision has a separate project check.
     pub(crate) async fn read_proposal(&self, session_id: &SessionId, id: ProposalId) -> Result<Proposal, ApiError> {
         let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
         if proposal.session_id != *session_id {
@@ -115,7 +115,11 @@ impl Hub {
         session_id: &SessionId,
         ReadProposal { id, revision }: ReadProposal,
     ) -> Result<ProposalRecord, ApiError> {
-        let proposal = self.read_proposal(session_id, id.clone()).await?;
+        let caller = self.session_get(session_id.clone()).await?;
+        let target = id.clone();
+        let missing = Self::read_target_error("proposal");
+        let proposal = self.blocking(move |store| store.get_proposal(&target)).await.map_err(missing)?;
+        self.project_target(&caller.workspace_id, &proposal.workspace_id).await.map_err(missing)?;
         let Some(number) = revision.filter(|number| *number != proposal.current.number) else {
             return Ok(ProposalRecord { proposal, revision: None });
         };

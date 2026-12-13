@@ -46,6 +46,13 @@ pub struct WatchChanges {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ListChangedFilesAt {
+    pub page: ListChangedFiles,
+    /// One-based within equal names after replacement of invalid UTF-8 bytes.
+    pub occurrence: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ListChangedFiles {
     pub path: String,
     pub base_ref: Option<String>,

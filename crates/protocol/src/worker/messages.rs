@@ -137,6 +137,8 @@ pub trait Worker {
     #[call(stream = independent, retry = safe)]
     fn list_changed_files(request: ListChangedFiles) -> model::ChangedFilesPage;
     #[call(stream = independent, retry = safe)]
+    fn list_changed_files_at(request: super::ListChangedFilesAt) -> model::ChangedFilesPage;
+    #[call(stream = independent, retry = safe)]
     fn setup_log(request: SetupLog) -> SetupLogReply;
     #[call(stream = independent, retry = never)]
     fn archive_script(request: ArchiveScript) -> ();

@@ -73,6 +73,7 @@ pub use attachments::AddedBy;
 pub use backup::copy;
 pub use comments::Commented;
 pub use error::{BackupError, StoreError};
+pub(crate) use events::AgentLog;
 pub use events::{Initialized, Places, SessionChange, StatusChange, TurnEdge, cancelled_approval};
 #[cfg(test)]
 pub(crate) use follows::news_prompt;

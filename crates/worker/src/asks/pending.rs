@@ -150,6 +150,11 @@ impl Asks {
             | WorkerAsk::Revise(_)
             | WorkerAsk::Withdraw(_)
             | WorkerAsk::ReadProposal(_)
+            | WorkerAsk::ListWorkspaces(_)
+            | WorkerAsk::ReadWorkspace(_)
+            | WorkerAsk::ReadChat(_)
+            | WorkerAsk::ReadTranscript(_)
+            | WorkerAsk::ReadWorkspaceDiff(_)
             | WorkerAsk::ReadProject
             | WorkerAsk::RenewAgentLogin(_)
             | WorkerAsk::RenewToolServer(_)

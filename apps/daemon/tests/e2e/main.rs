@@ -62,6 +62,7 @@ mod providers;
 mod pull_requests;
 mod questions;
 mod queueing;
+mod reads;
 mod records_kept;
 mod repos;
 mod restarting;

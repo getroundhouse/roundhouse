@@ -10,6 +10,7 @@ mod frames;
 mod git_credential;
 mod one_off;
 pub mod previous;
+pub mod reads;
 mod repo_source;
 mod repo_url;
 mod terminals;
@@ -53,8 +54,8 @@ pub use workspaces::{
 };
 pub use worktree::{
     AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
-    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ListFiles, SummarizeChanges, WatchBranches,
-    WatchChanges,
+    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ListChangedFilesAt, ListFiles, SummarizeChanges,
+    WatchBranches, WatchChanges,
 };
 
 mod messages;

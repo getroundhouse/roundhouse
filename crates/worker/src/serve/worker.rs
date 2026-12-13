@@ -295,6 +295,14 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             let page = state.changes.page_after(&given, Path::new(&path), base_ref.as_deref(), &after).await?;
             Ok(reply(page))
         }
+        Incoming::ListChangedFilesAt(asked, reply) => {
+            let ListChangedFiles { path, base_ref, after } = asked.page;
+            let page = state
+                .changes
+                .page_at_occurrence(&given, Path::new(&path), base_ref.as_deref(), &after, asked.occurrence)
+                .await?;
+            Ok(reply(page))
+        }
         Incoming::DiffFile(asked, reply) => Ok(reply(git::diff_file(&given, &asked).await?)),
         Incoming::WatchBranches(asked, reply) => {
             worktrees::watch_branches(state, asked.path, Whose::Own).await.map(reply)

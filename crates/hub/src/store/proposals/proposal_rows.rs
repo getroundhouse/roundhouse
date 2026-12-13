@@ -281,3 +281,46 @@ pub(in crate::store) fn proposals_of(conn: &Connection, session_id: &SessionId) 
         .collect::<rusqlite::Result<Vec<_>>>()?;
     proposals.into_iter().map(|proposal| with_summaries(conn, proposal)).collect()
 }
+
+impl Store {
+    /// Read only the keys. Lists need neither the Markdown nor the previous responses.
+    pub(crate) fn pending_in_project(
+        &self,
+        project: &protocol::model::ProjectId,
+    ) -> Result<std::collections::HashMap<SessionId, Vec<protocol::worker::reads::ProposalAt>>, StoreError> {
+        use protocol::worker::reads::ProposalAt;
+
+        use super::super::{ByColumn, columns};
+        columns! { struct Keys { session_id = "p.session_id", id = "p.id", number = "r.number" } }
+        let conn = lock(&self.reader);
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {} FROM {PROPOSAL_WITH_NEWEST}
+             JOIN workspaces w ON p.workspace_id=w.id
+             WHERE w.project_id=? AND p.withdrawn IS NULL AND r.response IS NULL
+             ORDER BY p.created_at_ms, p.rowid",
+            Keys::LIST
+        ))?;
+        let mut rows = stmt.query([project.as_str()])?;
+        let c = Keys::at(0);
+        let mut pending = std::collections::HashMap::new();
+        while let Some(row) = rows.next()? {
+            let session = SessionId::from(row.at::<String>(c.session_id)?);
+            pending.entry(session).or_insert_with(Vec::new).push(ProposalAt {
+                proposal: row.at::<String>(c.id)?.into(),
+                revision: RevisionNumber(row.at(c.number)?),
+            });
+        }
+        Ok(pending)
+    }
+
+    pub(crate) fn pending_for_agent(&self, id: &SessionId) -> Result<Vec<Proposal>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT {} FROM {PROPOSAL_WITH_NEWEST}
+            WHERE p.session_id=? AND p.withdrawn IS NULL AND r.response IS NULL ORDER BY p.created_at_ms, p.rowid",
+            proposal_columns()
+        ))?;
+        let rows = statement.query_map([id.as_str()], proposal_from_row)?;
+        rows.map(|row| with_summaries(&conn, row?)).collect()
+    }
+}

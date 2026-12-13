@@ -73,13 +73,17 @@ fn a_proposal_read_back_says_each_option_by_its_letter_and_what_was_recommended(
 
     let text = describe(&proposal, None);
 
-    assert!(text.starts_with("Proposal p1, \"Search\".\n\nChats get long."), "{text}");
-    assert!(text.contains("Question 1, Index: Where does the index live?"), "{text}");
-    assert!(text.contains("A. On the hub: One index\nThe hub keeps it."), "{text}");
-    assert!(
-        text.ends_with("You recommended B. Every client shows the same.\n\nThe person hasn't answered yet."),
-        "{text}"
+    assert_eq!(text["proposal"], "roundhouse://proposal/p1");
+    assert_eq!(text["context"], "Chats get long.");
+    let q = &text["questions"][0];
+    assert_eq!(q["question"], "Where does the index live?");
+    assert_eq!(
+        q["options"][0],
+        json!({"letter":"A","label":"On the hub","description":"One index","body":"The hub keeps it."})
     );
+    assert_eq!(q["recommended"], "B");
+    assert_eq!(q["why"], "Every client shows the same.");
+    assert_eq!(text["status"], "waiting");
 }
 
 /// The prompt says only what was chosen, or that another round is asked for, so the agent reads the note here.
@@ -96,20 +100,18 @@ fn a_proposal_read_back_once_answered_says_what_was_chosen_and_the_note() {
     proposal.current.response = answered("Keep it small.");
     let noted = describe(&proposal, None);
 
-    assert!(plain.ends_with("The person chose B, In each client."), "{plain}");
-    assert!(noted.ends_with("The person chose B, In each client, and wrote:\nKeep it small."), "{noted}");
+    assert_eq!(plain["answers"][0]["letter"], "B");
+    assert_eq!(plain["answers"][0]["label"], "In each client");
+    assert!(plain.get("note").is_none());
+    assert_eq!(noted["note"], "Keep it small.");
     let round = protocol::model::Round { note: "Could the board own it?".into(), at_ms: 0 };
     proposal.current.response = Some(protocol::model::Response::AnotherRound(round));
     let again = describe(&proposal, None);
-    assert!(
-        again.ends_with(
-            "The person asked for another round, without choosing, and wrote what to change:\nCould the board own it?"
-        ),
-        "{again}"
-    );
+    assert_eq!(again["status"], "another_round");
+    assert_eq!(again["note"], "Could the board own it?");
     proposal.current.response = Some(protocol::model::Response::Unknown);
     let newer = describe(&proposal, None);
-    assert!(newer.ends_with("in a way this version of Roundhouse can't describe."), "not waiting: {newer}");
+    assert_eq!(newer["status"], "responded");
 }
 
 #[test]
@@ -120,10 +122,8 @@ fn a_withdrawn_proposal_read_back_says_so() {
 
     let text = describe(&proposal, None);
 
-    assert!(
-        text.ends_with("You withdrew it before the person chose: Dispatch decides where holds live now."),
-        "{text}"
-    );
+    assert_eq!(text["status"], "withdrawn");
+    assert_eq!(text["why"], why);
 }
 
 /// One revised before the person answered says they didn't.
@@ -140,13 +140,12 @@ fn a_revision_read_back_says_which_it_is_and_what_changed() {
     let newest = describe(&proposal, None);
     let earlier = describe(&proposal, Some(&first.current));
 
-    assert!(
-        newest.contains("This is revision 2, the newest.\n\nWhat changed since the revision before: Dropped B."),
-        "{newest}"
-    );
-    assert!(newest.ends_with("The person hasn't answered yet."), "{newest}");
-    assert!(earlier.contains("This is revision 1. The newest is revision 2."), "{earlier}");
-    assert!(earlier.ends_with("You revised it before the person answered."), "{earlier}");
+    assert_eq!(newest["revision"], 2);
+    assert_eq!(newest["changed"], "Dropped B.");
+    assert_eq!(newest["status"], "waiting");
+    assert_eq!(earlier["revision"], 1);
+    assert_eq!(earlier["newest_revision"], 2);
+    assert_eq!(earlier["status"], "superseded");
 }
 
 /// An answer to the first revision names none, so when it reaches the agent after it revised, reading the newest
@@ -162,12 +161,7 @@ fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
 
     let newest = describe(&proposal, None);
 
-    assert!(
-        newest.ends_with(
-            "The person hasn't answered yet.\n\nThe person chose B, In each client, in revision 1, before you revised \
-             it. If you haven't had their prompt for it yet, it's on its way, and get_proposal reads what they said, \
-             with their note, given revision 1."
-        ),
-        "{newest}"
-    );
+    assert_eq!(newest["status"], "waiting");
+    assert_eq!(newest["previous_response"]["revision"], 1);
+    assert_eq!(newest["previous_response"]["kind"], "answered");
 }

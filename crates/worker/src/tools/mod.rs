@@ -27,6 +27,8 @@ mod proposals;
 mod proxy;
 mod pull_request;
 mod pull_requests;
+mod reads;
+mod schema;
 #[cfg(test)]
 mod tests;
 mod wait;

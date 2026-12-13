@@ -145,7 +145,7 @@ fn sync_dispatch(
         R::GitStatus(_) => Ok(W::GitStatus(GitStatus::default())),
         R::GitDiff(_) => Ok(W::GitDiff(worker.files.whole_diff())),
         R::SummarizeChanges(_) => Ok(W::ChangeSummary(worker.files.summarize_changes())),
-        R::ListChangedFiles(_) => Ok(W::ChangedFilesPage(ChangedFilesPage {
+        R::ListChangedFiles(_) | R::ListChangedFilesAt(_) => Ok(W::ChangedFilesPage(ChangedFilesPage {
             base_commit: worker.files.summarize_changes().base_commit,
             files: Vec::new(),
             left_out: 0,

@@ -55,5 +55,5 @@ fn called(answer: Answer) -> Called {
         };
         Some(PageImage { media_type: MediaType::Png, data: PageImageBytes::new(bytes) })
     });
-    Called { summary: None, text, image, is_error: failed }
+    Called { summary: None, text, structured: None, image, is_error: failed }
 }

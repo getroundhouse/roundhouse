@@ -49,8 +49,26 @@ pub struct ChangedFilesPage {
 
 impl ChangedFilesPage {
     /// The file `after` names needn't be in `files`: the page starts at the first file after where it would be.
-    pub fn after(base_commit: CommitId, mut files: Vec<ChangedFile>, after: &ChangedFileAt, most: usize) -> Self {
-        files.retain(|file| file.order() > (after.untracked, after.path.as_str()));
+    pub fn after(base_commit: CommitId, files: Vec<ChangedFile>, after: &ChangedFileAt, most: usize) -> Self {
+        Self::after_occurrence(base_commit, files, after, usize::MAX, most)
+    }
+
+    /// A lossy path can name several entries. Stable sorting preserves their input order.
+    pub fn after_occurrence(
+        base_commit: CommitId,
+        mut files: Vec<ChangedFile>,
+        after: &ChangedFileAt,
+        mut occurrence: usize,
+        most: usize,
+    ) -> Self {
+        files.retain(|file| match file.order().cmp(&(after.untracked, after.path.as_str())) {
+            std::cmp::Ordering::Less => false,
+            std::cmp::Ordering::Equal if occurrence > 0 => {
+                occurrence -= 1;
+                false
+            }
+            std::cmp::Ordering::Equal | std::cmp::Ordering::Greater => true,
+        });
         let (files, left_out) = first_in_order(files, most);
         Self { base_commit, files, left_out }
     }
