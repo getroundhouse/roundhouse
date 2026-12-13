@@ -47,7 +47,7 @@ When a release adds a crate the copy needs, or drops one, what the pin keeps cha
 
 While a sync waits for a patch's conflicts to be settled, `third_party/<copy>/settling/` holds the patches as they were on the release it's moving from, since those before the conflict are on the new release by then, and those after it are brought from commits of the old patches each on all those before it. The tool deletes it once nothing is left to settle.
 
-Renovate opens a pull request for each new release, on its weekly schedule. It changes only the pin's release, and the policy test checks offline that each copy is on the release its pin names, with only the patches in `patches/` on top and no conflict left to settle, so neither an unfinished sync nor an unrecorded change to a copy can merge.
+Renovate opens a pull request for each new release, on its weekly schedule. It changes only the pin's release and the commit that release tags, and the policy test checks offline that each copy is on the release its pin names, with only the patches in `patches/` on top and no conflict left to settle, so neither an unfinished sync nor an unrecorded change to a copy can merge.
 
 ## gpui-kit
 
@@ -174,7 +174,7 @@ The program that runs them needs Accessibility, and Screen Recording for the one
 
 ### Taking a new release
 
-Renovate's pull request changes only `CUA_VERSION`. Once the sync is done, run the full checks. CI's `macos` job runs the tests of a chat's helper on the new copy, as "Checking a change" says.
+Renovate's pull request changes only `CUA_VERSION` and `CUA_COMMIT`. Once the sync is done, run the full checks. CI's `macos` job runs the tests of a chat's helper on the new copy, as "Checking a change" says.
 
 ### Our changes
 
@@ -228,4 +228,4 @@ The script writes every target's config on one Linux machine, as Chromium's copy
 
 ### Taking a new release
 
-Renovate's pull request for a new release changes only `LIBVPX_VERSION` in the script, and says what's left. Set `LIBVPX_COMMIT` to the commit the release's tag points at, run the script, read what changed in libvpx's decoders since the last release, in its own repository, and run `cargo test -p video`, whose fixtures have to decode to the frames ffmpeg does. CI builds it for Windows and x86 Linux too. A release that fixes a decoder's security bug is taken at once, since the decoders read files an agent wrote.
+Renovate's pull request for a new release changes only `LIBVPX_VERSION` and `LIBVPX_COMMIT` in the script, and says what's left. Run the script, which checks the release's tag is at that commit, read what changed in libvpx's decoders since the last release, in its own repository, and run `cargo test -p video`, whose fixtures have to decode to the frames ffmpeg does. CI builds it for Windows and x86 Linux too. A release that fixes a decoder's security bug is taken at once, since the decoders read files an agent wrote.
