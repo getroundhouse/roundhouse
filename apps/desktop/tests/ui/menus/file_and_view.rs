@@ -34,9 +34,9 @@ fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut 
 #[gpui_kit::test]
 fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_the_rest_cant(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let (_hub, mut ui) = on(cx, hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 
     assert!(enabled(&mut ui, "File", "New Workspace"), "with a repository");
     for (menu, item) in NEEDS_A_WORKSPACE {

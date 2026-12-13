@@ -1,24 +1,25 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    AddressForm, GithubRepositoryName, GithubRepositorySaid, Linking, ProviderName, Repo, RepoLink, RepoUrl, Unlinked,
+    AddressForm, GithubRepositoryName, GithubRepositorySaid, Linking, ProviderName, RepoLink, RepoUrl, Repository,
+    Unlinked,
 };
 
 use crate::hub::{GithubRepository, Hub, RepositoryUnlinked};
 
 impl Hub {
-    fn github_said_of(&self, repo: &Repo) -> Option<GithubRepositorySaid> {
+    fn github_said_of(&self, repo: &Repository) -> Option<GithubRepositorySaid> {
         self.observation_value::<GithubRepository>(repo.link.github()?)
     }
 
     /// What GitHub calls it now, after any rename. `None` for one linked to none, or that GitHub hasn't said of.
-    pub(crate) fn github_name_of(&self, repo: &Repo) -> Option<GithubRepositoryName> {
+    pub(crate) fn github_name_of(&self, repo: &Repository) -> Option<GithubRepositoryName> {
         Some(self.github_said_of(repo)?.repository)
     }
 
     /// The address to clone `repo` from: over HTTPS where Roundhouse sets up GitHub, which sends GitHub's SSH addresses
     /// over HTTPS anyway, and otherwise in the form the link was found by, since a machine left to its own git login
     /// may have a login for only one.
-    pub(crate) fn clone_url_of(&self, repo: &Repo, provider: &ProviderName) -> Result<RepoUrl, ApiError> {
+    pub(crate) fn clone_url_of(&self, repo: &Repository, provider: &ProviderName) -> Result<RepoUrl, ApiError> {
         let name = &repo.name;
         let link = match &repo.link {
             Linking::Linked { link } => link,

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Repo, RepoOrigin, RepoUrl, Workspace};
+use protocol::model::{Project, RepoOrigin, RepoUrl, Workspace};
 use protocol::provider::WorkerEnvironment;
 use protocol::worker::{ReadRepoUrl, RepoSource, RepoUrlReply, WorkerRequest, WorkerResponse};
 
@@ -35,10 +35,10 @@ fn worker_answering(answer: Answer) -> (Arc<WorkerLink>, Arc<Mutex<Vec<String>>>
     (link, asked)
 }
 
-async fn told(feed: &mut crate::hub::Notices) -> Repo {
+async fn told(feed: &mut crate::hub::Notices) -> Project {
     let repo = async {
         loop {
-            if let HubNotice::Repo(repo) = std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap()) {
+            if let HubNotice::Project(repo) = std::sync::Arc::unwrap_or_clone(feed.recv().await.unwrap()) {
                 return repo;
             }
         }
@@ -55,7 +55,7 @@ async fn each_address_to_be_read_is_read_once_by_a_worker_on_this_machine_and_an
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let mut feed = hub.subscribe_feed();
-    let before = hub.store.get_repo(&"r".into()).unwrap();
+    let before = hub.store.get_project(&"r".into()).unwrap();
     let (first, asked_first) = worker_reading(Some(roundhouse()));
     let (second, asked_second) = worker_reading(None);
 
@@ -66,7 +66,7 @@ async fn each_address_to_be_read_is_read_once_by_a_worker_on_this_machine_and_an
     assert_eq!(linked.origin, RepoOrigin::Linked { path: "/repo".into(), url: roundhouse() });
     assert!(linked.rev > before.rev);
     assert_eq!((asked_first.lock().clone(), asked_second.lock().len()), (vec!["/repo".to_owned()], 0));
-    assert_eq!(hub.records_list().await.unwrap().repos, [linked]);
+    assert_eq!(hub.records_list().await.unwrap().projects, [linked]);
     assert_eq!(to_read(&hub), [] as [String; 0]);
 }
 
@@ -86,7 +86,7 @@ async fn only_a_worker_whose_recorded_environment_shares_the_hubs_filesystem_is_
     Arc::clone(&hub).read_repo_urls(separate.id.clone(), elsewhere).await;
 
     assert_eq!(asked_elsewhere.lock().len(), 0, "a separate-filesystem worker isn't asked even when named local");
-    assert_eq!(to_read(&hub), ["r"]);
+    assert_eq!(to_read(&hub), ["repo-r"]);
 
     // Named `recording` (not `local`), yet placed on the hub's filesystem: is asked.
     let on_hub = Workspace { provider: "recording".into(), ..protocol::fixtures::workspace("rec") };
@@ -103,7 +103,7 @@ async fn only_a_worker_whose_recorded_environment_shares_the_hubs_filesystem_is_
 async fn a_worker_that_doesnt_say_leaves_the_checkout_to_be_read_by_the_next() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    hub.store.add_repo(&"r2".into(), "second", "/second", 0).unwrap();
+    hub.store.add_project(&"r2".into(), &"repo-r2".into(), "second", "/second", 0).unwrap();
     let mut feed = hub.subscribe_feed();
     let failed = Some(Err(ApiError::new(ErrorCode::Worker, "git couldn't read where /repo fetches from")));
 
@@ -114,7 +114,7 @@ async fn a_worker_that_doesnt_say_leaves_the_checkout_to_be_read_by_the_next() {
         assert_eq!(asked.lock().len(), 2, "{answer:?}");
         assert!(started.elapsed() <= READ_WITHIN * 2, "{answer:?}");
     }
-    let unread = hub.records_list().await.unwrap().repos;
+    let unread = hub.records_list().await.unwrap().projects;
     let (link, _) = worker_reading(Some(roundhouse()));
     Arc::clone(&hub).read_repo_urls("w".into(), link).await;
 
@@ -171,7 +171,9 @@ async fn adding_a_checkout_with_no_worker_on_this_machine_leaves_its_address_to_
     let added = hub.repo_add(checkout_in(dir.path())).await.unwrap();
 
     assert!(here.is_none(), "a worker elsewhere isn't one here");
-    assert!(to_read(&hub).contains(&added.id.to_string()));
+    let repository = hub.store.repository_in(&added.id, None).unwrap();
+    assert_ne!(repository.id.as_str(), added.id.as_str());
+    assert!(to_read(&hub).contains(&repository.id.to_string()));
     let (local, _) = worker_answering(None);
     hub.workers.lock().insert("w".into(), Arc::clone(&local));
     assert!(hub.worker_here().await.is_some_and(|here| Arc::ptr_eq(&here, &local)), "and one here is");

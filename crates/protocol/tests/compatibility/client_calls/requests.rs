@@ -144,7 +144,8 @@ fn every_request_about_a_github_account_keeps_its_form() {
 #[test]
 fn every_request_about_a_workspace_keeps_its_form() {
     let create = ClientRequest::WorkspaceCreate(workspaces::WorkspaceCreate {
-        repo_id: "r".into(),
+        repository_id: None,
+        project_id: "r".into(),
         name: Some("aspen".into()),
         base_ref: None,
         client_request_id: Some("q".into()),

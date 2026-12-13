@@ -1,13 +1,18 @@
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{ClientRequestId, FileDiff, GitDiff, GitStatus, OwnPullRequest, RepoId, Workspace, WorkspaceId};
+use crate::model::{
+    ClientRequestId, FileDiff, GitDiff, GitStatus, OwnPullRequest, ProjectId, RepositoryId, Workspace, WorkspaceId,
+};
 
 /// Generates a name if none is given, and uses the repository's default branch if no base is. Sending the same
 /// `client_request_id` again returns the workspace it made, in whatever state it has reached.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceCreate {
-    pub repo_id: RepoId,
+    #[serde(rename = "repo_id")]
+    pub project_id: ProjectId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<RepositoryId>,
     pub name: Option<String>,
     pub base_ref: Option<String>,
     #[serde(default)]

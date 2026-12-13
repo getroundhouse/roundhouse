@@ -17,13 +17,23 @@ pub(crate) struct StandInGithub {
 
 impl StandInGithub {
     pub(crate) fn start() -> Self {
+        Self::with_repositories(None)
+    }
+
+    pub(crate) fn with_repositories(repositories: Option<hub::GithubRepositories>) -> Self {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let pull_requests = GithubPullRequests::default();
         // As GitHub knows the token a test daemon's hub is given as its default account's.
         let users = vec![(LOGGED_IN_WITH, GithubAnswer::user(1, LOGGED_IN_AS, None))];
-        let script = GithubScript { users, pull_requests: Some(pull_requests.clone()), ..GithubScript::default() };
+        let script =
+            GithubScript { repositories, users, pull_requests: Some(pull_requests.clone()), ..GithubScript::default() };
         let stand_in = runtime.block_on(GithubStandIn::with(script));
         Self { stand_in, pull_requests, _runtime: runtime }
+    }
+
+    /// Only answer queries for this repository, so asking the wrong one for a branch finds nothing.
+    pub(crate) fn answer_for(&self, name: &str) {
+        self.pull_requests.rename(name);
     }
 
     pub(crate) fn say(&self, number: u64, state: GithubPullRequestState) {
@@ -98,6 +108,6 @@ pub(crate) fn workspace_on_github(daemon: &TestDaemon, client: &Connection) -> (
 
 pub(crate) fn wait_for_link(client: &Connection) {
     wait_until("the repository's link", || {
-        client.records().unwrap().repos.iter().any(|repo| repo.link.link().is_some())
+        client.records().unwrap().projects.iter().any(|repo| repo.link.link().is_some())
     });
 }

@@ -203,7 +203,7 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
     let client = daemon.client();
     let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
-    next_notice_of(&feed, "the repo", |notice| matches!(notice, HubNotice::Repo(_)));
+    next_notice_of(&feed, "the repo", |notice| matches!(notice, HubNotice::Project(_)));
     for name in hub::workspace_names() {
         git(&daemon.repo(), &["branch", &format!("{}/fix", name.to_uppercase())]);
     }

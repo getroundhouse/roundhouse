@@ -21,7 +21,7 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
         ServersPage { records, asking, signing_in, within: within.clone() }.into_any_element()
     });
     let body = Body::Own { about: words::ABOUT, draw };
-    Page { id: PageId::ToolServers, name: "MCP servers", icon: Lucide::Plug, body }
+    Page { id: PageId::ToolServers, name: "MCP servers".into(), icon: Lucide::Plug, body }
 }
 
 #[derive(IntoElement)]

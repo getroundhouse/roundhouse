@@ -10,9 +10,9 @@ use crate::support::{MENU, Ui, open_menu_item};
 
 fn with_a_repository_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let (hub, mut ui) = on(cx, hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     (hub, ui)
 }
 

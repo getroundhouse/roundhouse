@@ -62,7 +62,7 @@ pub(super) fn new_draft_rev(store: &Store) -> Rev {
 
 pub(super) fn new_draft(store: &Store) -> Said {
     let typed = NewWorkspaceDraftToKeep {
-        repo_id: Some("r".into()),
+        project_id: Some("r".into()),
         text: "fix the login".into(),
         ..NewWorkspaceDraftToKeep::default()
     };

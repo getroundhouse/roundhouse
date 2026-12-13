@@ -1,7 +1,7 @@
-use crate::model::{GithubRepositoryName, GithubRepositorySaid, Linking, Repo, RepoOrigin, RepoUrl, Rev};
+use crate::model::{GithubRepositoryName, GithubRepositorySaid, Linking, Project, RepoOrigin, RepoUrl, Rev};
 
-pub fn repo(id: &str) -> Repo {
-    Repo {
+pub fn project(id: &str) -> Project {
+    Project {
         id: id.into(),
         name: id.into(),
         origin: RepoOrigin::Checkout { path: format!("/{id}") },

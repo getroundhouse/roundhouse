@@ -5,7 +5,7 @@ use protocol::fixtures;
 use protocol::model::{
     Account, AddressForm, Follow, FollowEnd, FollowEnded, GithubAccount, GithubApp, GithubAppId, GithubInstallation,
     GithubInstallationId, GithubRepositoryName, HubUpdate, IssueNumber, Linking, ModelList, ModelListKey, ModelLookup,
-    PullRequestLink, PullRequestLinked, Records, Repo, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Workspace,
+    Project, PullRequestLink, PullRequestLinked, Records, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Workspace,
 };
 
 use crate::keeps_its_form;
@@ -178,10 +178,10 @@ const RECORDS_FILLED: &str = concat!(
     r#""rev":10}"#,
 );
 
-fn repo() -> Repo {
+fn repo() -> Project {
     let url = RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap();
     let link = Linking::Linked { link: RepoLink::Github { id: "R_kgDOJbBqvw".into(), by: AddressForm::Https } };
-    Repo {
+    Project {
         id: "r".into(),
         name: "repo".into(),
         origin: RepoOrigin::Remote { url },
@@ -240,8 +240,9 @@ fn github_app() -> GithubApp {
 
 fn model_list() -> ModelList {
     let key = ModelListKey {
+        repository: None,
         agent: protocol::model::AgentKind::Codex,
-        repo: "r".into(),
+        project: "r".into(),
         provider: "local".into(),
         account: None,
         cli_version: None,
@@ -276,7 +277,7 @@ fn a_record_keeps_the_form_a_client_of_version_5_reads() {
 #[test]
 fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_fields() {
     // That build's hub says nothing of links.
-    assert_eq!(serde_json::from_str::<Repo>(REPO_FILLED).unwrap(), Repo { link: Linking::Unknown, ..repo() });
+    assert_eq!(serde_json::from_str::<Project>(REPO_FILLED).unwrap(), Project { link: Linking::Unknown, ..repo() });
     assert_eq!(serde_json::from_str::<Workspace>(WORKSPACE_FILLED).unwrap(), workspace());
     assert_eq!(
         serde_json::from_str::<Session>(SESSION_FILLED).unwrap(),
@@ -288,4 +289,11 @@ fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_field
     assert_eq!(serde_json::from_str::<ModelList>(MODEL_LIST_FILLED).unwrap(), model_list());
     assert_eq!(serde_json::from_str::<HubUpdate>(HUB_UPDATE_FILLED).unwrap(), hub_update());
     assert_eq!(serde_json::from_str::<Records>(RECORDS_FILLED).unwrap(), records());
+}
+
+#[test]
+fn a_workspace_keeps_both_its_project_and_its_own_repository() {
+    let workspace = Workspace { repository_id: Some("web".into()), ..workspace() };
+    let line = WORKSPACE.replace(r#""repo_id":"r""#, r#""repo_id":"r","repository_id":"web""#);
+    keeps_its_form(&workspace, &line);
 }

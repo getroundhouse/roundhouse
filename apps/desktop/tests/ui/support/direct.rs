@@ -98,8 +98,8 @@ impl<'a> Ui<'a> {
 /// Creates a live [`TestHub`] holding one repository (`signals`), one workspace (`ledger`), and one chat.
 pub(crate) fn one_chat(status: SessionStatus, events: Vec<EventBody>) -> (TestHub, SessionId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, status, events);
     (hub, chat)
 }
@@ -125,8 +125,8 @@ pub(crate) fn open_on_the_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub, ch
 /// chat, and opens the desktop UI directly on it with the chat active.
 pub(crate) fn scripted_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui)

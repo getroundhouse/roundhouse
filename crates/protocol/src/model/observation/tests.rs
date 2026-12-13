@@ -31,8 +31,9 @@ fn of_each_kind() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
 
 fn of_an_agent() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let list = ModelListKey {
+        repository: None,
         agent: AgentKind::Codex,
-        repo: "r".into(),
+        project: "r".into(),
         provider: "local".into(),
         account: None,
         cli_version: None,
@@ -145,6 +146,16 @@ fn of_a_repository() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
             },
             ObservationKey::RepositoryReach { repo: "r".into() },
             Rev::new(13),
+            Some(Level::Hub),
+        ),
+        (
+            Observation::GithubOwnerPicture {
+                owner: "ada".into(),
+                url: Observed::Current { value: "https://avatars.githubusercontent.com/u/1".into() },
+                rev: Rev::new(32),
+            },
+            ObservationKey::GithubOwnerPicture { owner: "ada".into() },
+            Rev::new(32),
             Some(Level::Hub),
         ),
         (

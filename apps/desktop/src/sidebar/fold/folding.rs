@@ -41,7 +41,7 @@ pub(in super::super) fn folds(lines: &[Line], of: impl Fn(usize) -> Fold) -> Vec
     let own = |line: &Line| {
         match *line {
             Line::Heading => fold = Fold::default(),
-            Line::Repo(repo) => fold = of(repo),
+            Line::Project(project) => fold = of(project),
             Line::Workspace(_) | Line::Creating(_) => {}
         }
         fold
@@ -95,7 +95,7 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement, 
             _ => (at(resting), None, sent.moving[resting]),
         };
         let mut out = 1.0;
-        if let Line::Repo(repo) = line {
+        if let Line::Project(project) = line {
             let rows = lines[index + 1..].iter().take_while(|line| line.is_workspace()).count();
             let (after, last) = (resting + 1 + if fold.collapsed() { 0 } else { rows }, index + rows);
             // The space kept above what comes after, and where the rows start. Every row with the space between
@@ -112,7 +112,7 @@ pub(in super::super) fn lay(lines: &[Line], folds: &[Fold], sent: &Arrangement, 
             // Both, since what comes after can be on a different clock, as when a project above it was folded a
             // moment before, and the rows, which go by the project's row, would jump were they let go while it moved.
             if fold.moving() && !sent.moving[after] && !moving {
-                settled.push(repo);
+                settled.push(project);
             }
         }
         if rests(line, fold) {

@@ -87,7 +87,9 @@ impl HubRecords {
             Record::Subagent(subagent) => self.subagents.apply(subagent),
             Record::Proposal(proposal) => self.proposals.apply(proposal),
             Record::ReplyHeard(heard) => self.replies_heard.apply(heard),
-            listed @ (Record::Repo(_)
+            listed @ (Record::Project(_)
+            | Record::Provider(_)
+            | Record::Repository(_)
             | Record::Workspace(_)
             | Record::Session(_)
             | Record::Comment(_)
@@ -120,7 +122,8 @@ impl HubRecords {
             }
             // It names no session, so no level's subscription is sent it, as `HubNotice::level` says.
             RecordKey::Proposal { .. } => false,
-            listed @ (RecordKey::Repo { .. }
+            listed @ (RecordKey::Project { .. }
+            | RecordKey::Repository { .. }
             | RecordKey::Workspace { .. }
             | RecordKey::Session { .. }
             | RecordKey::Comment { .. }
@@ -132,6 +135,7 @@ impl HubRecords {
             | RecordKey::GithubApp { .. }
             | RecordKey::ToolServer { .. }
             | RecordKey::Terminal { .. }
+            | RecordKey::Provider { .. }
             | RecordKey::ModelList(_)
             | RecordKey::HubUpdate
             | RecordKey::Unknown) => {

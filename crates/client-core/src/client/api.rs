@@ -8,8 +8,8 @@ use protocol::find::Found;
 use protocol::model::{
     AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
     DiffComment, DiffSide, Ending, FileDiff, FollowId, GitDiff, GitStatus, HubSettings, HubSettingsChange, MessageId,
-    OwnPullRequest, Proposal, ReferenceAsk, ReferenceRead, Repo, RepoId, RunId, Seq, Session, SessionId, SpokenThrough,
-    SubagentId, TerminalId, Workspace, WorkspaceId,
+    OwnPullRequest, Project, ProjectId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq, Session, SessionId,
+    SpokenThrough, SubagentId, TerminalId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result, hub_is_missing};
@@ -39,22 +39,28 @@ impl Connection {
         self.call(admin::HubConfigure { settings: change })
     }
 
-    pub fn repo_add(&self, path: &str) -> Result<Repo> {
+    pub fn repo_add(&self, path: &str) -> Result<Project> {
         self.call(records::RepoAdd { path: path.to_string() })
     }
 
-    pub fn repo_list(&self) -> Result<Vec<Repo>> {
-        Ok(self.call(records::RepoList)?.repos)
+    pub fn project_list(&self) -> Result<Vec<Project>> {
+        Ok(self.call(records::ProjectList)?.projects)
     }
 
     pub fn workspace_create(
         &self,
-        repo_id: &RepoId,
+        project_id: &ProjectId,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
     ) -> Result<Workspace> {
-        self.call(workspaces::WorkspaceCreate { repo_id: repo_id.clone(), name, base_ref, client_request_id })
+        self.call(workspaces::WorkspaceCreate {
+            repository_id: None,
+            project_id: project_id.clone(),
+            name,
+            base_ref,
+            client_request_id,
+        })
     }
 
     pub fn workspace_list(&self, include_archived: bool) -> Result<Vec<Workspace>> {

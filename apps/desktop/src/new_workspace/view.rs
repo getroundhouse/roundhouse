@@ -45,15 +45,15 @@ impl Render for NewWorkspaceDialog {
 
 impl NewWorkspaceDialog {
     fn header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let repos = &self.offer.repos;
-        let name = repos.iter().find(|(id, _)| *id == self.repo).map_or_default(|(_, name)| name.clone());
-        let (choices, current, this) = (repos.clone(), self.repo.clone(), cx.weak_entity());
+        let projects = &self.offer.projects;
+        let name = projects.iter().find(|(id, _)| *id == self.project).map_or_default(|(_, name)| name.clone());
+        let (choices, current, this) = (projects.clone(), self.project.clone(), cx.weak_entity());
         let menu = move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
             for (id, name) in &choices {
                 let (this, id) = (this.clone(), id.clone());
                 let checked = id == current;
                 menu = menu.row(look::menu_row(name.clone()).chosen(checked).on_choose(move |_, cx| {
-                    let _ = this.update(cx, |t, cx| t.set_repo(id.clone(), cx));
+                    let _ = this.update(cx, |t, cx| t.set_project(id.clone(), cx));
                 }));
             }
             menu
@@ -71,6 +71,40 @@ impl NewWorkspaceDialog {
                     .stands_out(&[look::Side::Left])
                     .menu(Anchor::TopLeft, menu),
             )
+            .children(self.repository_picker(cx))
+    }
+
+    fn repository_picker(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let records = &self.offer.models.0;
+        let choices = records
+            .repositories(&self.project)
+            .map(|r| (r.id.clone(), records.repository_label(r).to_owned(), r.link.github().is_some()))
+            .collect::<Vec<_>>();
+        if choices.len() < 2 {
+            return None;
+        }
+        let selected = self.selected_repository()?;
+        let label = choices.iter().find(|(id, _, _)| id == &selected)?.1.clone();
+        let this = cx.weak_entity();
+        Some(
+            look::button("new-workspace-repository", look::ButtonKind::Borderless, look::ControlSize::Regular, label)
+                .menu(Anchor::TopLeft, move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
+                    for (id, name, github) in &choices {
+                        let (this, id) = (this.clone(), id.clone());
+                        let icon = if *github {
+                            gpui_kit::assets::IconName::Github
+                        } else {
+                            gpui_kit::assets::IconName::Folder
+                        };
+                        menu = menu.row(look::menu_row(name.clone()).icon(icon).chosen(id == selected).on_choose(
+                            move |_, cx| {
+                                let _ = this.update(cx, |t, cx| t.select_repository(id.clone(), cx));
+                            },
+                        ));
+                    }
+                    menu
+                }),
+        )
     }
 
     fn prompt_field(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {

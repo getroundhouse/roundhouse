@@ -3,7 +3,9 @@
 use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::{conversation, repositories_reading, repositories_seen, repositories_unread, repository_gone};
+use super::worlds::{
+    conversation, repositories_reading, repositories_seen, repositories_unread, repository_gone, several_repositories,
+};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
@@ -15,6 +17,52 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("add-project"),
             Step::WaitFor("github-repository-R_signals"),
             Step::Click("github-repository-R_signals"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "add-project-several",
+        hub: Some(repositories_seen),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("add-project"),
+            Step::WaitFor("github-repository-R_signals"),
+            Step::Click("add-project-name"),
+            Step::Type("Northwind"),
+            Step::Click("github-repository-R_signals"),
+            Step::Click("github-repository-R_ledger"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "settings-project",
+        hub: Some(several_repositories),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-project-repo-1")],
+    },
+    Screen {
+        name: "project-repositories",
+        hub: Some(several_repositories),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-manage-repositories"),
+            Step::WaitFor("github-repository-R_ledger"),
+            Step::Click("github-repository-R_ledger"),
+            Step::Point("settings-back"),
+        ],
+    },
+    Screen {
+        name: "new-workspace-repository",
+        hub: Some(several_repositories),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Click("new-workspace-repository"),
             Step::MoveAway,
         ],
     },

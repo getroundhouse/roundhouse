@@ -127,8 +127,8 @@ fn on_windows_a_press_on_a_button_let_go_off_the_window_is_let_go(cx: &mut TestA
 
 fn in_a_new_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    with_a_chat(&hub, &repo, "ledger");
+    let project = hub.project("signals");
+    with_a_chat(&hub, &project, "ledger");
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the composer", |ui| ui.has(look::Region::Composer.id()));
     (hub, ui)

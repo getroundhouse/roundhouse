@@ -11,8 +11,8 @@ use crate::support::Ui;
 #[gpui_kit::test]
 fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(
         &workspace,
         SessionStatus::Idle,
@@ -22,7 +22,7 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat's reply", |ui| ui.assistant_text().contains("Tokio"));
     let engine = ready_with(&mut ui, FakeEngine::new(&["use", "sqlite", "in", "tokio"]));
-    let repo_name = ui.view().records().repos()[0].name.clone();
+    let repo_name = ui.view().records().projects()[0].name.clone();
     let ws_name = ui.view().records().workspaces().last().unwrap().name.clone();
 
     // 1. New-workspace dialog hints the repository's name, with neither SQLite nor Tokio in context yet.

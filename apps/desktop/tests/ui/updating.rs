@@ -197,9 +197,9 @@ fn restarting_to_update_doesnt_ask_about_a_comment_the_hub_has(cx: &mut TestAppC
 
 fn the_dialog_with_an_update_ready(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.cx.update(|cx| desktop::updates::show_ready("9.9.9", cx));
     ui.open_new_workspace();
     (hub, ui)

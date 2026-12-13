@@ -22,7 +22,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 
 fn projects_only() -> TestHub {
     let hub = TestHub::new();
-    hub.repo("roundhouse");
-    hub.repo("signal-box");
+    hub.project("roundhouse");
+    hub.project("signal-box");
     hub
 }

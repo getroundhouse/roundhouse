@@ -15,7 +15,8 @@ impl HubNotice {
                     session(session_id)
                 }
                 RecordKey::Proposal { .. } | RecordKey::Unknown => None,
-                RecordKey::Repo { .. }
+                RecordKey::Project { .. }
+                | RecordKey::Repository { .. }
                 | RecordKey::Workspace { .. }
                 | RecordKey::Session { .. }
                 | RecordKey::Comment { .. }
@@ -27,12 +28,14 @@ impl HubNotice {
                 | RecordKey::GithubApp { .. }
                 | RecordKey::ToolServer { .. }
                 | RecordKey::Terminal { .. }
+                | RecordKey::Provider { .. }
                 | RecordKey::ModelList(_)
                 | RecordKey::HubUpdate => Some(Level::Hub),
             },
             HubNotice::Observation(observation) => observation.key().level(),
             HubNotice::ObservationRemoved { observation, .. } => observation.level(),
-            HubNotice::Repo(_)
+            HubNotice::Project(_)
+            | HubNotice::Repository(_)
             | HubNotice::Workspace(_)
             | HubNotice::Session(_)
             | HubNotice::Comment(_)
@@ -44,6 +47,7 @@ impl HubNotice {
             | HubNotice::GithubApp(_)
             | HubNotice::ToolServer(_)
             | HubNotice::Terminal(_)
+            | HubNotice::Provider(_)
             | HubNotice::ModelList(_)
             | HubNotice::HubUpdate(_) => Some(Level::Hub),
             HubNotice::Resync | HubNotice::Unknown => None,

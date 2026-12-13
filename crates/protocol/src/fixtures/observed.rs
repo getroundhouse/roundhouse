@@ -7,7 +7,7 @@ use crate::capability::setup::ToolServerState;
 use crate::model::{
     AccountId, AccountIdentity, Branches, ContextUsage, ConversationCache, FollowId, GithubAccountId, GithubAppId,
     GithubAppSaid, GithubUser, GithubUsername, ModelListKey, Observation, Observed, OtherBuild, Reach, ReleaseOffer,
-    RepoId, Rev, SessionId, UsageLimit, WaitRead, WorkspaceId,
+    RepositoryId, Rev, SessionId, UsageLimit, WaitRead, WorkspaceId,
 };
 
 /// 1 November 2026, at 3 PM in UTC, when `test-hub`'s pictures are drawn.
@@ -47,7 +47,7 @@ pub fn app_bot(app: u64, bot: GithubUser) -> Observation {
     Observation::GithubAppBot { app: GithubAppId::new(app), bot: current(bot), rev: REV }
 }
 
-pub fn reach(repo: impl Into<RepoId>, reach: Reach) -> Observation {
+pub fn reach(repo: impl Into<RepositoryId>, reach: Reach) -> Observation {
     Observation::RepositoryReach { repo: repo.into(), reach: current(reach), rev: REV }
 }
 

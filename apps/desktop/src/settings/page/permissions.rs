@@ -17,5 +17,5 @@ pub(super) fn page() -> Option<Page> {
         status_box: None,
     });
     let body = Body::Settings(settings.collect());
-    Some(Page { id: PageId::Permissions, name: "Permissions", icon: Lucide::ShieldCheck, body })
+    Some(Page { id: PageId::Permissions, name: "Permissions".into(), icon: Lucide::ShieldCheck, body })
 }

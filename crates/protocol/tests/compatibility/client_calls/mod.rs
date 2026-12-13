@@ -5,6 +5,7 @@ mod github_apps;
 mod linked_repos;
 mod pinned;
 mod pinned_replies;
+mod projects;
 mod replies;
 mod requests;
 mod sending;

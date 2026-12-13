@@ -21,7 +21,7 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
         AgentsPage { records: records.clone(), asking: asking.clone(), within: within.clone() }.into_any_element()
     });
     let body = Body::Own { about: words::ABOUT, draw };
-    Page { id: PageId::Agents, name: "Agents", icon: Lucide::Bot, body }
+    Page { id: PageId::Agents, name: "Agents".into(), icon: Lucide::Bot, body }
 }
 
 #[derive(IntoElement)]

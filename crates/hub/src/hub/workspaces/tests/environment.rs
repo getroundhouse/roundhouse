@@ -2,7 +2,7 @@ use protocol::capability::settings::Settings;
 use protocol::client::terminals::TerminalOpen;
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::fixtures;
-use protocol::model::{AgentKind, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, Rev, WorkspaceStatus};
+use protocol::model::{AgentKind, Linking, RepoLink, RepoOrigin, RepoUrl, Repository, Rev, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem, WorkerMachines};
 use protocol::terminal::TerminalSize;
@@ -34,7 +34,7 @@ async fn a_separate_workspace_uses_its_recorded_placement_without_re_querying_th
     let separate = WorkerEnvironment { clones: ClonePersistence::Persistent, ..WorkerEnvironment::default() };
     let (hub, asked) = hub_with_environment(dir.path(), separate, vec![described()], |_| None);
     let url = remote_url();
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap();
 
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     // From here on, nothing after creation may contact the provider for its environment.
@@ -156,7 +156,7 @@ async fn a_worktree_is_asked_for_in_its_repository_s_folder_only_where_a_provide
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_environment(dir.path(), environment, vec![described()], |_| None);
         if environment.filesystem == WorkerFilesystem::Separate {
-            hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+            hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
         }
 
         hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
@@ -176,14 +176,14 @@ async fn a_worktree_is_asked_for_in_its_repository_s_folder_only_where_a_provide
 #[test]
 fn hub_machine_uses_clone_source_for_remote_only_repo_and_omits_root_path() {
     let url = remote_url();
-    let repo = Repo {
+    let repo = Repository {
         id: "r".into(),
         name: "repo".into(),
+        short_name: None,
         origin: RepoOrigin::Remote { url: url.clone() },
         link: Linking::Linked { link: RepoLink::Plain { url: url.clone() } },
-        created_at_ms: 0,
+        project_id: "p".into(),
         rev: Rev::default(),
-        tool_servers: None,
     };
     let placement = resolve_placement(&repo, Ok(url.clone()), "local", WorkerEnvironment::HUB_MACHINE).unwrap();
     assert_eq!(placement.source, RepoSource::Clone { url: url.as_str().to_owned() });

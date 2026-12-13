@@ -5,7 +5,7 @@ use super::{Fold, Laid, folds, lay, rests};
 use crate::reorder::Arrangement;
 
 const LINES: [Line; 6] =
-    [Line::Heading, Line::Repo(0), Line::Workspace(0), Line::Workspace(1), Line::Repo(1), Line::Workspace(2)];
+    [Line::Heading, Line::Project(0), Line::Workspace(0), Line::Workspace(1), Line::Project(1), Line::Workspace(2)];
 
 /// Two rows and the space under each, less what the space under their project's row grows by when the next project
 /// comes straight after it.
@@ -23,10 +23,10 @@ fn sent(places: &[Pixels], off: &[f32]) -> Arrangement {
 
 /// What comes after the first project's workspaces is `moved` below its place, which is above it for less than none.
 fn laid(first: Fold, moved: f32) -> Laid {
-    let folds = folds(&LINES, |repo| if repo == 0 { first } else { Fold::Open });
+    let folds = folds(&LINES, |project| if project == 0 { first } else { Fold::Open });
     let resting: Vec<Line> = (LINES.iter().zip(&folds)).filter(|&(&l, &f)| rests(l, f)).map(|(&l, _)| l).collect();
     let places = places(&resting, Heights::IN_TESTS);
-    let after_first = resting.iter().position(|line| matches!(line, Line::Repo(1))).unwrap();
+    let after_first = resting.iter().position(|line| matches!(line, Line::Project(1))).unwrap();
     let off = Vec::from_fn(places.len(), |at| if at < after_first { 0.0 } else { moved });
     lay(&LINES, &folds, &sent(&places, &off), Heights::IN_TESTS)
 }
@@ -94,7 +94,7 @@ fn a_project_opening_shows_its_workspaces_as_what_comes_after_slides_down_off_th
 
 #[test]
 fn the_last_projects_workspaces_fold_away_under_the_lists_end() {
-    let lines = [Line::Repo(0), Line::Workspace(0), Line::Workspace(1)];
+    let lines = [Line::Project(0), Line::Workspace(0), Line::Workspace(1)];
     let folds = folds(&lines, |_| Fold::Closing);
     // Its row is all that takes room at rest, and the end has a quarter of the two rows' 76px still to come up, so it's
     // partway down the first row.
@@ -107,7 +107,7 @@ fn the_last_projects_workspaces_fold_away_under_the_lists_end() {
 
 #[test]
 fn lines_changing_places_are_drawn_where_theyve_got_to() {
-    let lines = [Line::Repo(0), Line::Workspace(0), Line::Workspace(1)];
+    let lines = [Line::Project(0), Line::Workspace(0), Line::Workspace(1)];
     let folds = folds(&lines, |_| Fold::Open);
     // The two rows have just changed places, so each is still where the other goes.
     let laid =
@@ -122,7 +122,7 @@ fn lines_changing_places_are_drawn_where_theyve_got_to() {
 /// either can get to its place before the other.
 #[test]
 fn a_fold_isnt_over_until_both_its_projects_row_and_what_comes_after_are_in_their_places() {
-    let folds = folds(&LINES, |repo| if repo == 0 { Fold::Closing } else { Fold::Open });
+    let folds = folds(&LINES, |project| if project == 0 { Fold::Closing } else { Fold::Open });
     let places = [0.0, 32.0, 76.0, 116.0, 152.0].map(px);
 
     let row_still_moving = lay(&LINES, &folds, &sent(&places, &[0.0, 20.0, 0.0, 0.0, 0.0]), Heights::IN_TESTS);

@@ -36,7 +36,11 @@ impl Snapshot {
 
     fn workspace_repository(&self, workspace: &WorkspaceId) -> Option<&GithubRepositoryName> {
         let workspace = self.workspace(workspace)?;
-        self.github_name(self.repo(&workspace.repo_id)?)
+        let link = match &workspace.repository_id {
+            Some(id) => &self.repository(id)?.link,
+            None => &self.project(&workspace.project_id)?.link,
+        };
+        self.github_name(link)
     }
 
     /// Which of the hub's workspaces `reference` is the pull request of, as `workspace` sees it.

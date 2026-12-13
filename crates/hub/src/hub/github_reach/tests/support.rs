@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::HubNotice;
-use protocol::model::{GithubRepositoryName, GithubToken, Observation, Observed, Reach, RepoId, RepoUrl};
+use protocol::model::{GithubRepositoryName, GithubToken, Observation, Observed, Reach, RepoUrl, RepositoryId};
 use protocol::worker::{GitCredential, RepoUrlReply, WorkerRequest, WorkerResponse};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -43,7 +43,7 @@ pub(super) fn checking(hub: &Arc<Hub>, credential: watch::Receiver<DefaultCreden
 
 #[derive(Debug)]
 pub(super) struct Told {
-    pub(super) repo: RepoId,
+    pub(super) repo: RepositoryId,
     pub(super) observed: Observed<Reach>,
 }
 

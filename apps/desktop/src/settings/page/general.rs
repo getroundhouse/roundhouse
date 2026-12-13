@@ -66,7 +66,7 @@ pub(super) fn page(hub: &OfHub) -> Page {
         .chain([keep_awake, allow_asked])
         .chain(browser)
         .collect();
-    Page { id: PageId::General, name: "General", icon: Lucide::Settings2, body: Body::Settings(settings) }
+    Page { id: PageId::General, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 
 /// It shows off and can't be flipped while there's no hub to ask, or until the hub has said.

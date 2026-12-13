@@ -55,14 +55,18 @@ impl Hub {
     }
 
     async fn model_lookup(self: &Arc<Self>, agent: AgentKind, target: admin::ModelTarget) -> Result<Lookup, ApiError> {
-        let (repo, provider, on) = match target {
-            admin::ModelTarget::Project(repo) => {
+        let (project, chosen, provider, on) = match target {
+            admin::ModelTarget::Project(project) => {
                 let (provider, _) = self.providers.for_new_workspace()?;
-                (repo, provider.clone(), SessionLogin::NoneYet)
+                (project, None, provider.clone(), SessionLogin::NoneYet)
+            }
+            admin::ModelTarget::Repository { project, repository } => {
+                let (provider, _) = self.providers.for_new_workspace()?;
+                (project, Some(repository), provider.clone(), SessionLogin::NoneYet)
             }
             admin::ModelTarget::Workspace(id) => {
                 let workspace = self.workspace(&id).await?;
-                (workspace.repo_id, workspace.provider, SessionLogin::NoneYet)
+                (workspace.project_id, workspace.repository_id, workspace.provider, SessionLogin::NoneYet)
             }
             admin::ModelTarget::Session(id) => {
                 let session = self.session_get(id).await?;
@@ -70,16 +74,18 @@ impl Hub {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "the chat runs a different agent"));
                 }
                 let workspace = self.workspace(&session.workspace_id).await?;
-                (workspace.repo_id, workspace.provider, SessionLogin::of_record(&session))
+                (workspace.project_id, workspace.repository_id, workspace.provider, SessionLogin::of_record(&session))
             }
         };
-        let origin = self.blocking({
-            let repo = repo.clone();
-            move |store| store.get_repo(&repo)
+        let repository = self.blocking({
+            let project = project.clone();
+            move |store| store.repository_in(&project, chosen.as_ref())
         });
-        let origin = origin.await?.origin;
+        let repository = repository.await?;
+        let origin = repository.origin;
+        let repository = Some(repository.id);
         let account = self.login_for(agent, on).await?.map(|handed| handed.account);
-        let key = ModelListKey { agent, repo, provider, account, cli_version: None };
+        let key = ModelListKey { agent, project, repository, provider, account, cli_version: None };
         Ok(Lookup { key, origin })
     }
 

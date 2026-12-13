@@ -108,7 +108,7 @@ impl Hub {
         }
         jobs::step("starting the workspace's worker");
         let log = self.worker_log(&workspace.instance_id);
-        let serves = Serves::Workspace { id: workspace.id.clone(), project: workspace.repo_id.clone() };
+        let serves = Serves::Workspace { id: workspace.id.clone(), project: workspace.project_id.clone() };
         let instance_id = workspace.instance_id.clone();
         // Its worker is on the instance from the moment it starts, and not in the map until it's opened, so a start
         // dropped between leaves the next one to clear the instance first, and so does one that failed, which may not
@@ -139,7 +139,7 @@ impl Hub {
         let gate = self.worker_gate(workspace_id);
         let mut cleared = gate.lock().await;
         let log = self.worker_log(&workspace.instance_id);
-        let serves = Serves::Workspace { id: workspace.id.clone(), project: workspace.repo_id };
+        let serves = Serves::Workspace { id: workspace.id.clone(), project: workspace.project_id };
         let (hub, instance_id) = (self.clone(), workspace.instance_id);
         let opening = WorkerLink::open(hub, provider, serves, instance_id, log.as_deref(), Opening::LeftRunning);
         let link = match opening.await {

@@ -11,7 +11,15 @@ pub(super) fn older_database(path: &Path, backups: &Path, version: usize) -> Con
     }
     let mut conn = open_connection(path).unwrap();
     migrate_to(&mut conn, Some(backups), version).unwrap();
-    conn.execute("INSERT INTO repos (id, name, path, created_at_ms) VALUES ('r', 'repo', '/repo', 0)", []).unwrap();
+    if version == KNOWN {
+        conn.execute_batch(
+            "INSERT INTO projects (id,name,created_at_ms) VALUES ('r','repo',0);
+            INSERT INTO repositories (id,project_id,position,name,path) VALUES ('repo-r','r',0,'repo','/repo');",
+        )
+        .unwrap();
+    } else {
+        conn.execute("INSERT INTO repos (id, name, path, created_at_ms) VALUES ('r', 'repo', '/repo', 0)", []).unwrap();
+    }
     conn
 }
 

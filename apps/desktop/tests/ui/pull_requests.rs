@@ -32,8 +32,8 @@ fn open_workspace(
 ) -> (TestHub, Ui<'_>, Asked, WorkspaceId) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
-    let id = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let id = hub.workspace(&project, "ledger");
     hub.chat(&id, SessionStatus::Idle, Vec::new());
     prepare(&hub, &id);
     let mut ui = Ui::open_on(cx, &hub);
@@ -112,10 +112,10 @@ fn work_shown(ui: &mut Ui<'_>, id: &WorkspaceId) -> Option<Work> {
 fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_opens_again(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
-    let first = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let first = hub.workspace(&project, "ledger");
     hub.chat(&first, SessionStatus::Idle, Vec::new());
-    let second = hub.workspace(&repo, "points");
+    let second = hub.workspace(&project, "points");
     hub.chat(&second, SessionStatus::Idle, Vec::new());
     hub.set_pull_request(&first, Some(&own_pr(7, PrState::Open)));
     hub.set_pull_request(&second, Some(&own_pr(8, PrState::Open)));

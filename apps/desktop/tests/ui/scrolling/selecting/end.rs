@@ -20,8 +20,8 @@ fn what_the_agent_is_writing_and_a_prompt_it_has_not_read_are_selected_with_the_
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let session = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.queue_turn(|mut turn| async move {
         turn.say(LAST);

@@ -129,6 +129,14 @@ impl ProviderSet {
         set_up
     }
 
+    pub(crate) fn configured(&self) -> impl Iterator<Item = (&ProviderName, bool, &dyn Provider)> {
+        self.by_name.iter().map(|(name, provider)| (name, self.default.as_ref().ok() == Some(name), provider.as_ref()))
+    }
+
+    pub(crate) fn program(&self, name: &ProviderName) -> Option<&ProgramProvider> {
+        self.programs.iter().find(|program| program.name() == name.as_str()).map(Arc::as_ref)
+    }
+
     pub(crate) fn get(&self, name: &ProviderName) -> Option<Arc<dyn Provider>> {
         self.by_name.get(name).cloned()
     }

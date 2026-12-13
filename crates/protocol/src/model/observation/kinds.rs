@@ -9,14 +9,16 @@ use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
 use crate::model::{
     AccountId, Branches, ChangeSummary, ContextUsage, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId,
-    GithubUser, GithubUsername, Level, LineCounts, ModelListKey, Reach, ReferenceAsk, RepoId, RepositoryUnseen, Rev,
-    SessionId, Unlinked, UsageLimit, WorkspaceId,
+    GithubUser, GithubUsername, Level, LineCounts, ModelListKey, ProviderDeclaration, ProviderName, Reach,
+    ReferenceAsk, RepositoryId, RepositoryUnseen, Rev, SessionId, Unlinked, UsageLimit, WorkspaceId,
 };
 
 /// A client keeps whichever copy has the newer revision, by [`Observation::key`], and doesn't keep `Unknown`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Observation {
+    /// Current while connected. A provider that has never answered has no declaration.
+    ProviderDeclared { name: ProviderName, declaration: Observed<ProviderDeclaration>, rev: Rev },
     /// A workspace's changes against its base, in all.
     WorkspaceLines { workspace_id: WorkspaceId, lines: Observed<LineCounts>, rev: Rev },
     /// Current while something keeps it up to date, and otherwise as of the last read.
@@ -35,11 +37,13 @@ pub enum Observation {
     /// one as it starts.
     WorkspaceWorkerBuild { workspace_id: WorkspaceId, build: Observed<OtherBuild>, rev: Rev },
     /// Current while the hub checks every repository again each half hour.
-    RepositoryReach { repo: RepoId, reach: Observed<Reach>, rev: Rev },
+    RepositoryReach { repo: RepositoryId, reach: Observed<Reach>, rev: Rev },
+    /// The public address of the owner's picture when the hub last listed their repositories.
+    GithubOwnerPicture { owner: GithubUsername, url: Observed<String>, rev: Rev },
     /// What it's called now, and where git reaches it. Current while the hub reads it again each half hour.
     GithubRepository { id: GithubRepositoryId, said: Observed<GithubRepositorySaid>, rev: Rev },
     /// Not known until the hub has asked GitHub, and gone once the repository is linked.
-    RepositoryUnlinked { repo: RepoId, why: Observed<Unlinked>, rev: Rev },
+    RepositoryUnlinked { repo: RepositoryId, why: Observed<Unlinked>, rev: Rev },
     /// Current while the hub asks again each day.
     GithubUsername { account: GithubAccountId, username: Observed<GithubUsername>, rev: Rev },
     /// What GitHub says of an app, as the app last asked it with its key. Current while the hub asks again each day.
@@ -75,6 +79,9 @@ pub enum Observation {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ObservationKey {
+    ProviderDeclared {
+        name: ProviderName,
+    },
     WorkspaceLines {
         workspace_id: WorkspaceId,
     },
@@ -100,13 +107,16 @@ pub enum ObservationKey {
         workspace_id: WorkspaceId,
     },
     RepositoryReach {
-        repo: RepoId,
+        repo: RepositoryId,
+    },
+    GithubOwnerPicture {
+        owner: GithubUsername,
     },
     GithubRepository {
         id: GithubRepositoryId,
     },
     RepositoryUnlinked {
-        repo: RepoId,
+        repo: RepositoryId,
     },
     GithubUsername {
         account: GithubAccountId,
@@ -176,6 +186,9 @@ impl Observation {
                 ObservationKey::WorkspaceWorkerBuild { workspace_id: workspace_id.clone() }
             }
             Observation::RepositoryReach { repo, .. } => ObservationKey::RepositoryReach { repo: repo.clone() },
+            Observation::GithubOwnerPicture { owner, .. } => {
+                ObservationKey::GithubOwnerPicture { owner: owner.clone() }
+            }
             Observation::GithubRepository { id, .. } => ObservationKey::GithubRepository { id: id.clone() },
             Observation::RepositoryUnlinked { repo, .. } => ObservationKey::RepositoryUnlinked { repo: repo.clone() },
             Observation::GithubUsername { account, .. } => ObservationKey::GithubUsername { account: account.clone() },
@@ -202,6 +215,7 @@ impl Observation {
             Observation::WaitRead { session_id, wait, .. } => {
                 ObservationKey::WaitRead { session_id: session_id.clone(), wait: wait.clone() }
             }
+            Observation::ProviderDeclared { name, .. } => ObservationKey::ProviderDeclared { name: name.clone() },
             Observation::ReleaseOffered { .. } => ObservationKey::ReleaseOffered,
             Observation::Unknown => ObservationKey::Unknown,
         }
@@ -218,6 +232,7 @@ impl Observation {
             | Observation::WorkspaceBranches { rev, .. }
             | Observation::WorkspaceWorkerBuild { rev, .. }
             | Observation::RepositoryReach { rev, .. }
+            | Observation::GithubOwnerPicture { rev, .. }
             | Observation::GithubRepository { rev, .. }
             | Observation::RepositoryUnlinked { rev, .. }
             | Observation::GithubUsername { rev, .. }
@@ -232,6 +247,7 @@ impl Observation {
             | Observation::SessionToolServers { rev, .. }
             | Observation::SessionCache { rev, .. }
             | Observation::WaitRead { rev, .. }
+            | Observation::ProviderDeclared { rev, .. }
             | Observation::ReleaseOffered { rev, .. } => *rev,
             Observation::Unknown => Rev::default(),
         }
@@ -247,6 +263,7 @@ impl ObservationKey {
             | ObservationKey::WorkspacePullRequest { .. }
             | ObservationKey::WorkspaceWorkerBuild { .. }
             | ObservationKey::RepositoryReach { .. }
+            | ObservationKey::GithubOwnerPicture { .. }
             | ObservationKey::GithubRepository { .. }
             | ObservationKey::RepositoryUnlinked { .. }
             | ObservationKey::GithubUsername { .. }
@@ -257,6 +274,7 @@ impl ObservationKey {
             | ObservationKey::AccountIdentity { .. }
             | ObservationKey::AccountLimits { .. }
             | ObservationKey::SessionCache { .. }
+            | ObservationKey::ProviderDeclared { .. }
             | ObservationKey::ReleaseOffered => Some(Level::Hub),
             ObservationKey::WorkspaceChanges { workspace_id }
             | ObservationKey::WorkspacePullRequestDetail { workspace_id }

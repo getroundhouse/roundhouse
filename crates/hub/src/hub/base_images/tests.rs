@@ -33,7 +33,7 @@ async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
     let url = remote_url();
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&url)).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&url)).unwrap();
 
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
@@ -53,21 +53,99 @@ async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_
     assert_eq!(current(&hub, &first.provider).as_ref(), Some(image));
 }
 
+fn add_api(hub: &Hub, remote: bool) {
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
+    use protocol::model::{Linking, RepoLink, RepoOrigin, Repository, Rev};
+    let plan = ProjectAdd {
+        client_request_id: "api".into(),
+        project: AddTo::Existing { id: "r".into() },
+        repositories: vec![RepositoryChoice::Folder { path: "/api".into() }],
+        clones: None,
+    };
+    let (origin, link) = if remote {
+        let url = RepoUrl::try_from("https://example.invalid/org/api.git".to_owned()).unwrap();
+        (
+            RepoOrigin::Linked { path: "/api".into(), url: url.clone() },
+            Linking::Linked { link: RepoLink::Plain { url } },
+        )
+    } else {
+        (RepoOrigin::Checkout { path: "/api".into() }, Linking::NoAddress)
+    };
+    let api = Repository {
+        id: "api".into(),
+        project_id: "r".into(),
+        name: "api".into(),
+        short_name: None,
+        origin,
+        link,
+        rev: Rev::default(),
+    };
+    hub.store.finish_project(&plan, &"r".into(), &[api], &std::collections::BTreeMap::new()).unwrap();
+}
+
+#[tokio::test]
+async fn one_image_holds_both_repositories_and_renewal_compares_the_selected_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let ages = Ages { behind: Duration::ZERO, ..Ages::DEFAULT };
+    let (hub, asked) = hub_keeping_base_images(dir.path(), ages, |request| {
+        if let Some(repo) = prepared(request) {
+            let commit = if repo.repo_name == "api" { "bbb" } else { "aaa" };
+            let at = BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: commit.into() };
+            return Some(Ok(WorkerResponse::BaseImagePrepared(at)));
+        }
+        let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };
+        Some(Ok(ready_at(prepare, if prepare.workspace_name == "birch" { "bbb" } else { "ccc" })))
+    });
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    add_api(&hub, true);
+    let make = |name: &str| hub.make_workspace("r".into(), Some("api".into()), Some(name.into()), None, None, None);
+    let first = make("birch").await.unwrap();
+    assert!(!building(&hub, &first.provider));
+    let image = hub.store.current_base_image(&first.project_id, &first.provider).unwrap().unwrap();
+    assert_eq!(image.commits, [("repo-r".into(), "aaa".into()), ("api".into(), "bbb".into())].into());
+    assert_eq!(asked.instances_made(), [(image.id.clone(), None), (first.instance_id, Some(image.id))]);
+    let repos = asked.requests(prepared);
+    assert_eq!(repos.iter().map(|p| p.repo_name.as_str()).collect::<Vec<_>>(), ["repo", "api"]);
+    assert_eq!(repos[1].source, RepoSource::Clone { url: "https://example.invalid/org/api.git".into() });
+
+    make("rowan").await.unwrap();
+    built(&hub, &first.provider).await;
+    assert_eq!(asked.base_images_made().len(), 2);
+}
+
+#[tokio::test]
+async fn a_local_only_addition_rules_out_a_separate_filesystem_even_with_an_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let before = asked.instances_made();
+    add_api(&hub, false);
+
+    let refused = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::Unavailable);
+    assert!(refused.message.contains("api has no address"), "{refused:?}");
+    assert_eq!(asked.instances_made(), before);
+}
+
 #[tokio::test]
 async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the_image_s_machine_goes() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |request| {
         let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
-        prepared(request).map(|_| Ok(WorkerResponse::BaseImagePrepared(failed)))
+        prepared(request).filter(|p| p.repo_name == "api").map(|_| Ok(WorkerResponse::BaseImagePrepared(failed)))
     });
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    add_api(&hub, true);
     let before = hub.store.recorded_instances().unwrap();
 
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await;
 
     let refused = made.expect_err("a workspace was made with no image to copy");
+    assert_eq!(asked.requests(prepared).len(), 2);
     assert_eq!(refused.code, ErrorCode::Worker, "{refused:?}");
-    assert!(refused.message.contains("exited with 3"), "{refused:?}");
+    assert!(refused.message.contains("api exited with 3"), "{refused:?}");
     assert!(asked.base_images_made().is_empty(), "a machine whose script failed was kept as an image");
     let after = hub.store.recorded_instances().unwrap();
     assert_eq!(after, before, "the image's machine and the workspace's are both gone");
@@ -78,7 +156,7 @@ async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the
 async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_too() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     hub.workspace_archive(made.id.clone(), false).await.unwrap();
 
@@ -106,12 +184,14 @@ fn building(hub: &Hub, provider: &ProviderName) -> bool {
 #[test]
 fn an_image_is_due_another_a_day_old_where_the_default_branch_moved_and_a_week_old_whatever_changed() {
     const HOUR: i64 = 3_600_000;
-    let image = BaseImage { id: "image".into(), commit: "aaa".into(), built_at_ms: 0 };
+    let repo = protocol::model::RepositoryId::from("r");
+    let image = BaseImage { id: "image".into(), commits: [(repo.clone(), "aaa".into())].into(), built_at_ms: 0 };
     let (same, moved) = (CommitId::from("aaa"), CommitId::from("bbb"));
     let due_at = |hours: i64, tip: Option<&CommitId>, failed_at: Option<i64>| {
-        due(&image, tip, failed_at.map(|at| at * HOUR), hours * HOUR, Ages::DEFAULT)
+        due(&image, tip.map(|tip| (&repo, tip)), failed_at.map(|at| at * HOUR), hours * HOUR, Ages::DEFAULT)
     };
 
+    assert!(!due(&image, Some((&"later".into(), &moved)), None, 24 * HOUR, Ages::DEFAULT), "added since the build");
     assert!(!due_at(23, Some(&moved), None), "under a day old");
     assert!(due_at(24, Some(&moved), None), "a day old, and the default branch has moved");
     assert!(!due_at(6 * 24, Some(&same), None), "the default branch is where it was");
@@ -126,7 +206,7 @@ async fn a_workspace_made_from_an_old_image_has_another_built_apart_and_its_proj
     let dir = tempfile::tempdir().unwrap();
     let any_is_old = Ages { old: Duration::ZERO, ..Ages::DEFAULT };
     let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_old, |_| None);
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
 
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     built(&hub, &first.provider).await;
@@ -160,7 +240,7 @@ async fn an_image_that_can_t_be_built_again_leaves_the_one_there_is_and_isn_t_tr
         let later = prepared(request).is_some() && builds.fetch_add(1, Ordering::SeqCst) > 0;
         later.then_some(Ok(WorkerResponse::BaseImagePrepared(failed)))
     });
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
 
     let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     built(&hub, &first.provider).await;
@@ -202,7 +282,7 @@ async fn a_workspace_that_starts_past_the_commit_of_a_day_old_image_has_another_
         // The default branch moves on once `birch` is made.
         Some(Ok(ready_at(prepare, if prepare.workspace_name == "birch" { "aaa" } else { "bbb" })))
     });
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&remote_url())).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
 
     // A build that making a workspace starts holds the gate from before `workspace_create` returns until it ends.
     // The worker answers at once, so it can have ended by then, and what was built is counted once none is under way.

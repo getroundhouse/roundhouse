@@ -20,8 +20,8 @@ const BUTTON_IDS: [&str; 3] = ["window-minimize", "window-maximize", "window-clo
 
 fn in_a_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let pull_request = protocol::fixtures::checked(protocol::fixtures::pull_request(7), 0, 1, 0);
     let check_failed = OwnPullRequest { pull_request, local: Local::default() };

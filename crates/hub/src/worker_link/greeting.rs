@@ -26,7 +26,7 @@ impl Followings {
         let credential = Credential((!left_to_machine).then(|| hub.git_credential()));
         let tool_servers = match serves {
             Serves::Workspace { project, .. } => Servers::new(hub.sent_tool_servers(), project.clone()),
-            Serves::BaseImage => Servers::none(),
+            Serves::BaseImage | Serves::ProjectGit => Servers::none(),
         };
         Self {
             credential: Following::new(Arc::clone(link), credential),

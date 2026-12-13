@@ -11,14 +11,15 @@ use crate::support::Ui;
 #[gpui_kit::test]
 fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("cli");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("cli");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.github().update_settings(|github| github.left_to_machine = vec![ProviderName::from(ProviderName::LOCAL)]);
     let repository = GithubRepositoryName::named("cli/cli");
     let reason = "Permission to cli/cli.git denied to ada.".to_string();
     let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
-    hub.observe(observed::reach(repo.clone(), reach));
+    let repo = hub.workspace_record(&workspace).repository_id.unwrap();
+    hub.observe(observed::reach(repo.as_str(), reach));
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("the refusal checked", |ui| {
@@ -32,13 +33,14 @@ fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: 
 #[gpui_kit::test]
 fn a_workspace_says_why_agents_cant_push_and_its_line_opens_git(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("cli");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("cli");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let repository = GithubRepositoryName::named("cli/cli");
     let reason = "Permission to cli/cli.git denied to ada.".to_string();
     let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
-    hub.observe(observed::reach(repo, reach));
+    let repo = hub.workspace_record(&workspace).repository_id.unwrap();
+    hub.observe(observed::reach(repo.as_str(), reach));
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("the line saying so", |ui| ui.has(OPEN_GIT));
@@ -53,15 +55,16 @@ fn a_workspace_says_why_agents_cant_push_and_its_line_opens_git(cx: &mut TestApp
 #[gpui_kit::test]
 fn an_installations_line_opens_where_its_app_is_installed(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("app");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("app");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let bot = "ada-roundhouse[bot]";
     let installation = Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
     let reason = format!("Permission to adalabs/app.git denied to {bot}.");
     let repository = GithubRepositoryName::named("adalabs/app");
     let reach = Reach::Refused { repository, username: bot.into(), reason, installation };
-    hub.observe(observed::reach(repo, reach));
+    let repo = hub.workspace_record(&workspace).repository_id.unwrap();
+    hub.observe(observed::reach(repo.as_str(), reach));
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.wait("the line saying so", |ui| ui.has(INSTALL_APP));

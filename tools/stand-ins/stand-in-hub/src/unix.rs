@@ -12,7 +12,7 @@ use protocol::client::{
     ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame, HubNotice, HubStatus,
     ReplyOutcome, admin, subscriptions,
 };
-use protocol::model::{Linking, Repo, RepoId, RepoOrigin, Rev};
+use protocol::model::{Linking, Project, ProjectId, RepoOrigin, Rev};
 use protocol::paths::Paths;
 
 #[derive(Parser)]
@@ -99,8 +99,8 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
             }
         };
         said = running;
-        let repo = Repo {
-            id: RepoId::from("stand-in"),
+        let repo = Project {
+            id: ProjectId::from("stand-in"),
             name: "stand-in".to_string(),
             origin: RepoOrigin::Checkout { path: "/stand-in".to_string() },
             link: Linking::NoAddress,
@@ -108,7 +108,7 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
             rev: Rev::new(rev),
             tool_servers: None,
         };
-        if !send(writer, &HubFrame::Notice { subscription_id, notice: HubNotice::Repo(repo) }) {
+        if !send(writer, &HubFrame::Notice { subscription_id, notice: HubNotice::Project(repo) }) {
             return;
         }
     }

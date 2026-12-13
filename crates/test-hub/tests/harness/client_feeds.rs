@@ -18,11 +18,11 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// workspace, session, replies, and observations are seeded, without changing `elm` or `chat`'s IDs.
 fn reconnect_hub(n: u32, extra_repos: usize) -> (TestHub, WorkspaceId, SessionId) {
     let hub = TestHub::new();
-    let repo = hub.repo("aspen");
-    let elm = hub.workspace(&repo, "elm");
+    let project = hub.project("aspen");
+    let elm = hub.workspace(&project, "elm");
     let chat = hub.chat(&elm, SessionStatus::Idle, Vec::new());
     for i in 0..extra_repos {
-        hub.repo(&format!("extra-{i}"));
+        hub.project(&format!("extra-{i}"));
     }
     hub.update_workspace(&elm, |w| w.name = format!("elm {n}"));
     let lines = Observed::Current { value: LineCounts { added: n.into(), removed: 0 } };
@@ -131,8 +131,8 @@ fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
 #[test]
 fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
     let test_hub = TestHub::new();
-    let repo = test_hub.repo("aspen");
-    let (elm, oak) = (test_hub.workspace(&repo, "elm"), test_hub.workspace(&repo, "oak"));
+    let project = test_hub.project("aspen");
+    let (elm, oak) = (test_hub.workspace(&project, "elm"), test_hub.workspace(&project, "oak"));
     test_hub.observe(changes_observation(&elm, vec![changed_file("a.rs", ChangeStatus::Modified)]));
     let following = test_hub.following();
     let client = test_hub.connect("test").unwrap();
@@ -165,8 +165,8 @@ fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
 #[test]
 fn a_workspace_the_hub_refuses_to_follow_holds_none_of_what_was_held_before() {
     let first_hub = TestHub::new();
-    let repo = first_hub.repo("aspen");
-    let elm = first_hub.workspace(&repo, "elm");
+    let project = first_hub.project("aspen");
+    let elm = first_hub.workspace(&project, "elm");
     first_hub.observe(changes_observation(&elm, vec![changed_file("a.rs", ChangeStatus::Modified)]));
     let gone_hub = TestHub::new();
     let following = gone_hub.following();
@@ -187,8 +187,8 @@ fn a_workspace_the_hub_refuses_to_follow_holds_none_of_what_was_held_before() {
 #[test]
 fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
     let test_hub = TestHub::new();
-    let repo = test_hub.repo("aspen");
-    let workspace = test_hub.workspace(&repo, "elm");
+    let project = test_hub.project("aspen");
+    let workspace = test_hub.workspace(&project, "elm");
     let chat =
         test_hub.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let session = test_hub.session(&chat).unwrap();
@@ -205,8 +205,8 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
 /// A hub with one chat, whose subagent has finished with `report`. Each such hub gives its records the same IDs.
 fn finished_subagent(report: &str) -> (TestHub, SessionId) {
     let test_hub = TestHub::new();
-    let repo = test_hub.repo("aspen");
-    let workspace = test_hub.workspace(&repo, "elm");
+    let project = test_hub.project("aspen");
+    let workspace = test_hub.workspace(&project, "elm");
     let events = vec![subagent_started("toolu_1", "explore", "Look", "Look"), subagent_ended("toolu_1", report, 10)];
     let chat = test_hub.chat(&workspace, SessionStatus::Idle, events);
     (test_hub, chat)
@@ -240,8 +240,8 @@ fn an_open_sessions_subagents_are_listed_again_on_a_new_connection() {
 #[test]
 fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     let test_hub = TestHub::new();
-    let repo = test_hub.repo("aspen");
-    let workspace = test_hub.workspace(&repo, "elm");
+    let project = test_hub.project("aspen");
+    let workspace = test_hub.workspace(&project, "elm");
     let chat =
         test_hub.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let session = test_hub.session(&chat).unwrap();

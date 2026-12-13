@@ -9,7 +9,7 @@ use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, Subscription, Task, Window, WindowOptions, div,
 };
-use protocol::model::{HubKey, RepoId, WorkspaceId};
+use protocol::model::{HubKey, ProjectId, WorkspaceId};
 
 use super::Panel;
 use super::open::{OneAtATime, Open, OpenChat};
@@ -86,7 +86,8 @@ pub(super) struct Followed {
 }
 
 pub(super) struct Creating {
-    pub(super) repo: RepoId,
+    pub(super) project: ProjectId,
+    pub(super) repository: Option<protocol::model::RepositoryId>,
     pub(super) _task: Task<()>,
 }
 

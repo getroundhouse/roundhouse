@@ -32,8 +32,8 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, video: &[u8]) -> (T
     let places = reply.matches("](demo.webm)").count();
     let kept = vec![LinkedImage { address: "demo.webm".to_string(), attachment }; places];
     hub.attachments().add(id, video.to_vec());
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let events =
         vec![user_prompt("Show me."), taken(Seq::new(1)), text_pointing("shown", reply, kept), finished_turn(3, 0.01)];
     hub.chat(&workspace, SessionStatus::Idle, events);
@@ -115,8 +115,8 @@ fn opened_by<'a>(
     provider: &str,
 ) -> (TestHub, Ui<'a>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.update_workspace(&workspace, |w| w.provider = provider.into());
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec![path.to_string()], folders: Vec::new(), truncated: false });
@@ -268,8 +268,8 @@ fn a_video_playing_in_the_tab_stops_where_it_was_on_a_new_connection(cx: &mut Te
 #[gpui_kit::test]
 fn a_video_a_markdown_file_points_to_plays_where_it_is(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let paths = vec!["demo.md".to_string(), "media/demo.webm".to_string()];
     hub.set_worktree(WorktreeFiles { paths, folders: Vec::new(), truncated: false });

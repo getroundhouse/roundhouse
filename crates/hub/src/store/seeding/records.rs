@@ -1,35 +1,37 @@
 use protocol::event::EventBody;
-use protocol::model::{Proposal, ProposalRevision, Repo, RepoOrigin, Seq, SessionId, ToolUseId, WorkspaceId};
+use protocol::model::{Project, Proposal, ProposalRevision, RepoOrigin, Seq, SessionId, ToolUseId, WorkspaceId};
 use rusqlite::params;
 
 use super::super::{Store, StoreError, lock, seq_column};
 
 impl Store {
     /// Inserts or updates a repository with its exact origin, link, and timestamp, with `url_to_read = 0`.
-    pub(crate) fn seed_repo(&self, repo: &Repo) -> Result<Repo, StoreError> {
-        let (path, url) = match &repo.origin {
+    pub(crate) fn seed_project(&self, project: &Project) -> Result<Project, StoreError> {
+        let (path, url) = match &project.origin {
             RepoOrigin::Linked { path, url } => (Some(path.as_str()), Some(url.as_str())),
             RepoOrigin::Checkout { path } => (Some(path.as_str()), None),
             RepoOrigin::Remote { url } => (None, Some(url.as_str())),
             RepoOrigin::Unknown => (None, None),
         };
-        let link = repo.link.link().map(serde_json::to_string).transpose()?;
+        let link = project.link.link().map(serde_json::to_string).transpose()?;
         {
-            let conn = lock(&self.writer);
-            conn.execute(
-                "INSERT INTO repos (id, name, path, url, url_to_read, link, created_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)
-                 ON CONFLICT (id) DO UPDATE SET
-                     name = excluded.name,
-                     path = excluded.path,
-                     url = excluded.url,
-                     url_to_read = 0,
-                     link = excluded.link,
-                     created_at_ms = excluded.created_at_ms",
-                params![repo.id.as_str(), repo.name, path, url, link, repo.created_at_ms],
+            let mut conn = lock(&self.writer);
+            let tx = conn.transaction()?;
+            tx.execute(
+                "INSERT INTO projects (id,name,created_at_ms) VALUES (?,?,?)
+                ON CONFLICT (id) DO UPDATE SET name = excluded.name, created_at_ms = excluded.created_at_ms",
+                params![project.id.as_str(), project.name, project.created_at_ms],
             )?;
+            tx.execute(
+                "INSERT INTO repositories (id,project_id,position,name,path,url,link)
+                 VALUES (?,?,0,?,?,?,?)
+                 ON CONFLICT (project_id,position) DO UPDATE SET name = excluded.name,path = excluded.path,url = excluded.url,
+                    url_to_read = 0,link = excluded.link",
+                params![format!("repo-{}", project.id), project.id.as_str(), project.name, path, url, link],
+            )?;
+            tx.commit()?;
         }
-        self.get_repo(&repo.id)
+        self.get_project(&project.id)
     }
 
     pub(crate) fn seed_update_event(

@@ -194,6 +194,7 @@ fn sync_dispatch(
         R::TitleFor(_) => Ok(W::Title(TitleReply { title: String::new() })),
         R::AccountFor(_) => Ok(W::Account(AgentAccount::default())),
         R::ServeTools(serve) => Ok(W::ToolsServing(ToolsServing { port: serve.port.unwrap_or(4100) })),
+        R::CloneRepository(asked) => Ok(W::RepoUrl(RepoUrlReply { url: Some(asked.url) })),
         R::ReadRepoUrl(_) => Ok(W::RepoUrl(RepoUrlReply { url: None })),
         R::TerminalStart(start) => {
             worker.terminals.start(&start);

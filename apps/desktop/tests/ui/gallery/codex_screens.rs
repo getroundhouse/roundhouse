@@ -66,10 +66,11 @@ fn titled_with_agents() -> TestHub {
 
 fn answered_unlisted() -> TestHub {
     let hub = titled_with_agents();
-    for repo in hub.repos() {
+    for repo in hub.repositories() {
         let key = ModelListKey {
+            repository: Some(repo.id),
             agent: AgentKind::Codex,
-            repo: repo.id,
+            project: repo.project_id,
             provider: "local".into(),
             account: None,
             cli_version: None,

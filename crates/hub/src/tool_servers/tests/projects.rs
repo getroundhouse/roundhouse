@@ -3,7 +3,7 @@ use protocol::client::ErrorCode;
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerToCheck};
 use protocol::client::tool_sign_ins::ToolSignInTo;
-use protocol::model::Repo;
+use protocol::model::Project;
 
 use super::sign_ins::{GIVEN_AT_MS, as_first, granted};
 use super::support::{add_to_project, named, refused, servers_in, with_key, with_neither};
@@ -29,7 +29,9 @@ fn only(projects: &[&str]) -> InProjects {
 
 fn with_projects(store: &Store, projects: &[&str]) {
     for project in projects {
-        store.add_repo(&(*project).into(), project, &format!("/{project}"), 0).unwrap();
+        store
+            .add_project(&(*project).into(), &format!("repo-{project}").into(), project, &format!("/{project}"), 0)
+            .unwrap();
     }
 }
 
@@ -40,12 +42,12 @@ fn projects_of(store: &Store, id: &str) -> InProjects {
 /// The servers each of the projects `r`, `r2` and `r3` lists.
 fn listed(store: &Store) -> [String; 3] {
     ["r", "r2", "r3"].map(|project| {
-        let project = store.get_repo(&project.into()).unwrap();
+        let project = store.get_project(&project.into()).unwrap();
         project.tool_servers.unwrap().iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")
     })
 }
 
-fn ids(projects: &[Repo]) -> Vec<&str> {
+fn ids(projects: &[Project]) -> Vec<&str> {
     projects.iter().map(|project| project.id.as_str()).collect()
 }
 

@@ -143,7 +143,7 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
     use client_core::link::Connect as _;
 
     let test_hub = test_hub::TestHub::new();
-    test_hub.repo("signals");
+    test_hub.project("signals");
     let dir = tempfile::tempdir().unwrap();
     let paths = protocol::paths::resolve(|name| match name {
         protocol::paths::ENV_HOME => Some(dir.path().join("home").display().to_string()),
@@ -157,7 +157,7 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
         panic!("direct connector reaches in-process test hub");
     };
     assert_eq!(status.expect("local direct hub returns HubStatus").hub_version, test_hub::BUILD);
-    assert_eq!(client.call(protocol::client::records::RepoList).unwrap().repos.len(), 1);
+    assert_eq!(client.call(protocol::client::records::ProjectList).unwrap().projects.len(), 1);
     let local = source.connect_local("pairing-wait").expect("connect_local uses direct connector");
-    assert_eq!(local.call(protocol::client::records::RepoList).unwrap().repos.len(), 1);
+    assert_eq!(local.call(protocol::client::records::ProjectList).unwrap().projects.len(), 1);
 }

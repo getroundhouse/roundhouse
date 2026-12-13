@@ -1,13 +1,17 @@
 use serde::{Deserialize, Serialize};
 
-use super::{AccountId, AgentKind, ProviderName, RepoId, Rev};
+use super::{AccountId, AgentKind, ProjectId, ProviderName, RepositoryId, Rev};
 
-/// Each part can change what an agent offers. A chat's list and the new-workspace dialog's are one when they share all
-/// five, so the hub asks the agent once for both.
+/// Each part can change what an agent offers. A chat's list and the new-workspace dialog's are one when they share a
+/// key, so the hub asks the agent once for both.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ModelListKey {
     pub agent: AgentKind,
-    pub repo: RepoId,
+    #[serde(rename = "repo")]
+    pub project: ProjectId,
+    /// The checkout can change the models an agent offers. Absent for catalogs kept before the project split.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<RepositoryId>,
     /// Two providers that run the same version of the CLI have a list each, so a chat on one is never offered what the
     /// CLI offers as the other configures it.
     pub provider: ProviderName,
@@ -54,8 +58,11 @@ pub enum ModelLookup {
 
 impl std::fmt::Display for ModelListKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { agent, repo, provider, account, cli_version } = self;
-        write!(f, "{} in {repo} on {provider}", agent.as_str())?;
+        let Self { agent, project, repository, provider, account, cli_version } = self;
+        write!(f, "{} in {project} on {provider}", agent.as_str())?;
+        if let Some(repository) = repository {
+            write!(f, " for {repository}")?;
+        }
         if let Some(account) = account {
             write!(f, " as {account}")?;
         }

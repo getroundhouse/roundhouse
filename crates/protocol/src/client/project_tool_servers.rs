@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::tool_servers::ToolServerAdd;
-use crate::model::RepoId;
+use crate::model::ProjectId;
 
 /// Adds a server to `project`, which alone has it. It's checked and saved as
 /// [`ToolServerToCheck::AddToProject`](super::tool_server_checks::ToolServerToCheck), a kind a hub from before projects
@@ -16,6 +16,6 @@ use crate::model::RepoId;
 /// *Not built:* a client that sends it, as `docs/decisions/project-tool-servers.md` says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProjectToolServerAdd {
-    pub project: RepoId,
+    pub project: ProjectId,
     pub add: ToolServerAdd,
 }

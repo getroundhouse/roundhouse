@@ -29,7 +29,7 @@ fn browse<'a>(cx: &'a mut TestAppContext, daemon: &mut TestDaemon) -> (local_hub
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let workspace = ui.new_workspace();
     let worktree = ui.worktree(&workspace);
     std::fs::create_dir_all(worktree.join("src/app")).unwrap();
@@ -72,7 +72,7 @@ pub(crate) fn browsing_on_a_hub_with(
     change: impl FnOnce(&TestHub),
 ) -> (TestHub, Ui<'_>, WorkspaceId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
     for workspace in &workspaces {
         hub.chat(workspace, SessionStatus::Idle, Vec::new());

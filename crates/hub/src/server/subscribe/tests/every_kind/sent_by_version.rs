@@ -15,7 +15,7 @@ use crate::server::tests::Connection;
 async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observation_the_same() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_a_record_of_each(dir.path()).await;
-    for kind in every_kind() {
+    for kind in every_kind(&hub) {
         make(&hub, &kind, 1).await;
     }
     let mut five = Connection::greeted(&hub, 5).await;
@@ -32,7 +32,7 @@ async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observat
         client.until("every level's list", |sent| listed(sent) == 4).await;
     }
 
-    for kind in every_kind() {
+    for kind in every_kind(&hub) {
         make(&hub, &kind, 2).await;
     }
     caught_up(&hub, &mut five, &mut six).await;
@@ -70,7 +70,7 @@ fn told_in(sent: &[HubFrame], at: u64, observation: &Observation) -> bool {
 }
 
 async fn sent_every_observation(hub: &Hub, client: &Connection) {
-    for kind in every_kind() {
+    for kind in every_kind(hub) {
         let Some(at) = sent_at(&kind) else {
             assert!(observations(client).all(|(_, observation)| observation.key() != kind), "{kind:?} sent");
             continue;

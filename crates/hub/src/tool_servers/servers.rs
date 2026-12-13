@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Repo, RepoId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
+use protocol::model::{
+    Project, ProjectId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl,
+};
 use tokio::sync::watch;
 
 use super::SentToolServers;
@@ -26,7 +28,7 @@ pub(crate) struct ToolServers {
 pub(crate) struct ToolServerChange {
     pub(crate) server: ToolServer,
     pub(crate) changed: bool,
-    pub(crate) projects: Vec<Repo>,
+    pub(crate) projects: Vec<Project>,
 }
 
 impl ToolServerChange {
@@ -44,7 +46,7 @@ impl ToolServerChange {
 pub(crate) struct ToolServerRemoved {
     pub(crate) server: ToolServer,
     pub(crate) rev: Rev,
-    pub(crate) projects: Vec<Repo>,
+    pub(crate) projects: Vec<Project>,
 }
 
 pub(super) enum ToAdd {
@@ -58,7 +60,7 @@ pub(super) struct Adding {
     pub(super) url: ToolServerUrl,
     pub(super) auth: ToolServerAuth,
     pub(super) secret: Option<ToolServerSecret>,
-    pub(super) project: Option<RepoId>,
+    pub(super) project: Option<ProjectId>,
 }
 
 impl ToolServers {
@@ -78,7 +80,7 @@ impl ToolServers {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn seed_server(&self, server: &ToolServer, projects: Option<&[RepoId]>) -> Result<(), ApiError> {
+    pub(crate) fn seed_server(&self, server: &ToolServer, projects: Option<&[ProjectId]>) -> Result<(), ApiError> {
         let files = self.files.lock();
         let outcome = match &server.auth {
             ToolServerAuth::Key { .. } => {
@@ -115,7 +117,7 @@ impl ToolServers {
         &self,
         files: &Locked<'_, ToolServerSecret>,
         asked: ToolServerAdd,
-        project: Option<RepoId>,
+        project: Option<ProjectId>,
     ) -> Result<ToolServerChange, ApiError> {
         let Adding { id, name, url, auth, secret, project } = match self.adding(asked, project)? {
             ToAdd::There(server) => return Ok(ToolServerChange::none(server)),
@@ -139,14 +141,14 @@ impl ToolServers {
         Ok(ToolServerChange { server, changed: true, projects })
     }
 
-    fn projects_with(&self, id: &ToolServerId) -> Result<Vec<Repo>, StoreError> {
-        let mut projects = self.store.list_repos()?;
+    fn projects_with(&self, id: &ToolServerId) -> Result<Vec<Project>, StoreError> {
+        let mut projects = self.store.list_projects()?;
         projects.retain(|project| project.has_tool_server(id));
         Ok(projects)
     }
 
     /// What adding it to `project` would add, or to every project where that's none.
-    pub(super) fn adding(&self, asked: ToolServerAdd, project: Option<RepoId>) -> Result<ToAdd, ApiError> {
+    pub(super) fn adding(&self, asked: ToolServerAdd, project: Option<ProjectId>) -> Result<ToAdd, ApiError> {
         let ToolServerAdd { id, name, url, auth } = asked;
         if let Some((server, _)) = self.store.tool_server(&id)? {
             return Ok(ToAdd::There(server));
@@ -163,13 +165,13 @@ impl ToolServers {
     pub(crate) fn remove(&self, id: &ToolServerId) -> Result<ToolServerRemoved, ApiError> {
         self.changing(|files| {
             let (server, secret) = self.store.tool_server(id)?.ok_or_else(|| gone(id))?;
-            let had_it: Vec<RepoId> = self.projects_with(id)?.into_iter().map(|project| project.id).collect();
+            let had_it: Vec<ProjectId> = self.projects_with(id)?.into_iter().map(|project| project.id).collect();
             let remove = || Ok(self.store.remove_tool_server(id)?.ok_or_else(|| gone(id))?);
             let rev = match secret {
                 Some(file) => files.disconnect(&file, remove)?,
                 None => remove()?,
             };
-            let mut projects = self.store.list_repos()?;
+            let mut projects = self.store.list_projects()?;
             projects.retain(|project| had_it.contains(&project.id));
             Ok(ToolServerRemoved { server, rev, projects })
         })

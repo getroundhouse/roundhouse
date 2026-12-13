@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use process::Environment;
 use protocol::client::ApiError;
-use protocol::worker::RepoSource;
+use protocol::model::RepoUrl;
+use protocol::worker::{RepoSource, RepoUrlReply};
+use tokio::sync::watch;
 use tracing::{info, warn};
 
 use super::super::{Hold, exists, git, git_error, git_ok, held, off_thread, reject_option_like};
@@ -60,6 +62,42 @@ impl Clones {
     }
 }
 
+/// Git sets origin before it fetches anything. Keep the checkout out of the chosen path until Git succeeds,
+/// since a retry takes a checkout with the right origin for a completed clone.
+pub(crate) async fn clone_repository(
+    given: &Environment,
+    url: &RepoUrl,
+    path: &Path,
+    mut stopping: watch::Receiver<bool>,
+) -> Result<RepoUrlReply, ApiError> {
+    let parent = path.parent().filter(|_| path.is_absolute()).ok_or_else(|| git_error("Choose a parent folder."))?;
+    let name = path.file_name().and_then(|s| s.to_str()).ok_or_else(|| git_error("Choose a repository folder."))?;
+    let staging =
+        off_thread(parent.to_owned(), |parent| tempfile::Builder::new().prefix(".roundhouse-").tempdir_in(parent))
+            .await
+            .map_err(|e| git_error(format!("Couldn't prepare to clone in {}: {e}", parent.display())))?;
+    let args = ["clone", "--", url.as_str(), name];
+    // Stop Git before clearing the temporary folder. Otherwise the worker waits for Git as it shuts down.
+    let cloned = tokio::select! {
+        biased;
+        _ = stopping.wait_for(|&stop| stop) => Err(git_error("The worker stopped while cloning.")),
+        result = git(given, staging.path(), &args) => result,
+    };
+    let placed = match cloned {
+        Ok(output) if output.status.success() => rename(&staging.path().join(name), path).await,
+        Ok(_) => Err(git_error(format!(
+            "Couldn't clone into {}. Check access to the repository and folder.",
+            path.display()
+        ))),
+        Err(error) => Err(error),
+    };
+    let temporary = staging.keep();
+    if let Err(e) = cleared(&temporary).await {
+        warn!(name: "clone.uncleared", error = e.message, "Couldn't clear a temporary clone");
+    }
+    placed.map(|()| RepoUrlReply { url: Some(url.clone()) })
+}
+
 async fn turn(lock: &Path) -> Result<File, ApiError> {
     let failed = |e: io::Error| git_error(format!("couldn't take a turn at cloning, {}: {e}", lock.display()));
     let folder = lock.parent().map_or_else(PathBuf::new, Path::to_path_buf);
@@ -90,5 +128,14 @@ async fn cleared(making: &Path) -> Result<(), ApiError> {
 async fn rename(from: &Path, to: &Path) -> Result<(), ApiError> {
     let failed = |e: io::Error| git_error(format!("couldn't move the clone into {}: {e}", to.display()));
     let to = to.to_path_buf();
-    off_thread(from.to_path_buf(), move |from| std::fs::rename(from, to)).await.map_err(failed)
+    off_thread(from.to_path_buf(), move |from| move_into_place(&from, &to)).await.map_err(failed)
+}
+
+fn move_into_place(from: &Path, to: &Path) -> io::Result<()> {
+    // Another add or the person may have filled this path while Git was fetching.
+    match to.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::rename(from, to),
+        Err(e) => Err(e),
+        Ok(_) => Err(io::Error::from(io::ErrorKind::AlreadyExists)),
+    }
 }

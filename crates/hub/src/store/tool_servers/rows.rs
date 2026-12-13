@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use protocol::model::{RepoId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
+use protocol::model::{ProjectId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock, rev_of};
@@ -15,7 +15,7 @@ columns! {
         auth,
         secret_file,
         projects,
-        only_in = "(SELECT json_group_array(repo_id) FROM project_tool_servers WHERE server_id = tool_servers.id)",
+        only_in = "(SELECT json_group_array(project_id) FROM project_tool_servers WHERE server_id = tool_servers.id)",
         rev,
     }
 }
@@ -31,7 +31,7 @@ fn in_projects_at(row: &Row<'_>) -> rusqlite::Result<InProjects> {
     Ok(match row.at::<String>(c.projects)?.as_str() {
         EVERY => InProjects::Every,
         ONLY => {
-            let projects: Option<BTreeSet<RepoId>> = json_at(row, c.only_in)?;
+            let projects: Option<BTreeSet<ProjectId>> = json_at(row, c.only_in)?;
             InProjects::Only { projects: projects.unwrap_or_default() }
         }
         _ => InProjects::Unknown,
@@ -47,7 +47,7 @@ pub(crate) struct AddingToolServer<'a> {
     /// `None` for one that doesn't know them.
     pub(crate) secret: Option<&'a LoginFile>,
     /// `None` for one every project has.
-    pub(crate) project: Option<&'a RepoId>,
+    pub(crate) project: Option<&'a ProjectId>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -142,7 +142,7 @@ impl Store {
                 params![id.as_str(), name.as_str(), url.as_str(), auth, secret.map(LoginFile::as_str), kind],
             )?;
             if let Some(project) = project {
-                let insert = "INSERT INTO project_tool_servers (repo_id, server_id) VALUES (?, ?)";
+                let insert = "INSERT INTO project_tool_servers (project_id, server_id) VALUES (?, ?)";
                 tx.execute(insert, [project.as_str(), id.as_str()])?;
             }
             Ok(row_of(tx, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?.0)

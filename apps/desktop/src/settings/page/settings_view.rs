@@ -26,6 +26,7 @@ pub(crate) const KEY_CONTEXT: &str = "Settings";
 pub(crate) const FIND_KEY: &str = "secondary-f";
 
 pub(crate) struct OfHub {
+    pub(crate) manage: super::project::Manage,
     /// Kept while the hub is out of reach, and empty until they've arrived.
     pub(crate) records: Snapshot,
     /// `None` while there's no hub to ask.
@@ -73,13 +74,13 @@ impl RenderOnce for SettingsView {
         let chosen = self.chosen;
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let sections = found(sections(&self.hub), &search.read(cx).value());
-        let shown = shown(&sections, *chosen.read(cx));
+        let shown = shown(&sections, chosen.read(cx).clone());
         let within = Within { focus: self.focus.clone(), scroll, open_panel: OpenPanel::default() };
         let shown_page = match shown {
             Some(page) => settings_page(page, &within, window, cx).into_any_element(),
             None => nothing_found().into_any_element(),
         };
-        let shown_id = shown.map(|page| page.id);
+        let shown_id = shown.map(|page| &page.id);
         let sidebar = sidebar::sidebar(&search, &sections, shown_id, &chosen, self.width, window, cx);
         let (find, open_panel) = (search.clone(), within.open_panel.clone());
         div()
@@ -171,7 +172,7 @@ fn matches(search: &str, said: &[&str]) -> bool {
 }
 
 /// A settings page, known by what it's for rather than by what it says.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum PageId {
     General,
     Voice,
@@ -181,11 +182,13 @@ pub(crate) enum PageId {
     Git,
     Providers,
     ToolServers,
+    Project(protocol::model::ProjectId),
 }
 
 impl PageId {
-    pub(super) fn row_id(self) -> &'static str {
+    pub(super) fn row_id(&self) -> SharedString {
         match self {
+            PageId::Project(id) => return format!("settings-page-project-{id}").into(),
             PageId::General => "settings-page-general",
             PageId::Voice => "settings-page-voice",
             PageId::Notifications => "settings-page-notifications",
@@ -195,12 +198,13 @@ impl PageId {
             PageId::Providers => "settings-page-providers",
             PageId::ToolServers => "settings-page-mcp",
         }
+        .into()
     }
 }
 
 pub(super) struct Page {
     pub(super) id: PageId,
-    pub(super) name: &'static str,
+    pub(super) name: SharedString,
     pub(super) icon: Lucide,
     pub(super) body: Body,
 }
@@ -229,7 +233,7 @@ impl Page {
                 settings.retain(|setting| setting.matches(search));
                 !settings.is_empty()
             }
-            Body::Own { about, .. } => matches(search, &[self.name, about]),
+            Body::Own { about, .. } => matches(search, &[&self.name, about]),
         }
     }
 }
@@ -245,7 +249,12 @@ pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     pages.push(notifications::page());
     pages.extend(permissions::page());
     pages.extend([agents::page(hub), git::page(hub), providers::page(hub), tool_servers::page(hub)]);
-    vec![Section { heading: "Personal", pages }]
+    let mut sections = vec![Section { heading: "Personal", pages }];
+    let pages = super::project::pages(hub);
+    if !pages.is_empty() {
+        sections.push(Section { heading: "Projects", pages });
+    }
+    sections
 }
 
 /// A page with nothing left on it goes, and so does a heading with no page left under it.
@@ -292,7 +301,7 @@ fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> imp
         .pb(look::Space::Small)
         .typeset(look::Type::PageTitle, window)
         .text_color(look::colors(cx).text)
-        .child(page.name);
+        .child(page.name.clone());
     let on_it = v_flex().flex_none().w_full().px(look::Space::XXLarge).py(look::Space::Large);
     let on_it = match &page.body {
         Body::Settings(settings) => {

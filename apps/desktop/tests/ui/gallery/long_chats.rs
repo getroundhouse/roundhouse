@@ -72,7 +72,7 @@ pub(crate) fn many_turns() -> Vec<EventBody> {
 #[test]
 fn the_fourteenth_prompt_is_in_the_row_named() {
     let hub = TestHub::new();
-    let repo = hub.repo("r");
+    let repo = hub.project("r");
     let ws = hub.workspace(&repo, "w");
     let chat = hub.chat(&ws, SessionStatus::Idle, many_turns());
 

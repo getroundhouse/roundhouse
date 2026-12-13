@@ -27,7 +27,7 @@ pub(crate) use changes::ChangeSummaries;
 #[cfg(test)]
 pub(crate) use changes::version_now;
 pub(crate) use children::add_child_worktree;
-pub(crate) use clones::{Clones, capture_archived, restore_archived};
+pub(crate) use clones::{Clones, capture_archived, clone_repository, restore_archived};
 pub(crate) use diff_file::diff_file;
 pub use making::prepare_workspace;
 use making::{made_there, make_on_branch, make_on_new_branch};

@@ -17,8 +17,9 @@ fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceD
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"one\n".to_vec()).unwrap();
     client.new_workspace_draft_file_add(&notes.attachment.id, "notes.txt", MediaType::Text, notes.data).unwrap();
     let draft = NewWorkspaceDraftToKeep {
+        repository_id: None,
         agent: None,
-        repo_id: Some(repo.id),
+        project_id: Some(repo.id),
         text: "fix the login".to_string(),
         files: vec![notes.attachment.id],
         model: Some(ModelName::named("sonnet")),
@@ -63,8 +64,8 @@ fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied()
     let kept = client.records().unwrap().new_workspace_draft.unwrap();
     assert_eq!((kept.text.as_str(), kept.files.as_slice(), kept.mode), ("", [].as_slice(), None));
     assert_eq!(
-        (kept.repo_id, kept.model, kept.effort),
-        (made_of.repo_id, made_of.model, made_of.effort),
+        (kept.project_id, kept.model, kept.effort),
+        (made_of.project_id, made_of.model, made_of.effort),
         "the next one's made the same way"
     );
     assert!(client.new_workspace_draft_file_read(&made_of.files[0]).is_err(), "the dialog's copy is let go of");

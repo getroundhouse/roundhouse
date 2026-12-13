@@ -58,7 +58,8 @@ pub fn session(id: &str) -> Session {
 pub fn workspace(id: &str) -> Workspace {
     Workspace {
         id: id.into(),
-        repo_id: "r".into(),
+        repository_id: None,
+        project_id: "r".into(),
         name: id.into(),
         branch: id.into(),
         base_ref: None,

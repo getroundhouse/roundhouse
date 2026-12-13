@@ -38,8 +38,8 @@ fn sort_by(ui: &mut Ui, order: &str) {
 /// The workspaces are oldest first, and the newest is at the top.
 fn workspaces_on_a_hub(cx: &mut TestAppContext, count: usize) -> (TestHub, Ui<'_>, Vec<WorkspaceId>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let made = Vec::from_fn(count, |i| with_a_chat(&hub, &repo, &format!("ws-{i}")));
+    let project = hub.project("signals");
+    let made = Vec::from_fn(count, |i| with_a_chat(&hub, &project, &format!("ws-{i}")));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == count);
     (hub, ui, made)
@@ -50,8 +50,8 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&hub, &project, name));
     hub.update_workspace(&first, |w| w.user_active_at_ms = Some(NOW_MS));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
@@ -219,11 +219,11 @@ fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_
     let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
     let making =
         hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
-    let (client, repo) = (hub.connect("elsewhere").unwrap(), ui.first_repo_id());
+    let (client, project) = (hub.connect("elsewhere").unwrap(), ui.first_project_id());
     let known = [first.clone(), second.clone(), third.clone()];
     hub.advance_clock(1_000);
 
-    let asking = std::thread::spawn(move || client.workspace_create(&repo, None, None, None).unwrap().id);
+    let asking = std::thread::spawn(move || client.workspace_create(&project, None, None, None).unwrap().id);
 
     ui.wait("another client's note", |ui| on_its_way(ui, &known).is_some());
     let (coming, note) = on_its_way(&mut ui, &known).unwrap();

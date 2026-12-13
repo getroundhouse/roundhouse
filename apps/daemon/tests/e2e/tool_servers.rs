@@ -19,7 +19,7 @@ use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRe
 use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInReturned, ToolSignInTo, redirect};
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentKind, Observation, Observed, RepoId, SessionId, ToolServerAuth, ToolServerAuthGiven, ToolServerKey,
+    AgentKind, Observation, Observed, ProjectId, SessionId, ToolServerAuth, ToolServerAuthGiven, ToolServerKey,
     ToolServerSaveId, ToolSignInStatus,
 };
 
@@ -112,13 +112,13 @@ pub(crate) fn add(client: &Connection, url: String) {
     client.call(adding(url)).unwrap();
 }
 
-fn adding(url: String) -> ToolServerAdd {
+pub(crate) fn adding(url: String) -> ToolServerAdd {
     let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(KEY) };
     ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url, auth }
 }
 
 /// Saved without asking the server anything, as a person who saves it anyway has it.
-fn add_to(client: &Connection, add: ToolServerAdd, project: RepoId) {
+pub(crate) fn add_to(client: &Connection, add: ToolServerAdd, project: ProjectId) {
     let id = ToolServerSaveId::from(format!("save-{}", add.id));
     let of = ToolServerToCheck::AddToProject(ProjectToolServerAdd { project, add });
     let saved = client.call(ToolServerSave { id, of, when: SaveWhen::Anyway }).unwrap();
@@ -189,7 +189,7 @@ fn an_agent_is_given_the_server_of_its_workspaces_project_and_not_another_projec
     let (workspace, chat) = daemon.workspace(&client);
     let elsewhere = ToolServerAdd { id: "elsewhere".into(), name: "Sentry".into(), ..adding(url.clone()) };
     add_to(&client, elsewhere, another.id);
-    add_to(&client, adding(url), workspace.repo_id);
+    add_to(&client, adding(url), workspace.project_id);
 
     let answered = calls::run(&client, &chat.id, CALL, 1);
 

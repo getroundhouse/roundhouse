@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicI64, AtomicU16, AtomicUsize, Ordering};
 
-use protocol::model::{PORTS_PER_WORKSPACE, RepoId, SessionId, TerminalId, WorkspaceId};
+use protocol::model::{PORTS_PER_WORKSPACE, ProjectId, SessionId, TerminalId, WorkspaceId};
 
 use crate::builder::{RECORD_GAP_MS, START_MS};
 
@@ -13,7 +13,7 @@ const FIRST_PORT: u16 = 4000;
 #[derive(Default)]
 pub(crate) struct Chosen {
     times: AtomicI64,
-    repos: AtomicUsize,
+    projects: AtomicUsize,
     workspaces: AtomicU16,
     chats: AtomicUsize,
     terminals: AtomicUsize,
@@ -25,8 +25,8 @@ impl Chosen {
         START_MS + RECORD_GAP_MS * (self.times.fetch_add(1, Ordering::Relaxed) + 1)
     }
 
-    pub(crate) fn repo(&self) -> RepoId {
-        RepoId::from(format!("repo-{}", self.repos.fetch_add(1, Ordering::Relaxed) + 1))
+    pub(crate) fn project(&self) -> ProjectId {
+        ProjectId::from(format!("repo-{}", self.projects.fetch_add(1, Ordering::Relaxed) + 1))
     }
 
     /// The workspace's ID, and the first of its ports.

@@ -310,6 +310,11 @@ pub(super) async fn handle(
         WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => Ok(WorkerResponse::RepoUrl(
             git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?,
         )),
+        WorkerRequest::CloneRepository(asked) => {
+            let stopping = state.stopping.subscribe();
+            let cloned = git::clone_repository(&given, &asked.url, Path::new(&asked.path), stopping).await?;
+            Ok(WorkerResponse::RepoUrl(cloned))
+        }
         WorkerRequest::SetupWorkspace(asked) => run_setup(state, &asked.source, &asked.path, &asked.env).await,
         WorkerRequest::CancelSetup => {
             stop_setup_script(state);

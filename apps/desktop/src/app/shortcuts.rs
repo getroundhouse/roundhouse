@@ -21,7 +21,7 @@ impl AppView {
         let connected = self.is_connected();
         // Settings, which stands in for the sidebar, leaves these out, so there's always one to hide.
         root.on_action(cx.listener(|_, _: &ToggleSidebar, _, cx| corner::toggle_sidebar(cx)))
-            .when(connected && self.current_repo().is_some(), |root| {
+            .when(connected && self.current_project().is_some(), |root| {
                 root.on_action(cx.listener(|t, _: &NewWorkspace, window, cx| t.new_workspace_here(window, cx)))
             })
             .when(connected, |root| {

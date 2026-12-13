@@ -21,7 +21,7 @@ impl AppView {
     pub(super) fn select_a_fall_back(&mut self, cx: &App) {
         let left_on = || preferences::last_workspace(self.hub.hub_key(), cx);
         let last = self.selected().cloned().or_else(left_on);
-        let project = last.as_ref().and_then(|id| self.records.workspace(id)).map(|workspace| &workspace.repo_id);
+        let project = last.as_ref().and_then(|id| self.records.workspace(id)).map(|workspace| &workspace.project_id);
         let instead = last
             .clone()
             .filter(listed_in(&self.records))

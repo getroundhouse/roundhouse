@@ -89,6 +89,15 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
                 Reach::Pushes { repository: GithubRepositoryName::named("example/project"), username: said.into() };
             read::<hub::RepositoryReach>(hub, repo.clone(), reach, at).await;
         }
+        K::GithubOwnerPicture { owner } => {
+            read::<hub::GithubOwnerPicture>(
+                hub,
+                owner.clone(),
+                format!("https://avatars.githubusercontent.com/u/1?v={round}"),
+                at,
+            )
+            .await;
+        }
         K::GithubRepository { id } => {
             let said = protocol::fixtures::github_repository_said(&format!("example/project-{said}"));
             read::<hub::GithubRepository>(hub, id.clone(), said, at).await;
@@ -161,6 +170,14 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             let read = protocol::model::WaitRead { read_error: Some(said), ..watching.read() };
             let of = WaitKey { workspace_id: w(), session_id: s(), wait: wait.clone() };
             worked_out::<hub::WaitRead>(hub, of, read, at).await;
+        }
+        K::ProviderDeclared { name } => {
+            let mut declaration = protocol::model::ProviderDeclaration {
+                capabilities: protocol::provider::Capabilities::default(),
+                environment: protocol::provider::WorkerEnvironment::HUB_MACHINE,
+            };
+            declaration.capabilities.targets.push(said.into());
+            read::<hub::ProviderDeclared>(hub, name.clone(), declaration, at).await;
         }
         // As the hub's read of the update feed, which tells of the record of how an update is going after it.
         K::ReleaseOffered => {

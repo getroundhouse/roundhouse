@@ -46,7 +46,7 @@ fn the_persons_stop_ends_a_follow_and_the_agent_hears_of_it_as_its_news_line_say
     let client = hub.connect("test").unwrap();
     let mut ui: Ui<'_> = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the repository's address", |_| {
-        client.records().unwrap().repos.iter().any(|repo| repo.origin.url().is_some())
+        client.records().unwrap().projects.iter().any(|project| project.origin.url().is_some())
     });
 
     ui.paste_text("Follow #7 until its required checks pass");
@@ -80,9 +80,9 @@ fn the_persons_stop_ends_a_follow_and_the_agent_hears_of_it_as_its_news_line_say
 #[gpui_kit::test]
 fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
-    let repository = hub.link_to_github(&repo);
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let repository = hub.link_to_github(&project);
     let chat = hub.chat(&workspace, SessionStatus::Idle, follow_chats::following());
     hub.add_wait(&follow_chats::follow(chat.clone(), workspace));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -124,9 +124,9 @@ fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it
 #[gpui_kit::test]
 fn a_pull_request_chip_in_the_queue_shows_its_card_and_opens_it_and_its_row_its_buttons(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
-    let repository = hub.link_to_github(&repo);
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let repository = hub.link_to_github(&project);
     let chat = hub.chat(&workspace, SessionStatus::Idle, chats::stopped());
     let other = hub.chat(&workspace, SessionStatus::Idle, chats::stopped());
     let queued = follow_chats::queued(1);

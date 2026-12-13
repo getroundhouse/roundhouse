@@ -3,9 +3,10 @@ use protocol::model::{FollowId, Observation, ObservationKey, Observed, SessionId
 
 use super::changes::kept_only_with;
 use super::github_kinds::{
-    GithubAppBot, GithubAppSaid, GithubRepository, GithubUsername, InstalledOn, RepositoryReach, RepositoryUnlinked,
+    GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubRepository, GithubUsername, InstalledOn, RepositoryReach,
+    RepositoryUnlinked,
 };
-use super::hub_kinds::ReleaseOffered;
+use super::hub_kinds::{ProviderDeclared, ReleaseOffered};
 use super::kept::{Changed, Said};
 use super::kinds::{
     AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionKey,
@@ -42,6 +43,7 @@ impl Hub {
                 self.seed_one::<WorkspaceWorkerBuild>(workspace_id, build).await
             }
             O::RepositoryReach { repo, reach, .. } => self.seed_one::<RepositoryReach>(repo, reach).await,
+            O::GithubOwnerPicture { owner, url, .. } => self.seed_one::<GithubOwnerPicture>(owner, url).await,
             O::GithubRepository { id, said, .. } => self.seed_one::<GithubRepository>(id, said).await,
             O::RepositoryUnlinked { repo, why, .. } => self.seed_one::<RepositoryUnlinked>(repo, why).await,
             O::GithubUsername { account, username, .. } => self.seed_one::<GithubUsername>(account, username).await,
@@ -67,6 +69,7 @@ impl Hub {
             O::WaitRead { session_id, wait, read, .. } => {
                 self.seed_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?, read).await
             }
+            O::ProviderDeclared { name, declaration, .. } => self.seed_one::<ProviderDeclared>(name, declaration).await,
             O::ReleaseOffered { offered, .. } => self.seed_one::<ReleaseOffered>((), offered).await,
             O::Unknown => Ok(()),
         }
@@ -89,6 +92,7 @@ impl Hub {
             K::WorkspaceBranches { workspace_id } => self.drop_one::<WorkspaceBranches>(workspace_id).await,
             K::WorkspaceWorkerBuild { workspace_id } => self.drop_one::<WorkspaceWorkerBuild>(workspace_id).await,
             K::RepositoryReach { repo } => self.drop_one::<RepositoryReach>(repo).await,
+            K::GithubOwnerPicture { owner } => self.drop_one::<GithubOwnerPicture>(owner).await,
             K::GithubRepository { id } => self.drop_one::<GithubRepository>(id).await,
             K::RepositoryUnlinked { repo } => self.drop_one::<RepositoryUnlinked>(repo).await,
             K::GithubUsername { account } => self.drop_one::<GithubUsername>(account).await,
@@ -113,6 +117,7 @@ impl Hub {
             K::WaitRead { session_id, wait } => {
                 self.drop_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?).await
             }
+            K::ProviderDeclared { name } => self.drop_one::<ProviderDeclared>(name).await,
             K::ReleaseOffered => self.drop_one::<ReleaseOffered>(()).await,
             K::Unknown => Ok(()),
         }

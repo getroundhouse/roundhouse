@@ -8,7 +8,7 @@ use gpui_kit::component::Theme;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, RepoId, SessionStatus, WorkspaceId, WorkspaceStatus};
+use protocol::model::{AgentKind, ProjectId, SessionStatus, WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use protocol::worker::WorkerRequest;
 use test_hub::{TestHub, WorkerAnswer};
@@ -21,15 +21,15 @@ fn starts_empty_and_dark_says_which_build_is_running_and_shows_a_repository_adde
 ) {
     let hub = TestHub::scripted();
     let mut ui = Ui::open_on(cx, &hub);
-    assert!(ui.view().records().repos().is_empty());
+    assert!(ui.view().records().projects().is_empty());
     assert!(ui.pane().is_none());
     assert!(ui.cx.update(|cx| Theme::global(cx).mode.is_dark()), "the theme is dark");
     let app = test_hub::BUILD.to_string();
     assert_eq!(ui.build_line(), BuildLine { app, other_hub: None, update: None }, "on a hub of the app's build");
 
-    hub.repo("repo");
-    ui.wait("the repository to appear", |ui| ui.view().records().repos().len() == 1);
-    assert_eq!(ui.view().records().repos()[0].name, "repo");
+    hub.project("repo");
+    ui.wait("the repository to appear", |ui| ui.view().records().projects().len() == 1);
+    assert_eq!(ui.view().records().projects()[0].name, "repo");
 }
 
 fn review_and_comment(ui: &mut Ui<'_>, daemon: &TestDaemon, id: &WorkspaceId) {
@@ -64,7 +64,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 
     let id = ui.new_workspace();
     let worktree = ui.worktree(&id);
@@ -126,7 +126,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
 
 fn two_workspaces(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId, WorkspaceId) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let first = hub.workspace(&repo, "first");
     hub.chat(&first, SessionStatus::Idle, Vec::new());
     let second = hub.workspace(&repo, "second");
@@ -190,9 +190,9 @@ fn the_keyboard_moves_between_workspaces_and_opens_the_diff(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 
     let view = ui.view.clone();
     ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
@@ -212,14 +212,14 @@ fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppC
     assert!(error.contains("Couldn't create the workspace"), "the hub's failure is shown rather than lost: {error}");
 }
 
-fn nothing_typed(repo: &RepoId) -> Request {
+fn nothing_typed(repo: &ProjectId) -> Request {
     Request::new(repo.clone(), Prompt::default(), AgentKind::Claude, (None, None), None)
 }
 
 #[gpui_kit::test]
 fn an_archive_that_force_cant_help_shows_the_error_rather_than_offering_force(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
+    let repo = hub.project("signals");
     let id = hub.workspace(&repo, "ledger");
     hub.chat(&id, SessionStatus::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);

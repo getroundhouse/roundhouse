@@ -172,7 +172,7 @@ fn a_connection_that_goes_is_made_again_at_once_and_the_records_carry_on_on_the_
     let which = link.take_connected().unwrap();
     let feed = link.hub().records().unwrap();
 
-    let _ = first.repo_list();
+    let _ = first.project_list();
 
     waiting::thread::until(TIMEOUT, "never connected again", || tries.count() == 2);
     ready_on(&link, "the second");

@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Repo, RepoId, Workspace};
+use protocol::model::{Project, ProjectId, Repository, Workspace};
 use protocol::provider::{WorkerEnvironment, WorkerFilesystem, WorkerMachines};
 use protocol::worker::{NamesGitHas, NamesGitHasReply, WorktreeFolder};
 
@@ -38,26 +38,31 @@ impl Names {
     }
 
     /// `None` once there are no tries left.
-    pub(super) async fn next(&mut self, hub: &Hub, repo_id: &RepoId) -> Result<Option<String>, ApiError> {
+    pub(super) async fn next(&mut self, hub: &Hub, project_id: &ProjectId) -> Result<Option<String>, ApiError> {
         let Some(left) = self.left.checked_sub(1) else { return Ok(None) };
         self.left = left;
         if let Some(name) = &self.chosen {
             return Ok(Some(name.clone()));
         }
-        let picked = hub.next_name(repo_id, &self.git_has, self.last).await?;
+        let picked = hub.next_name(project_id, &self.git_has, self.last).await?;
         self.last = Some(picked);
         Ok(Some(picked.to_string()))
     }
 }
 
-pub(in crate::hub) fn name_taken(name: &str, repo: &Repo) -> ApiError {
-    ApiError::new(ErrorCode::NameTaken, format!("{name} is already taken in {}", repo.name))
+pub(in crate::hub) fn name_taken(name: &str, project: &Project) -> ApiError {
+    ApiError::new(ErrorCode::NameTaken, format!("{name} is already taken in {}", project.name))
 }
 
 impl Hub {
-    async fn next_name(&self, repo_id: &RepoId, git_has: &[String], last: Option<Picked>) -> Result<Picked, ApiError> {
-        let owned = repo_id.clone();
-        let mut taken = self.blocking(move |store| store.names_in_repo(&owned)).await?;
+    async fn next_name(
+        &self,
+        project_id: &ProjectId,
+        git_has: &[String],
+        last: Option<Picked>,
+    ) -> Result<Picked, ApiError> {
+        let owned = project_id.clone();
+        let mut taken = self.blocking(move |store| store.names_in_project(&owned)).await?;
         taken.extend_from_slice(git_has);
         Ok(match last {
             None => Picked::new(&taken, fastrand::usize(..)),
@@ -69,20 +74,20 @@ impl Hub {
     pub(super) async fn refuse_a_name_git_has(
         &self,
         link: &WorkerLink,
-        repo: &Repo,
+        repository: &Repository,
         placement: &WorkspacePlacement,
         name: &str,
         names: &mut Names,
     ) -> Result<(), ApiError> {
         let (source, folder) = (placement.source.clone(), worktree_folder(placement));
-        let asking = NamesGitHas { repo_name: repo.name.clone(), source, folder };
+        let asking = NamesGitHas { repo_name: repository.name.clone(), source, folder };
         let NamesGitHasReply { names: said } = link.call(asking).await?;
         names.git_has = said.iter().map(|had| had.to_ascii_lowercase()).collect();
         if names.git_has.contains(&name.to_ascii_lowercase()) {
             let taken = format!(
                 "{name} is taken: git has a branch, a folder of branches, a remote or a directory by it, or a remote's \
                  HEAD, in {}",
-                repo.name
+                repository.name
             );
             return Err(ApiError::new(ErrorCode::NameTaken, taken));
         }
@@ -96,7 +101,7 @@ impl Hub {
         names: &mut Names,
         mut refused: ApiError,
     ) -> Result<Workspace, ApiError> {
-        while let Some(name) = names.next(self, &workspace.repo_id).await? {
+        while let Some(name) = names.next(self, &workspace.project_id).await? {
             let (id, new_name, branch) = (workspace.id.clone(), name.clone(), crate::names::start_branch(&name));
             match self.blocking(move |store| store.rename_unready_workspace(&id, &new_name, &branch)).await? {
                 Some(renamed) => {

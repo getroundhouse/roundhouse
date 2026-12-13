@@ -1,43 +1,43 @@
 //! `pairing.rs` has the dialog on a remote hub.
 
 use client_core::add_project::SEARCH_PAUSE;
-use gpui_kit::{ScrollDelta, TestAppContext, point, px};
+use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::fixtures::{github_account, observed};
 use test_hub::{GithubRepositories, GithubScript, TestHub};
 
 use crate::support::Ui;
 
-/// Picking it again closes the dialog on the project already there.
 #[gpui_kit::test]
-fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(cx: &mut TestAppContext) {
+fn a_named_project_takes_both_repositories_and_another_can_use_one_of_them(cx: &mut TestAppContext) {
     let repos = GithubRepositories::default();
     repos.set("R_notes", "ada/notes");
     repos.set("R_signals", "ada/signals");
     let hub = with_an_account(repos);
     let mut ui = Ui::open_on(cx, &hub);
-
-    for _ in 0..2 {
-        ui.click("add-project");
-        ui.wait("the repositories ada can see", |ui| ui.has("github-repository-R_signals"));
-        ui.click("github-repository-R_signals");
-        ui.click("add-project-confirm");
-        ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
-    }
-    // The project reaches the window with the hub's records, after the dialog closes on the hub's answer.
-    ui.wait("the project in the records", |ui| !ui.view().records().repos().is_empty());
-    let picked = ui.view().records().repos().to_vec();
     ui.click("add-project");
-    ui.click("add-project-address");
-    ui.input("https://gitlab.com/ada/elsewhere.git");
-    ui.press("enter");
-    ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
-    ui.wait("the second project in the records", |ui| ui.view().records().repos().len() > 1);
-
-    let [signals] = &picked[..] else { panic!("added once: {picked:?}") };
-    assert_eq!((signals.name.as_str(), signals.origin.checkout()), ("signals", None));
-    let names: Vec<String> = ui.view().records().repos().iter().map(|repo| repo.name.clone()).collect();
-    assert_eq!(names.len(), 2, "{names:?}");
-    assert!(names.contains(&"elsewhere".to_owned()), "{names:?}");
+    ui.wait("both repositories", |ui| ui.has("github-repository-R_signals"));
+    ui.click("add-project-name");
+    ui.input("Site");
+    ui.click("github-repository-R_signals");
+    ui.click("github-repository-R_notes");
+    ui.click("add-project-confirm");
+    ui.wait("the project and both repositories", |ui| {
+        !ui.has_dialog()
+            && ui.view().records().projects().len() == 1
+            && ui.view().records().all_repositories().len() == 2
+    });
+    let site = ui.view().records().projects()[0].clone();
+    assert_eq!(site.name, "Site");
+    assert_eq!(ui.view().records().repositories(&site.id).count(), 2);
+    ui.click("add-project");
+    ui.wait("the same repository offered", |ui| ui.has("github-repository-R_signals"));
+    ui.click("github-repository-R_signals");
+    ui.click("add-project-confirm");
+    ui.wait("a second project", |ui| ui.view().records().projects().len() == 2);
+    let view = ui.view();
+    let records = view.records();
+    assert_eq!(records.all_repositories().len(), 3);
+    assert!(records.projects().iter().any(|p| p.name == "signals"));
 }
 
 #[gpui_kit::test]
@@ -56,9 +56,9 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
     ui.press("down");
     ui.press("enter");
     ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
-    ui.wait("the project in the records", |ui| !ui.view().records().repos().is_empty());
+    ui.wait("the project in the records", |ui| !ui.view().records().projects().is_empty());
 
-    let names: Vec<String> = ui.view().records().repos().iter().map(|repo| repo.name.clone()).collect();
+    let names: Vec<String> = ui.view().records().projects().iter().map(|repo| repo.name.clone()).collect();
     assert_eq!(names, ["signals"]);
 }
 
@@ -101,7 +101,7 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
     ui.wait("why it wasn't added", |ui| ui.has("add-project-failure"));
 
     assert!(ui.has_dialog());
-    assert!(ui.view().records().repos().is_empty());
+    assert!(ui.view().records().projects().is_empty());
     assert!(ui.on("add-project-confirm"), "it can be tried again");
 }
 
@@ -132,20 +132,23 @@ fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestAppContext) {
+fn the_current_selection_stays_above_the_next_search(cx: &mut TestAppContext) {
     let repos = GithubRepositories::default();
-    repos.set("R_ledger", "northwind/ledger");
-    let hub =
-        TestHub::builder().github_script(GithubScript { repositories: Some(repos), ..Default::default() }).build();
-    hub.github().add_account_with_token(&github_account("g1"), "tok-g1");
+    repos.set("R_notes", "ada/notes");
+    repos.set("R_signals", "ada/signals");
+    let hub = with_an_account(repos);
     let mut ui = Ui::open_on(cx, &hub);
     ui.click("add-project");
-    ui.wait("the repository, seen by the account's number", |ui| ui.texts_shown().contains("#1"));
-
-    hub.observe(observed::username("g1", "ada"));
-
-    ui.wait("the account's name", |ui| ui.texts_shown().contains("ada"));
-    assert!(ui.has_dialog());
+    ui.wait("notes", |ui| ui.has("github-repository-R_notes"));
+    ui.click("github-repository-R_notes");
+    ui.click("add-project-search");
+    ui.input("sig");
+    ui.cx.executor().advance_clock(SEARCH_PAUSE);
+    ui.wait("the new search", |ui| ui.has("github-repository-R_signals"));
+    assert!(ui.has("github-repository-R_notes"));
+    ui.click("github-repository-R_notes");
+    ui.wait("the unchecked repository no longer matches", |ui| !ui.has("github-repository-R_notes"));
+    assert!(ui.off("add-project-confirm"));
 }
 
 #[gpui_kit::test]
@@ -163,6 +166,57 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
     assert_eq!(asked.count("github_repository_list"), 0, "nothing to ask as");
 }
 
+#[gpui_kit::test]
+fn opening_git_from_add_project_changes_the_page_when_settings_is_already_open(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let mut ui = Ui::open_on(cx, &hub);
+    crate::settings::open_settings(&mut ui);
+    ui.cx
+        .update_window(ui.handle, |_, window, cx| {
+            ui.view.update(cx, |view, cx| view.add_repository(window, cx));
+        })
+        .unwrap();
+    ui.wait("the connect button", |ui| ui.has("add-project-connect"));
+    ui.click("add-project-connect");
+    ui.wait("Git in Settings", |ui| ui.has("git-connect"));
+    assert!(!ui.has_dialog());
+}
+
+#[gpui_kit::test]
+fn a_folder_warns_as_a_provider_declares_a_separate_filesystem_while_the_dialog_is_open(cx: &mut TestAppContext) {
+    use protocol::model::{Observation, Observed, ProviderDeclaration, Rev};
+    use protocol::provider::{Capabilities, WorkerEnvironment};
+
+    let hub = TestHub::new();
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join(".git")).unwrap();
+    let path = folder.path().to_path_buf();
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.click("add-project");
+    ui.click("add-project-folder");
+    ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
+    ui.wait("the folder", |ui| ui.has("project-folder-0"));
+    assert!(!ui.view().records().has_provider_with_separate_filesystem());
+
+    let value =
+        ProviderDeclaration { capabilities: Capabilities::default(), environment: WorkerEnvironment::default() };
+    hub.observe(Observation::ProviderDeclared {
+        name: "remote".into(),
+        declaration: Observed::Current { value },
+        rev: Rev::default(),
+    });
+    ui.wait("the provider's declaration", |ui| ui.view().records().has_provider_with_separate_filesystem());
+    ui.wait("the warning on the folder", |ui| {
+        // The folder can still be waiting for Git. A tooltip already open keeps the words it opened with.
+        ui.hover("add-project-search");
+        ui.wait_out_a_tooltip();
+        ui.hover("project-folder-0");
+        ui.wait_out_a_tooltip();
+        ui.label("tooltip-words")
+            .is_some_and(|text| text.contains("no remote address") && text.contains("Every workspace in this project"))
+    });
+}
+
 /// Create, at the sidebar's top, is off until there's one to make a workspace in.
 #[gpui_kit::test]
 fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(cx: &mut TestAppContext) {
@@ -171,17 +225,79 @@ fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(c
     std::fs::create_dir_all(folder.path().join(".git")).unwrap();
     let path = folder.path().to_path_buf();
     let mut ui = Ui::open_on(cx, &hub);
-    assert!(ui.view().records().repos().is_empty());
+    assert!(ui.view().records().projects().is_empty());
     assert!(ui.off("create"), "with no project to make a workspace in");
 
     ui.click("add-project");
     ui.click("add-project-folder");
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
 
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    assert!(!ui.has_dialog());
+    ui.wait("the folder in the dialog", |ui| ui.has("project-folder-0"));
+    ui.click("project-folder-0");
+    ui.wait("the cross on the folder", |ui| ui.has("remove-folder-0"));
+    ui.click("remove-folder-0");
+    assert!(!ui.has("project-folder-0"));
+    ui.click("add-project-folder");
+    let path = folder.path().to_path_buf();
+    ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
+    ui.wait("the folder chosen again", |ui| ui.has("project-folder-0"));
+    assert!(ui.view().records().projects().is_empty());
+    ui.click("add-project-confirm");
+    ui.wait("the project and the add reply", |ui| ui.view().records().projects().len() == 1 && !ui.has_dialog());
     assert!(ui.has("add-project"), "it's still there to add another");
     assert!(ui.on("create"), "with a project to make one in");
+}
+
+#[gpui_kit::test]
+fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut TestAppContext) {
+    let repos = GithubRepositories::default();
+    repos.set("R_signals", "ada/signals");
+    repos.set("R_other", "example/signals");
+    let hub = with_an_account(repos);
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.click("add-project");
+    ui.wait("the repository", |ui| ui.has("github-repository-R_signals"));
+    ui.click("github-repository-R_signals");
+    ui.click("add-project-confirm");
+    ui.wait("one project", |ui| !ui.has_dialog() && ui.view().records().projects().len() == 1);
+    let id = ui.first_project_id();
+    ui.open_new_workspace();
+    assert!(!ui.has("new-workspace-repository"));
+    ui.press("escape");
+
+    crate::settings::open_settings(&mut ui);
+    ui.click(format!("settings-page-project-{id}"));
+    ui.click("project-name");
+    ui.press("secondary-a");
+    ui.input("Site");
+    ui.press("enter");
+    ui.wait("the new name", |ui| ui.view().records().projects()[0].name == "Site");
+    ui.click("project-manage-repositories");
+    ui.wait("the second repository", |ui| ui.has("github-repository-R_other"));
+    assert!(!ui.has("github-repository-R_signals"));
+    ui.click("github-repository-R_other");
+    ui.click("add-project-confirm");
+    ui.wait("both repositories", |ui| !ui.has_dialog() && ui.view().records().repositories(&id).count() == 2);
+    ui.press("escape");
+    ui.open_new_workspace();
+    ui.click("new-workspace-repository");
+    ui.click_menu_item("example/signals");
+    ui.click("new-workspace-create");
+    let made = ui.wait_for_a_new_workspace(0);
+    let view = ui.view();
+    let snapshot = view.records();
+    let workspace = snapshot.workspaces().iter().find(|w| w.id == made).unwrap();
+    let labels =
+        snapshot.repositories(&id).map(|r| snapshot.repository_label(r)).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(labels, ["ada/signals", "example/signals"].into());
+    let selected = snapshot.repositories(&id).find(|r| r.name == "example-signals").unwrap();
+    assert_eq!(workspace.repository_id.as_ref(), Some(&selected.id));
+    let chosen = selected.id.clone();
+    ui.wait("the repository kept for the next workspace", |ui| {
+        ui.view().records().new_workspace_draft().is_some_and(|draft| draft.repository_id.as_ref() == Some(&chosen))
+    });
+    ui.open_new_workspace();
+    assert!(ui.shows_label("new-workspace-repository", "example/signals"));
 }
 
 fn with_an_account(repositories: GithubRepositories) -> TestHub {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{RecordKey, Repo, ToolServer, ToolServerId};
+use protocol::model::{Project, RecordKey, ToolServer, ToolServerId};
 use tokio::sync::watch;
 use tracing::error;
 
@@ -56,9 +56,9 @@ impl Hub {
     }
 
     /// Tells clients of each project whose list of tool servers changed.
-    pub(super) fn announce_projects(&self, changed: Vec<Repo>) {
+    pub(super) fn announce_projects(&self, changed: Vec<Project>) {
         for project in changed {
-            self.notify(HubNotice::Repo(project));
+            self.notify(HubNotice::Project(project));
         }
     }
 }

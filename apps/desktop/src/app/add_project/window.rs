@@ -1,30 +1,33 @@
 use std::rc::Rc;
 
-use gpui_kit::{App, Context, PathPromptOptions, WeakEntity, Window};
-use protocol::client::records::RepoAdd;
+use gpui_kit::{App, Context, WeakEntity, Window};
 
-use super::{InPlace, Opened, open};
+use super::{Opened, open};
 use crate::app::AppView;
 use crate::settings::PageId;
 
 impl AppView {
-    /// Choose a Folder… only on this machine's hub. Nothing while there's no hub to add to.
+    /// From a folder… only on this machine's hub. Nothing while there's no hub to add to.
     pub fn add_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.manage_repositories(None, window, cx);
+    }
+
+    pub(in crate::app) fn manage_repositories(
+        &mut self,
+        project: Option<protocol::model::ProjectId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.is_connected() {
             return;
         }
         let this = cx.weak_entity();
-        let here = self.hub.remote.is_none().then(|| {
-            let this = this.clone();
-            Rc::new(move |_: &mut Window, cx: &mut App| {
-                let _ = this.update(cx, Self::add_folder);
-            }) as InPlace
-        });
         let connect = Rc::new(move |_: &mut Window, cx: &mut App| {
-            let _ = this
-                .update(cx, |t, cx| t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx)));
+            let _ = this.update(cx, |t, cx| {
+                t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx));
+            });
         });
-        let opened = Opened { folder: here, connect };
+        let opened = Opened { local: self.hub.remote.is_none(), project, connect };
         let adding = open(self.linked.clone(), self.records.clone(), opened, window, cx);
         self.add_project = Some(adding.downgrade());
     }
@@ -33,28 +36,6 @@ impl AppView {
         let Some(adding) = self.add_project.as_ref().and_then(WeakEntity::upgrade) else { return };
         let records = self.records.clone();
         adding.update(cx, |adding, cx| adding.take_records(records, cx));
-    }
-
-    fn add_folder(&mut self, cx: &mut Context<Self>) {
-        if !self.is_connected() || self.hub.remote.is_some() {
-            return;
-        }
-        let hub = self.linked.clone();
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Add".into()),
-        });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            let added = hub.ask(RepoAdd { path: path.to_string_lossy().into_owned() }).recv().await;
-            if let Err(e) = added {
-                let _ = this.update(cx, |t, cx| t.show_error(client_core::refusals::couldnt("add that", &e), cx));
-            }
-        })
-        .detach();
     }
 }
 

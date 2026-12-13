@@ -175,8 +175,11 @@ pub(crate) enum RepoCmd {
 pub(crate) enum WorkspaceCmd {
     /// Create a worktree on a new branch.
     Create {
-        /// A repository name or ID.
-        repo: String,
+        /// A project name or ID.
+        project: String,
+        /// Repository name or ID, required when the project has more than one.
+        #[arg(long)]
+        repository: Option<String>,
         #[arg(long)]
         name: Option<String>,
         /// Branch from this ref. Defaults to the repository's default branch, fetched first.

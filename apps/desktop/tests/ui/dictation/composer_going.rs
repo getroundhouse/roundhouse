@@ -134,7 +134,7 @@ fn losing_the_hub_ends_it_since_the_composer_goes(cx: &mut TestAppContext) {
     // So the app can't start another hub once this one has gone.
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();
     let engine = ready(&mut ui);
     ui.click("dictate");

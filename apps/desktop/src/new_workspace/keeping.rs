@@ -64,7 +64,8 @@ impl NewWorkspaceDialog {
         let coming_back = self.keeping.restoring.iter().map(|file| file.id.clone());
         NewWorkspaceDraftToKeep {
             agent: self.chosen_agent,
-            repo_id: Some(self.repo.clone()),
+            repository_id: self.selected_repository(),
+            project_id: Some(self.project.clone()),
             text: self.prompt.read(cx).text().to_string(),
             files: coming_back.chain(self.attached.ids()).collect(),
             model: self.model.clone(),
@@ -73,23 +74,24 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// What the record doesn't say, such as a repository it names that isn't offered, can't differ.
+    /// What the record doesn't say, such as a project it names that isn't offered, can't differ.
     fn has_kept(&self, kept: &NewWorkspaceDraft, cx: &App) -> bool {
         let here = self.to_keep(cx);
         let (files, there): (HashSet<_>, HashSet<_>) =
             (here.files.into_iter().collect(), kept.files.iter().map(|file| file.id.clone()).collect());
-        let repo = kept.repo_id.as_ref().filter(|repo| self.offers(repo));
+        let project = kept.project_id.as_ref().filter(|project| self.offers(project));
         here.agent == kept.agent
+            && kept.repository_id.as_ref().is_none_or(|id| here.repository_id.as_ref() == Some(id))
             && here.text == kept.text
             && files == there
-            && repo.is_none_or(|repo| *repo == self.repo)
+            && project.is_none_or(|project| *project == self.project)
             && kept.model.as_ref().is_none_or(|model| Some(model) == self.model.as_ref())
             && kept.effort.clone().is_none_or(|effort| Some(effort) == self.effort)
             && here.mode == kept.mode
     }
 
-    fn offers(&self, repo: &protocol::model::RepoId) -> bool {
-        self.offer.repos.iter().any(|(id, _)| id == repo)
+    fn offers(&self, project: &protocol::model::ProjectId) -> bool {
+        self.offer.projects.iter().any(|(id, _)| id == project)
     }
 
     /// None is shown while something from here is on its way to the hub, so what's typed here is never undone as it's
@@ -106,8 +108,9 @@ impl NewWorkspaceDialog {
             return;
         }
         let kept = self.keeping.kept.clone();
-        if let Some(repo) = kept.repo_id.filter(|repo| self.offers(repo)) {
-            self.repo = repo;
+        if let Some(project) = kept.project_id.filter(|project| self.offers(project)) {
+            self.project = project;
+            self.repository = kept.repository_id;
         }
         if kept.agent != self.chosen_agent {
             self.chosen_agent = kept.agent.filter(|agent| self.offer.agents.of(*agent).is_some());

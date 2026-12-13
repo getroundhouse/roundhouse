@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Branch, Branches, Linking, Repo, RepoUrl, Unlinked, Workspace, WorkspaceId};
+use protocol::model::{Branch, Branches, Linking, RepoUrl, Repository, Unlinked, Workspace, WorkspaceId};
 use tracing::warn;
 
 use super::judging::{OwnRepository, PullRequestsIn, Wanted, wanted};
@@ -96,7 +96,7 @@ impl Hub {
 
     /// Where to find the repository's pull requests. For a project on github.com that isn't linked since no connected
     /// account can see it, that's the one its address names, while there's a default to read as.
-    fn pull_requests_in(&self, repo: &Repo) -> PullRequestsIn {
+    fn pull_requests_in(&self, repo: &Repository) -> PullRequestsIn {
         if let Some(now) = self.github_name_of(repo) {
             let found_as = repo.origin.url().and_then(RepoUrl::on_github);
             return PullRequestsIn::Linked(OwnRepository { now, found_as });

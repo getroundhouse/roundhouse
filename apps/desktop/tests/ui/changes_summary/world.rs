@@ -99,8 +99,8 @@ pub(super) fn summarized(
 ) -> (TestHub, Ui<'_>, Diff, Asked) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, protocol::model::SessionStatus::Idle, Vec::new());
     let base = CommitId::from(BASE);
     let changes = said(ChangeSummary::listing_at_most(base.clone(), files, most));

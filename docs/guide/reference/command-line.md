@@ -46,8 +46,8 @@ Wherever a command takes a session, give it one of:
 
 | Command | What it does |
 |---|---|
-| `roundhouse repo add <path>` | Registers a local git repository |
-| `roundhouse repo list` | Lists them |
+| `roundhouse repo add <path>` | Adds a project with one local git repository |
+| `roundhouse repo list` | Lists projects and their repositories |
 
 ## Workspaces
 
@@ -55,7 +55,7 @@ Wherever a command takes a session, give it one of:
 
 | Command | What it does |
 |---|---|
-| `roundhouse workspace create <repo>` | Makes a worktree on a new branch. `--name` names it, and `--base` branches from another ref |
+| `roundhouse workspace create <project>` | Makes a worktree on a new branch. With several repositories, pass `--repository <name-or-id>`. `--name` names the workspace and `--base` branches from another ref |
 | `roundhouse workspace list` | Lists workspaces. `--all` includes archived ones |
 | `roundhouse workspace status <workspace>` | Prints the branch it's on, and the files it has changed |
 | `roundhouse workspace diff <workspace>` | Everything its branch changes against its base |

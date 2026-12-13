@@ -23,6 +23,14 @@ const FRESH_FOR: Duration = Duration::from_mins(1);
 #[derive(Default)]
 pub(crate) struct SeenLately(Mutex<Option<(Instant, Arc<Vec<GithubRepositorySeen>>)>>);
 
+impl SeenLately {
+    fn fresh(&self) -> Option<Arc<Vec<GithubRepositorySeen>>> {
+        let held = self.0.lock();
+        let (read_at, seen) = held.as_ref()?;
+        (read_at.elapsed() < FRESH_FOR).then(|| Arc::clone(seen))
+    }
+}
+
 impl Hub {
     /// `Unavailable` with no account to ask as, or when GitHub fails for every one, and `InvalidRequest` for a start no
     /// page gave.
@@ -46,10 +54,8 @@ impl Hub {
     }
 
     async fn every_account_sees(&self) -> Result<Arc<Vec<GithubRepositorySeen>>, ApiError> {
-        if let Some((read_at, seen)) = &*self.repositories_seen.0.lock()
-            && read_at.elapsed() < FRESH_FOR
-        {
-            return Ok(Arc::clone(seen));
+        if let Some(seen) = self.repositories_seen.fresh() {
+            return Ok(seen);
         }
         let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
         let readers = off_thread(move || logins.readers(clock.now_ms())).await?;
@@ -58,6 +64,7 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::Unavailable, message));
         }
         let mut seen: BTreeMap<String, GithubRepositorySeen> = BTreeMap::new();
+        let mut pictures = BTreeMap::new();
         let mut failed = None;
         for (account, token) in &readers {
             let mut after = None;
@@ -75,7 +82,10 @@ impl Hub {
                         break;
                     }
                 };
-                for github::Seen { found, private } in page.repositories {
+                for github::Seen { found, private, picture } in page.repositories {
+                    if let Some(url) = picture {
+                        pictures.insert(protocol::model::GithubUsername::from(found.said.repository.owner()), url);
+                    }
                     let key = format!("{}\0{}", found.said.repository.as_str().to_lowercase(), found.id);
                     let entry = seen.entry(key).or_insert_with(|| GithubRepositorySeen {
                         id: found.id,
@@ -95,6 +105,9 @@ impl Hub {
             && let Some(e) = failed
         {
             return Err(ApiError::new(ErrorCode::Unavailable, e.message));
+        }
+        for (owner, url) in pictures {
+            self.observation_read::<crate::hub::GithubOwnerPicture>(owner, url, self.now_ms()).await;
         }
         let seen = Arc::new(seen.into_values().collect::<Vec<_>>());
         *self.repositories_seen.0.lock() = Some((Instant::now(), Arc::clone(&seen)));

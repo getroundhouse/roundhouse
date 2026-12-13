@@ -71,6 +71,13 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     assert_eq!(schema_version(&open_connection(&path).unwrap()).unwrap(), KNOWN);
     assert_eq!(files_in(&backups).len(), 1, "copied before it migrated");
     let workspace = store.get_workspace(&"w".into()).unwrap();
+    assert_eq!(workspace.project_id.as_str(), "r");
+    let repository = store.repository_in(&workspace.project_id, workspace.repository_id.as_ref()).unwrap();
+    assert_eq!(workspace.repository_id.as_ref(), Some(&repository.id));
+    assert_eq!(repository.origin.checkout(), Some("/src/rails"));
+    assert_eq!(repository.origin.url().unwrap().as_str(), "https://github.com/ada/rails.git");
+    let project = store.get_project(&workspace.project_id).unwrap();
+    assert_eq!((project.origin, project.link), (repository.origin, repository.link));
     assert_eq!(workspace.title.map(|title| title.to_string()).as_deref(), Some("Tidy the parser"));
     let link = workspace.pull_request_link.and_then(|linked| linked.link);
     assert_eq!(link.map(|link| link.url).as_deref(), Some("https://github.com/ada/rails/pull/7"));
@@ -99,7 +106,7 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let records = store.list_records().unwrap();
     assert_eq!(records.accounts.len(), 1);
     assert!(records.github_accounts.is_empty(), "an account with no login goes, as a migration since the floor has it");
-    let unused = "SELECT count(*) FROM (SELECT name FROM pragma_table_info('repos')
+    let unused = "SELECT count(*) FROM (SELECT name FROM pragma_table_info('repositories')
         UNION ALL SELECT name FROM pragma_table_info('follows'))
         WHERE name IN ('push_around', 'seen_left_queue_at_ms', 'seen_changes_requested_at_ms')";
     let left: i64 = open_connection(&path).unwrap().query_row(unused, [], OneValue::read).unwrap();

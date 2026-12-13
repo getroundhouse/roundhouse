@@ -84,8 +84,8 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, Medi
         images.extend(std::iter::repeat_n(LinkedImage { address: (*address).to_string(), attachment }, places));
         hub.attachments().add(id, data);
     }
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let events = first_turn(user_prompt("Show me."), [text_pointing("shown", reply, images), finished_turn(3, 0.01)]);
     hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = Ui::open_on(cx, &hub);
@@ -223,8 +223,8 @@ fn a_diagram_that_cant_be_drawn_is_its_code_with_why_under_it(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_diagram_in_a_plan_to_approve_is_drawn(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let planned = "1. Ask.\n\n```mermaid\nflowchart TD\n  A[Ask] --> B[Build]\n```";
     let asked =
         ApprovalRequest { tool_use_id: Some(ToolUseId::from("toolu-1")), ..approval_request("ask-1", plan(planned)) };

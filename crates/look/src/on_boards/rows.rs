@@ -9,28 +9,11 @@ use gpui_kit::{
 };
 
 use super::Undecided;
-use crate::{Corner, EDGE, IconSize, IconSizing as _, RowSize, Shaped as _, Space, Type, Typeset as _, colors};
+use crate::{IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _, colors};
 
 /// A checkbox, which says a row is one of several that can be picked. Checked, it's filled as a main action is.
 pub fn checkbox(checked: bool) -> Undecided {
-    Undecided::new(move |window, cx| {
-        let colors = colors(cx);
-        let (fill, edge) = if checked { (colors.main, colors.main) } else { (colors.inset, colors.control_edge) };
-        div()
-            .flex_none()
-            .size(px(16.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .corners(Corner::InlineControl)
-            .border(EDGE)
-            .border_color(edge)
-            .bg(fill)
-            .children(
-                checked.then(|| Icon::new(Lucide::Check).sized(IconSize::Small, window).text_color(colors.on_main)),
-            )
-            .into_any_element()
-    })
+    Undecided::new(move |window, cx| crate::checkbox(checked, window, cx))
 }
 
 /// What stands for a row's owner beside its name.

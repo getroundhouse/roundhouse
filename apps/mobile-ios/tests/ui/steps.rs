@@ -15,8 +15,8 @@ fn step(text: &str, status: TodoStatus, doing: Option<&str>) -> Todo {
 #[gpui_kit::test]
 fn steps_strip_starts_collapsed_and_toggles_on_tap(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace_id = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace_id = hub.workspace(&project, "ledger");
     let chat = hub.chat(
         &workspace_id,
         SessionStatus::Running,

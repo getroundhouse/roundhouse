@@ -136,8 +136,8 @@ pub(super) fn on(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
 
 pub(super) fn in_a_workspace(cx: &mut TestAppContext, setup: impl FnOnce(&TestHub, &WorkspaceId)) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     setup(&hub, &workspace);
     let (hub, mut ui) = on(cx, hub);

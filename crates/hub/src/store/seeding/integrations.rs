@@ -1,5 +1,5 @@
 use protocol::model::{
-    Account, GithubAccount, GithubApp, GithubSettings, GithubSignIn, Repo, RepoId, ToolServer, ToolServerId,
+    Account, GithubAccount, GithubApp, GithubSettings, GithubSignIn, Project, ProjectId, ToolServer, ToolServerId,
 };
 use rusqlite::params;
 
@@ -115,7 +115,7 @@ impl Store {
         &self,
         server: &ToolServer,
         secret_file: Option<&LoginFile>,
-        projects: Option<&[RepoId]>,
+        projects: Option<&[ProjectId]>,
     ) -> Result<(), StoreError> {
         let auth = serde_json::to_string(&server.auth)?;
         let kind = if projects.is_some() { "only" } else { "every" };
@@ -140,10 +140,10 @@ impl Store {
         )?;
         tx.execute("DELETE FROM project_tool_servers WHERE server_id = ?", [server.id.as_str()])?;
         if let Some(projects) = projects {
-            for repo_id in projects {
+            for project_id in projects {
                 tx.execute(
-                    "INSERT INTO project_tool_servers (repo_id, server_id) VALUES (?1, ?2)",
-                    [repo_id.as_str(), server.id.as_str()],
+                    "INSERT INTO project_tool_servers (project_id, server_id) VALUES (?1, ?2)",
+                    [project_id.as_str(), server.id.as_str()],
                 )?;
             }
         }
@@ -151,27 +151,27 @@ impl Store {
         Ok(())
     }
 
-    /// Scopes `repo_id` to `servers` in `project_tool_servers` (marking those servers `only` if needed) and returns
-    /// the updated [`Repo`] with its bumped revision.
-    pub(crate) fn seed_repo_tool_servers(
+    /// Scopes `project_id` to `servers` in `project_tool_servers` (marking those servers `only` if needed) and returns
+    /// the updated [`Project`] with its bumped revision.
+    pub(crate) fn seed_project_tool_servers(
         &self,
-        repo_id: &RepoId,
+        project_id: &ProjectId,
         servers: &[ToolServerId],
-    ) -> Result<Repo, StoreError> {
+    ) -> Result<Project, StoreError> {
         {
             let mut conn = lock(&self.writer);
             let tx = conn.transaction()?;
             tx.execute("UPDATE tool_servers SET projects = 'only' WHERE projects = 'every'", [])?;
-            tx.execute("DELETE FROM project_tool_servers WHERE repo_id = ?", [repo_id.as_str()])?;
+            tx.execute("DELETE FROM project_tool_servers WHERE project_id = ?", [project_id.as_str()])?;
             for server_id in servers {
                 tx.execute(
-                    "INSERT INTO project_tool_servers (repo_id, server_id) VALUES (?1, ?2)",
-                    [repo_id.as_str(), server_id.as_str()],
+                    "INSERT INTO project_tool_servers (project_id, server_id) VALUES (?1, ?2)",
+                    [project_id.as_str(), server_id.as_str()],
                 )?;
             }
-            tx.execute("UPDATE repos SET rev = rev WHERE id = ?", [repo_id.as_str()])?;
+            tx.execute("UPDATE projects SET rev = rev WHERE id = ?", [project_id.as_str()])?;
             tx.commit()?;
         }
-        self.get_repo(repo_id)
+        self.get_project(project_id)
     }
 }

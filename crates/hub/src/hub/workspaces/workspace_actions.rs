@@ -3,8 +3,9 @@ use std::sync::Arc;
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, InstanceId, ProviderName, RecordKey, Repo,
-    RepoId, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
+    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, InstanceId, Project, ProjectId,
+    ProviderName, RecordKey, Repository, RepositoryId, Rev, SetupStatus, StartedBy, TitleSource, Workspace,
+    WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -17,20 +18,22 @@ use crate::error::{internal, provider_failed};
 use crate::store::{Made, Store, WorkspacePlacement};
 
 impl Hub {
+    #[cfg(test)]
     pub(crate) async fn workspace_create(
         self: &Arc<Self>,
-        repo_id: RepoId,
+        project_id: ProjectId,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
     ) -> Result<Workspace, ApiError> {
-        self.make_workspace(repo_id, name, base_ref, client_request_id, None).await
+        self.make_workspace(project_id, None, name, base_ref, client_request_id, None).await
     }
 
     /// The first chat runs `first_chat`, if it names one, whoever asks for that chat.
     pub(crate) async fn make_workspace(
         self: &Arc<Self>,
-        repo_id: RepoId,
+        project_id: ProjectId,
+        repository_id: Option<RepositoryId>,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
@@ -39,10 +42,7 @@ impl Hub {
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
             return Ok(made);
         }
-        let repo = {
-            let repo_id = repo_id.clone();
-            self.blocking(move |store| store.get_repo(&repo_id)).await?
-        };
+        let project = self.blocking(move |store| store.get_project(&project_id)).await?;
         if let Some(name) = &name
             && !crate::names::is_valid(name)
         {
@@ -51,17 +51,23 @@ impl Hub {
         let (provider_name, provider) = self.providers.for_new_workspace()?;
         // Resolve the placement (and refuse an unknown environment or missing remote address) before recording a
         // workspace or asking the provider for an instance.
-        let placement = self.resolve_workspace_placement(&repo, provider.as_ref()).await?;
+        let (repository, placement) = self.workspace_on(&project.id, repository_id.as_ref(), provider.as_ref()).await?;
         let mut names = Names::new(name);
-        let recorded =
-            self.record_new_workspace(&repo, provider_name, &placement, &mut names, client_request_id, first_chat);
+        let recorded = self.record_new_workspace(
+            (&project, &repository),
+            provider_name,
+            &placement,
+            &mut names,
+            client_request_id,
+            first_chat,
+        );
         let workspace = match recorded.await? {
             Made::New(workspace) => workspace,
             // Sent again while the first request was making it.
             Made::Earlier(made) => return Ok(made),
         };
         let made = self
-            .prepare_new_workspace(&repo, &placement, workspace.clone(), &mut names, base_ref, provider.as_ref())
+            .prepare_new_workspace(&repository, &placement, workspace.clone(), &mut names, base_ref, provider.as_ref())
             .await;
         if made.is_err() {
             self.discard_workspace(&workspace, provider.as_ref()).await;
@@ -85,7 +91,7 @@ impl Hub {
     /// it's announced, the hub takes `first_chat` as what its first chat runs.
     pub(super) async fn record_new_workspace(
         &self,
-        repo: &Repo,
+        (project, repository): (&Project, &Repository),
         provider_name: &ProviderName,
         placement: &WorkspacePlacement,
         names: &mut Names,
@@ -96,7 +102,8 @@ impl Hub {
         let now = self.now_ms();
         let mut workspace = Workspace {
             id: id.clone(),
-            repo_id: repo.id.clone(),
+            repository_id: Some(repository.id.clone()),
+            project_id: project.id.clone(),
             name: String::new(),
             branch: BranchName::from(""),
             base_ref: None,
@@ -119,7 +126,7 @@ impl Hub {
             pull_request_branch: None,
         };
         let mut taken = None;
-        while let Some(name) = names.next(self, &repo.id).await? {
+        while let Some(name) = names.next(self, &project.id).await? {
             (workspace.name, workspace.branch) = (name.clone(), crate::names::start_branch(&name));
             let (record, placement, request) = (workspace.clone(), placement.clone(), client_request_id.clone());
             match self.blocking(move |store| store.insert_workspace(&record, &placement, request.as_ref())).await? {
@@ -131,7 +138,7 @@ impl Hub {
                     return Ok(Made::New(made));
                 }
                 Some(earlier) => return Ok(earlier),
-                None => taken = Some(name_taken(&name, repo)),
+                None => taken = Some(name_taken(&name, project)),
             }
         }
         Err(taken.unwrap_or_else(|| internal("no names were tried")))
@@ -141,26 +148,26 @@ impl Hub {
     /// place, keeping its ID, its instance and worker, since an instance is known only by its ID.
     pub(super) async fn prepare_new_workspace(
         self: &Arc<Self>,
-        repo: &Repo,
+        repository: &Repository,
         placement: &WorkspacePlacement,
         mut workspace: Workspace,
         names: &mut Names,
         base_ref: Option<String>,
         provider: &dyn Provider,
     ) -> Result<Workspace, ApiError> {
-        let image = self.base_image_for(&workspace.repo_id, &workspace.provider).await?;
+        let image = self.base_image_for(&workspace.project_id, &workspace.provider).await?;
         self.make_workspace_instance(&workspace, provider, image.as_ref()).await?;
         let link = self.ensure_worker(&workspace.id).await?;
         let reply = loop {
             let prepare = PrepareWorkspace {
-                repo_name: repo.name.clone(),
+                repo_name: repository.name.clone(),
                 source: placement.source.clone(),
                 workspace_name: workspace.name.clone(),
                 branch: workspace.branch.clone(),
                 base_ref: base_ref.clone(),
                 folder: worktree_folder(placement),
             };
-            let asked = match self.refuse_a_name_git_has(&link, repo, placement, &workspace.name, names).await {
+            let asked = match self.refuse_a_name_git_has(&link, repository, placement, &workspace.name, names).await {
                 Ok(()) => link.call(prepare).await,
                 Err(refused) => Err(refused),
             };
@@ -171,7 +178,7 @@ impl Hub {
                 asked => break asked?,
             }
         };
-        // Where the project's default branch is, which the workspace's branch is at if it started there.
+        // Where the repository's default branch is, which the workspace's branch is at if it started there.
         let on = reply.branches.as_ref().and_then(Branches::checked_out).filter(|_| base_ref.is_none());
         let default_tip = on.map(|on| on.tip.clone());
         let WorkspaceReady { path, branch, base_ref, warnings, branches } = reply;
@@ -231,9 +238,10 @@ impl Hub {
         self.workspace_observations_gone(id).await;
     }
 
-    pub(crate) async fn repo_of(&self, workspace: &Workspace) -> Result<Repo, ApiError> {
-        let repo_id = workspace.repo_id.clone();
-        self.blocking(move |store| store.get_repo(&repo_id)).await
+    pub(crate) async fn repo_of(&self, workspace: &Workspace) -> Result<Repository, ApiError> {
+        let project_id = workspace.project_id.clone();
+        let repository_id = workspace.repository_id.clone();
+        self.blocking(move |store| store.repository_in(&project_id, repository_id.as_ref())).await
     }
 
     pub(crate) async fn github_repository_of(

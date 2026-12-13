@@ -171,19 +171,37 @@ async fn a_base_image_is_prepared_by_the_script_the_hub_sends_and_a_workspace_ta
 }
 
 #[tokio::test]
-async fn a_base_image_with_no_script_still_has_its_clone_and_its_worktree() {
+async fn an_image_without_a_script_has_both_worktrees_and_a_workspace_takes_over_just_one() {
     let dir = tempfile::tempdir().unwrap();
-    let origin = new_repo(dir.path());
-    let remote = dir.path().join("remote.git");
-    run(dir.path(), &["clone", "-q", "--bare", origin.to_str().unwrap(), remote.to_str().unwrap()]);
     let worker = Worker::new(config(dir.path()));
-    let source = RepoSource::Clone { url: remote.to_string_lossy().into_owned() };
-    let preparing = PrepareBaseImage { repo_name: "repo".into(), source, script: None, env: vec![] };
+    let ask = |request| handle(&worker.state, &worker.forwarders, Ok(request));
+    let source =
+        |owner: &str| RepoSource::Clone { url: dir.path().join(owner).join("repo").to_string_lossy().into_owned() };
+    let root = dir.path().join("ws");
+    for owner in ["acme", "example"] {
+        let origin = new_repo(&dir.path().join(owner));
+        run(&origin, &["commit", "-qm", owner, "--allow-empty"]);
+        let name = format!("{owner}-repo");
+        let preparing = PrepareBaseImage { repo_name: name.clone(), source: source(owner), script: None, env: vec![] };
 
-    let prepared = handle(&worker.state, &worker.forwarders, Ok(preparing.into_request())).await;
+        let prepared = ask(preparing.into_request()).await;
 
-    let Ok(WorkerResponse::BaseImagePrepared(prepared)) = prepared else { panic!("not prepared: {prepared:?}") };
-    assert_eq!(prepared.code, Some(0));
-    let worktree = dir.path().join("ws").join("repo");
-    assert_eq!(run(&worktree, &["rev-parse", "HEAD"]), prepared.commit.as_str());
+        let Ok(WorkerResponse::BaseImagePrepared(prepared)) = prepared else { panic!("not prepared: {prepared:?}") };
+        assert_eq!(prepared.code, Some(0));
+        assert_eq!(run(&origin, &["rev-parse", "HEAD"]), prepared.commit.as_str());
+        assert_eq!(run(&root.join(name), &["rev-parse", "HEAD"]), prepared.commit.as_str());
+    }
+    let making = PrepareWorkspace {
+        repo_name: "example-repo".into(),
+        source: source("example"),
+        workspace_name: "birch".into(),
+        branch: "birch/start".into(),
+        base_ref: None,
+        folder: WorktreeFolder::Repository,
+    };
+
+    ask(making.into_request()).await.unwrap();
+
+    assert_eq!(run(&root.join("example-repo"), &["branch", "--show-current"]), "birch/start");
+    assert_eq!(run(&root.join("acme-repo"), &["branch", "--show-current"]), "");
 }

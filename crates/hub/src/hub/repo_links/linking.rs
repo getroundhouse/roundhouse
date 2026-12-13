@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use github::{Leaving, RepositoryAnswer, RepositoryAsk, RepositoryFound};
-use protocol::client::{ApiError, HubNotice};
-use protocol::model::{AddressForm, GithubRepositoryId, GithubToken, Repo, RepoId, RepoLink, Unlinked};
+use protocol::client::ApiError;
+use protocol::model::{AddressForm, GithubRepositoryId, GithubToken, RepoLink, Repository, RepositoryId, Unlinked};
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
@@ -26,7 +26,7 @@ pub(crate) struct Passes {
     /// Held by an add from keeping what GitHub said of its repository until the project's record is written, and by a
     /// pass from reading which repositories are linked until it has forgotten what GitHub said of the rest, so a pass
     /// never forgets what an add has just kept. Taken before the lock every observation's change takes.
-    pub(super) adding: AsyncMutex<()>,
+    pub(in crate::hub) adding: AsyncMutex<()>,
 }
 
 impl Hub {
@@ -77,7 +77,7 @@ impl Hub {
             }
         };
         let mut reading: Vec<GithubRepositoryId> = linked.into_iter().collect();
-        let mut heard: HashMap<RepoId, Unlinked> = HashMap::new();
+        let mut heard: HashMap<RepositoryId, Unlinked> = HashMap::new();
         for (_, token) in &readers {
             if finding.is_empty() && reading.is_empty() {
                 break;
@@ -117,7 +117,7 @@ impl Hub {
         token: &GithubToken,
         finding: Vec<RepoToLink>,
         reading: Vec<GithubRepositoryId>,
-        heard: &mut HashMap<RepoId, Unlinked>,
+        heard: &mut HashMap<RepositoryId, Unlinked>,
     ) -> (Vec<RepoToLink>, Vec<GithubRepositoryId>) {
         let named = finding.iter().map(|repo| RepositoryAsk::Named(repo.repository.clone()));
         let asks: Vec<_> = named.chain(reading.iter().cloned().map(RepositoryAsk::Id)).collect();
@@ -157,13 +157,13 @@ impl Hub {
         self.observation_read::<GithubRepository>(id, said, read_at_ms).await;
         let RepoToLink { id, url, .. } = repo;
         let linking = id.clone();
-        self.announce_repo(self.blocking(move |store| store.link_repo(&linking, &url, &link)).await);
+        self.announce_repo(self.blocking(move |store| store.link_repo(&linking, &url, &link)).await).await;
         self.observation_gone::<RepositoryUnlinked>(id).await;
     }
 
-    fn announce_repo(&self, changed: Result<Option<Repo>, ApiError>) {
+    async fn announce_repo(&self, changed: Result<Option<Repository>, ApiError>) {
         match changed {
-            Ok(Some(repo)) => self.notify(HubNotice::Repo(repo)),
+            Ok(Some(repo)) => self.announce_repository(repo).await,
             Ok(None) => {}
             Err(e) => warn!(name: "repo.link_unkept", error = e.message, "Couldn't keep a repository's link"),
         }

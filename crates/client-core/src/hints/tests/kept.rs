@@ -4,8 +4,8 @@ use protocol::client::HubNotice;
 use protocol::event::EventBody;
 use protocol::fixtures;
 use protocol::model::{
-    Branch, Branches, DiffComment, DiffSide, Head, OptionPlace, Place, ProposalOption, ProposalQuestion, Proposed,
-    PullRequestSaid, Recommendation, Records, Repo, Rev, Seq,
+    Branch, Branches, DiffComment, DiffSide, Head, OptionPlace, Place, Project, ProposalOption, ProposalQuestion,
+    Proposed, PullRequestSaid, Recommendation, Records, Rev, Seq,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 
@@ -18,8 +18,8 @@ fn workspace() -> InWorkspace {
     let mut workspace = fixtures::workspace("w1");
     workspace.name = "entrecampos".into();
     workspace.branch = "entrecampos/kelso".into();
-    workspace.repo_id = "r1".into();
-    let repo = Repo { name: "signalbox".into(), rev: Rev::new(1), ..fixtures::repo("r1") };
+    workspace.project_id = "r1".into();
+    let repo = Project { name: "signalbox".into(), rev: Rev::new(1), ..fixtures::project("r1") };
     let comment = |id: &str, path: &str, created_at_ms| DiffComment {
         id: id.into(),
         workspace_id: "w1".into(),
@@ -37,7 +37,7 @@ fn workspace() -> InWorkspace {
         had: vec![branch("entrecampos/hawick"), branch("entrecampos/melrose")],
     };
     let mut records = HubRecords::default();
-    records.apply_list(Records { repos: vec![repo], workspaces: vec![workspace], comments, ..Records::default() });
+    records.apply_list(Records { projects: vec![repo], workspaces: vec![workspace], comments, ..Records::default() });
     records.apply_notice(HubNotice::Observation(fixtures::observed::branches("w1", branches)));
     records.snapshot().in_workspace(&"w1".into()).unwrap()
 }

@@ -1,4 +1,5 @@
 use protocol::client::listed::SessionRecords;
+use protocol::client::records::Projects;
 use protocol::model::{Records, SessionId};
 use rusqlite::{Row, Transaction};
 
@@ -11,14 +12,38 @@ use super::hub_settings::hub_settings;
 use super::new_workspace_draft::new_workspace_draft;
 use super::proposals::proposals_of;
 use super::replies_heard::replies_heard_of;
-use super::repos::{RepoColumns, repo_from_row};
+use super::repos::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
 use super::sessions::{SessionColumns, session_from_row};
 use super::subagents::subagents_of;
 use super::tool_servers::tool_servers;
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Store, StoreError, current_rev, lock};
 
+fn project_records(tx: &Transaction<'_>) -> rusqlite::Result<Projects> {
+    Ok(Projects {
+        projects: rows(
+            tx,
+            &format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST),
+            project_from_row,
+        )?,
+        repositories: rows(
+            tx,
+            &format!("SELECT {} FROM repositories ORDER BY project_id, position", RepositoryColumns::LIST),
+            repository_from_row,
+        )?,
+    })
+}
+
 impl Store {
+    /// A project added between two reads must appear with its repositories or not at all.
+    pub(crate) fn list_project_records(&self) -> Result<Projects, StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let listed = project_records(&tx)?;
+        tx.commit()?;
+        Ok(listed)
+    }
+
     /// Lists every record in one transaction, so it's everything as of one revision. Each kind is in the order
     /// `protocol` lists them in.
     pub fn list_records(&self) -> Result<Records, StoreError> {
@@ -28,8 +53,10 @@ impl Store {
             rows(&tx, &format!("SELECT {} FROM sessions ORDER BY created_at_ms, id", SessionColumns::LIST), |row| {
                 session_from_row(row).map(|stored| stored.session)
             })?;
+        let Projects { projects, repositories } = project_records(&tx)?;
         let records = Records {
-            repos: rows(&tx, &format!("SELECT {} FROM repos ORDER BY name, id", RepoColumns::LIST), repo_from_row)?,
+            projects,
+            repositories,
             workspaces: rows(
                 &tx,
                 &format!("SELECT {} FROM workspaces ORDER BY created_at_ms, id", WorkspaceColumns::LIST),
@@ -48,7 +75,8 @@ impl Store {
             github_sign_ins: github_sign_ins(&tx)?,
             github_apps: github_apps(&tx)?,
             tool_servers: tool_servers(&tx)?,
-            // Kept in memory rather than here, as `Terminal`, `ModelList` and `HubUpdate` say, so the hub adds them.
+            // The hub adds the records it keeps in memory.
+            providers: Vec::new(),
             terminals: Vec::new(),
             model_lists: Vec::new(),
             hub_update: None,

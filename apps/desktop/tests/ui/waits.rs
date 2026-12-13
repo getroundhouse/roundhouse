@@ -35,18 +35,18 @@ pub(crate) fn hub_reading_github() -> (TestHub, GithubPullRequests, SessionId) {
     let hub = TestHub::builder().scripted_agent().github_script(script).build();
     hub.gh().logged_in("ada", TOKEN);
     hub.connect("setup").unwrap().github_account_connect(GithubToken::new(TOKEN), None).unwrap();
-    let repo = hub.repo("signals");
+    let project = hub.project("signals");
     let url = RepoUrl::try_from("https://github.com/example/project.git".to_string()).unwrap();
     let repository = url.on_github().unwrap();
     let id = GithubRepositoryId::from(format!("R_{repository}"));
     let link = RepoLink::Github { id: id.clone(), by: AddressForm::of(&url) };
-    hub.update_repo(&repo, |r| {
+    hub.update_project(&project, |r| {
         r.origin = RepoOrigin::Linked { path: "/src/signals".into(), url: url.clone() };
         r.link = Linking::Linked { link: link.clone() };
     });
     let said = protocol::fixtures::github_repository_said(repository.as_str());
     hub.observe(Observation::GithubRepository { id, said: Observed::Current { value: said }, rev: Rev::default() });
-    let workspace = hub.workspace(&repo, "ledger");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     (hub, pull_requests, chat)
 }
@@ -168,7 +168,7 @@ fn a_wait_s_line_says_where_its_pull_request_stands_and_stop_calls_it_off(cx: &m
     let client = hub.connect("test").unwrap();
     let mut ui: Ui<'_> = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the repository's address", |_| {
-        client.records().unwrap().repos.iter().any(|repo| repo.origin.url().is_some())
+        client.records().unwrap().projects.iter().any(|project| project.origin.url().is_some())
     });
 
     ui.paste_text(r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#);

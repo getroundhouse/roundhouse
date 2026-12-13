@@ -10,7 +10,7 @@ use crate::browser_sessions::HubBrowser;
 columns! {
     struct SettingsColumns {
         keep_awake, allow_asked_in_full_access, browser_on, computer_on, rev, github_account_id, github_sent,
-        github_left_to_machine, github_set_up,
+        github_left_to_machine, github_set_up,clones,
     }
 }
 
@@ -36,6 +36,7 @@ pub(in super::super) fn hub_settings(conn: &Connection, browser: HubBrowser) -> 
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(HubSettings {
+            clones: Some(json_at(row, c.clones)?.unwrap_or_default()),
             account_defaults: Some(account_defaults),
             keep_awake: row.at(c.keep_awake)?,
             allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),

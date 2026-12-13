@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{RepoId, ToolServer, ToolServerId, ToolSignInId};
+use crate::model::{ProjectId, ToolServer, ToolServerId, ToolSignInId};
 
 crate::tokens!(
     ToolSignInPage,
@@ -56,7 +56,7 @@ pub enum ToolSignInTo {
     /// [`ProjectToolServerAdd`](super::project_tool_servers::ProjectToolServerAdd) says.
     ///
     /// *Not built:* a client that sends it, as `docs/decisions/project-tool-servers.md` says.
-    NewInProject { id: ToolServerId, name: String, url: String, project: RepoId },
+    NewInProject { id: ToolServerId, name: String, url: String, project: ProjectId },
     /// Keeps its ID, its name and its URL.
     Again { id: ToolServerId },
     /// Changes what's given here, and has the server know the person by this sign-in. What's left out stays.

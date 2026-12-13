@@ -132,8 +132,8 @@ fn a_title_as_long_as_one_can_be_gives_way_to_the_button_rather_than_pushing_it_
 ) {
     let long = "word ".repeat(24);
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.update_workspace(&workspace, |w| {
         w.title = Some(Title::typed(&long).unwrap());
         w.title_source = TitleSource::ByHand;

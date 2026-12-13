@@ -20,7 +20,10 @@ impl NewWorkspaceDialog {
         }
         let (hub, agent, records) =
             (self.keeping.hub().clone(), self.base_agent().cloned(), self.offer.models.0.clone());
-        let target = ModelTarget::Project(self.repo.clone());
+        let target = match self.selected_repository() {
+            Some(repository) => ModelTarget::Repository { project: self.project.clone(), repository },
+            None => ModelTarget::Project(self.project.clone()),
+        };
         self.model_lookup.follow(&hub, agent.as_ref(), target, &records, again, cx, |d| &mut d.model_lookup);
     }
 

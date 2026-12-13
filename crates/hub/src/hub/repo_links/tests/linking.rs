@@ -56,7 +56,7 @@ async fn a_project_on_github_that_no_account_can_see_says_it_isnt_linked_and_why
     let (hub, repositories, _, _github) = hub_reading(dir.path(), "https://github.com/example/private").await;
     repositories.set("R_private", "example/private");
     repositories.hide("R_private", true);
-    let why = |hub: &Hub| hub.observation_value::<RepositoryUnlinked>(&"r".into());
+    let why = |hub: &Hub| hub.observation_value::<RepositoryUnlinked>(&"repo-r".into());
 
     let (record, before) = (repo(&hub).link, why(&hub));
     hub.link_repos().await;

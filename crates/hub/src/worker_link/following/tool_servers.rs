@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::RepoId;
+use protocol::model::ProjectId;
 use protocol::worker::ToolServersSet;
 use tokio::sync::watch;
 use tracing::info;
@@ -11,12 +11,12 @@ use crate::tool_servers::{SentToolServers, ServersAsSent};
 pub(in super::super) struct Servers {
     /// With its workspace's project, whose servers are all its worker is sent. `None` for a worker that's sent none:
     /// one that builds a base image, or one that has said it passes on none, as one from before they did says.
-    sent: Option<(watch::Receiver<SentToolServers>, RepoId)>,
+    sent: Option<(watch::Receiver<SentToolServers>, ProjectId)>,
     last: ServersAsSent,
 }
 
 impl Servers {
-    pub(in super::super) fn new(sent: watch::Receiver<SentToolServers>, project: RepoId) -> Self {
+    pub(in super::super) fn new(sent: watch::Receiver<SentToolServers>, project: ProjectId) -> Self {
         Self { sent: Some((sent, project)), last: ServersAsSent::default() }
     }
 

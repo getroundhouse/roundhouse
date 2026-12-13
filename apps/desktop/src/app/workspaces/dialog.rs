@@ -1,6 +1,6 @@
 use gpui_kit::{App, AppContext as _, Context, Entity, WeakEntity, Window};
 use protocol::capability::approvals::ApprovalMode;
-use protocol::model::{RepoId, WorkspaceId};
+use protocol::model::{ProjectId, WorkspaceId};
 
 use super::made::GivenBack;
 use crate::app::AppView;
@@ -8,25 +8,30 @@ use crate::new_workspace::{self, DialogEvent, Keeping, ModelsOffered, NewWorkspa
 
 impl AppView {
     /// Does nothing while another dialog is open. It opens while a workspace is being made, and its Create waits.
-    pub fn open_new_workspace(&mut self, repo: RepoId, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_new_workspace(&mut self, project: ProjectId, window: &mut Window, cx: &mut Context<Self>) {
         if look::dialog_open(window, cx) {
             return;
         }
-        let dialog = self.dialog(repo.clone(), window, cx);
+        let dialog = self.dialog(project.clone(), window, cx);
         let offer = self.offer();
         dialog.update(cx, |dialog, cx| {
-            dialog.set_repo(repo, cx);
+            dialog.set_project(project, cx);
             dialog.set_offer(offer, cx);
         });
         new_workspace::open(&dialog, closed(cx.weak_entity()), window, cx);
     }
 
-    fn dialog(&mut self, repo: RepoId, window: &mut Window, cx: &mut Context<Self>) -> Entity<NewWorkspaceDialog> {
+    fn dialog(
+        &mut self,
+        project: ProjectId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<NewWorkspaceDialog> {
         if let Some(dialog) = &self.new_workspace {
             return dialog.clone();
         }
         let (offer, keeping) = (self.offer(), Keeping::new(self.linked.clone()));
-        let dialog = cx.new(|cx| NewWorkspaceDialog::new(repo, offer, keeping, window, cx));
+        let dialog = cx.new(|cx| NewWorkspaceDialog::new(project, offer, keeping, window, cx));
         if let Some(kept) = self.feed().and_then(|feed| feed.snapshot().new_workspace_draft().cloned()) {
             dialog.update(cx, |dialog, cx| dialog.take_kept(kept, window, cx));
         }
@@ -56,9 +61,10 @@ impl AppView {
     }
 
     fn offer(&self) -> Offer {
-        let repos = self.records.repos().iter().map(|repo| (repo.id.clone(), repo.name.clone())).collect();
+        let projects =
+            self.records.projects().iter().map(|project| (project.id.clone(), project.name.clone())).collect();
         let models = ModelsOffered(self.records.clone());
-        Offer { repos, can_create: self.can_create(), agents: self.records.agents().clone(), models }
+        Offer { projects, can_create: self.can_create(), agents: self.records.agents().clone(), models }
     }
 
     /// Gives the new workspace dialog what it offers and its kept draft, once the window can be updated, since this can

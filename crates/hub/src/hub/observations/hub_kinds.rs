@@ -1,4 +1,4 @@
-use protocol::model::{Observation, ObservationKey, Observed, ReleaseOffer, Rev};
+use protocol::model::{Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, ReleaseOffer, Rev};
 
 use super::keepers::Unkept;
 use super::kept::Table;
@@ -26,5 +26,29 @@ impl Kind for ReleaseOffered {
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
         &mut tables.release_offered
+    }
+}
+
+/// A name can refer to a different provider after the hub starts again.
+pub(crate) struct ProviderDeclared;
+
+impl Kind for ProviderDeclared {
+    type Of = ProviderName;
+    type Value = ProviderDeclaration;
+
+    const FORM: Form = Form { table: "provider_declared", version: 1 };
+    const IN_MEMORY_ALONE: bool = true;
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(name: &ProviderName, declaration: Observed<ProviderDeclaration>, rev: Rev) -> Option<Observation> {
+        Some(Observation::ProviderDeclared { name: name.clone(), declaration, rev })
+    }
+
+    fn key(name: &ProviderName) -> Option<ObservationKey> {
+        Some(ObservationKey::ProviderDeclared { name: name.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.provider_declared
     }
 }

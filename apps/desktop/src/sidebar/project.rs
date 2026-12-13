@@ -7,7 +7,7 @@ use gpui_kit::{
     Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, radians,
 };
 use look::{Hand as _, IconSizing as _, Typeset as _};
-use protocol::model::{Repo, RepoId, WorkspaceId};
+use protocol::model::{Project, ProjectId, WorkspaceId};
 
 use super::drag::{Dragged, Dragging};
 use super::{ROW_PAD, ROW_SIZE, has_line, lists, needs_a_look, row_icon};
@@ -17,26 +17,26 @@ use crate::app::AppView;
 /// agents are doing isn't about the person.
 pub(super) fn row(
     app: &AppView,
-    repo: &Repo,
+    project: &Project,
     collapsed: bool,
     out: f32,
     window: &Window,
     cx: &mut Context<AppView>,
 ) -> AnyElement {
-    let toggled = repo.id.clone();
-    let group = SharedString::from(format!("project-{}", repo.id));
-    let empty = !app.records().workspaces().iter().any(|w| w.repo_id == repo.id && has_line(w));
+    let toggled = project.id.clone();
+    let group = SharedString::from(format!("project-{}", project.id));
+    let empty = !app.records().workspaces().iter().any(|w| w.project_id == project.id && has_line(w));
     let (text, muted, faint) = {
         let colors = look::colors(cx);
         (colors.text, colors.text_muted, colors.text_faint)
     };
     let chevron = (!empty).then(|| chevron(collapsed, out, group.clone(), faint, window));
-    let its = app.records().workspaces().iter().filter(|w| w.repo_id == repo.id && lists(w));
+    let its = app.records().workspaces().iter().filter(|w| w.project_id == project.id && lists(w));
     let to_look_at = if collapsed { its.filter(|w| needs_a_look(app, w, cx)).count() } else { 0 };
     let name_color = if to_look_at > 0 { text } else { muted };
     let name = div().min_w_0().truncate().typeset(look::Type::Body, window).emphasis().text_color(name_color);
-    let to_look_at = (to_look_at > 0).then(|| needing_a_look(&repo.id, to_look_at));
-    let (dragged, this) = (Dragged(repo.id.clone()), cx.weak_entity());
+    let to_look_at = (to_look_at > 0).then(|| needing_a_look(&project.id, to_look_at));
+    let (dragged, this) = (Dragged(project.id.clone()), cx.weak_entity());
     h_flex()
         .id(ElementId::Name(group.clone()))
         .group(group)
@@ -52,7 +52,7 @@ pub(super) fn row(
         })
         .when(!empty, |row| {
             row.role(Role::Button)
-                .aria_label(repo.name.clone())
+                .aria_label(project.name.clone())
                 .aria_expanded(!collapsed)
                 .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
         })
@@ -62,19 +62,24 @@ pub(super) fn row(
         .gap(look::Space::Small)
         .child(row_icon(IconName::Folder, faint, window))
         .child(
-            h_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(name.child(repo.name.clone())).children(chevron),
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(look::Space::XSmall)
+                .child(name.child(project.name.clone()))
+                .children(chevron),
         )
         .children(to_look_at)
-        .child(new_workspace(app, repo, cx))
+        .child(new_workspace(app, project, cx))
         .test_support()
         .into_any_element()
 }
 
-fn new_workspace(app: &AppView, repo: &Repo, cx: &mut Context<AppView>) -> look::Button {
-    let new_in = repo.id.clone();
-    let creating = app.busy.creating_in() == Some(&repo.id);
+fn new_workspace(app: &AppView, project: &Project, cx: &mut Context<AppView>) -> look::Button {
+    let new_in = project.id.clone();
+    let creating = app.busy.creating_in() == Some(&project.id);
     look::icon_button(
-        ElementId::Name(format!("new-in-{}", repo.id).into()),
+        ElementId::Name(format!("new-in-{}", project.id).into()),
         look::ButtonKind::Quiet,
         look::ControlSize::Small,
         IconName::Plus,
@@ -87,10 +92,10 @@ fn new_workspace(app: &AppView, repo: &Repo, cx: &mut Context<AppView>) -> look:
     .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
 }
 
-fn needing_a_look(repo: &RepoId, count: usize) -> look::Count {
+fn needing_a_look(project: &ProjectId, count: usize) -> look::Count {
     let says = if count == 1 { "1 workspace needs a look".into() } else { format!("{count} workspaces need a look") };
     look::count(look::CountKind::NeedsALook, count)
-        .said(ElementId::Name(format!("project-needs-a-look-{repo}").into()), says)
+        .said(ElementId::Name(format!("project-needs-a-look-{project}").into()), says)
 }
 
 /// Shows under the pointer, so it's plain a press collapses the project, and while it's collapsed, so it isn't taken
@@ -103,19 +108,19 @@ fn chevron(collapsed: bool, out: f32, group: SharedString, color: Hsla, window: 
 }
 
 impl AppView {
-    pub(crate) fn toggle_project(&mut self, repo: &RepoId, cx: &mut Context<Self>) {
-        self.sidebar.folding.insert(repo.clone());
+    pub(crate) fn toggle_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+        self.sidebar.folding.insert(project.clone());
         crate::settings::change(cx, |settings| {
-            if !settings.collapsed_projects.remove(repo) {
-                settings.collapsed_projects.insert(repo.clone());
+            if !settings.collapsed_projects.remove(project) {
+                settings.collapsed_projects.insert(project.clone());
             }
         });
     }
 
     pub(crate) fn show_in_sidebar(&mut self, workspace: &WorkspaceId, cx: &mut Context<Self>) {
-        let Some(repo) = self.records().workspace(workspace).map(|w| w.repo_id.clone()) else { return };
-        if crate::settings::get(cx).collapsed_projects.contains(&repo) {
-            self.toggle_project(&repo, cx);
+        let Some(project) = self.records().workspace(workspace).map(|w| w.project_id.clone()) else { return };
+        if crate::settings::get(cx).collapsed_projects.contains(&project) {
+            self.toggle_project(&project, cx);
         }
     }
 
@@ -130,7 +135,7 @@ impl AppView {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn saved_project_order(cx: &gpui_kit::App) -> Vec<RepoId> {
+    pub fn saved_project_order(cx: &gpui_kit::App) -> Vec<ProjectId> {
         crate::settings::get(cx).project_order
     }
 }

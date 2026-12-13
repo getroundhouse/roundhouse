@@ -3,10 +3,10 @@ use protocol::model::{Level, Observation, ObservationKey, Rev};
 
 use super::file::{self, Row, Write};
 use super::github_kinds::{
-    GithubAppBot, GithubAppSaid, GithubProfile, GithubRepository, GithubUsername, InstalledOn, RepositoryReach,
-    RepositoryUnlinked,
+    GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
+    RepositoryReach, RepositoryUnlinked,
 };
-use super::hub_kinds::ReleaseOffered;
+use super::hub_kinds::{ProviderDeclared, ReleaseOffered};
 use super::keepers::Keeper;
 use super::kept::{Changed, Step, Table};
 use super::kinds::{
@@ -29,6 +29,7 @@ pub(crate) struct Tables {
     pub(super) workspace_branches: Table<WorkspaceBranches>,
     pub(super) workspace_worker_build: Table<WorkspaceWorkerBuild>,
     pub(super) repository_reach: Table<RepositoryReach>,
+    pub(super) github_owner_picture: Table<GithubOwnerPicture>,
     pub(super) github_repository: Table<GithubRepository>,
     pub(super) repository_unlinked: Table<RepositoryUnlinked>,
     pub(super) github_username: Table<GithubUsername>,
@@ -43,6 +44,7 @@ pub(crate) struct Tables {
     pub(super) session_tool_servers: Table<SessionToolServers>,
     pub(super) session_cache: Table<SessionCache>,
     pub(super) wait_read: Table<WaitRead>,
+    pub(super) provider_declared: Table<ProviderDeclared>,
     pub(super) release_offered: Table<ReleaseOffered>,
     pub(super) child_worktree_branches: Table<ChildWorktreeBranches>,
     pub(super) github_profile: Table<GithubProfile>,
@@ -126,7 +128,7 @@ impl<K: Kind> AnyTable for Table<K> {
 
 impl Tables {
     /// Each kind's table, the one list of every kind the store keeps.
-    pub(super) fn each(&mut self) -> [&mut dyn AnyTable; 26] {
+    pub(super) fn each(&mut self) -> [&mut dyn AnyTable; 28] {
         let Tables {
             workspace_lines,
             workspace_changes,
@@ -137,6 +139,7 @@ impl Tables {
             workspace_branches,
             workspace_worker_build,
             repository_reach,
+            github_owner_picture,
             github_repository,
             repository_unlinked,
             github_username,
@@ -151,6 +154,7 @@ impl Tables {
             session_tool_servers,
             session_cache,
             wait_read,
+            provider_declared,
             release_offered,
             child_worktree_branches,
             github_profile,
@@ -165,6 +169,7 @@ impl Tables {
             workspace_branches,
             workspace_worker_build,
             repository_reach,
+            github_owner_picture,
             github_repository,
             repository_unlinked,
             github_username,
@@ -179,6 +184,7 @@ impl Tables {
             session_tool_servers,
             session_cache,
             wait_read,
+            provider_declared,
             release_offered,
             child_worktree_branches,
             github_profile,

@@ -2,12 +2,12 @@ use client_core::FileToSend;
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, NewWorkspaceDraftToKeep, RepoId};
+use protocol::model::{AgentKind, ModelName, NewWorkspaceDraftToKeep, ProjectId};
 use protocol::prompt::{Prompt, says_or_carries};
 
 #[derive(Debug)]
 pub struct Request {
-    pub repo: RepoId,
+    pub project: ProjectId,
     /// Sent once the workspace is made, unless [`Request::has_prompt`] says there's nothing. Its files are the ones
     /// the dialog had, to give back.
     pub prompt: Prompt<FileToSend>,
@@ -27,7 +27,7 @@ impl Request {
     /// The hub refuses any file it carries, since only the dialog gives the hub its files.
     #[cfg(any(test, feature = "testing"))]
     pub fn new(
-        repo: RepoId,
+        project: ProjectId,
         prompt: Prompt<FileToSend>,
         agent: AgentKind,
         (model, effort): (Option<ModelName>, Option<Effort>),
@@ -35,7 +35,8 @@ impl Request {
     ) -> Self {
         let made_of = NewWorkspaceDraftToKeep {
             agent: Some(agent),
-            repo_id: Some(repo.clone()),
+            repository_id: None,
+            project_id: Some(project.clone()),
             text: prompt.text.clone(),
             files: prompt.files.iter().map(|file| file.attachment.id.clone()).collect(),
             model: model.clone(),
@@ -43,7 +44,7 @@ impl Request {
             mode,
         };
         let coming_back = Vec::new();
-        Self { repo, prompt, coming_back, agent, model, effort, mode, made_of }
+        Self { project, prompt, coming_back, agent, model, effort, mode, made_of }
     }
 
     pub fn has_prompt(&self) -> bool {

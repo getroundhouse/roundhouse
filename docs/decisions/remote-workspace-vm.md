@@ -3,7 +3,7 @@
 **Status:** Decided, not built.
 **First recorded:** 2026-11-11, in #604.
 
-Each remote workspace runs in its own VM, made from its repository's newest base image and destroyed when the workspace is archived. A base image is a VM that a script in the repository has set up, with its tools installed and its caches warm, so a new workspace starts with a warm build.
+Each remote workspace runs in its own VM, made from its project's newest base image and destroyed when the workspace is archived. A base image is a VM that a script in the repository has set up, with its tools installed and its caches warm, so a new workspace starts with a warm build.
 
 ## Chosen over
 

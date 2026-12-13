@@ -68,8 +68,8 @@ fn what_a_chat_couldn_t_read_or_find_while_catching_up_is_asked_again_once_it_ha
     };
     let hub = TestHub::new();
     hub.attachments().add(shot.id.clone(), crate::attachments::png());
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     // Far more events than a chat loads to start with, so the whole chat is searched at the hub. What's found is beside
     // the picture, so the chat stays where the picture is drawn.
     let mut events = Vec::new();
@@ -114,8 +114,8 @@ fn shown_text(ui: &Ui<'_>) -> Option<String> {
 #[gpui_kit::test]
 fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec!["notes.txt".into()], folders: Vec::new(), truncated: false });
     hub.set_worktree_file("notes.txt", FileContents::Text { text: "read at last\n".into(), version: None });
@@ -175,7 +175,8 @@ fn a_draft_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_
 fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has_caught_up(cx: &mut TestAppContext) {
     let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
     let shot = kept_shot(&hub);
-    let draft = NewWorkspaceDraft { repo_id: Some(hub.repos()[0].id.clone()), files: vec![shot], ..Default::default() };
+    let draft =
+        NewWorkspaceDraft { project_id: Some(hub.projects()[0].id.clone()), files: vec![shot], ..Default::default() };
     hub.set_new_workspace_draft(&draft);
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     hub.wire().hangs_up_reading.arm();
@@ -195,8 +196,8 @@ fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has
 #[gpui_kit::test]
 fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.update_session(&chat, |s| s.agent = AgentKind::Codex);
     hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
@@ -218,8 +219,8 @@ fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_u
 #[gpui_kit::test]
 fn the_dialog_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());

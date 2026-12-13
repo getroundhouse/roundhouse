@@ -35,7 +35,7 @@ fn asked() -> Vec<ClientRequest> {
     let settings = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
     let draft = NewWorkspaceDraftToKeep { text: "Next".into(), ..NewWorkspaceDraftToKeep::default() };
     vec![
-        records::RepoList.into_request(),
+        records::ProjectList.into_request(),
         workspaces::WorkspaceList { include_archived: true }.into_request(),
         workspaces::WorkspaceRename { id: "w".into(), title: "Renamed".into() }.into_request(),
         comments::CommentList { workspace_id: "w".into() }.into_request(),

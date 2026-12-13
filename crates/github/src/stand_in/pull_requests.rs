@@ -253,6 +253,7 @@ impl Set {
     fn pull_request(&self, number: u64) -> Option<Value> {
         let head = self.head(number);
         let mut pr = self.states.get(&number)?.json(number, &head);
+        pr["url"] = json!(format!("https://github.com/{}/pull/{number}", self.named()));
         if let Some(checked) = self.checks.get(&number) {
             checked.put_in(&mut pr, &head);
         }
@@ -275,7 +276,7 @@ impl Set {
             .filter(|(number, _)| self.from.get(number).map_or("branch", String::as_str) == branch)
             .map(|(number, state)| {
                 let state = if *state == PullRequestState::Merged { "MERGED" } else { "OPEN" };
-                json!({"number": number, "url": format!("https://github.com/example/project/pull/{number}"),
+                json!({"number": number, "url": format!("https://github.com/{}/pull/{number}",self.named()),
                     "state": state, "headRefOid": self.head(*number),
                     "headRepository": {"nameWithOwner": self.named()},
                     "baseRepository": {"nameWithOwner": self.named()}})

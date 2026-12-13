@@ -8,8 +8,8 @@ use parking_lot::Mutex;
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::model::{
     AttachmentId, DiffComment, FileContents, Follow, GitDiff, InstanceId, Linking, Observation, Observed,
-    OwnPullRequestDetail, OwnPullRequestSaid, Proposal, ProposalRevision, Repo, RepoId, RepoOrigin, Rev, Subagent,
-    Terminal, TerminalId, Workspace, WorkspaceId, WorktreeFiles,
+    OwnPullRequestDetail, OwnPullRequestSaid, Project, ProjectId, Proposal, ProposalRevision, RepoOrigin, Rev,
+    Subagent, Terminal, TerminalId, Workspace, WorkspaceId, WorktreeFiles,
 };
 use protocol::provider::WorkerEnvironment;
 use protocol::terminal::TerminalSize;
@@ -223,11 +223,11 @@ impl TestHub {
         );
     }
 
-    /// Adds a repository with a local checkout origin.
-    pub fn repo(&self, name: &str) -> RepoId {
-        let id = self.chosen.repo();
+    /// Adds a project whose repository has a local checkout.
+    pub fn project(&self, name: &str) -> ProjectId {
+        let id = self.chosen.project();
         let created_at_ms = self.chosen.time();
-        let repo = Repo {
+        let project = Project {
             id: id.clone(),
             name: name.to_string(),
             origin: RepoOrigin::Checkout { path: format!("/src/{name}") },
@@ -236,30 +236,35 @@ impl TestHub {
             rev: Rev::default(),
             tool_servers: None,
         };
-        self.add_repo(&repo);
+        self.add_project(&project);
         id
     }
 
-    fn add_repo(&self, repo: &Repo) -> Repo {
-        self.hub.seed_repo(repo).unwrap()
+    fn add_project(&self, project: &Project) -> Project {
+        self.hub.seed_project(project).unwrap()
     }
 
-    pub fn update_repo(&self, id: &RepoId, edit: impl FnOnce(&mut Repo)) -> Repo {
-        let mut repo = self.hub.store().get_repo(id).unwrap();
-        edit(&mut repo);
-        self.add_repo(&repo)
+    pub fn update_project(&self, id: &ProjectId, edit: impl FnOnce(&mut Project)) -> Project {
+        let mut project = self.hub.store().get_project(id).unwrap();
+        edit(&mut project);
+        self.add_project(&project)
     }
 
-    pub fn repos(&self) -> Vec<Repo> {
-        self.hub.store().list_repos().unwrap()
+    pub fn projects(&self) -> Vec<Project> {
+        self.hub.store().list_projects().unwrap()
+    }
+
+    pub fn repositories(&self) -> Vec<protocol::model::Repository> {
+        self.hub.store().list_repositories().unwrap()
     }
 
     /// Adds a ready workspace with completed setup, and initializes its stand-in worker.
-    pub fn workspace(&self, repo: &RepoId, name: &str) -> WorkspaceId {
+    pub fn workspace(&self, project: &ProjectId, name: &str) -> WorkspaceId {
         let (id, port_base) = self.chosen.workspace();
         let created_at_ms = self.chosen.time();
         let workspace = Workspace {
-            repo_id: repo.clone(),
+            repository_id: None,
+            project_id: project.clone(),
             name: name.to_string(),
             branch: name.into(),
             base_ref: Some("origin/main".to_string()),
@@ -275,8 +280,8 @@ impl TestHub {
     }
 
     fn add_workspace(&self, workspace: &Workspace) -> Workspace {
-        let repo = self.hub.store().get_repo(&workspace.repo_id).ok();
-        let placement = placement_for(repo.as_ref());
+        let project = self.hub.store().get_project(&workspace.project_id).ok();
+        let placement = placement_for(project.as_ref());
         let _ = self.registry.worker(&workspace.instance_id);
         let stored = self.hub.seed_workspace(workspace, &placement).unwrap();
         self.seed_empty_pull_request(&stored.id);
@@ -351,8 +356,8 @@ impl TestHub {
     }
 }
 
-fn placement_for(repo: Option<&Repo>) -> WorkspacePlacement {
-    match repo.map(|r| &r.origin) {
+fn placement_for(project: Option<&Project>) -> WorkspacePlacement {
+    match project.map(|r| &r.origin) {
         Some(RepoOrigin::Checkout { path } | RepoOrigin::Linked { path, .. }) => {
             WorkspacePlacement::local_checkout(path)
         }

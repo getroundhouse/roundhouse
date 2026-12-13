@@ -83,8 +83,8 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
     // of them would be measured again by the time they're read.
     let hub = TestHub::new();
     let following = hub.following();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let mut events = Vec::new();
     for said in Vec::from_iter(0..420usize).chunks(25) {
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));

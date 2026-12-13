@@ -133,8 +133,8 @@ pub(in crate::scrolling) fn paragraphs(word: &str) -> String {
 
 pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &str) -> (TestHub, Ui<'a>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec!["long.md".to_owned()], folders: Vec::new(), truncated: false });
     hub.set_worktree_file("long.md", FileContents::Text { text: text.to_owned(), version: None });
@@ -155,8 +155,8 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
     details: &str,
 ) -> (TestHub, Ui<'a>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let session = hub.session(&chat).unwrap();
     let option = |label: &str| ProposalOption {

@@ -88,8 +88,8 @@ pub(in crate::gallery) fn followed_pull_request() -> TestHub {
 
 /// Links `focus`'s repository to GitHub, where #182 is open, or queued.
 fn on_github(hub: &TestHub, focus: &WorkspaceId, queued: bool) {
-    let repo = hub.workspaces().into_iter().find(|workspace| workspace.id == *focus).unwrap().repo_id;
-    hub.add_reference(follow_chats::on_github(&hub.link_to_github(&repo), queued));
+    let project = hub.workspaces().into_iter().find(|workspace| workspace.id == *focus).unwrap().project_id;
+    hub.add_reference(follow_chats::on_github(&hub.link_to_github(&project), queued));
 }
 
 /// #182, open, with this many required checks passed and still running.
@@ -248,7 +248,7 @@ pub(in crate::gallery) fn news_queued_during_an_approval() -> TestHub {
     let chat = hub.last_session_id().unwrap();
     hub.update_session(&chat, |session| session.queued = vec![follow_chats::queued(1)]);
     // So the chip has where #182 stands on GitHub.
-    let roundhouse = hub.repos().into_iter().find(|repo| repo.name == "roundhouse").unwrap();
+    let roundhouse = hub.projects().into_iter().find(|repo| repo.name == "roundhouse").unwrap();
     let repository = hub.link_to_github(&roundhouse.id);
     hub.add_reference(follow_chats::on_github(&repository, false));
     hub

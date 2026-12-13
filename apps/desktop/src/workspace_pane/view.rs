@@ -188,6 +188,14 @@ impl WorkspacePane {
         });
         let said = workspace_card::Said::of(self.shown.all(), self.workspace(), &self.linked.hub_version(), &warnings);
         let title = workspace_card::card(title, said, open_git);
+        let records = self.shown.all();
+        let repository = self
+            .workspace()
+            .repository_id
+            .as_ref()
+            .and_then(|id| records.repository(id))
+            .map(|r| records.repository_label(r).to_owned())
+            .or_else(|| records.project(&self.workspace().project_id).map(|p| p.name.clone()));
         let branch = words().text_color(muted).child(self.workspace().branch.to_string());
         let base = words().text_color(faint);
         let base = base.child(format!("from {}", self.workspace().base_ref.as_deref().unwrap_or("?")));
@@ -199,6 +207,8 @@ impl WorkspacePane {
             .whitespace_nowrap()
             .child(title)
             .child(div().flex_none().child(self.regenerate_title_button(cx)))
+            .child(body.set(div().flex_none().text_color(faint).child("/")))
+            .children(repository.map(|name| body.set(words().text_color(muted).child(name))))
             .child(body.set(div().flex_none().text_color(faint).child("/")))
             .child(code.set(branch))
             .child(detail.set(base))

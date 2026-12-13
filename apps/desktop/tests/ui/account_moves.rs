@@ -51,8 +51,8 @@ fn under_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AccountId, AccountId
     let client = hub.connect("test").unwrap();
     let work = connected(&client, "Work", "work-token");
     let personal = connected(&client, "Personal", "personal-token");
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.paste_text("say:hello");
@@ -172,8 +172,8 @@ fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut Tes
         client.account_set_reserve(account, Some(Reserve::ALL)).unwrap();
     }
     client.account_set_automatic(AgentKind::Claude).unwrap();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.paste_text("say:hello");

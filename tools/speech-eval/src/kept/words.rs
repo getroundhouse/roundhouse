@@ -119,7 +119,7 @@ mod tests {
     /// first. It's still open, as a hub's is.
     fn hub_with(path: &Path, words: &[&str]) -> Store {
         let store = Store::open(path, &path.with_extension("backups"), HubBrowser::CantRun).unwrap();
-        store.add_repo(&"r".into(), "repo", "/repo", 0).unwrap();
+        store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 0).unwrap();
         store.insert_workspace(&fixtures::workspace("w"), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
         let session = fixtures::session("s");
         store.insert_session(&StoredSession { session, agent_session_id: None, agent_opened: false }, None).unwrap();

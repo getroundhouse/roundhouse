@@ -59,8 +59,8 @@ impl<'a> Phone<'a> {
 
 /// A repository with one ready workspace in it.
 pub(crate) fn a_workspace(hub: &TestHub) -> Workspace {
-    let repo = hub.repo("signals");
-    let id = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let id = hub.workspace(&project, "ledger");
     hub.workspace_record(&id)
 }
 

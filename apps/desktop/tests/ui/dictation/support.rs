@@ -29,10 +29,10 @@ pub(super) fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> 
 
 pub(super) fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Asked) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| !ui.view().records().repos().is_empty());
+    ui.wait("the repository", |ui| !ui.view().records().projects().is_empty());
     (hub, ui, asked)
 }
 

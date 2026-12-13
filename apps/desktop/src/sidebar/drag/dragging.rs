@@ -6,7 +6,7 @@ use gpui_kit::{
     ParentElement as _, Pixels, Render, Styled as _, TestSupportExt as _, Window, div, point, px,
 };
 use look::motion::ScrollingOn;
-use protocol::model::{Repo, RepoId};
+use protocol::model::{Project, ProjectId};
 
 use super::super::fold::Drawn;
 use super::super::{GROUP_GAP, Heights, Kept, LIST_PAD, Line, LineId};
@@ -20,16 +20,16 @@ const AROUND: look::Space = look::Space::XSmall;
 const NEAR_THE_EDGE: Pixels = px(24.0);
 
 /// Those `order` names first, then any it doesn't, such as one added since, in the hub's order.
-pub(in super::super) fn ordered(repos: &[Repo], order: &[RepoId]) -> Vec<usize> {
-    let place = |repo: &Repo| order.iter().position(|id| *id == repo.id).unwrap_or(usize::MAX);
-    let mut ordered: Vec<usize> = (0..repos.len()).collect();
-    ordered.sort_by_key(|&at| place(&repos[at]));
+pub(in super::super) fn ordered(projects: &[Project], order: &[ProjectId]) -> Vec<usize> {
+    let place = |project: &Project| order.iter().position(|id| *id == project.id).unwrap_or(usize::MAX);
+    let mut ordered: Vec<usize> = (0..projects.len()).collect();
+    ordered.sort_by_key(|&at| place(&projects[at]));
     ordered
 }
 
 /// The app can show several hubs, so the projects `saved` names that aren't in `dragged` keep their order after it.
-pub(in super::super) fn merged(dragged: Vec<RepoId>, saved: &[RepoId]) -> Vec<RepoId> {
-    let others: Vec<RepoId> = saved.iter().filter(|id| !dragged.contains(id)).cloned().collect();
+pub(in super::super) fn merged(dragged: Vec<ProjectId>, saved: &[ProjectId]) -> Vec<ProjectId> {
+    let others: Vec<ProjectId> = saved.iter().filter(|id| !dragged.contains(id)).cloned().collect();
     [dragged, others].concat()
 }
 
@@ -37,14 +37,14 @@ pub(in super::super) fn merged(dragged: Vec<RepoId>, saved: &[RepoId]) -> Vec<Re
 pub(in super::super) fn groups(
     resting: &[Line],
     places: &[Pixels],
-    id: impl Fn(usize) -> RepoId,
+    id: impl Fn(usize) -> ProjectId,
     heights: Heights,
-) -> Vec<(RepoId, Range<Pixels>)> {
+) -> Vec<(ProjectId, Range<Pixels>)> {
     let rows = resting.iter().enumerate().filter_map(|(at, line)| match *line {
-        Line::Repo(repo) => Some((id(repo), at)),
+        Line::Project(project) => Some((id(project), at)),
         Line::Heading | Line::Workspace(_) | Line::Creating(_) => None,
     });
-    let reach = |(id, row): (RepoId, usize)| {
+    let reach = |(id, row): (ProjectId, usize)| {
         let last = with_its_workspaces(resting, row, |&line| line).end - 1;
         (id, places[row]..places[last] + resting[last].height(heights))
     };
@@ -69,7 +69,7 @@ pub(in super::super) fn slot(groups: &[Range<Pixels>], dragged: usize, top: Pixe
     stack(others, groups[0].start).iter().filter(|reach| middle(reach) <= top).count()
 }
 
-pub(in super::super) struct Dragged(pub(in super::super) RepoId);
+pub(in super::super) struct Dragged(pub(in super::super) ProjectId);
 
 /// A drag of a project shows nothing under the pointer, since the project's own lines follow it.
 impl Render for Dragged {
@@ -79,10 +79,10 @@ impl Render for Dragged {
 }
 
 pub(crate) struct Dragging {
-    pub(in super::super) project: RepoId,
+    pub(in super::super) project: ProjectId,
     pub(super) grip: Pixels,
     /// Saved once it's let go, so the settings change once for a drag.
-    pub(super) order: Option<Vec<RepoId>>,
+    pub(super) order: Option<Vec<ProjectId>>,
     /// Its row's top, down the list. `None` until the pointer moves.
     pub(super) top: Option<Pixels>,
     pub(super) held: bool,
@@ -92,7 +92,7 @@ pub(crate) struct Dragging {
 }
 
 impl Dragging {
-    pub(in super::super) fn held(project: RepoId, grip: Pixels) -> Self {
+    pub(in super::super) fn held(project: ProjectId, grip: Pixels) -> Self {
         let scrolling = ScrollingOn::default();
         Self { project, grip, order: None, top: None, held: true, pointer: None, scrolling }
     }
@@ -122,7 +122,7 @@ pub(in super::super) fn surface(cx: &App) -> AnyElement {
 }
 
 impl Kept {
-    pub(in super::super) fn project_order<'a>(&'a self, settings: &'a Settings) -> &'a [RepoId] {
+    pub(in super::super) fn project_order<'a>(&'a self, settings: &'a Settings) -> &'a [ProjectId] {
         let dragged = self.dragging.as_ref().and_then(|dragging| dragging.order.as_deref());
         dragged.unwrap_or(&settings.project_order)
     }
@@ -193,9 +193,9 @@ impl AppView {
         let (project, top) = (dragging.project.clone(), dragging.top);
         let rest = self.sidebar.groups.iter().find(|(id, _)| *id == project).map(|(_, reach)| reach.start);
         let (Some(top), Some(rest)) = (top, rest) else { return };
-        let workspaces = self.records().workspaces().iter().filter(|w| w.repo_id == project);
+        let workspaces = self.records().workspaces().iter().filter(|w| w.project_id == project);
         let workspaces = workspaces.map(|w| LineId::Workspace(w.id.clone()));
-        let its: Vec<LineId> = iter::once(LineId::Repo(project.clone())).chain(workspaces).collect();
+        let its: Vec<LineId> = iter::once(LineId::Project(project.clone())).chain(workspaces).collect();
         for id in &its {
             self.sidebar.places.slide_back(id, top - rest, cx);
         }
@@ -232,7 +232,7 @@ impl AppView {
         dragging.top = Some(top);
         let to = slot(&reaches, from, top);
         if to != from {
-            let mut order: Vec<RepoId> = groups.iter().map(|(id, _)| id.clone()).collect();
+            let mut order: Vec<ProjectId> = groups.iter().map(|(id, _)| id.clone()).collect();
             let moved = order.remove(from);
             order.insert(to, moved);
             dragging.order = Some(order);

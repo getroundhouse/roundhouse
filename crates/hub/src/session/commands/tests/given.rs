@@ -35,7 +35,7 @@ impl Running {
 
     /// Adds the server `v` to the project `r2`, where the run's workspace is of the project `r`.
     async fn added_elsewhere(&self) {
-        store_of(&self.hub).add_repo(&"r2".into(), "second", "/second", 0).unwrap();
+        store_of(&self.hub).add_project(&"r2".into(), &"repo-r2".into(), "second", "/second", 0).unwrap();
         add_to_project(tool_servers_of(&self.hub), "r2", with_key("v", "Zulip", "made-up")).unwrap();
         settled(&self.live).await;
     }

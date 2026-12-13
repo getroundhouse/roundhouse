@@ -4,7 +4,7 @@
 use protocol::client::tool_sign_ins::ToolSignInTo;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    RepoId, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId, ToolSignInStatus,
+    ProjectId, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId, ToolSignInStatus,
 };
 use protocol::worker::TokenNumber;
 use tool_sign_in::{Registration, SignedIn};
@@ -192,14 +192,19 @@ impl ToolServers {
         id: ToolServerId,
         name: &str,
         url: &str,
-        project: Option<RepoId>,
+        project: Option<ProjectId>,
     ) -> Result<SigningIn, ApiError> {
         let (name, url) = (ToolServerName::typed(name)?, ToolServerUrl::typed(url)?);
         self.free_for_new(&id, &name, project.as_ref())?;
         Ok(SigningIn { to: To::New { id, name, project }, url, before: None })
     }
 
-    fn free_for_new(&self, id: &ToolServerId, name: &ToolServerName, project: Option<&RepoId>) -> Result<(), ApiError> {
+    fn free_for_new(
+        &self,
+        id: &ToolServerId,
+        name: &ToolServerName,
+        project: Option<&ProjectId>,
+    ) -> Result<(), ApiError> {
         if self.store.tool_server(id)?.is_some() {
             return Err(ApiError::new(ErrorCode::Conflict, "the hub has that MCP server already"));
         }

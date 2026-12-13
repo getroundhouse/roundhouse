@@ -1,23 +1,25 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use client_core::Hub;
-use client_core::add_project::{AddProject, Ask, Pause, Stepped, Toward, Turn, accounts_connected};
+use client_core::add_project::{AddProject, Ask, Pause, PickedRepository, Stepped, Toward, Turn, accounts_connected};
 use client_core::records::Snapshot;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{App, AppContext as _, Context, Entity, ScrollStrategy, Subscription, UniformListScrollHandle, Window};
-use protocol::model::GithubRepositoryId;
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, PathPromptOptions, ScrollStrategy, Subscription, UniformListScrollHandle,
+    Window,
+};
+use protocol::client::records::{AddTo, CheckProjectFolder, ProjectFolder, ProjectProgress, RepositoryChoice};
+use protocol::model::{CloneSettings, ProjectId};
 
 use super::drawn;
 
 const SEARCH: &str = "Search your repositories on GitHub";
-/// An address of the kind it takes.
-const ADDRESS: &str = "https://gitlab.com/owner/repository.git";
-
 pub(crate) type InPlace = Rc<dyn Fn(&mut Window, &mut App)>;
 
 pub(crate) struct Opened {
-    /// `None` on another machine's hub.
-    pub(crate) folder: Option<InPlace>,
+    pub(crate) local: bool,
+    pub(crate) project: Option<ProjectId>,
     pub(crate) connect: InPlace,
 }
 
@@ -27,7 +29,12 @@ pub(crate) struct Adding {
     pub(super) records: Snapshot,
     pub(super) state: AddProject,
     pub(super) search: Entity<InputState>,
-    pub(super) address: Entity<InputState>,
+    pub(super) name: Entity<InputState>,
+    pub(super) project: Option<ProjectId>,
+    pub(super) clones: Option<CloneSettings>,
+    pub(super) hovered_folder: Option<String>,
+    pub(super) folders: HashMap<String, ProjectFolder>,
+    pub(super) pictures: super::pictures::Pictures,
     pub(super) connect: InPlace,
     /// Moving the pick with the keys keeps the picked row in sight of it.
     pub(super) scroll: UniformListScrollHandle,
@@ -36,13 +43,12 @@ pub(crate) struct Adding {
 
 /// Returns the dialog, which the window tells of the records as they change.
 pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Window, cx: &mut App) -> Entity<Adding> {
-    let Opened { folder, connect } = opened;
     let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
-    let address = cx.new(|cx| InputState::new(window, cx).placeholder(ADDRESS));
-    let fields = (search.clone(), address);
-    let adding = cx.new(|cx| Adding::new(hub, records, connect, fields, cx));
+    let name = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
+    let fields = (search.clone(), name);
+    let adding = cx.new(|cx| Adding::new(hub, records, opened, fields, cx));
     let drawn = adding.clone();
-    look::open_dialog(window, cx, move |_, cx| drawn::dialog(&drawn, folder.clone(), cx));
+    look::open_dialog(window, cx, move |_, cx| drawn::dialog(&drawn, cx));
     // After opening, which focuses the dialog itself.
     search.update(cx, |search, cx| search.focus(window, cx));
     adding
@@ -60,8 +66,8 @@ impl Adding {
     fn new(
         hub: Hub,
         records: Snapshot,
-        connect: InPlace,
-        (search, address): (Entity<InputState>, Entity<InputState>),
+        opened: Opened,
+        (search, name): (Entity<InputState>, Entity<InputState>),
         cx: &mut Context<Self>,
     ) -> Self {
         let searching = cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
@@ -72,16 +78,26 @@ impl Adding {
                 }
             }
         });
-        let typing = cx.subscribe(&address, |this, address, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                let typed = address.read(cx).value().to_string();
-                this.state.address_typed(&typed);
-                cx.notify();
-            }
-        });
+        let typing = cx.subscribe(&name, |_, _, _: &InputEvent, cx| cx.notify());
+        let Opened { local, project, connect } = opened;
+        let clones = local.then(|| records.hub_settings().and_then(|s| s.clones.clone()).unwrap_or_default());
         let (state, first) = AddProject::open(accounts_connected(&records));
         let scroll = UniformListScrollHandle::new();
-        let adding = Self { hub, records, state, search, address, connect, scroll, _typing: [searching, typing] };
+        let adding = Self {
+            hub,
+            records,
+            state,
+            search,
+            name,
+            project,
+            clones,
+            hovered_folder: None,
+            folders: HashMap::new(),
+            pictures: super::pictures::Pictures::default(),
+            connect,
+            scroll,
+            _typing: [searching, typing],
+        };
         if let Some(first) = first {
             adding.ask(first, cx);
         }
@@ -127,18 +143,67 @@ impl Adding {
         .detach();
     }
 
-    /// Empties the address, which would be added in its place.
-    pub(super) fn choose(&mut self, id: GithubRepositoryId, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.choose(id);
-        self.address.update(cx, |address, cx| address.set_value("", window, cx));
+    pub(super) fn toggle(&mut self, row: PickedRepository, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.toggle(row);
+        let suggested = self.state.suggested_name();
+        let placeholder = if suggested.is_empty() { "Project name" } else { suggested };
+        self.name.update(cx, |field, cx| field.set_placeholder(placeholder.to_owned(), window, cx));
         cx.notify();
     }
 
-    /// Says whether it moved, so a key that didn't is left to the search.
-    pub(super) fn step(&mut self, toward: Toward, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(Stepped { at, more }) = self.state.step(toward) else { return false };
-        self.address.update(cx, |address, cx| address.set_value("", window, cx));
-        self.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+    pub(super) fn pick_folder(&mut self, parent: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.clones.is_none() || self.state.adding() {
+            return;
+        }
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: !parent,
+            prompt: Some(if parent { "Choose" } else { "Add" }.into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| {
+                for path in paths {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    let path = path.to_string_lossy().into_owned();
+                    if parent {
+                        this.clones = Some(CloneSettings { managed: false, folder: Some(path) });
+                        cx.notify();
+                        break;
+                    }
+                    let choice = RepositoryChoice::Folder { path };
+                    if !this.state.selected().iter().any(|r| r.choice == choice) {
+                        if let RepositoryChoice::Folder { path } = &choice {
+                            this.read_folder(path.clone(), cx);
+                        }
+                        this.toggle(PickedRepository { name, choice }, window, cx);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn read_folder(&self, path: String, cx: &mut Context<Self>) {
+        let reply = self.hub.ask(CheckProjectFolder { path: path.clone() });
+        cx.spawn(async move |this, cx| {
+            if let Ok(folder) = reply.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    this.folders.insert(path, folder);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn step(&mut self, toward: Toward, cx: &mut Context<Self>) -> bool {
+        let existing = self.project.iter().flat_map(|id| self.records.repositories(id)).collect::<Vec<_>>();
+        let in_project =
+            |id: &protocol::model::GithubRepositoryId| existing.iter().any(|r| r.link.github() == Some(id));
+        let Some(Stepped { at, more }) = self.state.step(toward, in_project) else { return false };
+        self.scroll.scroll_to_item(existing.len() + at + self.state.selected().len(), ScrollStrategy::Nearest);
         if let Some(more) = more {
             self.ask(more, cx);
         }
@@ -146,23 +211,55 @@ impl Adding {
         true
     }
 
-    /// The project is the one already there if it was added before. What fails is said in the dialog.
+    pub(super) fn cancel(&self) {
+        if let Some(id) = self.state.running() {
+            drop(self.hub.ask(ProjectProgress { client_request_id: id.clone(), cancel: true }));
+        }
+    }
+
     pub(super) fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let adding = self.state.add();
+        if self.state.selected().is_empty()
+            && let Some(seen) = self.state.listed().repositories().iter().find(|r| Some(&r.id) == self.state.chosen())
+        {
+            self.state.toggle(PickedRepository {
+                choice: RepositoryChoice::Github { id: seen.id.clone() },
+                name: seen.repository.to_string(),
+            });
+        }
+        let project = if let Some(id) = &self.project {
+            AddTo::Existing { id: id.clone() }
+        } else {
+            let typed = self.name.read(cx).value();
+            let name = if typed.trim().is_empty() { self.state.suggested_name() } else { typed.trim() };
+            AddTo::New { name: name.to_owned() }
+        };
+        let Some(request) = self.state.add(project, self.clones.clone()) else { return };
         cx.notify();
-        let Some(request) = adding else { return };
+        let id = request.client_request_id.clone();
         let reply = self.hub.ask(request);
-        let handle = window.window_handle();
+        let hub = self.hub.clone();
         cx.spawn(async move |this, cx| {
-            let added = reply.recv().await;
-            let _ = handle.update(cx, |_, window, cx| {
-                let shown = this.update(cx, |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
+                if !this.update(cx, |this, _| this.state.running() == Some(&id)).unwrap_or(false) {
+                    break;
+                }
+                let asked = ProjectProgress { client_request_id: id.clone(), cancel: false };
+                let Ok(progress) = hub.ask(asked).recv().await else { break };
+                let _ = this.update(cx, |this, cx| {
+                    this.state.progress(progress);
                     cx.notify();
-                    this.state.added(added).is_some()
                 });
-                if matches!(shown, Ok(true)) {
+            }
+        })
+        .detach();
+        cx.spawn_in(window, async move |this, cx| {
+            let added = reply.recv().await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.state.added(added).is_some() {
                     look::close_dialog(window, cx);
                 }
+                cx.notify();
             });
         })
         .detach();

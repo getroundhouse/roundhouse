@@ -18,7 +18,7 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
     let draw = Box::new(move |within: &Within| {
         GitPage { records: records.clone(), asking: asking.clone(), within: within.clone() }.into_any_element()
     });
-    Page { id: PageId::Git, name: "Git", icon: Lucide::GitBranch, body: Body::Own { about: words::ABOUT, draw } }
+    Page { id: PageId::Git, name: "Git".into(), icon: Lucide::GitBranch, body: Body::Own { about: words::ABOUT, draw } }
 }
 
 #[derive(IntoElement)]

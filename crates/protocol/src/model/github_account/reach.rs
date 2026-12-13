@@ -89,6 +89,14 @@ pub enum GithubRepositoryNameError {
     NotGithubs,
 }
 
+/// Only store and fetch public pictures. A managed account can have a signed URL that would expose its token.
+pub fn public_github_picture(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://avatars.githubusercontent.com/") else { return false };
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    !path.is_empty() && path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b))
+        && (query.is_empty() || query.split('&').all(|pair| matches!(pair.split_once('='), Some(("v"|"s", n)) if !n.is_empty() && n.bytes().all(|b|b.is_ascii_digit()))))
+}
+
 impl GithubRepositoryName {
     pub const fn named(name: &'static str) -> Self {
         assert!(check(name).is_ok(), "that names no repository on GitHub");

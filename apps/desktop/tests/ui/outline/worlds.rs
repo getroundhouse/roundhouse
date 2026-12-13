@@ -68,8 +68,8 @@ fn prose(paragraphs: usize, seed: usize) -> String {
 
 pub(super) fn chat_world(turns: Turns) -> (TestHub, SessionId) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, turns.0);
     (hub, chat)
 }

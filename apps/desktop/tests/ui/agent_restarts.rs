@@ -14,8 +14,8 @@ const RESTART: &str = "session_restart_agent";
 
 fn running(agent: AgentKind, status: SessionStatus) -> (TestHub, SessionId) {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, status, Vec::new());
     let description = agents::descriptions().into_iter().find(|description| description.kind == agent).unwrap();
     hub.update_session(&chat, |session| {

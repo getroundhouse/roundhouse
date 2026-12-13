@@ -76,6 +76,16 @@ All of the following was observed on CLI 2.1.319 with Haiku, except where a row 
 | A one-off call started ahead | At `--effort low`, started and left waiting, it answers in 0.6 to 0.9 s, against 1.6 s when started on demand. Closing its stdin unasked ends it within a second, asking the model nothing. Haiku promised the agent's next step, such as "I'll check the docs right after", until told to end by asking them to wait. Read on 2.1.329 | How the cover line is written, in `agents::claude::process::covering`. Each line comes from a CLI started ahead and asked once, so what it's told never piles up. One is kept ready only while conversation mode is on. A worker that dies leaves none behind, since its stdin closes |
 | Resources | An idle `claude` process used about 305 MB, against 11 MB for the hub and 8 MB for a worker (debug builds) | An idle agent costs far more memory than the hub and worker together |
 
+## Listing models before a prompt
+
+On macOS, Claude Code 2.1.346 answered the `initialize` control request with five entries in `models`, including `default`. Each named a picker value, the resolved model ID, a display name and the supported effort levels. The default and `opus` resolved to the same ID.
+
+This used `--bare`, stream JSON in both directions, a fresh home and a synthetic API key. The CLI answered without calling the stand-in at `ANTHROPIC_BASE_URL`. This leaves open how a subscription login changes the list and how soon a new model appears.
+
+**Listing models can start an MCP server.** On ARM64 Fedora CoreOS 45, the same version ran as an unprivileged user in a Fedora Minimal 45 container under Podman with SELinux enforcing. With only `initialize` sent, the command configured for a test server in `~/.claude.json` ran in an empty folder. With `--bare` it didn't run. Both calls returned five entries.
+
+This used a synthetic API key and an unused loopback port for `ANTHROPIC_BASE_URL`. The container had no network, a read-only root and writable temporary filesystems for the home and `/tmp`. In a separate Fedora Minimal container with the default endpoint and no network, even `--bare` retried remote settings and policy lookups. No answer came before the 12 s cutoff. With the loopback endpoint and no writable home or temporary directory, Claude failed to make a directory under `/tmp`.
+
 ## Which MCP servers an agent gets
 
 Observed on 2.1.330, with servers that say which config they came from, a config directory made for the trial and no prompt sent. Roundhouse's launch flags were left out, but for the streams and `--permission-prompt-tool stdio`.

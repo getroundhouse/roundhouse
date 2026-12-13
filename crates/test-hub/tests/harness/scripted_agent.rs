@@ -12,8 +12,8 @@ const WAIT: Duration = Duration::from_secs(5);
 #[test]
 fn scripted_agent_runs_a_simple_turn_through_real_hub() {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let ws = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws = hub.workspace(&project, "ledger");
     let chat = hub.chat(&ws, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
 
@@ -39,8 +39,8 @@ fn scripted_agent_runs_a_simple_turn_through_real_hub() {
 #[test]
 fn scripted_agent_holds_turn_on_gate_until_opened() {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let ws = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws = hub.workspace(&project, "ledger");
     let chat = hub.chat(&ws, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
 
@@ -72,8 +72,8 @@ fn scripted_agent_holds_turn_on_gate_until_opened() {
 #[test]
 fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let ws = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws = hub.workspace(&project, "ledger");
     let chat = hub.chat(&ws, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
 
@@ -132,8 +132,8 @@ fn scripted_agent_submits_typed_proposal_ask_to_real_hub() {
 #[should_panic(expected = "NothingAfterExit in session")]
 fn a_scripted_turn_no_agent_could_give_fails_its_test_as_its_hub_goes() {
     let hub = TestHub::scripted();
-    let repo = hub.repo("signals");
-    let ws = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws = hub.workspace(&project, "ledger");
     let chat = hub.chat(&ws, SessionStatus::Idle, Vec::new());
     let client = hub.connect("test").unwrap();
 

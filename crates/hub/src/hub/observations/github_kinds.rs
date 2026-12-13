@@ -1,6 +1,6 @@
 use protocol::model::{
     GithubAccountId, GithubAppId, GithubRepositoryId, GithubRepositorySaid, GithubUser, Observation, ObservationKey,
-    Observed, Reach, RepoId, Rev, Unlinked,
+    Observed, Reach, RepositoryId, Rev, Unlinked,
 };
 
 use super::keepers::Unkept;
@@ -11,17 +11,17 @@ use super::tables::Tables;
 pub(crate) struct RepositoryReach;
 
 impl Kind for RepositoryReach {
-    type Of = RepoId;
+    type Of = RepositoryId;
     type Value = Reach;
 
-    const FORM: Form = Form { table: "repository_reach", version: 1 };
+    const FORM: Form = Form { table: "repository_reach", version: 2 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
-    fn observation(repo: &RepoId, reach: Observed<Reach>, rev: Rev) -> Option<Observation> {
+    fn observation(repo: &RepositoryId, reach: Observed<Reach>, rev: Rev) -> Option<Observation> {
         Some(Observation::RepositoryReach { repo: repo.clone(), reach, rev })
     }
 
-    fn key(repo: &RepoId) -> Option<ObservationKey> {
+    fn key(repo: &RepositoryId) -> Option<ObservationKey> {
         Some(ObservationKey::RepositoryReach { repo: repo.clone() })
     }
 
@@ -54,21 +54,43 @@ impl Kind for GithubRepository {
     }
 }
 
+pub(crate) struct GithubOwnerPicture;
+
+impl Kind for GithubOwnerPicture {
+    type Of = protocol::model::GithubUsername;
+    type Value = String;
+
+    const FORM: Form = Form { table: "github_owner_picture", version: 1 };
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(owner: &protocol::model::GithubUsername, url: Observed<String>, rev: Rev) -> Option<Observation> {
+        Some(Observation::GithubOwnerPicture { owner: owner.clone(), url, rev })
+    }
+
+    fn key(owner: &protocol::model::GithubUsername) -> Option<ObservationKey> {
+        Some(ObservationKey::GithubOwnerPicture { owner: owner.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.github_owner_picture
+    }
+}
+
 /// Forgotten once it's linked.
 pub(crate) struct RepositoryUnlinked;
 
 impl Kind for RepositoryUnlinked {
-    type Of = RepoId;
+    type Of = RepositoryId;
     type Value = Unlinked;
 
-    const FORM: Form = Form { table: "repository_unlinked", version: 2 };
+    const FORM: Form = Form { table: "repository_unlinked", version: 3 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
-    fn observation(repo: &RepoId, why: Observed<Unlinked>, rev: Rev) -> Option<Observation> {
+    fn observation(repo: &RepositoryId, why: Observed<Unlinked>, rev: Rev) -> Option<Observation> {
         Some(Observation::RepositoryUnlinked { repo: repo.clone(), why, rev })
     }
 
-    fn key(repo: &RepoId) -> Option<ObservationKey> {
+    fn key(repo: &RepositoryId) -> Option<ObservationKey> {
         Some(ObservationKey::RepositoryUnlinked { repo: repo.clone() })
     }
 

@@ -40,8 +40,8 @@ fn messages(events: &mut Vec<EventBody>, count: usize) {
 
 fn chat_of(events: Vec<EventBody>, loaded: usize) -> (TestHub, SessionId, Vec<SessionEvent>) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let held = hub.events_from(&chat, Seq::new(1)).into_iter().take(loaded).collect();
     (hub, chat, held)

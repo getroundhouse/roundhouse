@@ -94,8 +94,8 @@ fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let reading = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let asking = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
@@ -120,11 +120,11 @@ fn open_with_two_chats_elsewhere(
 ) -> (TestHub, Ui<'_>, Asked, WorkspaceId, SessionId, SessionId) {
     let hub = TestHub::new();
     let asked = hub.asked();
-    let repo = hub.repo("signals");
-    let elsewhere = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let elsewhere = hub.workspace(&project, "ledger");
     let first = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
     let second = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
-    let showing = hub.workspace(&repo, "points");
+    let showing = hub.workspace(&project, "points");
     hub.chat(&showing, SessionStatus::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.bring_to_front();

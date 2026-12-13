@@ -1,0 +1,90 @@
+use protocol::client::{ClientRequest, ClientResponse, records};
+
+use super::{answered, asked};
+
+#[test]
+fn adding_repositories_and_renaming_the_project_keep_their_form() {
+    asked(
+        ClientRequest::ProjectAdd(records::ProjectAdd {
+            client_request_id: "add".into(),
+            project: records::AddTo::New { name: "app".into() },
+            repositories: vec![records::RepositoryChoice::Folder { path: "/web".into() }],
+            clones: None,
+        }),
+        r#"{"method":"project_add","client_request_id":"add","project":{"kind":"new","name":"app"},"repositories":[{"kind":"folder","path":"/web"}]}"#,
+    );
+    asked(
+        ClientRequest::ProjectRename(records::ProjectRename { id: "p".into(), name: "app".into() }),
+        r#"{"method":"project_rename","id":"p","name":"app"}"#,
+    );
+    asked(
+        ClientRequest::ProjectProgress(records::ProjectProgress { client_request_id: "add".into(), cancel: false }),
+        r#"{"method":"project_progress","client_request_id":"add","cancel":false}"#,
+    );
+    asked(
+        ClientRequest::CheckProjectFolder(records::CheckProjectFolder { path: "/web".into() }),
+        r#"{"method":"check_project_folder","path":"/web"}"#,
+    );
+    answered(
+        ClientResponse::ProjectFolder(records::ProjectFolder { path: "/web".into(), has_address: false, github: None }),
+        r#"{"result":"project_folder","path":"/web","has_address":false}"#,
+    );
+    answered(
+        ClientResponse::ProjectAddition(records::ProjectAddition {
+            steps: vec![records::RepositoryStep::Ready],
+            added: Some("p".into()),
+        }),
+        r#"{"result":"project_addition","steps":[{"state":"ready"}],"added":"p"}"#,
+    );
+}
+
+#[test]
+fn adding_a_github_repository_to_an_existing_project_and_reporting_each_step_keep_their_form() {
+    use records::RepositoryStep::{Checking, Cloning, Failed, Ready, Waiting};
+    asked(
+        ClientRequest::ProjectAdd(records::ProjectAdd {
+            client_request_id: "more".into(),
+            project: records::AddTo::Existing { id: "p".into() },
+            repositories: vec![records::RepositoryChoice::Github { id: "R_web".into() }],
+            clones: Some(protocol::model::CloneSettings { managed: false, folder: Some("/src".into()) }),
+        }),
+        concat!(
+            r#"{"method":"project_add","client_request_id":"more","project":{"kind":"existing","id":"p"},"#,
+            r#""repositories":[{"kind":"github","id":"R_web"}],"clones":{"managed":false,"folder":"/src"}}"#,
+        ),
+    );
+    answered(
+        ClientResponse::ProjectAddition(records::ProjectAddition {
+            steps: vec![Waiting, Checking, Cloning, Ready, Failed { message: "No access".into() }],
+            added: None,
+        }),
+        concat!(
+            r#"{"result":"project_addition","steps":[{"state":"waiting"},{"state":"checking"},{"state":"cloning"},"#,
+            r#"{"state":"ready"},{"state":"failed","message":"No access"}]}"#,
+        ),
+    );
+}
+
+#[test]
+fn choosing_a_repository_for_models_and_a_workspace_keeps_both_ids() {
+    use protocol::client::{admin, workspaces};
+
+    asked(
+        ClientRequest::ModelsFor(admin::ModelsFor {
+            agent: protocol::model::AgentKind::Codex,
+            target: admin::ModelTarget::Repository { project: "p".into(), repository: "r".into() },
+            again: false,
+        }),
+        r#"{"method":"models_for","agent":"codex","target":{"repository":{"project":"p","repository":"r"}}}"#,
+    );
+    asked(
+        ClientRequest::WorkspaceCreate(workspaces::WorkspaceCreate {
+            project_id: "p".into(),
+            repository_id: Some("r".into()),
+            name: Some("ash".into()),
+            base_ref: None,
+            client_request_id: Some("q".into()),
+        }),
+        r#"{"method":"workspace_create","repo_id":"p","repository_id":"r","name":"ash","base_ref":null,"client_request_id":"q"}"#,
+    );
+}

@@ -27,7 +27,18 @@ fn a_hub_serves_while_a_providers_program_has_yet_to_say_hello() {
     daemon.start_hub();
     let client = daemon.client();
 
-    assert!(client.repo_list().is_ok());
+    assert!(client.project_list().is_ok());
+    let listed = client.records().unwrap();
+    let default = listed.providers.iter().find(|p| p.is_default).unwrap();
+    assert_eq!(default.name.as_str(), "silent");
+    assert_eq!(default.status, protocol::model::ProviderStatus::Connecting);
+    assert!(listed.observations.iter().any(|o| matches!(o,
+        Observation::ProviderDeclared { name, declaration: Observed::Current {value}, .. }
+            if name.as_str() == "local" && value.environment == protocol::provider::WorkerEnvironment::HUB_MACHINE
+    )));
+    assert!(!listed.observations.iter().any(|o| matches!(o,
+        Observation::ProviderDeclared { name, .. } if name == &default.name
+    )));
 }
 
 #[test]
@@ -45,7 +56,7 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     // One local workspace lets the hub's worker read the checkout's remote address onto the record, which links it.
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
     wait_until("the repository to be linked by its address", || {
-        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
+        client.project_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
@@ -85,7 +96,7 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
     wait_until("the repository to be linked to GitHub's", || {
-        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.github().is_some())
+        client.project_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.github().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
@@ -148,7 +159,7 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
 
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
     wait_until("the repository to be linked by its address", || {
-        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
+        client.project_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 

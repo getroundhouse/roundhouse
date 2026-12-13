@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use protocol::model::RepoId;
+use protocol::model::ProjectId;
 
 /// Which projects' agents have a tool server, as the hub keeps it. Each project's record lists the servers it has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -8,18 +8,18 @@ pub(crate) enum InProjects {
     /// Each the hub has, and each it's given later, which a server added without a project is in.
     Every,
     /// Those `project_tool_servers` has a row of the server for.
-    Only { projects: BTreeSet<RepoId> },
+    Only { projects: BTreeSet<ProjectId> },
     /// What only a newer build's row holds.
     Unknown,
 }
 
 impl InProjects {
-    pub(crate) fn only<P: Into<RepoId>>(projects: impl IntoIterator<Item = P>) -> Self {
+    pub(crate) fn only<P: Into<ProjectId>>(projects: impl IntoIterator<Item = P>) -> Self {
         Self::Only { projects: projects.into_iter().map(Into::into).collect() }
     }
 
     /// `false` of a choice this build doesn't know, so none of its agents is given the server.
-    pub(crate) fn has(&self, project: &RepoId) -> bool {
+    pub(crate) fn has(&self, project: &ProjectId) -> bool {
         match self {
             Self::Every => true,
             Self::Only { projects } => projects.contains(project),

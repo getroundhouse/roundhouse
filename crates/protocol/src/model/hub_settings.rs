@@ -4,6 +4,8 @@ use super::{AccountId, AgentKind, GithubAccountId, ProviderName, Rev, SentCreden
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clones: Option<CloneSettings>,
     pub keep_awake: bool,
     /// Whether it allows a tool's use itself when an agent with full access asks anyway, as Claude's CLI does before
     /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be
@@ -83,4 +85,17 @@ pub struct AccountDefault {
     /// Whether the kind's chats are put on whichever login added for it has the most of its week to spare.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automatic: bool,
+}
+
+/// The last parent folder remains available after switching back to managed clones.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct CloneSettings {
+    pub managed: bool,
+    pub folder: Option<String>,
+}
+
+impl Default for CloneSettings {
+    fn default() -> Self {
+        Self { managed: true, folder: None }
+    }
 }

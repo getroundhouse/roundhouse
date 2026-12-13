@@ -16,7 +16,7 @@ const ROW_INSET: look::Space = look::Space::Small;
 pub(super) fn sidebar(
     search: &Entity<InputState>,
     sections: &[Section],
-    shown: Option<PageId>,
+    shown: Option<&PageId>,
     chosen: &Entity<Option<PageId>>,
     width: Pixels,
     window: &Window,
@@ -32,7 +32,7 @@ pub(super) fn sidebar(
             .typeset(look::Type::Detail, window)
             .text_color(colors.text_muted)
             .child(section.heading);
-        let rows = section.pages.iter().map(|page| page_row(page, shown == Some(page.id), chosen, window, cx));
+        let rows = section.pages.iter().map(|page| page_row(page, shown == Some(&page.id), chosen, window, cx));
         v_flex().mt(look::Space::Medium).child(heading).child(v_flex().gap(look::Space::XSmall).children(rows))
     });
     // The rows' fills and the search line up on both sides.
@@ -62,16 +62,16 @@ fn page_row(
     window: &Window,
     cx: &App,
 ) -> impl IntoElement {
-    let (id, chosen) = (page.id, chosen.clone());
+    let (id, chosen) = (page.id.clone(), chosen.clone());
     look::list_row(id.row_id(), look::RowSize::Regular)
-        .listed(page.name)
+        .listed(page.name.clone())
         .chosen(showing)
         .on_click(move |_, _, cx| {
             chosen.update(cx, |chosen, cx| {
-                *chosen = Some(id);
+                *chosen = Some(id.clone());
                 cx.notify();
             });
         })
         .child(Icon::new(page.icon).sized(look::IconSize::Large, window))
-        .child(div().text_color(look::colors(cx).text).child(page.name))
+        .child(div().text_color(look::colors(cx).text).child(page.name.clone()))
 }

@@ -1,6 +1,6 @@
 use protocol::client::HubNotice;
 use protocol::frame;
-use protocol::model::{AddressForm, GithubRepositoryName, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, Rev};
+use protocol::model::{AddressForm, GithubRepositoryName, Linking, Project, RepoLink, RepoOrigin, RepoUrl, Rev};
 use protocol::worker::{ReadRepoUrl, RepoUrlReply, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
 
 use super::keeps_its_form;
@@ -15,7 +15,7 @@ fn repo(origin: RepoOrigin) -> HubNotice {
 }
 
 fn linked(origin: RepoOrigin, link: Linking) -> HubNotice {
-    HubNotice::Repo(Repo {
+    HubNotice::Project(Project {
         id: "r".into(),
         name: "repo".into(),
         origin,
@@ -85,8 +85,8 @@ fn a_link_to_a_host_this_build_does_not_know_still_reads() {
     let newer = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"link":{"state":"linked","link":{"host":"gitlab","id":7}},"created_at_ms":1,"rev":2}"#;
     let state = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"link":{"state":"archived"},"created_at_ms":1,"rev":2}"#;
 
-    let HubNotice::Repo(newer) = frame::decode(newer).unwrap() else { panic!() };
-    let HubNotice::Repo(state) = frame::decode(state).unwrap() else { panic!() };
+    let HubNotice::Project(newer) = frame::decode(newer).unwrap() else { panic!() };
+    let HubNotice::Project(state) = frame::decode(state).unwrap() else { panic!() };
 
     assert_eq!(newer.link, Linking::Linked { link: RepoLink::Unknown });
     assert_eq!(state.link, Linking::Unknown);
@@ -140,4 +140,54 @@ fn a_reply_whose_address_holds_a_credential_is_refused_by_its_call() {
     let said = read.unwrap_err().to_string();
     assert!(!said.contains("ghp_made_up"), "{said}");
     assert_eq!(frame::reply_id(line), Some(7), "so the call it was for ends");
+}
+
+#[test]
+fn a_clone_in_a_chosen_folder_keeps_its_form() {
+    asked(
+        WorkerRequest::CloneRepository(protocol::worker::CloneRepository {
+            url: roundhouse(),
+            path: "/src/roundhouse".into(),
+        }),
+        r#"{"method":"clone_repository","url":"https://github.com/ada/roundhouse.git","path":"/src/roundhouse"}"#,
+    );
+}
+
+#[test]
+fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
+    use protocol::model::{ConfiguredProvider, ProviderStatus, Records, Repository};
+
+    let repo = Repository {
+        id: "r".into(),
+        project_id: "p".into(),
+        name: "api-1".into(),
+        short_name: Some("api".into()),
+        origin: RepoOrigin::Checkout { path: "/src/api".into() },
+        link: Linking::NoAddress,
+        rev: Rev::new(3),
+    };
+    let provider = ConfiguredProvider {
+        name: "local".into(),
+        is_default: true,
+        status: ProviderStatus::Connected,
+        rev: Rev::new(4),
+    };
+    let record = concat!(
+        r#""id":"r","project_id":"p","name":"api-1","short_name":"api","origin":{"kind":"checkout","path":"/src/api"},"#,
+        r#""link":{"state":"no_address"},"rev":3"#,
+    );
+    let local = r#""name":"local","is_default":true,"status":"connected","rev":4"#;
+    keeps_its_form(&HubNotice::Repository(repo.clone()), &format!(r#"{{"notice":"repository",{record}}}"#));
+    let list = Records { repositories: vec![repo], providers: vec![provider], ..Records::default() };
+    keeps_its_form(
+        &list,
+        &format!(
+            concat!(
+                r#"{{"repos":[],"repositories":[{{{}}}],"workspaces":[],"sessions":[],"comments":[],"hub_settings":null,"#,
+                r#""accounts":[],"new_workspace_draft":null,"github_accounts":[],"github_sign_ins":[],"github_apps":[],"#,
+                r#""providers":[{{{}}}],"rev":0}}"#,
+            ),
+            record, local
+        ),
+    );
 }

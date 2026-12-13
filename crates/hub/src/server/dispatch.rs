@@ -71,14 +71,24 @@ pub(super) async fn handle(
             C::Ok
         }
         R::HubConfigure(admin::HubConfigure { settings }) => C::HubSettings(hub.hub_configure(settings).await?),
+        R::CheckProjectFolder(asked) => C::ProjectFolder(hub.check_project_folder(asked.path).await?),
+        R::ProjectAdd(plan) => C::ProjectAddition(hub.add_project(plan).await?),
+        R::ProjectProgress(asked) => C::ProjectAddition(hub.project_progress(&asked)),
+        R::ProjectRename(asked) => C::Repo(hub.rename_project(asked).await?),
         R::RepoAdd(records::RepoAdd { path }) => C::Repo(hub.repo_add(path).await?),
         R::RepoAddLinked(records::RepoAddLinked { repository }) => C::Repo(hub.repo_add_linked(repository).await?),
         R::GithubRepositoryList(asked) => C::GithubRepositories(hub.github_repository_list(asked).await?),
-        R::RepoList => C::Repos(records::Repos { repos: hub.repo_list().await? }),
+        R::RepoList => C::Repos(hub.project_list().await?),
         R::ModelsFor(asked) => C::ModelList(hub.models_for(asked).await?),
         R::AgentList => C::Agents(admin::Agents { agents: hub.agent_list() }),
-        R::WorkspaceCreate(workspaces::WorkspaceCreate { repo_id, name, base_ref, client_request_id }) => {
-            C::Workspace(hub.workspace_create(repo_id, name, base_ref, client_request_id).await?)
+        R::WorkspaceCreate(workspaces::WorkspaceCreate {
+            project_id,
+            repository_id,
+            name,
+            base_ref,
+            client_request_id,
+        }) => {
+            C::Workspace(hub.make_workspace(project_id, repository_id, name, base_ref, client_request_id, None).await?)
         }
         R::WorkspaceList(workspaces::WorkspaceList { include_archived }) => {
             C::Workspaces(workspaces::Workspaces { workspaces: hub.workspace_list(include_archived).await? })

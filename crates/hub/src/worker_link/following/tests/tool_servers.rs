@@ -107,7 +107,9 @@ async fn a_link_is_sent_only_the_servers_its_workspaces_project_has_as_they_chan
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(open_in(dir.path()));
     for project in ["r", "r2"] {
-        store.add_repo(&project.into(), project, &format!("/{project}"), 0).unwrap();
+        store
+            .add_project(&project.into(), &format!("repo-{project}").into(), project, &format!("/{project}"), 0)
+            .unwrap();
     }
     let servers = ToolServers::new(store, dir.path());
     let answer = || Some(Ok(WorkerResponse::Ok));

@@ -23,8 +23,8 @@ const NOTHING_YET: &str = "nothing copied yet";
 pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
     hub.keep_terminal_sizes();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let tab = SharedString::from(format!("terminal-{}", hub.terminal(&workspace, SIZE, SHOWS)));
     let mut ui = Ui::open_on(cx, &hub);

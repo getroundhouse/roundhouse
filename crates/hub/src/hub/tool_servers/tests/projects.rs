@@ -29,7 +29,7 @@ async fn signed_in(hub: &Hub, stand_in: &StandIn, id: &str, project: &str) {
 async fn a_worker_that_asks_of_a_server_its_project_hasnt_is_answered_as_of_none() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, stand_in) = (hub_in(dir.path()), StandIn::with(Script::default()).await);
-    hub.store.add_repo(&"r2".into(), "second", "/second", 0).unwrap();
+    hub.store.add_project(&"r2".into(), &"repo-r2".into(), "second", "/second", 0).unwrap();
     signed_in(&hub, &stand_in, "t", "r2").await;
     let before = access(dir.path());
     let renew = || WorkerAsk::RenewToolServer(RenewToolServer { server: "t".into(), refused: TokenNumber::FIRST });

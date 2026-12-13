@@ -1,6 +1,6 @@
 use client_core::workspace_order::Sort;
 use gpui_kit::{Context, Window};
-use protocol::model::RepoId;
+use protocol::model::ProjectId;
 
 use super::{AppView, Linking};
 use crate::home::{ArchiveFilter, Home};
@@ -45,12 +45,12 @@ impl AppView {
         self.main = Main::Workspace;
     }
 
-    pub(crate) fn home_repo(&self) -> Option<&RepoId> {
-        self.home.repo.as_ref().filter(|id| self.repo(id).is_some())
+    pub(crate) fn home_project(&self) -> Option<&ProjectId> {
+        self.home.project.as_ref().filter(|id| self.project(id).is_some())
     }
 
-    pub(crate) fn filter_home(&mut self, repo: Option<RepoId>, cx: &mut Context<Self>) {
-        self.change_home(cx, |home| home.repo = repo);
+    pub(crate) fn filter_home(&mut self, project: Option<ProjectId>, cx: &mut Context<Self>) {
+        self.change_home(cx, |home| home.project = project);
     }
 
     pub(crate) fn filter_archived_in_home(&mut self, archived: ArchiveFilter, cx: &mut Context<Self>) {

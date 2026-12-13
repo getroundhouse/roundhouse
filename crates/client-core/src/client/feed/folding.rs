@@ -48,7 +48,7 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         ClientResponse::NewWorkspaceMade(made) => {
             vec![Record::Workspace(made.workspace.clone()), Record::Session(made.session.clone())]
         }
-        ClientResponse::Repo(repo) => vec![Record::Repo(repo.clone())],
+        ClientResponse::Repo(project) => vec![Record::Project(project.clone())],
         ClientResponse::ModelList(list) => vec![Record::ModelList(list.clone())],
         ClientResponse::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
         ClientResponse::Comment(comment) => vec![Record::Comment(comment.clone())],
@@ -81,7 +81,7 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         | ClientResponse::MachineLogins(_)
         | ClientResponse::Ok
         | ClientResponse::HubStatus(_)
-        | ClientResponse::Agents(_)
+        | ClientResponse::ProjectFolder(_) | ClientResponse::ProjectAddition(_) | ClientResponse::Agents(_)
         | ClientResponse::GitStatus(_)
         | ClientResponse::GitDiff(_)
         | ClientResponse::FileDiff(_)

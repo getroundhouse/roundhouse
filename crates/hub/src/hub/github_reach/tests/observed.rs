@@ -40,7 +40,7 @@ fn cli() -> RepoUrl {
 }
 
 fn on_cli(hub: &Hub) {
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&cli())).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&cli())).unwrap();
     linked_on_github(hub, &cli());
 }
 
@@ -54,14 +54,14 @@ async fn a_reach_is_kept_across_a_restart_as_of_githubs_answer() {
     let (_credential, following) = watch::channel(account("ada", "a-token"));
     let checks = checking(&hub, following);
     let answered = told(&mut feed).await;
-    let answered_at_ms = hub.observations.read_at::<RepositoryReach>(&"r".into());
+    let answered_at_ms = hub.observations.read_at::<RepositoryReach>(&"repo-r".into());
     checks.abort();
     hub.observations_written().await;
     drop(hub);
 
     let again = hub_calling_github_again(dir.path(), github.api());
 
-    let observed = listed(&again, "r").await;
+    let observed = listed(&again, "repo-r").await;
     let Some(Observed::AsOf { value, as_of_ms }) = observed else { panic!("{observed:?}") };
     assert_eq!((value, Some(as_of_ms)), (refused(), answered_at_ms));
     assert_eq!(answered.observed, Observed::Current { value: refused() }, "it was current in this run when answered");
@@ -77,7 +77,8 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
     let github = refusing().await;
 
     let hub = hub_calling_github_again(dir.path(), github.api());
-    let before_a_check = listed(&hub, "r").await;
+    let repository = hub.store.repository_in(&"r".into(), None).unwrap();
+    let before_a_check = listed(&hub, repository.id.as_str()).await;
     linked_on_github(&hub, &cli());
     let mut feed = hub.subscribe_feed();
     let (_credential, following) = watch::channel(account("ada", "a-token"));
@@ -94,7 +95,7 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
         .collect();
     assert_eq!(tables, [] as [String; 0]);
     assert_eq!(
-        hub.store.get_repo(&"r".into()).unwrap().origin.url().map(ToString::to_string).as_deref(),
+        hub.store.get_project(&"r".into()).unwrap().origin.url().map(ToString::to_string).as_deref(),
         Some("https://github.com/cli/cli.git")
     );
     assert_eq!(before_a_check, None, "not known");
@@ -129,20 +130,20 @@ async fn a_reach_is_forgotten_with_its_repository() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
     let pushes = Reach::Pushes { repository: CLI, username: "ada".into() };
-    hub.store.add_repo(&"gone".into(), "gone", "/gone", 1_000).unwrap();
-    hub.observation_read::<RepositoryReach>("gone".into(), pushes.clone(), 1_000).await.result().unwrap();
-    hub.observation_read::<RepositoryReach>("r".into(), pushes, 1_000).await.result().unwrap();
-    let kept = hub.observations.keeps::<RepositoryReach>(&"gone".into());
+    hub.store.add_project(&"gone".into(), &"repo-gone".into(), "gone", "/gone", 1_000).unwrap();
+    hub.observation_read::<RepositoryReach>("repo-gone".into(), pushes.clone(), 1_000).await.result().unwrap();
+    hub.observation_read::<RepositoryReach>("repo-r".into(), pushes, 1_000).await.result().unwrap();
+    let kept = hub.observations.keeps::<RepositoryReach>(&"repo-gone".into());
     hub.observations_written().await;
     drop(hub);
     let db = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
-    db.execute("DELETE FROM repos WHERE id = 'gone'", []).unwrap();
+    db.execute("DELETE FROM repositories WHERE id = 'repo-gone'", []).unwrap();
 
     let again = hub_calling_github_again(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
 
     assert!(kept, "while the repository was there");
-    assert!(listed(&again, "r").await.is_some());
-    assert!(!again.observations.keeps::<RepositoryReach>(&"gone".into()));
+    assert!(listed(&again, "repo-r").await.is_some());
+    assert!(!again.observations.keeps::<RepositoryReach>(&"repo-gone".into()));
 }
 
 #[tokio::test]
@@ -154,7 +155,7 @@ async fn a_reach_of_the_machines_own_login_from_a_cache_file_reads_as_unknown() 
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_calling_github(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
         let pushes = Reach::Pushes { repository: CLI, username: "ada".into() };
-        hub.observation_read::<RepositoryReach>("r".into(), pushes, 1_000).await.result().unwrap();
+        hub.observation_read::<RepositoryReach>("repo-r".into(), pushes, 1_000).await.result().unwrap();
         hub.observations_written().await;
         drop(hub);
         let file = Connection::open(dir.path().join("github-cache.db")).unwrap();
@@ -163,6 +164,6 @@ async fn a_reach_of_the_machines_own_login_from_a_cache_file_reads_as_unknown() 
         let again = hub_calling_github_again(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
 
         let unknown = Observed::AsOf { value: Reach::Unknown, as_of_ms: 1_000 };
-        assert_eq!(listed(&again, "r").await, Some(unknown), "{said}");
+        assert_eq!(listed(&again, "repo-r").await, Some(unknown), "{said}");
     }
 }

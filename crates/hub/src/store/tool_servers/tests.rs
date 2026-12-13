@@ -1,4 +1,4 @@
-use protocol::model::{RepoId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
+use protocol::model::{ProjectId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
 
 use super::*;
 use crate::login_files::LoginFile;
@@ -15,14 +15,16 @@ fn renamed_as(store: &Store, id: &str, name: &str) -> ToolServer {
     store.edit_tool_server(&id.into(), &editing).unwrap().unwrap()
 }
 
-fn adding<'a>(server: &'a ToolServer, project: Option<&'a RepoId>) -> AddingToolServer<'a> {
+fn adding<'a>(server: &'a ToolServer, project: Option<&'a ProjectId>) -> AddingToolServer<'a> {
     let ToolServer { id, name, url, auth, .. } = server;
     AddingToolServer { id, name, url, auth, secret: None, project }
 }
 
 fn with_projects(store: &Store, projects: &[&str]) {
     for project in projects {
-        store.add_repo(&(*project).into(), project, &format!("/{project}"), 0).unwrap();
+        store
+            .add_project(&(*project).into(), &format!("repo-{project}").into(), project, &format!("/{project}"), 0)
+            .unwrap();
     }
 }
 
@@ -32,7 +34,7 @@ fn rows_of_projects(store: &Store) -> i64 {
 
 /// What the project's record lists, and its revision.
 fn listed(store: &Store, project: &str) -> (Vec<String>, Rev) {
-    let project = store.get_repo(&project.into()).unwrap();
+    let project = store.get_project(&project.into()).unwrap();
     (project.tool_servers.unwrap().iter().map(ToString::to_string).collect(), project.rev)
 }
 
@@ -125,7 +127,7 @@ fn a_project_that_goes_takes_its_rows_and_one_the_hub_lacks_is_given_no_server()
     store.add_tool_server(&adding(&server, Some(&"r2".into()))).unwrap();
     let first = projects_of(&store, &server.id);
 
-    lock(&store.writer).execute("DELETE FROM repos WHERE id = 'r2'", []).unwrap();
+    lock(&store.writer).execute("DELETE FROM projects WHERE id = 'r2'", []).unwrap();
     let to_none = store.add_tool_server(&adding(&another, Some(&"gone".into())));
 
     assert_eq!([first, projects_of(&store, &server.id)], [only(&["r2"]), only(&[])]);
@@ -143,7 +145,7 @@ fn a_way_of_knowing_the_person_and_projects_from_a_newer_build_are_unknown_and_k
         VALUES ('t', 'Docs', 'https://example.com', ?, ?)";
     with_projects(&store, &["r"]);
     lock(&store.writer).execute(insert, [newer, tagged]).unwrap();
-    let row = "INSERT INTO project_tool_servers (repo_id, server_id) VALUES ('r', 't')";
+    let row = "INSERT INTO project_tool_servers (project_id, server_id) VALUES ('r', 't')";
     lock(&store.writer).execute(row, []).unwrap();
 
     let renamed = renamed(&store);

@@ -19,14 +19,19 @@ use protocol::{Build, frame};
 use providers::{Capabilities, Provider, ProviderError};
 
 #[cfg(test)]
+mod feed_tests;
+#[cfg(test)]
 mod published_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
 mod connection;
 mod opening;
+mod provider;
+mod state;
 
 pub(crate) use connection::{PROGRAM_GRACE, ProgramProvider};
 #[cfg(test)]
 pub(crate) use opening::{Open, Opened};
 pub(crate) use opening::{Program, ProviderCommand, process};
+pub(crate) use state::ProgramState;

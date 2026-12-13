@@ -15,5 +15,5 @@ pub(super) fn page() -> Page {
     if conversation::SPEAKS {
         settings.extend([super::speech_row::setting(), super::speech_row::speed()]);
     }
-    Page { id: PageId::Voice, name: "Voice", icon: Lucide::AudioLines, body: Body::Settings(settings) }
+    Page { id: PageId::Voice, name: "Voice".into(), icon: Lucide::AudioLines, body: Body::Settings(settings) }
 }

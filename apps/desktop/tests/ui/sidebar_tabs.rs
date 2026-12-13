@@ -37,8 +37,8 @@ fn changed_file(path: &str) -> ChangedFile {
 #[gpui_kit::test]
 fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = with_a_chat(&hub, &repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = with_a_chat(&hub, &project, "ledger");
     hub.set_worktree(WorktreeFiles { paths: vec!["a.txt".to_string()], folders: Vec::new(), truncated: false });
     hub.observe(Observation::WorkspaceChanges {
         workspace_id: workspace.clone(),
@@ -73,8 +73,8 @@ fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx
 #[gpui_kit::test]
 fn each_workspace_starts_on_all_files_and_shows_changes_from_its_own_first_change_on(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let first = with_a_chat(&hub, &repo, "ledger");
+    let project = hub.project("signals");
+    let first = with_a_chat(&hub, &project, "ledger");
     hub.set_worktree(WorktreeFiles { paths: vec!["a.txt".to_string()], folders: Vec::new(), truncated: false });
     hub.observe(Observation::WorkspaceChanges {
         workspace_id: first.clone(),

@@ -3,7 +3,7 @@ use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::client::listed::SessionRecords;
 use protocol::fixtures::{self, observed};
 use protocol::model::{
-    Records, Repo, Rev, RunCapabilities, RunId, Session, SessionId, ToolServer, ToolServerAuth, ToolServerName,
+    Project, Records, Rev, RunCapabilities, RunId, Session, SessionId, ToolServer, ToolServerAuth, ToolServerName,
     ToolSignInStatus,
 };
 
@@ -40,7 +40,7 @@ pub(super) fn held(servers: Vec<ToolServer>, said: Option<Vec<ToolServerState>>)
 /// The hub has `servers`, of which the chat's project lists `theirs`.
 fn held_with(servers: Vec<ToolServer>, theirs: &[&str], said: Option<Vec<ToolServerState>>) -> Snapshot {
     let mut listed = fixtures::chat_with_tool_servers(servers);
-    listed.repos = vec![listing("r", theirs)];
+    listed.projects = vec![listing("r", theirs)];
     holding(listed, said)
 }
 
@@ -68,8 +68,8 @@ fn chat(says: bool) -> Session {
 }
 
 /// The project `id`, whose record lists `servers`.
-fn listing(id: &str, servers: &[&str]) -> Repo {
-    Repo { tool_servers: Some(servers.iter().map(|id| (*id).into()).collect()), ..fixtures::repo(id) }
+fn listing(id: &str, servers: &[&str]) -> Project {
+    Project { tool_servers: Some(servers.iter().map(|id| (*id).into()).collect()), ..fixtures::project(id) }
 }
 
 fn listed(servers: &[ChatToolServer]) -> Vec<(&str, Stands)> {
@@ -293,7 +293,7 @@ fn a_server_is_shown_by_the_persons_name_for_it_as_the_hub_has_it_now() {
     let of_another = ToolServerNames::of(&hub, Some(&another), None);
     assert_eq!(of_another.shown(&"Linear_Northwind".into()), "Linear Northwind");
     assert_eq!(of_another.shown(&"Docs".into()), "Docs", "one both projects have");
-    let of_an_older_hubs = ToolServerNames::of(&hub[..2], Some(&fixtures::repo("r")), None);
+    let of_an_older_hubs = ToolServerNames::of(&hub[..2], Some(&fixtures::project("r")), None);
     assert_eq!(
         of_an_older_hubs.shown(&"Linear_Northwind".into()),
         "Linear (Northwind)",

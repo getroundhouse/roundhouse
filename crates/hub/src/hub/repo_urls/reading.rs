@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::client::HubNotice;
 use protocol::model::{RepoUrl, WorkspaceId};
 use protocol::provider::WorkerFilesystem;
 use protocol::worker::{ReadRepoUrl, RepoUrlReply};
@@ -108,7 +107,7 @@ impl Hub {
                         said,
                         "A worker read where a checkout fetches from"
                     );
-                    self.notify(HubNotice::Repo(repo));
+                    self.announce_repository(repo).await;
                 }
                 self.links.wanted.notify_one();
             }

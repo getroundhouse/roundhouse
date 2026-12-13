@@ -11,6 +11,9 @@ async fn every_accounts_repositories_are_listed_together_searched_and_a_page_at_
     let none = hub.github_repository_list(GithubRepositoryList::default()).await.unwrap_err();
     repositories.set("R_project", "example/project");
     repositories.set("R_mine", "ada/Mine");
+    let picture = "https://avatars.githubusercontent.com/u/7?s=64&v=4";
+    repositories.picture("R_mine", picture);
+    repositories.picture("R_project", "https://avatars.githubusercontent.com/u/8?token=synthetic");
     repositories.show_only_to("R_mine", "a-token");
     for at in 0..60 {
         repositories.set(&format!("R_{at:02}"), &format!("many/r{at:02}"));
@@ -27,6 +30,9 @@ async fn every_accounts_repositories_are_listed_together_searched_and_a_page_at_
     let rest = list("many/", first.after.as_deref()).await.unwrap();
     let nowhere = list("", Some("a page")).await.unwrap_err();
 
+    let observed = |owner: &str| hub.observation_value::<crate::hub::GithubOwnerPicture>(&owner.into());
+    assert_eq!(observed("ada").as_deref(), Some(picture));
+    assert_eq!(observed("example"), None);
     assert_eq!(none.code, ErrorCode::Unavailable, "no account to ask as");
     let [seen] = &mine.repositories[..] else { panic!("{mine:?}") };
     assert_eq!((&seen.repository, seen.private, &seen.seen_by), (&named("ada/Mine"), true, &vec![ada.clone()]));

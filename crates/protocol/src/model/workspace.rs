@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BranchName, CommentDraft, InstanceId, ProviderName, PullRequestLink, PullRequestLinked, RepoId, Rev, StartedBy,
-    Title, TitleSource, WorkspaceId, pull_request,
+    BranchName, CommentDraft, InstanceId, ProjectId, ProviderName, PullRequestLink, PullRequestLinked, RepositoryId,
+    Rev, StartedBy, Title, TitleSource, WorkspaceId, pull_request,
 };
 
 pub const PORTS_PER_WORKSPACE: u16 = 10;
@@ -25,9 +25,13 @@ pub enum WorkspaceStatus {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Workspace {
     pub id: WorkspaceId,
-    pub repo_id: RepoId,
+    #[serde(rename = "repo_id")]
+    pub project_id: ProjectId,
+    /// Absent on a hub where each project has only one repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_id: Option<RepositoryId>,
     /// The folder its branches go in, `CONDUCTOR_WORKSPACE_NAME`, and its worktree's directory, unless the workspace
-    /// has its own machine. Unique in its repository, and never changes once it's ready, since renaming a worktree
+    /// has its own machine. Unique in its project, and never changes once it's ready, since renaming a worktree
     /// under a running agent would break it.
     pub name: String,
     /// The branch it started on, `euston/start` for `euston`, or `euston` itself for one made before its branches went

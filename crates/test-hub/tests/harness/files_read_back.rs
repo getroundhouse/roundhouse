@@ -18,7 +18,7 @@ fn named(came_back: &CameBack) -> Vec<(&str, String)> {
 #[test]
 fn a_chats_files_and_the_dialogs_are_each_read_from_where_the_hub_keeps_them() {
     let hub = TestHub::new();
-    let workspace = hub.workspace(&hub.repo("aspen"), "elm");
+    let workspace = hub.workspace(&hub.project("aspen"), "elm");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.attachments().add_to_session(&chat, &kept("chat"), b"the chat's".to_vec());
     hub.attachments().add_to_draft(&kept("dialog"), b"the dialog's".to_vec());
@@ -34,7 +34,7 @@ fn a_chats_files_and_the_dialogs_are_each_read_from_where_the_hub_keeps_them() {
 #[test]
 fn one_the_hub_doesnt_have_is_said_by_name_and_the_rest_come_back_in_order() {
     let hub = TestHub::new();
-    let workspace = hub.workspace(&hub.repo("aspen"), "elm");
+    let workspace = hub.workspace(&hub.project("aspen"), "elm");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.attachments().add_to_session(&chat, &kept("chat"), b"the chat's".to_vec());
     let client = Hub::caught_up_on(&hub.connect("test").unwrap());

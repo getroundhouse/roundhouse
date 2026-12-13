@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use protocol::model::{
     GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubAppSaid, GithubRepositoryName, GithubSignIn,
-    GithubSignInId, GithubUser, Observation, ObservationKey, Reach, Repo, RepoId, Unlinked,
+    GithubSignInId, GithubUser, Linking, Observation, ObservationKey, Reach, Repository, RepositoryId, Unlinked,
 };
 
 use super::observed::said;
@@ -96,7 +96,7 @@ impl Snapshot {
     }
 
     /// `None` while the hub hasn't checked.
-    pub fn github_reach(&self, id: &RepoId) -> Option<&Reach> {
+    pub fn github_reach(&self, id: &RepositoryId) -> Option<&Reach> {
         let Some(Observation::RepositoryReach { reach, .. }) =
             self.observation(&ObservationKey::RepositoryReach { repo: id.clone() })
         else {
@@ -105,18 +105,34 @@ impl Snapshot {
         said(reach)
     }
 
+    pub fn github_owner_picture(&self, owner: &str) -> Option<&str> {
+        let key = ObservationKey::GithubOwnerPicture { owner: owner.into() };
+        let Some(Observation::GithubOwnerPicture { url, .. }) = self.observation(&key) else { return None };
+        said(url).map(String::as_str).filter(|url| protocol::model::public_github_picture(url))
+    }
+
     /// `None` unless it's linked to one and the hub has sent what GitHub says of it.
-    pub fn github_name(&self, repo: &Repo) -> Option<&GithubRepositoryName> {
-        let key = ObservationKey::GithubRepository { id: repo.link.github()?.clone() };
+    pub fn github_name(&self, link: &Linking) -> Option<&GithubRepositoryName> {
+        let key = ObservationKey::GithubRepository { id: link.github()?.clone() };
         let Some(Observation::GithubRepository { said: github, .. }) = self.observation(&key) else {
             return None;
         };
         said(github).map(|said| &said.repository)
     }
 
+    /// For repositories that share a name, show GitHub's owner and name where available.
+    pub fn repository_label<'a>(&'a self, repo: &'a Repository) -> &'a str {
+        if repo.short_name.is_some()
+            && let Some(name) = self.github_name(&repo.link)
+        {
+            return name.as_str();
+        }
+        &repo.name
+    }
+
     /// Why the repository `id`, whose address names one on github.com, isn't linked to it. `None` while the hub hasn't
     /// asked GitHub, or once it's linked.
-    pub fn unlinked(&self, id: &RepoId) -> Option<&Unlinked> {
+    pub fn unlinked(&self, id: &RepositoryId) -> Option<&Unlinked> {
         let Some(Observation::RepositoryUnlinked { why, .. }) =
             self.observation(&ObservationKey::RepositoryUnlinked { repo: id.clone() })
         else {

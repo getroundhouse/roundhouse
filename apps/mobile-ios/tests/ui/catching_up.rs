@@ -14,8 +14,8 @@ use crate::support::{Phone, TIMEOUT};
 #[gpui_kit::test]
 fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let ws_id = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let ws_id = hub.workspace(&project, "ledger");
     hub.chat(&ws_id, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
     let workspace = hub.workspace_record(&ws_id);
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
@@ -42,8 +42,8 @@ fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx
 #[gpui_kit::test]
 fn a_chat_that_couldn_t_be_found_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let id = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let id = hub.workspace(&project, "ledger");
     let workspace = hub.workspace_record(&id);
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     hub.wire().refuse(

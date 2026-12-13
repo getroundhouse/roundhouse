@@ -10,7 +10,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, LineText, Lined as _, RowSize, Typeset as _};
-use protocol::model::{RepoId, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
 
 use super::{drag, fold, footer, heading, nav, project, row};
 use crate::app::{AppView, Linking, TOP_STRIP};
@@ -34,7 +34,7 @@ pub(super) const LIST_PAD: look::Space = look::Space::Small;
 #[derive(Clone, Copy)]
 pub(super) enum Line {
     Heading,
-    Repo(usize),
+    Project(usize),
     Workspace(usize),
     Creating(usize),
 }
@@ -43,7 +43,7 @@ pub(super) enum Line {
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(super) enum LineId {
     Heading,
-    Repo(RepoId),
+    Project(ProjectId),
     Workspace(WorkspaceId),
     /// A line after the last project, so its workspaces fold away under something, as every project's do.
     End,
@@ -71,7 +71,7 @@ impl Line {
     pub(super) fn height(self, heights: Heights) -> Pixels {
         match self {
             Line::Heading => heights.heading,
-            Line::Repo(_) | Line::Workspace(_) | Line::Creating(_) => heights.row,
+            Line::Project(_) | Line::Workspace(_) | Line::Creating(_) => heights.row,
         }
     }
 
@@ -82,44 +82,45 @@ impl Line {
     pub(super) fn id(self, app: &AppView) -> LineId {
         match self {
             Line::Heading => LineId::Heading,
-            Line::Repo(r) => LineId::Repo(app.records().repos()[r].id.clone()),
+            Line::Project(r) => LineId::Project(app.records().projects()[r].id.clone()),
             Line::Workspace(w) | Line::Creating(w) => LineId::Workspace(app.records().workspaces()[w].id.clone()),
         }
     }
 
-    pub(super) fn project(self, app: &AppView) -> Option<&RepoId> {
+    pub(super) fn project(self, app: &AppView) -> Option<&ProjectId> {
         match self {
             Line::Heading => None,
-            Line::Repo(r) => Some(&app.records().repos()[r].id),
-            Line::Workspace(w) | Line::Creating(w) => Some(&app.records().workspaces()[w].repo_id),
+            Line::Project(r) => Some(&app.records().projects()[r].id),
+            Line::Workspace(w) | Line::Creating(w) => Some(&app.records().workspaces()[w].project_id),
         }
     }
 
     pub(super) fn gap_before(self, next: Line) -> Pixels {
         match (self, next) {
             (Line::Heading, _) | (_, Line::Workspace(_) | Line::Creating(_)) => LINE_GAP.size(),
-            (_, Line::Repo(_) | Line::Heading) => GROUP_GAP.size(),
+            (_, Line::Project(_) | Line::Heading) => GROUP_GAP.size(),
         }
     }
 }
 
 /// While the list is in use, at `now`, workspaces keep their order, as [`Hold::held`](crate::reorder::Hold::held) says.
-fn lines(app: &AppView, settings: &Settings, now: Instant, shows: impl Fn(&RepoId) -> bool) -> Vec<Line> {
+fn lines(app: &AppView, settings: &Settings, now: Instant, shows: impl Fn(&ProjectId) -> bool) -> Vec<Line> {
     let sort = settings.sidebar_sort;
-    let repos = app.records().repos();
-    let heading = connected(app) || !repos.is_empty();
+    let projects = app.records().projects();
+    let heading = connected(app) || !projects.is_empty();
     let mut lines = if heading { vec![Line::Heading] } else { Vec::new() };
     let held = app.sidebar.hold.held(&sort, now);
     let workspaces = app.records().workspaces();
     let line = |w: usize| if lists(&workspaces[w]) { Line::Workspace(w) } else { Line::Creating(w) };
-    for r in drag::ordered(repos, app.sidebar.project_order(settings)) {
-        let repo = &repos[r];
-        lines.push(Line::Repo(r));
-        if !shows(&repo.id) {
+    for r in drag::ordered(projects, app.sidebar.project_order(settings)) {
+        let project = &projects[r];
+        lines.push(Line::Project(r));
+        if !shows(&project.id) {
             continue;
         }
-        let mut listed: Vec<usize> =
-            (0..workspaces.len()).filter(|&w| workspaces[w].repo_id == repo.id && has_line(&workspaces[w])).collect();
+        let mut listed: Vec<usize> = (0..workspaces.len())
+            .filter(|&w| workspaces[w].project_id == project.id && has_line(&workspaces[w]))
+            .collect();
         sort.sort(&mut listed, workspaces);
         if let Some(held) = held {
             crate::reorder::keep_held(&mut listed, workspaces, held);
@@ -140,9 +141,9 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> A
     app.keep_up_with_a_drag(window, cx);
     let settings = crate::settings::get(cx);
     let (sort, collapsed) = (settings.sidebar_sort, &settings.collapsed_projects);
-    let fold = |repo: &RepoId| Fold::of(collapsed.contains(repo), app.sidebar.folding.contains(repo));
-    let lines = lines(app, &settings, cx.background_executor().now(), |repo| fold(repo).has_lines());
-    let folds = fold::folds(&lines, |repo| fold(&app.records().repos()[repo].id));
+    let fold = |project: &ProjectId| Fold::of(collapsed.contains(project), app.sidebar.folding.contains(project));
+    let lines = lines(app, &settings, cx.background_executor().now(), |project| fold(project).has_lines());
+    let folds = fold::folds(&lines, |project| fold(&app.records().projects()[project].id));
     let ids: Vec<LineId> = lines.iter().map(|line| line.id(app)).collect();
     // With those on their way under their project's row, so the order they're in holds until they're there.
     let shown = ids.iter().filter_map(|id| if let LineId::Workspace(id) = id { Some(id.clone()) } else { None });
@@ -153,14 +154,15 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> A
     let heights = Heights::of(window);
     let sizes = sizes(&resting, heights).into_iter().chain([px(0.0)]);
     let sent = app.sidebar.places.arrange(places.zip(sizes), window, cx);
-    app.sidebar.groups = drag::groups(&resting, &sent.places, |repo| app.records().repos()[repo].id.clone(), heights);
+    app.sidebar.groups =
+        drag::groups(&resting, &sent.places, |project| app.records().projects()[project].id.clone(), heights);
     let Laid { lines: mut drawn, end, settled } = fold::lay(&lines, &folds, &sent, heights);
-    let dragged = drawn.iter().position(|drawn| matches!(drawn.line, Line::Repo(_)) && lifted(app, drawn.line));
+    let dragged = drawn.iter().position(|drawn| matches!(drawn.line, Line::Project(_)) && lifted(app, drawn.line));
     let surface = app.sidebar.carry(&mut drawn, dragged, heights);
     // Only the projects listed, so one that goes partway isn't kept.
     let still_folding = |drawn: &Drawn| match drawn.line {
-        Line::Repo(repo) if drawn.fold.moving() && !settled.contains(&repo) => {
-            Some(app.records().repos()[repo].id.clone())
+        Line::Project(project) if drawn.fold.moving() && !settled.contains(&project) => {
+            Some(app.records().projects()[project].id.clone())
         }
         _ => None,
     };
@@ -171,7 +173,7 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> A
 
 pub(crate) fn shown(app: &AppView, cx: &App) -> Vec<WorkspaceId> {
     let collapsed = crate::settings::get(cx).collapsed_projects;
-    in_order(app, cx, |repo| !collapsed.contains(repo))
+    in_order(app, cx, |project| !collapsed.contains(project))
 }
 
 /// Including a collapsed project's.
@@ -179,11 +181,11 @@ pub(crate) fn listed(app: &AppView, cx: &App) -> Vec<WorkspaceId> {
     in_order(app, cx, |_| true)
 }
 
-pub(crate) fn first_in(app: &AppView, project: &RepoId, cx: &App) -> Option<WorkspaceId> {
-    in_order(app, cx, |repo| repo == project).into_iter().next()
+pub(crate) fn first_in(app: &AppView, project: &ProjectId, cx: &App) -> Option<WorkspaceId> {
+    in_order(app, cx, |id| id == project).into_iter().next()
 }
 
-fn in_order(app: &AppView, cx: &App, shows: impl Fn(&RepoId) -> bool) -> Vec<WorkspaceId> {
+fn in_order(app: &AppView, cx: &App, shows: impl Fn(&ProjectId) -> bool) -> Vec<WorkspaceId> {
     let workspaces = app.records().workspaces();
     let workspace = |line: Line| if let Line::Workspace(w) = line { Some(workspaces[w].id.clone()) } else { None };
     let lines = lines(app, &crate::settings::get(cx), cx.background_executor().now(), shows);
@@ -232,7 +234,7 @@ fn line(
 ) -> AnyElement {
     let element = match line {
         Line::Heading => heading::heading(app, connected(app), window, cx),
-        Line::Repo(r) => project::row(app, &app.records().repos()[r], fold.collapsed(), out, window, cx),
+        Line::Project(r) => project::row(app, &app.records().projects()[r], fold.collapsed(), out, window, cx),
         Line::Workspace(w) => row::workspace_row(app, &app.records().workspaces()[w], line_text, window, cx),
         Line::Creating(w) => creating(&app.records().workspaces()[w], window, cx),
     };
@@ -325,12 +327,12 @@ mod tests {
     fn each_line_takes_its_height_and_the_gap_below_it() {
         let lines = [
             Line::Heading,
-            Line::Repo(0),
+            Line::Project(0),
             Line::Workspace(0),
             Line::Workspace(1),
             Line::Creating(2),
-            Line::Repo(1),
-            Line::Repo(2),
+            Line::Project(1),
+            Line::Project(2),
             Line::Workspace(3),
         ];
 

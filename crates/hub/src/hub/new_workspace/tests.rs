@@ -3,7 +3,7 @@ use protocol::capability::settings::Effort;
 use protocol::client::ErrorCode;
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentDescription, AgentKind, AttachmentId, ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, RepoId, Seq,
+    AgentDescription, AgentKind, AttachmentId, ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, ProjectId, Seq,
     SessionId,
 };
 use protocol::prompt::Prompt;
@@ -17,7 +17,8 @@ use crate::store::AddedBy;
 
 fn in_the_repo(files: &[&str]) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep {
-        repo_id: Some(RepoId::from("r")),
+        project_id: Some(ProjectId::from("r")),
+        repository_id: Some("repo-r".into()),
         text: "fix the login".to_string(),
         files: files.iter().map(|&id| id.into()).collect(),
         ..NewWorkspaceDraftToKeep::default()
@@ -67,7 +68,7 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
 
     let (workspace, session) = (&made.workspace, &made.session);
     assert_eq!((made.unchosen, made.unsent), (None, None));
-    assert_eq!((&session.workspace_id, &workspace.repo_id), (&workspace.id, made_of.repo_id.as_ref().unwrap()));
+    assert_eq!((&session.workspace_id, &workspace.project_id), (&workspace.id, made_of.project_id.as_ref().unwrap()));
     assert_eq!(
         (&session.model, session.effort.clone(), session.mode),
         (&ModelName::named("sonnet"), Effort::Low, protocol::fixtures::plan_mode())
@@ -81,8 +82,8 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
     let kept = in_the_dialog(&hub).await;
     assert_eq!((kept.text.as_str(), kept.files.as_slice(), kept.mode), ("", [].as_slice(), None));
     assert_eq!(
-        (kept.repo_id, kept.model, kept.effort),
-        (made_of.repo_id, made_of.model, made_of.effort),
+        (kept.project_id, kept.repository_id, kept.model, kept.effort),
+        (made_of.project_id, made_of.repository_id, made_of.model, made_of.effort),
         "the next one's made the same way"
     );
     assert_eq!(dialogs_file(&hub, "notes").await, Err(ErrorCode::NotFound), "the dialog's copy is let go of");
@@ -199,7 +200,7 @@ async fn what_cant_be_made_is_refused_before_anything_is() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let before = hub.workspace_list(true).await.unwrap();
-    let nowhere = NewWorkspaceDraftToKeep { repo_id: None, ..in_the_repo(&[]) };
+    let nowhere = NewWorkspaceDraftToKeep { project_id: None, ..in_the_repo(&[]) };
     let too_many: Vec<String> = (0..=protocol::attachment::MAX_PER_PROMPT).map(|n| format!("f{n}")).collect();
     let too_many = in_the_repo(&too_many.iter().map(String::as_str).collect::<Vec<_>>());
     let refusals = [
@@ -236,7 +237,7 @@ async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     let dir = tempfile::tempdir().unwrap();
     let other = AgentDescription { kind: AgentKind::Codex, name: "Codex".to_string(), ..described() };
     let (hub, _asked) = hub_whose_stand_ins_answer_first(dir.path(), vec![described(), other], |_| None);
-    let workspace = hub.make_workspace("r".into(), None, None, None, Some(AgentKind::Codex)).await.unwrap();
+    let workspace = hub.make_workspace("r".into(), None, None, None, None, Some(AgentKind::Codex)).await.unwrap();
 
     let asked_for = hub.session_ensure(workspace.id.clone(), AgentKind::Claude).await.unwrap();
 
@@ -244,7 +245,7 @@ async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     let made_of = NewWorkspaceDraftToKeep { agent: Some(AgentKind::Codex), ..in_the_repo(&[]) };
     let (first, unchosen) = hub.first_chat(&workspace.id, &made_of).await.unwrap();
     assert_eq!((first.id, unchosen), (asked_for.id, None), "the hub's first chat is the one asked for");
-    let next = hub.make_workspace("r".into(), None, None, None, None).await.unwrap();
+    let next = hub.make_workspace("r".into(), None, None, None, None, None).await.unwrap();
     let anyones = hub.session_ensure(next.id, AgentKind::Claude).await.unwrap();
     assert_eq!(anyones.agent, AgentKind::Claude, "a workspace made otherwise runs what's asked for");
 }

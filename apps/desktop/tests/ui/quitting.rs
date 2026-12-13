@@ -86,10 +86,10 @@ fn quit_from_the_menu(ui: &mut Ui<'_>) {
 
 fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, HeldList) {
     let hub = TestHub::new();
-    hub.repo("signals");
+    hub.project("signals");
     let held = hub.wire().held_replies.clone();
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     (hub, ui, held)
 }
 

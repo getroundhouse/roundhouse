@@ -196,7 +196,8 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
     let mut list = Records { rev: Rev::new(rev), ..Records::default() };
     for record in records {
         match record {
-            Record::Repo(repo) => list.repos.push(repo),
+            Record::Project(project) => list.projects.push(project),
+            Record::Repository(repository) => list.repositories.push(repository),
             Record::Workspace(workspace) => list.workspaces.push(workspace),
             Record::Session(session) => list.sessions.push(session),
             Record::Comment(comment) => list.comments.push(comment),
@@ -209,6 +210,7 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
             Record::GithubApp(app) => list.github_apps.push(app),
             Record::ToolServer(server) => list.tool_servers.push(server),
             Record::Terminal(terminal) => list.terminals.push(terminal),
+            Record::Provider(provider) => list.providers.push(provider),
             Record::ModelList(model_list) => list.model_lists.push(model_list),
             Record::Subagent(_) => panic!("a subagent is listed with its session, not in a list of everything"),
             Record::Proposal(_) => panic!("a proposal is listed with its session, not in a list of everything"),
@@ -251,6 +253,7 @@ fn every_kind_of_record_keeps_its_newest_copy_as_a_session_does() {
 
 fn settings(keep_awake: bool, rev: u64) -> HubSettings {
     HubSettings {
+        clones: None,
         account_defaults: None,
         keep_awake,
         allow_asked_in_full_access: Some(false),

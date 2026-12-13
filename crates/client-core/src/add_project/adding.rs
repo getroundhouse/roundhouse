@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use protocol::client::github_repositories::{GithubRepositories, GithubRepositoryList};
-use protocol::client::records::{RepoAddLinked, RepoToAdd};
-use protocol::model::{GithubRepositoryId, Repo, RepoUrl};
+use protocol::client::records::{AddTo, ProjectAdd, ProjectAddition, RepositoryChoice, RepositoryStep};
+use protocol::model::{ClientRequestId, CloneSettings, GithubRepositoryId, ProjectId};
 
 use super::Listed;
 use crate::{ClientError, refusals};
@@ -28,14 +28,22 @@ pub struct Ask {
     pub request: GithubRepositoryList,
 }
 
-/// Typing an address adds that rather than what's picked, and picking one empties the address.
+/// The search can change while the selected rows stay above it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PickedRepository {
+    pub choice: RepositoryChoice,
+    pub name: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct AddProject {
     search: String,
     turn: Turn,
     listed: Listed,
     chosen: Option<GithubRepositoryId>,
-    address: String,
+    selected: Vec<PickedRepository>,
+    steps: Vec<RepositoryStep>,
+    request: Option<ProjectAdd>,
     adding: bool,
     failure: Option<String>,
 }
@@ -49,7 +57,9 @@ impl AddProject {
             turn: Turn::default(),
             listed,
             chosen: None,
-            address: String::new(),
+            selected: vec![],
+            steps: vec![],
+            request: None,
             adding: false,
             failure: None,
         };
@@ -84,7 +94,7 @@ impl AddProject {
     }
 
     pub fn can_add(&self) -> bool {
-        !self.adding && (!self.address.trim().is_empty() || self.chosen.is_some())
+        !self.adding && !self.selected.is_empty()
     }
 
     /// `None` when the search hasn't changed.
@@ -154,48 +164,86 @@ impl AddProject {
         }
     }
 
-    /// Chooses the repository `id`, in place of any address typed, which the view empties.
-    pub fn choose(&mut self, id: GithubRepositoryId) {
-        self.chosen = Some(id);
-        self.address.clear();
-        self.failure = None;
+    pub fn selected(&self) -> &[PickedRepository] {
+        &self.selected
     }
 
-    pub fn address_typed(&mut self, address: &str) {
-        address.clone_into(&mut self.address);
-        if !address.trim().is_empty() {
-            self.chosen = None;
-            self.failure = None;
+    pub fn focus(&mut self, id: GithubRepositoryId) {
+        self.chosen = Some(id);
+    }
+
+    pub fn toggle(&mut self, row: PickedRepository) {
+        if self.adding {
+            return;
+        }
+        self.failure = None;
+        self.steps.clear();
+        self.chosen = None;
+        if let Some(index) = self.selected.iter().position(|r| r.choice == row.choice) {
+            self.selected.remove(index);
+        } else {
+            let at = match row.choice {
+                RepositoryChoice::Folder { .. } => {
+                    self.selected.partition_point(|r| matches!(r.choice, RepositoryChoice::Folder { .. }))
+                }
+                RepositoryChoice::Github { .. } => self.selected.len(),
+            };
+            self.selected.insert(at, row);
         }
     }
 
-    /// `None` while one is being added, with nothing to add, or for an address that isn't one, with
-    /// [`AddProject::failure`] saying why.
-    pub fn add(&mut self) -> Option<RepoAddLinked> {
+    pub fn suggested_name(&self) -> &str {
+        self.selected.first().and_then(|row| row.name.rsplit('/').next()).unwrap_or_default()
+    }
+
+    pub fn add(&mut self, project: AddTo, clones: Option<CloneSettings>) -> Option<ProjectAdd> {
         if !self.can_add() {
             return None;
         }
-        let address = self.address.trim();
-        let repository = if address.is_empty() {
-            RepoToAdd::Github { id: self.chosen.clone()? }
-        } else {
-            match RepoUrl::try_from(address.to_owned()) {
-                Ok(url) => RepoToAdd::Address { url },
-                Err(e) => {
-                    self.failure = Some(format!("Couldn't add the project: {e}"));
-                    return None;
-                }
-            }
-        };
+        let repositories = self.selected.iter().map(|r| r.choice.clone()).collect::<Vec<_>>();
+        let same = self
+            .request
+            .as_ref()
+            .filter(|r| r.project == project && r.repositories == repositories && r.clones == clones);
+        let client_request_id = same.map_or_else(crate::new_request_id, |r| r.client_request_id.clone());
+        let request = ProjectAdd { client_request_id, project, repositories, clones };
         self.adding = true;
         self.failure = None;
-        Some(RepoAddLinked { repository })
+        self.request = Some(request.clone());
+        Some(request)
     }
 
-    /// The one already there when it was added before, or `None` with [`AddProject::failure`] saying why.
-    pub fn added(&mut self, added: Result<Repo, ClientError>) -> Option<Repo> {
+    pub fn running(&self) -> Option<&ClientRequestId> {
+        self.request.as_ref().filter(|_| self.adding).map(|r| &r.client_request_id)
+    }
+
+    pub fn step_at(&self, index: usize) -> Option<&RepositoryStep> {
+        self.steps.get(index)
+    }
+
+    pub fn progress(&mut self, progress: ProjectAddition) {
+        if self.adding && progress.steps.len() == self.selected.len() {
+            self.steps = progress.steps;
+        }
+    }
+
+    pub fn added(&mut self, reply: Result<ProjectAddition, ClientError>) -> Option<ProjectId> {
         self.adding = false;
-        added.map_err(|e| self.failure = Some(refusals::couldnt("add the project", &e))).ok()
+        let reply = reply.map_err(|e| self.failure = Some(refusals::couldnt("add the project", &e))).ok()?;
+        self.steps = reply.steps;
+        if reply.added.is_none() {
+            let failures = self
+                .steps
+                .iter()
+                .filter_map(|step| if let RepositoryStep::Failed { message } = step { Some(message) } else { None })
+                .collect::<Vec<_>>();
+            self.failure = Some(match failures.as_slice() {
+                [one] => (*one).clone(),
+                [] => "Couldn't add the project.".to_owned(),
+                _ => format!("Couldn't add {} repositories.", failures.len()),
+            });
+        }
+        reply.added
     }
 
     fn first_page(&self) -> Ask {

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::attachment::Attachment;
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::Effort;
-use crate::model::{ApprovalId, AttachmentId, CommentId, DiffSide, ModelName, RepoId, Rev};
+use crate::model::{ApprovalId, AttachmentId, CommentId, DiffSide, ModelName, ProjectId, RepositoryId, Rev};
 
 /// What's in the new-workspace dialog. A hub keeps one, since a person writes one at a time.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -13,8 +13,10 @@ pub struct NewWorkspaceDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::model::AgentKind>,
     /// It may have gone since. `None` until something's kept.
+    #[serde(rename = "repo_id", default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<ProjectId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repo_id: Option<RepoId>,
+    pub repository_id: Option<RepositoryId>,
     #[serde(default)]
     pub text: String,
     /// In the order they were attached. No chat exists yet to add them to, so the hub keeps them for the draft.
@@ -36,8 +38,10 @@ pub struct NewWorkspaceDraft {
 pub struct NewWorkspaceDraftToKeep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::model::AgentKind>,
+    #[serde(rename = "repo_id", default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<ProjectId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repo_id: Option<RepoId>,
+    pub repository_id: Option<RepositoryId>,
     #[serde(default)]
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

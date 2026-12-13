@@ -38,6 +38,9 @@ mod ready;
 mod repo_links;
 #[cfg(test)]
 pub(crate) use repo_links::{linked_on_github, read_and_linked};
+mod project_add;
+mod project_git;
+mod provider_feed;
 mod repo_source;
 mod repo_urls;
 mod repos;
@@ -76,13 +79,14 @@ pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]
 pub(crate) use observations::{
-    AccountIdentity, Referenced, ReleaseOffered, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,
-    WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
+    AccountIdentity, ProviderDeclared, Referenced, ReleaseOffered, WaitKey, WaitRead, WorkspaceBranches,
+    WorkspaceChanges, WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
+    WorkspaceWorkerBuild,
 };
 pub(crate) use observations::{
-    GithubAppBot, GithubAppSaid, GithubProfile, GithubRepository, GithubUsername, InstalledOn, Keeper, Kind,
-    Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionKey, SessionTodos,
-    SessionToolServers,
+    GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
+    Keeper, Kind, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionKey,
+    SessionTodos, SessionToolServers,
 };
 
 mod devices;

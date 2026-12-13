@@ -11,9 +11,9 @@ use crate::support::{Ui, sidebar_row};
 
 pub(super) fn open_with_a_repo(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::scripted();
-    hub.repo("signals");
+    hub.project("signals");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     (hub, ui)
 }
 
@@ -40,13 +40,13 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_pick
     hub.on_prompt(|mut turn| async move {
         turn.say(turn.text().strip_prefix("say:").unwrap_or(turn.text()).to_string());
     });
-    hub.repo("signals");
-    hub.repo("other");
+    hub.project("signals");
+    hub.project("other");
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("both repositories", |ui| ui.view().records().repos().len() == 2);
-    let second = ui.view().records().repos()[1].id.clone();
+    ui.wait("both repositories", |ui| ui.view().records().projects().len() == 2);
+    let second = ui.view().records().projects()[1].id.clone();
     let repo_of = |ui: &Ui<'_>, workspace| {
-        ui.view().records().workspaces().iter().find(|w| w.id == workspace).map(|w| w.repo_id.clone())
+        ui.view().records().workspaces().iter().find(|w| w.id == workspace).map(|w| w.project_id.clone())
     };
     let before = ui.view().records().workspaces().len();
 
@@ -58,7 +58,7 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_pick
     assert!(!ui.has_dialog(), "Create closes the dialog");
     ui.wait_idle_with("the agent to answer the first prompt", |text| text == "on it");
     assert_eq!(prompts(&ui), ["say:on it"]);
-    assert_eq!(repo_of(&ui, workspace), Some(ui.first_repo_id()), "made where the dialog opened for");
+    assert_eq!(repo_of(&ui, workspace), Some(ui.first_project_id()), "made where the dialog opened for");
 
     hub.advance_clock(1_000);
     ui.open_new_workspace();
@@ -89,9 +89,9 @@ fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
+    let project = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| {
-        let workspace = hub.workspace(&repo, name);
+        let workspace = hub.workspace(&project, name);
         hub.chat(&workspace, SessionStatus::Idle, Vec::new());
         workspace
     });

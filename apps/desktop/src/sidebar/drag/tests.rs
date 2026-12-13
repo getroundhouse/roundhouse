@@ -4,8 +4,8 @@ use gpui_kit::{Pixels, px};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::test_runner::{Config, RngSeed};
-use protocol::fixtures::repo;
-use protocol::model::RepoId;
+use protocol::fixtures::project;
+use protocol::model::ProjectId;
 
 use super::super::{Heights, Line, places};
 use super::{groups, merged, ordered, slot, stack};
@@ -17,16 +17,16 @@ fn reaches(heights: &[f32]) -> Vec<Range<Pixels>> {
 
 #[test]
 fn projects_are_in_the_order_chosen_and_then_the_hubs_for_any_it_doesnt_name() {
-    let repos = ["a", "b", "c", "d"].map(repo);
+    let projects = ["a", "b", "c", "d"].map(project);
 
-    assert_eq!(ordered(&repos, &[]), [0, 1, 2, 3], "the hub's order until one is dragged");
-    let order = ["c", "gone", "a"].map(RepoId::from);
-    assert_eq!(ordered(&repos, &order), [2, 0, 1, 3], "and one added since goes after those placed");
+    assert_eq!(ordered(&projects, &[]), [0, 1, 2, 3], "the hub's order until one is dragged");
+    let order = ["c", "gone", "a"].map(ProjectId::from);
+    assert_eq!(ordered(&projects, &order), [2, 0, 1, 3], "and one added since goes after those placed");
 }
 
 #[test]
 fn the_order_a_drag_saves_keeps_the_projects_it_doesnt_list_after_those_it_does() {
-    let ids = |ids: &[&str]| ids.iter().copied().map(RepoId::from).collect::<Vec<_>>();
+    let ids = |ids: &[&str]| ids.iter().copied().map(ProjectId::from).collect::<Vec<_>>();
 
     let saved = merged(ids(&["b", "a"]), &ids(&["a", "elsewhere", "b", "also-elsewhere"]));
 
@@ -35,12 +35,13 @@ fn the_order_a_drag_saves_keeps_the_projects_it_doesnt_list_after_those_it_does(
 
 #[test]
 fn each_project_reaches_from_its_row_to_its_last_lines_bottom() {
-    let resting = [Line::Heading, Line::Repo(1), Line::Workspace(0), Line::Repo(0), Line::Repo(2), Line::Workspace(1)];
+    let resting =
+        [Line::Heading, Line::Project(1), Line::Workspace(0), Line::Project(0), Line::Project(2), Line::Workspace(1)];
     let tops = [0.0, 32.0, 72.0, 116.0, 160.0, 200.0, 236.0].map(px);
 
-    let groups = groups(&resting, &tops, |repo| RepoId::from(format!("r{repo}").as_str()), Heights::IN_TESTS);
+    let groups = groups(&resting, &tops, |project| ProjectId::from(format!("r{project}").as_str()), Heights::IN_TESTS);
 
-    let named = |id: &str, reach: Range<f32>| (RepoId::from(id), px(reach.start)..px(reach.end));
+    let named = |id: &str, reach: Range<f32>| (ProjectId::from(id), px(reach.start)..px(reach.end));
     assert_eq!(groups, [named("r1", 32.0..108.0), named("r0", 116.0..152.0), named("r2", 160.0..236.0)]);
 }
 
@@ -86,13 +87,13 @@ proptest! {
 
 fn laid(order: [usize; 2]) -> Vec<Range<Pixels>> {
     let mut resting = vec![Line::Heading];
-    for repo in order {
-        resting.extend([Line::Repo(repo), Line::Workspace(2 * repo), Line::Workspace(2 * repo + 1)]);
+    for project in order {
+        resting.extend([Line::Project(project), Line::Workspace(2 * project), Line::Workspace(2 * project + 1)]);
     }
     let groups = groups(
         &resting,
         &places(&resting, Heights::IN_TESTS),
-        |repo| RepoId::from(format!("r{repo}").as_str()),
+        |project| ProjectId::from(format!("r{project}").as_str()),
         Heights::IN_TESTS,
     );
     groups.into_iter().map(|(_, reach)| reach).collect()

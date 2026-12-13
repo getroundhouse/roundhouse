@@ -172,8 +172,9 @@ mod tests {
 
     fn list(rev: u64, lookup: ModelLookup) -> ModelList {
         let key = ModelListKey {
+            repository: None,
             agent: protocol::model::AgentKind::Codex,
-            repo: "r".into(),
+            project: "r".into(),
             provider: "local".into(),
             account: None,
             cli_version: None,

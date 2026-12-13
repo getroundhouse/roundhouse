@@ -182,7 +182,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 
 fn creating() -> TestHub {
     let hub = titled();
-    let roundhouse = hub.repos().into_iter().find(|repo| repo.name == "roundhouse").unwrap().id;
+    let roundhouse = hub.projects().into_iter().find(|project| project.name == "roundhouse").unwrap().id;
     let made = hub.workspace(&roundhouse, "gale");
     hub.update_workspace(&made, |workspace| {
         workspace.status = WorkspaceStatus::Creating;
@@ -215,8 +215,8 @@ fn reaching(reach: Reach) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     hub.chat(&focus, SessionStatus::Idle, Vec::new());
-    let repo = hub.workspace_record(&focus).repo_id;
-    hub.observe(protocol::fixtures::observed::reach(repo, reach));
+    let repo = hub.workspace_record(&focus).repository_id.unwrap();
+    hub.observe(protocol::fixtures::observed::reach(repo.as_str(), reach));
     hub
 }
 

@@ -244,3 +244,53 @@ fn worker_saying(said: Result<WorkerResponse, ApiError>) -> (Arc<WorkerLink>, Ar
     });
     (link, asked)
 }
+
+#[tokio::test]
+async fn each_workspace_uses_its_repository_but_names_are_taken_across_the_project() {
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
+    use protocol::model::{Linking, RepoOrigin, Repository, Rev};
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let plan = ProjectAdd {
+        client_request_id: "both".into(),
+        project: AddTo::New { name: "Site".into() },
+        repositories: vec![
+            RepositoryChoice::Folder { path: "/web".into() },
+            RepositoryChoice::Folder { path: "/api".into() },
+        ],
+        clones: None,
+    };
+    let repos = ["web", "api"].map(|name| Repository {
+        id: name.into(),
+        project_id: "site".into(),
+        name: name.into(),
+        short_name: None,
+        origin: RepoOrigin::Checkout { path: format!("/{name}") },
+        link: Linking::NoAddress,
+        rev: Rev::default(),
+    });
+    let added = hub.store.finish_project(&plan, &"site".into(), &repos, &std::collections::BTreeMap::new()).unwrap();
+    assert_eq!(added.project.origin, repos[0].origin);
+    let again =
+        hub.store.finish_project(&plan, &"different".into(), &repos, &std::collections::BTreeMap::new()).unwrap();
+    assert_eq!(again.repositories, added.repositories);
+    assert_eq!(again.project, added.project);
+
+    let make = |repo: &str, name: &str| {
+        hub.make_workspace("site".into(), Some(repo.into()), Some(name.into()), None, None, None)
+    };
+    assert!(make("r", "wrong").await.is_err());
+    let web = make("web", "cedar").await.unwrap();
+    assert_eq!(make("api", "cedar").await.unwrap_err().code, ErrorCode::NameTaken);
+    let api = make("api", "birch").await.unwrap();
+    assert_eq!(web.project_id, api.project_id);
+    assert_eq!(hub.repo_of(&web).await.unwrap(), added.repositories[0]);
+    assert_eq!(hub.repo_of(&api).await.unwrap(), added.repositories[1]);
+    let requests = asked.requests(worktree_asked_for);
+    assert_eq!(requests.len(), 2);
+    for (request, repo, branch) in [(&requests[0], "web", "cedar/start"), (&requests[1], "api", "birch/start")] {
+        assert_eq!(request.repo_name, repo);
+        assert_eq!(request.source, RepoSource::Checkout { path: format!("/{repo}") });
+        assert_eq!(request.branch.as_str(), branch);
+    }
+}

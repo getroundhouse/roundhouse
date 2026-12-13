@@ -12,7 +12,7 @@ use protocol::find::Found;
 use protocol::model::{
     Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
     GhLogin, GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSettings, GithubSignIn,
-    HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft, Place, PromptLine, Repo, Reserve, Rev, Seq,
+    HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq,
     SshLogin, WorktreeFiles,
 };
 use protocol::{fixtures, frame};
@@ -30,6 +30,7 @@ fn event() -> SessionEvent {
 fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_the_browser_apps_or_github_leave_each_not_known()
  {
     let settings = |github| HubSettings {
+        clones: None,
         account_defaults: None,
         keep_awake: false,
         allow_asked_in_full_access: Some(true),
@@ -66,6 +67,13 @@ fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_t
         ClientResponse::HubSettings(HubSettings { browser_on: Some(true), ..settings(None) }),
         r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"browser_on":true,"rev":3}"#,
     );
+    answered(
+        ClientResponse::HubSettings(HubSettings {
+            clones: Some(protocol::model::CloneSettings { managed: false, folder: Some("/src".into()) }),
+            ..settings(None)
+        }),
+        r#"{"result":"hub_settings","clones":{"managed":false,"folder":"/src"},"keep_awake":false,"allow_asked_in_full_access":true,"rev":3}"#,
+    );
     // A hub that knows of computer use says whether agents may.
     answered(
         ClientResponse::HubSettings(HubSettings { computer_on: Some(false), ..settings(None) }),
@@ -76,6 +84,7 @@ fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_t
     let unsaid: ClientResponse =
         serde_json::from_str(r#"{"result":"hub_settings","keep_awake":true,"rev":3}"#).unwrap();
     let settings = HubSettings {
+        clones: None,
         account_defaults: None,
         keep_awake: true,
         allow_asked_in_full_access: None,
@@ -184,13 +193,13 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
         ClientResponse::Account(account),
         r#"{"result":"account","id":"claude-1","name":"Work","login_agent":null,"held_login":null,"used_at_ms":5,"reserve":30,"rev":2}"#,
     );
-    let repo = Repo { created_at_ms: 1, rev: Rev::new(2), ..fixtures::repo("r") };
+    let repo = Project { created_at_ms: 1, rev: Rev::new(2), ..fixtures::project("r") };
     answered(
         ClientResponse::Repo(repo.clone()),
         r#"{"result":"repo","id":"r","name":"r","origin":{"kind":"checkout","path":"/r"},"link":{"state":"no_address"},"created_at_ms":1,"rev":2}"#,
     );
     answered(
-        ClientResponse::Repos(records::Repos { repos: vec![repo] }),
+        ClientResponse::Repos(records::Projects { repositories: vec![], projects: vec![repo] }),
         r#"{"result":"repos","repos":[{"id":"r","name":"r","origin":{"kind":"checkout","path":"/r"},"link":{"state":"no_address"},"created_at_ms":1,"rev":2}]}"#,
     );
     answered(
@@ -361,6 +370,7 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
         (ClientResponse::GitStatus(GitStatus::default()), r#""result":"git_status""#),
         (
             ClientResponse::HubSettings(HubSettings {
+                clones: None,
                 account_defaults: None,
                 keep_awake: true,
                 allow_asked_in_full_access: Some(false),

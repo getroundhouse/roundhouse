@@ -29,8 +29,8 @@ fn archived(ui: &Ui, id: &WorkspaceId) -> bool {
 
 fn two_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 2]) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let made = ["ledger", "points"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let made = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
     let ui = Ui::open_on(cx, &hub);
     (hub, ui, made)
 }
@@ -38,8 +38,8 @@ fn two_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, [WorkspaceId; 2]) 
 #[gpui_kit::test]
 fn a_long_list_draws_only_the_workspaces_on_screen_and_scrolls_to_the_rest(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&hub, &repo, &format!("more-{i}")));
+    let project = hub.project("signals");
+    let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&hub, &project, &format!("more-{i}")));
     let mut ui = Ui::open_on(cx, &hub);
     // Each was worked in as it was made, so the sidebar lists the newest first.
     let (first, last) = (row(&made[MORE_THAN_FIT - 1]), row(&made[0]));
@@ -92,8 +92,8 @@ fn a_rows_archive_button_shows_under_the_pointer_and_archives_it_without_opening
 #[gpui_kit::test]
 fn a_workspace_being_archived_from_elsewhere_says_so_here_and_another_can_still_be_archived(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [going, other] = ["ledger", "points"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [going, other] = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
     hub.update_workspace(&going, |w| w.status = WorkspaceStatus::Archiving);
 
     let mut ui = Ui::open_on(cx, &hub);
@@ -209,8 +209,8 @@ fn a_rows_pencil_shows_while_something_typed_in_it_isnt_sent(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn a_rows_pencil_goes_once_whats_typed_in_it_is_sent(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let typed_in = with_a_chat(&hub, &repo, "ledger");
+    let project = hub.project("signals");
+    let typed_in = with_a_chat(&hub, &project, "ledger");
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&typed_in) && ui.pane().is_some());
     ui.input("half typed");
@@ -238,8 +238,8 @@ fn a_rows_pencil_rests_in_its_buttons_place_and_slides_aside_while_the_button_sh
     // Somewhere with no tooltip, which would ask for frames as it came.
     ui.hover(ELSEWHERE);
     ui.allow_motion();
-    let repo = ui.view().records().repos()[0].id.clone();
-    let under = ui.bounds(ElementId::Name(format!("new-in-{repo}").into())).center().x;
+    let project = ui.view().records().projects()[0].id.clone();
+    let under = ui.bounds(ElementId::Name(format!("new-in-{project}").into())).center().x;
     let (pencil, button) = (pencil(&typed_in), archive_button(&typed_in));
     let rests = ui.bounds(pencil.clone());
     assert_eq!(rests.center().x, under, "under the project's button, where its own button goes");
@@ -271,9 +271,9 @@ fn a_rows_pencil_rests_in_its_buttons_place_and_slides_aside_while_the_button_sh
 #[gpui_kit::test]
 fn a_rows_lines_show_once_the_hub_has_read_them_and_slide_aside_for_its_button(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
+    let project = hub.project("signals");
     let [read, current, not_read, unchanged] =
-        ["ledger", "points", "relay", "siding"].map(|name| with_a_chat(&hub, &repo, name));
+        ["ledger", "points", "relay", "siding"].map(|name| with_a_chat(&hub, &project, name));
     let observed = |workspace_id: &WorkspaceId, added, removed, as_of_ms: Option<i64>| {
         let value = LineCounts { added, removed };
         let lines = match as_of_ms {
@@ -303,8 +303,8 @@ fn a_rows_lines_show_once_the_hub_has_read_them_and_slide_aside_for_its_button(c
 #[gpui_kit::test]
 fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [earlier, other, id] = ["earlier", "other", "merged"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [earlier, other, id] = ["earlier", "other", "merged"].map(|name| with_a_chat(&hub, &project, name));
     hub.update_workspace(&earlier, |w| w.status = WorkspaceStatus::Archived);
     // Merged, so the pull request's bar offers Archive too.
     let mut pr = protocol::fixtures::pull_request(7);
@@ -344,8 +344,8 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
 #[gpui_kit::test]
 fn the_workspace_the_selection_falls_back_to_is_followed_at_its_own_level(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let [first, second] = ["ledger", "points"].map(|name| with_a_chat(&hub, &repo, name));
+    let project = hub.project("signals");
+    let [first, second] = ["ledger", "points"].map(|name| with_a_chat(&hub, &project, name));
     let following = hub.following();
 
     let mut ui = Ui::open_on(cx, &hub);

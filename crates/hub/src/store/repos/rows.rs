@@ -1,20 +1,22 @@
 use std::collections::BTreeSet;
 
-use protocol::model::{Linking, Repo, RepoId, RepoLink, RepoOrigin, RepoUrl, ToolServerId};
+use protocol::model::{
+    Linking, Project, ProjectId, RepoLink, RepoOrigin, RepoUrl, Repository, RepositoryId, ToolServerId,
+};
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
-    pub(in super::super) struct RepoColumns {
+    pub(in super::super) struct ProjectColumns {
         id,
         name,
-        path,
-        url,
-        link,
+        path = "(SELECT path FROM repositories WHERE project_id = projects.id AND position = 0)",
+        url = "(SELECT url FROM repositories WHERE project_id = projects.id AND position = 0)",
+        link = "(SELECT link FROM repositories WHERE project_id = projects.id AND position = 0)",
         created_at_ms,
-        tool_servers = "(SELECT json_group_array(s.id) FROM tool_servers AS s WHERE s.projects = 'every' OR (s.projects = 'only' AND EXISTS (SELECT 1 FROM project_tool_servers AS p WHERE p.server_id = s.id AND p.repo_id = repos.id)))",
+        tool_servers = "(SELECT json_group_array(s.id) FROM tool_servers AS s WHERE s.projects = 'every' OR (s.projects = 'only' AND EXISTS (SELECT 1 FROM project_tool_servers AS p WHERE p.server_id = s.id AND p.project_id = projects.id)))",
         rev,
     }
 }
@@ -23,19 +25,10 @@ columns! {
 /// only by its link. Its tool servers are those every project has, and those that name projects and that
 /// `project_tool_servers` has a row of it for. One whose projects only a newer build knows is on no project's list,
 /// whatever rows it has, as [`InProjects`](crate::store::InProjects) reads it.
-pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
-    let c = RepoColumns::at(0);
-    let path = row.at::<Option<String>>(c.path)?;
-    let url = row.at::<Option<String>>(c.url)?.map(|url| url_at(c.url, url)).transpose()?;
-    let link = linking(url.as_ref(), json_at(row, c.link)?);
-    let origin = match (path, url) {
-        (Some(path), Some(url)) => RepoOrigin::Linked { path, url },
-        (Some(path), None) => RepoOrigin::Checkout { path },
-        (None, Some(url)) => RepoOrigin::Remote { url },
-        // Neither, which no build writes.
-        (None, None) => RepoOrigin::Unknown,
-    };
-    Ok(Repo {
+pub(in super::super) fn project_from_row(row: &Row) -> rusqlite::Result<Project> {
+    let c = ProjectColumns::at(0);
+    let (origin, link) = address(row, c.path, c.url, c.link)?;
+    Ok(Project {
         id: row.at::<String>(c.id)?.into(),
         name: row.at(c.name)?,
         origin,
@@ -44,6 +37,37 @@ pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
         tool_servers: Some(json_at::<BTreeSet<ToolServerId>>(row, c.tool_servers)?.unwrap_or_default()),
         rev: rev_of(row, c.rev)?,
     })
+}
+
+columns! {
+    pub(in super::super) struct RepositoryColumns { id,project_id,name,short_name,path,url,link,rev }
+}
+
+pub(in super::super) fn repository_from_row(row: &Row) -> rusqlite::Result<Repository> {
+    let c = RepositoryColumns::at(0);
+    let (origin, link) = address(row, c.path, c.url, c.link)?;
+    Ok(Repository {
+        id: row.at::<String>(c.id)?.into(),
+        project_id: row.at::<String>(c.project_id)?.into(),
+        short_name: row.at(c.short_name)?,
+        name: row.at(c.name)?,
+        origin,
+        link,
+        rev: rev_of(row, c.rev)?,
+    })
+}
+
+fn address(row: &Row, path: Column, url: Column, link: Column) -> rusqlite::Result<(RepoOrigin, Linking)> {
+    let path = row.at::<Option<String>>(path)?;
+    let url = row.at::<Option<String>>(url)?.map(|text| url_at(url, text)).transpose()?;
+    let link = linking(url.as_ref(), json_at(row, link)?);
+    let origin = match (path, url) {
+        (Some(path), Some(url)) => RepoOrigin::Linked { path, url },
+        (Some(path), None) => RepoOrigin::Checkout { path },
+        (None, Some(url)) => RepoOrigin::Remote { url },
+        (None, None) => RepoOrigin::Unknown,
+    };
+    Ok((origin, link))
 }
 
 /// One on github.com with no link is linked once GitHub says which repository it is, and one anywhere else is linked by
@@ -66,38 +90,107 @@ fn url_at(column: Column, url: String) -> rusqlite::Result<RepoUrl> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoToRead {
-    pub id: RepoId,
+    pub id: RepositoryId,
     pub name: String,
     pub checkout: String,
 }
 
+pub(super) fn project_repositories(conn: &rusqlite::Connection, id: &ProjectId) -> Result<Vec<Repository>, StoreError> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT {} FROM repositories WHERE project_id = ? ORDER BY position",
+        RepositoryColumns::LIST
+    ))?;
+    Ok(stmt.query_map([id.as_str()], repository_from_row)?.collect::<rusqlite::Result<_>>()?)
+}
+
 impl Store {
     /// Adding one whose checkout is there already returns the first record, whose address is then to be read again.
-    pub fn add_repo(&self, id: &RepoId, name: &str, checkout: &str, created_at_ms: i64) -> Result<Repo, StoreError> {
-        let conn = lock(&self.writer);
-        conn.execute(
-            "INSERT INTO repos (id, name, path, created_at_ms) VALUES (?, ?, ?, ?)
-                 ON CONFLICT (path) DO UPDATE SET url_to_read = 1",
-            params![id.as_str(), name, checkout, created_at_ms],
+    pub fn add_project(
+        &self,
+        id: &ProjectId,
+        repository_id: &RepositoryId,
+        name: &str,
+        checkout: &str,
+        created_at_ms: i64,
+    ) -> Result<Project, StoreError> {
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let existing = tx
+            .query_row(
+                "SELECT project_id FROM repositories WHERE path = ? AND position = 0 ORDER BY rowid LIMIT 1",
+                [checkout],
+                super::super::OneValue::read::<String>,
+            )
+            .optional()?;
+        let project_id = existing.as_deref().unwrap_or(id.as_str());
+        if existing.is_some() {
+            tx.execute("UPDATE repositories SET url_to_read = 1 WHERE project_id = ? AND position = 0", [project_id])?;
+        } else {
+            tx.execute(
+                "INSERT INTO projects (id,name,created_at_ms) VALUES (?,?,?)",
+                params![project_id, name, created_at_ms],
+            )?;
+            tx.execute(
+                "INSERT INTO repositories (id,project_id,position,name,path,url_to_read) VALUES (?,?,0,?,?,1)",
+                params![repository_id.as_str(), project_id, name, checkout],
+            )?;
+        }
+        let project = tx.query_row(
+            &format!("SELECT {} FROM projects WHERE id = ?", ProjectColumns::LIST),
+            [project_id],
+            project_from_row,
         )?;
-        conn.query_row(&format!("SELECT {} FROM repos WHERE path = ?", RepoColumns::LIST), [checkout], repo_from_row)
-            .map_err(StoreError::from)
+        tx.commit()?;
+        Ok(project)
     }
 
-    /// The repositories, in the order [`Repo::by_name`] gives them.
-    pub fn list_repos(&self) -> Result<Vec<Repo>, StoreError> {
+    /// The projects, in the order [`Project::by_name`] gives them.
+    pub fn list_projects(&self) -> Result<Vec<Project>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement =
-            conn.prepare_cached(&format!("SELECT {} FROM repos ORDER BY name, id", RepoColumns::LIST))?;
-        let rows = statement.query_map([], repo_from_row)?;
+            conn.prepare_cached(&format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST))?;
+        let rows = statement.query_map([], project_from_row)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    pub fn get_repo(&self, id: &RepoId) -> Result<Repo, StoreError> {
+    pub fn get_project(&self, id: &ProjectId) -> Result<Project, StoreError> {
         lock(&self.reader)
-            .query_row(&format!("SELECT {} FROM repos WHERE id = ?", RepoColumns::LIST), [id.as_str()], repo_from_row)
+            .query_row(
+                &format!("SELECT {} FROM projects WHERE id = ?", ProjectColumns::LIST),
+                [id.as_str()],
+                project_from_row,
+            )
             .optional()?
-            .ok_or_else(|| StoreError::NotFound { kind: "repository", id: id.to_string() })
+            .ok_or_else(|| StoreError::NotFound { kind: "project", id: id.to_string() })
+    }
+
+    pub fn list_repositories(&self) -> Result<Vec<Repository>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {} FROM repositories ORDER BY project_id, position",
+            RepositoryColumns::LIST
+        ))?;
+        Ok(stmt.query_map([], repository_from_row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub(crate) fn repositories_in(&self, project: &ProjectId) -> Result<Vec<Repository>, StoreError> {
+        project_repositories(&lock(&self.reader), project)
+    }
+
+    /// A client from before a workspace named its repository sees only the first one.
+    pub fn repository_in(&self, project: &ProjectId, chosen: Option<&RepositoryId>) -> Result<Repository, StoreError> {
+        let select = format!(
+            "SELECT {} FROM repositories WHERE project_id = ?1 AND
+            ((?2 IS NULL AND position = 0) OR id = ?2)",
+            RepositoryColumns::LIST
+        );
+        lock(&self.reader)
+            .query_row(&select, params![project.as_str(), chosen.map(RepositoryId::as_str)], repository_from_row)
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound {
+                kind: "repository",
+                id: chosen.map_or_else(|| project.to_string(), ToString::to_string),
+            })
     }
 
     /// By name.
@@ -107,8 +200,10 @@ impl Store {
             struct ToRead { id, name, path }
         }
         let c = ToRead::at(0);
-        let mut statement =
-            conn.prepare_cached(&format!("SELECT {} FROM repos WHERE url_to_read = 1 ORDER BY name", ToRead::LIST))?;
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT {} FROM repositories WHERE url_to_read = 1 ORDER BY name",
+            ToRead::LIST
+        ))?;
         let rows = statement.query_map([], |row| {
             Ok(RepoToRead { id: row.at::<String>(c.id)?.into(), name: row.at(c.name)?, checkout: row.at(c.path)? })
         })?;
@@ -121,14 +216,14 @@ impl Store {
     /// one on it is linked once GitHub says which repository it names.
     pub fn read_repo_url(
         &self,
-        id: &RepoId,
+        id: &RepositoryId,
         checkout: &str,
         url: Option<&RepoUrl>,
-    ) -> Result<Option<Repo>, StoreError> {
+    ) -> Result<Option<Repository>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let was_to_read = tx.execute(
-            "UPDATE repos SET url_to_read = 0 WHERE id = ? AND path = ? AND url_to_read = 1",
+            "UPDATE repositories SET url_to_read = 0 WHERE id = ? AND path = ? AND url_to_read = 1",
             params![id.as_str(), checkout],
         )?;
         let link = match url {
@@ -139,12 +234,12 @@ impl Store {
         };
         let changed = was_to_read > 0
             && tx.execute(
-                "UPDATE repos SET url = ?2, link = ?3 WHERE id = ?1 AND url IS NOT ?2",
+                "UPDATE repositories SET url = ?2, link = ?3 WHERE id = ?1 AND url IS NOT ?2",
                 params![id.as_str(), url.map(RepoUrl::as_str), link],
             )? > 0;
         let repo = if changed {
-            let select = format!("SELECT {} FROM repos WHERE id = ?", RepoColumns::LIST);
-            Some(tx.query_row(&select, [id.as_str()], repo_from_row)?)
+            let select = format!("SELECT {} FROM repositories WHERE id = ?", RepositoryColumns::LIST);
+            Some(tx.query_row(&select, [id.as_str()], repository_from_row)?)
         } else {
             None
         };

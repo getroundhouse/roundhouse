@@ -9,7 +9,7 @@ use super::{Ui, after_every_workspace};
 
 impl Ui<'_> {
     pub(crate) fn open_new_workspace(&mut self) {
-        let id = format!("new-in-{}", self.first_repo_id());
+        let id = format!("new-in-{}", self.first_project_id());
         self.click(SharedString::from(id));
         self.wait("the new-workspace dialog", Ui::has_dialog);
     }

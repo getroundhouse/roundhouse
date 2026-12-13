@@ -10,8 +10,8 @@ use crate::support::Ui;
 /// The cache was used a minute before now, and the time is held there. Returns the line the turn ended with.
 fn resting_on_a_turn<'a>(cx: &'a mut TestAppContext, said: &[&str]) -> (TestHub, Ui<'a>, SharedString) {
     let hub = TestHub::new();
-    let repo = hub.repo("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
     let mut events = first_turn(user_prompt("Say something"), []);
     events.extend(said.iter().enumerate().map(|(i, said)| text(&format!("msg-{i}"), said)));
     events.push(finished_turn(4, 0.01));

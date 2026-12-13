@@ -119,9 +119,10 @@ impl Store {
 
 fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorkspaceDraft, bool), StoreError> {
     let files = named_on(conn, &FileFor::NewWorkspace, &draft.files)?;
-    let NewWorkspaceDraftToKeep { agent, repo_id, text, model, effort, mode, .. } = draft.clone();
+    let NewWorkspaceDraftToKeep { agent, project_id, repository_id, text, model, effort, mode, .. } = draft.clone();
     // Without its revision, which is the row's, so the same draft is always the same JSON.
-    let kept = NewWorkspaceDraft { agent, repo_id, text, files, model, effort, mode, rev: Rev::default() };
+    let kept =
+        NewWorkspaceDraft { agent, project_id, repository_id, text, files, model, effort, mode, rev: Rev::default() };
     let changed = conn.execute(
         "UPDATE new_workspace_draft SET draft = ?1 WHERE draft IS NOT ?1",
         params![serde_json::to_string(&kept)?],
@@ -132,8 +133,16 @@ fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorksp
 /// Its files in the same order.
 fn says(kept: &NewWorkspaceDraft, draft: &NewWorkspaceDraftToKeep) -> bool {
     let files = kept.files.iter().map(|file| &file.id);
-    (kept.agent, &kept.repo_id, &kept.text, &kept.model, kept.effort.clone(), kept.mode)
-        == (draft.agent, &draft.repo_id, &draft.text, &draft.model, draft.effort.clone(), draft.mode)
+    (kept.agent, &kept.project_id, &kept.repository_id, &kept.text, &kept.model, kept.effort.clone(), kept.mode)
+        == (
+            draft.agent,
+            &draft.project_id,
+            &draft.repository_id,
+            &draft.text,
+            &draft.model,
+            draft.effort.clone(),
+            draft.mode,
+        )
         && files.eq(draft.files.iter())
 }
 

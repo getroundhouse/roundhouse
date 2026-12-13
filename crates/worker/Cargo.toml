@@ -31,6 +31,7 @@ same-file.workspace = true
 toml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 terminal-state.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -48,7 +49,6 @@ process = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 protocol = { workspace = true, features = ["testing"] }
 session-starter = { workspace = true, features = ["testing"] }
-tempfile.workspace = true
 # A paused clock, for the waits watches settle with.
 tokio = { workspace = true, features = ["test-util"] }
 # A stand-in for a tool server, and a lookup of names made up.
