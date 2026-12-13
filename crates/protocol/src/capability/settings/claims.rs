@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::{Budgets, LiveChanges, ModelCatalog, ModelOffer};
 use crate::capability::Claimed;
 use crate::capability::area::area;
-use crate::model::ModelName;
+use crate::model::{ModelName, ModelService};
 
 area! { "a chat's settings";
     /// The models [`Models::offered`] lists can be chosen, and so can a model named by its full ID, which the agent
@@ -35,8 +35,11 @@ area! { "a chat's settings";
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(from = "CatalogSource", into = "CatalogSource")]
 pub enum Models {
-    /// The agent says what it offers where a chat would launch, before any chat there starts.
-    Discoverable,
+    /// The hub can find out what the agent offers before a chat starts.
+    Discoverable {
+        /// A service that supplies the whole catalog for compatible logins. Other logins need the agent's CLI.
+        direct: Option<ModelService>,
+    },
     /// The same everywhere.
     Static(ModelCatalog),
 }
@@ -46,6 +49,8 @@ pub enum Models {
 struct CatalogSource {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     discoverable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    direct: Option<ModelService>,
     offered: Vec<ModelOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default_model: Option<ModelName>,
@@ -53,8 +58,8 @@ struct CatalogSource {
 
 impl From<CatalogSource> for Models {
     fn from(source: CatalogSource) -> Self {
-        let CatalogSource { discoverable, offered, default_model } = source;
-        if discoverable { Self::Discoverable } else { Self::Static(ModelCatalog { offered, default_model }) }
+        let CatalogSource { discoverable, direct, offered, default_model } = source;
+        if discoverable { Self::Discoverable { direct } } else { Self::Static(ModelCatalog { offered, default_model }) }
     }
 }
 
@@ -62,9 +67,11 @@ impl From<Models> for CatalogSource {
     fn from(models: Models) -> Self {
         match models {
             Models::Static(ModelCatalog { offered, default_model }) => {
-                Self { discoverable: false, offered, default_model }
+                Self { discoverable: false, direct: None, offered, default_model }
             }
-            Models::Discoverable => Self { discoverable: true, offered: Vec::new(), default_model: None },
+            Models::Discoverable { direct } => {
+                Self { discoverable: true, direct, offered: Vec::new(), default_model: None }
+            }
         }
     }
 }
@@ -74,11 +81,11 @@ impl Models {
         self.catalog().map_or(&[], |catalog| &catalog.offered)
     }
 
-    /// `None` where the agent says only where a chat would launch.
+    /// `None` until discovery supplies the catalog.
     pub fn catalog(&self) -> Option<&ModelCatalog> {
         match self {
             Self::Static(catalog) => Some(catalog),
-            Self::Discoverable => None,
+            Self::Discoverable { .. } => None,
         }
     }
 }

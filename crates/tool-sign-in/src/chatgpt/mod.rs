@@ -4,6 +4,8 @@
 mod authorization;
 pub use authorization::{Pending, Registration};
 mod identity;
+mod models;
+pub use models::{ModelError, models};
 mod session;
 pub use session::{Error, Session};
 #[cfg(test)]

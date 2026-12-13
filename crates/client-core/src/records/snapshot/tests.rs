@@ -122,7 +122,7 @@ fn a_view_is_told_which_parts_changed_since_it_last_looked() {
     assert!(!changes.workspace(&"w".into()) && !changes.workspace(&"w2".into()), "no workspace's own record");
     assert!(!changes.model_lists(), "no list of models");
     assert!(!now.changes_since(&now).any());
-    let key = ModelListKey {
+    let key = ModelListKey::Preflight {
         repository: None,
         agent: AgentKind::Codex,
         project: "r".into(),

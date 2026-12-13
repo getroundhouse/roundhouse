@@ -187,7 +187,7 @@ fn before_any_workspace_each_repository_answers_for_the_models_its_checkout_offe
     for repo in &listed.repositories {
         let target = ModelTarget::Repository { project: project.clone(), repository: repo.id.clone() };
         let list = client.models_for(ModelsFor { agent: AgentKind::Codex, target, again: false }).unwrap();
-        assert_eq!(list.key.repository.as_ref(), Some(&repo.id));
+        assert!(matches!(&list.key, ModelListKey::Preflight { repository: Some(id), .. } if id == &repo.id));
         let expected = if repo.name == "api" { &backend } else { &web };
         wait_until("the selected repository's own model", || {
             client.records().unwrap().observations.iter().any(|observation| match observation {

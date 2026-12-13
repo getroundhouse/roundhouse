@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::{ModelCatalog, Settings};
+use protocol::capability::settings::{ModelCatalog, Models, Settings};
 use protocol::client::{ApiError, ErrorCode, admin};
-use protocol::model::{AgentDescription, AgentKind, ModelList, ModelListKey, WorkspaceId};
+use protocol::model::{AgentDescription, AgentKind, AgentSignIn, ModelList, ModelListKey, ModelService, WorkspaceId};
 
 use super::super::Hub;
-use super::model_lists::Lookup;
+use crate::logins::Selected;
 use crate::session::ChatSettings;
 use crate::store::SessionLogin;
 
@@ -54,19 +54,15 @@ impl Hub {
         Ok(description.with_catalog(catalog))
     }
 
-    async fn model_lookup(self: &Arc<Self>, agent: AgentKind, target: admin::ModelTarget) -> Result<Lookup, ApiError> {
+    async fn model_lookup(&self, agent: AgentKind, target: admin::ModelTarget) -> Result<ModelListKey, ApiError> {
         let (project, chosen, provider, on) = match target {
-            admin::ModelTarget::Project(project) => {
-                let (provider, _) = self.providers.for_new_workspace()?;
-                (project, None, provider.clone(), SessionLogin::NoneYet)
-            }
+            admin::ModelTarget::Project(project) => (project, None, None, SessionLogin::NoneYet),
             admin::ModelTarget::Repository { project, repository } => {
-                let (provider, _) = self.providers.for_new_workspace()?;
-                (project, Some(repository), provider.clone(), SessionLogin::NoneYet)
+                (project, Some(repository), None, SessionLogin::NoneYet)
             }
             admin::ModelTarget::Workspace(id) => {
                 let workspace = self.workspace(&id).await?;
-                (workspace.project_id, workspace.repository_id, workspace.provider, SessionLogin::NoneYet)
+                (workspace.project_id, workspace.repository_id, Some(workspace.provider), SessionLogin::NoneYet)
             }
             admin::ModelTarget::Session(id) => {
                 let session = self.session_get(id).await?;
@@ -74,27 +70,58 @@ impl Hub {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "the chat runs a different agent"));
                 }
                 let workspace = self.workspace(&session.workspace_id).await?;
-                (workspace.project_id, workspace.repository_id, workspace.provider, SessionLogin::of_record(&session))
+                (
+                    workspace.project_id,
+                    workspace.repository_id,
+                    Some(workspace.provider),
+                    SessionLogin::of_record(&session),
+                )
             }
         };
-        let repository = self.blocking({
-            let project = project.clone();
-            move |store| store.repository_in(&project, chosen.as_ref())
-        });
-        let repository = repository.await?;
-        let origin = repository.origin;
-        let repository = Some(repository.id);
-        let account = self.login_for(agent, on).await?.map(|handed| handed.account);
-        let key = ModelListKey { agent, project, repository, provider, account, cli_version: None };
-        Ok(Lookup { key, origin })
+        let selected = self.selected_login(agent, on).await?;
+        let models = &self.agent(agent)?.capabilities.settings.models;
+        if let (
+            Some(Models::Discoverable { direct: Some(service @ ModelService::OpenAi) }),
+            Some(Selected { account, sign_in: Some(AgentSignIn::ChatGpt) }),
+        ) = (models, &selected)
+        {
+            return Ok(ModelListKey::Direct { agent, service: *service, account: account.clone() });
+        }
+
+        let provider = match provider {
+            Some(provider) => provider,
+            None => self.providers.for_new_workspace()?.0.clone(),
+        };
+        let id = project.clone();
+        let repository = self.blocking(move |store| store.repository_in(&id, chosen.as_ref())).await?;
+        let account = selected.map(|login| login.account);
+        Ok(ModelListKey::Preflight {
+            agent,
+            project,
+            repository: Some(repository.id),
+            provider,
+            account,
+            cli_version: None,
+        })
     }
 
-    pub(super) async fn look_up_models(&self, lookup: &Lookup) -> Result<ModelCatalog, ApiError> {
-        let Lookup { key, origin } = lookup;
-        let unavailable = || ApiError::new(ErrorCode::Unavailable, format!("provider {} isn't set up", key.provider));
-        let provider = self.providers.get(&key.provider).ok_or_else(unavailable)?;
-        let on = key.account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
-        let login = self.login_for(key.agent, on).await?.map(|handed| handed.login);
-        self.model_preflight.models(provider.as_ref(), origin.clone(), key.agent, login).await
+    pub(super) async fn look_up_models(self: &Arc<Self>, key: &ModelListKey) -> Result<ModelCatalog, ApiError> {
+        match key {
+            ModelListKey::Direct { service: ModelService::OpenAi, account, .. } => {
+                self.chatgpt_models(account.clone()).await
+            }
+            ModelListKey::Direct { service: ModelService::Unknown, .. } => {
+                Err(ApiError::new(ErrorCode::Unavailable, "the hub doesn't know this model service"))
+            }
+            ModelListKey::Preflight { agent, project, repository, provider, account, .. } => {
+                let unavailable = || ApiError::new(ErrorCode::Unavailable, format!("provider {provider} isn't set up"));
+                let provider = self.providers.get(provider).ok_or_else(unavailable)?;
+                let (project, repository) = (project.clone(), repository.clone());
+                let repo = self.blocking(move |store| store.repository_in(&project, repository.as_ref())).await?;
+                let on = account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
+                let login = self.login_for(*agent, on).await?.map(|handed| handed.login);
+                self.model_preflight.models(provider.as_ref(), repo.origin, *agent, login).await
+            }
+        }
     }
 }

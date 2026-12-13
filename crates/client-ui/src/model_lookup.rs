@@ -7,14 +7,20 @@ use gpui_kit::{AnyElement, Context, IntoElement as _};
 use protocol::client::admin::{ModelTarget, ModelsFor};
 use protocol::model::{AgentDescription, ModelListKey, ModelLookup, Session};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ModelCheck {
+    Follow,
+    /// Reopening a retained dialog is fresh demand. The hub decides whether the catalog needs refreshing.
+    Open,
+    Retry,
+}
+
 #[derive(Default)]
 pub struct FollowedModels {
     /// What was last asked for, so the same isn't asked again while the hub holds its list.
     asked: Option<ModelsFor>,
     /// The list itself is read from the records, which take in the reply's copy before the reply comes back.
     answer: Option<Result<ModelListKey, String>>,
-    /// The records have held the list since it was answered, so its going is the hub letting go of it.
-    seen: bool,
     /// Counts what's asked, so an answer to what was asked before isn't taken.
     generation: u64,
     /// A new round forgets what was asked, since a new connection's hub may hold other lists, and what was asked may
@@ -25,19 +31,22 @@ pub struct FollowedModels {
 impl FollowedModels {
     pub fn reset(&mut self) {
         self.generation += 1;
-        (self.asked, self.answer, self.seen) = (None, None, false);
+        (self.asked, self.answer) = (None, None);
     }
 
-    /// Asks the hub when `target` is another than the one followed, when the hub has let go of it, or `again`, as Retry
-    /// does. Nothing is asked for an agent that doesn't discover its models.
-    #[expect(clippy::too_many_arguments, reason = "what's asked, where it's held, and where the answer goes")]
+    /// The feed takes in a reply before the view does. Expiry can remove the list in between.
+    fn received(&mut self, answer: Result<ModelListKey, String>, records: &Snapshot) {
+        self.answer = Some(answer.and_then(|key| {
+            if records.list_of_models(&key).is_some() { Ok(key) } else { Err("The list of models changed".into()) }
+        }));
+    }
+
     pub fn follow<T: 'static>(
         &mut self,
         hub: &Hub,
         agent: Option<&AgentDescription>,
         target: ModelTarget,
-        records: &Snapshot,
-        again: bool,
+        check: ModelCheck,
         cx: &mut Context<T>,
         lookup: fn(&mut T) -> &mut Self,
     ) {
@@ -45,7 +54,6 @@ impl FollowedModels {
         if self.round.replace(round).is_some_and(|before| before != round) {
             self.reset();
         }
-        let held = self.held(records);
         let Some(agent) = agent.filter(|agent| agent.discovers_models()) else {
             if self.asked.is_some() {
                 self.reset();
@@ -53,12 +61,16 @@ impl FollowedModels {
             return;
         };
         let request = ModelsFor { agent: agent.kind, target, again: false };
-        self.seen |= held.is_some();
-        let gone = self.seen && held.is_none();
-        if self.asked.as_ref() == Some(&request) && !gone && !again {
+        let Some(feed) = hub.records() else { return };
+        let same = self.asked.as_ref() == Some(&request);
+        let gone = self.key().is_some() && self.held(&feed.snapshot()).is_none();
+        let again = check == ModelCheck::Retry;
+        if !same || gone || again {
+            self.answer = None;
+        } else if check == ModelCheck::Follow || self.answer.is_none() {
             return;
         }
-        self.reset();
+        self.generation += 1;
         let generation = self.generation;
         self.asked = Some(request.clone());
         let reading = hub.ask(ModelsFor { again, ..request });
@@ -67,7 +79,7 @@ impl FollowedModels {
             let _ = this.update(cx, |owner, cx| {
                 let state = lookup(owner);
                 if state.generation == generation {
-                    state.answer = Some(answer);
+                    state.received(answer, &feed.snapshot());
                     cx.notify();
                 }
             });
@@ -89,11 +101,12 @@ impl FollowedModels {
         let (agent, target) = (records.agents().of(session.agent), ModelTarget::Session(session.id.clone()));
         // The machine's login has no account in the list key, even after the worker identifies it for the chat.
         if let Some(account) = session.hub_account()
-            && self.key().is_some_and(|key| key.account.as_ref() != Some(account))
+            && self.key().is_some_and(|key| key.account() != Some(account))
         {
             self.reset();
         }
-        self.follow(hub, agent, target, records, again, cx, lookup);
+        let check = if again { ModelCheck::Retry } else { ModelCheck::Follow };
+        self.follow(hub, agent, target, check, cx, lookup);
     }
 
     pub fn chat_agent(&self, records: &Snapshot, session: &Session) -> Option<AgentDescription> {
@@ -173,7 +186,7 @@ mod tests {
     }
 
     fn list(rev: u64, lookup: ModelLookup) -> ModelList {
-        let key = ModelListKey {
+        let key = ModelListKey::Preflight {
             repository: None,
             agent: protocol::model::AgentKind::Codex,
             project: "r".into(),
@@ -191,13 +204,18 @@ mod tests {
             target: ModelTarget::Project("r".into()),
             again: false,
         };
-        let answer = Some(Ok(list(1, ModelLookup::Asking).key));
-        let lookup = FollowedModels { asked: Some(asked), answer, ..FollowedModels::default() };
+        let mut lookup = FollowedModels { asked: Some(asked), ..FollowedModels::default() };
         let asking = list(2, ModelLookup::Asking);
         let failed = list(3, ModelLookup::Failed { message: "logged out".into() });
 
+        lookup.received(Ok(asking.key.clone()), &holding(&[&asking]));
         assert!(lookup.waiting(&holding(&[])) && lookup.waiting(&holding(&[&asking])), "nothing is listed yet");
         assert_eq!(lookup.failed(&holding(&[&failed])), Some("logged out"));
         assert!(!lookup.waiting(&holding(&[&failed])));
+
+        let removed = holding(&[]);
+        lookup.received(Ok(asking.key), &removed);
+        assert!(lookup.failed(&removed).is_some(), "Retry when the list was removed before the reply arrived");
+        assert!(!lookup.waiting(&removed));
     }
 }

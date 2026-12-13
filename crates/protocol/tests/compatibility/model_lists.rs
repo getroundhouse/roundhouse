@@ -1,13 +1,14 @@
 use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, ModelOffer, Models, Stage};
 use protocol::client::{ClientResponse, HubFrame, HubNotice, ReplyOutcome};
 use protocol::model::{
-    ModelList, ModelListKey, ModelLookup, ModelName, Observation, ObservationKey, Observed, RecordKey, Records, Rev,
+    ModelList, ModelListKey, ModelLookup, ModelName, ModelService, Observation, ObservationKey, Observed, RecordKey,
+    Records, Rev,
 };
 
 use crate::keeps_its_form;
 
 fn key() -> ModelListKey {
-    ModelListKey {
+    ModelListKey::Preflight {
         repository: None,
         agent: protocol::model::AgentKind::Codex,
         project: "r".into(),
@@ -97,7 +98,11 @@ fn a_list_of_records_reads_without_them_and_a_newer_state_reads_as_unknown() {
 /// `offered` has no default in any build, so every build needs it to read either form.
 #[test]
 fn an_agents_models_say_whether_theyre_discovered_beside_the_models_offered() {
-    keeps_its_form(&Models::Discoverable, r#"{"discoverable":true,"offered":[]}"#);
+    keeps_its_form(&Models::Discoverable { direct: None }, r#"{"discoverable":true,"offered":[]}"#);
+    keeps_its_form(
+        &Models::Discoverable { direct: Some(ModelService::OpenAi) },
+        r#"{"discoverable":true,"direct":"open_ai","offered":[]}"#,
+    );
     keeps_its_form(&Models::Static(ModelCatalog::default()), r#"{"offered":[]}"#);
     let starting = ModelCatalog { offered: Vec::new(), default_model: Some(ModelName::named("opus")) };
     keeps_its_form(&Models::Static(starting), r#"{"offered":[],"default_model":"opus"}"#);
@@ -105,6 +110,31 @@ fn an_agents_models_say_whether_theyre_discovered_beside_the_models_offered() {
 
 #[test]
 fn a_catalog_for_a_specific_repository_keeps_its_form() {
-    let key = ModelListKey { repository: Some("web".into()), ..key() };
+    let mut key = key();
+    let ModelListKey::Preflight { repository, .. } = &mut key else { unreachable!() };
+    *repository = Some("web".into());
     keeps_its_form(&key, r#"{"agent":"codex","repo":"r","repository":"web","provider":"local","account":null}"#);
+}
+
+#[test]
+fn a_direct_list_has_one_key_on_the_reply_and_the_feed_and_old_clients_can_match_it() {
+    let key = ModelListKey::Direct {
+        agent: protocol::model::AgentKind::Codex,
+        service: ModelService::OpenAi,
+        account: "plan".into(),
+    };
+    let fields = r#""agent":"codex","repo":"","provider":"","account":"plan","service":"open_ai""#;
+    keeps_its_form(&key, &format!("{{{fields}}}"));
+    let list = ModelList { key: key.clone(), ..list() };
+    keeps_its_form(&list, &format!(r#"{{{fields},"lookup":{{"state":"answered"}},"rev":9}}"#));
+    let gone =
+        HubNotice::ObservationRemoved { observation: ObservationKey::ModelCatalog { list: key }, rev: Rev::new(6) };
+    keeps_its_form(
+        &gone,
+        &format!(
+            r#"{{"notice":"observation_removed","observation":{{"kind":"model_catalog","list":{{{fields}}}}},"rev":6}}"#
+        ),
+    );
+    let missing = fields.replace(r#""account":"plan""#, r#""account":null"#);
+    assert!(serde_json::from_str::<ModelListKey>(&format!("{{{missing}}}")).is_err());
 }

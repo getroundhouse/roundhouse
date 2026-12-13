@@ -8,7 +8,7 @@ use tracing::error;
 
 use super::super::{Hub, off_thread};
 use crate::hub::observations::AccountLimits;
-use crate::logins::{AccountChange, Connect, Handed, Launching, Logins};
+use crate::logins::{AccountChange, Connect, Handed, Launching, Logins, Selected};
 use crate::store::SessionLogin;
 
 impl Hub {
@@ -17,7 +17,7 @@ impl Hub {
         let (login, agent) = (self.login_of(asked.agent)?, asked.agent);
         let connect = Connect::new(asked, &login, self.now_ms())?;
         let change = self.on_logins(move |logins| logins.connect(&connect)).await?;
-        self.forget_model_lists(|key| key.agent == agent).await;
+        self.forget_model_lists(|key| key.agent() == agent).await;
         Ok(self.announce_account(change))
     }
 
@@ -25,7 +25,7 @@ impl Hub {
         let _gate = self.plans.serial(&id).await;
         let gone = id.clone();
         let (change, revoke) = self.on_logins(move |logins| logins.disconnect(&id)).await?;
-        self.forget_model_lists(|key| key.account.as_ref() == Some(&gone)).await;
+        self.forget_model_lists(|key| key.account() == Some(&gone)).await;
         let account = self.announce_account(change);
         if let Some(session) = revoke {
             self.revoke_plan(&session).await?;
@@ -67,7 +67,7 @@ impl Hub {
         self.tidy_tool_servers().await;
     }
 
-    pub(crate) async fn launching(&self, agent: AgentKind, on: SessionLogin) -> Result<Launching, ApiError> {
+    pub(crate) async fn launching(self: &Arc<Self>, agent: AgentKind, on: SessionLogin) -> Result<Launching, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
         let launch = self.on_logins(move |logins| logins.to_launch(agent, &on, &heard, clock.now_ms())).await?;
@@ -77,8 +77,22 @@ impl Hub {
         }
     }
 
+    pub(in crate::hub) async fn selected_login(
+        &self,
+        agent: AgentKind,
+        on: SessionLogin,
+    ) -> Result<Option<Selected>, ApiError> {
+        let heard = self.observations.values_of::<AccountLimits>();
+        let clock = self.clock().clone();
+        self.on_logins(move |logins| logins.selected(agent, &on, &heard, clock.now_ms())).await
+    }
+
     /// `None` for a chat on the ambient login. The hub's login wins over ambient credentials on every provider.
-    pub(crate) async fn login_for(&self, agent: AgentKind, on: SessionLogin) -> Result<Option<Handed>, ApiError> {
+    pub(crate) async fn login_for(
+        self: &Arc<Self>,
+        agent: AgentKind,
+        on: SessionLogin,
+    ) -> Result<Option<Handed>, ApiError> {
         let heard = self.observations.values_of::<AccountLimits>();
         let clock = self.clock().clone();
         let handed = self.on_logins(move |logins| logins.to_hand(agent, &on, &heard, clock.now_ms())).await?;
@@ -110,7 +124,7 @@ impl Hub {
         let settings =
             self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, clock.now_ms())).await?;
         // A launch that names no account is handed another login now, so its lists of models no longer apply.
-        self.forget_model_lists(|key| key.agent == agent).await;
+        self.forget_model_lists(|key| key.agent() == agent).await;
         self.notify(HubNotice::HubSettings(settings.clone()));
         Ok(settings)
     }
@@ -120,7 +134,7 @@ impl Hub {
         self.login_of(agent)?;
         let settings = self.on_logins(move |logins| logins.set_automatic(agent)).await?;
         // A launch that names no account may be handed another login now, so its lists of models no longer apply.
-        self.forget_model_lists(|key| key.agent == agent).await;
+        self.forget_model_lists(|key| key.agent() == agent).await;
         self.notify(HubNotice::HubSettings(settings.clone()));
         Ok(settings)
     }

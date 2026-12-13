@@ -90,7 +90,7 @@ impl TestHub {
     /// Offers `catalog` for `agent` in every repository currently on this hub, on the local provider.
     pub fn offer_models(&self, agent: AgentKind, catalog: &ModelCatalog) {
         for repo in self.repositories() {
-            let key = ModelListKey {
+            let key = ModelListKey::Preflight {
                 repository: Some(repo.id),
                 agent,
                 project: repo.project_id,

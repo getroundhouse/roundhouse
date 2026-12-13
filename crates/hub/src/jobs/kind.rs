@@ -28,8 +28,7 @@ impl JobKind {
             // A few let a second client or account sign in at once, without a client that keeps starting them having
             // the hub ask GitHub after many for their codes' fifteen minutes. *Unconfirmed.*
             Self::WaitForGithubSignIn => 4,
-            // Each starts the agent's CLI, which takes a few seconds and some memory, so a client that keeps asking
-            // about more can't have the hub start many.
+            // Service calls share this limit with preflight, which can start a CLI for each lookup.
             Self::LookUpModels => 4,
             // Each waits on its own workspace's worker, so one that hangs holds up no other, and a read refused would
             // leave its changes as of an older read.

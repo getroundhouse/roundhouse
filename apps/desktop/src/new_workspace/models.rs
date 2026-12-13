@@ -1,4 +1,4 @@
-use client_ui::Picked;
+use client_ui::{ModelCheck, Picked};
 use gpui_kit::{AnyElement, Context};
 use protocol::capability::settings::Effort;
 use protocol::client::admin::ModelTarget;
@@ -13,18 +13,17 @@ impl NewWorkspaceDialog {
         self.model_lookup.description(self.base_agent()?, &self.offer.models.0)
     }
 
-    pub(crate) fn follow_models(&mut self, again: bool, cx: &mut Context<Self>) {
+    pub(crate) fn follow_models(&mut self, check: ModelCheck, cx: &mut Context<Self>) {
         // Nothing is asked without a connection that has caught up, which the next round asks once there is.
         if !self.keeping.hub().caught_up() {
             return;
         }
-        let (hub, agent, records) =
-            (self.keeping.hub().clone(), self.base_agent().cloned(), self.offer.models.0.clone());
+        let agent = self.base_agent().cloned();
         let target = match self.selected_repository() {
             Some(repository) => ModelTarget::Repository { project: self.project.clone(), repository },
             None => ModelTarget::Project(self.project.clone()),
         };
-        self.model_lookup.follow(&hub, agent.as_ref(), target, &records, again, cx, |d| &mut d.model_lookup);
+        self.model_lookup.follow(self.keeping.hub(), agent.as_ref(), target, check, cx, |d| &mut d.model_lookup);
     }
 
     pub(super) fn models_waiting(&self) -> bool {
@@ -32,7 +31,7 @@ impl NewWorkspaceDialog {
     }
 
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.model_lookup.status(&self.offer.models.0, cx, |d, cx| d.follow_models(true, cx))
+        self.model_lookup.status(&self.offer.models.0, cx, |d, cx| d.follow_models(ModelCheck::Retry, cx))
     }
 
     pub(super) fn base_agent(&self) -> Option<&AgentDescription> {
@@ -47,7 +46,7 @@ impl NewWorkspaceDialog {
         self.model = None;
         self.effort = None;
         self.plan(self.planning());
-        self.follow_models(false, cx);
+        self.follow_models(ModelCheck::Follow, cx);
         self.keep(true, cx);
         cx.notify();
     }

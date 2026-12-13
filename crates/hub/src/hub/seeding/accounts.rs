@@ -4,7 +4,7 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
     Account, GithubAccount, GithubApp, GithubRepositoryName, GithubSettings, GithubSignIn, GithubToken, HubSettings,
-    IssueNumber, LoginToken, ModelList, ModelLookup, Observation, Observed, Reference,
+    IssueNumber, LoginToken, ModelList, Observation, Observed, Reference,
 };
 
 use super::super::Hub;
@@ -68,9 +68,8 @@ impl Hub {
 
     pub async fn seed_model_list(&self, list: ModelList, catalog: Option<ModelCatalog>) -> Result<(), ApiError> {
         let rev = self.blocking(Store::next_rev).await?;
-        let answered = matches!(list.lookup, ModelLookup::Answered);
         let key = list.key.clone();
-        let seeded = self.model_lists.seed(ModelList { rev, ..list }, answered).await;
+        let seeded = self.model_lists.seed(ModelList { rev, ..list }).await;
         if let Some(catalog) = catalog {
             let observation = Observation::ModelCatalog {
                 list: key,

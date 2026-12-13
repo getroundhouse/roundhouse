@@ -4,7 +4,7 @@ Short answers.
 
 ## Which agents does it run?
 
-Claude, Codex and Antigravity, through their installed CLIs. Choose the agent in the new-workspace dialog, or from the chat tabs’ `+`. Codex starts with the default model and effort its CLI offers for your project, and Antigravity starts with Gemini 4 Neon at High effort.
+Claude, Codex and Antigravity, through their installed CLIs. Choose the agent in the new-workspace dialog, or from the chat tabs’ `+`. Codex gets its [models and efforts](../reference/chats/models-and-plan-mode.md) from your connected ChatGPT plan or the machine’s Codex CLI. Antigravity starts with Gemini 4 Neon at High effort.
 
 ## Do I need an account?
 
@@ -12,11 +12,11 @@ No. Install your agent’s CLI. You can sign in on the machine running the works
 
 ## What does it cost?
 
-Roundhouse is open source, under Apache-2.0. Your agents run on your own agent login, as they would in a terminal. Roundhouse adds only the small calls that write titles.
+Roundhouse is open source, under Apache-2.0. Your agents run on your own agent login, as they would in a terminal. Roundhouse also makes small calls to write titles.
 
 ## What is sent to you?
 
-Nothing. The only requests the app makes itself are its check for updates and, once you turn dictation on, the download of the model that hears it. [Where data is kept](../reference/where-data-is-kept.md) has the rest.
+Your agent sends your prompts to its model provider. We don’t get a copy. With a connected ChatGPT plan, the hub also asks OpenAI directly which models and efforts you can use. That lookup sends no prompt. [Where data is kept](../reference/where-data-is-kept.md) has the rest.
 
 ## Is a workspace a sandbox?
 

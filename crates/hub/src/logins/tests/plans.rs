@@ -10,7 +10,7 @@ const AGENT: AgentKind = AgentKind::Codex;
 pub(crate) fn session(client: &str, access: &str) -> Session {
     serde_json::from_value(json!({
         "registration":{"client":client, "subject":"person", "email":"ada@example.invalid"},
-        "access":access, "expires_at_ms":3_600_000, "refresh":"synthetic-refresh",
+        "access":access, "expires_at_ms":3_600_000, "refresh":format!("synthetic-refresh-{access}"),
         "scopes":"chatgpt.tokens.use.direct", "hint":"synthetic-hint"
     }))
     .unwrap()

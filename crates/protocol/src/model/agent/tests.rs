@@ -80,7 +80,7 @@ fn a_model_an_effort_or_a_mode_the_agent_doesnt_offer_is_refused_in_words_that_s
     let mut planless = offering_three();
     planless.capabilities.approvals.modes.as_mut().unwrap().others.clear();
     let mut codex = AgentDescription { kind: AgentKind::Codex, ..offering_three() };
-    codex.capabilities.settings.models = Some(Models::Discoverable);
+    codex.capabilities.settings.models = Some(Models::Discoverable { direct: None });
     let asks_first = ApprovalMode { unasked: Unasked::Reads, ..crate::fixtures::full_access() };
     let mut starts_asking = offering_three();
     starts_asking.capabilities.approvals.modes = Some(Modes { default: asks_first, others: Vec::new() });
@@ -233,7 +233,7 @@ fn a_chat_starts_on_the_model_its_claims_name_at_its_default_effort() {
 #[test]
 fn a_kind_that_discovers_its_models_starts_a_chat_on_the_catalogs_default() {
     let mut discovers = described();
-    discovers.capabilities.settings.models = Some(Models::Discoverable);
+    discovers.capabilities.settings.models = Some(Models::Discoverable { direct: None });
     assert!(discovers.models().is_empty());
     assert_eq!(discovers.defaults(), Settings { mode: Some(crate::fixtures::full_access()), ..Settings::default() });
 

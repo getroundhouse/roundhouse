@@ -239,7 +239,7 @@ fn github_app() -> GithubApp {
 }
 
 fn model_list() -> ModelList {
-    let key = ModelListKey {
+    let key = ModelListKey::Preflight {
         repository: None,
         agent: protocol::model::AgentKind::Codex,
         project: "r".into(),

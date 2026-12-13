@@ -40,7 +40,7 @@ fn the_model_picker_waits_for_a_list_a_lookup_answered(cx: &mut TestAppContext) 
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let key = ModelListKey {
+    let key = ModelListKey::Preflight {
         repository: hub.workspace_record(&workspace).repository_id,
         agent: AgentKind::Codex,
         project,

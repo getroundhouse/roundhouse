@@ -233,7 +233,7 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
         rev: Rev::default(),
     };
     hub.seed_observation(lines).await.unwrap();
-    let list_key = ModelListKey {
+    let list_key = ModelListKey::Preflight {
         repository: None,
         provider: ProviderName::from("local"),
         project: ProjectId::from("r"),

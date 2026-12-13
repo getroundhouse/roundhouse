@@ -10,7 +10,6 @@ const MAX_SENTENCE_WORDS: usize = 40;
 
 /// As (path, how many sentences over [`MAX_SENTENCE_WORDS`] it has). The number only comes down.
 const LONG_SENTENCES: &[(&str, usize)] = &[
-    ("README.md", 1),
     ("docs/decisions/hubs-use-roundhouse-relays.md", 1),
     ("docs/decisions/interaction-mode.md", 3),
     ("docs/decisions/screens-in-lfs.md", 1),

@@ -91,8 +91,8 @@ pub async fn title_for(
 mod tests {
     use protocol::capability::approvals::{ApprovalMode, Unasked};
     use protocol::capability::conversation::Start;
-    use protocol::capability::settings::{Effort, Settings};
-    use protocol::model::{AgentKind, ModelName, RunId};
+    use protocol::capability::settings::{Effort, Models, Settings};
+    use protocol::model::{AgentKind, AgentSignIn, ModelName, ModelService, RunId};
     use protocol::worker::AgentSpec;
 
     fn launching(settings: Settings) -> AgentSpec {
@@ -152,6 +152,13 @@ mod tests {
     fn a_kind_claims_what_a_chat_starts_with_or_discovers_its_models() {
         for agent in super::descriptions() {
             let defaults = agent.defaults();
+            if agent.kind == AgentKind::Codex {
+                assert_eq!(agent.sign_in, Some(AgentSignIn::ChatGpt));
+                assert_eq!(
+                    agent.capabilities.settings.models,
+                    Some(Models::Discoverable { direct: Some(ModelService::OpenAi) })
+                );
+            }
             if agent.discovers_models() {
                 assert!(agent.models().is_empty(), "{:?} discovers its models", agent.kind);
                 assert_eq!((defaults.model, defaults.effort), (None, None), "{:?} names none", agent.kind);

@@ -82,7 +82,7 @@ impl AppView {
                     dialog.set_offer(offer, cx);
                     // Such as the hub letting go of the list it follows, as when the default login changes, or a new
                     // round, on a hub that may keep no record of the dialog.
-                    dialog.follow_models(false, cx);
+                    dialog.follow_models(client_ui::ModelCheck::Follow, cx);
                     if let Some(kept) = kept {
                         dialog.take_kept(kept, window, cx);
                     }

@@ -1,11 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AccountId, AgentLogin, LoginToken};
-use tool_sign_in::chatgpt::{Error, Session};
+use tool_sign_in::chatgpt::{Error, ModelError, Session};
 
-use super::super::{Hub, off_thread};
+use super::super::Hub;
 use super::sign_ins::failed;
 use crate::error::internal;
 use crate::logins::{AccountChange, Handed};
@@ -20,8 +21,12 @@ enum Renewed {
 }
 
 impl Hub {
+    pub(crate) async fn stop_renewing_plans(&self) {
+        *self.plans.renewals_stopped.write().await = true;
+    }
+
     pub(crate) async fn renew_agent_login(
-        &self,
+        self: &Arc<Self>,
         session: protocol::model::Session,
         asked: protocol::worker::RenewAgentLogin,
     ) -> Result<AgentLogin, ApiError> {
@@ -35,7 +40,7 @@ impl Hub {
     }
 
     pub(super) async fn revoke_plan(&self, session: &Session) -> Result<(), ApiError> {
-        self.plans.issuer.revoke(session).await.map_err(|_| {
+        self.plans.service.revoke(session).await.map_err(|_| {
             ApiError::new(
                 ErrorCode::Unavailable,
                 "Disconnected on the hub. Couldn't confirm that ChatGPT revoked the sign-in.",
@@ -43,17 +48,30 @@ impl Hub {
         })
     }
 
-    pub(super) async fn fresh(&self, mut handed: Handed) -> Result<Handed, ApiError> {
+    pub(super) async fn fresh(self: &Arc<Self>, mut handed: Handed) -> Result<Handed, ApiError> {
         if handed.access_ends_at_ms.is_some_and(|ends| ends <= later_ms(self.now_ms(), HEADROOM)) {
             handed.login = self.plan_access(handed.account.clone(), None).await?;
         }
         Ok(handed)
     }
 
+    pub(in crate::hub) async fn chatgpt_models(self: &Arc<Self>, account: AccountId) -> Result<ModelCatalog, ApiError> {
+        let access = self.plan_access(account.clone(), None).await?.token;
+        let service = &self.plans.service;
+        let result = match service.models(&access).await {
+            Err(ModelError::AccessRefused) => {
+                let renewed = self.plan_access(account, Some(access)).await?;
+                service.models(&renewed.token).await
+            }
+            answer => answer,
+        };
+        result.map_err(|error| ApiError::new(ErrorCode::Unavailable, error.to_string()))
+    }
+
     /// Wait for any renewal already using this refresh token, then read again. If two workers report a refusal,
     /// only the one that still finds the refused access token has to ask the issuer.
     pub(crate) async fn plan_access(
-        &self,
+        self: &Arc<Self>,
         account: AccountId,
         refused: Option<LoginToken>,
     ) -> Result<AgentLogin, ApiError> {
@@ -66,14 +84,18 @@ impl Hub {
         {
             return Ok(AgentLogin { token: LoginToken::new(kept.session.access.as_str()) });
         }
-        // Once the issuer has rotated a token, losing the worker or its request mustn't lose the replacement.
-        let issuer = Arc::clone(&self.plans.issuer);
-        let logins = Arc::clone(&self.logins);
+        // A caller can go away during renewal. Saving a rotated token or clearing an expired plan must finish
+        // even when forgetting that plan's catalogs cancels the very lookup that asked for renewal.
+        let hub = Arc::clone(self);
         let renewing = tokio::spawn(async move {
-            let replacement = issuer.renew(&kept.session, now).await;
-            off_thread(move || {
-                let _gate = gate;
-                match replacement {
+            let _gate = gate;
+            let stopped = hub.plans.renewals_stopped.read().await;
+            if *stopped {
+                return Err(ApiError::new(ErrorCode::Unavailable, "the hub is stopping"));
+            }
+            let replacement = hub.plans.service.renew(&kept.session, now).await;
+            let renewed = hub
+                .on_logins(move |logins| match replacement {
                     Ok(new) => {
                         let token = LoginToken::new(new.access.as_str());
                         logins.replace_plan(&account, &kept, new)?;
@@ -83,17 +105,17 @@ impl Hub {
                         logins.disconnect(&account).map(|(change, _)| Renewed::Expired(Box::new(change)))
                     }
                     Err(error) => Err(failed(&error)),
+                })
+                .await?;
+            match renewed {
+                Renewed::Access(login) => Ok(login),
+                Renewed::Expired(change) => {
+                    let account = hub.announce_account(*change);
+                    hub.forget_model_lists(|key| key.account() == Some(&account.id)).await;
+                    Err(ApiError::new(ErrorCode::Conflict, "sign in again with ChatGPT in Agents"))
                 }
-            })
-            .await
-        });
-        match renewing.await.map_err(|e| internal(e.to_string()))?? {
-            Renewed::Access(login) => Ok(login),
-            Renewed::Expired(change) => {
-                let account = self.announce_account(*change);
-                self.forget_model_lists(|key| key.account.as_ref() == Some(&account.id)).await;
-                Err(ApiError::new(ErrorCode::Conflict, "sign in again with ChatGPT in Agents"))
             }
-        }
+        });
+        renewing.await.map_err(|e| internal(e.to_string()))?
     }
 }

@@ -3,14 +3,15 @@ use std::sync::{Arc, Weak};
 
 use async_trait::async_trait;
 use parking_lot::Mutex;
+use protocol::capability::settings::ModelCatalog;
 use protocol::client::account_sign_ins::{
     AccountSignInBegun, AccountSignInEnded, AccountSignInFinish, AccountSignInPage, AccountSignInStart,
 };
 use protocol::client::tool_sign_ins::{SIGN_IN_WAITS, redirect};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AccountSignInId, AgentSignIn};
-use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
-use tool_sign_in::chatgpt::{Error, Pending, Registration, Session};
+use protocol::model::{AccountId, AccountSignInId, AgentSignIn, LoginToken};
+use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, RwLock};
+use tool_sign_in::chatgpt::{Error, ModelError, Pending, Registration, Session};
 use tool_sign_in::{Failure, RedirectUri, Returned, ToolSignIn};
 
 use super::super::Hub;
@@ -18,14 +19,15 @@ use crate::logins::Returning;
 use crate::store::later_ms;
 
 #[async_trait]
-pub(in crate::hub) trait Issuer: Send + Sync {
+pub(in crate::hub) trait PlanService: Send + Sync {
     async fn finish(&self, pending: Pending, returned: Returned, now: i64) -> Result<Session, Error>;
     async fn renew(&self, session: &Session, now: i64) -> Result<Session, Error>;
     async fn revoke(&self, session: &Session) -> Result<(), Error>;
+    async fn models(&self, access: &LoginToken) -> Result<ModelCatalog, ModelError>;
 }
 
 #[async_trait]
-impl Issuer for ToolSignIn {
+impl PlanService for ToolSignIn {
     async fn finish(&self, pending: Pending, returned: Returned, now: i64) -> Result<Session, Error> {
         pending.finish(self, returned, now).await
     }
@@ -37,10 +39,17 @@ impl Issuer for ToolSignIn {
     async fn revoke(&self, session: &Session) -> Result<(), Error> {
         session.revoke(self).await
     }
+
+    async fn models(&self, access: &LoginToken) -> Result<ModelCatalog, ModelError> {
+        tool_sign_in::chatgpt::models(self, access).await
+    }
 }
 
 pub(in crate::hub) struct Plans {
-    pub(super) issuer: Arc<dyn Issuer>,
+    pub(super) service: Arc<dyn PlanService>,
+    /// A renewal holds a read guard through saving the replacement. Shutdown takes the writer before releasing
+    /// the hub lock, so another hub can't start with an already rotated refresh token.
+    pub(super) renewals_stopped: RwLock<bool>,
     attempts: Mutex<HashMap<AccountSignInId, Arc<Attempt>>>,
     access: Mutex<HashMap<AccountId, Weak<AsyncMutex<()>>>>,
 }
@@ -66,8 +75,8 @@ struct Waiting {
 }
 
 impl Plans {
-    pub(in crate::hub) fn new(issuer: Arc<dyn Issuer>) -> Self {
-        Self { issuer, attempts: Mutex::default(), access: Mutex::default() }
+    pub(in crate::hub) fn new(service: Arc<dyn PlanService>) -> Self {
+        Self { service, renewals_stopped: RwLock::new(false), attempts: Mutex::default(), access: Mutex::default() }
     }
 
     pub(super) async fn serial(&self, account: &AccountId) -> OwnedMutexGuard<()> {
@@ -184,7 +193,7 @@ impl Hub {
         }
         let Stage::Waiting(waiting) = std::mem::replace(&mut *stage, Stage::Ended) else { unreachable!() };
         let Waiting { pending, asked: start, returning, .. } = *waiting;
-        let result = self.plans.issuer.finish(pending, returned, self.now_ms()).await;
+        let result = self.plans.service.finish(pending, returned, self.now_ms()).await;
         self.plans.check(&asked.id, &attempt, self.now_ms())?;
         let session = match result {
             Ok(session) => session,
@@ -208,7 +217,7 @@ impl Hub {
         let change = self.on_logins(move |logins| logins.connect_plan(agent, returning.as_ref(), session, now)).await?;
         *stage = Stage::Connected(change.account.id.clone());
         let account = self.announce_account(change);
-        self.forget_model_lists(|key| key.agent == agent).await;
+        self.forget_model_lists(|key| key.agent() == agent).await;
         Ok(AccountSignInEnded::Connected { account })
     }
 }

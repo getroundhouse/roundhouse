@@ -30,7 +30,7 @@ fn of_each_kind() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
 }
 
 fn of_an_agent() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
-    let list = ModelListKey {
+    let list = ModelListKey::Preflight {
         repository: None,
         agent: AgentKind::Codex,
         project: "r".into(),
