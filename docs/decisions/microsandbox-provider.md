@@ -1,6 +1,6 @@
 # The microsandbox provider embeds microsandbox's library, and its workers dial the hub
 
-**Status:** Decided, built in part: a workspace runs in a sandbox made from a stock image, without base images.
+**Status:** Decided, built in part: a workspace runs in a sandbox made from a stock image, without base images. Where `msb` comes from is replaced by [provider-fetches-msb.md](provider-fetches-msb.md).
 **First recorded:** 2026-11-20, in #2115.
 
 The microsandbox provider runs each workspace in its own microVM on the hub's machine. Its program, `roundhouse-microsandbox`, is a separate one that the hub runs, as every provider's is (`providers-over-stdio.md`, `providers-reach-their-own-machines.md`), and calls microsandbox's Rust library, rather than running the `msb` command line and reading what it prints. The owner chose it on #2115.

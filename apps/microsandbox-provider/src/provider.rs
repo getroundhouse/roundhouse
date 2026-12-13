@@ -1,4 +1,5 @@
 use std::io;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -13,6 +14,7 @@ use providers::{
 };
 use tracing::{info, warn};
 
+use crate::msb::Pair;
 use crate::naming::{HUB_LABEL, Names};
 use crate::sandbox::{forwarded_port, free_udp_port, run, run_given, run_worker, running, status};
 use crate::{base_image, guest};
@@ -47,11 +49,20 @@ pub(crate) struct Microsandbox {
     names: Names,
     hub_id: HubId,
     hub_build: String,
+    /// The `msb` the provider fetches, which starting a VM waits for. `None` where it's told one or fetches none.
+    pair: Option<Arc<Pair>>,
 }
 
 impl Microsandbox {
-    pub(crate) fn new(hello: &Hello) -> Self {
-        Self { names: Names::of(&hello.hub_id), hub_id: hello.hub_id.clone(), hub_build: hello.build.clone() }
+    pub(crate) fn new(hello: &Hello, pair: Option<Arc<Pair>>) -> Self {
+        Self { names: Names::of(&hello.hub_id), hub_id: hello.hub_id.clone(), hub_build: hello.build.clone(), pair }
+    }
+
+    async fn msb_is_here(&self) -> Result<(), ProviderError> {
+        match &self.pair {
+            Some(pair) => pair.here().await,
+            None => Ok(()),
+        }
     }
 
     /// Finding it doesn't start it.
@@ -202,6 +213,7 @@ impl Provider for Microsandbox {
         from: Option<&InstanceId>,
         size: Option<Size>,
     ) -> Result<(), ProviderError> {
+        self.msb_is_here().await?;
         let sandbox = match self.sandbox(instance_id).await? {
             Some(sandbox) => running(sandbox).await?,
             None => self.make(instance_id, from, size.unwrap_or(DEFAULT_SIZE)).await?,
@@ -216,6 +228,7 @@ impl Provider for Microsandbox {
         ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         let ticket = ticket.ok_or(ProviderError::Unsupported("start a worker without a ticket"))?;
+        self.msb_is_here().await?;
         let sandbox = self.sandbox(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
         let target = guest_target();
         let worker = workers.for_target(target).ok_or_else(|| {

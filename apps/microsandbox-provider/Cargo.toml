@@ -19,14 +19,19 @@ protocol.workspace = true
 # the program only says so.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 async-trait.workspace = true
+fetching.workspace = true
+flate2.workspace = true
 microsandbox.workspace = true
+private-files.workspace = true
 providers.workspace = true
+tar.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dev-dependencies]
 fetching = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
+ring.workspace = true
 tempfile.workspace = true
 
 [lints]

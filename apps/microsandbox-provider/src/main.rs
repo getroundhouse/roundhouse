@@ -15,6 +15,8 @@ mod base_image;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod guest;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod msb;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod naming;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod provider;
@@ -27,8 +29,8 @@ const NAME: &str = "microsandbox";
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    /// The `msb` that runs the VMs, signed to use the hypervisor, with its `libkrunfw` beside it. Without it, the one
-    /// microsandbox's own install put in its home.
+    /// The `msb` that runs the VMs, signed to use the hypervisor, with its `libkrunfw` beside it. Without it, the
+    /// provider fetches the pair microsandbox released with its library's version.
     #[arg(long, global = true)]
     msb: Option<PathBuf>,
     #[command(subcommand)]
@@ -80,17 +82,33 @@ fn serve(args: &Args) -> Result<ExitCode, String> {
 
     use providers::Provider;
 
-    if let Some(msb) = &args.msb {
-        microsandbox::config::set_sdk_msb_path(msb);
+    // Where microsandbox released no pair for this machine, the library looks in microsandbox's home, as it does
+    // when it's told nothing.
+    let pair = if args.msb.is_some() { None } else { msb::Pair::released().map(Arc::new) };
+    // The library takes the path once, before it first looks, so it's told where the pair will be before it's there.
+    match (&args.msb, &pair) {
+        (Some(msb), _) => microsandbox::config::set_sdk_msb_path(msb),
+        (None, Some(pair)) => microsandbox::config::set_sdk_msb_path(pair.msb()),
+        (None, None) => {}
     }
     let runtime = tokio::runtime::Runtime::new().map_err(|e| format!("starting: {e}"))?;
+    let fetching = pair.clone();
     let make: providers::serve::MakeProvider =
-        Box::new(move |hello| Ok(Arc::new(provider::Microsandbox::new(hello)) as Arc<dyn Provider>));
+        Box::new(move |hello| Ok(Arc::new(provider::Microsandbox::new(hello, pair)) as Arc<dyn Provider>));
     let build = protocol::this_build!().version();
     let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
-    runtime
-        .block_on(providers::serve::serve(make, build, stdin, stdout))
-        .map_err(|e| format!("serving the hub: {e}"))?;
+    let served = runtime.block_on(async {
+        // A hub's hello is answered at once, so the fetch starts apart from it, and a sandbox waits for it.
+        if let Some(pair) = fetching {
+            tokio::spawn(async move {
+                if let Err(e) = pair.here().await {
+                    tracing::warn!(name: "msb.unfetched", error = %e, "Couldn't fetch msb and libkrunfw yet");
+                }
+            });
+        }
+        providers::serve::serve(make, build, stdin, stdout).await
+    });
+    served.map_err(|e| format!("serving the hub: {e}"))?;
     Ok(ExitCode::SUCCESS)
 }
 

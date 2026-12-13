@@ -145,6 +145,23 @@
       ],
     },
     {
+      description: [
+        "The microsandbox provider fetches msb from the release with its library's version, since the library refuses a",
+        'newer one. So the crate and the release move in one PR, and the release waits as long as the crate does. A test',
+        "in the provider fails unless they're one version.",
+      ],
+      matchPackageNames: [
+        'microsandbox',
+        'superradcompany/microsandbox',
+      ],
+      groupName: 'microsandbox',
+      groupSlug: 'microsandbox',
+      minimumReleaseAge: '3 days',
+      schedule: [
+        '* * */3 * *',
+      ],
+    },
+    {
       description: 'rust-toolchain.toml enforces a standard, so its PR needs the owner.',
       matchDatasources: [
         'rust-version',
@@ -468,6 +485,21 @@
         'XCODEGEN_VERSION: (?<currentValue>\\S+)\\s+XCODEGEN_SHA256: (?<currentDigest>[a-f0-9]{64})',
       ],
       depNameTemplate: 'yonaskolb/XcodeGen',
+      datasourceTemplate: 'github-release-attachments',
+    },
+    {
+      customType: 'regex',
+      description: [
+        "Each archive of msb and libkrunfw the microsandbox provider fetches: its release's tag, and the SHA-256 that",
+        'identifies it, so Renovate can read the same archive\'s checksum in the new release.',
+      ],
+      managerFilePatterns: [
+        '/^apps/microsandbox-provider/src/msb\\.rs$/',
+      ],
+      matchStrings: [
+        'tag: "(?<currentValue>v[^"]+)",\\s+sha256: "(?<currentDigest>[a-f0-9]{64})"',
+      ],
+      depNameTemplate: 'superradcompany/microsandbox',
       datasourceTemplate: 'github-release-attachments',
     },
     {
