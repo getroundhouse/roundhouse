@@ -29,10 +29,26 @@ pub struct AgentDescription {
     pub name: String,
     /// What the heading over the limits of the account it runs under says, such as "Claude usage".
     pub usage_heading: String,
-    /// `None` for a kind a hub can hold none for, whose agents run under the login on their worker's machine. A hub
-    /// that keeps no logins refuses `account_connect` as `Unsupported` all the same, which a client has to expect.
+    /// A browser sign-in is separate so an older client never asks the person to paste a token for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<AgentSignIn>,
+    /// A token the person pastes into Agents. The hub refuses `account_connect` for other logins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<LoginDescription>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentSignIn {
+    ChatGpt,
+    #[serde(other)]
+    Unknown,
+}
+
+impl AgentDescription {
+    pub fn accepts_login(&self) -> bool {
+        self.login.is_some() || self.sign_in == Some(AgentSignIn::ChatGpt)
+    }
 }
 
 /// A token the agent's own CLI makes to last, which the person makes themselves and gives the hub.

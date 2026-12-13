@@ -4,8 +4,10 @@ use std::sync::Arc;
 use protocol::client::accounts::AccountConnect;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Account, AccountId, AgentKind, AgentLogin, HubSettings, LoginDescription, LoginToken};
+use tool_sign_in::chatgpt::Session;
 
-use crate::login_files::{LoginFiles, LoginSecret, SecretsInMemory, Stored};
+use super::secret::Secret;
+use crate::login_files::{LoginFiles, SecretsInMemory};
 use crate::pasted_token::pasted_token;
 use crate::store::{Connected, Connecting, IdFrom, Placed, Store, StoreError};
 
@@ -16,26 +18,14 @@ const MAX_NAME_BYTES: usize = 200;
 /// threads.
 pub(crate) struct Logins {
     pub(super) store: Arc<Store>,
-    pub(super) files: LoginFiles<LoginToken>,
-}
-
-/// A file that isn't text holds none, since no token the hub wrote is.
-impl LoginSecret for LoginToken {
-    const DIR: &'static str = protocol::paths::LOGINS_DIR;
-
-    fn to_bytes(&self) -> std::io::Result<Vec<u8>> {
-        Ok(self.as_str().as_bytes().to_vec())
-    }
-
-    fn from_bytes(bytes: Vec<u8>) -> std::io::Result<Stored<Self>> {
-        Ok(String::from_utf8(bytes).map_or(Stored::Nothing, |token| Stored::Secret(LoginToken::new(token))))
-    }
+    pub(super) files: LoginFiles<Secret>,
 }
 
 #[derive(Debug)]
 pub(crate) struct Handed {
     pub(crate) account: AccountId,
     pub(crate) login: AgentLogin,
+    pub(crate) access_ends_at_ms: Option<i64>,
     pub(crate) placed: Placed,
 }
 
@@ -90,7 +80,7 @@ impl Logins {
         Self::with_files(store, LoginFiles::in_memory(secrets))
     }
 
-    fn with_files(store: Arc<Store>, files: LoginFiles<LoginToken>) -> Self {
+    fn with_files(store: Arc<Store>, files: LoginFiles<Secret>) -> Self {
         Self { store, files }
     }
 
@@ -99,7 +89,7 @@ impl Logins {
         let files = self.files.lock();
         if account.held_login.is_some() {
             let secret = token.unwrap_or_else(|| LoginToken::new("seeded-token"));
-            files.connect(&secret, |file| {
+            files.connect(&Secret::Token(secret), |file| {
                 self.store.seed_account(account, Some(file))?;
                 Ok(((), None))
             })
@@ -114,7 +104,8 @@ impl Logins {
     pub(crate) fn connect(&self, connect: &Connect) -> Result<AccountChange, ApiError> {
         let files = self.files.lock();
         let held = self.store.held_logins(connect.agent)?.into_iter().map(|held| (held.account, held.file));
-        let id = match (&connect.account, files.holding(held, &connect.token)) {
+        let secret = Secret::Token(connect.token.clone());
+        let id = match (&connect.account, files.holding(held, &secret)) {
             (None, Some(holding)) => return self.connected_already(&holding, &connect.name),
             (None, None) => &connect.new_id,
             (Some(id), holding) => {
@@ -129,7 +120,7 @@ impl Logins {
                 }
             }
         };
-        let (account, defaults) = files.connect(&connect.token, |file| {
+        let (account, defaults) = files.connect(&secret, |file| {
             let connecting = Connecting {
                 account: id,
                 agent: connect.agent,
@@ -137,6 +128,7 @@ impl Logins {
                 file,
                 connected_at_ms: connect.connected_at_ms,
                 ends_at_ms: connect.ends_at_ms,
+                registration: None,
             };
             let Connected { account, replaced, defaults } = self.store.connect_login(&connecting)?;
             Ok(((account, defaults), replaced))
@@ -145,14 +137,19 @@ impl Logins {
     }
 
     /// The file goes first, as [`Locked::disconnect`](crate::login_files::Locked::disconnect) says.
-    pub(crate) fn disconnect(&self, id: &AccountId) -> Result<AccountChange, ApiError> {
+    pub(crate) fn disconnect(&self, id: &AccountId) -> Result<(AccountChange, Option<Box<Session>>), ApiError> {
         let files = self.files.lock();
-        if let Some(file) = self.store.login_row(id)?.file
-            && let Some(account) = files.disconnect(&file, || Ok(self.store.clear_login(id)?))?
-        {
-            return Ok(AccountChange { account, changed: true, defaults: None });
+        if let Some(file) = self.store.login_row(id)?.file {
+            // An unreadable file mustn't stop the person removing their login from this hub.
+            let revoke = match files.read(&file).ok().and_then(crate::login_files::Stored::secret) {
+                Some(Secret::ChatGpt(session)) => Some(session),
+                Some(Secret::Token(_)) | None => None,
+            };
+            if let Some(account) = files.disconnect(&file, || Ok(self.store.clear_login(id)?))? {
+                return Ok((AccountChange { account, changed: true, defaults: None }, revoke));
+            }
         }
-        Ok(AccountChange { account: self.record(id)?, changed: false, defaults: None })
+        Ok((AccountChange { account: self.record(id)?, changed: false, defaults: None }, None))
     }
 
     /// Tidies the logins' files as the hub starts, as [`Locked::tidy`](crate::login_files::Locked::tidy) says.
@@ -194,7 +191,7 @@ impl Logins {
         })
     }
 
-    pub(super) fn record(&self, id: &AccountId) -> Result<Account, ApiError> {
+    pub(crate) fn record(&self, id: &AccountId) -> Result<Account, ApiError> {
         let found = self.store.account(id)?;
         Ok(found.ok_or_else(|| StoreError::NotFound { kind: "account", id: id.to_string() })?)
     }

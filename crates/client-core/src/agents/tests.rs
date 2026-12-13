@@ -9,6 +9,7 @@ use crate::stand_in_hub::{self, Does};
 
 fn described(kind: AgentKind) -> AgentDescription {
     AgentDescription {
+        sign_in: None,
         kind,
         name: "Agent".to_string(),
         usage_heading: "Agent usage".to_string(),

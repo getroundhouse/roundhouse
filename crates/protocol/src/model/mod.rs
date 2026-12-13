@@ -45,7 +45,7 @@ pub use account::{
     Account, AccountSource, AgentAccount, AgentLogin, HeldLogin, LimitWindow, LoginToken, ModelLabel, Reserve,
     ReserveOutOfRange, UsageLimit,
 };
-pub use agent::{AgentDescription, LoginDescription, NotOffered, Refusal, RunCapabilities};
+pub use agent::{AgentDescription, AgentSignIn, LoginDescription, NotOffered, Refusal, RunCapabilities};
 pub use branches::{Apart, Branch, Branches, Head, Upstream};
 pub use cache::{CACHE_WORTH_TELLING_TOKENS, CacheRequest, CacheState, CacheTtl, PromptCache};
 pub use changes::{
@@ -128,11 +128,11 @@ mod ids;
 pub(crate) use ids::ids;
 mod tokens;
 pub use ids::{
-    AccountId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId, ClientMessageId,
-    ClientRequestId, CommentId, CommitId, DeviceId, FollowId, GithubAccountId, GithubAppSlug, GithubRepositoryId,
-    GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId, ProjectId, ProposalId,
-    ProviderName, RemoteName, RepositoryId, SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId,
-    ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
+    AccountId, AccountSignInId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId,
+    ClientMessageId, ClientRequestId, CommentId, CommitId, DeviceId, FollowId, GithubAccountId, GithubAppSlug,
+    GithubRepositoryId, GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId,
+    ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, SessionId, SubagentId, TaskId, TerminalId,
+    ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
 mod project;
 pub use project::{Project, Repository, by_id_or_name};

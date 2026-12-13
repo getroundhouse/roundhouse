@@ -113,7 +113,10 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::PromptSent(PromptSent::Queued { session }) => vec![Record::Session(Session::clone(session))],
         C::Sessions(sessions) => sessions.sessions.iter().cloned().map(Record::Session).collect(),
         C::Proposal(proposal) => vec![Record::Proposal(proposal.clone())],
-        C::Account(account) => vec![Record::Account(account.clone())],
+        C::Account(account)
+        | C::AccountSignInEnded(protocol::client::account_sign_ins::AccountSignInEnded::Connected { account }) => {
+            vec![Record::Account(account.clone())]
+        }
         C::GithubAccount(account) => vec![Record::GithubAccount(account.clone())],
         C::GithubSignIn(sign_in) => vec![Record::GithubSignIn(sign_in.clone())],
         C::GithubApp(app) => vec![Record::GithubApp(app.clone())],
@@ -126,6 +129,11 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::GithubRepositories(_)
         | C::ToolServerSaved(
             ToolServerSaved::NotListed { .. } | ToolServerSaved::Cancelled | ToolServerSaved::Unknown,
+        )
+        | C::AccountSignInBegun(_)
+        | C::AccountSignInEnded(
+            protocol::client::account_sign_ins::AccountSignInEnded::Declined
+            | protocol::client::account_sign_ins::AccountSignInEnded::Unknown,
         )
         | C::ToolSignInBegun(_)
         | C::Devices(_)

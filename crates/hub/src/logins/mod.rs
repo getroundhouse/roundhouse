@@ -18,10 +18,15 @@ use crate::store::Store;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::plan_session;
 
 mod accounts;
 mod automatic;
+mod plans;
+pub(crate) use plans::Returning;
 mod reserves;
+mod secret;
 mod targets;
 pub(crate) use accounts::{AccountChange, Connect, Handed, Logins};
 pub(crate) use targets::{Launching, NO_ACCOUNT_TO_SPARE};

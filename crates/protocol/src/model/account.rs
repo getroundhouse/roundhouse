@@ -136,7 +136,7 @@ pub enum AccountSource {
 /// stream passes it on unread.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentLogin {
-    /// A long-lived token the agent's own CLI made, such as `claude setup-token`'s.
+    /// Either the agent CLI's own token or short-lived access to a plan. Only the hub can renew it.
     pub token: LoginToken,
 }
 

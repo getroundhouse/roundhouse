@@ -76,6 +76,7 @@ pub(super) fn rerouted() -> TestHub {
         kind: AgentKind::Codex,
         name: "Codex".into(),
         usage_heading: "Codex usage".into(),
+        sign_in: None,
         login: None,
         capabilities,
     };

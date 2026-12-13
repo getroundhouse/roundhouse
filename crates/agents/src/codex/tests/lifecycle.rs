@@ -102,3 +102,25 @@ async fn cancelling_an_account_call_stops_its_native_process() {
     waiting::task::until(std::time::Duration::from_secs(10), failure, || !pid_path.exists()).await;
     assert!(!record.is_running());
 }
+
+#[tokio::test]
+async fn a_plan_login_pins_the_provider_without_putting_a_credential_in_the_launch_or_thread_arguments() {
+    use protocol::model::{AgentLogin, LoginToken};
+
+    let provider = "roundhouse_chatgpt";
+    let login = Some(AgentLogin { token: LoginToken::new("synthetic-access") });
+    let rules =
+        json!([{"on":"thread/start","actions":[{"result":{"thread":{"id":"thread"},"modelProvider":provider}}]}]);
+    let mut h = Harness::with_options(&rules, AgentOptions { login, ..AgentOptions::default() });
+    let agent = h.started().await;
+    let started = h.request("thread/start").await;
+    assert_eq!(started["params"]["modelProvider"], provider);
+    let calls = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
+    assert!(calls.contains("codex-credential"));
+    assert!(!calls.contains("synthetic-access"));
+    let mut wrong = started["params"].clone();
+    wrong["modelProvider"] = json!("openai");
+    let opened = agent.shared.opened.lock().clone().unwrap();
+    assert!(crate::codex::launch::check_provider(&opened, &wrong).is_err());
+    agent.stop().await;
+}

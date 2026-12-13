@@ -48,6 +48,9 @@ pub(super) async fn set(shared: &Shared, hubs: Vec<HubToolServer>) -> Result<(),
         Ok(response) => response,
         Err(error) => return lost(shared, error).await,
     };
+    if let Err(error) = super::launch::check_provider(&opened, &resumed) {
+        return lost(shared, error).await;
+    }
     if resumed["thread"]["id"].as_str() != Some(thread.0.as_str()) {
         return lost(shared, AgentError::Failed("Codex resumed another thread".into())).await;
     }

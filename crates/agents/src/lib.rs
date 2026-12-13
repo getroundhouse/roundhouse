@@ -33,7 +33,7 @@ mod tool_servers;
 
 pub use error::{AgentError, CallFailed, NoAccount, NoTitle};
 pub use interface::AgentProcess;
-pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions};
+pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions, RenewLogin};
 pub use output::AgentOutput;
 pub use protocol::paths::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
 pub use registry::{account, descriptions, spawn, title_for};

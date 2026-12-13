@@ -107,6 +107,11 @@ impl Pending {
         Ok((pending, AuthorizationPage::new(page)))
     }
 
+    /// A callback for a different attempt must leave the right one open.
+    pub fn accepts(&self, returned: &Returned) -> bool {
+        returned.belongs_to(&self.state)
+    }
+
     pub(super) fn checked(&self, returned: Returned) -> Result<(ClientId, AuthorizationCode), Error> {
         let (code, issued) = returned.checked(&self.state, ISSUER, false)?;
         let issued = issued.as_deref();

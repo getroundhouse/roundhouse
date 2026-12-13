@@ -2,6 +2,8 @@ mod approvals;
 mod catalog;
 mod claims;
 mod control;
+mod credential;
+pub use credential::print_credential;
 mod description;
 mod given;
 mod items;

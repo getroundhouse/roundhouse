@@ -49,3 +49,15 @@ fn every_known_agent_kind_round_trips_by_name_and_on_the_wire() {
     assert_eq!(AgentKind::parse("unknown"), None);
     assert_eq!(AgentKind::parse("future"), None);
 }
+
+#[test]
+fn a_refused_login_can_only_be_renewed_for_a_run_and_tokens_stay_out_of_logs() {
+    use protocol::model::{AgentLogin, LoginToken, RunId};
+    use protocol::worker::{Ask as _, AskReply, RenewAgentLogin};
+
+    let ask = RenewAgentLogin { run: RunId::new(8), refused: LoginToken::new("old-secret") }.into_ask();
+    super::keeps_its_form(&ask, r#"{"method":"renew_agent_login","run":8,"refused":"old-secret"}"#);
+    let reply = AskReply::AgentLogin(AgentLogin { token: LoginToken::new("new-secret") });
+    super::keeps_its_form(&reply, r#"{"result":"agent_login","token":"new-secret"}"#);
+    assert!(!format!("{ask:?} {reply:?}").contains("secret"));
+}

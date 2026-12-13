@@ -31,6 +31,10 @@ impl Returned {
         returned
     }
 
+    pub(crate) fn belongs_to(&self, state: &SignInState) -> bool {
+        !self.repeated && self.state.as_ref() == Some(state)
+    }
+
     /// Check the callback before acting on anything it contains, even an error. RFC 9207, section 2.4, requires the
     /// exact issuer whenever present, and an issuer if the authorization server said it would send one.
     pub(crate) fn checked(
@@ -39,7 +43,7 @@ impl Returned {
         issuer: &str,
         requires_issuer: bool,
     ) -> Result<(Option<AuthorizationCode>, Option<String>), Failure> {
-        if self.repeated || self.state.as_ref() != Some(state) {
+        if !self.belongs_to(state) {
             return Err(Failure::WrongState);
         }
         if self.iss.as_deref().map_or(requires_issuer, |iss| iss != issuer) {

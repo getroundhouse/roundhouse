@@ -38,6 +38,7 @@ pinned! {
     "client_calls/tool_server_checks.rs" => [ToolServerChecked(_)],
     "client_calls/tool_server_saves.rs" => [ToolServerSaved(_)],
     "client_calls/tool_servers.rs" => [ToolServer(_)],
+    "client_calls/account_sign_ins.rs" => [AccountSignInBegun(_), AccountSignInEnded(_)],
     "client_calls/tool_sign_ins.rs" => [ToolSignInBegun(_)],
     "proposals.rs" => [Proposal(_), ProposalRevisions(_)],
     "references.rs" => [References(_)],

@@ -109,6 +109,7 @@ impl Asks {
             | WorkerAsk::Withdraw(_)
             | WorkerAsk::ReadProposal(_)
             | WorkerAsk::ReadProject
+            | WorkerAsk::RenewAgentLogin(_)
             | WorkerAsk::RenewToolServer(_)
             | WorkerAsk::AskForToolAccess(_)
             | WorkerAsk::StartWorkspace(_)

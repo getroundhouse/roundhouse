@@ -41,6 +41,7 @@ pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
 #[derive(Clone)]
 pub(super) struct Opened {
     pub(super) cwd: String,
+    pub(super) uses_plan: bool,
     pub(super) instructions: Option<String>,
     pub(super) tools: Option<ToolServers>,
     pub(super) required_environment: Vec<(String, String)>,
@@ -53,6 +54,20 @@ pub(super) enum Purpose {
     Title(&'static str),
 }
 
+fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened {
+    let told = match purpose {
+        Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
+        Purpose::Title(instructions) => Some(instructions),
+    };
+    Opened {
+        cwd: spec.cwd.clone(),
+        uses_plan: options.login.is_some(),
+        instructions: told.map(str::to_owned),
+        tools: options.tools.clone(),
+        required_environment: options.required_environment.clone(),
+    }
+}
+
 pub(super) async fn conversation(
     shared: &Shared,
     spec: &AgentSpec,
@@ -60,16 +75,7 @@ pub(super) async fn conversation(
     purpose: Purpose,
 ) -> Result<(), AgentError> {
     let settings = shared.state.lock().settings.clone();
-    let told = match purpose {
-        Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
-        Purpose::Title(instructions) => Some(instructions),
-    };
-    let opened = Opened {
-        cwd: spec.cwd.clone(),
-        instructions: told.map(str::to_owned),
-        tools: options.tools.clone(),
-        required_environment: options.required_environment.clone(),
-    };
+    let opened = opening(spec, options, purpose);
     let mut params = configuration(&opened, &settings);
     let response = match &spec.start {
         Start::New { conversation: None } => {
@@ -98,6 +104,7 @@ pub(super) async fn conversation(
             return Err(AgentError::Refused("Codex cannot start that conversation".into()));
         }
     };
+    check_provider(&opened, &response)?;
     let id =
         response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
     shared.state.lock().thread = Some(ThreadId(id.into()));
@@ -115,6 +122,13 @@ pub(super) async fn conversation(
             None,
         )
         .await;
+    Ok(())
+}
+
+pub(super) fn check_provider(opened: &Opened, response: &Value) -> Result<(), AgentError> {
+    if opened.uses_plan && response["modelProvider"].as_str() != Some(super::credential::PROVIDER) {
+        return Err(AgentError::Refused("Codex didn't select the ChatGPT plan for this chat".into()));
+    }
     Ok(())
 }
 
@@ -136,10 +150,14 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
                 json!({"url":url,"http_headers":{"Authorization":tools.authorization()}});
         }
     }
-    json!({"cwd":opened.cwd,"model":settings.model.as_str(),
+    let mut params = json!({"cwd":opened.cwd,"model":settings.model.as_str(),
         "approvalPolicy":if plan { "on-request" } else { "never" },
         "sandbox":if plan { "read-only" } else { "danger-full-access" },
-        "developerInstructions":opened.instructions,"config":config,"experimentalRawEvents":false})
+        "developerInstructions":opened.instructions,"config":config,"experimentalRawEvents":false});
+    if opened.uses_plan {
+        params["modelProvider"] = json!(super::credential::PROVIDER);
+    }
+    params
 }
 
 /// Codex merges config overrides into the person's tables, so an empty `mcp_servers` would leave their servers on, and

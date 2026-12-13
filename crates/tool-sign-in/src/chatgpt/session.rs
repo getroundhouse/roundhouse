@@ -24,7 +24,7 @@ pub enum Error {
     Expired,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
     pub registration: Registration,
     pub access: AccessToken,

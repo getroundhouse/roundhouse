@@ -1,5 +1,6 @@
 use parking_lot::Mutex;
 use protocol::client::ClientResponse;
+use protocol::client::account_sign_ins::AccountSignInEnded;
 use protocol::client::agent::PromptSent;
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::model::Record;
@@ -54,7 +55,7 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         ClientResponse::Comment(comment) => vec![Record::Comment(comment.clone())],
         ClientResponse::Session(session) => vec![Record::Session(session.clone())],
         ClientResponse::PromptSent(PromptSent::Queued { session }) => vec![Record::Session((**session).clone())],
-        ClientResponse::Account(account) => vec![Record::Account(account.clone())],
+        ClientResponse::Account(account) | ClientResponse::AccountSignInEnded(AccountSignInEnded::Connected { account }) => vec![Record::Account(account.clone())],
         ClientResponse::GithubAccount(account) => vec![Record::GithubAccount(account.clone())],
         ClientResponse::GithubSignIn(sign_in) => vec![Record::GithubSignIn(sign_in.clone())],
         ClientResponse::GithubApp(app) => vec![Record::GithubApp(app.clone())],
@@ -102,6 +103,8 @@ fn carried(response: &ClientResponse) -> Vec<Record> {
         | ClientResponse::ToolServerSaved(
             ToolServerSaved::NotListed { .. } | ToolServerSaved::Cancelled | ToolServerSaved::Unknown,
         )
+        | ClientResponse::AccountSignInBegun(_)
+        | ClientResponse::AccountSignInEnded(AccountSignInEnded::Declined | AccountSignInEnded::Unknown)
         | ClientResponse::ToolSignInBegun(_)
         | ClientResponse::WorktreeFiles(_)
         | ClientResponse::FileContents(_)

@@ -104,6 +104,8 @@ pub enum ClientResponse {
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
     Account(Account),
+    AccountSignInBegun(super::account_sign_ins::AccountSignInBegun),
+    AccountSignInEnded(super::account_sign_ins::AccountSignInEnded),
     GithubAccount(GithubAccount),
     GithubSignIn(GithubSignIn),
     GhLogin(GhLogin),
