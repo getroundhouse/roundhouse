@@ -158,6 +158,7 @@ async fn a_workspace_put_back_from_its_archive_is_a_copy_of_its_project_s_image_
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     hub.workspace_archive(made.id.clone(), false).await.unwrap();
 
     let restored = hub.workspace_restore(made.id.clone()).await.unwrap();
