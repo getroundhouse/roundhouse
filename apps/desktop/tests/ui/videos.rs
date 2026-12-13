@@ -79,15 +79,16 @@ fn a_video_that_doesn_t_say_how_long_it_is_plays_to_its_end_and_again(cx: &mut T
 fn a_video_that_goes_undrawn_stops_where_it_was(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "![The demo](demo.webm)");
     ui.click_labelled("Play", 0);
-    ui.play(STEP);
+    play_until(&mut ui, "a second in", |ui| ui.texts_shown().contains("0:01 / 0:02"));
 
-    // Its row is drawn again only once it's back in sight, and asked for the frame after the last it was drawn in.
-    ui.cx.executor().advance_clock(Duration::from_secs(1));
-    ui.bring_the_next_frame();
-    ui.frame();
+    // While the chat is visible, the decoder can draw the video again even between the frames the test asks for.
+    crate::settings::open_settings(&mut ui);
+    assert!(ui.labelled("Pause").is_empty());
+    ui.play(Duration::from_secs(1));
+    ui.click("settings-back");
 
     assert_eq!(ui.labelled("Play").len(), 1, "stopped");
-    assert!(ui.texts_shown().contains("0:00 / 0:02"), "where it was last drawn, not a second on");
+    assert!(ui.texts_shown().contains("0:01 / 0:02"), "where it was last drawn");
 }
 
 #[gpui_kit::test]
