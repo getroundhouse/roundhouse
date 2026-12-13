@@ -57,3 +57,33 @@ fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_
         assert_eq!(holding(&daemon.path(""), checked), Vec::<PathBuf>::new());
     }
 }
+
+/// Only a separate daemon can have an empty certificate store without changing it for every test in this process.
+#[test]
+fn without_certificates_the_hub_can_check_an_http_server_and_the_worker_can_call_only_http() {
+    let (url, _) = stand_in();
+    let daemon = TestDaemon::start_with(vec![
+        ("SSL_CERT_FILE", "missing.pem".to_owned()),
+        ("SSL_CERT_DIR", "missing-certs".to_owned()),
+    ]);
+    let client = daemon.client();
+    let of = ToolServerToCheck::Add(crate::tool_servers::adding(url.clone()));
+    assert_eq!(client.call(ToolServerCheck { of }).unwrap(), LISTED);
+    let https = ToolServerAdd {
+        id: "secure".into(),
+        name: "Secure".into(),
+        url: url.replacen("http:", "https:", 1),
+        auth: ToolServerAuthGiven::Neither,
+    };
+    client.call(https).unwrap();
+    add(&client, url);
+    let (_, chat) = daemon.workspace(&client);
+
+    let script = format!("{CALL}; mcp:Secure/find_issue {{}}; {CALL}");
+    let replies = calls::run(&client, &chat.id, &script, 1);
+
+    let [before, (why, failed), after] = &replies[..] else { panic!("{replies:?}") };
+    assert_eq!(before, &("Found issue 7".to_string(), false));
+    assert!(*failed && why.contains("certificates couldn't be read"), "{replies:?}");
+    assert_eq!(after, before);
+}

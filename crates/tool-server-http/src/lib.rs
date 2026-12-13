@@ -11,7 +11,7 @@ pub use address::is_private;
 mod challenge;
 pub use challenge::{Challenge, access_wanted};
 mod connecting;
-pub use connecting::{CONNECT_WITHIN, Connector};
+pub use connecting::{CONNECT_WITHIN, Http, Https, http_connector};
 mod events;
 pub use events::{Events, LONGEST_ANSWER, is_stream};
 mod names;

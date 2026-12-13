@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
-use hyper::http::uri::Scheme;
 use hyper::{Request, Response, Uri};
+use hyper_util::client::legacy::connect::Connect;
 use hyper_util::client::legacy::{self, Client};
 use hyper_util::rt::{TokioExecutor, TokioTimer};
 use tokio::sync::OnceCell;
-use tool_server_http::{Connector, Names, Tls, is_private};
+use tool_server_http::{Http, Https, Names, Tls, http_connector, is_private};
 use tracing::warn;
 
 use super::{Failure, Sent};
@@ -21,12 +21,13 @@ const IDLE_PER_SERVER: usize = 2;
 
 /// A request carrying a sign-in's access token over plain `http` goes only to a private address, as [`is_private`]
 /// says, so nobody on the internet between can read the token. It goes over a new connection, checked as it's sent,
-/// since a name can come to another address by then. Every other request goes through a client that keeps connections,
-/// made when first needed, since reading the system's certificates takes a moment.
+/// since a name can come to another address by then. Other calls reuse connections by scheme, so an
+/// HTTP server never depends on reading the system's certificates.
 pub(super) struct Upstream {
     names: Names,
     tls: Tls,
-    any: OnceCell<Client<Connector, Full<Bytes>>>,
+    http: Client<Http, Full<Bytes>>,
+    https: OnceCell<Client<Https, Full<Bytes>>>,
 }
 
 impl Default for Upstream {
@@ -37,23 +38,29 @@ impl Default for Upstream {
 
 impl Upstream {
     pub(super) fn looking_up(names: Names) -> Self {
-        Self { names, tls: Tls::default(), any: OnceCell::new() }
+        Self { names, tls: Tls::default(), http: pooled(http_connector()), https: OnceCell::new() }
     }
 
     /// `request`'s URL is whole. Returns once the answer's headers have come.
     pub(super) async fn send(&self, request: Request<Full<Bytes>>, sent: Sent) -> Result<Response<Incoming>, Failure> {
-        let answered = if sent == Sent::AccessToken && request.uri().scheme() != Some(&Scheme::HTTPS) {
-            let addresses = self.private(request.uri()).await?;
-            tool_server_http::send(&self.tls, addresses, request).await
-        } else {
-            let client = self.any.get_or_try_init(|| async { self.tls.connector().await.map(pooled) }).await;
-            let client = client.map_err(|e| {
-                warn!(name: "tool_server.certificates_unread", error = %e, "Couldn't read the system's certificates");
-                Failure::NoCertificates
-            })?;
-            client.request(request).await.map_err(Into::into)
+        let answered = match request.uri().scheme_str() {
+            Some("http") if sent == Sent::AccessToken => {
+                let addresses = self.private(request.uri()).await?;
+                tool_server_http::send(&self.tls, addresses, request).await
+            }
+            Some("http") => self.http.request(request).await.map_err(Into::into),
+            Some("https") => self.https().await?.request(request).await.map_err(Into::into),
+            _ => return Err(Failure::Unusable),
         };
         answered.map_err(|e| unanswered(&*e))
+    }
+
+    async fn https(&self) -> Result<&Client<Https, Full<Bytes>>, Failure> {
+        let client = self.https.get_or_try_init(|| async { self.tls.connector().await.map(pooled) }).await;
+        client.map_err(|e| {
+            warn!(name: "tool_server.certificates_unread", error = %e, "Couldn't read the system's certificates");
+            Failure::NoCertificates
+        })
     }
 
     async fn private(&self, uri: &Uri) -> Result<Vec<SocketAddr>, Failure> {
@@ -64,7 +71,7 @@ impl Upstream {
     }
 }
 
-fn pooled(connector: Connector) -> Client<Connector, Full<Bytes>> {
+fn pooled<C: Connect + Clone>(connector: C) -> Client<C, Full<Bytes>> {
     let mut client = Client::builder(TokioExecutor::new());
     client.pool_timer(TokioTimer::new()).pool_idle_timeout(IDLE_FOR).pool_max_idle_per_host(IDLE_PER_SERVER);
     client.build(connector)
