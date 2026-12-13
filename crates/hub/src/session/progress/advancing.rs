@@ -184,6 +184,13 @@ impl Progress {
         }
     }
 
+    /// Recording a prompt marks the chat as running. Until the agent says something of that turn,
+    /// only delivery can tell whether the agent has the prompt. A turn carried over from an earlier
+    /// hub counts as started since we don't know what opened it.
+    pub(in super::super) fn agent_started_turn(&self) -> bool {
+        self.status.in_turn() && self.opened_by.is_none()
+    }
+
     pub(in super::super) fn waits_for_pickup(&self) -> bool {
         self.status == SessionStatus::Background && self.background_tasks.is_empty()
     }

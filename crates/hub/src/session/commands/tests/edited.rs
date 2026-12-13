@@ -6,7 +6,7 @@ use std::sync::Arc;
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
-use protocol::model::{RunId, Seq, ToolServerAuthEdit, ToolServerKey};
+use protocol::model::{RunId, Seq, SessionStatus, ToolServerAuthEdit, ToolServerKey};
 use protocol::prompt::Prompt;
 use protocol::worker::WorkerResponse;
 use tokio::sync::oneshot;
@@ -152,6 +152,37 @@ async fn whats_due_as_a_turn_ends_is_asked_for_once_and_before_the_next_prompt()
     running.turn(AgentRunState::Idle).await;
 
     assert_eq!(running.told(), ["reload Linear", "prompt"]);
+}
+
+/// The agent took a prompt during its turn, but its worker hasn't answered the hub yet. This holds
+/// delivery while the hub records the next turn's prompt and marks the chat as running.
+#[tokio::test(start_paused = true)]
+async fn recording_the_next_prompt_before_delivery_catches_up_still_leaves_room_for_the_reload() {
+    for queued in [true, false] {
+        let running = connected().await;
+        running.turn(AgentRunState::Running).await;
+        running.edited(at(QUERIED)).await;
+        assert!(running.waits());
+        let (answer, held) = oneshot::channel::<Answered>();
+        *running.worker.next_control.lock() = Some(held);
+        running.hub.session_prompt("s".into(), None, Prompt::new("first"), None).await.unwrap();
+        settled(&running.live).await;
+        running.taken().await;
+
+        if queued {
+            running.live.queue("q".into(), Prompt::new("next"), None).await.unwrap();
+        }
+        running.turn(AgentRunState::Idle).await;
+        if !queued {
+            running.hub.session_prompt("s".into(), None, Prompt::new("next"), None).await.unwrap();
+        }
+        assert_eq!(running.live.status(), SessionStatus::Running);
+        assert_eq!(running.told(), ["prompt"]);
+        answer.send(Ok(WorkerResponse::Ok)).unwrap();
+        running.live.delivered().await;
+
+        assert_eq!(running.told(), ["prompt", "reload Linear", "prompt"], "queued: {queued}");
+    }
 }
 
 /// It was sent as the hub was still giving the agent the one before it, so it was asked for ahead of the turn's end.
