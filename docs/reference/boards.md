@@ -169,4 +169,4 @@ ROUNDHOUSE_UPDATE_SCREENS=1 cargo test -p boards gallery   # Accepts how they lo
 - **Its folder names the reach, input and width it's drawn for,** such as `handheld.touch.compact`, since its ID names only the values `each` drew it for. One outside a copy is in `desk.pointer.wide`, as the board is drawn.
 - **The board is drawn without its windows and screens from a build,** each an empty box, since the gallery draws them only when it's asked. So a board is drawn the same in every checkout.
 - **A picture that's no ready board's frame fails the test,** so one a board stops framing is deleted with it.
-- **Like the apps' galleries, it runs only on a Mac,** in the full checks, and never in CI.
+- **All three galleries run only on a Mac, outside CI.**

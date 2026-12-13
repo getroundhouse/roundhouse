@@ -1,21 +1,23 @@
 # Merging
 
-Which checks a pull request needs before it's pushed, how it merges through the queue, what to do about a flaky test, and when a break in the worker protocol can merge. `docs/standards/pull-requests.md` says how a PR is written, and `docs/standards/stacks.md` how a change is split into several.
+## Before pushing
 
-## The full checks
+**A push or rebase adds no local checks.** We accept an occasional CI failure to avoid repeating CI's work in every checkout.
 
-Run the full checks once per PR that changes code, just before pushing. A PR that only changes Markdown or the marketing site, which is `site/` and `tools/site/`, needs none of them, since none of them reads either. Two need them: `site/oauth/`, the client document a test checks, and `docs/spec/components.md`, whose tables `look`'s tests read. Warnings count as failures. Clippy runs twice: on every target, and then only on the packages the product ships, which `tools/shipped-packages.sh` lists. No package for tests is among them to turn on a `testing` feature, which can hide an import or an item only the tests use. CI runs them too, for every PR that changes more than those, on Linux and on a Mac. On a Mac it runs only Clippy and the tests near code that compiles differently there, which `tools/mac-tests` picks, so CI doesn't replace running them here. Windows has a separate workflow, which lints the product's code as built for it for every PR that changes Rust, builds the hub and the CLI, starts and stops a hub there, and runs the tests of a local worker dialing its hub and carrying on through the hub's restart. It doesn't block a merge, and it's the only place anything runs on Windows. On Linux, `--workspace` needs the packages `.github/workflows/ci.yml` installs for GPUI, and neither app's gallery runs:
+- Treat conflicts resolved by hand as edits. Rerun only checks whose inputs changed.
+- Run more only for a specific risk, a failure or an explicit request. Skip `cargo check` for code the tests compiled.
+- Shared drawing code needs all three galleries on a Mac. CI skips them because its VM draws text differently.
 
-```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
-cargo test --workspace --locked
-```
+Task-specific checks still apply, including `docs/standards/toolchain.md` for a new Rust nightly and `third_party/README.md` for a new release of gpui-kit or Cua. `docs/reference/commands.md` lists the full checks.
 
 ## The merge queue
 
-PRs merge through GitHub's merge queue, squashed, once CI's `checks` job passes on the PR merged onto `main` and whatever is ahead of it in the queue, so only each PR's final state reaches `main`. Add a PR to the queue only when the owner asks, but for a fix to a flaky or broken test, below. A stack goes to the queue with `gh stack merge`, which takes every PR up to the one it names, each to land as its own commit. PRs that land together land in one push, so `main` publishes one build for them. A PR that conflicts with what lands ahead of it is taken out of the queue with those above it, and nothing puts them back: rebase it, and once its CI passes, queue it and those above it again with `gh stack merge`. So a build with only part of a stack can still be published. A stack can merge each PR as it's ready. GitHub takes no push to a queued PR's branch, so to change one, take it out of the queue with GraphQL's `dequeuePullRequest`, which also turns off its auto-merge, then push, and queue it again once its CI passes. Between commits, `cargo check` and the tests for what changed are enough. Once the full checks have passed, a rebase onto `main` that applied cleanly needs only fmt, clippy, `cargo test -p policy` and the galleries, both apps' and the boards', before pushing, since the queue runs the tests on the PR merged onto `main`, and `main` often moves while the full checks run. Clippy builds every target, which catches what a clean rebase can still break, and the galleries run nowhere else. A rebase whose conflicts were resolved by hand needs the full checks again.
+GitHub's merge queue squashes each PR once CI's `checks` job passes against `main` and the PRs ahead of it. Queue only when the owner asks, except for fixes to flaky or broken tests as described below.
+
+`gh stack merge` queues the stack through the named PR. Each PR lands as a separate commit. PRs that land together publish one build, so a stack can ship in parts.
+
+- **After a conflict**, GitHub removes the PR and those above it from the queue. Rebase and queue them again with `gh stack merge` once CI passes.
+- **Before pushing to a queued branch**, remove the PR with GraphQL's `dequeuePullRequest`, which also turns off auto-merge. Queue it again once CI passes.
 
 ## A flaky test
 
