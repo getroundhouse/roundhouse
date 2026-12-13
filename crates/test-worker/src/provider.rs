@@ -1,10 +1,11 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use parking_lot::Mutex;
+use protocol::client::ApiError;
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 use providers::{
@@ -98,6 +99,8 @@ pub struct ProviderAsked {
     destroys: AtomicUsize,
     fail_environment: AtomicBool,
     fail_destroy: AtomicBool,
+    fail_list: AtomicBool,
+    copy_error: Mutex<Option<ApiError>>,
     state_asks: AtomicUsize,
     state_answer: Mutex<Option<WorkerLiveness>>,
     on_destroy: Mutex<Option<DestroyHook>>,
@@ -144,6 +147,14 @@ impl ProviderAsked {
         self.fail_destroy.store(fail, Ordering::SeqCst);
     }
 
+    pub fn fail_lists(&self, fail: bool) {
+        self.fail_list.store(fail, Ordering::SeqCst);
+    }
+
+    pub fn refuse_copies(&self, error: ApiError) {
+        *self.copy_error.lock() = Some(error);
+    }
+
     pub fn on_destroy(&self, hook: impl Fn(&InstanceId) + Send + Sync + 'static) {
         *self.on_destroy.lock() = Some(Box::new(hook));
     }
@@ -158,7 +169,7 @@ pub struct InMemoryProvider {
     environment: WorkerEnvironment,
     connect: ConnectWorker,
     registry: WorkerRegistry,
-    instances: Mutex<BTreeSet<InstanceId>>,
+    instances: Mutex<BTreeMap<InstanceId, Instance>>,
     keeps_base_images: bool,
     asked: Arc<ProviderAsked>,
 }
@@ -171,7 +182,7 @@ impl InMemoryProvider {
             environment: WorkerEnvironment::HUB_MACHINE,
             connect,
             registry,
-            instances: Mutex::new(BTreeSet::new()),
+            instances: Mutex::default(),
             keeps_base_images: false,
             asked: Arc::new(ProviderAsked::default()),
         }
@@ -234,12 +245,21 @@ impl Provider for InMemoryProvider {
         from: Option<&InstanceId>,
         _size: Option<Size>,
     ) -> Result<(), ProviderError> {
-        if from.is_some() && !self.keeps_base_images {
-            return Err(ProviderError::Unsupported("make an instance from a base image"));
+        let mut instances = self.instances.lock();
+        if let Some(image) = from {
+            if !self.keeps_base_images {
+                return Err(ProviderError::Unsupported("make an instance from a base image"));
+            }
+            if let Some(error) = self.asked.copy_error.lock().clone() {
+                return Err(ProviderError::Answered(error));
+            }
+            if !instances.get(image).is_some_and(|instance| instance.base_image) {
+                return Err(ProviderError::NotFound(image.clone()));
+            }
         }
         self.asked.creates.fetch_add(1, Ordering::SeqCst);
         self.asked.made.lock().push((instance_id.clone(), from.cloned()));
-        self.instances.lock().insert(instance_id.clone());
+        instances.insert(instance_id.clone(), running(instance_id));
         Ok(())
     }
 
@@ -254,7 +274,7 @@ impl Provider for InMemoryProvider {
         _ticket: Option<&WorkerTicket>,
     ) -> Result<(), ProviderError> {
         self.asked.starts.fetch_add(1, Ordering::SeqCst);
-        self.instances.lock().insert(instance_id.clone());
+        self.instances.lock().insert(instance_id.clone(), running(instance_id));
         let handle = self.registry.worker(instance_id);
         let (hub_side, worker_side) = tokio::io::duplex(DUPLEX_BYTES);
         let (worker_read, worker_write) = tokio::io::split(worker_side);
@@ -287,13 +307,10 @@ impl Provider for InMemoryProvider {
     }
 
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
-        Ok(self
-            .instances
-            .lock()
-            .iter()
-            .cloned()
-            .map(|instance_id| Instance { instance_id, state: InstanceState::Running, base_image: false })
-            .collect())
+        if self.asked.fail_list.load(Ordering::SeqCst) {
+            return Err(ProviderError::io("listing instances", std::io::Error::other("provider unavailable")));
+        }
+        Ok(self.instances.lock().values().cloned().collect())
     }
 
     async fn worker_state(&self, _instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
@@ -305,7 +322,15 @@ impl Provider for InMemoryProvider {
         if !self.keeps_base_images {
             return Err(ProviderError::Unsupported("make a base image"));
         }
+        let mut instances = self.instances.lock();
+        let image = instances.get_mut(instance_id).ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
+        image.state = InstanceState::Stopped;
+        image.base_image = true;
         self.asked.base_images.lock().push(instance_id.clone());
         Ok(())
     }
+}
+
+fn running(id: &InstanceId) -> Instance {
+    Instance { instance_id: id.clone(), state: InstanceState::Running, base_image: false }
 }

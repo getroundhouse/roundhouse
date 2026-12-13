@@ -15,9 +15,9 @@ use crate::store::BaseImage;
 use crate::worker_link::{Opening, STOP_GRACE, Serves, WorkerLink};
 
 impl Hub {
-    /// The image a new workspace of `project` on the provider is a copy of, built first where the project has none
-    /// there, since no workspace starts on a machine without one. Where it has one, that's the image, and a newer one
-    /// being built isn't waited for. `None` on a provider that keeps no base images.
+    /// The image to try copying. Workspaces wait for the first build and can use the last completed
+    /// build while another runs. A missing disk is handled at copy time. `None` on a provider that
+    /// keeps no base images.
     pub(in super::super) async fn base_image_for(
         self: &Arc<Self>,
         project: &ProjectId,

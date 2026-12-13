@@ -1,4 +1,8 @@
-use protocol::model::{Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, ReleaseOffer, Rev};
+use std::collections::BTreeSet;
+
+use protocol::model::{
+    InstanceId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, ReleaseOffer, Rev,
+};
 
 use super::keepers::Unkept;
 use super::kept::Table;
@@ -50,5 +54,30 @@ impl Kind for ProviderDeclared {
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
         &mut tables.provider_declared
+    }
+}
+
+/// The base images the provider listed for this hub. Like its declaration, the list belongs to this
+/// configuration of the provider. Only the hub needs the inventory to choose an image to copy.
+pub(crate) struct ProviderImages;
+
+impl Kind for ProviderImages {
+    type Of = ProviderName;
+    type Value = BTreeSet<InstanceId>;
+
+    const FORM: Form = Form { table: "provider_images", version: 1 };
+    const IN_MEMORY_ALONE: bool = true;
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(_: &ProviderName, _: Observed<Self::Value>, _: Rev) -> Option<Observation> {
+        None
+    }
+
+    fn key(_: &ProviderName) -> Option<ObservationKey> {
+        None
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.provider_images
     }
 }

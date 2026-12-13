@@ -7,13 +7,21 @@ A base image is an ordinary instance that has been set up and then turned into s
 
 No workspace on such a provider starts before its project has a base image. Roundhouse needs things on a machine whether or not a project has a script, so a project with none still gets one, which holds all its clones.
 
-For each base image the hub records its project, its provider, the commit of each repository and a hash of the script. The newest one that finished building is the current one, and a new workspace is a copy of it. For each project and provider the hub keeps the current one and the one before it, so there's one to go back to, and destroys older ones.
+**The hub records what it built.** For each base image it records the project, provider, build time and commit of each repository. The newest completed build is the one the hub asks to copy. A missing disk doesn't erase the record of that build.
+
+**The provider knows which images still exist.** Its list of instances marks the base images. The hub keeps that inventory as an [observation](../principles/observations.md) in memory, since the same name can refer to a different provider after a restart. A failed read leaves the last reading at its original time.
+
+When a copy reports a missing image during workspace creation or restore, the hub checks the provider's list again. Only a successful read can confirm the loss. If the selected image is gone, the project has **no active image** on that provider. An older image can still be there, but switching to it takes an explicit choice.
+
+Workspaces waiting for a replacement share one build. If it fails, the project still has no active image. The next request tries again.
+
+After a build the hub counts only images the provider still lists for that project. It keeps the newest two so there's one to go back to. If it can't read the list, it leaves the images alone.
 
 The hub builds a project's first image as its first workspace on a provider is made. It builds another when a workspace starts from an image a week old. After a day, it also builds another if the chosen repository's default branch has moved on from its recorded commit. Adding a repository leaves the current image in use until the next build. Not built: the hub keeps no script to send and no hash of one, and builds no image when asked.
 
 ## Chosen over
 
-- **Base images as another kind of thing in the provider protocol,** which a provider builds from a script, lists and deletes. The provider would have to run the script, keep its log and hold the credentials it needs. Built through a worker, all three go through the worker protocol, which already carries them for setup scripts, and a provider only makes, copies and removes VMs. The protocol also keeps no list of images, since the hub's records say which exist.
+- **A separate provider protocol for building images.** The provider would have to run the script, keep its log and hold the credentials it needs. The worker protocol already carries all three for setup scripts.
 
 ## What it costs
 

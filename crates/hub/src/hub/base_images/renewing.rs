@@ -92,15 +92,15 @@ impl Hub {
     }
 
     /// One that fails leaves the project the image it has.
-    async fn build_another_base_image(
+    pub(super) async fn build_another_base_image(
         self: &Arc<Self>,
         project: &ProjectId,
         provider_name: &ProviderName,
-    ) -> Result<(), ApiError> {
+    ) -> Result<InstanceId, ApiError> {
         let provider = self.provider(provider_name)?;
-        self.build_base_image(project, provider_name, &provider).await?;
+        let id = self.build_base_image(project, provider_name, &provider).await?;
         self.destroy_base_images_past_keeping(project, provider_name, provider.as_ref()).await;
-        Ok(())
+        Ok(id)
     }
 
     /// One its provider can't destroy is left for the next hub to, as any instance is.
@@ -110,9 +110,8 @@ impl Hub {
         provider_name: &ProviderName,
         provider: &dyn Provider,
     ) {
-        let (project_id, name) = (project.clone(), provider_name.clone());
-        let past = match self.blocking(move |store| store.base_images_past_keeping(&project_id, &name)).await {
-            Ok(past) => past,
+        let images = match self.read_project_images(project, provider_name, provider).await {
+            Ok(images) => images.available,
             Err(unread) => {
                 warn!(
                     name: "base_image.past_unread",
@@ -123,8 +122,12 @@ impl Hub {
                 return;
             }
         };
-        for id in past {
-            if let Err(left) = self.destroy_instance(provider, &id).await {
+        // Keep two actual images for this project. A missing disk can't serve as the backup.
+        if images.len() <= 2 {
+            return;
+        }
+        for id in &images[2..] {
+            if let Err(left) = self.destroy_instance(provider, id).await {
                 warn!(
                     name: "base_image.past_left",
                     instance_id = %id,
@@ -133,5 +136,6 @@ impl Hub {
                 );
             }
         }
+        self.refresh_provider_images(provider_name, provider).await;
     }
 }

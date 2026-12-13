@@ -73,7 +73,7 @@ impl Store {
         })
     }
 
-    /// The newest of the project's on the provider that was built, which a new workspace there is a copy of.
+    /// The newest completed build for this project on this provider. Its disk may have gone since.
     pub fn current_base_image(
         &self,
         project: &ProjectId,
@@ -86,18 +86,17 @@ impl Store {
         Ok(current.optional()?)
     }
 
-    /// The project's on the provider that were built, but for the newest two: the one a new workspace is a copy of,
-    /// and the one before it, kept to go back to.
-    pub fn base_images_past_keeping(
+    /// In the same order as `current_base_image`. Only the provider can say which disks still exist.
+    pub fn base_images_newest_first(
         &self,
         project: &ProjectId,
         provider: &ProviderName,
     ) -> Result<Vec<InstanceId>, StoreError> {
         let conn = lock(&self.reader);
-        let mut statement = conn.prepare_cached(&format!("SELECT b.instance_id {BUILT} LIMIT -1 OFFSET 2"))?;
+        let mut statement = conn.prepare_cached(&format!("SELECT b.instance_id {BUILT}"))?;
         let ready = text_of(&InstanceStage::Ready);
         let rows = statement.query_map(params![project.as_str(), provider.as_str(), ready], OneValue::read)?;
-        let past: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
-        Ok(past.into_iter().map(InstanceId::from).collect())
+        let ids: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(ids.into_iter().map(InstanceId::from).collect())
     }
 }
