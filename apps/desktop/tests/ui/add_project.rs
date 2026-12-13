@@ -268,7 +268,7 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     crate::settings::open_settings(&mut ui);
     ui.click(format!("settings-page-project-{id}"));
     ui.click("project-name");
-    ui.press("cmd-a");
+    ui.press("secondary-a");
     ui.input("Site");
     ui.press("enter");
     ui.wait("the new name", |ui| ui.view().records().projects()[0].name == "Site");
