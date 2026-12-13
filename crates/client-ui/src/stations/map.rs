@@ -233,7 +233,7 @@ fn dot(window: &mut Window, center: Position, radius: f32, color: Hsla) {
 
 // One eight-byte record per horizontal run of land. Find the first visible row, then only visit
 // dots inside the longitude range. Latitudes are spaced 1/5° apart and longitudes 2/7° apart.
-pub(super) fn land(center: (f32, f32), reach: (f32, f32), mut draw: impl FnMut((f32, f32), &[u8])) {
+pub(crate) fn land(center: (f32, f32), reach: (f32, f32), mut draw: impl FnMut((f32, f32), &[u8])) {
     let (north, east) = center;
     let (height, width) = reach;
     let (runs, _) = include_bytes!("world.bin").as_chunks::<8>();
