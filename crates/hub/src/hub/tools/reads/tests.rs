@@ -1,9 +1,11 @@
 use protocol::client::ErrorCode;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::{self, events};
-use protocol::model::{Seq, StartedBy, WorkspaceStatus};
+use protocol::model::{FollowNews, RevisionNumber, Seq, StartedBy, WorkspaceStatus};
+use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::reads::{
-    ListWorkspaces, ListedStatus, PartContent, ReadChat, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff, TurnEnd,
+    ListWorkspaces, ListedStatus, PartContent, ReadChat, ReadPrompts, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff,
+    TranscriptWindow, TurnEnd,
 };
 
 use crate::hub::tests::hub_in;
@@ -58,13 +60,14 @@ async fn a_foreign_workspace_or_chat_is_missing_and_a_diff_cannot_wake_it() {
     for name in ["foreign", "missing"] {
         let list = ListWorkspaces { before: Some(name.into()), ..all() };
         let one = ReadWorkspace { workspace: name.into() };
-        let log = ReadTranscript { chat: name.into(), turns: 1, before: None, passages: false };
+        let log = TranscriptWindow { chat: name.into(), turns: 1, before: None };
         let diff = ReadWorkspaceDiff { workspace: name.into(), paths: vec![], after: None };
         let errors = [
             hub.agent_workspaces(&caller, list).await.unwrap_err(),
             hub.agent_workspace(&caller, one).await.unwrap_err(),
             hub.agent_chat(&caller, ReadChat { chat: name.into() }).await.unwrap_err(),
-            hub.agent_transcript(&caller, log).await.unwrap_err(),
+            hub.agent_transcript(&caller, ReadTranscript { window: log.clone(), passages: false }).await.unwrap_err(),
+            hub.agent_prompts(&caller, ReadPrompts(log)).await.unwrap_err(),
             hub.agent_diff(&caller, diff).await.unwrap_err(),
         ];
         for error in &errors {
@@ -104,19 +107,74 @@ async fn a_cut_between_the_final_passage_and_reply_keeps_an_interleaved_prompt_o
     ] {
         hub.store.append(&caller.id, None, &event, None, None, None).unwrap();
     }
-    let query = ReadTranscript { chat: caller.id.clone(), turns: 2, before: None, passages: false };
-    let complete = hub.agent_transcript(&caller, query.clone()).await.unwrap();
+    let window = |before| TranscriptWindow { chat: caller.id.clone(), turns: 2, before };
+    let query = |before, passages| ReadTranscript { window: window(before), passages };
+    let complete = hub.agent_transcript(&caller, query(None, false)).await.unwrap();
     assert_eq!(complete.turns.len(), 1);
     let parts = &complete.turns[0].parts;
     assert_eq!(parts.len(), 3, "{parts:?}");
     assert!(matches!(&parts[2].content,PartContent::Reply{text} if text=="done"));
-    let older =
-        hub.agent_transcript(&caller, ReadTranscript { before: Some(parts[2].seq), ..query.clone() }).await.unwrap();
+    let older = hub.agent_transcript(&caller, query(Some(parts[2].seq), false)).await.unwrap();
     assert_eq!(older.turns[0].end, TurnEnd::AfterWindow);
     let seqs: Vec<_> = older.turns[0].parts.iter().map(|p| p.seq.get()).collect();
     assert_eq!(seqs, [4, 5, 7]);
-    let all = hub.agent_transcript(&caller, ReadTranscript { passages: true, ..query }).await.unwrap();
+    let all = hub.agent_transcript(&caller, query(None, true)).await.unwrap();
     assert_eq!(all.turns[0].parts.len(), 4);
+
+    let prompts = hub.agent_prompts(&caller, ReadPrompts(window(None))).await.unwrap();
+    let [turn] = prompts.turns.as_slice() else { panic!("{prompts:?}") };
+    assert_eq!(turn.parts, parts[..2]);
+    assert!(!prompts.earlier);
+    let cut = hub.agent_prompts(&caller, ReadPrompts(window(Some(turn.parts[1].seq)))).await.unwrap();
+    assert_eq!(cut.turns[0].parts, parts[..1]);
+    assert_eq!(cut.turns[0].context_before, turn.context_before);
+    assert_eq!(hub.agent_transcript(&caller, query(turn.context_before, false)).await.unwrap(), complete);
+}
+
+#[tokio::test]
+async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_prompt_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let caller = hub.session_get("s".into()).await.unwrap();
+    let prompt = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("yes"), from };
+    let response = PromptFrom::ProposalResponse { proposal: "choice".into(), revision: RevisionNumber(2) };
+    let automatic = PromptFrom::Follow {
+        follow: "f".into(),
+        news: FollowNews::StoppedByPerson { workspace: None, pull_requests: vec![] },
+    };
+    let ended = || fixtures::turn_ended(TurnOutcome::Success);
+    for event in [
+        prompt(PromptFrom::Unknown),
+        ended(),
+        events::user_prompt("first"),
+        ended(),
+        prompt(PromptFrom::Session { session: "other".into() }),
+        ended(),
+        prompt(response.clone()),
+        events::text("progress", &"x".repeat(20_000)),
+        ended(),
+        prompt(automatic),
+        ended(),
+        events::user_prompt("latest"),
+        events::text("ongoing", "working"),
+    ] {
+        hub.store.append(&caller.id, None, &event, None, None, None).unwrap();
+    }
+    let query = |before| ReadPrompts(TranscriptWindow { chat: caller.id.clone(), turns: 2, before });
+    let page = hub.agent_prompts(&caller, query(None)).await.unwrap();
+    let [answered, active] = page.turns.as_slice() else { panic!("{page:?}") };
+    assert!(page.earlier);
+    assert_eq!(active.end, TurnEnd::NotRecorded);
+    assert_eq!(active.parts.len(), 1);
+    assert_eq!(active.parts[0].seq, Seq::new(12));
+    assert_eq!(active.context_before, Some(Seq::new(14)));
+    assert_eq!(answered.parts.len(), 1);
+    assert!(matches!(&answered.parts[0].content, PartContent::Prompt { from, .. } if *from == response));
+    assert_eq!(answered.context_before, Some(Seq::new(10)));
+    let oldest = hub.agent_prompts(&caller, query(Some(answered.parts[0].seq))).await.unwrap();
+    assert!(!oldest.earlier);
+    let [turn] = oldest.turns.as_slice() else { panic!("{oldest:?}") };
+    assert_eq!(turn.parts[0].seq, Seq::new(3));
 }
 
 #[tokio::test]

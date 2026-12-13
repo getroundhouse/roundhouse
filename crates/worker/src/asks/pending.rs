@@ -154,6 +154,7 @@ impl Asks {
             | WorkerAsk::ReadWorkspace(_)
             | WorkerAsk::ReadChat(_)
             | WorkerAsk::ReadTranscript(_)
+            | WorkerAsk::ReadPrompts(_)
             | WorkerAsk::ReadWorkspaceDiff(_)
             | WorkerAsk::ReadProject
             | WorkerAsk::RenewAgentLogin(_)

@@ -16,7 +16,7 @@ use crate::client::Outcome;
 use crate::frame;
 use crate::frame::Call;
 use crate::worker::reads::{
-    ChatRead, ListWorkspaces, ReadChat, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff, TranscriptRead,
+    ChatRead, ListWorkspaces, ReadChat, ReadPrompts, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff, TranscriptRead,
     WorkspaceDiffRead, WorkspaceRead, WorkspacesListed,
 };
 
@@ -103,6 +103,8 @@ pub trait Worker {
     fn read_workspace_diff(request: ReadWorkspaceDiff) -> WorkspaceDiffRead;
     #[call(stream = control, retry = safe)]
     fn read_transcript(request: ReadTranscript) -> TranscriptRead;
+    #[call(stream = control, retry = safe)]
+    fn read_prompts(request: ReadPrompts) -> TranscriptRead;
     #[call(stream = control, retry = safe)]
     fn read_chat(request: ReadChat) -> ChatRead;
     #[call(stream = control, retry = safe)]

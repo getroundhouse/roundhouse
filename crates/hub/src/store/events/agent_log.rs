@@ -3,15 +3,18 @@ use protocol::model::{Seq, SessionId};
 use rusqlite::params;
 
 use super::recording::{EventColumns, event_in};
+use crate::store::sent::queued_by_the_person;
 use crate::store::{Columns, Store, StoreError, lock, seq_column};
 
 #[derive(Clone, Copy)]
 pub(crate) enum AgentLog {
     Transcript { before: Option<Seq> },
+    Prompts { before: Seq },
     Failure,
 }
 
 pub(crate) struct LaterEnd {
+    pub(crate) seq: Seq,
     pub(crate) adjacent_reply: Option<String>,
 }
 
@@ -27,6 +30,7 @@ impl Store {
         let conn = lock(&self.reader);
         let (kinds, before) = match log {
             AgentLog::Failure => ("'turn_ended','request_failed','agent_exited'", None),
+            AgentLog::Prompts { before } => ("'user_prompt','turn_ended'", Some(before)),
             AgentLog::Transcript { before } => {
                 ("'user_prompt','own_turn','assistant','turn_ended','request_failed'", before)
             }
@@ -42,7 +46,14 @@ impl Store {
         ))?;
         let mut rows = statement.query(params![id.as_str(), before.map_or(i64::MAX, seq_column)])?;
         while let Some(row) = rows.next()? {
-            if !visit(event_in(id, row)?.0) {
+            let event = event_in(id, row)?.0;
+            if matches!(log, AgentLog::Prompts { .. })
+                && let EventBody::UserPrompt { from, .. } = &event.body
+                && !queued_by_the_person(from)
+            {
+                continue;
+            }
+            if !visit(event) {
                 break;
             }
         }
@@ -51,23 +62,34 @@ impl Store {
 
     /// A split turn can end after the caller's window. Its last passage may already have been sent
     /// as the reply. Compare only when there is no other passage between the cut and that end.
-    pub(crate) fn end_beyond(&self, id: &SessionId, before: Seq) -> Result<Option<LaterEnd>, StoreError> {
+    pub(crate) fn end_beyond(&self, id: &SessionId, log: AgentLog) -> Result<Option<LaterEnd>, StoreError> {
+        let (before, kinds) = match log {
+            AgentLog::Prompts { before: seq } => (seq, "'turn_ended'"),
+            AgentLog::Transcript { before: Some(seq) } => (seq, "'turn_ended','assistant'"),
+            AgentLog::Transcript { before: None } | AgentLog::Failure => {
+                return Ok(None);
+            }
+        };
         let conn = lock(&self.reader);
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {}, NULL FROM events WHERE session_id=?1 AND subagent IS NULL AND seq >= ?2
-            AND kind IN ('turn_ended','assistant') ORDER BY seq",
+            AND kind IN ({kinds}) ORDER BY seq",
             EventColumns::ROW
         ))?;
         let mut rows = stmt.query(params![id.as_str(), seq_column(before)])?;
         let mut later_text = false;
         while let Some(row) = rows.next()? {
+            let event = event_in(id, row)?.0;
             #[expect(
                 clippy::wildcard_enum_match_arm,
                 reason = "only the final text and the next turn end affect the boundary"
             )]
-            match event_in(id, row)?.0.body {
+            match event.body {
                 EventBody::TurnEnded { only_compacted: false, result, .. } => {
-                    return Ok(Some(LaterEnd { adjacent_reply: result.filter(|_| !later_text) }));
+                    return Ok(Some(LaterEnd {
+                        seq: event.seq,
+                        adjacent_reply: result.filter(|_| !later_text && matches!(log, AgentLog::Transcript { .. })),
+                    }));
                 }
                 EventBody::Assistant { subagent: None, blocks, .. } => {
                     later_text |= blocks

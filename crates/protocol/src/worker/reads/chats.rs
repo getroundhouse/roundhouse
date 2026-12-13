@@ -19,13 +19,24 @@ pub struct ReadChat {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ReadTranscript {
+pub struct TranscriptWindow {
     pub chat: SessionId,
     pub turns: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<Seq>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReadTranscript {
+    #[serde(flatten)]
+    pub window: TranscriptWindow,
     pub passages: bool,
 }
+
+/// A distinct request so an older hub cannot silently ignore the filter and return the whole conversation.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(transparent)]
+pub struct ReadPrompts(pub TranscriptWindow);
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ChatStanding {
@@ -224,6 +235,9 @@ pub struct TranscriptRead {
 pub struct TurnRead {
     pub end: TurnEnd,
     pub end_seq: Option<Seq>,
+    /// Exclusive upper bound for reading this prompt's exchange, even on a page that splits the turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_before: Option<Seq>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

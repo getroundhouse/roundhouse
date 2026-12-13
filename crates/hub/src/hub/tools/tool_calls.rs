@@ -142,6 +142,7 @@ impl Hub {
             R::ReadWorkspace(ask, reply) => self.agent_workspace(&session, ask).await.map(reply),
             R::ReadChat(ask, reply) => self.agent_chat(&session, ask).await.map(reply),
             R::ReadTranscript(ask, reply) => self.agent_transcript(&session, ask).await.map(reply),
+            R::ReadPrompts(ask, reply) => self.agent_prompts(&session, ask).await.map(reply),
             R::ReadWorkspaceDiff(ask, reply) => self.agent_diff(&session, ask).await.map(reply),
             R::ReadProject(reply) => self.project_for_agent(workspace_id).await.map(reply),
             R::RenewAgentLogin(asked, reply) => self.renew_agent_login(session, asked).await.map(reply),

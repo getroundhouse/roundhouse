@@ -12,6 +12,16 @@ fn call(tool: &str, args: &Value) -> String {
     format!("mcp:{tool} {args}")
 }
 
+fn answers(results: Vec<(String, bool)>) -> Vec<Value> {
+    results
+        .into_iter()
+        .map(|(text, error)| {
+            assert!(!error, "{text}");
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e} in {text}"))
+        })
+        .collect()
+}
+
 #[test]
 fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_worktree() {
     let daemon = TestDaemon::start();
@@ -32,22 +42,17 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
         call("get_workspace", &json!({"workspace":workspace})),
         call("get_chat", &json!({"chat":chat})),
         call("get_transcript", &json!({"chat":chat,"turns":2})),
+        call("get_transcript", &json!({"chat":chat,"view":"prompts","turns":2})),
         call("get_workspace_diff", &json!({"workspace":workspace})),
         call("list_workspaces", &json!({"status":["working"]})),
         call("list_workspaces", &json!({"status":["idle","failed","setting_up"]})),
         call("list_workspaces", &json!({"started_by_me":true,"archived":true})),
     ]
     .join(";");
-    let responses = calls::run(&client, &caller.id, &script, 1);
-    let records: Vec<Value> = responses
-        .iter()
-        .map(|(text, error)| {
-            assert!(!error, "{text}");
-            serde_json::from_str(text).unwrap_or_else(|e| panic!("{e} in {text}"))
-        })
-        .collect();
-
-    let [list, one, status, log, diff, working, others, started] = records.as_slice() else { panic!("{records:?}") };
+    let records = answers(calls::run(&client, &caller.id, &script, 1));
+    let [list, one, status, log, prompts, diff, working, others, started] = records.as_slice() else {
+        panic!("{records:?}")
+    };
     assert_eq!(list["matched"], 1, "{list}");
     assert_eq!(list["workspaces"][0]["workspace"], workspace);
     assert_eq!(one["chats"][0]["chat"], chat);
@@ -58,11 +63,23 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(log["turns"][0]["parts"][0]["text"], "say:first reply", "{log}");
     assert_eq!(log["turns"][1]["end"], "not_recorded");
     assert_eq!(log["turns"][1]["parts"][1]["text"], "so far");
+    for i in 0..2 {
+        assert_eq!(prompts["turns"][i]["parts"], json!([log["turns"][i]["parts"][0]]));
+    }
     assert_eq!(diff["files"][0]["path"], "only-there.txt", "{diff}");
     assert!(diff["files"][0]["patch"].as_str().is_some_and(|p| p.contains("+new data")), "{diff}");
     assert_eq!(working["workspaces"][0]["workspace"], Link::Workspace(home.id).to_string());
     assert_eq!(others["matched"], 0);
     assert_eq!(started["matched"], 0);
+
+    let before = &prompts["turns"][0]["context_before"];
+    let context = |view| call("get_transcript", &json!({"chat":chat,"before":before,"view":view}));
+    let script = [context("conversation"), context("expanded")].join(";");
+    let opened = answers(calls::run(&client, &caller.id, &script, 2));
+    let [exchange, expanded] = opened.as_slice() else { panic!("{opened:?}") };
+    assert_eq!(exchange["turns"], json!([log["turns"][0]]));
+    assert_eq!(expanded["turns"][0]["parts"][1]["kind"], "passage");
+    assert_eq!(expanded["turns"][0]["parts"][1]["text"], "first reply");
 }
 
 #[test]
