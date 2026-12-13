@@ -284,92 +284,16 @@ fn answered_by_words(width: u16) -> Part {
     ])
 }
 
-// A chat following #12 until its required checks pass, `width` wide, with the pull request named by its chip on its
-// line and in its news, which is titled by what happened, as O10 decided, and the failed check named on its line while
-// it stands, as O11 decided.
-fn followed_by_chip(width: u16) -> Part {
-    cases().of([
-        labelled(
-            "While it follows",
-            chat(width).id("following").of([
-                reply("I've opened #12, and I'm following it until its required checks pass."),
-                frame(
-                    "line",
-                    transcript::follow_line("line", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
-                ),
-            ]),
-        ),
-        labelled(
-            "A check fails, and it keeps following",
-            chat(width).id("problem").of([
-                frame(
-                    "failed",
-                    transcript::call_line("failed", Lucide::GitPullRequest, "Checks failed")
-                        .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
-                        .summary("lint")
-                        .opens(false),
-                ),
-                reply("The lint check failed on an unused import. I've removed it and pushed again."),
-                frame(
-                    "line-again",
-                    transcript::follow_line("line-again", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
-                ),
-            ]),
-        ),
-        labelled(
-            "A check fails, and it leaves the fix to you",
-            chat(width).id("standing").of([
-                frame(
-                    "left-to-you",
-                    transcript::call_line("left-to-you", Lucide::GitPullRequest, "Checks failed")
-                        .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
-                        .summary("lint")
-                        .opens(false),
-                ),
-                reply("The lint check failed on a rule that was turned on today, so I've left it for you to decide."),
-                frame(
-                    "line-failed",
-                    transcript::follow_line("line-failed", "lint failed").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
-                ),
-            ]),
-        ),
-        labelled(
-            "Its required checks pass, which is what it followed until",
-            chat(width).id("until").of([
-                frame(
-                    "passed",
-                    transcript::call_line("passed", Lucide::GitPullRequest, "Checks passed")
-                        .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
-                        .opens(false),
-                ),
-                reply("#12's required checks passed, so I've added it to the merge queue."),
-            ]),
-        ),
-        labelled(
-            "You stop it",
-            chat(width).id("you-stop").of([
-                frame(
-                    "stopped",
-                    transcript::call_line("stopped", Lucide::BellOff, "Stopped following")
-                        .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
-                        .set_apart("by you")
-                        .opens(false),
-                ),
-                reply("I've stopped following #12, and left it as it is."),
-            ]),
-        ),
-        labelled(
-            "A chat it follows, whose line #3677 adds",
-            chat(width).id("chat").of([frame(
-                "chat-line",
-                transcript::follow_line("chat-line", "until its turn ends").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr)),
-            )]),
-        ),
-    ])
+// A chat following another chat, `width` wide, with the chat named by its chip on its line, as O10 decided.
+fn followed_chat(width: u16) -> Part {
+    chat(width).id("followed-chat").of([frame(
+        "chat-line",
+        transcript::follow_line("chat-line", "until its turn ends").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr)),
+    )])
 }
 
-fn followed_by_chip_on_a_phone(_: Combination, _: Width) -> Part {
-    followed_by_chip(362)
+fn followed_chat_on_a_phone(_: Combination, _: Width) -> Part {
+    followed_chat(362)
 }
 
 // What the hub tells a chat as one it follows waits for you, `width` wide, each line titled Waiting for you, with what
@@ -576,7 +500,7 @@ fn answered_on_a_phone(_: Combination, _: Width) -> Part {
 
 pub fn agents_working_together() -> Board {
     board("Agents working together").status(Status::Ready).of([
-        says("What an agent starts and sends, as the app would show them, at a desk and on a phone. A workspace or chat an agent started shows in the sidebar and a chat's tabs as any other does, as O1 decided, so it isn't drawn. O1 to O15 are the decisions #556 records."),
+        says("What an agent starts and sends, as the app would show them, at a desk and on a phone. A workspace or chat an agent started shows in the sidebar and a chat's tabs as any other does, as O1 decided, so it isn't drawn. O1 to O15 are the decisions #556 records. Following pull requests, as O10 and O11 decided, is on its own board."),
         grid(2).of([
             section("Giving direction").id("giving").of([
                 says("A chat whose agent starts, prompts, follows, answers and stops other chats and workspaces. Any chat can give direction and receive it."),
@@ -604,10 +528,10 @@ pub fn agents_working_together() -> Board {
             ]),
             section("Following").id("following").of([stack().of([
                 explained(
-                    "A pull request's chip, on its line and in its news",
-                    "While it follows, a line at the chat's end says where it stands, naming a check that failed while it stands. Its news is titled by what happened. As O10 and O11 decided. Following a chat has the same line, which #3677 adds.",
+                    "A chat it follows, on its line",
+                    "While it follows, a line at the chat's end says so, with the chat's chip, as O10 decided. #3677 adds it.",
                 )
-                .of([and_on_a_phone(reuse("pull-request", followed_by_chip(776)), reuse("pull-request", phone(followed_by_chip_on_a_phone)))]),
+                .of([and_on_a_phone(followed_chat(776), phone(followed_chat_on_a_phone))]),
                 explained(
                     "A chat it follows, waiting for you",
                     "The chat's chip, then what for, in the plan card's words: approving its plan, which only you can do for now, as #3670 says, or letting it run a command, reach the network or a file, or answer a tool server. Each opens the chat. As O12 decided, and #3677 adds it.",
@@ -618,11 +542,6 @@ pub fn agents_working_together() -> Board {
                     "Then who stopped it, after a dot: you, or the chat whose agent did. The agent is told which, since you stepping in means something else. A turn that finished or failed has O5's line. As in O6's lines, and #3677 adds it.",
                 )
                 .of([and_on_a_phone(stopped(776), phone(stopped_on_a_phone))]),
-                explained(
-                    "Its light while it follows",
-                    "A chat with a follow and no turn has the slower light, on the workspace's row in the sidebar and on the chat's tab, both ringed.",
-                )
-                .of([screen("following-pull-request").window().ring(8, 293, 272, 35).ring(296, 42, 198, 36)]),
             ])]),
             section("Receiving direction").id("receiving").of([
                 says("A chat whose prompts, or answers to its questions, come from another chat's agent."),
