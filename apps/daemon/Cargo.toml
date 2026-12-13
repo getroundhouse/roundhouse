@@ -46,7 +46,6 @@ daemon-for-tests = { workspace = true, features = ["testing"] }
 fake-claude = { workspace = true, features = ["testing"] }
 local-hub = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
-misbehaving-worker = { workspace = true, features = ["testing"] }
 native-standin = { workspace = true, features = ["testing"] }
 recording-provider = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }

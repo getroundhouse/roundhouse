@@ -1,5 +1,5 @@
 //! Stands in for a worker that misbehaves once its hub has admitted it, which a test can't otherwise get. Until then it
-//! does what a worker does, and then what `MISBEHAVING_WORKER` in its hub's environment says:
+//! does what a worker does, and then what `misbehave` in its state directory says:
 //!
 //! - `another-version`: answers the hub's hello as a worker that speaks another version of the worker protocol.
 //! - `silent`: answers nothing.
@@ -10,10 +10,8 @@
 
 #![expect(clippy::unwrap_used, reason = "a test program, so failing loudly is what it should do")]
 
-use std::ffi::OsString;
-use std::io::Write as _;
+use std::ffi::OsStr;
 use std::path::PathBuf;
-use std::process::Stdio;
 
 use client_endpoint::{read_frame, write_frame};
 use dialing::WorkerEndpoint;
@@ -24,55 +22,34 @@ use protocol::worker::{
     HelloReply, RunningAgentsReply, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 
-const MISBEHAVES: &str = "MISBEHAVING_WORKER";
-
-fn main() {
-    // As the daemon does, which `worker --detach` starts its worker through.
-    process::testing::start_in_session_if_asked();
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let ticket = WorkerTicket::from_stdin(std::io::stdin().lock()).unwrap();
-    if args.iter().any(|arg| arg == "--detach") {
-        start_apart(&args, &ticket);
-        return;
+/// Let the daemon detach the worker as usual. Only the worker itself takes the ticket.
+pub(super) fn run_if_asked() -> anyhow::Result<bool> {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(OsStr::new("worker")) {
+        return Ok(false);
     }
-    let state_dir = PathBuf::from(after(&args, "--state-dir"));
-    std::fs::create_dir_all(&state_dir).unwrap();
+    let args: Vec<_> = args.collect();
+    if args.iter().any(|arg| arg == "--detach") {
+        return Ok(false);
+    }
+    let Some(dir) = args.windows(2).find(|pair| pair[0] == "--state-dir") else { return Ok(false) };
+    let state_dir = PathBuf::from(&dir[1]);
+    let how = match std::fs::read_to_string(state_dir.join("misbehave")) {
+        Ok(how) => how,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    let ticket = WorkerTicket::from_stdin(std::io::stdin().lock())?;
     // With the worker's own code, so its provider ends it as it ends a worker.
-    let claim = worker::claim_instance(&state_dir).unwrap();
-    let misbehaves = std::env::var(MISBEHAVES).unwrap();
+    let _claim = worker::claim_instance(&state_dir)?;
     let test = TestProcess::from_env(|name| std::env::var(name).ok());
-    tokio::runtime::Runtime::new().unwrap().block_on(async move {
+    tokio::runtime::Runtime::new()?.block_on(async move {
         tokio::select! {
-            () = misbehave(&ticket, &misbehaves, &state_dir) => {}
+            () = misbehave(&ticket, &how, &state_dir) => {}
             () = TestProcess::until_gone(test) => {}
         }
     });
-    drop(claim);
-}
-
-fn start_apart(args: &[OsString], ticket: &WorkerTicket) {
-    let this = std::env::current_exe().unwrap();
-    let mut worker = process::Detached::new(&this, &this);
-    worker
-        .command()
-        .args(args.iter().filter(|arg| *arg != "--detach"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(log_of(args));
-    #[expect(clippy::zombie_processes, reason = "never waited on, since the point is that it outlives this process")]
-    let mut started = worker.spawn().unwrap();
-    started.stdin.take().unwrap().write_all(ticket.line_for_stdin().as_bytes()).unwrap();
-}
-
-fn log_of(args: &[OsString]) -> Stdio {
-    let Some(at) = args.iter().position(|arg| arg == "--log") else { return Stdio::null() };
-    let log = std::fs::OpenOptions::new().create(true).append(true).open(&args[at + 1]).unwrap();
-    Stdio::from(log)
-}
-
-fn after<'a>(args: &'a [OsString], flag: &str) -> &'a OsString {
-    let at = args.iter().position(|arg| arg == flag).unwrap();
-    &args[at + 1]
+    Ok(true)
 }
 
 async fn misbehave(ticket: &WorkerTicket, how: &str, state_dir: &std::path::Path) {
@@ -90,7 +67,7 @@ async fn misbehave(ticket: &WorkerTicket, how: &str, state_dir: &std::path::Path
         "silent" => {}
         "older-and-quiet" => answer_until_quiet(admitted, state_dir).await,
         "drops-when-asked-what-it-runs" => answer_dropping_once(&endpoint, &ticket.secret, admitted).await,
-        other => panic!("{MISBEHAVES} is {other:?}, which isn't a way it misbehaves"),
+        other => panic!("unknown way for the worker to misbehave: {other:?}"),
     }
     std::future::pending::<()>().await;
 }

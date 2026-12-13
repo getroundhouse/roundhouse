@@ -8,7 +8,7 @@ license.workspace = true
 
 [[bin]]
 name = "daemon_for_tests"
-path = "src/bin/daemon_for_tests.rs"
+path = "src/bin/daemon_for_tests/main.rs"
 required-features = ["testing"]
 
 [[bin]]
@@ -21,23 +21,29 @@ required-features = ["testing"]
 [features]
 testing = [
     "dep:anyhow",
+    "dep:client-endpoint",
     "dep:daemon",
+    "dep:dialing",
     "dep:hub",
     "hub/testing",
     "dep:process",
     "process/testing",
     "dep:protocol",
     "protocol/testing",
+    "dep:tokio",
     "dep:worker",
     "worker/testing",
 ]
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
+client-endpoint = { workspace = true, optional = true }
 daemon = { workspace = true, optional = true }
+dialing = { workspace = true, optional = true }
 hub = { workspace = true, optional = true }
 process = { workspace = true, optional = true }
 protocol = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 worker = { workspace = true, optional = true }
 
 [lints]

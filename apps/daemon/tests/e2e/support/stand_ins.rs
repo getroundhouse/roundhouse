@@ -16,10 +16,6 @@ pub(crate) fn earlier_worker() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_earlier_worker"))
 }
 
-pub(crate) fn misbehaving_worker() -> &'static Path {
-    Path::new(env!("CARGO_BIN_FILE_MISBEHAVING_WORKER_misbehaving_worker"))
-}
-
 fn recording_provider() -> &'static Path {
     Path::new(env!("CARGO_BIN_FILE_RECORDING_PROVIDER_recording_provider"))
 }
