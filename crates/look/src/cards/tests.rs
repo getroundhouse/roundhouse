@@ -18,7 +18,7 @@ fn the_specs_table_has_every_width_of_card_in_order() {
 }
 
 #[test]
-fn only_a_card_over_the_rest_casts_the_shadow_and_none_in_the_chat_has_an_edge() {
+fn only_a_card_over_the_rest_casts_a_shadow_and_in_place_and_inset_cards_also_have_edges() {
     let shadowed: Vec<CardKind> = CardKind::ALL.iter().copied().filter(|kind| kind.casts_a_shadow()).collect();
     let edged: Vec<CardKind> = CardKind::ALL.iter().copied().filter(|kind| kind.edged()).collect();
 
