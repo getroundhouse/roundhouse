@@ -10,7 +10,8 @@ use crate::tools::{Caller, Tools};
 
 pub(super) const VERSION: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "Roundhouse's tools, for the pull request of the branch checked out in this workspace, for \
+const INSTRUCTIONS: &str = "Read workspaces, changes and chat history across this project. Use the links tools return. \
+    Roundhouse also has tools for the pull request of the branch checked out in this workspace, for \
     following pull requests in this workspace's repository until their checks pass or they merge, for the \
     comments the person has left on this workspace's diff, and for proposing a decision too large for a question, \
     which the person answers in a separate tab. For anything about a pull request, look among these before you use \
@@ -58,7 +59,11 @@ pub(super) async fn request(
 
 async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Result<Called, RpcError> {
     let session_id = &caller.session_id;
-    Ok(match params.get("name").and_then(Value::as_str) {
+    let name = params.get("name").and_then(Value::as_str);
+    if let Some(read) = name.and_then(crate::tools::reads::Read::named) {
+        return Ok(read.call(asks, session_id, params).await);
+    }
+    Ok(match name {
         Some(pull_request::NAME) => pull_request::call(asks, session_id).await,
         Some(diff_comments::NAME) => diff_comments::call(asks, session_id).await,
         Some(proposals::PROPOSE) => proposals::propose(asks, caller, params).await,

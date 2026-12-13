@@ -72,11 +72,12 @@ impl Hub {
 /// The note is left to the tool, so the prompt stays short however long the note is.
 pub(super) fn told(proposal: &Proposal, response: &Response) -> String {
     let title = proposal.current.proposed.title.trim();
+    let link = protocol::link::Link::Proposal(proposal.id.clone());
     // Once there are several, the revision the person read, which may not be the newest when the agent reads this.
     let which = if proposal.revised() {
-        format!("revision {} of your proposal \"{title}\" ({})", proposal.current.number, proposal.id)
+        format!("revision {} of your proposal \"{title}\" ({link})", proposal.current.number)
     } else {
-        format!("your proposal \"{title}\" ({})", proposal.id)
+        format!("your proposal \"{title}\" ({link})")
     };
     let reads = if proposal.revised() {
         format!("get_proposal reads, given revision {}", proposal.current.number)

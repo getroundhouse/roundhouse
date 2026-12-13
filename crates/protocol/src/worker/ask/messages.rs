@@ -15,6 +15,10 @@ use super::{
 use crate::client::Outcome;
 use crate::frame;
 use crate::frame::Call;
+use crate::worker::reads::{
+    ChatRead, ListWorkspaces, ReadChat, ReadTranscript, ReadWorkspace, ReadWorkspaceDiff, TranscriptRead,
+    WorkspaceDiffRead, WorkspaceRead, WorkspacesListed,
+};
 
 /// Numbered by the worker, apart from the hub's calls.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -95,6 +99,16 @@ pub trait Answer: Sized + serde::Serialize + serde::de::DeserializeOwned + Send 
 
 #[protocol(asks)]
 pub trait Worker {
+    #[call(stream = control, retry = safe)]
+    fn read_workspace_diff(request: ReadWorkspaceDiff) -> WorkspaceDiffRead;
+    #[call(stream = control, retry = safe)]
+    fn read_transcript(request: ReadTranscript) -> TranscriptRead;
+    #[call(stream = control, retry = safe)]
+    fn read_chat(request: ReadChat) -> ChatRead;
+    #[call(stream = control, retry = safe)]
+    fn read_workspace(request: ReadWorkspace) -> WorkspaceRead;
+    #[call(stream = control, retry = safe)]
+    fn list_workspaces(request: ListWorkspaces) -> WorkspacesListed;
     #[call(stream = control, retry = safe, unit)]
     fn read_project(request: super::ReadProject) -> ProjectRead;
     #[call(stream = control, retry = safe)]
@@ -153,6 +167,11 @@ crate::rpc::shared_responses! {
     Worktrees(Worktrees),
     DiffComments(DiffComments),
     Proposal(ProposalRecord),
+    WorkspacesListed(WorkspacesListed),
+    WorkspaceRead(WorkspaceRead),
+    ChatRead(ChatRead),
+    TranscriptRead(TranscriptRead),
+    WorkspaceDiffRead(WorkspaceDiffRead),
     ProjectRead(ProjectRead),
     AgentLogin(crate::model::AgentLogin),
     ToolServer(ProxiedServer),
@@ -177,6 +196,11 @@ impl AskReply {
             AskReply::Worktrees(_) => "worktrees",
             AskReply::DiffComments(_) => "diff_comments",
             AskReply::Proposal(_) => "proposal",
+            AskReply::WorkspacesListed(_) => "workspaces_listed",
+            AskReply::WorkspaceRead(_) => "workspace_read",
+            AskReply::ChatRead(_) => "chat_read",
+            AskReply::TranscriptRead(_) => "transcript_read",
+            AskReply::WorkspaceDiffRead(_) => "workspace_diff_read",
             AskReply::ProjectRead(_) => "project_read",
             AskReply::AgentLogin(_) => "agent_login",
             AskReply::ToolServer(_) => "tool_server",

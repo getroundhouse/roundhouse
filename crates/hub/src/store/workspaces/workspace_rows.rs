@@ -375,6 +375,16 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
+    pub(crate) fn project_workspaces(&self, project: &ProjectId) -> Result<Vec<Workspace>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT {} FROM workspaces WHERE project_id = ? ORDER BY created_at_ms DESC, id DESC",
+            WorkspaceColumns::LIST
+        ))?;
+        let rows = statement.query_map([project.as_str()], workspace_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn names_in_project(&self, project_id: &ProjectId) -> Result<Vec<String>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached("SELECT name FROM workspaces WHERE project_id = ?")?;

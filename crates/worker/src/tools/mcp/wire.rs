@@ -19,7 +19,8 @@ pub(super) const TASKS: &str = "io.modelcontextprotocol/tasks";
 
 /// Told to the agent from its first turn, since the Claude CLI shows each tool only by name until it loads it.
 /// `crate::instructions` also says when to reach for these tools, so a change to what they cover may change it too.
-const INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in this workspace's repository and their lower stack \
+const INSTRUCTIONS: &str = "Read workspaces, changes and chat history across this project. Use the links tools return. \
+    Roundhouse also has tools for pull requests in this workspace's repository and their lower stack \
     dependencies, for the comments the person has left on this workspace's diff, and for proposing a decision too \
     large for a question, which the person answers in a separate tab. For reading the pull requests' current state \
     or following them until their checks pass or they merge, look among these before you use `gh` or write your \
@@ -294,6 +295,7 @@ pub(super) fn listed(reading: Value) -> Vec<Value> {
     tools.push(diff_comments::definition());
     tools.extend(proposals::definitions());
     tools.push(project::definition());
+    tools.extend(crate::tools::reads::definitions());
     tools.push(workspaces::definition());
     tools
 }
@@ -334,6 +336,7 @@ async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Resu
         Some(Tool::Revise) => Ok(proposals::revise(asks, caller, params).await.to_json()),
         Some(Tool::Withdraw) => Ok(proposals::withdraw(asks, caller, params).await.to_json()),
         Some(Tool::GetProposal) => Ok(proposals::get(asks, session_id, params).await.to_json()),
+        Some(Tool::Read(read)) => Ok(read.call(asks, session_id, params).await.to_json()),
         Some(Tool::GetProject) => Ok(project::call(asks, session_id).await.to_json()),
         Some(Tool::StartWorkspace) => Ok(workspaces::start(asks, caller, params).await.to_json()),
         None => Err(RpcError::new(Code::InvalidParams, format!("there's no tool called {name}"))),
@@ -353,6 +356,7 @@ pub(super) enum Tool {
     GetProposal,
     GetProject,
     StartWorkspace,
+    Read(&'static crate::tools::reads::Read),
 }
 
 impl Tool {
@@ -369,7 +373,7 @@ impl Tool {
             proposals::GET => Some(Tool::GetProposal),
             project::NAME => Some(Tool::GetProject),
             workspaces::START => Some(Tool::StartWorkspace),
-            _ => None,
+            _ => crate::tools::reads::Read::named(name).map(Tool::Read),
         }
     }
 }

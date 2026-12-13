@@ -49,7 +49,7 @@ impl Hub {
         Ok(session)
     }
 
-    /// The session has to be one of `workspace_id`'s. Answered through `link`, so answering never starts a worker.
+    /// The session has to be one of `workspace_id`'s. A diff may start the target workspace's worker.
     #[cfg(test)]
     pub(crate) async fn answer_ask(
         self: &Arc<Self>,
@@ -138,6 +138,11 @@ impl Hub {
             R::Revise(asked, reply) => self.revise(&session_id, asked).await.map(reply),
             R::Withdraw(asked, reply) => self.withdraw(&session_id, asked).await.map(reply),
             R::ReadProposal(asked, reply) => self.read_proposal_revision(&session_id, asked).await.map(reply),
+            R::ListWorkspaces(ask, reply) => self.agent_workspaces(&session, ask).await.map(reply),
+            R::ReadWorkspace(ask, reply) => self.agent_workspace(&session, ask).await.map(reply),
+            R::ReadChat(ask, reply) => self.agent_chat(&session, ask).await.map(reply),
+            R::ReadTranscript(ask, reply) => self.agent_transcript(&session, ask).await.map(reply),
+            R::ReadWorkspaceDiff(ask, reply) => self.agent_diff(&session, ask).await.map(reply),
             R::ReadProject(reply) => self.project_for_agent(workspace_id).await.map(reply),
             R::RenewAgentLogin(asked, reply) => self.renew_agent_login(session, asked).await.map(reply),
             R::StartWorkspace(asked, reply) => self.start_workspace(workspace_id, session_id, asked).await.map(reply),

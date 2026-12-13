@@ -263,6 +263,11 @@ impl Observations {
         K::table(&mut self.tables.lock()).kept.contains_key(of)
     }
 
+    /// Take the time and value under one lock, so a concurrent refresh cannot change the time alone.
+    pub(crate) fn timed_value<K: Kind>(&self, of: &K::Of) -> Option<(i64, K::Value)> {
+        K::table(&mut self.tables.lock()).kept.get(of).map(|kept| (kept.said.read_at_ms, kept.said.value.clone()))
+    }
+
     pub(crate) fn value_of<K: Kind>(&self, of: &K::Of) -> Option<K::Value> {
         K::table(&mut self.tables.lock()).kept.get(of).map(|kept| kept.said.value.clone())
     }

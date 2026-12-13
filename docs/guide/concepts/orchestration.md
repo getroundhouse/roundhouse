@@ -44,7 +44,8 @@ Agents have Roundhouse's tools, in its MCP server, `roundhouse`, which control R
 - start a workspace, with its first prompt, and the agent, model and effort its chat runs with;
 - start a chat in any workspace;
 - list workspaces and chats, such as those working, those waiting on someone, or those it started;
-- read a chat's replies;
+- check what a chat is waiting for and read earlier turns or what the agent has written so far
+- inspect the changes in another workspace, even on another machine. Reading changes can wake that machine.
 - follow a chat, for one turn or until it stops following, to hear when it finishes, needs an answer or fails;
 - send a chat a prompt, which steers its agent or waits in its queue, as one of yours does;
 - answer a chat's question or proposal;

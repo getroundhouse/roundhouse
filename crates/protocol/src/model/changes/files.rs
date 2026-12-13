@@ -102,6 +102,13 @@ impl ChangedFile {
         ChangedFileAt { untracked: self.status == ChangeStatus::Untracked, path: self.path.clone() }
     }
 
+    /// Tied decoded names can span both a worker's page of changes and an agent's page of names.
+    pub fn position_after(&self, previous: Option<&(ChangedFileAt, usize)>) -> (ChangedFileAt, usize) {
+        let at = self.at();
+        let prior = previous.filter(|(last, _)| *last == at).map_or(0, |(_, n)| *n);
+        (at, prior.saturating_add(1))
+    }
+
     pub(super) fn order(&self) -> (bool, &str) {
         (self.status == ChangeStatus::Untracked, self.path.as_str())
     }

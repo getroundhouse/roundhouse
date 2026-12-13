@@ -56,7 +56,7 @@ struct Server {
     address: String,
     path: String,
     authorization: String,
-    tools: Vec<String>,
+    tools: Vec<Value>,
 }
 
 /// Keeps a copy of the file as `last-mcp-config`, since the adapter removes it once the agent exits.
@@ -120,7 +120,7 @@ pub(crate) fn listed() -> Option<(Vec<Value>, Vec<String>)> {
     for (name, Given { connected, .. }) in &*given {
         let status = if connected.is_ok() { "connected" } else { "failed" };
         servers.push(json!({ "name": name, "status": status, "source": "dynamic" }));
-        let listed = connected.iter().flat_map(|server| &server.tools);
+        let listed = connected.iter().flat_map(|server| &server.tools).filter_map(|tool| tool["name"].as_str());
         tools.extend(listed.map(|tool| format!("mcp__{name}__{tool}")));
     }
     Some((servers, tools))
@@ -160,9 +160,9 @@ fn connected(name: &str) -> Result<Arc<Server>, String> {
 
 fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<Answered, String> {
     let server = connected(server)?;
-    if !server.tools.iter().any(|listed| listed == tool) {
+    let Some(definition) = server.tools.iter().find(|listed| listed["name"] == tool) else {
         return Err(format!("{} has no tool {tool}", server.name));
-    }
+    };
     let params = json!({ "name": tool, "arguments": arguments, "_meta": { "claudecode/toolUseId": tool_use_id } });
     let result = server.request("tools/call", Some(tool), params)?;
     if result["resultType"] == "task" {
@@ -170,6 +170,18 @@ fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<
     }
     let text = result["content"][0]["text"].as_str().ok_or(format!("{} said nothing", server.name))?;
     let is_error = result["isError"].as_bool().unwrap_or(false);
+    // Check Roundhouse's actual answers against the schemas this connection discovered.
+    if server.name == SERVER
+        && !is_error
+        && let Some(schema) = definition.get("outputSchema")
+    {
+        let record = &result["structuredContent"];
+        let validator = jsonschema::validator_for(schema).map_err(|e| format!("{tool} schema: {e}"))?;
+        validator.validate(record).map_err(|e| format!("{tool} at {}: {e}", e.instance_path()))?;
+        if serde_json::from_str::<Value>(text).as_ref().ok() != Some(record) {
+            return Err(format!("{tool} returned different text and structured content"));
+        }
+    }
     let content = result["content"].as_array().map_or_default(Vec::as_slice);
     if content.len() > 1 {
         let blocks = content.iter().map(|block| match block["type"].as_str() {
@@ -319,7 +331,7 @@ impl Server {
         server.request("server/discover", None, json!({}))?;
         let listed = server.request("tools/list", None, json!({}))?;
         let tools = listed["tools"].as_array().ok_or(format!("{name} listed no tools"))?;
-        server.tools = tools.iter().filter_map(|tool| tool["name"].as_str().map(String::from)).collect();
+        server.tools.clone_from(tools);
         Ok(server)
     }
 

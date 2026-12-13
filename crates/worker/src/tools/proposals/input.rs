@@ -54,11 +54,15 @@ pub(super) fn revised(params: &Map<String, Value>) -> Result<(ProposalId, String
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
     let revision: WrittenRevision =
         serde_json::from_value(arguments).map_err(|e| format!("the arguments don't fit: {e}"))?;
-    let id = revision.proposal.trim();
-    if id.is_empty() {
-        return Err("give the proposal's ID, as propose's result said it".to_string());
+    Ok((proposal_id(&revision.proposal)?, revision.changed, revision.written.read()?))
+}
+
+pub(super) fn proposal_id(raw: &str) -> Result<ProposalId, String> {
+    match raw.trim().parse::<protocol::link::Link>() {
+        Ok(protocol::link::Link::Proposal(id)) => Ok(id),
+        Ok(link) => Err(format!("This is a {} link. Give a proposal link.", link.kind())),
+        Err(_) => Err("Give the proposal's link, roundhouse://proposal/<id>.".to_owned()),
     }
-    Ok((id.into(), revision.changed, revision.written.read()?))
 }
 
 /// Leaves counts and lengths to the hub, as `Proposed::check` says. A new proposal that names an option's letter is
@@ -119,8 +123,7 @@ pub(super) fn schema() -> Value {
 
 pub(super) fn revise_schema() -> Value {
     let mut schema = written_schema(true);
-    schema["properties"]["proposal"] =
-        json!({ "type": "string", "description": "The proposal's ID, as propose's result said it." });
+    schema["properties"]["proposal"] = json!({ "type": "string", "description": "The proposal's link." });
     schema["properties"]["changed"] = json!({ "type": "string", "description": "What changed since the revision before, in a sentence or two, such as which options you dropped, added or changed, and why. The person reads it first." });
     schema["required"] = json!(["proposal", "changed", "title", "context", "questions"]);
     schema

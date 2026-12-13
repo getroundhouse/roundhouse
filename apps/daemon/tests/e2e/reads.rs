@@ -1,0 +1,132 @@
+//! A second worktree has its own worker. Its agent is still waiting while the caller reads it.
+use std::path::Path;
+
+use protocol::capability::settings::Settings;
+use protocol::link::Link;
+use protocol::model::AgentKind;
+use serde_json::{Value, json};
+
+use crate::support::{TestDaemon, calls, wait_for_approval, wait_for_turn_end};
+
+fn call(tool: &str, args: &Value) -> String {
+    format!("mcp:{tool} {args}")
+}
+
+#[test]
+fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_worktree() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (home, caller) = daemon.workspace(&client);
+    let other = client.workspace_create(&home.project_id, None, None, None).unwrap();
+    let sibling = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let workspace = Link::Workspace(other.id.clone()).to_string();
+    let chat = Link::Session(sibling.id.clone()).to_string();
+    std::fs::write(Path::new(other.path.as_deref().unwrap()).join("only-there.txt"), "new data\n").unwrap();
+    client.session_prompt(&sibling.id, "say:first reply", None).unwrap();
+    wait_for_turn_end(&client, &sibling.id, 1);
+    client.session_prompt(&sibling.id, "say:so far;ask:Which?=Red/Blue", None).unwrap();
+    let group = wait_for_approval(&client, &sibling.id);
+
+    let script = [
+        call("list_workspaces", &json!({"status":["waiting"]})),
+        call("get_workspace", &json!({"workspace":workspace})),
+        call("get_chat", &json!({"chat":chat})),
+        call("get_transcript", &json!({"chat":chat,"turns":2})),
+        call("get_workspace_diff", &json!({"workspace":workspace})),
+        call("list_workspaces", &json!({"status":["working"]})),
+        call("list_workspaces", &json!({"status":["idle","failed","setting_up"]})),
+        call("list_workspaces", &json!({"started_by_me":true,"archived":true})),
+    ]
+    .join(";");
+    let responses = calls::run(&client, &caller.id, &script, 1);
+    let records: Vec<Value> = responses
+        .iter()
+        .map(|(text, error)| {
+            assert!(!error, "{text}");
+            serde_json::from_str(text).unwrap_or_else(|e| panic!("{e} in {text}"))
+        })
+        .collect();
+
+    let [list, one, status, log, diff, working, others, started] = records.as_slice() else { panic!("{records:?}") };
+    assert_eq!(list["matched"], 1, "{list}");
+    assert_eq!(list["workspaces"][0]["workspace"], workspace);
+    assert_eq!(one["chats"][0]["chat"], chat);
+    assert_eq!(status["status"], "waiting");
+    let wait = &status["waiting_on"][0];
+    assert_eq!(wait["question"], Link::Question(sibling.id.clone(), group).to_string(), "{status}");
+    assert_eq!(wait["questions"][0]["options"][1]["label"], "Blue");
+    assert_eq!(log["turns"][0]["parts"][0]["text"], "say:first reply", "{log}");
+    assert_eq!(log["turns"][1]["end"], "not_recorded");
+    assert_eq!(log["turns"][1]["parts"][1]["text"], "so far");
+    assert_eq!(diff["files"][0]["path"], "only-there.txt", "{diff}");
+    assert!(diff["files"][0]["patch"].as_str().is_some_and(|p| p.contains("+new data")), "{diff}");
+    assert_eq!(working["workspaces"][0]["workspace"], Link::Workspace(home.id).to_string());
+    assert_eq!(others["matched"], 0);
+    assert_eq!(started["matched"], 0);
+}
+
+#[test]
+fn an_unanswered_proposal_in_an_idle_chat_matches_both_filters_and_opens_by_link() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (home, author) = daemon.workspace(&client);
+    let other = client.workspace_create(&home.project_id, None, None, None).unwrap();
+    let caller = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let proposed = calls::run(&client, &author.id, super::proposals::PROPOSE, 1);
+    let [(text, false)] = proposed.as_slice() else { panic!("{proposed:?}") };
+    let receipt: Value = serde_json::from_str(text).unwrap();
+    let proposal = &receipt["proposal"];
+    let chat = Link::Session(author.id).to_string();
+    let script = [
+        call("list_workspaces", &json!({"status":["waiting"]})),
+        call("list_workspaces", &json!({"status":["idle"]})),
+        call("get_chat", &json!({"chat":chat})),
+        call("get_proposal", &json!({"proposal":proposal,"revision":1})),
+        call("withdraw_proposal", &json!({"proposal":proposal,"why":"Changed my mind."})),
+    ]
+    .join(";");
+    let results = calls::run(&client, &caller.id, &script, 1);
+    let records: Vec<Value> = results.iter().map(|(s, _)| serde_json::from_str(s).unwrap()).collect();
+    let [waiting, idle, status, full, refused] = records.as_slice() else { panic!("{records:?}") };
+    for list in [waiting, idle] {
+        assert_eq!(list["matched"], 1, "{list}");
+        let row = &list["workspaces"][0]["chats"][0];
+        assert_eq!(row["status"], "idle");
+        assert_eq!(row["pending_proposals"][0]["proposal"], *proposal);
+    }
+    assert_eq!(status["pending_proposals"][0]["questions"], full["questions"]);
+    assert_eq!(full["status"], "waiting");
+    assert_eq!(refused["code"], "not_found");
+    assert!(results[4].1);
+}
+
+#[test]
+fn a_patch_cut_before_a_long_line_leaves_the_next_selected_path_for_the_next_page() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, caller) = daemon.workspace(&client);
+    let root = Path::new(workspace.path.as_deref().unwrap());
+    std::fs::write(root.join("long.txt"), format!("short\n{}\n", "x".repeat(12_000))).unwrap();
+    std::fs::write(root.join("small.txt"), "next\n").unwrap();
+    let mut args = json!({
+        "workspace":Link::Workspace(workspace.id).to_string(),
+        "paths":["long.txt","small.txt"],
+    });
+    let page = |args: &Value, turn| {
+        let results = calls::run(&client, &caller.id, &call("get_workspace_diff", args), turn);
+        let [(text, false)] = results.as_slice() else { panic!("{results:?}") };
+        serde_json::from_str::<Value>(text).unwrap()
+    };
+
+    let first = page(&args, 1);
+    assert_eq!(first["files"][0]["omitted_lines"], 1, "{first}");
+    assert_eq!(first["after"]["paths_read"], 1, "{first}");
+    assert_eq!(first["files"].as_array().unwrap().len(), 1);
+    args["after"] = first["after"].clone();
+
+    let second = page(&args, 2);
+    assert_eq!(second["files"].as_array().unwrap().len(), 1);
+    assert_eq!(second["files"][0]["path"], "small.txt");
+    assert!(second["files"][0]["patch"].as_str().unwrap().contains("+next"));
+    assert!(second.get("after").is_none());
+}

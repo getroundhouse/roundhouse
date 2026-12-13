@@ -1,4 +1,5 @@
-//! A worker asks only for its own workspace, which the hub knows, so a tool reaches that workspace and nothing else.
+//! The hub checks the worker, the calling session and the project of each target.
+mod reads;
 
 #[cfg(test)]
 mod browser_tests;

@@ -85,7 +85,7 @@ async fn the_agent_is_told_of_another_round_and_where_its_note_is() {
     assert_eq!(
         first,
         format!(
-            "I'd like another round of your proposal \"Search\" ({}), without choosing yet. My note says what to \
+            "I'd like another round of your proposal \"Search\" (roundhouse://proposal/{}), without choosing yet. My note says what to \
              change, which get_proposal reads. Then revise it with revise_proposal.",
             made.id
         )

@@ -36,4 +36,5 @@ Users can reload any server the run supports reloading, including a connected on
 
 - Restrict calls to the project of the serving worker's workspace. The hub enforces the same boundary for project tool servers.
 - Write complete results for the agent separately from the app's presentation. In particular, distinguish a queued pull request from a merged one.
+- **An agent can read a list to the end.** This includes lists inside an answer. If a tool leaves out matching items to fit its answer, it tells the agent how to get the next page with the same filters. When the list stays the same, following the pages returns each match once. Narrowing a search can still leave matches out of reach.
 - Keep the shared system prompt valid with or without each tool. Claude can retain the first prompt until compaction while tools change at each launch. Describe tools as a group in the prompt and server instructions.

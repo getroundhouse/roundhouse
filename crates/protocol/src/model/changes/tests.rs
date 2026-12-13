@@ -69,3 +69,20 @@ fn a_page_lists_the_files_after_the_one_it_follows_and_how_many_are_left_after_i
     let rest = ChangedFilesPage::after("c1".into(), files(), &summary.files[1].at(), 2);
     assert_eq!((paths(&rest), rest.left_out), (vec![at(true, "a.rs"), at(true, "b.rs")], 1), "on from the summary");
 }
+
+#[test]
+fn a_page_can_resume_among_files_whose_names_look_the_same_after_decoding() {
+    let files: Vec<_> = (0..MOST_FILES_LISTED + 2)
+        .map(|i| {
+            let mut f =
+                file("�", ChangeStatus::Modified, Some(LineCounts { added: u64::try_from(i).unwrap(), removed: 0 }));
+            f.name_not_utf8 = true;
+            f
+        })
+        .collect();
+    let cursor = files[0].at();
+    let page = ChangedFilesPage::after_occurrence("base".into(), files, &cursor, MOST_FILES_LISTED, MOST_FILES_LISTED);
+    assert_eq!(page.files.len(), 2);
+    assert_eq!(page.files[0].lines.unwrap().added, 5000);
+    assert_eq!(page.left_out, 0);
+}

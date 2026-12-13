@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::model::{FollowId, SessionId, WorkspaceId};
+use crate::model::{ApprovalId, ClientMessageId, FollowId, ProposalId, SessionId, WorkspaceId};
 
 const SCHEME: &str = "roundhouse://";
 
@@ -23,6 +23,9 @@ pub enum Link {
     /// Written `chat`, the word agents and people read.
     Session(SessionId),
     Follow(FollowId),
+    Proposal(ProposalId),
+    Question(SessionId, ApprovalId),
+    Queued(SessionId, ClientMessageId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -43,6 +46,9 @@ impl Link {
             Link::Workspace(_) => "workspace",
             Link::Session(_) => "chat",
             Link::Follow(_) => "follow",
+            Link::Proposal(_) => "proposal",
+            Link::Question(..) => "question",
+            Link::Queued(..) => "queued prompt",
         }
     }
 
@@ -51,13 +57,27 @@ impl Link {
             Link::Workspace(id) => id.as_str(),
             Link::Session(id) => id.as_str(),
             Link::Follow(id) => id.as_str(),
+            Link::Proposal(id) => id.as_str(),
+            Link::Question(_, id) => id.as_str(),
+            Link::Queued(_, id) => id.as_str(),
         }
     }
 }
 
 impl fmt::Display for Link {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{SCHEME}{}/{}", self.kind(), utf8_percent_encode(self.id(), ESCAPED))
+        let encoded = utf8_percent_encode(self.id(), ESCAPED);
+        match self {
+            Link::Question(chat, _) => {
+                write!(f, "{SCHEME}chat/{}/question/{encoded}", utf8_percent_encode(chat.as_str(), ESCAPED))
+            }
+            Link::Queued(chat, _) => {
+                write!(f, "{SCHEME}chat/{}/queued/{encoded}", utf8_percent_encode(chat.as_str(), ESCAPED))
+            }
+            Link::Workspace(_) | Link::Session(_) | Link::Proposal(_) | Link::Follow(_) => {
+                write!(f, "{SCHEME}{}/{encoded}", self.kind())
+            }
+        }
     }
 }
 
@@ -72,7 +92,18 @@ impl FromStr for Link {
         let id = rest.strip_prefix('/');
         match kind {
             "workspace" => Ok(Link::Workspace(id_of(id, "workspace")?.into())),
-            "chat" => Ok(Link::Session(id_of(id, "chat")?.into())),
+            "proposal" => Ok(Link::Proposal(id_of(id, "proposal")?.into())),
+            "chat" => {
+                let mut fields = id.unwrap_or_default().split('/');
+                let chat = id_of(fields.next(), "chat")?.into();
+                match (fields.next(), fields.next(), fields.next()) {
+                    (None, None, None) => Ok(Link::Session(chat)),
+                    (Some("question"), part, None) => Ok(Link::Question(chat, id_of(part, "chat")?.into())),
+                    (Some("queued"), part, None) => Ok(Link::Queued(chat, id_of(part, "chat")?.into())),
+                    (Some(kind), Some(_), None) => Err(LinkError::UnknownKind(kind.to_owned())),
+                    _ => Err(LinkError::Malformed("chat")),
+                }
+            }
             "follow" => Ok(Link::Follow(id_of(id, "follow")?.into())),
             _ => Err(LinkError::UnknownKind(kind.to_string())),
         }
@@ -103,6 +134,7 @@ mod tests {
             (Link::Workspace(uuid.into()), "workspace"),
             (Link::Session(uuid.into()), "chat"),
             (Link::Follow(uuid.into()), "follow"),
+            (Link::Proposal(uuid.into()), "proposal"),
         ] {
             assert_eq!(link.to_string(), format!("roundhouse://{written}/{uuid}"));
             assert_eq!(format!("ROUNDHOUSE://{written}/{uuid}").parse(), Ok(link));
@@ -139,6 +171,9 @@ mod tests {
             ".+".prop_map(|id| Link::Workspace(id.into())),
             ".+".prop_map(|id| Link::Session(id.into())),
             ".+".prop_map(|id| Link::Follow(id.into())),
+            ".+".prop_map(|id| Link::Proposal(id.into())),
+            (".+", ".+").prop_map(|(c, a)| Link::Question(c.into(), a.into())),
+            (".+", ".+").prop_map(|(c, q)| Link::Queued(c.into(), q.into())),
         ]
     }
 

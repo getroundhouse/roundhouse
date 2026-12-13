@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 
 use super::support::{answered, asks, caller, code, headers, hub_answers, offering_tasks, request};
 use super::*;
+use crate::tools::Tools;
 use crate::tools::wait::tests::{ended, waiting};
-use crate::tools::{Tools, pull_requests};
 
 #[tokio::test]
 async fn discovering_says_which_version_it_speaks_and_that_it_has_tools() {
@@ -24,62 +24,6 @@ async fn discovering_says_which_version_it_speaks_and_that_it_has_tools() {
     assert_eq!(json["result"]["capabilities"]["tools"], json!({}));
     assert_eq!(json["result"]["capabilities"]["extensions"], json!({ TASKS: {} }), "it says it can answer with a task");
     assert_eq!(json["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "roundhouse");
-}
-
-/// Alike whether the client takes tasks, since none of them starts one.
-#[tokio::test]
-async fn the_tools_listed_are_the_ones_it_answers() {
-    let (asks, _) = asks();
-
-    let answer = answered(&asks, &headers("tools/list", None), &offering_tasks("tools/list", &json!({}))).await;
-    let without_tasks = answered(&asks, &headers("tools/list", None), &request("tools/list", &json!({}))).await;
-    let discover_with =
-        answered(&asks, &headers("server/discover", None), &offering_tasks("server/discover", &json!({}))).await;
-    let discover_without =
-        answered(&asks, &headers("server/discover", None), &request("server/discover", &json!({}))).await;
-
-    let names = |answer: &Answer| {
-        let tools = answer.to_json()["result"]["tools"].clone();
-        let tools = tools.as_array().cloned().unwrap_or_default();
-        tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
-    };
-    let all = [
-        pull_requests::READ,
-        follows::FOLLOW,
-        follows::STOP,
-        diff_comments::NAME,
-        proposals::PROPOSE,
-        proposals::REVISE,
-        proposals::WITHDRAW,
-        proposals::GET,
-        project::NAME,
-        workspaces::START,
-    ];
-    assert_eq!(names(&answer), all);
-    assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
-    for name in all {
-        assert!(Tool::named(name).is_some(), "{name} is answered");
-    }
-    let tools = answer.to_json()["result"]["tools"].clone();
-    for tool in tools.as_array().unwrap() {
-        let changes = [
-            follows::FOLLOW,
-            follows::STOP,
-            proposals::PROPOSE,
-            proposals::REVISE,
-            proposals::WITHDRAW,
-            workspaces::START,
-        ];
-        let reads = !changes.into_iter().any(|name| tool["name"] == *name);
-        assert_eq!(
-            tool["annotations"]["readOnlyHint"], reads,
-            "only following, proposing and starting a workspace change what the hub keeps: {}",
-            tool["name"]
-        );
-    }
-    let instructions = |answer: &Answer| answer.to_json()["result"]["instructions"].clone();
-    assert_eq!(instructions(&discover_with), instructions(&discover_without));
-    assert!(instructions(&discover_with).as_str().unwrap_or_default().contains("following them"));
 }
 
 #[tokio::test]

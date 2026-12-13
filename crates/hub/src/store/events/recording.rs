@@ -332,7 +332,7 @@ fn events_in(
 columns! {
     /// An event's columns, then its raw line, which a query reads as `raw` or leaves out as `NULL`, after
     /// [`Columns::ROW`].
-    struct EventColumns {
+    pub(super) struct EventColumns {
         seq, ts_ms, run, subagent, place, interaction, body,
     } then {
         raw,
@@ -340,7 +340,7 @@ columns! {
 }
 
 /// The event, and how many bytes its body and raw line take.
-fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Result<(SessionEvent, u64), StoreError> {
+pub(super) fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Result<(SessionEvent, u64), StoreError> {
     let c = EventColumns::at(0);
     let body: String = row.at(c.body)?;
     let raw: Option<String> = row.at(c.raw)?;

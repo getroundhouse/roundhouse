@@ -58,6 +58,18 @@ impl ChangeSummaries {
         Ok(ChangedFilesPage::after(base, files, after, self.most_listed))
     }
 
+    pub(crate) async fn page_at_occurrence(
+        &self,
+        given: &Environment,
+        worktree: &Path,
+        base_ref: Option<&str>,
+        after: &ChangedFileAt,
+        occurrence: usize,
+    ) -> Result<ChangedFilesPage, ApiError> {
+        let (base, files) = self.changed(given, worktree, base_ref).await?;
+        Ok(ChangedFilesPage::after_occurrence(base, files, after, occurrence, self.most_listed))
+    }
+
     pub(crate) fn forget(&self, worktree: &Path) {
         self.seen.lock().remove(worktree);
     }

@@ -12,7 +12,11 @@ use protocol::prompt::PromptFrom;
 
 use crate::support::{TestDaemon, read_all, session_records, wait_for_turn_end, wait_until};
 
-const PROPOSE: &str = r#"mcp:propose {"title":"Search","context":"Find what was said.","questions":[{"header":"Index","question":"Where does it live?","options":[{"label":"The hub's database","description":"FTS5","body":"**In step** after a crash."},{"label":"The logs","description":"Nothing kept"}],"recommended":"A","why":"It's fast."}]}"#;
+pub(super) const PROPOSE: &str = r#"mcp:propose {"title":"Search","context":"Find what was said.","questions":[{"header":"Index","question":"Where does it live?","options":[{"label":"The hub's database","description":"FTS5","body":"**In step** after a crash."},{"label":"The logs","description":"Nothing kept"}],"recommended":"A","why":"It's fast."}]}"#;
+
+fn record(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).unwrap_or_else(|e| panic!("{e} in {text}"))
+}
 
 fn calls(client: &Connection, chat: &SessionId, script: &str, turn: usize) -> Vec<(String, String, bool)> {
     client.session_prompt(chat, script, None).unwrap();
@@ -55,17 +59,21 @@ fn a_proposal_is_kept_for_the_call_that_made_it_shown_to_a_client_following_its_
     let [(call, text, false)] = proposed.as_slice() else { panic!("one call that worked: {proposed:?}") };
     wait_until("the feed to be told of it", || !proposals(&feed, &chat.id).is_empty());
     let [kept] = proposals(&feed, &chat.id).try_into().unwrap();
-    assert!(text.starts_with(&format!("Proposed \"Search\" as {}.", kept.id)), "{text}");
+    assert_eq!(record(text)["proposal"], format!("roundhouse://proposal/{}", kept.id));
+
     assert_eq!(kept.current.call.as_ref().map(ToolUseId::as_str), Some(call.as_str()), "drawn as its call's line");
     let question = &kept.current.proposed.questions[0];
     let recommended = question.recommended.as_ref().and_then(|r| question.letter(r.option)).map(|l| l.to_string());
     assert_eq!((question.options.len(), recommended.as_deref()), (2, Some("A")));
 
-    let read = calls(&client, &chat.id, &format!(r#"mcp:get_proposal {{"proposal":"{}"}}"#, kept.id), 2);
+    let read =
+        calls(&client, &chat.id, &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, kept.id), 2);
 
     let [(_, text, false)] = read.as_slice() else { panic!("one call that worked: {read:?}") };
-    assert!(text.contains("A. The hub's database: FTS5\n**In step** after a crash."), "{text}");
-    assert!(text.contains("You recommended A. It's fast."), "{text}");
+    let q = &record(text)["questions"][0];
+    assert_eq!(q["options"][0]["body"], "**In step** after a crash.");
+    assert_eq!(q["recommended"], "A");
+    assert_eq!(q["why"], "It's fast.");
 }
 
 #[test]
@@ -78,7 +86,8 @@ fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     let refused = calls(&client, &chat.id, one_option, 1);
 
     let [(_, text, true)] = refused.as_slice() else { panic!("one call that failed: {refused:?}") };
-    assert!(text.starts_with("Roundhouse couldn't make the proposal:"), "{text}");
+    assert_eq!(record(text)["code"], "refused");
+
     assert!(session_records(&client, &chat.id).proposals.is_empty());
 }
 
@@ -115,7 +124,7 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
         })
         .collect();
     let expected = format!(
-        "I chose B, The logs, in your proposal \"Search\" ({}). I wrote a note with it, which get_proposal reads.",
+        "I chose B, The logs, in your proposal \"Search\" (roundhouse://proposal/{}). I wrote a note with it, which get_proposal reads.",
         proposal.id
     );
     let [(message, from, said)] = told.as_slice() else { panic!("the agent is told once: {told:?}") };
@@ -126,10 +135,16 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     let otherwise = answer(0, "", "r2").unwrap_err();
     assert!(otherwise.to_string().contains("answered already"), "{otherwise}");
 
-    let read = calls(&client, &chat.id, &format!(r#"mcp:get_proposal {{"proposal":"{}"}}"#, proposal.id), 3);
+    let read = calls(
+        &client,
+        &chat.id,
+        &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, proposal.id),
+        3,
+    );
 
     let [(_, text, false)] = read.as_slice() else { panic!("one call that worked: {read:?}") };
-    assert!(text.ends_with("The person chose B, The logs, and wrote:\nKeep it small."), "{text}");
+    assert_eq!(record(text)["answers"][0]["letter"], "B");
+    assert_eq!(record(text)["note"], "Keep it small.");
 }
 
 #[test]
@@ -149,10 +164,18 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     client.proposal_another_round(round).unwrap();
     wait_for_turn_end(&client, &chat.id, 2);
     let events = read_all(&client, &chat.id);
-    let read = calls(&client, &chat.id, &format!(r#"mcp:get_proposal {{"proposal":"{}"}}"#, proposal.id), 3);
+    let read = calls(
+        &client,
+        &chat.id,
+        &format!(r#"mcp:get_proposal {{"proposal":"roundhouse://proposal/{}"}}"#, proposal.id),
+        3,
+    );
     let revise = PROPOSE.replace(
         "mcp:propose {",
-        &format!(r#"mcp:revise_proposal {{"proposal":"{}","changed":"Gave the logs an index.","#, proposal.id),
+        &format!(
+            r#"mcp:revise_proposal {{"proposal":"roundhouse://proposal/{}","changed":"Gave the logs an index.","#,
+            proposal.id
+        ),
     );
     let revised = calls(&client, &chat.id, &revise, 4);
 
@@ -162,7 +185,8 @@ fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     });
     assert!(told.is_some_and(|told| told.starts_with("I'd like another round of your proposal")), "{told:?}");
     let [(_, text, false)] = read.as_slice() else { panic!("one call that worked: {read:?}") };
-    assert!(text.ends_with("and wrote what to change:\nCould the logs keep their own index?"), "{text}");
+    assert_eq!(record(text)["note"], "Could the logs keep their own index?");
+
     let [(_, _, false)] = revised.as_slice() else { panic!("one call that worked: {revised:?}") };
     let [newest] = session_records(&client, &chat.id).proposals.try_into().unwrap();
     assert_eq!((newest.current.number, newest.current.standing()), (RevisionNumber(2), RevisionStanding::Waiting));
