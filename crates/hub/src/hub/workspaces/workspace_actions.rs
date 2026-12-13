@@ -220,7 +220,7 @@ impl Hub {
         // Before it's ready on the record, since the reads nobody asks for start at once on a ready one with no
         // schedule.
         self.nothing_to_read_yet(&id);
-        let ready = self.blocking(move |store| store.workspace_ready(&id, &path, &branch, &base_ref)).await?;
+        let ready = self.committing(move |store| store.workspace_ready(&id, &path, &branch, &base_ref)).await?;
         let ready = ReadyWorkspace::new(ready)?;
         // Before it's announced, so a client is told which branch it's on as it's ready.
         if let Some(branches) = branches {

@@ -6,7 +6,7 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use super::super::drafts::forget_drafts;
 use super::super::follows::{Judged, call_off_chat_follows_on};
 use super::super::starts::chat_closed_on;
-use super::super::{Columns, OneValue, Store, StoreError, current_rev, lock};
+use super::super::{Columns, OneValue, Saved, Store, StoreError, current_rev, lock};
 use super::session_rows::{SessionColumns, session_from_row};
 
 impl Store {
@@ -32,7 +32,7 @@ impl Store {
         };
         tx.execute("UPDATE sessions SET closed_at_ms = ? WHERE id = ?", params![closed_at_ms, id.as_str()])?;
         let let_go_of = if closed_at_ms.is_some() { forget_drafts(&tx, id)? } else { Vec::new() };
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Session(id.clone()))?;
         Ok((let_go_of, told))
     }
 
@@ -61,7 +61,7 @@ impl Store {
         tx.execute("DELETE FROM attachments WHERE session_id = ?", [id.as_str()])?;
         tx.execute("DELETE FROM sessions WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Session(id.clone()))?;
         Ok(Some((stored.session, rev, told)))
     }
 }

@@ -14,6 +14,16 @@ pub fn decode<T: DeserializeOwned>(line: &[u8]) -> serde_json::Result<T> {
     serde_json::from_slice(line)
 }
 
+/// The number identifies a waiting caller on control. The operation survives reconnects on either route.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Invocation<R> {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation_id: Option<crate::model::RpcId>,
+    pub request: R,
+}
+
 #[derive(Debug)]
 pub struct Call<R> {
     pub id: u64,
@@ -24,10 +34,15 @@ pub struct Call<R> {
 /// the reader to refuse. Leaving it unanswered would hold the call until the connection closes. Fails only for a frame
 /// that names no call.
 pub fn read_call<R: DeserializeOwned>(line: &[u8]) -> serde_json::Result<Call<R>> {
+    read_invocation(line).map(|(call, _)| call)
+}
+
+pub fn read_invocation<R: DeserializeOwned>(line: &[u8]) -> serde_json::Result<(Call<R>, Option<crate::model::RpcId>)> {
     #[derive(Deserialize)]
     #[serde(bound = "R: DeserializeOwned")]
     struct Whole<R> {
         id: u64,
+        operation_id: Option<crate::model::RpcId>,
         request: R,
     }
     #[derive(Deserialize)]
@@ -35,8 +50,8 @@ pub fn read_call<R: DeserializeOwned>(line: &[u8]) -> serde_json::Result<Call<R>
         id: u64,
     }
     match decode::<Whole<R>>(line) {
-        Ok(Whole { id, request }) => Ok(Call { id, request: Ok(request) }),
-        Err(error) => Ok(Call { id: decode::<Named>(line)?.id, request: Err(error) }),
+        Ok(Whole { id, operation_id, request }) => Ok((Call { id, request: Ok(request) }, operation_id)),
+        Err(error) => Ok((Call { id: decode::<Named>(line)?.id, request: Err(error) }, None)),
     }
 }
 

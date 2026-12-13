@@ -69,6 +69,8 @@ pub struct Hub {
     pub(super) gh: Arc<dyn Gh>,
     pub(super) ssh: Arc<dyn Ssh>,
     pub(crate) machine: MachineEnvironment,
+    pub(crate) client_attempts: crate::retries::Attempts<protocol::client::ClientResponse>,
+    pub(super) worker_attempts: crate::retries::Attempts<protocol::worker::AskReply>,
     pub(super) additions: Mutex<HashMap<ClientRequestId, Arc<super::project_add::Attempt>>>,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
@@ -245,8 +247,19 @@ impl Hub {
         off_thread(move || f(&store)).await
     }
 
-    /// Sent again, a request gets this back, however things have changed since. A comment deleted since is gone with
-    /// its ID, so its request sent again adds it again.
+    /// Pass the operation ID only to the write that commits the RPC. Other writes in the same
+    /// handler, such as setting a title after a prompt, must never claim its receipt.
+    pub(crate) async fn committing<T, F>(&self, f: F) -> Result<T, ApiError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Store) -> Result<T, StoreError> + Send + 'static,
+    {
+        let store = self.store.clone();
+        off_thread(crate::store::operations::on_writer(move || f(&store))).await
+    }
+
+    /// Look up a request ID kept on the record itself. Deleting a comment loses this ID. A durable
+    /// operation also has a receipt checked before dispatch, which survives the deletion.
     pub(crate) async fn made_earlier<T: MadeByRequest + Send + 'static>(
         &self,
         client_request_id: Option<&ClientRequestId>,

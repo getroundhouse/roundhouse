@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use super::*;
 use crate::tools::{Caller, Tools};
 
-pub(super) fn asks() -> (Arc<Asks>, mpsc::Receiver<WorkerFrame>) {
+pub(super) fn asks() -> (Arc<Asks>, mpsc::Receiver<crate::asks::QueuedAsk>) {
     let (frames, sent) = mpsc::channel(8);
     (Arc::new(Asks::new(frames)), sent)
 }
@@ -40,12 +40,14 @@ pub(super) fn offering_tasks(method: &str, params: &Value) -> Vec<u8> {
 
 pub(super) async fn hub_answers(
     asks: &Asks,
-    sent: &mut mpsc::Receiver<WorkerFrame>,
+    sent: &mut mpsc::Receiver<crate::asks::QueuedAsk>,
     reply: Result<AskReply, ApiError>,
 ) -> WorkerAsk {
     // Within a time, so a request answered without asking fails the test rather than holding it.
     let asked = tokio::time::timeout(std::time::Duration::from_secs(5), sent.recv()).await;
-    let Ok(Some(WorkerFrame::Ask { id, session_id, ask })) = asked else { panic!("the hub wasn't asked") };
+    let Ok(Some(WorkerFrame::Ask { id, session_id, ask, .. })) = asked.map(|ask| ask.map(|queued| queued.frame)) else {
+        panic!("the hub wasn't asked")
+    };
     assert_eq!(session_id.as_str(), "s");
     asks.answer(AskAnswer { answer: id, outcome: reply.into() });
     ask

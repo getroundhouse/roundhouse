@@ -164,6 +164,7 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
         match request.request {
             ClientRequest::Hello(_) if args.speaks_this_protocol => {
                 let answer = ClientResponse::Hello(HelloReply {
+                    durable_retries_v1: false,
                     streams: false,
                     protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
                     hub_version: "stand-in".to_string(),

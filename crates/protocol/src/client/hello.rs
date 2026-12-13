@@ -10,6 +10,9 @@ pub struct Hello {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
+    /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub durable_retries_v1: bool,
     pub client: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
@@ -33,5 +36,8 @@ pub struct HelloReply {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
+    /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub durable_retries_v1: bool,
     pub hub_version: String,
 }

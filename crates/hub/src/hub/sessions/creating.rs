@@ -77,7 +77,7 @@ impl Hub {
             agent_session_id: self.new_conversation_id(agent, &id)?,
             agent_opened: false,
         };
-        match self.blocking(move |store| store.insert_session(&stored, client_request_id.as_ref())).await? {
+        match self.committing(move |store| store.insert_session(&stored, client_request_id.as_ref())).await? {
             Made::New(made) => {
                 self.told_of_chat_made(made.session.clone()).await;
                 Ok(made.session)

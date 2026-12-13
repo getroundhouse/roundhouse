@@ -57,7 +57,9 @@ pub(super) async fn called_in(
     let (frames, mut sent) = mpsc::channel(8);
     let asks = Asks::new(frames);
     let answering = async {
-        let Some(WorkerFrame::Ask { id, ask, .. }) = sent.recv().await else { panic!("the hub wasn't asked") };
+        let Some(WorkerFrame::Ask { id, ask, .. }) = sent.recv().await.map(|queued| queued.frame) else {
+            panic!("the hub wasn't asked")
+        };
         asks.answer(AskAnswer { answer: id, outcome: reply.into() });
         ask
     };

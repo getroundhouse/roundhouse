@@ -28,6 +28,7 @@ mod provider_link;
 mod provider_set;
 mod published_providers;
 mod published_workers;
+mod retries;
 mod run;
 mod server;
 mod session;

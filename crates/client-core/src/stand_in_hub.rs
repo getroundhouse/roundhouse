@@ -43,7 +43,12 @@ impl Default for StandIn {
 
 impl StandIn {
     pub fn of_build(build: &str) -> Self {
-        let hello = HelloReply { streams: false, protocol_version: CLIENT_PROTOCOL_VERSION, hub_version: build.into() };
+        let hello = HelloReply {
+            durable_retries_v1: false,
+            streams: false,
+            protocol_version: CLIENT_PROTOCOL_VERSION,
+            hub_version: build.into(),
+        };
         Self::greeting(ClientResponse::Hello(hello))
     }
 

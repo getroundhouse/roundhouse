@@ -16,7 +16,7 @@ impl Hub {
         &self,
         draft: NewWorkspaceDraftToKeep,
     ) -> Result<NewWorkspaceDraft, ApiError> {
-        let (kept, changed) = self.blocking(move |store| store.set_new_workspace_draft(&draft)).await?;
+        let (kept, changed) = self.committing(move |store| store.set_new_workspace_draft(&draft)).await?;
         if changed {
             self.notify(HubNotice::NewWorkspaceDraft(kept.clone()));
             self.let_go_of_unnamed_draft_files().await;

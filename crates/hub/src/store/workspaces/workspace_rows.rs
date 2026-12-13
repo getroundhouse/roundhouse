@@ -229,20 +229,6 @@ impl Store {
         self.get_workspace(&workspace.id)
     }
 
-    pub fn workspace_ready(
-        &self,
-        id: &WorkspaceId,
-        path: &str,
-        branch: &BranchName,
-        base_ref: &str,
-    ) -> Result<Workspace, StoreError> {
-        lock(&self.writer).execute(
-            "UPDATE workspaces SET path = ?, branch = ?, base_ref = ?, status = ? WHERE id = ?",
-            params![path, branch.as_str(), base_ref, text_of(&WorkspaceStatus::Ready), id.as_str()],
-        )?;
-        self.get_workspace(id)
-    }
-
     /// Gives a workspace another name and branch, as when git already has a directory, a branch or a folder of branches
     /// by the one it had. Only before it's ready, since once it has a branch, the branch is in a folder of its name. So
     /// is its worktree, unless the workspace has its own machine.

@@ -46,6 +46,7 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
     let ours = WORKER_PROTOCOL_VERSION;
     let hello = |protocol_version, oldest_protocol_version| {
         WorkerRequest::Hello(Hello {
+            durable_retries_v1: false,
             streams: false,
             protocol_version,
             oldest_protocol_version,
@@ -64,6 +65,7 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
 
     let build = Some("given".to_string());
     let chosen = WorkerOutcome::Response(WorkerResponse::Hello(HelloReply {
+        durable_retries_v1: false,
         streams: false,
         protocol_version: ours,
         build,

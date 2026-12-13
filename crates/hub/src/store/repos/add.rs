@@ -5,7 +5,7 @@ use protocol::model::{ClientRequestId, HubSettings, Project, ProjectId, Reposito
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::hub_settings::hub_settings;
-use super::super::{Columns, OneValue, Store, StoreError, lock};
+use super::super::{Columns, OneValue, Saved, Store, StoreError, lock};
 use super::rows::{ProjectColumns, project_from_row, project_repositories};
 
 pub(crate) struct AddedProject {
@@ -41,9 +41,12 @@ impl Store {
     }
 
     pub(crate) fn rename_project(&self, id: &ProjectId, name: &str) -> Result<Project, StoreError> {
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         conn.execute("UPDATE projects SET name = ?2 WHERE id = ?1 AND name != ?2", params![id.as_str(), name])?;
-        project(&conn, id)
+        let result = project(&conn, id)?;
+        self.commit_rpc(conn, || Saved::Project(id.clone()))?;
+        Ok(result)
     }
 
     /// A new project's request goes on its record. For an addition to an existing one the first new repository
@@ -106,7 +109,7 @@ impl Store {
         let project = project(&tx, project_id)?;
         let repositories = project_repositories(&tx, project_id)?;
         let settings = hub_settings(&tx, self.browser)?;
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Added(project_id.clone()))?;
         Ok(AddedProject { project, repositories, settings })
     }
 }

@@ -120,6 +120,7 @@ mod tests {
         let reply = HubFrame::Reply {
             id: hello.id,
             outcome: ReplyOutcome::Response(ClientResponse::Hello(HelloReply {
+                durable_retries_v1: false,
                 streams: false,
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 hub_version: "1.0.0".to_string(),

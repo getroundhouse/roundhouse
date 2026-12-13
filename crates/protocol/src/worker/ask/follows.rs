@@ -21,6 +21,7 @@ pub struct StartFollow {
     /// `None` when the agent's CLI doesn't name its call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
+    /// Goes at worker protocol 8 if 7 carries the key only on the envelope. Workers on 6 send it here.
     pub key: AskKey,
 }
 

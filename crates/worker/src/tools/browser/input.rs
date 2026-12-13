@@ -90,24 +90,3 @@ fn direction_of(given: Option<&Value>) -> Result<ScrollDirection, Unread> {
         .filter(|direction| *direction != ScrollDirection::Unknown)
         .ok_or(Unread::Failed("Give `direction`: `up`, `down`, `left` or `right`."))
 }
-
-/// Whether the call changes something, so has a [`protocol::worker::UseBrowser::key`]. One that reads is done again if
-/// it's asked again, which answers with what the page shows then.
-pub(super) fn changes(tool: &BrowserTool) -> bool {
-    match tool {
-        BrowserTool::Navigate { .. }
-        | BrowserTool::NavigateBack
-        | BrowserTool::Evaluate { .. }
-        | BrowserTool::Tabs { switch: Some(_) }
-        | BrowserTool::Click { .. }
-        | BrowserTool::Type { .. }
-        | BrowserTool::FillForm { .. }
-        | BrowserTool::PressKey { .. }
-        | BrowserTool::Scroll { .. }
-        | BrowserTool::HandleDialog { .. } => true,
-        BrowserTool::Snapshot { .. }
-        | BrowserTool::TakeScreenshot
-        | BrowserTool::Tabs { switch: None }
-        | BrowserTool::Unknown => false,
-    }
-}

@@ -66,3 +66,28 @@ async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_a
         assert!(answers(&on_second), "the second hub didn't answer, on the same relay: {same_relay}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_durable_draft_retry_on_a_second_connection_preserves_the_newer_draft() {
+    use protocol::client::drafts::NewWorkspaceDraftKeep;
+    use protocol::model::NewWorkspaceDraftToKeep;
+
+    let running = Running::start().await;
+    let key = ClientKey::make();
+    let hub = paired(&running, &key).await;
+    let draft = |text: &str| NewWorkspaceDraftKeep {
+        draft: NewWorkspaceDraftToKeep { text: text.into(), ..Default::default() },
+    };
+    let first = connected(&hub, &key).await;
+    let operation = first.prepare(draft("before")).unwrap();
+    assert_eq!(first.call_prepared(&operation).unwrap().text, "before");
+    drop(first);
+    let other = Running::start().await;
+    let elsewhere = connected(&paired(&other, &key).await, &key).await;
+    assert!(matches!(elsewhere.call_prepared(&operation), Err(client_core::ClientError::Api(error))
+        if error.code == protocol::client::ErrorCode::Unavailable));
+    let second = connected(&hub, &key).await;
+    let after = second.call(draft("after")).unwrap();
+    assert_eq!(second.call_prepared(&operation).unwrap(), after);
+    assert_eq!(after.text, "after");
+}

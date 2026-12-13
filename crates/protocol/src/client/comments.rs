@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{ClientRequestId, CommentId, DiffComment, DiffSide, WorkspaceId};
 
-/// Sending the same `client_request_id` again returns the comment it made. Deletion forgets the ID.
+/// A retry returns the current comment. A durable retry after deletion gets `NotFound` during the retry window.
+/// Older clients have only the ID on the comment and deletion forgets it.
 /// The draft goes with the new comment if it's on the same line, says the
 /// same and changes no comment, since it's this one saved.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -13,6 +14,7 @@ pub struct CommentAdd {
     pub line: u32,
     pub text: String,
     #[serde(default)]
+    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: Option<ClientRequestId>,
 }
 

@@ -5,7 +5,7 @@ use protocol::model::{AttachmentId, NewWorkspaceDraft, NewWorkspaceDraftToKeep, 
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::attachments::{FileColumns, file_from_row, named_on};
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, rev_of, text_of};
+use super::super::{ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, lock, rev_of, text_of};
 use crate::attachment_files::FileFor;
 
 const UNNAMED: &str = "NOT EXISTS (
@@ -37,8 +37,11 @@ impl Store {
         &self,
         draft: &NewWorkspaceDraftToKeep,
     ) -> Result<(NewWorkspaceDraft, bool), StoreError> {
-        let conn = lock(&self.writer);
-        keep(&conn, draft)
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
+        let result = keep(&conn, draft)?;
+        self.commit_rpc(conn, || Saved::Draft)?;
+        Ok(result)
     }
 
     /// Replaces the new workspace draft with `then` only if what's there says what `now` does, so what's typed in it

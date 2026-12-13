@@ -6,11 +6,12 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::LinkedImage;
 use protocol::fixtures;
 use protocol::model::{Proposed, RevisionNumber, ToolUseId};
-use protocol::worker::Propose;
+use protocol::worker::{Propose, WorkerAsk};
 
 use crate::attachment_files::FileFor;
 use crate::hub::tests::hub_in;
 use crate::store::now_ms;
+use crate::worker_link::WorkerLink;
 
 /// Long enough for the feed to hear of a change already made, on a loaded machine.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
@@ -117,4 +118,23 @@ async fn a_proposals_revisions_are_read_at_least_one_and_at_most_the_most_at_a_t
 
     assert_eq!(none_asked, ProposalRevisions { revisions: vec![made.current], newest: RevisionNumber::FIRST });
     assert_eq!(hub.proposal_revisions(unknown).await.unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn replaying_a_proposal_can_change_the_workers_image_ids_but_not_the_agents_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let link = WorkerLink::unconnected();
+    let workspace = "w".into();
+    let propose = |input| hub.answer_ask(&workspace, &link, "s".into(), WorkerAsk::Propose(input));
+
+    let first = propose(pointing("k", "docs/flow.svg", "a1")).await.unwrap();
+    let again = propose(pointing("k", "docs/flow.svg", "a2")).await.unwrap();
+    let mut different = pointing("k", "docs/flow.svg", "a3");
+    different.proposed.title.push_str(" changed");
+    let refused = propose(different).await.unwrap_err();
+
+    assert_eq!(again, first);
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals.len(), 1);
 }

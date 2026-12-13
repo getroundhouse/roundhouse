@@ -20,6 +20,7 @@ fn steers() -> Box<Capabilities> {
 #[test]
 fn every_reply_about_the_connection_keeps_its_form() {
     let hello = WorkerResponse::Hello(worker::HelloReply {
+        durable_retries_v1: false,
         streams: false,
         protocol_version: 4,
         build: Some("0.1.9".into()),

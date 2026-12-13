@@ -42,8 +42,12 @@ pub(super) enum Sent {
 pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::Receiver<Command>) {
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Prompt { client_msg_id, prompt, device, unready, reply } => {
-                session.handle_prompt(client_msg_id, prompt, device, unready, reply).await;
+            Command::Prompt { operation, client_msg_id, prompt, device, unready, reply } => {
+                crate::store::operations::Operation::resume(
+                    operation,
+                    session.handle_prompt(client_msg_id, prompt, device, unready, reply),
+                )
+                .await;
             }
             Command::Decide { approval_id, decision, reply } => {
                 let _ = reply.send(session.handle_decide(approval_id, decision).await);
@@ -51,8 +55,12 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             Command::Cancel { reply } => {
                 let _ = reply.send(session.handle_cancel().await);
             }
-            Command::Compact { client_msg_id, keeping, reply } => {
-                session.handle_compact(client_msg_id, keeping, reply).await;
+            Command::Compact { operation, client_msg_id, keeping, reply } => {
+                crate::store::operations::Operation::resume(
+                    operation,
+                    session.handle_compact(client_msg_id, keeping, reply),
+                )
+                .await;
             }
             Command::ReloadToolServer { server, reply } => {
                 let _ = reply.send(session.reload_tool_server(&server).await);

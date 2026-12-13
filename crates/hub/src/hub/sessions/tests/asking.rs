@@ -161,3 +161,19 @@ async fn each_turn_ends_saying_when_it_started_and_the_record_says_when_the_newe
     assert_eq!(ended, prompted);
     assert_eq!(hub.session_get(chat.id.clone()).await.unwrap().turn_started_at_ms, prompted[1]);
 }
+
+#[tokio::test]
+async fn a_durable_prompt_records_its_sequence_and_can_still_name_the_chat_and_workspace() {
+    use crate::store::operations::{Operation, Saved};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    let operation = Operation { id: [1; 32], input: [2; 32] };
+    let send = hub.session_prompt(chat.id.clone(), Some("msg-1".into()), Prompt::new("Name both"), None);
+    let (seq, duplicate) = operation.run(send).await.unwrap();
+    assert!(!duplicate);
+    assert_eq!(hub.recorded(operation).await.unwrap(), Some(Saved::Sent(seq)));
+    assert!(hub.session_get(chat.id).await.unwrap().title.is_some());
+    assert!(hub.workspace(&workspace.id).await.unwrap().title.is_some());
+}

@@ -77,115 +77,115 @@ pub struct WorkerCall {
 
 #[protocol]
 pub trait Worker {
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn hello(request: Hello) -> HelloReply;
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = never, unit)]
     fn stop(request: Stop) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn received(request: Received) -> ();
     // During takeover the hub must learn the connection dropped before either call can fail. Otherwise a
     // worker that is about to dial again could be treated as gone.
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn running_agents(request: RunningAgents) -> RunningAgentsReply;
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn running_terminals(request: RunningTerminals) -> RunningTerminalsReply;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn watch_branches(request: WatchBranches) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn watch_changes(request: WatchChanges) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn watch_child_branches(request: WatchChildBranches) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn setup_workspace(request: SetupWorkspace) -> SetupDone;
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = never, unit)]
     fn cancel_setup(request: CancelSetup) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn agent_start(request: AgentSpec) -> AgentStarted;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn agent_control(request: AgentControl) -> Delivery;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn agent_stop(request: AgentStop) -> Delivery;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn git_credential_set(request: GitCredentialSet) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn tool_servers_set(request: ToolServersSet) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn terminal_typed(request: TerminalTyped) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn terminal_fit(request: TerminalFit) -> TerminalFitReply;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn terminal_watch(request: TerminalWatch) -> ();
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn terminal_stop(request: TerminalStop) -> ();
 
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn names_git_has(request: NamesGitHas) -> NamesGitHasReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn prepare_workspace(request: PrepareWorkspace) -> WorkspaceReady;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn remove_workspace(request: RemoveWorkspace) -> ();
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn worktree_there(request: WorktreeThere) -> WorktreeThereReply;
     // The hub reconciles a missing reply only after the link closes. A reset on a separate stream could leave
     // the link open after Git has made the worktree.
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn add_child_worktree(request: AddChildWorktree) -> ChildWorktreeAdded;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn git_status(request: GitStatus) -> model::GitStatus;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn summarize_changes(request: SummarizeChanges) -> model::ChangeSummary;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn list_changed_files(request: ListChangedFiles) -> model::ChangedFilesPage;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn setup_log(request: SetupLog) -> SetupLogReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn archive_script(request: ArchiveScript) -> ();
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn prepare_base_image(request: PrepareBaseImage) -> BaseImagePrepared;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn list_files(request: ListFiles) -> WorktreeFiles;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn folder_read(request: FolderRead) -> WorktreeFiles;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn file_open_at(request: FileOpenAt) -> FileOpened;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = never)]
     fn title_for(request: TitleFor) -> TitleReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn account_for(request: AccountFor) -> AgentAccount;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn serve_tools(request: ServeTools) -> ToolsServing;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn read_repo_url(request: ReadRepoUrl) -> RepoUrlReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = never)]
     fn clone_repository(request: CloneRepository) -> RepoUrlReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn terminal_start(request: TerminalStart) -> ();
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn terminal_rows(request: TerminalRows) -> TerminalRowsReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn terminal_bounds(request: TerminalBounds) -> TerminalBoundsReply;
-    #[call(stream = independent)]
+    #[call(stream = independent, retry = safe)]
     fn terminal_text(request: TerminalText) -> TerminalTextReply;
 
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = never)]
     fn capture_archive(request: CaptureArchive) -> ArchivedGit;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = never)]
     fn restore_workspace(request: RestoreWorkspace) -> ();
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = safe)]
     fn git_diff(request: GitDiff) -> model::GitDiff;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = safe)]
     fn diff_file(request: DiffFile) -> model::FileDiff;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = never)]
     fn attachment_write(request: AttachmentWrite) -> AttachmentWritten;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = safe)]
     fn file_read(request: FileRead) -> FileContents;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = safe)]
     fn file_read_range(request: FileReadRange) -> model::FileRange;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = safe)]
     fn file_read_at(request: FileReadAt) -> FileContents;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = safe)]
     fn file_pages(request: FilePages) -> model::FilePages;
-    #[call(stream = transfer)]
+    #[call(stream = transfer, retry = never)]
     fn file_patch(request: FilePatch) -> FilePatched;
 }
 

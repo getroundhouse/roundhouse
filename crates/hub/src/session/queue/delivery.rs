@@ -149,7 +149,7 @@ impl LiveSession {
         let hub = self.hub()?;
         let (written, queued) = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(write).await?
+            hub.committing(write).await?
         };
         let Some(Queuing { reading, noted_active, account }) = queued else { return Ok((written, None)) };
         // Queuing the person's prompt moved when they last did something in its workspace, if it changed the queue,
@@ -178,7 +178,7 @@ impl LiveSession {
         let read = move |queued: &QueuedPrompt| read_as_compaction(&queued.prompt, &queued.from, claims.as_ref());
         let changed = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(move |store| store.change_queued(&id, &client_msg_id, &text, read)).await?
+            hub.committing(move |store| store.change_queued(&id, &client_msg_id, &text, read)).await?
         };
         match changed {
             Changed::Done(reading) => Ok(self.changed_queue(*reading)),
@@ -196,7 +196,7 @@ impl LiveSession {
         let id = self.id.clone();
         let Unqueued { reading, taken_back, told } = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.blocking(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?
+            hub.committing(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?
         };
         if let Some(proposal) = taken_back {
             hub.notify(HubNotice::Proposal(proposal));

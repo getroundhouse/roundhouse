@@ -2,7 +2,7 @@ use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 use syn::Visibility;
 
-use crate::declare::{Method, Protocol};
+use crate::declare::{Method, Protocol, Retry};
 
 struct Names {
     wire: Ident,
@@ -86,11 +86,117 @@ impl Names {
     }
 }
 
+fn retry_arm(method: &Method) -> TokenStream {
+    let Method { name, variant, retry, unit, .. } = method;
+    let tag = name.to_string();
+    let ignored = (!unit).then(|| quote!((_)));
+    match retry {
+        Retry::Never | Retry::Durable => quote!(Self::#variant #ignored => crate::rpc::Retry::Never,),
+        Retry::Safe => quote!(Self::#variant #ignored => crate::rpc::Retry::Safe,),
+        Retry::Keyed { field, scope, .. } => {
+            let scope = scope.as_ref().map_or_else(|| quote!(None), |scope| quote!(Some(request.#scope.as_str())));
+            quote! {
+                Self::#variant(request) => crate::rpc::Retry::keyed(#tag, &request.#field, #scope),
+            }
+        }
+        Retry::ByRequest => quote!(Self::#variant(request) => request.retry(#tag),),
+    }
+}
+
+fn retry_methods(names: &Names, methods: &[Method]) -> TokenStream {
+    let Names { respond, tagged, reply: reply_trait, .. } = names;
+    let retries = methods.iter().map(retry_arm);
+    let policy = quote! {
+        pub fn retry(&self) -> crate::rpc::Retry<'_> {
+            match self {
+                #(#retries)*
+                Self::Unknown => crate::rpc::Retry::Never,
+            }
+        }
+    };
+    let mut keys = TokenStream::new();
+    let mut repliers = TokenStream::new();
+    for Method { variant, reply, retry, .. } in methods {
+        if let Retry::Keyed { field, .. } = retry {
+            keys.extend(quote! {
+                Self::#variant(request) => crate::rpc::OperationId::prepare(&mut request.#field, fresh),
+            });
+        }
+        if matches!(retry, Retry::Durable | Retry::Keyed { .. } | Retry::ByRequest) {
+            repliers.extend(quote! {
+                Self::#variant(_) => |response| <#reply as #reply_trait>::read(response).ok().map(T::respond),
+            });
+        }
+    }
+    let prepare = (!keys.is_empty()).then(|| {
+        quote! {
+            /// Assign a missing operation ID once at the sender. All attempts keep the prepared request.
+            pub fn prepare_retry(&mut self, fresh: impl FnOnce() -> String) {
+                match self {
+                    #keys
+                    _ => {}
+                }
+            }
+        }
+    });
+    let replier = (!repliers.is_empty()).then(|| {
+        quote! {
+            /// Two attempts can arrive on different streams. Give each its own encoding of the typed reply.
+            pub fn replier<T: #respond>(&self) -> fn(#tagged) -> Option<T> {
+                match self {
+                    #repliers
+                    _ => |_| None,
+                }
+            }
+        }
+    });
+    let operations = operation_methods(methods);
+    quote!(#policy #prepare #replier #operations)
+}
+
+fn operation_methods(methods: &[Method]) -> TokenStream {
+    let mut durable = TokenStream::new();
+    for Method { name, variant, retry, .. } in methods {
+        let tag = name.to_string();
+        match retry {
+            Retry::Durable => durable.extend(quote! { Self::#variant(_) => Some(#tag), }),
+            // A missing payload key would lose its scope and skip the write that records the receipt.
+            Retry::Keyed { durable: true, field, .. } => durable.extend(quote! {
+                Self::#variant(request) => crate::rpc::OperationId::key(&request.#field).map(|_| #tag),
+            }),
+            Retry::Safe | Retry::Never | Retry::Keyed { durable: false, .. } | Retry::ByRequest => {}
+        }
+    }
+    if durable.is_empty() {
+        return TokenStream::new();
+    }
+    quote! {
+        /// Only after both peers agreed to keep operations. Without an envelope, retry() gives the old policy.
+        pub fn durable_method(&self) -> Option<&'static str> {
+            match self {
+                #durable
+                _ => None,
+            }
+        }
+
+        /// Call once when preparing a request for a peer that keeps receipts. A key that also
+        /// travels in the payload must identify the same operation on both sides.
+        pub fn operation_id(&self, fresh: impl FnOnce() -> String) -> Option<crate::model::RpcId> {
+            self.durable_method()?;
+            Some(match self.retry() {
+                crate::rpc::Retry::Keyed { key, .. } => key.into(),
+                crate::rpc::Retry::Never | crate::rpc::Retry::Safe => fresh().into(),
+            })
+        }
+    }
+}
+
 pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
     let Protocol { name, visibility: vis, docs, asks, methods } = protocol;
     let names = Names::for_protocol(&name, asks);
     let Names { wire, incoming, respond, .. } = &names;
     let responder = names.responder(&vis);
+    let retry = retry_methods(&names, &methods);
     let callers = methods.iter().map(|method| names.caller(method));
     let mut variants = TokenStream::new();
     let mut handlers = TokenStream::new();
@@ -136,6 +242,7 @@ pub(crate) fn protocol(protocol: Protocol) -> TokenStream {
                     Self::Unknown => crate::rpc::Route::Call,
                 }
             }
+            #retry
             pub fn dispatch<T: #respond>(self) -> #incoming<T> {
                 match self {
                     #dispatch

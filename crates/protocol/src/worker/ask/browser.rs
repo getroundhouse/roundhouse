@@ -209,3 +209,34 @@ crate::base64_bytes::base64_bytes!(
     /// An image of a page's bytes.
     PageImageBytes
 );
+
+impl UseBrowser {
+    pub(super) fn retry(&self, method: &'static str) -> crate::rpc::Retry<'_> {
+        if matches!(self.tool, BrowserTool::Unknown) {
+            crate::rpc::Retry::Never
+        } else if self.tool.changes() || self.key.is_some() {
+            crate::rpc::Retry::keyed(method, &self.key, None)
+        } else {
+            crate::rpc::Retry::Safe
+        }
+    }
+}
+
+impl BrowserTool {
+    /// A worker sends a key for actions that change the page. Reading it again can show a newer page.
+    pub fn changes(&self) -> bool {
+        match self {
+            Self::Navigate { .. }
+            | Self::NavigateBack
+            | Self::Evaluate { .. }
+            | Self::Tabs { switch: Some(_) }
+            | Self::Click { .. }
+            | Self::Type { .. }
+            | Self::FillForm { .. }
+            | Self::PressKey { .. }
+            | Self::Scroll { .. }
+            | Self::HandleDialog { .. } => true,
+            Self::Snapshot { .. } | Self::TakeScreenshot | Self::Tabs { switch: None } | Self::Unknown => false,
+        }
+    }
+}

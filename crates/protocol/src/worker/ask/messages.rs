@@ -95,49 +95,49 @@ pub trait Answer: Sized + serde::Serialize + serde::de::DeserializeOwned + Send 
 
 #[protocol(asks)]
 pub trait Worker {
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn read_project(request: super::ReadProject) -> ProjectRead;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
-    #[call(stream = control)]
+    #[call(stream = control, retry = keyed(key))]
     fn start_workspace(request: StartWorkspace) -> WorkspaceStarted;
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn pull_request(request: ReadPullRequest) -> PullRequestAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn pull_requests(request: ReadPullRequests) -> crate::model::PullRequestsSnapshot;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn start_pull_request_wait(request: StartPullRequestWait) -> WaitAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn wait(request: ReadWait) -> WaitAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn cancel_wait(request: CancelWait) -> WaitAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = durable(key))]
     fn start_follow(request: StartFollow) -> FollowAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn stop_follow(request: StopFollow) -> FollowAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = keyed(key))]
     fn create_worktree(request: CreateWorktree) -> WorktreeCreated;
-    #[call(stream = control)]
+    #[call(stream = control, retry = never)]
     fn remove_worktree(request: RemoveWorktree) -> WorktreeRemoval;
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn list_worktrees(request: super::ListWorktrees) -> Worktrees;
-    #[call(stream = control, unit)]
+    #[call(stream = control, retry = safe, unit)]
     fn diff_comments(request: super::ReadDiffComments) -> DiffComments;
-    #[call(stream = control)]
+    #[call(stream = control, retry = durable(key))]
     fn propose(request: Propose) -> ProposalRecord;
-    #[call(stream = control)]
+    #[call(stream = control, retry = durable(key))]
     fn revise(request: Revise) -> ProposalRecord;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn withdraw(request: Withdraw) -> ProposalRecord;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn read_proposal(request: ReadProposal) -> ProposalRecord;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn renew_tool_server(request: RenewToolServer) -> ProxiedServer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn ask_for_tool_access(request: AskForToolAccess) -> ToolAccess;
-    #[call(stream = control)]
+    #[call(stream = control, retry = by_request)]
     fn browser(request: UseBrowser) -> BrowserAnswer;
-    #[call(stream = control)]
+    #[call(stream = control, retry = safe)]
     fn computer(request: UseComputer) -> ComputerAllowed;
 }
 

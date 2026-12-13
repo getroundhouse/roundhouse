@@ -18,7 +18,7 @@ use protocol::prompt::Prompt;
 use protocol::worker::{
     AccountFor, AgentStop, AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
     FileReadRange, FolderRead, GitDiff, GitStatus, Incoming, ListChangedFiles, ReadRepoUrl, Received, ServeTools,
-    SetupLog, SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest,
+    SetupLog, SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerRequest,
 };
 use scripts::{Setup, prepare_base_image, run_archive_script, run_setup, stop_setup_script};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -29,7 +29,7 @@ use worktrees::Watches;
 
 use super::holding::Holding;
 use super::{agent, connection, moves, outbox, scripts, worktrees};
-use crate::asks::Asks;
+use crate::asks::{Asks, QueuedAsk};
 use crate::branch_watch::Whose;
 use crate::deleting::Deleter;
 use crate::git::{ChangeSummaries, Clones};
@@ -142,8 +142,8 @@ pub(super) struct Worker {
 impl Worker {
     pub(super) fn new(config: Config) -> Self {
         let outbox = Arc::new(Outbox::default());
-        // Asks go through the outbox unkept, since each hub that connects is asked again until they're answered.
-        let (asking, asked) = mpsc::channel::<WorkerFrame>(QUEUED_ASKS);
+        // The outbox keeps no asks. On reconnect, the worker queues only those it can safely repeat.
+        let (asking, asked) = mpsc::channel(QUEUED_ASKS);
         tokio::spawn(send_asks(asked, outbox.clone()));
         let asks = Arc::new(Asks::new(asking));
         let git_environment = GitEnvironment::new(&config.state_dir, &config.credential_helper, config.machine.clone());
@@ -203,9 +203,9 @@ where
     worker.stop(Some(last)).await;
 }
 
-async fn send_asks(mut asked: mpsc::Receiver<WorkerFrame>, outbox: Arc<Outbox>) {
+async fn send_asks(mut asked: mpsc::Receiver<QueuedAsk>, outbox: Arc<Outbox>) {
     while let Some(ask) = asked.recv().await {
-        outbox.send(ask).await;
+        ask.send(&outbox).await;
     }
 }
 

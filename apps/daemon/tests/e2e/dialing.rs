@@ -116,6 +116,7 @@ impl NextHub {
 
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
+        durable_retries_v1: false,
         streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: None,

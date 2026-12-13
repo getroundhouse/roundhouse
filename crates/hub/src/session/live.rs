@@ -350,7 +350,7 @@ impl LiveSession {
         let told = {
             // An agent being started right now either finishes first, and is stopped below, or sees this.
             let starts = self.configuring.lock().await;
-            let (let_go_of, told) = hub.blocking(move |store| store.set_session_closed(&id, Some(closed_at))).await?;
+            let (let_go_of, told) = hub.committing(move |store| store.set_session_closed(&id, Some(closed_at))).await?;
             self.state.lock().closed_at_ms = Some(closed_at);
             // Closing it ended its waits, whose records keep what they last read from now, and which may have been
             // keeping the machine awake.
@@ -380,7 +380,7 @@ impl LiveSession {
     pub(crate) async fn reopen(&self) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         let id = self.id.clone();
-        hub.blocking(move |store| store.set_session_closed(&id, None)).await?;
+        hub.committing(move |store| store.set_session_closed(&id, None)).await?;
         self.state.lock().closed_at_ms = None;
         self.announce(&hub).await
     }

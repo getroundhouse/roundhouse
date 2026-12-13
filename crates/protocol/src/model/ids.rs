@@ -63,6 +63,8 @@ ids!(
     /// tool sent back. Unique within its session.
     AttachmentId,
     ClientRequestId,
+    /// One invocation across connections. Independent of the number used to deliver its reply.
+    RpcId,
     MessageId,
     ToolUseId,
     TaskId,

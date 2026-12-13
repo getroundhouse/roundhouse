@@ -50,6 +50,7 @@ pub(super) struct Gate {
     origin: Origin,
     /// Whether its hello has found a version of the client protocol both speak.
     greeted: bool,
+    pub(super) durable: bool,
     /// Counted among the hub's clients from the start, so a connection that never says hello still counts. Let go of
     /// last, as the connection ends.
     _counted: Counted,
@@ -59,6 +60,7 @@ pub(super) struct Gate {
 
 #[derive(Clone)]
 pub(super) struct Greeting {
+    pub(super) operation_id: Option<protocol::model::RpcId>,
     pub(super) device: Option<ClientDevice>,
 }
 
@@ -80,11 +82,11 @@ impl Gate {
             Endpoint::Loopback => Origin::Loopback { link, said: None },
             Endpoint::Relayed => Origin::Relayed { link },
         };
-        Gate { dialed: None, origin, greeted: false, _counted: Counted::client(hub), revoke }
+        Gate { dialed: None, origin, greeted: false, durable: false, _counted: Counted::client(hub), revoke }
     }
 
     pub(super) fn greeting(&self) -> Greeting {
-        Greeting { device: self.client_device() }
+        Greeting { operation_id: None, device: self.client_device() }
     }
 
     /// The device the connection's client is on: the key it was admitted by, if it came through the endpoint with
@@ -116,6 +118,9 @@ impl Gate {
                         self.dialed = None;
                     }
                     reply.streams = self.dialed.is_some();
+                    // Goes at client protocol 8 if 7 requires operation IDs. Clients on 6 may omit the offer.
+                    self.durable = matches!(request, ClientRequest::Hello(Hello { durable_retries_v1: true, .. }));
+                    reply.durable_retries_v1 = self.durable;
                     self.greeted = true;
                     // Only a client on the hub's machine says which device it's on. Any other is the one it proved.
                     if let Origin::Loopback { said, .. } = &mut self.origin {

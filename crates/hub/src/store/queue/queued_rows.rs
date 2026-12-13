@@ -6,7 +6,7 @@ use super::super::follows::Judged;
 use super::super::proposals::take_back_answer_on;
 use super::super::sent::queued_by_the_person;
 use super::super::starts::{let_go_of_taken_out_on, prompt_removed_on};
-use super::super::{OneValue, Reading, Store, StoreError, lock, required_json_at, seq_of};
+use super::super::{OneValue, Reading, Saved, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
     Done(Box<Queuing>),
@@ -70,7 +70,9 @@ impl Store {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let queued = queue_on(&tx, id, prompt, self.clock.now_ms())?;
-        tx.commit()?;
+        if matches!(queued, Queued::Done(_)) {
+            self.commit_rpc(tx, || Saved::Queued(id.clone()))?;
+        }
         Ok(queued)
     }
 
@@ -85,7 +87,9 @@ impl Store {
         } else {
             queue_on(&tx, id, prompt, self.clock.now_ms())?
         };
-        tx.commit()?;
+        if matches!(queued, Queued::Done(_)) {
+            self.commit_rpc(tx, || Saved::Queued(id.clone()))?;
+        }
         Ok(queued)
     }
 
@@ -99,7 +103,8 @@ impl Store {
         text: &str,
         read: impl FnOnce(&QueuedPrompt) -> Option<QueuedCompaction>,
     ) -> Result<Changed, StoreError> {
-        let conn = lock(&self.writer);
+        let mut writer = lock(&self.writer);
+        let conn = writer.transaction()?;
         if was_sent(&conn, id, client_msg_id)? {
             return Ok(Changed::AlreadySent);
         }
@@ -116,7 +121,9 @@ impl Store {
             return Ok(Changed::WouldBeEmpty);
         }
         queued.compaction = read(queued);
-        Ok(Changed::Done(Box::new(rewrite_queue(&conn, id, &queue)?)))
+        let result = Changed::Done(Box::new(rewrite_queue(&conn, id, &queue)?));
+        self.commit_rpc(conn, || Saved::Session(id.clone()))?;
+        Ok(result)
     }
 
     /// One telling the agent the answer to a proposal takes the answer back with it, in the same commit, so no answer
@@ -141,7 +148,7 @@ impl Store {
         if let Some(taken) = &taken {
             told.files.extend(let_go_of_taken_out_on(&tx, id, taken)?);
         }
-        tx.commit()?;
+        self.commit_rpc(tx, || Saved::Session(id.clone()))?;
         Ok(Unqueued { reading, taken_back, told })
     }
 

@@ -199,7 +199,15 @@ async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_t
     frames_in(
         dir.path(),
         &[
-            ("ask", WorkerFrame::Ask { id: AskId::new(9), session_id: "s".into(), ask: WorkerAsk::PullRequest }),
+            (
+                "ask",
+                WorkerFrame::Ask {
+                    operation_id: None,
+                    id: AskId::new(9),
+                    session_id: "s".into(),
+                    ask: WorkerAsk::PullRequest,
+                },
+            ),
             ("status", WorkerFrame::Reply { id: 4, outcome: WorkerOutcome::Response(status) }),
         ],
     );
@@ -311,6 +319,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
 
 fn greeted(dir: &Path, set: WorkerOutcome) -> String {
     let hello = WorkerResponse::Hello(HelloReply {
+        durable_retries_v1: false,
         streams: false,
         protocol_version: versions::WORKERS.newest,
         build: None,

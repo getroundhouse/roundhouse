@@ -201,7 +201,16 @@ impl Hub {
         prompt.check()?;
         let session = self.live_session(&id).await?;
         let (reply, sent) = oneshot::channel();
-        session.command(Command::Prompt { client_msg_id, prompt, device, unready, reply }).await?;
+        session
+            .command(Command::Prompt {
+                operation: crate::store::operations::Operation::current(),
+                client_msg_id,
+                prompt,
+                device,
+                unready,
+                reply,
+            })
+            .await?;
         sent.await.map_err(|_| internal("the session has stopped"))?
     }
 
@@ -233,7 +242,7 @@ impl Hub {
     /// nothing of it is brought into memory only to be let go.
     pub(crate) async fn session_close(self: &Arc<Self>, id: SessionId) -> Result<Session, ApiError> {
         let owned = id.clone();
-        let Some((was, rev, told)) = self.blocking(move |store| store.delete_unused_session(&owned)).await? else {
+        let Some((was, rev, told)) = self.committing(move |store| store.delete_unused_session(&owned)).await? else {
             return self.live_session(&id).await?.close().await;
         };
         let forgotten = self.sessions.lock().forget(&id);
@@ -320,7 +329,7 @@ impl Hub {
         &self,
         change: impl FnOnce(&Store) -> Result<Reading, StoreError> + Send + 'static,
     ) -> Result<Session, ApiError> {
-        let Reading { session, changed } = self.blocking(change).await?;
+        let Reading { session, changed } = self.committing(change).await?;
         if changed {
             self.notify(HubNotice::Session(session.session.clone()));
         }
@@ -336,7 +345,14 @@ impl Hub {
         let session = self.live_session(&id).await?;
         self.compacts(session.agent())?;
         let (reply, done) = oneshot::channel();
-        session.command(Command::Compact { client_msg_id, keeping, reply }).await?;
+        session
+            .command(Command::Compact {
+                operation: crate::store::operations::Operation::current(),
+                client_msg_id,
+                keeping,
+                reply,
+            })
+            .await?;
         done.await.map_err(|_| internal("the session has stopped"))?
     }
 

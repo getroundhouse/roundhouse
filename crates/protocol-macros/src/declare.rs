@@ -17,6 +17,7 @@ pub(crate) struct Method {
     pub variant: Ident,
     pub docs: Vec<Attribute>,
     pub route: Ident,
+    pub retry: Retry,
     pub input: Type,
     pub unit: bool,
     pub reply: Type,
@@ -73,7 +74,7 @@ fn method(item: TraitItem) -> Result<Method> {
     let [route] = routes.as_slice() else {
         return Err(Error::new_spanned(sig.ident, "choose one #[call(...)] or #[subscription(...)]"));
     };
-    let Routing { route, unit, ack } = routing(route)?;
+    let Routing { route, retry, unit, ack } = routing(route)?;
     let (reply, item) = match ack {
         Some(ack) => (ack, Some(*output)),
         None => (*output, None),
@@ -82,13 +83,48 @@ fn method(item: TraitItem) -> Result<Method> {
     let mut variant = syn::parse_str::<Ident>(&name.to_string().to_upper_camel_case())
         .map_err(|_| Error::new_spanned(&name, "the method name must give a valid enum variant"))?;
     variant.set_span(name.span());
-    Ok(Method { name, variant, docs, route, input: *input.ty, unit, reply, item })
+    Ok(Method { name, variant, docs, route, retry, input: *input.ty, unit, reply, item })
+}
+
+pub(crate) enum Retry {
+    Safe,
+    Never,
+    Keyed { field: Ident, scope: Option<Ident>, durable: bool },
+    Durable,
+    ByRequest,
 }
 
 struct Routing {
     route: Ident,
+    retry: Retry,
     unit: bool,
     ack: Option<Type>,
+}
+
+fn retry(input: syn::parse::ParseStream<'_>) -> Result<Retry> {
+    let name: Ident = input.parse()?;
+    match name.to_string().as_str() {
+        "safe" => Ok(Retry::Safe),
+        "never" => Ok(Retry::Never),
+        "by_request" => Ok(Retry::ByRequest),
+        "durable" if !input.peek(syn::token::Paren) => Ok(Retry::Durable),
+        "keyed" | "durable" => {
+            let args;
+            syn::parenthesized!(args in input);
+            let field = args.parse()?;
+            let scope = if args.is_empty() {
+                None
+            } else {
+                args.parse::<syn::Token![,]>()?;
+                Some(args.parse()?)
+            };
+            if !args.is_empty() {
+                return Err(args.error("expected keyed(field) or keyed(field, scope)"));
+            }
+            Ok(Retry::Keyed { field, scope, durable: name == "durable" })
+        }
+        _ => Err(Error::new_spanned(name, "expected safe, durable, never, keyed(field) or by_request")),
+    }
 }
 
 fn routing(attr: &Attribute) -> Result<Routing> {
@@ -97,6 +133,7 @@ fn routing(attr: &Attribute) -> Result<Routing> {
         return Err(Error::new_spanned(attr, "expected #[call(...)] or #[subscription(...)]"));
     }
     let mut route = None;
+    let mut policy = None;
     let mut unit = false;
     let mut ack = None;
     attr.parse_nested_meta(|meta| {
@@ -109,6 +146,8 @@ fn routing(attr: &Attribute) -> Result<Routing> {
                 "transfer" => format_ident!("Transfer"),
                 _ => return Err(meta.error("expected control, independent or transfer")),
             });
+        } else if meta.path.is_ident("retry") && policy.is_none() {
+            policy = Some(retry(meta.value()?)?);
         } else if meta.path.is_ident("unit") && !unit {
             unit = true;
         } else if subscription && meta.path.is_ident("ack") && ack.is_none() {
@@ -119,10 +158,14 @@ fn routing(attr: &Attribute) -> Result<Routing> {
         Ok(())
     })?;
     let route = route.ok_or_else(|| Error::new_spanned(attr, "choose a stream"))?;
+    let retry = policy.ok_or_else(|| Error::new_spanned(attr, "choose a retry policy"))?;
+    if unit && matches!(retry, Retry::Durable | Retry::Keyed { .. } | Retry::ByRequest) {
+        return Err(Error::new_spanned(attr, "a unit request can only be safe or never retried"));
+    }
     if subscription && ack.is_none() {
         ack = Some(syn::parse_quote!(()));
     }
-    Ok(Routing { route, unit, ack })
+    Ok(Routing { route, retry, unit, ack })
 }
 
 #[cfg(test)]
@@ -132,11 +175,16 @@ mod tests {
     use super::protocol;
 
     #[test]
-    fn every_method_selects_one_stream() {
+    fn every_method_selects_a_stream_and_one_retry_policy() {
         for attr in [
-            quote!(#[call()]),
-            quote!(#[call(stream = control, stream = transfer)]),
-            quote!(#[subscription(stream = independent)]),
+            quote!(#[call(stream = control)]),
+            quote!(#[call(retry = safe)]),
+            quote!(#[call(stream = independent, retry = safe, retry = never)]),
+            quote!(#[call(stream = control, stream = transfer, retry = safe)]),
+            quote!(#[call(stream = control, retry = keyed())]),
+            quote!(#[call(stream = control, retry = keyed(key), unit)]),
+            quote!(#[call(stream = control, retry = sometimes)]),
+            quote!(#[subscription(stream = independent, retry = safe)]),
         ] {
             let declaration = quote!(pub trait Client { #attr fn read(request: Read) -> Reply; });
             assert!(protocol(quote!(), declaration).is_err(), "accepted {attr}");
@@ -150,24 +198,24 @@ mod tests {
                 fn list(request: List) -> Items;
             ),
             quote!(
-                #[call(stream = independent)]
-                #[call(stream = transfer)]
+                #[call(stream = independent, retry = safe)]
+                #[call(stream = transfer, retry = never)]
                 fn list(request: List) -> Items;
             ),
             quote!(
-                #[call(stream = independent)]
+                #[call(stream = independent, retry = safe)]
                 fn list(&self, request: List) -> Items;
             ),
             quote!(
-                #[call(stream = independent)]
+                #[call(stream = independent, retry = safe)]
                 fn list(request: List, extra: Item) -> Items;
             ),
             quote!(
-                #[call(stream = independent, ack = Received)]
+                #[call(stream = independent, retry = safe, ack = Received)]
                 fn list(request: List) -> Items;
             ),
             quote!(
-                #[call(stream = independent)]
+                #[call(stream = independent, retry = safe)]
                 fn list(request: List) -> Items {
                     todo!()
                 }

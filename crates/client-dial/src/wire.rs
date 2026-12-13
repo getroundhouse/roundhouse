@@ -97,6 +97,10 @@ impl client_core::Streams for Link {
 }
 
 impl Ends for Link {
+    fn hub_key(&self) -> Option<String> {
+        Some(connection_iroh::remote_key(&self.connection))
+    }
+
     fn streams(&self) -> Option<&dyn client_core::Streams> {
         Some(self)
     }

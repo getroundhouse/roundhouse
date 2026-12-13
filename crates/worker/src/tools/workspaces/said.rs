@@ -77,7 +77,7 @@ pub(super) fn refused_by_hub(refusal: &ApiError) -> String {
 pub(super) fn unheard(unheard: &Unheard) -> Called {
     let why = match unheard {
         Unheard::Late(_) => "Roundhouse didn't answer within a minute",
-        Unheard::Gone => "Roundhouse's hub went away before it answered",
+        Unheard::Gone | Unheard::Uncertain => "Roundhouse's hub went away before it answered",
     };
     Called::failed(format!("{why}, {MAY_HAVE_STARTED}"))
 }

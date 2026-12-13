@@ -171,8 +171,12 @@ impl AgentTurn {
         let id = AskId::new(self.ctx.next_ask.fetch_add(1, Ordering::Relaxed) + 1);
         let (tx, rx) = oneshot::channel();
         self.ctx.asks.lock().insert(id, tx);
-        let sent =
-            self.ctx.sender.send(WorkerFrame::Ask { id, session_id: self.session_id.clone(), ask: ask.into_ask() });
+        let sent = self.ctx.sender.send(WorkerFrame::Ask {
+            operation_id: None,
+            id,
+            session_id: self.session_id.clone(),
+            ask: ask.into_ask(),
+        });
         if !sent {
             self.ctx.asks.lock().remove(&id);
             return Err(ApiError::new(ErrorCode::Internal, "worker stream closed"));

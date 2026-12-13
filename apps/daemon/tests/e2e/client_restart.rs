@@ -180,6 +180,7 @@ fn a_client_that_stalled_during_a_message_ends_with_nothing_left_in_its_tail() {
     let (reader, mut writer, _open) = local_hub::dial(&daemon.paths()).unwrap().into_parts();
     let requests = [
         ClientRequest::Hello(Hello {
+            durable_retries_v1: false,
             streams: false,
             protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
             client: "stalled".into(),

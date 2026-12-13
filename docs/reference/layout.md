@@ -60,6 +60,8 @@ A map for finding your way before reading code: the parts and what connects them
 
 On both connections the peers say hello on the first QUIC stream. When both support separate streams, ordered messages stay on that first stream and each independent call gets a bidirectional stream. The caller knows which reply to decode from the request it sent on that stream. A chat or terminal feed can use a one-way stream. With an older peer, everything stays on the first stream.
 
+The [protocol declarations](../../crates/protocol/src/rpc.rs) also say which calls can be retried. The client and worker each negotiate durable retries with the hub in hello, independently of streams. A retry carries the same operation ID even over a new connection. The [hub](../../crates/hub/src/retries.rs) joins simultaneous attempts. Its [store](../../crates/hub/src/store/operations.rs) writes a receipt in the same transaction as the change, so a new hub can recognize a committed operation after a restart.
+
 ## The crates
 
 One Cargo workspace. Each crate's own doc comment says more.

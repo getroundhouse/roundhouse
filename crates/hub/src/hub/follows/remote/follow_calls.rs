@@ -27,6 +27,11 @@ impl Hub {
         Ok(answer(follow, earlier))
     }
 
+    pub(in crate::hub) async fn replay_follow(&self, id: protocol::model::FollowId) -> Result<FollowAnswer, ApiError> {
+        let follow = self.blocking(move |store| store.follow(&id)).await?;
+        Ok(answer(self.as_read(follow), None))
+    }
+
     /// Ends one of the chat's follows, telling its agent nothing, since it asked.
     pub(crate) async fn stop_follow(
         &self,
@@ -50,7 +55,7 @@ impl Hub {
         let start =
             move |follow: &mut Follow, told: &mut Told| remote_rules::start_told(follow, told, &snapshot, at_ms);
         let judging = self.follows_judged.lock().await;
-        let (follow, earlier) = match self.blocking(move |store| store.follow_asked(&follow, &key, start)).await? {
+        let (follow, earlier) = match self.committing(move |store| store.follow_asked(&follow, &key, start)).await? {
             // Asked again while the first ask was being answered.
             FollowAsked::Again(found) => return Ok((self.as_read(found), None)),
             FollowAsked::Started(follow) => (follow, None),

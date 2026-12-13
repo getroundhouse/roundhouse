@@ -50,6 +50,7 @@ impl Hub {
     }
 
     /// The session has to be one of `workspace_id`'s. Answered through `link`, so answering never starts a worker.
+    #[cfg(test)]
     pub(crate) async fn answer_ask(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -57,7 +58,62 @@ impl Hub {
         session_id: SessionId,
         ask: WorkerAsk,
     ) -> Result<AskReply, ApiError> {
+        self.answer_invocation(workspace_id, link, session_id, ask, None).await
+    }
+
+    pub(crate) async fn answer_invocation(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        link: &WorkerLink,
+        session_id: SessionId,
+        ask: WorkerAsk,
+        operation_id: Option<protocol::model::RpcId>,
+    ) -> Result<AskReply, ApiError> {
         let session = self.session_for_ask(workspace_id, session_id.clone()).await?;
+        let attempt = self.worker_attempts.enter_ask(&session_id, &ask, operation_id.as_ref())?;
+        let Some(attempt) = attempt else { return self.perform_ask(workspace_id, link, session, ask).await };
+        let operation = operation_id.and_then(|_| attempt.operation());
+        attempt
+            .run(async || {
+                let Some(operation) = operation else {
+                    return self.perform_ask(workspace_id, link, session, ask).await;
+                };
+                if let Some(saved) = self.recorded(operation).await? {
+                    return self.replay_ask(saved).await;
+                }
+                operation.run(self.perform_ask(workspace_id, link, session, ask)).await
+            })
+            .await
+    }
+
+    async fn replay_ask(&self, saved: crate::store::operations::Saved) -> Result<AskReply, ApiError> {
+        use crate::store::operations::Saved;
+        match saved {
+            Saved::Follow(id) => Ok(AskReply::Follow(self.replay_follow(id).await?)),
+            Saved::Proposal(id) => {
+                let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
+                Ok(AskReply::Proposal(protocol::worker::ProposalRecord { proposal, revision: None }))
+            }
+            Saved::Comment(_)
+            | Saved::Deleted
+            | Saved::Project(_)
+            | Saved::Added(_)
+            | Saved::Workspace(_)
+            | Saved::Session(_)
+            | Saved::Draft
+            | Saved::Sent(_)
+            | Saved::Queued(_) => Err(crate::error::internal("a client operation on the worker link")),
+        }
+    }
+
+    async fn perform_ask(
+        self: &Arc<Self>,
+        workspace_id: &WorkspaceId,
+        link: &WorkerLink,
+        session: Session,
+        ask: WorkerAsk,
+    ) -> Result<AskReply, ApiError> {
+        let session_id = session.id.clone();
         match ask.dispatch::<AskReply>() {
             R::PullRequest(reply) => {
                 let pull_request = self.pull_request_for_agent(workspace_id).await?;

@@ -1,6 +1,4 @@
 #[cfg(test)]
-use std::collections::HashMap;
-#[cfg(test)]
 use std::time::Duration;
 
 #[cfg(test)]
@@ -15,4 +13,4 @@ mod tests;
 
 mod pending;
 
-pub(crate) use pending::{Asks, Unheard};
+pub(crate) use pending::{Asks, QueuedAsk, Unheard};

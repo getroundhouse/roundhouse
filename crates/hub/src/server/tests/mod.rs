@@ -1,6 +1,7 @@
 mod connection;
 mod greeting;
 mod logged;
+mod retries;
 mod revised;
 mod tool_servers;
 

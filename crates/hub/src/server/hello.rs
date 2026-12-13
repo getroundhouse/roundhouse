@@ -20,6 +20,11 @@ pub(super) fn hello(build: Build, request: Option<&ClientRequest>) -> (ReplyOutc
         let hub = HubRefusing { version: build.version().to_string(), speaks: versions::CLIENTS };
         return (ReplyOutcome::Error(ApiError::versions_differ(message, hub)), false);
     };
-    let reply = HelloReply { streams: false, protocol_version: chosen, hub_version: build.version().to_string() };
+    let reply = HelloReply {
+        durable_retries_v1: false,
+        streams: false,
+        protocol_version: chosen,
+        hub_version: build.version().to_string(),
+    };
     (ReplyOutcome::Response(ClientResponse::Hello(reply)), true)
 }
