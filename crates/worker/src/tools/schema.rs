@@ -1,4 +1,4 @@
-//! JSON Schema fields shared by the project reads and proposal tools.
+//! JSON Schema fields shared by the Roundhouse tools.
 use serde_json::{Value, json};
 
 pub(super) fn object(required: &[&str], properties: Value) -> Value {
@@ -8,6 +8,15 @@ pub(super) fn object(required: &[&str], properties: Value) -> Value {
         schema["required"] = json!(required);
     }
     schema
+}
+
+/// Add required fields without replacing the ones a shared object already requires.
+pub(super) fn require(schema: &mut Value, fields: &[&str]) {
+    if let Some(keys) = schema["required"].as_array_mut() {
+        keys.extend(fields.iter().copied().map(Value::from));
+    } else {
+        schema["required"] = json!(fields);
+    }
 }
 
 pub(super) fn choices(values: &[&str]) -> Value {
@@ -44,4 +53,8 @@ pub(super) fn link(kind: &str) -> Value {
 
 pub(super) fn in_chat(kind: &str) -> Value {
     link(&format!("chat/{ID}/{kind}"))
+}
+
+pub(super) fn until() -> Value {
+    choices(&["done", "checks", "required_checks", "all_checks", "merged", "unknown"])
 }

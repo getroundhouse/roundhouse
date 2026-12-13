@@ -31,6 +31,7 @@ mod reads;
 mod schema;
 #[cfg(test)]
 mod tests;
+mod values;
 mod wait;
 mod workspaces;
 

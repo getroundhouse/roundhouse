@@ -1,10 +1,9 @@
 use protocol::Build;
 use serde_json::{Map, Value, json};
 
-use super::super::{
-    browser, computer, diff_comments, follows, project, proposals, pull_request, pull_requests, wait, workspaces,
-};
-use super::Served;
+use super::super::{browser, computer, pull_requests, wait};
+use super::roundhouse::{Tool, listed};
+use super::{Called, Served};
 use crate::asks::Asks;
 use crate::tools::{Caller, Tools};
 
@@ -170,7 +169,15 @@ pub(in super::super) async fn answer(
         return refused(id.unwrap_or(Value::Null), Code::InvalidRequest, "a JSON-RPC 2.0 request names its method");
     };
     let Some(id) = id else { return Reply::Accepted };
-    let params = message.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut params = message.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+    // Antigravity adds its display label to the arguments. Leave nested fields and actual typos to the tool.
+    if served == Served::Roundhouse
+        && method == "tools/call"
+        && let Some(args) = params.get_mut("arguments").and_then(Value::as_object_mut)
+        && args.get("toolSummary").is_some_and(Value::is_string)
+    {
+        args.remove("toolSummary");
+    }
     let outcome = request(served, tools, caller, headers, method, &params).await;
     Reply::Answer(Answer { id, outcome })
 }
@@ -216,7 +223,7 @@ async fn request(
             "ttlMs": 0,
             "cacheScope": "public",
         })),
-        (Served::Roundhouse, Method::CallTool) => call(asks, caller, params).await,
+        (Served::Roundhouse, Method::CallTool) => call(asks, caller, params).await.map(|called| called.to_json()),
         (Served::Browser, Method::CallTool) => {
             browser::call(asks, session_id, params).await.map(|called| called.to_json())
         }
@@ -288,18 +295,6 @@ fn definitions(served: Served) -> Vec<Value> {
     }
 }
 
-/// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
-pub(super) fn listed(reading: Value) -> Vec<Value> {
-    let mut tools = vec![reading];
-    tools.extend(follows::definitions());
-    tools.push(diff_comments::definition());
-    tools.extend(proposals::definitions());
-    tools.push(project::definition());
-    tools.extend(crate::tools::reads::definitions());
-    tools.push(workspaces::definition());
-    tools
-}
-
 /// Never cached for long, since the tools change with the worker's build, which can't say so as it's replaced. It
 /// still says it has tasks, for a wait an older worker started, which a CLI resumed from before asks after.
 ///
@@ -321,59 +316,11 @@ fn discover(served: Served, build: Build) -> Value {
     })
 }
 
-async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Result<Value, RpcError> {
-    let session_id = &caller.session_id;
+async fn call(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Result<Called, RpcError> {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return Err(RpcError::new(Code::InvalidParams, "a call names its tool"));
     };
-    match Tool::named(name) {
-        Some(Tool::PullRequests) => Ok(pull_requests::read(asks, session_id, params).await),
-        Some(Tool::Follow) => Ok(follows::follow(asks, session_id, params).await.to_json()),
-        Some(Tool::StopFollowing) => Ok(follows::stop(asks, session_id, params).await.to_json()),
-        Some(Tool::PullRequest) => Ok(pull_request::call(asks, session_id).await.to_json()),
-        Some(Tool::DiffComments) => Ok(diff_comments::call(asks, session_id).await.to_json()),
-        Some(Tool::Propose) => Ok(proposals::propose(asks, caller, params).await.to_json()),
-        Some(Tool::Revise) => Ok(proposals::revise(asks, caller, params).await.to_json()),
-        Some(Tool::Withdraw) => Ok(proposals::withdraw(asks, caller, params).await.to_json()),
-        Some(Tool::GetProposal) => Ok(proposals::get(asks, session_id, params).await.to_json()),
-        Some(Tool::Read(read)) => Ok(read.call(asks, session_id, params).await.to_json()),
-        Some(Tool::GetProject) => Ok(project::call(asks, session_id).await.to_json()),
-        Some(Tool::StartWorkspace) => Ok(workspaces::start(asks, caller, params).await.to_json()),
-        None => Err(RpcError::new(Code::InvalidParams, format!("there's no tool called {name}"))),
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Tool {
-    PullRequest,
-    PullRequests,
-    Follow,
-    StopFollowing,
-    DiffComments,
-    Propose,
-    Revise,
-    Withdraw,
-    GetProposal,
-    GetProject,
-    StartWorkspace,
-    Read(&'static crate::tools::reads::Read),
-}
-
-impl Tool {
-    pub(super) fn named(name: &str) -> Option<Self> {
-        match name {
-            pull_requests::READ => Some(Tool::PullRequests),
-            follows::FOLLOW => Some(Tool::Follow),
-            follows::STOP => Some(Tool::StopFollowing),
-            pull_request::NAME => Some(Tool::PullRequest),
-            diff_comments::NAME => Some(Tool::DiffComments),
-            proposals::PROPOSE => Some(Tool::Propose),
-            proposals::REVISE => Some(Tool::Revise),
-            proposals::WITHDRAW => Some(Tool::Withdraw),
-            proposals::GET => Some(Tool::GetProposal),
-            project::NAME => Some(Tool::GetProject),
-            workspaces::START => Some(Tool::StartWorkspace),
-            _ => crate::tools::reads::Read::named(name).map(Tool::Read),
-        }
-    }
+    let tool = Tool::named(name)
+        .ok_or_else(|| RpcError::new(Code::InvalidParams, format!("there's no tool called {name}")))?;
+    Ok(tool.call(asks, caller, params).await)
 }

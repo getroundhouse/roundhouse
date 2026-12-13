@@ -1,9 +1,9 @@
 use protocol::worker::reads::{MOST_CALL_CHARS, MOST_FAILURE_CHARS};
 use serde_json::{Value, json};
 
-use super::fields::{chat_input, definition, sender, starter, until};
+use super::fields::{chat_input, definition, sender, starter};
 use crate::tools::proposals;
-use crate::tools::schema::{choices, flag, in_chat, link, nonempty, object, positive, text, timestamp};
+use crate::tools::schema::{choices, flag, in_chat, link, nonempty, object, positive, text, timestamp, until};
 
 pub(in crate::tools::reads) fn chat() -> Value {
     definition(
@@ -123,7 +123,11 @@ fn approval() -> Value {
 }
 
 fn queued() -> Value {
+    let mut event = super::fields::news();
+    event["properties"]["prompt"] = in_chat("queued");
+    crate::tools::schema::require(&mut event, &["prompt"]);
     json!({"oneOf":[
+        event,
         object(&["prompt","from","text"], json!({
             "prompt":in_chat("queued"), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),

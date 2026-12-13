@@ -45,7 +45,17 @@ async fn news_waits_for_the_persons_answer_to_what_the_agent_asked_and_comes_aft
         if matches!(sent.control, Control::Decide { .. }) {
             return Some("the answer");
         }
-        matches!(sent.control, Control::Prompt { seq, .. } if seq == *told).then_some("the news")
+        let Control::Prompt { seq, prompt, .. } = &sent.control else { return None };
+        if seq != told {
+            return None;
+        }
+        let body: serde_json::Value = serde_json::from_str(&prompt.text).unwrap();
+        assert_eq!(body["from"], "roundhouse");
+        assert_eq!(body["happened"], "checks_failed");
+        assert_eq!(body["ended"], false);
+        assert_eq!(body["pull_request"], 7);
+        assert_eq!(body["follow"], protocol::link::Link::Follow(follow.id.clone()).to_string());
+        Some("the news")
     });
     assert_eq!(order, ["the answer", "the news"]);
 }

@@ -112,7 +112,7 @@ pub(in crate::tools) fn definitions() -> Vec<Value> {
 pub(in crate::tools) async fn propose(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
     let proposed = match proposed(params) {
         Ok(proposed) => proposed,
-        Err(problem) => return failed("invalid_input", &problem),
+        Err(problem) => return Called::error("invalid_input", &problem),
     };
     let call = call_of(params);
     let key = key_of(call.as_ref());
@@ -130,7 +130,7 @@ pub(in crate::tools) async fn propose(asks: &Asks, caller: &Caller, params: &Map
 pub(in crate::tools) async fn revise(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
     let (id, changed, proposed) = match revised(params) {
         Ok(revised) => revised,
-        Err(problem) => return failed("invalid_input", &problem),
+        Err(problem) => return Called::error("invalid_input", &problem),
     };
     let call = call_of(params);
     let key = key_of(call.as_ref());
@@ -150,15 +150,11 @@ fn sent(p: &protocol::model::Proposal) -> Called {
     Called::record(body)
 }
 
-fn failed(code: &str, message: &str) -> Called {
-    Called::failed(json!({"code":code,"message":message}).to_string())
-}
-
 fn refused(e: &protocol::client::ApiError) -> Called {
     if e.code == protocol::client::ErrorCode::NotFound {
-        return failed("not_found", "No such proposal or revision is available to this chat.");
+        return Called::error("not_found", "No such proposal or revision is available to this chat.");
     }
-    failed("refused", &e.message)
+    Called::error("refused", &e.message)
 }
 
 /// Keyed by nothing, since withdrawing again leaves it as it was.
@@ -167,10 +163,10 @@ pub(in crate::tools) async fn withdraw(asks: &Asks, caller: &Caller, params: &Ma
     let read = |name: &str| arguments.and_then(|args| args.get(name)).and_then(Value::as_str).map(str::trim);
     let id = match proposal_id(read("proposal").unwrap_or_default()) {
         Ok(id) => id,
-        Err(e) => return failed("invalid_link", &e),
+        Err(e) => return Called::error("invalid_link", &e),
     };
     let Some(why) = read("why").filter(|why| !why.is_empty()) else {
-        return failed("invalid_input", "Say why you're withdrawing it, in a sentence the person reads.");
+        return Called::error("invalid_input", "Say why you're withdrawing it, in a sentence the person reads.");
     };
     let asked = Withdraw { id, why: why.to_string(), call: call_of(params) };
     match asks.ask(caller.session_id.clone(), asked).await {
@@ -187,13 +183,13 @@ pub(in crate::tools) async fn get(asks: &Asks, session_id: &SessionId, params: &
     let id = params.get("arguments").and_then(|args| args.get("proposal")).and_then(Value::as_str);
     let id = match proposal_id(id.unwrap_or_default()) {
         Ok(id) => id,
-        Err(e) => return failed("invalid_link", &e),
+        Err(e) => return Called::error("invalid_link", &e),
     };
     let revision = match params.get("arguments").and_then(|args| args.get("revision")) {
         None => None,
         Some(v) => match v.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0) {
             Some(n) => Some(RevisionNumber(n)),
-            None => return failed("invalid_input", "Give a positive revision number."),
+            None => return Called::error("invalid_input", "Give a positive revision number."),
         },
     };
     match asks.ask(session_id.clone(), ReadProposal { id, revision }).await {

@@ -150,7 +150,7 @@ async fn a_call_asks_the_hub_for_the_chat_that_called_and_answers_with_what_it_s
 
     let result = &answer.to_json()["result"];
     assert_eq!(result["isError"], false);
-    assert_eq!(result["content"][0]["text"], "This workspace's branch has no pull request on GitHub.");
+    assert_eq!(result["structuredContent"], json!({"pull_request":null}));
 }
 
 /// A client that takes no tasks, as Antigravity's doesn't, reads them too.
@@ -178,8 +178,10 @@ async fn reading_the_diffs_comments_asks_the_hub_for_them_and_says_each() {
     assert_eq!(asked, WorkerAsk::DiffComments);
     let result = &answer.to_json()["result"];
     assert_eq!(result["isError"], false);
-    let text = result["content"][0]["text"].as_str().unwrap_or_default();
-    assert!(text.ends_with("\n- `a.rs:2`: Why this word?"), "{text}");
+    assert_eq!(
+        result["structuredContent"]["comments"],
+        json!([{"path":"a.rs","side":"new","line":2,"text":"Why this word?"}])
+    );
 }
 
 #[tokio::test]
@@ -193,6 +195,10 @@ async fn a_call_the_hub_cant_answer_is_the_tools_failure_not_mcps() {
     let result = &answer.to_json()["result"];
     assert_eq!(result["isError"], true);
     assert_eq!(result["content"][0]["type"], "text", "{result}");
+    assert!(result.get("structuredContent").is_none());
+    let error: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(error["code"], "read_failed");
+    assert!(error["message"].is_string());
 }
 
 /// As Antigravity's CLI calls, taking no tasks, and with no task to answer: the follow is told through the chat's
@@ -200,7 +206,8 @@ async fn a_call_the_hub_cant_answer_is_the_tools_failure_not_mcps() {
 #[tokio::test]
 async fn following_asks_the_hub_to_start_a_follow_and_answers_at_once_with_its_link() {
     let (asks, mut sent) = asks();
-    let arguments = json!({ "pull_requests": [7], "until": "required_checks", "timeout_seconds": 600 });
+    let arguments =
+        json!({ "pull_requests": [7], "until": "required_checks", "timeout_seconds": 600, "toolSummary":"Following" });
     let call = request("tools/call", &json!({ "name": follows::FOLLOW, "arguments": arguments }));
     let said = headers("tools/call", Some(follows::FOLLOW));
     let calling = answered(&asks, &said, &call);
@@ -221,8 +228,10 @@ async fn following_asks_the_hub_to_start_a_follow_and_answers_at_once_with_its_l
     );
     let result = &answer.to_json()["result"];
     assert_eq!((&result["resultType"], &result["isError"]), (&json!("complete"), &json!(false)));
-    let text = result["content"][0]["text"].as_str().unwrap_or_default();
-    assert!(text.starts_with("Now following #7 until its required checks pass: roundhouse://follow/f1."), "{text}");
+    let body = &result["structuredContent"];
+    assert_eq!(result["content"], json!([{"type":"text","text":body.to_string()}]));
+    assert_eq!(body["follow"], "roundhouse://follow/f1");
+    assert_eq!(body["ended"], false);
 }
 
 #[tokio::test]
@@ -243,7 +252,10 @@ async fn stopping_asks_the_hub_to_stop_the_follow_its_link_names() {
     let (answer, asked) = tokio::join!(calling, hub);
 
     assert_eq!(asked, WorkerAsk::StopFollow(StopFollow { follow: "f1".into() }));
-    assert_eq!(answer.to_json()["result"]["content"][0]["text"], "Stopped following #7: roundhouse://follow/f1.");
+    let result = answer.to_json();
+    let body = &result["result"]["structuredContent"];
+    assert_eq!(body["follow"], "roundhouse://follow/f1");
+    assert_eq!(body["end_reason"], "cancelled");
 }
 
 /// A worker of this build starts no wait, so a CLI that still has the old tool's name is told there's none.

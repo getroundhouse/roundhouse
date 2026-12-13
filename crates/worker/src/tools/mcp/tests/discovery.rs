@@ -67,22 +67,20 @@ async fn the_tools_listed_are_the_ones_it_answers() {
 }
 
 #[tokio::test]
-async fn both_versions_advertise_the_same_schemas_for_reads_and_proposals() {
+async fn each_roundhouse_tool_has_an_output_schema_and_both_versions_agree_on_shared_tools() {
     let (asks, _) = asks();
     let current = answered(&asks, &headers("tools/list", None), &request("tools/list", &json!({}))).await.to_json();
     let legacy = answered(&asks, &said(), &body("tools/list", &json!({}))).await.to_json();
     let tools = current["result"]["tools"].as_array().unwrap();
     let older = legacy["result"]["tools"].as_array().unwrap();
+    for tool in tools.iter().chain(older) {
+        assert_eq!(tool["outputSchema"]["type"], "object", "{}", tool["name"]);
+    }
     for tool in tools {
-        let name = tool["name"].as_str().unwrap();
-        if matches!(
-            Tool::named(name),
-            Some(Tool::Read(_) | Tool::Propose | Tool::Revise | Tool::Withdraw | Tool::GetProposal)
-        ) {
-            let other = older.iter().find(|t| t["name"] == name).unwrap();
+        if tool["name"] != pull_requests::READ {
+            let other = older.iter().find(|t| t["name"] == tool["name"]).unwrap();
             for key in ["inputSchema", "outputSchema"] {
-                assert_eq!(tool[key]["type"], "object", "{name} {key}");
-                assert_eq!(tool[key], other[key], "{name} {key}");
+                assert_eq!(tool[key], other[key], "{}", tool["name"]);
             }
         }
     }

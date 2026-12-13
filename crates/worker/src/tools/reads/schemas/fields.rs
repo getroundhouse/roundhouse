@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::tools::schema::{choices, link, object};
+use crate::tools::schema::{choices, link, object, positive, text, until};
 
 pub(super) fn definition(name: &str, title: &str, description: &str, input: Value, output: Value) -> Value {
     let mut tool = json!({
@@ -33,10 +33,6 @@ pub(super) fn sender() -> Value {
     json!({"oneOf":[link("chat"), choices(&["person", "roundhouse", "unknown"])]})
 }
 
-pub(super) fn until() -> Value {
-    choices(&["done", "checks", "required_checks", "all_checks", "merged", "unknown"])
-}
-
 pub(super) fn setup() -> Value {
     object(
         &["state"],
@@ -45,4 +41,46 @@ pub(super) fn setup() -> Value {
             "exit_code":{"type":"integer"}
         }),
     )
+}
+
+pub(super) fn news() -> Value {
+    let happened = choices(&[
+        "checks_failed",
+        "conflicts",
+        "changes_requested",
+        "left_queue",
+        "draft",
+        "needs_rebase",
+        "stack_changed",
+        "unavailable",
+        "reached",
+        "closed",
+        "gone",
+        "timed_out",
+        "stopped_by_person",
+        "prompt_taken",
+        "prompt_dropped",
+        "settings_refused",
+        "chat_not_started",
+        "not_made",
+        "cut_off",
+        "unknown",
+    ]);
+    let mut schema = object(
+        &["from", "follow", "happened", "ended"],
+        json!({
+            "instruction":text(), "from":choices(&["roundhouse"]),
+            "follow":link("follow"), "happened":happened, "ended":{"type":"boolean"},
+            "pull_request":positive(), "pull_requests":{"type":"array","items":positive()},
+            "checks":{"type":"array","items":text()}, "until":until(), "workspace":link("workspace"), "chat":link("chat"),
+            "name":text(), "setup":setup(), "reason":text(), "why":text()
+        }),
+    );
+    schema["allOf"] = json!([
+        {"if":{"properties":{"happened":{"const":"checks_failed"}},"required":["happened"]},
+         "then":{"required":["pull_request","checks"]}},
+        {"if":{"properties":{"happened":{"const":"reached"}},"required":["happened"]},
+         "then":{"required":["until","pull_requests"]}}
+    ]);
+    schema
 }

@@ -1,5 +1,4 @@
-//! `get_pull_request`, in words that say in full what the app's pull request bar says in a few, and the things an agent
-//! gets wrong, such as a queued pull request not being merged yet.
+//! The PR of the checked-out branch, including local changes the remote read cannot see.
 
 #[cfg(test)]
 use protocol::model::{OwnPullRequest, QueueState};

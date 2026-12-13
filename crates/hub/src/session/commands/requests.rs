@@ -90,7 +90,11 @@ impl LiveSession {
             Asking::Prompt { prompt, from } => {
                 // Only now, after waiting on setup, since the worktree has to be ready for them.
                 let placed = self.hub()?.place_attachments(&self.id, &self.workspace_id, &prompt.files).await?;
-                let prompt = prompt.with_files(placed);
+                let mut prompt = prompt.with_files(placed);
+                // The queue and log keep the human-readable line for clients, including older apps.
+                if let Some(event) = protocol::worker::reads::follow_prompt(&from) {
+                    prompt.text = event.to_string();
+                }
                 let extras = Extras { context: from.hidden_context(), ..Extras::default() };
                 self.send_prompt(Sendable { seq, prompt, extras }).await
             }

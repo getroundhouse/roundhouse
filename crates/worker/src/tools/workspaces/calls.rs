@@ -13,7 +13,8 @@ pub(in crate::tools) const START: &str = "start_workspace";
 
 const DESCRIPTION: &str = "Starts a workspace in this project, with its own branch and a chat whose agent gets your \
     prompt once setup is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in \
-    this chat when the prompt is taken, or why it wasn't. Each call starts another workspace.";
+    this chat when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with the follow link to \
+    stop waiting.";
 
 /// Each input the tool takes.
 const INPUTS: [&str; 8] = ["prompt", "files", "repository", "agent", "model", "effort", "mode", "base"];
@@ -44,6 +45,7 @@ pub(in crate::tools) fn definition() -> Value {
         "title": "Start a workspace",
         "description": DESCRIPTION,
         "inputSchema": input,
+        "outputSchema": crate::tools::follows::workspace_schema(),
         // It adds a workspace and a chat to what the hub keeps, as proposing adds a proposal, and each call adds another.
         "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false },
     })
@@ -54,15 +56,15 @@ pub(in crate::tools) fn definition() -> Value {
 pub(in crate::tools) async fn start(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
     let (asked, paths) = match arguments(params) {
         Ok(read) => read,
-        Err(why) => return refused(&why),
+        Err(why) => return refused("invalid_input", &why),
     };
     let attachments = match files::read(&caller.worktree, paths, Limits::OF_A_START).await {
         Ok(attachments) => attachments,
-        Err(why) => return refused(&why),
+        Err(why) => return refused("invalid_input", &why),
     };
     match asks.heard(caller.session_id.clone(), StartWorkspace { attachments, ..asked }).await {
         Ok(Ok(answer)) => started(&answer),
-        Ok(Err(refusal)) => refused(&refused_by_hub(&refusal)),
+        Ok(Err(refusal)) => refused("refused", &refused_by_hub(&refusal)),
         Err(not_heard) => unheard(&not_heard),
     }
 }

@@ -1,10 +1,10 @@
 use protocol::link::Link;
-use protocol::model::{FollowNews, Seq};
+use protocol::model::Seq;
 use protocol::prompt::PromptFrom;
 use protocol::worker::reads::{PartContent, PartRead, TARGET_ANSWER_BYTES, TranscriptRead, TurnRead};
 use serde_json::{Value, json};
 
-use super::values::{optional, sender, setup, shorten, size, time};
+use super::values::{optional, sender, shorten, size, time};
 
 /// An older worker cannot describe a part it does not recognize or safely advance past it.
 pub(super) fn transcript(read: TranscriptRead) -> Option<Value> {
@@ -74,13 +74,10 @@ fn part(p: &PartRead) -> Value {
                     item["proposal"] = json!(Link::Proposal(proposal.clone()).to_string());
                     item["revision"] = json!(revision);
                 }
-                PromptFrom::Follow { follow, news } => {
-                    if let Some(ended) = news.ends_it() {
-                        item = follow_news(news);
+                PromptFrom::Follow { .. } => {
+                    if let Some(event) = protocol::worker::reads::follow_prompt(from) {
+                        item = event;
                         item["kind"] = json!("prompt");
-                        item["from"] = json!("roundhouse");
-                        item["follow"] = json!(Link::Follow(follow.clone()).to_string());
-                        item["ended"] = json!(ended);
                     }
                 }
                 PromptFrom::Session { .. } | PromptFrom::Person | PromptFrom::Unknown => {}
@@ -95,21 +92,5 @@ fn part(p: &PartRead) -> Value {
         | PartContent::Unknown => optional(json!(p.content)),
     };
     item["at"] = json!(time(p.at_ms));
-    item
-}
-
-fn follow_news(news: &FollowNews) -> Value {
-    let mut item = json!(news);
-    if let Some(id) = item["workspace"].as_str() {
-        item["workspace"] = json!(Link::Workspace(id.into()).to_string());
-    }
-    if let Some(map) = item.as_object_mut()
-        && let Some(Value::String(id)) = map.remove("session")
-    {
-        item["chat"] = json!(Link::Session(id.into()).to_string());
-    }
-    if let FollowNews::PromptTaken { setup: status, .. } = news {
-        item["setup"] = setup(*status);
-    }
     item
 }

@@ -102,7 +102,12 @@ fn fit(body: &mut Value) {
 }
 
 fn queued(q: &QueuedRead, chat: &SessionId) -> Value {
-    let mut item = json!({"prompt":Link::Queued(chat.clone(),q.id.clone()).to_string(),"from":sender(&q.from)});
+    let prompt = Link::Queued(chat.clone(), q.id.clone()).to_string();
+    if let Some(mut event) = protocol::worker::reads::follow_prompt(&q.from) {
+        event["prompt"] = json!(prompt);
+        return event;
+    }
+    let mut item = json!({"prompt":prompt,"from":sender(&q.from)});
     if q.compaction {
         item["kind"] = json!("compaction");
     } else {

@@ -84,16 +84,7 @@ fn pull_request() -> Value {
             "passed":count(), "pending":count(), "failed":nonempty(text()), "unknown":count()
         }),
     );
-    let known = object(
-        &["number", "state", "draft", "queued"],
-        json!({
-            "number":positive(), "state":choices(&["open","closed","merged","unknown"]),
-            "draft":{"type":"boolean"}, "queued":{"type":"boolean"},
-            "merge_state":choices(&["behind","blocked","clean","dirty","draft","has_hooks","unstable","computing","unknown"]),
-            "review":choices(&["approved","changes_requested","required","not_required","unknown"]),
-            "checks":checks, "observed_at":timestamp()
-        }),
-    );
+    let known = crate::tools::pull_requests::schemas::summary(checks);
     let unknown = object(&["state"], json!({"state":choices(&["unknown"])}));
     json!({"oneOf":[{"type":"null"},unknown,known]})
 }

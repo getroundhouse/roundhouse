@@ -51,11 +51,11 @@ fn an_ended_wait_is_a_completed_task_whose_result_says_how_and_where_the_pull_re
     assert_eq!(task["lastUpdatedAt"], "1970-01-01T00:01:01.000Z");
     let result = &task["result"];
     assert_eq!(result["isError"], false, "an ending the agent has to deal with is still the wait working");
-    assert_eq!(
-        result["content"][0]["text"],
-        "The wait on pull request #605 has ended: it's merged.\n\nAs Roundhouse last read it:\n\
-         Pull request #605, \"Wait on pull requests\", into main: https://github.com/o/r/pull/605\nIt's merged."
-    );
+    let record = &result["structuredContent"];
+    assert_eq!(result["content"][0]["text"], record.to_string());
+    assert_eq!(record["watched_number"], 605);
+    assert_eq!(record["reason"], "merged");
+    assert_eq!(record["pull_request"]["state"], "merged");
 }
 
 /// The agent hears what the task says in a new turn, so it says who called it off, and whether to wait again.
@@ -84,7 +84,12 @@ fn terminal_tasks_include_the_frozen_structured_result_and_human_stop_instructio
     assert_eq!(task["status"], "cancelled");
     assert!(task["statusMessage"].as_str().unwrap().contains("Don't start another"));
     assert_eq!(task["result"]["structuredContent"]["outcome"], "cancelled");
-    assert_eq!(task["result"]["structuredContent"]["watch"]["snapshot"]["observed_at_ms"], 1);
+    let record = &task["result"]["structuredContent"];
+    assert_eq!(task["result"]["content"][0]["text"], record.to_string());
+    assert_eq!(record["observed_at"], "1970-01-01T00:00:00.001Z");
+    assert_eq!(record["reason"], "called_off_by_person");
+    assert_eq!(record["instruction"], task["statusMessage"]);
+    assert!(record.get("watch").is_none());
 }
 
 #[test]
@@ -98,7 +103,8 @@ fn required_check_success_does_not_claim_optional_checks_passed() {
     let task = task(&wait, pull_requests_of(&wait), None, POLL);
 
     assert!(task["statusMessage"].as_str().unwrap().contains("required checks are satisfied"));
-    let text = task["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("required checks are satisfied"));
-    assert!(!text.contains("none failed"));
+    let answer = &task["result"]["structuredContent"];
+    assert_eq!(answer["until"], "required_checks");
+    assert_eq!(answer["reason"], "checks_passed");
+    assert_eq!(answer["pull_requests"][0]["checks"]["items"][0]["state"], "failed");
 }

@@ -1,7 +1,7 @@
 use protocol::worker::reads::MOST_TURNS;
 use serde_json::{Value, json};
 
-use super::fields::{chat_input, definition, described, sender, setup, until};
+use super::fields::{chat_input, definition, described, news, sender};
 use crate::tools::schema::{choices, link, nonempty, object, positive, text, timestamp};
 
 pub(in crate::tools::reads) fn transcript() -> Value {
@@ -42,6 +42,10 @@ pub(in crate::tools::reads) fn transcript() -> Value {
 
 fn part() -> Value {
     let prompt = choices(&["prompt"]);
+    let mut event = news();
+    event["properties"]["kind"] = prompt.clone();
+    event["properties"]["at"] = timestamp();
+    crate::tools::schema::require(&mut event, &["kind", "at"]);
     json!({"oneOf":[
         object(&["kind","at","from","text"], json!({
             "kind":prompt, "at":timestamp(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
@@ -50,7 +54,7 @@ fn part() -> Value {
             "kind":prompt, "at":timestamp(), "from":choices(&["roundhouse"]), "text":text(), "omitted_chars":positive(),
             "proposal":link("proposal"), "revision":positive()
         })),
-        news(),
+        event,
         object(&["kind","at","reason"], json!({
             "kind":choices(&["own_turn"]), "at":timestamp(),
             "reason":choices(&["task_ended","scheduled","goal","subagent_message","after_compaction","server_failed","unknown"]),
@@ -61,46 +65,4 @@ fn part() -> Value {
             "at":timestamp(), "text":text(), "omitted_chars":positive()
         }))
     ]})
-}
-
-fn news() -> Value {
-    let happened = choices(&[
-        "checks_failed",
-        "conflicts",
-        "changes_requested",
-        "left_queue",
-        "draft",
-        "needs_rebase",
-        "stack_changed",
-        "unavailable",
-        "reached",
-        "closed",
-        "gone",
-        "timed_out",
-        "stopped_by_person",
-        "prompt_taken",
-        "prompt_dropped",
-        "settings_refused",
-        "chat_not_started",
-        "not_made",
-        "cut_off",
-        "unknown",
-    ]);
-    let mut schema = object(
-        &["kind", "at", "from", "follow", "happened", "ended"],
-        json!({
-            "kind":choices(&["prompt"]), "at":timestamp(), "from":choices(&["roundhouse"]),
-            "follow":link("follow"), "happened":happened, "ended":{"type":"boolean"},
-            "pull_request":positive(), "pull_requests":{"type":"array","items":positive()},
-            "checks":{"type":"array","items":text()}, "until":until(), "workspace":link("workspace"), "chat":link("chat"),
-            "name":text(), "setup":setup(), "reason":text(), "why":text()
-        }),
-    );
-    schema["allOf"] = json!([
-        {"if":{"properties":{"happened":{"const":"checks_failed"}},"required":["happened"]},
-         "then":{"required":["pull_request","checks"]}},
-        {"if":{"properties":{"happened":{"const":"reached"}},"required":["happened"]},
-         "then":{"required":["until","pull_requests"]}}
-    ]);
-    schema
 }

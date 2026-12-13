@@ -5,6 +5,7 @@ use hub::GithubPullRequestState::{Failed, Open, Passed};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{DiffSide, Follow, SessionId, SessionStatus, ToldBy, WorkspaceId};
 use protocol::prompt::PromptFrom;
+use serde_json::{Value, json};
 
 use crate::support::github::{StandInGithub, workspace_on_github};
 use crate::support::{
@@ -32,11 +33,19 @@ fn an_agent_asking_where_its_pull_request_stands_hears_what_the_hub_read_from_gi
     let client = daemon.client();
     let (_, chat) = workspace_on_github(&daemon, &client);
 
-    let answered = calls::run(&client, &chat.id, READ, 1);
+    let answered = calls::run(&client, &chat.id, &format!("mcp:get_project {{}};{READ}"), 1);
 
-    let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("#7: Change 7"), "{text}");
-    assert!(text.contains("https://github.com/example/project/pull/7"), "{text}");
+    let [(project, false), (text, false)] = answered.as_slice() else { panic!("project and PR reads: {answered:?}") };
+    let project = serde_json::from_str::<Value>(project).unwrap();
+    assert!(project["current_repository"].is_string());
+    assert_eq!(project["current_repository"], project["repositories"][0]["name"]);
+    let read = serde_json::from_str::<Value>(text).unwrap();
+    let pr = &read["pull_requests"][0];
+    assert_eq!(pr["url"], "https://github.com/example/project/pull/7");
+    assert_eq!(pr["number"], 7);
+    assert_eq!(pr["title"], "Change 7");
+    assert!(pr.get("summary").is_none());
+    assert!(read["observed_at"].as_str().unwrap().ends_with('Z'));
 }
 
 #[test]
@@ -49,7 +58,10 @@ fn an_agent_reading_the_diffs_comments_hears_each_one_the_person_left() {
     let answered = calls::run(&client, &chat.id, "mcp:get_diff_comments {}", 1);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("- `a.txt:2`: Why this word?"), "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap(),
+        json!({"comments":[{"path":"a.txt","side":"new","line":2,"text":"Why this word?"}]})
+    );
 }
 
 #[test]
@@ -73,7 +85,7 @@ fn an_agent_started_after_the_hub_restarts_reaches_the_tools_where_it_did_with_t
 
     assert_eq!(last_told(&daemon), before, "the same address and token");
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("#7: Change 7"), "{text}");
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap()["pull_requests"][0]["title"], "Change 7");
 }
 
 #[test]
@@ -94,7 +106,7 @@ fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
     let answered = calls::run(&client, &chat.id, READ, 2);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert!(text.contains("#7: Change 7"), "{text}");
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap()["pull_requests"][0]["title"], "Change 7");
     assert_eq!(latest_started_pid(&read_all(&client, &chat.id)), Some(agent), "the agent the last hub started");
 }
 
@@ -154,7 +166,10 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     let events = wait_for_turn_end(&client, &chat.id, 3);
 
     let link = format!("roundhouse://follow/{}", follow.id);
-    assert!(said.starts_with(&format!("Now following #7 until its required checks pass: {link}.")), "{said}");
+    let receipt = serde_json::from_str::<Value>(&said).unwrap();
+    assert_eq!(receipt["follow"], link);
+    assert_eq!(receipt["until"], "required_checks");
+    assert_eq!(receipt["ended"], false);
     assert_eq!((follow.told_by, following.status), (ToldBy::Queue, SessionStatus::Idle), "answered with no task");
     assert!(following.background_tasks.is_empty());
     let each_once = [
@@ -200,7 +215,10 @@ fn an_agent_stopping_its_follow_by_its_link_isnt_told_of_it() {
     wait_for_status(&client, &chat.id, SessionStatus::Idle);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    assert_eq!(text, &format!("Stopped following #7: {link}."));
+    let stopped = serde_json::from_str::<Value>(text).unwrap();
+    assert_eq!(stopped["follow"], link);
+    assert_eq!(stopped["end_reason"], "cancelled");
+    assert_eq!(stopped["pull_requests"], json!([7]));
     assert_eq!(client.session_get(&chat.id).unwrap().follows, []);
     assert_eq!(told(&read_all(&client, &chat.id)), []);
 }

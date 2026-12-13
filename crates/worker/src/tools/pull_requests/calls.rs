@@ -18,6 +18,7 @@ pub(in crate::tools) fn definition() -> Value {
     json!({
         "name": READ,
         "title": "Get pull requests",
+        "outputSchema": super::schemas::snapshot(),
         "description": "Reads explicit pull requests and their open lower GitHub stack dependencies, in this workspace's repository on github.com, which Roundhouse reads as its default GitHub login. Returns current revisions, checks and effective requirements, mergeability, queue and review state, and the time read. Uses the same scope as follow_pull_requests. Does not switch branches. A PR in the queue has not yet merged. Follow them with follow_pull_requests instead of reading them again and again.",
         "inputSchema": {
             "type": "object", "properties": { "pull_requests": numbers_schema() }, "required": ["pull_requests"],
@@ -27,20 +28,15 @@ pub(in crate::tools) fn definition() -> Value {
     })
 }
 
-pub(in crate::tools) async fn read(asks: &Asks, session: &SessionId, params: &Map<String, Value>) -> Value {
-    let selection = read_arguments(params);
-    let selection = match selection {
+pub(in crate::tools) async fn read(asks: &Asks, session: &SessionId, params: &Map<String, Value>) -> Called {
+    let selection = match read_arguments(params) {
         Ok(selection) => selection,
-        Err(error) => return Called::failed(error).to_json(),
+        Err(error) => return Called::error("invalid_input", error),
     };
     match asks.ask(session.clone(), ReadPullRequests { pull_requests: selection }).await {
-        Ok(snapshot) => {
-            let mut result = Called::text(describe(&snapshot)).to_json();
-            result["structuredContent"] = json!(snapshot);
-            result
-        }
+        Ok(snapshot) => Called::record(super::snapshot(&snapshot)),
         Err(error) => {
-            Called::failed(format!("Roundhouse couldn't read the pull requests: {}", error.message)).to_json()
+            Called::error("read_failed", format!("Roundhouse couldn't read the pull requests: {}", error.message))
         }
     }
 }
@@ -56,43 +52,6 @@ pub(super) fn read_arguments(params: &Map<String, Value>) -> Result<PullRequestS
 pub(in crate::tools) fn selection(params: &Map<String, Value>) -> Result<PullRequestSelection, String> {
     let args = params.get("arguments").ok_or("give pull_requests")?;
     serde_json::from_value(args["pull_requests"].clone()).map_err(|error| error.to_string())
-}
-
-pub(in crate::tools) fn describe(snapshot: &PullRequestsSnapshot) -> String {
-    let mut lines = vec![format!(
-        "{} — read at {}. {}",
-        snapshot.repository.name_with_owner,
-        super::super::wait::iso(snapshot.observed_at_ms),
-        counts(snapshot)
-    )];
-    for row in &snapshot.pull_requests {
-        let pr = row.said();
-        let stack = row.stack_said();
-        lines.push(format!(
-            "#{}: {} — {}\nHead: {}. Destination: {}. State: {:?}. Mergeability: {:?}. Linear: {:?}. Queue: {:?}. \
-             Review: {:?}.",
-            row.number.get(),
-            pr.about.title,
-            pr.about.url,
-            pr.head,
-            stack.map_or(pr.base_branch.as_str(), |stack| stack.destination.as_str()),
-            pr.state,
-            pr.mergeable,
-            stack.and_then(|stack| stack.linear),
-            pr.queue,
-            pr.review
-        ));
-        for check in row.checks_said().iter().flat_map(|checks| &checks.checks) {
-            lines.push(format!(
-                "  {}: {:?}{}{}",
-                check.name,
-                check.state,
-                if check.required { " (required)" } else { " (optional)" },
-                check.url.as_ref().map_or_else(String::new, |url| format!(" — {url}"))
-            ));
-        }
-    }
-    lines.join("\n")
 }
 
 pub(in crate::tools) fn counts(snapshot: &PullRequestsSnapshot) -> String {

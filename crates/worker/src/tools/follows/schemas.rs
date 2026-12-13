@@ -1,0 +1,53 @@
+use serde_json::{Value, json};
+
+use crate::tools::pull_requests;
+use crate::tools::schema::{choices, link, nonempty, object, positive, text, timestamp, until};
+
+pub(super) fn started() -> Value {
+    let mut schema = pull_requests::schemas::snapshot();
+    let fields = &mut schema["properties"];
+    fields["change"] = choices(&["started", "unchanged", "updated", "ended"]);
+    fields["requested"] = nonempty(positive());
+    fields["until"] = until();
+    fields["previous_until"] = until();
+    fields["deadline"] = timestamp();
+    fields["last_read_error"] = text();
+    fields["last_attempt_at"] = timestamp();
+    fields["affected"] = nonempty(positive());
+    fields["existing_problems"] = nonempty(object(
+        &["happened"],
+        json!({
+            "happened":text(),"pull_request":positive(),"checks":{"type":"array","items":text()},"reason":text()
+        }),
+    ));
+    crate::tools::schema::require(&mut schema, &["change", "requested", "until"]);
+    receipt(schema)
+}
+
+pub(super) fn stopped() -> Value {
+    let schema = object(
+        &["already_ended"],
+        json!({
+            "already_ended":{"type":"boolean"}, "pull_requests":{"type":"array","items":positive()},
+            "until":until(),"workspace":link("workspace"),"affected":nonempty(positive())
+        }),
+    );
+    receipt(schema)
+}
+
+pub(in crate::tools) fn workspace() -> Value {
+    receipt(object(&["workspace"], json!({"workspace":link("workspace")})))
+}
+
+fn receipt(mut schema: Value) -> Value {
+    crate::tools::schema::require(&mut schema, &["follow", "ended"]);
+    let fields = &mut schema["properties"];
+    fields["follow"] = link("follow");
+    fields["ended"] = json!({"type":"boolean"});
+    fields["end_reason"] = text();
+    fields["ended_at"] = timestamp();
+    fields["instruction"] = text();
+    schema["if"] = json!({"properties":{"ended":{"const":true}}});
+    schema["then"] = json!({"required":["end_reason","ended_at"]});
+    schema
+}

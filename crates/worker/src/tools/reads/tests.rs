@@ -76,16 +76,19 @@ fn follow_news_has_links_and_fields_instead_of_repeated_prose() {
     );
 }
 
-#[test]
-fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
+fn large_proposal() -> PendingRead {
     let mut proposed = protocol::fixtures::proposal("p").current.proposed;
     proposed.context = "long".repeat(3000);
-    let pending = PendingRead {
+    PendingRead {
         at: ProposalAt { proposal: "p".into(), revision: RevisionNumber(2) },
         proposed,
         changed: String::new(),
         previous: None,
-    };
+    }
+}
+
+#[test]
+fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
     let failure = FailureRead {
         kind: FailureKind::AgentExited,
         message: Some("é".repeat(501)),
@@ -103,14 +106,26 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
             ..standing()
         },
         failure: Some(failure),
-        proposals: vec![pending],
-        queued: vec![QueuedRead {
-            id: "q/1".into(),
-            from: PromptFrom::Person,
-            text: "a".repeat(3000),
-            files: vec!["x".into()],
-            compaction: false,
-        }],
+        proposals: vec![large_proposal()],
+        queued: vec![
+            QueuedRead {
+                id: "q/1".into(),
+                from: PromptFrom::Person,
+                text: "a".repeat(3000),
+                files: vec!["x".into()],
+                compaction: false,
+            },
+            QueuedRead {
+                id: "news".into(),
+                from: PromptFrom::Follow {
+                    follow: "f".into(),
+                    news: FollowNews::StoppedByPerson { workspace: Some("w".into()), pull_requests: vec![] },
+                },
+                text: "line for the app".into(),
+                files: vec![],
+                compaction: false,
+            },
+        ],
         follows: vec![],
         waiting: vec![ApprovalRead::Plan { plan: "long".repeat(4000), file: None }],
     };
@@ -120,6 +135,13 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
     assert_eq!(body["background"]["wait"], 2);
     assert_eq!(body["queued"][0]["prompt"], "roundhouse://chat/s/queued/q%2F1");
     assert_eq!(body["queued"][0]["omitted_chars"], 1000);
+    let news = &body["queued"][1];
+    assert_eq!(news["follow"], "roundhouse://follow/f");
+    assert_eq!(news["prompt"], "roundhouse://chat/s/queued/news");
+    assert_eq!(news["happened"], "stopped_by_person");
+    assert_eq!(news["ended"], true);
+    assert!(news["instruction"].as_str().unwrap().contains("unless the person asks"));
+    assert!(news.get("text").is_none());
     assert_eq!(body["pending_proposals"][0]["details_omitted"], true);
     assert_eq!(body["pending_proposals"][0]["revision"], 2);
     assert!(body["waiting_on"][0]["omitted_chars"].as_u64().unwrap() > 0);

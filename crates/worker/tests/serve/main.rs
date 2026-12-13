@@ -20,6 +20,7 @@ use protocol::worker::{
     WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 use protocol::{Build, frame};
+use serde_json::{Value, json};
 use tokio::io::{
     AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
 };
@@ -139,7 +140,7 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     assert_eq!(Path::new(&path), state.join(format!("agents/{worktree}.s-1.mcp.json")), "named for its worktree");
     assert_eq!(Path::new(&file), state.join(format!("agents/{worktree}.s-1.instructions.txt")));
     assert!(prompt.contains("`roundhouse`") && prompt.contains("`gh run watch`"), "told to follow with them: {prompt}");
-    let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+    let told: Value = serde_json::from_str(&told).unwrap();
     let server = &told["mcpServers"]["roundhouse"];
     assert_eq!(server["url"], format!("http://127.0.0.1:{port}/mcp"));
     let token = server["headers"]["Authorization"].as_str().unwrap().strip_prefix("Bearer ").unwrap().to_string();
@@ -151,7 +152,13 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
 
     assert_eq!((session_id.as_str(), ask), ("s", WorkerAsk::PullRequest));
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
-    assert!(response.contains("no pull request on GitHub"), "{response}");
+    let (_, body) = response.split_once("\r\n\r\n").unwrap();
+    let reply: Value = serde_json::from_str(body).unwrap();
+    let result = &reply["result"];
+    let expected = json!({"pull_request":null});
+    assert_eq!(result["isError"], false);
+    assert_eq!(result["structuredContent"], expected);
+    assert_eq!(result["content"], json!([{"type":"text","text":expected.to_string()}]));
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }

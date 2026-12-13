@@ -1,4 +1,5 @@
 use protocol::model::{DiffComment, DiffSide, Rev};
+use serde_json::json;
 
 use super::*;
 
@@ -16,22 +17,22 @@ fn comment(path: &str, side: DiffSide, line: u32, text: &str) -> DiffComment {
 }
 
 #[test]
-fn no_comments_is_said_rather_than_left_empty() {
-    assert_eq!(describe(&[]), "There are no comments on this workspace's diff.");
+fn an_empty_diff_has_an_empty_list_of_comments() {
+    assert_eq!(describe(&[]), json!({"comments":[]}));
 }
 
 #[test]
-fn each_comment_is_a_line_that_says_where_it_is_and_what_it_says() {
-    let text = describe(&[
+fn the_side_and_multiline_text_of_each_comment_are_preserved_in_order() {
+    let list = describe(&[
         comment("src/a.rs", DiffSide::New, 12, "Rename this"),
         comment("src/b.rs", DiffSide::Old, 3, "Why remove this?\nIt was used."),
     ]);
 
     assert_eq!(
-        text,
-        "2 comments on this workspace's diff, oldest first:\n\
-         - `src/a.rs:12`: Rename this\n\
-         - `src/b.rs:3` (a removed line): Why remove this?\n  It was used."
+        list,
+        json!({"comments":[
+            {"path":"src/a.rs","line":12,"side":"new","text":"Rename this"},
+            {"path":"src/b.rs","line":3,"side":"old","text":"Why remove this?\nIt was used."}
+        ]})
     );
-    assert!(describe(&[comment("a.rs", DiffSide::New, 1, "Why?")]).starts_with("1 comment on"), "one, not 1 comments");
 }
