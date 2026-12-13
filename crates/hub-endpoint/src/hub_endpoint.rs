@@ -3,12 +3,13 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use connection_iroh::TransportError;
 use iroh::endpoint::{PortmapperConfig, presets};
 use iroh::{Endpoint, RelayMode};
 use protocol::dialing::{CLIENT_ALPN, HubAddress, PAIR_ALPN, WORKER_ALPN};
 use tracing::{info, warn};
 
-use crate::{DialError, Relays, client_list, key_file};
+use crate::{EndpointError, Relays, client_list, key_file};
 
 const ONLINE_WITHIN: Duration = Duration::from_secs(5);
 
@@ -61,7 +62,7 @@ impl HubEndpoint {
         relays: Relays,
         ports: Ports,
         clients: Option<&Clients>,
-    ) -> Result<Self, DialError> {
+    ) -> Result<Self, EndpointError> {
         let (key, port) = key_file::read_or_make(key_file)?;
         let endpoint = match port {
             Some(kept) => match bind_again(&key, &relays, kept, clients).await {
@@ -111,7 +112,7 @@ async fn bind_again(
     relays: &Relays,
     port: u16,
     clients: Option<&Clients>,
-) -> Result<Endpoint, DialError> {
+) -> Result<Endpoint, EndpointError> {
     let deadline = tokio::time::Instant::now() + BOUND_AGAIN_WITHIN;
     loop {
         match bind(key, relays, port, clients).await {
@@ -128,7 +129,7 @@ async fn bind_another(
     relays: &Relays,
     Ports(range): Ports,
     clients: Option<&Clients>,
-) -> Result<Endpoint, DialError> {
+) -> Result<Endpoint, EndpointError> {
     if relays.any() {
         return bind(key, relays, 0, clients).await;
     }
@@ -147,7 +148,7 @@ async fn bind_another(
             Err(e) => last = Some(e),
         }
     }
-    Err(last.unwrap_or_else(|| client_endpoint::DialError::Bind("no port to try".into()).into()))
+    Err(last.unwrap_or_else(|| TransportError::Bind("no port to try".into()).into()))
 }
 
 async fn bind(
@@ -155,7 +156,7 @@ async fn bind(
     relays: &Relays,
     port: u16,
     clients: Option<&Clients>,
-) -> Result<Endpoint, DialError> {
+) -> Result<Endpoint, EndpointError> {
     let mut alpns = vec![WORKER_ALPN.to_vec()];
     let mut builder = Endpoint::builder(presets::Minimal).secret_key(key.clone());
     if let Some(clients) = clients {
@@ -166,7 +167,7 @@ async fn bind(
         builder = builder.hooks(client_list::OnTheList::new(&clients.list));
     }
     let builder = builder.alpns(alpns);
-    let builder = match relays.urls().map_err(|e| client_endpoint::DialError::Bind(e.to_string()))? {
+    let builder = match relays.urls().map_err(|e| TransportError::Bind(e.to_string()))? {
         Some(urls) => builder.relay_mode(urls.mode()).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
         None => builder
             .relay_mode(RelayMode::Disabled)
@@ -174,6 +175,6 @@ async fn bind(
             .clear_ip_transports()
             .bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, port))),
     };
-    let builder = builder.map_err(|e| client_endpoint::DialError::Bind(e.to_string()))?;
-    Ok(builder.bind().await.map_err(|e| client_endpoint::DialError::Bind(e.to_string()))?)
+    let builder = builder.map_err(|e| TransportError::Bind(e.to_string()))?;
+    Ok(builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?)
 }

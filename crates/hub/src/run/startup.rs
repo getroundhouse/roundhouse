@@ -29,7 +29,7 @@ use crate::worker_dial::{Endpoint, Endpoints};
 pub struct HubConfig {
     pub build: Build,
     /// Which relays the endpoint that workers dial uses.
-    pub relays: dialing::Relays,
+    pub relays: hub_endpoint::Relays,
     /// Where they have no relays. A test's hub is given ports apart from every other hub's.
     pub endpoint_ports: crate::EndpointPorts,
     pub paths: Paths,

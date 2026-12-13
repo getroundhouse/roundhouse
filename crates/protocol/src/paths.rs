@@ -187,8 +187,7 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
     })
 }
 
-/// The optional relays the hub's endpoint for other machines' workers uses, as comma-separated URLs, which `dialing`
-/// reads, in place of Roundhouse's.
+/// Comma-separated URLs the hub's endpoint uses in place of Roundhouse's relays for remote workers.
 pub const ENV_RELAYS: &str = "ROUNDHOUSE_RELAYS";
 #[cfg(test)]
 mod tests {

@@ -12,10 +12,8 @@ A map for finding your way before reading code: the parts and what connects them
         └────────────┼───────────┘
   client-core: each hub's records, open sessions and open terminals, kept in sync
                      │
-                     │  client protocol: JSON lines over iroh to a hub on the same
-                     │  machine, which admits each client by its key. A paired
-                     │  device dials a hub over iroh through a relay, as a client
-                     │  on the hub's machine does
+                     │  Each client dials the hub over iroh, on loopback or
+                     │  through a relay. The hub admits it by its device key.
                      ▼
  HUBS: one client can connect to several
  ┌─────────────────────────────────────┐  ┌────────────────────────────┐
@@ -39,9 +37,9 @@ A map for finding your way before reading code: the parts and what connects them
  └────────┬─────────┘ └───────┬───────┘ └───────┬───────┘
           └───────────────────┼─────────────────┘
                               ▼
- WORKERS  ──▶ worker protocol: JSON lines over a QUIC stream the worker dials the hub on,
-              with its ticket, through iroh, so no provider sits in a worker's stream. The
-              local provider's workers dial an endpoint only on loopback
+ WORKERS  ──▶ Each worker dials the hub over iroh with its ticket. The local
+              provider's workers dial on loopback. The provider stays out of
+              the connection between the hub and the worker.
  ┌──────────────────────────────────────────────────────────────────────┐
  │ `roundhoused worker`, one per workspace                              │
  │ git and the worktree, setup and archive scripts, files and diffs     │
@@ -75,8 +73,10 @@ crates/
   worker/          The worker
   agents/          An adapter for each agent's CLI
   providers/       The trait a provider implements, and the local provider
-  client-endpoint/ The iroh endpoint a client dials a hub with and the client's key, which the phone links, with nothing of `private-files`
-  dialing/         The hub's iroh endpoints, the list of clients it admits, and the worker's endpoint, built on client-endpoint
+  connection-iroh/ Transport settings, hub addresses and the frames peers exchange as they connect over iroh
+  hub-endpoint/    The endpoints a hub listens on, its key and address files, and the list of clients it admits
+  worker-endpoint/ How a worker connects to the hub named in its ticket and presents the ticket's secret
+  client-endpoint/ A device's key and the endpoints it uses to pair with a hub and connect to it
   process/         Starting, signalling and recording processes
   private-files/   Files and directories only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device

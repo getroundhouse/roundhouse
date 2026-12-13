@@ -8,8 +8,8 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use client_endpoint::Incoming;
-use dialing::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
+use connection_iroh::Incoming;
+use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
 use protocol::dialing::CLIENT_ALPN;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, LOOPBACK_WORKER_ENDPOINT_FILE, Paths};
 use tokio::io::AsyncWriteExt as _;
@@ -98,7 +98,7 @@ async fn serve(
         let failed = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
         let endpoint = HubEndpoint::bind(key_file, Relays::None, LOOPBACK_PORTS, Some(clients)).await;
         let endpoint = endpoint.map_err(|e| failed(&e))?;
-        dialing::address_file::write(address_file, &endpoint.address().await).map_err(|e| failed(&e))?;
+        hub_endpoint::address_file::write(address_file, &endpoint.address().await).map_err(|e| failed(&e))?;
         Ok(endpoint)
     };
     let endpoint = match bound.await {

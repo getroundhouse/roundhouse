@@ -30,8 +30,8 @@ github.workspace = true
 logging.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
-client-endpoint.workspace = true
-dialing = { workspace = true, features = ["portmapper"] }
+connection-iroh.workspace = true
+hub-endpoint = { workspace = true, features = ["portmapper"] }
 process.workspace = true
 protocol.workspace = true
 providers.workspace = true
@@ -72,6 +72,7 @@ test-worker.workspace = true
 # For tests that pause time, so a timeout passes without being waited for.
 tokio = { workspace = true, features = ["test-util"] }
 waiting.workspace = true
+worker-endpoint.workspace = true
 
 [lints]
 workspace = true

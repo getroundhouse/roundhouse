@@ -43,3 +43,18 @@ impl std::fmt::Debug for ClientKey {
         write!(f, "ClientKey({})", self.public())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_key_is_kept_as_text_and_read_back() {
+        let key = ClientKey::make();
+
+        let again = ClientKey::from_text(&format!("{}\n", key.to_text())).unwrap();
+
+        assert_eq!(again.public(), key.public());
+        assert!(ClientKey::from_text("not a key").is_err());
+    }
+}

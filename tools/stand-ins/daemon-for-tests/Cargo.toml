@@ -21,9 +21,8 @@ required-features = ["testing"]
 [features]
 testing = [
     "dep:anyhow",
-    "dep:client-endpoint",
+    "dep:connection-iroh",
     "dep:daemon",
-    "dep:dialing",
     "dep:hub",
     "hub/testing",
     "dep:process",
@@ -33,18 +32,19 @@ testing = [
     "dep:tokio",
     "dep:worker",
     "worker/testing",
+    "dep:worker-endpoint",
 ]
 
 [dependencies]
 anyhow = { workspace = true, optional = true }
-client-endpoint = { workspace = true, optional = true }
+connection-iroh = { workspace = true, optional = true }
 daemon = { workspace = true, optional = true }
-dialing = { workspace = true, optional = true }
 hub = { workspace = true, optional = true }
 process = { workspace = true, optional = true }
 protocol = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 worker = { workspace = true, optional = true }
+worker-endpoint = { workspace = true, optional = true }
 
 [lints]
 workspace = true

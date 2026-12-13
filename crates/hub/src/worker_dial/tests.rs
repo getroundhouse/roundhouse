@@ -1,12 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use client_endpoint::Connection;
-use dialing::{Relays, WorkerEndpoint};
+use connection_iroh::Connection;
+use hub_endpoint::Relays;
 use protocol::client::{ErrorCode, Outcome};
 use protocol::dialing::{Admission, Admitted, HubAddress, Ticket};
 use protocol::model::{InstanceId, ProviderName};
 use tokio::io::{AsyncBufReadExt, BufReader};
+use worker_endpoint::WorkerEndpoint;
 
 use super::*;
 use crate::store::tests::store_with_session;
@@ -143,7 +144,7 @@ async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_r
     assert!(ticket.hub.direct.iter().all(|addr| addr.ip().is_loopback()), "{:?}", ticket.hub);
     assert!(endpoints.is_bound(Endpoint::Loopback));
     assert!(!endpoints.is_bound(Endpoint::Relayed), "nothing but loopback was bound");
-    let written = client_endpoint::address_file::read(&dir.path().join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE));
+    let written = connection_iroh::address_file::read(&dir.path().join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE));
     assert_eq!(written.unwrap(), ticket.hub, "where a local worker finds it once a dial has failed");
 }
 

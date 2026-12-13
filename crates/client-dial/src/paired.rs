@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result};
 use client_endpoint::{ClientKey, DialError, PairedEndpoint, Route, not_listed};
+use connection_iroh::TransportError;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
 use protocol::model::{ClientDevice, DeviceId, HubKey};
@@ -59,7 +60,7 @@ pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str
         let endpoint = PairedEndpoint::of(&key, route, &address).await?;
         let paired = tokio::time::timeout(WITHIN, endpoint.pair(&address, &request))
             .await
-            .map_err(|_| DialError::Dial(format!("no answer within {WITHIN:?}")))
+            .map_err(|_| DialError::from(TransportError::Dial(format!("no answer within {WITHIN:?}"))))
             .and_then(|paired| paired);
         endpoint.let_go().await;
         paired
@@ -92,7 +93,7 @@ fn connect_within(
                 Ok((wire(dialed, endpoint.closer(), None), connection))
             }
             Ok(Err(e)) => Err(e),
-            Err(_) => Err(DialError::Dial(format!("no handshake within {within:?}"))),
+            Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
         };
         endpoint.let_go().await;
         dialed
@@ -109,7 +110,7 @@ fn connect_within(
 }
 
 /// The close can reach the client just after the stream failed, so a closing connection is given a moment to say so.
-fn refused_in_the_handshake(dialed: &client_endpoint::Connection) -> bool {
+fn refused_in_the_handshake(dialed: &connection_iroh::Connection) -> bool {
     const SAYS_WITHIN: Duration = Duration::from_secs(1);
     let closed = block_on(async { tokio::time::timeout(SAYS_WITHIN, dialed.closed()).await });
     closed.ok().and_then(std::result::Result::ok).is_some_and(|reason| not_listed(&reason))
@@ -130,7 +131,7 @@ fn refused_or_unreached(e: DialError) -> ClientError {
 
 #[cfg(test)]
 mod tests {
-    use dialing::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, client_list};
+    use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, client_list};
 
     use super::*;
 

@@ -11,6 +11,9 @@ pub const WORKER_ALPN: &[u8] = b"roundhouse/worker";
 /// says nothing before the client protocol's own hello.
 pub const CLIENT_ALPN: &[u8] = b"roundhouse/client";
 
+/// QUIC application error code when the hub doesn't list the client's key or has revoked it.
+pub const NOT_LISTED: u32 = 2;
+
 /// What a device that is pairing says it speaks, as iroh's ALPN, which only the hub's endpoint with relays accepts. The
 /// hub doesn't admit the device's key by it: the device says [`PairRequest`] on its one stream, with the single-use
 /// code from the pairing link, and the hub lists its key so that it dials [`CLIENT_ALPN`] from then on.

@@ -7,13 +7,13 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::io::AsyncReadExt;
 
-use crate::DialError;
+use crate::TransportError;
 
 /// The most either side's frame takes, far more than a secret or an instance's ID.
 const MAX_BYTES: usize = 4096;
 
-pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T, DialError> {
-    let said = |e: &dyn std::fmt::Display| DialError::Said(e.to_string());
+pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T, TransportError> {
+    let said = |e: &dyn std::fmt::Display| TransportError::Said(e.to_string());
     let mut line = Vec::new();
     loop {
         let byte = recv.read_u8().await.map_err(|e| said(&e))?;
@@ -27,7 +27,7 @@ pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T,
     }
 }
 
-pub async fn write_frame<T: Serialize>(send: &mut SendStream, message: &T) -> Result<(), DialError> {
-    let said = |e: &dyn std::fmt::Display| DialError::Said(e.to_string());
+pub async fn write_frame<T: Serialize>(send: &mut SendStream, message: &T) -> Result<(), TransportError> {
+    let said = |e: &dyn std::fmt::Display| TransportError::Said(e.to_string());
     send.write_all(&frame::encode(message).map_err(|e| said(&e))?).await.map_err(|e| said(&e))
 }

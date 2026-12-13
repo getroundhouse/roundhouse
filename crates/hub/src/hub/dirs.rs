@@ -10,7 +10,7 @@ pub(crate) struct HubDirs {
     pub(crate) worker_logs: PathBuf,
     pub(crate) cache_file: PathBuf,
     pub(crate) data: PathBuf,
-    /// The clients the hub admits by their keys, as `dialing::client_list` says.
+    /// The clients the hub admits by their keys, as `hub_endpoint::client_list` says.
     pub(crate) client_list: PathBuf,
     pub(crate) browser: Option<HubChrome>,
 }

@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use client_endpoint::Connection;
-use dialing::{LOOPBACK_PORTS, Ports};
+use connection_iroh::Connection;
+use hub_endpoint::{LOOPBACK_PORTS, Ports};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, Ticket, TicketSecret, WorkerTicket};
 use protocol::model::InstanceId;

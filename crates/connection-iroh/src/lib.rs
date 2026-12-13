@@ -1,0 +1,11 @@
+//! Transport shared by all three endpoints. Each endpoint decides who may connect and how to admit them.
+
+pub mod address_file;
+mod error;
+mod frames;
+mod transport;
+
+pub use error::TransportError;
+pub use frames::{read_frame, write_frame};
+pub use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
+pub use transport::{direct_address, loopback_only, no_relay_transport, relay_url, remote_key};

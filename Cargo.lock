@@ -2069,7 +2069,8 @@ version = "0.1.0"
 dependencies = [
  "client-core",
  "client-endpoint",
- "dialing",
+ "connection-iroh",
+ "hub-endpoint",
  "protocol",
  "serde",
  "serde_json",
@@ -2082,10 +2083,9 @@ name = "client-endpoint"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "connection-iroh",
  "iroh",
  "protocol",
- "serde",
- "serde_json",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -2309,6 +2309,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
+]
+
+[[package]]
+name = "connection-iroh"
+version = "0.1.0"
+dependencies = [
+ "iroh",
+ "protocol",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -3041,11 +3053,12 @@ dependencies = [
  "computer",
  "computer-helper",
  "computer-helper-standin",
+ "connection-iroh",
  "daemon-for-tests",
- "dialing",
  "fake-claude",
  "flume",
  "hub",
+ "hub-endpoint",
  "libc",
  "local-hub",
  "logging",
@@ -3063,6 +3076,7 @@ dependencies = [
  "waiting",
  "windows-resources",
  "worker",
+ "worker-endpoint",
 ]
 
 [[package]]
@@ -3070,14 +3084,14 @@ name = "daemon-for-tests"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "client-endpoint",
+ "connection-iroh",
  "daemon",
- "dialing",
  "hub",
  "process",
  "protocol",
  "tokio",
  "worker",
+ "worker-endpoint",
 ]
 
 [[package]]
@@ -3368,25 +3382,6 @@ dependencies = [
  "windows-sys 0.61.2",
  "worker",
  "written-counts",
-]
-
-[[package]]
-name = "dialing"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "client-endpoint",
- "iroh",
- "iroh-relay",
- "parking_lot",
- "private-files",
- "protocol",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -6390,13 +6385,14 @@ dependencies = [
  "client-core",
  "client-dial",
  "client-endpoint",
- "dialing",
+ "connection-iroh",
  "environment-printer",
  "fastrand",
  "fetching",
  "flate2",
  "github",
  "hub",
+ "hub-endpoint",
  "iroh-relay",
  "jiff 1.1.0",
  "libc",
@@ -6424,6 +6420,25 @@ dependencies = [
  "uuid",
  "waiting",
  "windows-sys 0.61.2",
+ "worker-endpoint",
+]
+
+[[package]]
+name = "hub-endpoint"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "client-endpoint",
+ "connection-iroh",
+ "iroh",
+ "private-files",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7853,7 +7868,8 @@ dependencies = [
  "client-core",
  "client-dial",
  "client-endpoint",
- "dialing",
+ "connection-iroh",
+ "hub-endpoint",
  "libc",
  "logging",
  "parking_lot",
@@ -17897,6 +17913,21 @@ dependencies = [
  "uuid",
  "waiting",
  "worker",
+]
+
+[[package]]
+name = "worker-endpoint"
+version = "0.1.0"
+dependencies = [
+ "connection-iroh",
+ "hub-endpoint",
+ "iroh",
+ "iroh-relay",
+ "parking_lot",
+ "protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

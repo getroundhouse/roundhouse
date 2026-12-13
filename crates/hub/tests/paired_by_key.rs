@@ -63,9 +63,9 @@ impl Asking {
     async fn ask(&mut self, request: ClientRequest) -> ReplyOutcome {
         let id = self.next;
         self.next += 1;
-        client_endpoint::write_frame(&mut self.dialed.send, &ClientFrame { id, request }).await.unwrap();
+        connection_iroh::write_frame(&mut self.dialed.send, &ClientFrame { id, request }).await.unwrap();
         loop {
-            let frame: HubFrame = tokio::time::timeout(WITHIN, client_endpoint::read_frame(&mut self.dialed.recv))
+            let frame: HubFrame = tokio::time::timeout(WITHIN, connection_iroh::read_frame(&mut self.dialed.recv))
                 .await
                 .expect("the hub answered")
                 .unwrap();
@@ -193,7 +193,7 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
 async fn the_device_list_holds_only_those_that_paired() {
     let running = Running::start().await;
     let own = ClientKey::make();
-    dialing::client_list::add(&running.paths.authorized_clients, &own.public(), "desktop").unwrap();
+    hub_endpoint::client_list::add(&running.paths.authorized_clients, &own.public(), "desktop").unwrap();
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     let id = device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();

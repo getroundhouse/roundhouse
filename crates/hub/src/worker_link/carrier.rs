@@ -9,7 +9,7 @@ use crate::child_process::ChildProcess;
 /// a local worker that doesn't dial.
 pub(crate) enum Carrier {
     Command(ChildProcess),
-    Dialed(client_endpoint::Connection),
+    Dialed(connection_iroh::Connection),
     InMemory { stop: watch::Sender<bool>, ended: watch::Receiver<bool> },
 }
 

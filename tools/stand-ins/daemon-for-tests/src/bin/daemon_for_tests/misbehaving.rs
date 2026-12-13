@@ -13,14 +13,14 @@
 use std::ffi::OsStr;
 use std::path::PathBuf;
 
-use client_endpoint::{read_frame, write_frame};
-use dialing::WorkerEndpoint;
+use connection_iroh::{read_frame, write_frame};
 use process::testing::TestProcess;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::WorkerTicket;
 use protocol::worker::{
     HelloReply, RunningAgentsReply, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+use worker_endpoint::WorkerEndpoint;
 
 /// Let the daemon detach the worker as usual. Only the worker itself takes the ticket.
 pub(super) fn run_if_asked() -> anyhow::Result<bool> {
@@ -76,7 +76,7 @@ async fn misbehave(ticket: &WorkerTicket, how: &str, state_dir: &std::path::Path
 async fn answer_dropping_once(
     endpoint: &WorkerEndpoint,
     secret: &protocol::dialing::TicketSecret,
-    mut admitted: dialing::Admitted,
+    mut admitted: worker_endpoint::Admitted,
 ) {
     let mut dropped = false;
     loop {
@@ -115,7 +115,7 @@ async fn answer_dropping_once(
     clippy::disallowed_methods,
     reason = "the pace a test's stand-in looks for the file that tells it to go quiet"
 )]
-async fn answer_until_quiet(mut admitted: dialing::Admitted, state_dir: &std::path::Path) {
+async fn answer_until_quiet(mut admitted: worker_endpoint::Admitted, state_dir: &std::path::Path) {
     let connection = admitted.connection.clone();
     let quiet = state_dir.join("go-quiet");
     tokio::spawn(async move {

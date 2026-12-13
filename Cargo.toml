@@ -9,7 +9,9 @@ members = [
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
-    "crates/dialing",
+    "crates/connection-iroh",
+    "crates/hub-endpoint",
+    "crates/worker-endpoint",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
@@ -89,7 +91,9 @@ default-members = [
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
-    "crates/dialing",
+    "crates/connection-iroh",
+    "crates/hub-endpoint",
+    "crates/worker-endpoint",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
@@ -169,7 +173,9 @@ agents = { path = "crates/agents" }
 providers = { path = "crates/providers" }
 client-dial = { path = "crates/client-dial" }
 client-endpoint = { path = "crates/client-endpoint" }
-dialing = { path = "crates/dialing" }
+connection-iroh = { path = "crates/connection-iroh" }
+hub-endpoint = { path = "crates/hub-endpoint" }
+worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
 github = { path = "crates/github" }
 tool-sign-in = { path = "crates/tool-sign-in" }

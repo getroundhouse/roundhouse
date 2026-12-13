@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use dialing::{Clients, HubEndpoint, Ports, Relays};
+use hub_endpoint::{Clients, HubEndpoint, Ports, Relays};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, LOOPBACK_WORKER_ENDPOINT_FILE, WORKER_ENDPOINT_FILE};
@@ -32,7 +32,7 @@ struct OneEndpoint {
     relays: Relays,
     ports: Ports,
     address_file: Option<PathBuf>,
-    /// The clients it admits, as `dialing::client_list` says.
+    /// The clients it admits, as `hub_endpoint::client_list` says.
     clients: Clients,
     bound: OnceCell<Arc<HubEndpoint>>,
 }
@@ -86,14 +86,14 @@ impl Endpoints {
                 );
                 if let Some(file) = &one.address_file {
                     // A worker that can't read it still dials where its ticket says, as it did before.
-                    if let Err(e) = dialing::address_file::write(file, &bound.address().await) {
+                    if let Err(e) = hub_endpoint::address_file::write(file, &bound.address().await) {
                         warn!(name: "endpoint.address_unwritten", error = %e, "Couldn't write where the hub's loopback endpoint is");
                     }
                 }
                 let (store, arrivals, refusing) = (self.store.clone(), self.arrivals.clone(), self.refusing.clone());
                 let clients = self.clients.clone();
                 tokio::spawn(super::admitting::admit(bound.clone(), endpoint, store, arrivals, refusing, clients));
-                Ok::<_, dialing::DialError>(bound)
+                Ok::<_, hub_endpoint::EndpointError>(bound)
             })
             .await
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))

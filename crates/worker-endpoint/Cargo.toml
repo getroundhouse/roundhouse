@@ -1,0 +1,23 @@
+[package]
+name = "worker-endpoint"
+description = "How a worker reaches its hub over iroh and presents the ticket that admits it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+connection-iroh.workspace = true
+iroh.workspace = true
+parking_lot.workspace = true
+protocol.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+hub-endpoint.workspace = true
+iroh-relay = { workspace = true, features = ["server"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
