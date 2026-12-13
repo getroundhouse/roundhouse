@@ -1,0 +1,180 @@
+use std::fs;
+
+use serde_json::{Value, json};
+
+use super::bench::{Bench, SPEAKS, each, floors, refused, these};
+use crate::release::feed::{UPDATES_FROM, WORKER_VERSIONS, text, version_of};
+use crate::release::{Floors, merge};
+
+/// What each of the published feed's packages says in `field`, by its release and whether it's whole.
+fn said(bench: &Bench, field: &str) -> Vec<(String, String, Option<Value>)> {
+    let of = |asset: &Value| {
+        let (version, kind) = (version_of(asset).unwrap(), text(asset, "Type").unwrap());
+        (version.to_owned(), kind.to_owned(), asset.get(field).cloned())
+    };
+    bench.assets().iter().map(of).collect()
+}
+
+fn speaks(oldest: u64, newest: u64) -> Value {
+    json!({ "oldest": oldest, "newest": newest })
+}
+
+#[test]
+fn a_release_s_full_package_says_which_worker_versions_its_hub_speaks() {
+    each(|bench| {
+        bench.release("0.1.1");
+        bench.release_of("0.1.2", 10, &floors((4, 5), None));
+
+        let expected = [
+            ("0.1.1".to_owned(), "Full".to_owned(), Some(speaks(3, 4))),
+            ("0.1.2".to_owned(), "Full".to_owned(), Some(speaks(4, 5))),
+            ("0.1.2".to_owned(), "Delta".to_owned(), None),
+        ];
+        assert_eq!(said(bench, WORKER_VERSIONS), expected);
+    });
+}
+
+#[test]
+fn the_last_release_before_each_break_stays_as_its_full_package() {
+    each(|bench| {
+        for (version, oldest) in [("0.1.1", 3), ("0.1.2", 3), ("0.1.3", 4), ("0.1.4", 4), ("0.1.5", 5), ("0.1.6", 5)] {
+            bench.release_of(version, 2, &floors((oldest, oldest + 1), None));
+        }
+
+        // 0.1.2's hub is the newest that speaks workers of protocol 3, and 0.1.4's the newest that speaks 4.
+        let kept = [
+            ("0.1.2", "Full"),
+            ("0.1.4", "Full"),
+            ("0.1.5", "Delta"),
+            ("0.1.5", "Full"),
+            ("0.1.6", "Delta"),
+            ("0.1.6", "Full"),
+        ];
+        assert_eq!(bench.published(), these(&kept));
+        for (version, kind) in [("0.1.1", "Full"), ("0.1.2", "Delta"), ("0.1.3", "Full"), ("0.1.4", "Delta")] {
+            assert!(!bench.in_bucket(&bench.package_name(version, kind)).exists(), "{version} {kind}");
+        }
+        bench.assert_packages_match();
+    });
+}
+
+#[test]
+fn a_release_whose_hub_can_t_talk_to_the_newest_one_s_workers_is_refused() {
+    each(|bench| {
+        bench.release("0.1.1");
+        let run = bench.packed("0.1.2");
+
+        let merged = merge(&run, "0.1.2", 10, &floors((5, 6), None));
+
+        refused(merged, "0.1.2's hub doesn't speak workers of protocol 4, which 0.1.1's do");
+        assert_eq!(bench.published(), these(&[("0.1.1", "Full")]));
+    });
+}
+
+#[test]
+fn what_a_build_says_of_its_floors_is_used_only_as_a_range_and_a_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("worker-versions.json");
+    let read = |said: &str| {
+        fs::write(&path, said).unwrap();
+        Floors::read(&path)
+    };
+
+    assert_eq!(read("{\"oldest\":3,\"newest\":4}\n").unwrap(), floors(SPEAKS, None));
+    let with_a_floor = read("{\"oldest\":3,\"newest\":4,\"updatesFrom\":\"0.1.300\"}\n").unwrap();
+    assert_eq!(with_a_floor, floors(SPEAKS, Some("0.1.300")));
+    for wrong in [
+        r#"{"oldest":4,"newest":3}"#,
+        r#"{"newest":4}"#,
+        r#"{"oldest":"3","newest":4}"#,
+        r#"{"oldest":true,"newest":4}"#,
+        r#"{"oldest":0,"newest":4}"#,
+        r#"{"oldest":3.5,"newest":4}"#,
+        r#"{"oldest":3,"newest":4,"more":5}"#,
+        r#"{"oldest":3,"newest":4,"updatesFrom":"0.1"}"#,
+        r#"{"oldest":3,"newest":4,"updatesFrom":"0.1.x"}"#,
+        r#"{"oldest":3,"newest":4,"updatesFrom":300}"#,
+        r#"{"oldest":3,"newest":4,"updatesFrom":null}"#,
+        "[3,4]",
+        "",
+    ] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+    let missing = dir.path().join("missing.json");
+    refused(Floors::read(&missing), &format!("worker versions the build speaks from {}", missing.display()));
+}
+
+#[test]
+fn a_release_s_full_package_says_the_oldest_release_it_updates_from_if_it_says_one() {
+    each(|bench| {
+        // A floor can be no newer than 0.1.1, the last whose hub doesn't speak workers of 5.
+        bench.release_of("0.1.1", 10, &floors((3, 4), None));
+        bench.release_of("0.1.2", 10, &floors((4, 5), None));
+        bench.release_of("0.1.3", 10, &floors((5, 6), Some("0.1.1")));
+
+        let mut fulls = said(bench, UPDATES_FROM);
+        fulls.retain(|(_, kind, _)| kind == "Full");
+        let expected = [
+            ("0.1.1".to_owned(), "Full".to_owned(), None),
+            ("0.1.2".to_owned(), "Full".to_owned(), None),
+            ("0.1.3".to_owned(), "Full".to_owned(), Some(json!("0.1.1"))),
+        ];
+        assert_eq!(fulls, expected);
+    });
+}
+
+#[test]
+fn the_newest_release_of_each_floor_stays_as_its_full_package() {
+    each(|bench| {
+        for (version, oldest, updates_from) in [
+            ("0.1.1", 3, None),
+            ("0.1.2", 3, None),
+            ("0.1.3", 4, None),
+            ("0.1.4", 4, None),
+            ("0.1.5", 5, None),
+            ("0.1.6", 5, Some("0.1.2")),
+        ] {
+            bench.release_of(version, 1, &floors((oldest, oldest + 1), updates_from));
+        }
+
+        // 0.1.2's hub is the newest that speaks workers of protocol 3, and 0.1.4's the newest that speaks 4. 0.1.5 is
+        // the newest of 5 that updates from any release, which an app on one before 0.1.2 steps to, and 0.1.6 the
+        // newest that updates from 0.1.2.
+        let kept = [("0.1.2", "Full"), ("0.1.4", "Full"), ("0.1.5", "Full"), ("0.1.6", "Delta"), ("0.1.6", "Full")];
+        assert_eq!(bench.published(), these(&kept));
+        bench.assert_packages_match();
+    });
+}
+
+#[test]
+fn a_release_whose_floor_the_feed_doesn_t_keep_to_step_to_is_refused() {
+    each(|bench| {
+        for version in ["0.1.1", "0.1.2"] {
+            bench.release_keeping(version, 1);
+        }
+        for floor in ["0.1.1", "0.1.3"] {
+            let run = bench.packed("0.1.3");
+
+            let merged = merge(&run, "0.1.3", 10, &floors((4, 5), Some(floor)));
+
+            refused(merged, &format!("the feed doesn't keep {floor} for apps to step to"));
+        }
+        assert_eq!(bench.published(), these(&[("0.1.2", "Delta"), ("0.1.2", "Full")]));
+    });
+}
+
+#[test]
+fn a_floor_newer_than_the_last_release_before_the_oldest_workers_is_refused() {
+    each(|bench| {
+        bench.release_of("0.1.1", 10, &floors((3, 4), None));
+        bench.release_of("0.1.2", 10, &floors((4, 5), None));
+        let run = bench.packed("0.1.3");
+
+        // Only an app whose hub runs workers of 5 takes 0.1.3, and 0.1.1's hub runs none, so it updates from 0.1.1.
+        let past = merge(&run, "0.1.3", 10, &floors((5, 6), Some("0.1.2")));
+
+        refused(past, "past the last release whose hub doesn't speak workers of protocol 5");
+        let run = bench.packed("0.1.3");
+        merge(&run, "0.1.3", 10, &floors((5, 6), Some("0.1.1"))).unwrap();
+    });
+}

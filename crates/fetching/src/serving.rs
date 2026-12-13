@@ -17,6 +17,14 @@ pub struct Reply {
 }
 
 impl Reply {
+    /// The same answer with its length still said, and nothing after its headers.
+    fn without_body(mut self) -> Self {
+        self.claimed_bytes = Some(self.claimed_bytes.unwrap_or(self.body.len()));
+        self.body = Vec::new();
+        self.held = None;
+        self
+    }
+
     pub fn file(body: impl Into<Vec<u8>>) -> Self {
         Self::new("200 OK", Vec::new(), body.into())
     }
@@ -141,6 +149,8 @@ pub fn serve(paths: Vec<(String, Vec<Reply>)>) -> io::Result<Server> {
                     }
                     None => Reply::new("404 Not Found", Vec::new(), Vec::new()),
                 };
+                // A HEAD is answered with what the file's headers would be, and no body.
+                let reply = if request.starts_with("HEAD ") { reply.without_body() } else { reply };
                 log.lock().push(Event::Asked(path.clone()));
                 whole.lock().push(request);
                 let _ = answer(&mut stream, &reply, || log.lock().push(Event::Released(path)));

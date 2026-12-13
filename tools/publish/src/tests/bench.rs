@@ -25,14 +25,18 @@ pub(super) struct Bench {
 }
 
 /// A bucket whose connection drops as a run uploads one object.
-pub(super) struct Dropping<'a> {
-    pub(super) bucket: Folder,
-    pub(super) at: &'a str,
+pub(crate) struct Dropping<'a> {
+    pub(crate) bucket: Folder,
+    pub(crate) at: &'a str,
 }
 
 impl Store for Dropping<'_> {
     fn get(&self, key: &str) -> anyhow::Result<Option<Vec<u8>>> {
         self.bucket.get(key)
+    }
+
+    fn size(&self, key: &str) -> anyhow::Result<Option<u64>> {
+        self.bucket.size(key)
     }
 
     fn put(&self, key: &str, from: &Path, content_type: &str) -> anyhow::Result<()> {
