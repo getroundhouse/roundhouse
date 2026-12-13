@@ -144,12 +144,13 @@ fn commits_are_by_the_credentials_identity_while_it_has_one() {
 
     let as_the_bot = machine.commit(&repo);
     machine.files.write(&Handed::Account(ada())).unwrap();
-    let as_ada = (machine.commit(&repo), machine.identity().exists());
+    let as_ada = machine.commit(&repo);
     machine.files.write(&Handed::Account(installation())).unwrap();
     machine.files.write(&Handed::Blocked("Renew ada in Settings".into())).unwrap();
-    let blocked = (machine.commit(&repo), machine.identity().exists());
+    let blocked = machine.commit(&repo);
 
     assert_eq!(as_the_bot, by(BOT));
     let own = by("Grace Hopper <grace@example.com>");
-    assert_eq!((as_ada, blocked), ((own.clone(), false), (own, false)));
+    assert_eq!((as_ada, blocked), (own.clone(), own));
+    assert!(std::fs::read(machine.identity()).unwrap().is_empty());
 }

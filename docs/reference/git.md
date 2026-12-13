@@ -56,7 +56,7 @@ A worker's git config sets who commits are by only in a repository with a remote
 - **In a pattern, `*` matches no `/`, and `**` matches one only when it comes after a `/`.** So `git@github.com:**` matches none of GitHub's addresses, and `git@github.com:*/**` matches them all: an owner, then the rest.
 - **A worktree's remotes are its repository's,** so the condition holds in a worktree as it does in the checkout.
 - **A file included under the condition can't hold a remote's address.** Every git fails on one, as git 2.54 does.
-- **git passes over an include of a file that isn't there.** So removing the included file is enough to stop including it.
+- **git skips a missing include but can reject one that disappears as it reads the config.** On a Mac, git 2.54 reported a bad config line when the identity file disappeared between the check and the open. The worker atomically replaces it with an empty file when the credential has no identity or the account disconnects.
 
 ## A repository's variables
 
