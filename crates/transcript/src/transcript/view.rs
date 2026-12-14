@@ -47,6 +47,7 @@ pub struct Transcript {
     pub(super) texts: Texts,
     pub(super) selection: Selection,
     pub(super) list: TranscriptList,
+    pub(super) goal: Option<super::GoalInChat>,
     pub(super) _changes: Task<()>,
     pub(super) ticking: Option<Task<()>>,
     pub(super) outline: outline::Outline,
@@ -120,9 +121,8 @@ impl Transcript {
         let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
         references.follow_records(records.clone());
         let ticking = tick(&at_work, cx);
-        let approvals = RecordedApprovals::of(session);
         let model = Rc::new(RefCell::new(Model {
-            approvals,
+            approvals: RecordedApprovals::of(session),
             claims: session.agent_capabilities.clone(),
             tool_servers: records.snapshot().tool_server_names(&session.id),
             records: records.snapshot(),
@@ -149,6 +149,7 @@ impl Transcript {
             texts,
             selection,
             list,
+            goal: None,
             _changes: following,
             ticking,
             outline: outline::Outline::default(),
@@ -255,6 +256,9 @@ impl Transcript {
             let redrawn = crate::rows::redrawn_with(&self.log, changed);
             self.list.out_of_date(redrawn.clone());
             self.find_in_changes(redrawn, cx);
+        }
+        if events_changed {
+            self.locate_goal(cx);
         }
         if events_changed || changes.requests_fetched {
             self.follow_question(cx);

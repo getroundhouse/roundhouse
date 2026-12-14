@@ -4,7 +4,7 @@ use super::Claimed;
 use super::area::area;
 use super::calls::call::LineRange;
 use crate::event::EndedTask;
-use crate::model::{BranchName, CommitId};
+use crate::model::{BranchName, CommitId, MessageId};
 
 area! { "a turn";
     /// The agent stops what it's running, drops each prompt it hadn't taken, resolves each open request as cancelled,
@@ -86,6 +86,9 @@ pub enum OwnTurn {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Goal {
+    /// The final reply in the turn that blocked this goal, when the agent identifies it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<MessageId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<i64>,
     pub objective: String,
@@ -100,6 +103,28 @@ pub struct Goal {
     pub turns: Option<u32>,
 }
 
+/// What the agent achieved and spent, kept in the transcript after the chat moves on to another goal.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct GoalMet {
+    pub objective: String,
+    pub used_tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_seconds: Option<u64>,
+}
+
+impl From<&Goal> for GoalMet {
+    fn from(goal: &Goal) -> Self {
+        Self {
+            objective: goal.objective.clone(),
+            used_tokens: goal.used_tokens,
+            budget_tokens: goal.budget_tokens,
+            used_seconds: goal.used_seconds,
+        }
+    }
+}
+
 /// A control applies to the goal the person saw. A replacement can be created in the same second.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GoalTarget {
@@ -109,6 +134,11 @@ pub struct GoalTarget {
 }
 
 impl Goal {
+    /// Usage and the link to a reply can arrive separately without changing what a control applies to.
+    pub fn same_target(&self, other: &Self) -> bool {
+        self.created_at == other.created_at && self.status == other.status && self.objective == other.objective
+    }
+
     pub fn target(&self) -> GoalTarget {
         GoalTarget { created_at: self.created_at, objective: self.objective.clone(), status: self.status }
     }

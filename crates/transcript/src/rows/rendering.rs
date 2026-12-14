@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use around::{Around, Closes, asks_questions, denied, drawn_in_row};
 use client_core::session_log::{Row, SessionLog};
+use client_ui::goals;
 use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -13,7 +14,7 @@ use look::{LineText, MovingMarks, Typeset as _};
 use notices::{agent_exited, notice};
 use prompt::{Prompt, prompt_bubble};
 use protocol::attachment::Attachment;
-use protocol::capability::turns::OwnTurn;
+use protocol::capability::turns::{GoalMet, OwnTurn};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, PromptFrom, Seq};
 use protocol::prompt::Prompt as SentPrompt;
@@ -47,6 +48,7 @@ pub(crate) struct Shared {
     pub(crate) texts: Texts,
     pub(crate) selection: Selection,
     pub(crate) moving: MovingMarks,
+    pub(crate) goal: Option<crate::transcript::GoalInChat>,
 }
 
 impl Shared {
@@ -76,6 +78,9 @@ pub(crate) fn render_row(
     let drawn = render_row_inner(model, log, shared, item, window, cx)?;
     let m = model.borrow();
     if m.alone.is_none() {
+        if let Some(card) = shared.goal.as_ref().and_then(|goal| goal.in_row(ix, window, cx)) {
+            return Some(column(v_flex().w_full().child(card).child(drawn)).into_any_element());
+        }
         return Some(column(drawn).into_any_element());
     }
     // The subagent tab starts with what it was asked and ends with its report.
@@ -238,6 +243,7 @@ pub(super) fn render_event(
             failed_request::card(seq, failure, around, shared, find, window, cx)
         }
         EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
+        EventBody::GoalMet(goal) => goal_met(seq, goal, find, window, cx),
         EventBody::ModelRerouted(route) => super::reroute_line(seq, around.agent.as_deref(), route, window, cx),
         EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
             cache_rule::line(seq, *idle_ms, *read_tokens, *written_tokens, window, cx)
@@ -287,6 +293,14 @@ pub(super) fn render_event(
         | EventBody::ApprovalResolved { .. }
         | EventBody::Unknown => empty(),
     }
+}
+
+fn goal_met(seq: Seq, goal: &GoalMet, find: &FindLook, window: &Window, cx: &App) -> AnyElement {
+    let key = ItemKey::Event(seq, 0);
+    let marks = find.marks(&(key.clone(), find::Part::GoalMet), &goal.objective);
+    let objective = find::marked(goal.objective.clone().into(), &marks, &[], None);
+    let card = goals::met(objective, goal.into(), window, cx).id(find::Part::GoalMet.element(&key));
+    row().child(card).into_any_element()
 }
 
 /// What the hub wrote to tell the agent the person's answer to a proposal, or news of a follow, is drawn as a line

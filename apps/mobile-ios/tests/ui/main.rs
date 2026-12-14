@@ -11,6 +11,7 @@ mod flows;
 mod follows;
 #[cfg(target_os = "macos")]
 mod gallery;
+mod goals;
 mod reopening;
 mod steps;
 mod support;

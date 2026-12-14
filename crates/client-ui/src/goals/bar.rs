@@ -36,13 +36,16 @@ impl Bar {
             self.unsupported = None;
         }
         let offered = records.offers_goals(session);
-        let goal = records.goal(session);
+        let goal = records.goal(session).filter(|g| g.status != GoalStatus::Met);
         if !reconnected && self.goal.as_ref() == goal && self.offered == offered {
             return false;
         }
         self.offered = offered;
-        let changed = self.goal.as_ref().map(|g| (&g.objective, g.created_at, g.status))
-            != goal.map(|g| (&g.objective, g.created_at, g.status));
+        let changed = match (&self.goal, goal) {
+            (Some(old), Some(new)) => !old.same_target(new),
+            (None, None) => false,
+            _ => true,
+        };
         if changed {
             self.failed = None;
             self.open = goal.is_some_and(|g| g.status != GoalStatus::Active);

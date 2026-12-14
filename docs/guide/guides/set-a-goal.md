@@ -10,7 +10,7 @@ In a Codex chat, leave Plan mode and type `/goal` followed by what you want done
 /goal Show PR status at both sidebar widths without covering the branch name.
 ```
 
-The goal stays above the composer. If Codex sets a goal, it appears there too. A chat has one goal at a time. Clear it before setting another. Send files in a separate prompt.
+A running goal stays above the composer. If Codex sets a goal, it appears there too. A chat has one goal at a time. To replace an unfinished goal, clear it first. Send files in a separate prompt.
 
 ![The goal stays above the task list and queued prompts](../../spec/screens/goal-steps.png)
 
@@ -20,7 +20,15 @@ Open the goal or type `/goal` on its own to read the full objective and see how 
 
 [Steer](steer-or-queue.md#steer) to correct course while Codex works. [Queue](steer-or-queue.md#queue) a prompt to send it in a separate turn. The next queued prompt goes through when the chat is ready, even if the goal is still open.
 
-When Codex reports **Goal met**, you can check the total time and tokens used, then dismiss the summary.
+When Codex needs your help, **Goal blocked** appears below the reply that explains what it needs. If you scroll away, choose **Review** above the composer to return to the reply and the goal. Give Codex what it needs, then choose **Resume goal**.
+
+![A blocked goal below the reply, with Clear goal and Resume goal](../../spec/screens/goal-blocked.png)
+
+If Roundhouse can’t identify the reply that explains a blocked goal, the goal stays above the composer.
+
+When Codex reports **Goal met**, the objective, time and tokens used stay in the transcript below the final reply. You can start another goal right away with `/goal`.
+
+![A completed goal below the final reply](../../spec/screens/goal-met.png)
 
 ## Pause or stop
 

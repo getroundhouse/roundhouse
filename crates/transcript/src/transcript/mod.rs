@@ -4,6 +4,8 @@ mod answers;
 mod drawing;
 mod events;
 mod find;
+mod goals;
+pub(crate) use goals::GoalInChat;
 mod heard;
 mod model;
 mod outline;

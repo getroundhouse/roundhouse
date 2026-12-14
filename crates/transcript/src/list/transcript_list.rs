@@ -100,6 +100,10 @@ impl TranscriptList {
         self.state.borrow().reading()
     }
 
+    pub(crate) fn below_view(&self, row: usize) -> bool {
+        row >= self.state.borrow().shown.end
+    }
+
     pub(crate) fn shows(&self, row: usize) -> bool {
         self.state.borrow().shown.contains(&row)
     }

@@ -2,6 +2,7 @@ use client_ui::goals::Effect;
 use gpui_kit::{AnyElement, Context, Window};
 use protocol::client::agent::SessionGoal;
 use protocol::model::SessionId;
+use transcript::Transcript;
 
 use super::{PaneEvent, WorkspacePane};
 
@@ -10,7 +11,9 @@ impl WorkspacePane {
         let id = self.active.as_ref()?;
         let bar = &self.chats.get(id)?.goal;
         let (id, this) = (id.clone(), cx.weak_entity());
-        bar.heading(
+        Transcript::goal_heading(
+            &self.transcript()?,
+            bar,
             &self.composer.read(cx).value(),
             self.hub != super::composer::Hub::Away,
             move |action, window, cx| {
@@ -40,7 +43,12 @@ impl WorkspacePane {
         match effect {
             Effect::Nothing => {}
             Effect::Error(message) => cx.emit(PaneEvent::Error(message.into())),
-            Effect::Empty => self.emptied_by_sending(window, cx),
+            Effect::Empty => {
+                if let Some(chat) = self.transcript() {
+                    chat.update(cx, Transcript::review_goal);
+                }
+                self.emptied_by_sending(window, cx);
+            }
             Effect::Ask(change) => {
                 let id = id.clone();
                 let text = self.composer.read(cx).text().to_string();

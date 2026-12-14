@@ -23,6 +23,7 @@ impl Transcript {
             texts: self.texts.clone(),
             selection: self.selection.clone(),
             moving: self.moving.clone(),
+            goal: self.goal.clone(),
         };
         let tail = self.list.row_count().saturating_sub(1);
         move |ix, window, cx| crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)
@@ -57,7 +58,7 @@ impl Render for Transcript {
         let bar = self.find_bar(cx);
         let review = self.review_image(room_under, cx);
         let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar).children(review);
-        with_step_keys(self.selection.with_keys(chat), cx)
+        with_step_keys(self.selection.with_keys(self.follow_goal(chat)), cx)
     }
 }
 

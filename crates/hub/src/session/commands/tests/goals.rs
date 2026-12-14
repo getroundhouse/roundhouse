@@ -51,7 +51,10 @@ async fn goal_changes_reach_the_agent_and_only_the_current_run_reports_the_resul
         used_tokens: 8,
         used_seconds: Some(2),
         turns: None,
+        reply: None,
     };
+    assert_eq!(report(run, Some(goal.clone())).await, Some(Some(goal.clone())));
+    let goal = Goal { status: GoalStatus::Blocked, reply: Some("reply".into()), ..goal };
     assert_eq!(report(run, Some(goal.clone())).await, Some(Some(goal.clone())));
     assert_eq!(report(RunId::new(900), None).await, Some(Some(goal.clone())));
     hub.session_goal(live.id.clone(), GoalChange::Clear { target: goal.target() }).await.unwrap();

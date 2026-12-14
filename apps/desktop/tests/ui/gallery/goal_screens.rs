@@ -2,6 +2,7 @@
 
 use look::Region;
 use protocol::fixtures::observed;
+use protocol::model::SessionStatus;
 use protocol::prompt::Prompt;
 use spec_screens::chats;
 use test_hub::TestHub;
@@ -9,9 +10,10 @@ use test_hub::TestHub;
 use super::frame::{Frame, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::{chat_servers, conversation, queued, streaming};
+use super::worlds::{chat_servers, chat_world, conversation, queued, streaming};
 
 const FRAME: Frame = Frame::Around(Part::Region(Region::Goal), &[Part::Region(Region::Composer)]);
+const CHAT: Frame = Frame::Transcript(&[Part::Region(Region::Composer)]);
 const SELECT: &[Step] = &[Step::Select(FOCUS)];
 const OPEN: &[Step] = &[Step::Select(FOCUS), Step::Click("open-goal"), Step::MoveAway];
 
@@ -33,6 +35,9 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::Click("steps-toggle"), Step::MoveAway],
     },
     Screen { name: "goal-detailsboth", hub: Some(both), frame: FRAME, steps: OPEN },
+    Screen { name: "goal-blocked", hub: Some(blocked), frame: CHAT, steps: SELECT },
+    Screen { name: "goal-review", hub: Some(review), frame: CHAT, steps: SELECT },
+    Screen { name: "goal-met", hub: Some(met), frame: CHAT, steps: SELECT },
     Screen { name: "goal-long", hub: Some(long), frame: FRAME, steps: SELECT },
 ];
 
@@ -44,6 +49,21 @@ fn draft() -> TestHub {
 
 fn active() -> TestHub {
     with_goal(streaming(), chats::goal())
+}
+
+fn blocked() -> TestHub {
+    let (events, goal) = chats::blocked_goal();
+    with_goal(chat_world(SessionStatus::Idle, events), goal)
+}
+
+fn review() -> TestHub {
+    let (events, goal) = chats::goal_to_review();
+    with_goal(chat_world(SessionStatus::Idle, events), goal)
+}
+
+fn met() -> TestHub {
+    let (events, goal) = chats::met_goal();
+    with_goal(chat_world(SessionStatus::Idle, events), goal)
 }
 
 fn with_goal(hub: TestHub, goal: protocol::capability::turns::Goal) -> TestHub {

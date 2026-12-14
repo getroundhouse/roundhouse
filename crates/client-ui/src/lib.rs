@@ -35,6 +35,6 @@ pub use needs_updating::{NeedsUpdating, needs_updating};
 pub use signal::{chat_signal, mark_row, recorded_work, sign, work, work_not_known, workspace_signal};
 pub use stations::Station;
 pub use status_box::{Action, StatusBox, Tone};
-pub use transcript_card::{Response, TranscriptCard};
+pub use transcript_card::{CardLocation, CardReview, Response, TranscriptCard};
 pub use workspace_menu::{Choose, WorkspaceMenu, marking_and_renaming};
 pub use workspace_popover::WorkspaceDetails;

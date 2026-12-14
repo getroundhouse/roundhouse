@@ -36,7 +36,7 @@ fn start() -> Part {
             example("Codex has taken the goal", "active", 776, GoalView::Active),
             example("Codex declined it", "start-failed", 776, GoalView::StartFailed),
         ]),
-        says("An empty /goal opens the current goal or waits for an objective. Clear the current goal before starting another."),
+        says("An empty /goal opens the current goal or waits for an objective. Clear an unfinished goal before starting another."),
         says("Show a goal when the agent can report its state and changes. Offer only the controls the agent supports."),
     ])
 }
@@ -139,9 +139,9 @@ pub fn goals() -> Board {
                     card("met-card", 848, GoalCard::Met),
                     says("Revisit satin in the colour foundations. Compare the same icon in copper, soft amber and green at both sizes to decide when a highlight helps."),
                 ]),
-                example("When the reply is unknown", "met", 776, GoalView::Met),
+                part("In the transcript").of([screen("goal-met").id("met")]),
             ]),
-            says("Show the final usage with the goal. Dismiss hides the summary and leaves the reply in place."),
+            says("Keep the objective and final usage in the transcript. The next /goal starts fresh without asking the person to clear the last one."),
         ]),
         section("On the phone").id("handheld").of([
             says("The goal travels with the chat. Tap the line for its details, or the pause or play button to act directly."),

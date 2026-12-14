@@ -49,6 +49,7 @@ pub(crate) enum Part {
     Link(u32),
     FoundPath(u32),
     FoundLines(u32),
+    GoalMet,
     TurnError,
     FailedRequest,
     /// What the agent last printed before it stopped unexpectedly.
@@ -92,6 +93,7 @@ impl Part {
             Part::Link(n) => return Cow::Owned(format!("link-{n}")),
             Part::FoundPath(n) => return Cow::Owned(format!("found-path-{n}")),
             Part::FoundLines(n) => return Cow::Owned(format!("found-lines-{n}")),
+            Part::GoalMet => "goal-met",
             Part::TurnError => "turn-error",
             Part::FailedRequest => "failed-request",
             Part::Exit => "exit",

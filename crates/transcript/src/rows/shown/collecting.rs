@@ -117,6 +117,7 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
                 of_block(block, drawing, gather);
             }
         }
+        EventBody::GoalMet(goal) => gather.plain(&ItemKey::Event(seq, 0), Part::GoalMet, &goal.objective),
         EventBody::Notice { message, .. } => gather.written(&ItemKey::Event(seq, 0), Part::Notice, message),
         // One said in a later failure's card is the same failure, so only the card's words are found.
         EventBody::RequestFailed { failure, .. } if !around.failures.in_a_later_card() => {

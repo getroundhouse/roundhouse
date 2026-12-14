@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 
 use protocol::capability::approvals::{ApprovalMode, Request};
 use protocol::capability::calls::Call;
-use protocol::model::{ApprovalId, Seq, SubagentId, ToolUseId};
+use protocol::model::{ApprovalId, MessageId, Seq, SubagentId, ToolUseId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -115,6 +115,9 @@ pub(super) struct PendingPrompt {
 pub(super) struct Conversation {
     pub(super) thread: Option<ThreadId>,
     pub(super) goal: Option<protocol::capability::turns::Goal>,
+    pub(super) pending_completion: Option<protocol::capability::turns::GoalMet>,
+    pub(super) blocked_turn: Option<TurnId>,
+    pub(super) reply_id: Option<MessageId>,
     pub(super) turn: Option<TurnId>,
     /// Set under the same lock that clears `turn`, so a turn that ended before `turn/start`'s caller got the answer
     /// isn't taken back as the active one.
@@ -143,6 +146,9 @@ impl Conversation {
         Self {
             thread: None,
             goal: None,
+            pending_completion: None,
+            blocked_turn: None,
+            reply_id: None,
             turn: None,
             last_ended: None,
             held_end: None,
@@ -165,6 +171,8 @@ impl Conversation {
     pub(super) fn started(&mut self, id: TurnId) -> Option<Seq> {
         self.turn = Some(id.clone());
         self.reply = None;
+        self.reply_id = None;
+        self.blocked_turn = None;
         self.retries = 0;
         self.plan = None;
         let Some(asked) = self.compaction.as_mut().filter(|asked| asked.turn.is_none()) else {

@@ -11,7 +11,11 @@ use test_hub::TestHub;
 use crate::support::{one_chat, open_on_the_chat};
 
 fn codex() -> (TestHub, SessionId) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, chats::finished());
+    codex_with(chats::finished())
+}
+
+fn codex_with(events: Vec<protocol::event::EventBody>) -> (TestHub, SessionId) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let agent = agents::descriptions().into_iter().find(|a| a.kind == AgentKind::Codex).unwrap();
     hub.update_session(&chat, |session| {
         session.agent = AgentKind::Codex;
@@ -80,11 +84,7 @@ fn the_goal_and_steps_open_independently_and_the_agent_reports_the_result(cx: &m
     ui.wait("resume asked", |_| asked.count("session_goal") == 2);
     assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
     show(GoalStatus::Met);
-    ui.wait("summary", |ui| ui.on("dismiss-goal"));
-    ui.click("dismiss-goal");
-    ui.wait("clear", |_| asked.count("session_goal") == 3);
-    assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "clear");
-    hub.observe(observed::goal(chat.clone(), None));
+    assert_eq!(asked.count("session_goal"), 2);
     ui.wait("only steps", |ui| !ui.has("goal") && ui.visible("steps-rows"));
 }
 
@@ -185,4 +185,89 @@ fn editing_a_prompt_into_a_goal_leaves_the_queue_editor_open(cx: &mut TestAppCon
     ui.press("enter");
     ui.wait("the same editor can save a prompt", |_| asked.last("session_change_queued").is_some());
     assert_eq!(asked.last("session_change_queued").unwrap()["text"], "Edited");
+}
+
+#[gpui_kit::test]
+fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(cx: &mut TestAppContext) {
+    use gpui_kit::{ScrollDelta, point, px};
+    use protocol::fixtures::events::text;
+    let (mut events, mut goal) = chats::blocked_goal();
+    events.insert(events.len() - 2, text("earlier", &"Checking the sidebar.\n\n".repeat(60)));
+    let (hub, chat) = codex_with(events);
+    let asked = hub.asked();
+    let show = |goal: &protocol::capability::turns::Goal| hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
+    show(&goal);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the card under the reply", |ui| ui.visible("goal-card") && ui.on("resume-goal"));
+    assert!(!ui.has("goal") && !ui.has("review-goal"));
+
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(1200.0))));
+    ui.wait("the shortcut alone", |ui| ui.visible("review-goal") && !ui.visible("goal-card"));
+    ui.click("review-goal");
+    ui.wait("the card again", |ui| ui.visible("goal-card") && !ui.has("review-goal"));
+    ui.click("resume-goal");
+    ui.wait("resume", |_| asked.count("session_goal") == 1);
+    assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
+    goal.status = GoalStatus::Active;
+    goal.reply = None;
+    show(&goal);
+    ui.wait("the running goal", |ui| ui.visible("pause-goal") && !ui.has("goal-card"));
+}
+
+#[gpui_kit::test]
+fn a_completed_goal_stays_in_the_transcript_as_the_next_one_starts_and_finishes(cx: &mut TestAppContext) {
+    use protocol::event::EventBody;
+    use protocol::fixtures::events::{replied, text};
+    let (events, mut goal) = chats::met_goal();
+    let (hub, chat) = codex_with(events);
+    hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let first = "goal-met/event/4/0";
+    ui.wait("the first summary", |ui| ui.visible(first));
+    assert!(!ui.has("goal") && !ui.has("dismiss-goal") && !ui.has("clear-goal") && !ui.has("review-goal"));
+    ui.input("/goal Fix the build");
+    ui.press("enter");
+    ui.wait("a fresh goal", |ui| asked.count("session_goal") == 1 && ui.composer_text().is_empty());
+    let request = asked.last("session_goal").unwrap();
+    assert_eq!(request["change"]["action"], "start");
+    assert_eq!(request["change"]["objective"], "Fix the build");
+    goal.objective = "Fix the build".into();
+    goal.status = GoalStatus::Active;
+    hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
+    ui.wait("the running goal and previous summary", |ui| ui.visible("pause-goal") && ui.visible(first));
+
+    let mut last = ui.events().pop().unwrap();
+    let following = hub.following();
+    following.send_after(&mut last, text("verified", "The build passes."));
+    goal.status = GoalStatus::Met;
+    let met = following.send_after(&mut last, EventBody::GoalMet((&goal).into()));
+    following.send_after(&mut last, replied("The build passes.", 8, 0.02));
+    hub.observe(observed::goal(chat, None));
+    let second = format!("goal-met/event/{}/0", met.seq);
+    ui.wait("both summaries without a current goal", |ui| {
+        ui.visible(first) && ui.visible(second.clone()) && !ui.has("goal")
+    });
+    assert_eq!(asked.count("session_goal"), 1);
+    crate::finding::find(&mut ui, "without covering");
+    crate::finding::settle_with_the_match_in_view(&mut ui);
+}
+
+#[gpui_kit::test]
+fn slash_goal_finds_a_blocked_goal_above_the_latest_exchange(cx: &mut TestAppContext) {
+    let (events, goal) = chats::goal_to_review();
+    let (hub, chat) = codex_with(events);
+    let asked = hub.asked();
+    hub.observe(observed::goal(chat.clone(), Some(goal)));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the older reply needs help", |ui| ui.visible("review-goal"));
+    ui.input("/goal");
+    ui.press("enter");
+    ui.wait("clear on the blocked card", |ui| ui.visible("goal-card") && ui.on("clear-goal"));
+    ui.click("clear-goal");
+    ui.wait("clear", |_| asked.count("session_goal") == 1);
+    assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "clear");
+    hub.observe(observed::goal(chat, None));
+    ui.wait("the card is gone", |ui| !ui.has("goal-card") && !ui.has("goal") && !ui.has("review-goal"));
+    assert!(ui.assistant_text().contains("The badge fits"));
 }

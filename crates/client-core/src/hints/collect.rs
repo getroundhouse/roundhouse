@@ -207,11 +207,8 @@ impl HintCollector {
                 }
             }
             EventBody::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
-                if let Some(desc) = description {
-                    self.add_prose(desc);
-                }
-                if let Some(p) = prompt {
-                    self.add_prose(p);
+                for text in description.iter().chain(prompt) {
+                    self.add_prose(text);
                 }
                 *tool_events += 1;
             }
@@ -244,6 +241,7 @@ impl HintCollector {
             | EventBody::AgentCompacting { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
             | EventBody::ConversationStarted { .. }

@@ -1,6 +1,7 @@
 use client_ui::goals::Effect;
 use gpui_kit::{AnyElement, Context, Window};
 use protocol::client::agent::SessionGoal;
+use transcript::Transcript;
 
 use super::view::ChatView;
 
@@ -8,7 +9,9 @@ impl ChatView {
     pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = self.shown.as_ref()?;
         let (id, this) = (shown.session.id.clone(), cx.weak_entity());
-        shown.goal.heading(
+        Transcript::goal_heading(
+            &shown.transcript,
+            &shown.goal,
             &self.composer.read(cx).value(),
             self.hub.caught_up(),
             move |action, window, cx| {
@@ -37,7 +40,12 @@ impl ChatView {
         cx.notify();
         match effect {
             Effect::Nothing => {}
-            Effect::Empty => self.empty_goal(window, cx),
+            Effect::Empty => {
+                if let Some(shown) = &self.shown {
+                    shown.transcript.update(cx, Transcript::review_goal);
+                }
+                self.empty_goal(window, cx);
+            }
             Effect::Error(message) => self.say(message, cx),
             Effect::Ask(change) => {
                 let Some(id) = self.session().cloned() else { return };
