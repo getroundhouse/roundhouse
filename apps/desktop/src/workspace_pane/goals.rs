@@ -1,4 +1,4 @@
-use client_ui::goals::{Action, Effect};
+use client_ui::goals::Effect;
 use gpui_kit::{AnyElement, Context, Window};
 use protocol::client::agent::SessionGoal;
 use protocol::model::SessionId;
@@ -18,10 +18,7 @@ impl WorkspacePane {
                     if pane.active.as_ref() != Some(&id) {
                         return;
                     }
-                    let effect = pane.held(&id).goal.act(action, window, cx);
-                    if matches!(action, Action::Apply | Action::Cancel) && !matches!(effect, Effect::Error(_)) {
-                        pane.focus_composer(window, cx);
-                    }
+                    let effect = pane.held(&id).goal.act(action);
                     pane.goal_effect(&id, effect, window, cx);
                 });
             },
@@ -42,7 +39,6 @@ impl WorkspacePane {
         cx.notify();
         match effect {
             Effect::Nothing => {}
-            Effect::KeepDraft => self.keep_typed(true, cx),
             Effect::Error(message) => cx.emit(PaneEvent::Error(message.into())),
             Effect::Empty => self.emptied_by_sending(window, cx),
             Effect::Ask(change) => {

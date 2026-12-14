@@ -1,6 +1,6 @@
-// A chat’s goal above the composer.
+// A chat’s goal above the composer and in the transcript.
 use board::prelude::*;
-use client_ui::on_boards::GoalView;
+use client_ui::on_boards::{GoalCard, GoalView};
 
 fn heading(id: &str, width: u16, view: GoalView) -> Part {
     stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::goal_heading(view))])
@@ -10,9 +10,13 @@ fn example(title: &str, id: &str, width: u16, view: GoalView) -> Part {
     part(title).of([heading(id, width, view)])
 }
 
+fn card(id: &str, width: u16, state: GoalCard) -> Part {
+    stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::goal_card(state))])
+}
+
 fn placement() -> Part {
     section("In the chat").id("placement").of([
-        says("The goal stays in sight across turns. Its heading sits directly above the composer or above the tray when one is showing."),
+        says("A running goal stays in sight across turns. Its heading sits directly above the composer or above the tray when one is showing. A blocked or completed goal moves into the transcript beside the relevant reply."),
         says("The existing tray keeps its position and controls. A goal can run with no steps and no queued prompts."),
         across()
             .align(Align::Start)
@@ -24,16 +28,15 @@ fn placement() -> Part {
 fn start() -> Part {
     section("Set a goal").id("start").of([
         says("Type /goal and a space, then write an outcome Codex can check. Send starts work."),
+        says("The goal icon stays satin copper as you type, send and follow the work. “Set goal” and “Goal” share that finish. The hint stays muted."),
         says("For example, “/goal Show PR status at both sidebar widths without covering the branch name.”"),
         grid(2).gap(Space::XXLarge).align(Align::Start).of([
             example("While you type", "writing", 776, GoalView::Writing),
-            example("Set budget, if you want a limit", "budget", 776, GoalView::Budget),
-            example("Budget applied to this draft", "budget-set", 776, GoalView::BudgetSet),
             example("Sent, waiting for Codex", "starting", 776, GoalView::Starting),
             example("Codex has taken the goal", "active", 776, GoalView::Active),
             example("Codex declined it", "start-failed", 776, GoalView::StartFailed),
         ]),
-        says("Cancel in the budget field keeps the draft. An empty /goal opens the current goal or waits for an objective. Clear the current goal before starting another."),
+        says("An empty /goal opens the current goal or waits for an objective. Clear the current goal before starting another."),
         says("Show a goal when the agent can report its state and changes. Offer only the controls the agent supports."),
     ])
 }
@@ -57,7 +60,7 @@ fn running() -> Part {
 
 fn opened() -> Part {
     section("Open the goal").id("opened").of([
-        says("Usage covers the whole goal. A request can take Codex past the budget. The amount spent says nothing about how close the goal is to being met."),
+        says("Usage covers the whole goal. Show a token budget only when Codex reports one. A request can take Codex past it. The amount spent says nothing about how close the goal is to being met."),
         across().gap(Space::XXLarge).align(Align::Start).of([
             example("With a token budget", "details", 776, GoalView::Details),
             example("Without a budget", "no-budget", 776, GoalView::NoBudget),
@@ -69,16 +72,37 @@ fn opened() -> Part {
 fn waiting() -> Part {
     section("When work stops").id("waiting").of([
         says("Pause lets the current turn finish. Codex won’t start another turn for the goal until you resume. Stop also cancels the turn and holds the queue as usual."),
+        says("Both limits use the same satin soft amber goal icon as a blocked goal. The heading names the limit."),
         grid(2).gap(Space::XXLarge).align(Align::Start).of([
             example("Paused by you", "paused", 680, GoalView::Paused),
-            example("Codex needs help", "blocked", 680, GoalView::Blocked),
             example("The account is out of usage", "limited", 680, GoalView::Limited),
             example("The goal is over budget", "over", 680, GoalView::OverBudget),
-            example("Set a higher total, then resume", "raise", 680, GoalView::RaiseBudget),
             example("Pause failed", "failed", 680, GoalView::PauseFailed),
         ]),
         says("Clearing the goal lets the current turn finish. Pausing, resuming, clearing or meeting a goal leaves the queue alone."),
         example("Checking with the agent after a reconnect", "checking", 680, GoalView::Checking),
+    ])
+}
+
+fn review(id: &str, width: u16) -> Part {
+    stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::review_blocked_goal())])
+}
+
+fn blocked() -> Part {
+    section("When a goal is blocked").id("blocked-goal").of([
+        says("Put the goal below the reply that explains what Codex needs. Leave the composer free for a follow-up. Resume goal brings the running goal back above the composer."),
+        across().gap(Space::XXLarge).align(Align::Start).of([
+            part("Below the reply").of([
+                card("blocked", 848, GoalCard::Blocked),
+                says("Show time and tokens for the whole goal beside the actions. Include a token limit only when Codex reports one."),
+            ]),
+            part("When the card scrolls out of view").of([
+                review("blocked-review", 848),
+                says("Show Review above the composer only while the card is out of sight. Review returns to the card and its reply."),
+            ]),
+        ]),
+        says("Use the same satin soft amber goal icon on the card and beside Review. The heading stays in the regular text colour."),
+        says("When the reply is unknown, keep the same icon and heading above the composer without a Review shortcut."),
     ])
 }
 
@@ -87,8 +111,15 @@ fn small(_: Combination, _: Width) -> Part {
         example("Start", "write", 390, GoalView::Writing),
         example("Working", "working", 390, GoalView::Active),
         example("Open", "read", 390, GoalView::Details),
-        example("Raise budget", "edit", 390, GoalView::RaiseBudget),
         example("Resume", "continue", 390, GoalView::Paused),
+    ])
+}
+
+fn phone_cards(_: Combination, _: Width) -> Part {
+    across().gap(Space::XXLarge).align(Align::Start).of([
+        part("Needs help").of([card("blocked", 346, GoalCard::Blocked)]),
+        part("Out of view").of([review("blocked-review", 370)]),
+        part("Goal met").of([card("met", 346, GoalCard::Met)]),
     ])
 }
 
@@ -100,13 +131,22 @@ pub fn goals() -> Board {
         running(),
         opened(),
         waiting(),
+        blocked(),
         section("Goal met").id("finished").of([
-            says("When Codex reports success, show the result and final usage. Dismiss hides the summary."),
-            example("Final time and tokens", "met", 776, GoalView::Met),
+            says("Keep the same goal icon. When Codex verifies the outcome, use satin green with the same highlight as the copper in Set goal."),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                part("Below the final reply").of([
+                    card("met-card", 848, GoalCard::Met),
+                    says("Revisit satin in the colour foundations. Compare the same icon in copper, soft amber and green at both sizes to decide when a highlight helps."),
+                ]),
+                example("When the reply is unknown", "met", 776, GoalView::Met),
+            ]),
+            says("Show the final usage with the goal. Dismiss hides the summary and leaves the reply in place."),
         ]),
         section("On the phone").id("handheld").of([
             says("The goal travels with the chat. Tap the line for its details, or the pause or play button to act directly."),
             each([Combination::PHONE]).down([Width::Compact]).draws(small),
+            each([Combination::PHONE]).down([Width::Compact]).draws(phone_cards),
         ]),
     ])
 }

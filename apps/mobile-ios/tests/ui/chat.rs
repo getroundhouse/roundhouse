@@ -220,12 +220,8 @@ fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_t
         s.agent_capabilities = Some(protocol::model::RunCapabilities::new(protocol::model::RunId::new(1), claims));
     });
     phone.type_into("composer", "/goal Check the sidebar");
-    phone.wait("goal draft", |phone| phone.has("add-budget"));
-    phone.tap("add-budget");
-    phone.type_into("tokens", "28000");
-    phone.tap("save-budget");
-    phone.wait("applied", |phone| phone.has("edit-budget"));
-    phone.wait("the saved limit", |_| hub.session(&first).unwrap().draft.goal_budget_tokens == Some(28_000));
+    phone.wait("goal draft", |phone| phone.has("goal"));
+    assert!(!phone.has("add-budget"));
     // So the new chat is made after the first, as it would be on a clock that moves.
     hub.advance_clock(1_000);
 
@@ -239,9 +235,7 @@ fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_t
     phone.tap("chats");
     phone.choose("Untitled");
     phone.wait("the first chat, with what was typed in it", |phone| {
-        phone.chat_shown().as_ref() == Some(&first)
-            && phone.typed() == "/goal Check the sidebar"
-            && phone.has("edit-budget")
+        phone.chat_shown().as_ref() == Some(&first) && phone.typed() == "/goal Check the sidebar" && phone.has("goal")
     });
 }
 

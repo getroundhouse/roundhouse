@@ -24,22 +24,6 @@ pub fn exhausted(goal: &Goal) -> bool {
     goal.status == GoalStatus::OverBudget && goal.budget_tokens.is_some_and(|limit| limit <= goal.used_tokens)
 }
 
-pub fn budget(text: &str, goal: Option<&Goal>) -> Result<Option<u64>, &'static str> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(None);
-    }
-    let amount = text
-        .parse::<u64>()
-        .ok()
-        .filter(|n| *n > 0 && i64::try_from(*n).is_ok())
-        .ok_or("Enter a positive whole number of tokens.")?;
-    if goal.is_some_and(|g| amount <= g.used_tokens) {
-        return Err("Set a total higher than the tokens already used.");
-    }
-    Ok(Some(amount))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,11 +48,9 @@ mod tests {
             turns: None,
         };
         assert!(exhausted(&goal));
-        for text in ["0", "1.2", "-1", "220", "18446744073709551615"] {
-            assert!(budget(text, Some(&goal)).is_err());
-        }
-        goal.budget_tokens = budget(" 300 ", Some(&goal)).unwrap();
+        goal.budget_tokens = Some(300);
         assert!(!exhausted(&goal));
-        assert_eq!(budget("", Some(&goal)), Ok(None));
+        goal.budget_tokens = None;
+        assert!(!exhausted(&goal));
     }
 }

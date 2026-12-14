@@ -24,11 +24,10 @@ impl ChatView {
     pub(super) fn keep_typed(&mut self, at_once: bool, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
         let text = self.composer.read(cx).value().to_string();
-        let goal_budget_tokens = shown.goal.budget_to_keep(&text);
-        if text == self.kept.draft.text && self.kept.draft.goal_budget_tokens == goal_budget_tokens {
+        if text == self.kept.draft.text {
             return;
         }
-        let draft = DraftToKeep { text, files: self.kept.draft.files.clone(), goal_budget_tokens };
+        let draft = DraftToKeep { text, files: self.kept.draft.files.clone(), ..DraftToKeep::default() };
         self.kept.draft.clone_from(&draft);
         let change = DraftChange::Composer(shown.session.id.clone(), draft);
         if at_once {
@@ -39,9 +38,8 @@ impl ChatView {
     }
 
     pub(super) fn take_draft(&mut self) {
-        let Some(shown) = &mut self.shown else { return };
+        let Some(shown) = &self.shown else { return };
         self.kept.draft = self.kept.drafts.take_composer(&shown.session);
-        shown.goal.restore_budget(self.kept.draft.goal_budget_tokens);
         self.put_back = Some(self.kept.draft.text.clone());
     }
 

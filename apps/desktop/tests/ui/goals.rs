@@ -21,21 +21,18 @@ fn codex() -> (TestHub, SessionId) {
 }
 
 #[gpui_kit::test]
-fn the_goal_and_its_budget_go_together_without_a_prompt(cx: &mut TestAppContext) {
+fn sending_a_goal_leaves_the_budget_to_codex(cx: &mut TestAppContext) {
     let (hub, chat) = codex();
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.input("/goal Fix the build");
-    ui.wait("the draft", |ui| ui.visible("add-budget"));
-    ui.click("add-budget");
-    ui.input("20000");
-    ui.click("save-budget");
-    ui.wait("the applied budget", |ui| ui.visible("edit-budget"));
+    ui.wait("the goal draft", |ui| ui.visible("goal"));
+    assert!(!ui.has("add-budget"));
     ui.press("enter");
     ui.wait("the goal to be accepted", |ui| ui.composer_text().is_empty());
     let request = asked.last("session_goal").unwrap();
     assert_eq!(request["change"]["objective"], "Fix the build");
-    assert_eq!(request["change"]["budget_tokens"], 20000);
+    assert!(request["change"]["budget_tokens"].is_null());
     assert_eq!(asked.count("session_send"), 0);
 }
 
@@ -50,7 +47,9 @@ fn a_refused_goal_keeps_the_draft(cx: &mut TestAppContext) {
     assert_eq!(ui.composer_text(), "/goal Fix the build");
     assert!(ui.visible("goal"));
     ui.input(" today");
-    ui.wait("the budget can be edited again", |ui| ui.visible("add-budget"));
+    ui.press("enter");
+    ui.wait("the edited goal was retried", |_| hub.asked().count("session_goal") == 2);
+    assert_eq!(hub.asked().last("session_goal").unwrap()["change"]["objective"], "Fix the build today");
 }
 
 #[gpui_kit::test]
@@ -71,7 +70,7 @@ fn the_goal_and_steps_open_independently_and_the_agent_reports_the_result(cx: &m
     ui.wait("the goal details", |ui| ui.visible("clear-goal") && ui.composer_text().is_empty());
     assert_eq!(asked.count("session_goal"), 0);
     ui.click("steps-toggle");
-    ui.wait("both open", |ui| ui.visible("steps-rows") && ui.visible("budget"));
+    ui.wait("both open", |ui| ui.visible("steps-rows") && ui.visible("clear-goal"));
     ui.click("pause-goal");
     ui.wait("pause", |_| asked.count("session_goal") == 1);
     assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "pause");
@@ -110,21 +109,14 @@ fn a_higher_budget_allows_resume_only_once_the_agent_has_reported_it(cx: &mut Te
     goal.used_tokens = 20_125;
     hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait("raise budget", |ui| ui.visible("budget"));
+    ui.wait("goal details", |ui| ui.visible("clear-goal"));
+    assert!(!ui.has("budget"));
     assert!(!ui.has("resume-goal"));
-    ui.click("budget");
-    ui.press("secondary-a");
-    ui.input("30000");
-    ui.click("save-budget");
-    ui.wait("budget sent", |_| asked.count("session_goal") == 1);
-    let request = asked.last("session_goal").unwrap();
-    assert_eq!(request["change"]["action"], "budget");
-    assert_eq!(request["change"]["budget_tokens"], 30000);
-    assert!(!ui.has("resume-goal"));
+
     goal.budget_tokens = Some(30_000);
     hub.observe(observed::goal(chat, Some(goal)));
     ui.wait("resume", |ui| ui.visible("resume-goal") && ui.on("resume-goal"));
-    assert_eq!(asked.count("session_goal"), 1);
+    assert_eq!(asked.count("session_goal"), 0);
 }
 
 #[gpui_kit::test]
