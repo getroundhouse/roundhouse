@@ -1,4 +1,5 @@
 mod add_project;
+mod archived;
 mod build_line;
 pub(crate) mod client_key;
 mod corner;
@@ -14,6 +15,7 @@ mod linking;
 mod menu_button;
 mod notifying;
 pub(crate) mod pairing;
+mod palette;
 mod performance;
 mod presentation;
 mod pull_requests;

@@ -9,7 +9,7 @@ use protocol::model::Place;
 pub struct Position(u64);
 
 impl Position {
-    pub(crate) const fn of_place(place: Place) -> Self {
+    pub const fn of_place(place: Place) -> Self {
         Self(place.get())
     }
 

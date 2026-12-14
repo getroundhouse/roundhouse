@@ -42,7 +42,7 @@ use notices::exit_output;
 use plan_card::plan_card;
 pub(crate) use prompt::{bubble, narrowed, outlined, prompt_row, sent_by};
 pub(crate) use reroute::line as reroute_line;
-pub(crate) use shown::{Found, of_row as found_in_row, rows_drawing, rows_to_count};
+pub(crate) use shown::{Found, in_message as found_in_message, of_row as found_in_row, rows_drawing, rows_to_count};
 pub(crate) use tail::{BackgroundLine, BackgroundRow, FollowChip, Preview, grouped_rows, mark, said, working_line_of};
 pub use tail::{FollowLine, follow_line};
 use text::{from_blocks, reply, written};

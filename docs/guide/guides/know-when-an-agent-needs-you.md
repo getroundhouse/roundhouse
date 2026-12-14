@@ -58,7 +58,7 @@ Only what happens while the app is open is told of. When you open the app, the s
 
 ## See everything at once
 
-Home, at the top of the sidebar, lists every workspace in one place, with a search, and choices of project and order. It's also the only place archived workspaces are listed.
+Home, at the top of the sidebar, lists every workspace in one place, with a search, and choices of project and order. You can also [search for an archived workspace](search.md) with `Cmd-K`.
 
 ![Every workspace, on Home](../../spec/screens/home.png)
 

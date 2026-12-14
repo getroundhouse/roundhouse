@@ -96,7 +96,7 @@ Archive is on a workspace's row in the sidebar and on Home, in the row's right-c
 
 ## Restoring
 
-Home lists archived workspaces. Clicking one brings it back: the worktree is made again from its branch, and setup runs again.
+Choose an archived workspace in the [palette](../guides/search.md) to read its chats. Choose **Restore workspace** there or click its row on Home to bring it back. Roundhouse makes the worktree again from its branch and runs setup again.
 
 ## Home
 

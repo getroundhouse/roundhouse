@@ -110,6 +110,8 @@ crate::rpc::shared_responses! {
     Prompts(log::Prompts),
     Compactions(log::Compactions),
     Found(Found),
+    TranscriptGroups(log::TranscriptGroups),
+    Preview(log::Preview),
     PromptRecorded(agent::PromptRecorded),
     PromptSent(agent::PromptSent) => |value| match value {
         agent::PromptSent::Queued { session } => vec![Record::Session((**session).clone())],

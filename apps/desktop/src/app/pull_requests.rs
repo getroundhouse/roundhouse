@@ -20,7 +20,7 @@ impl AppView {
     /// reads its pull request more often, and has its worker watch its files.
     pub(super) fn say_what_shows(&mut self) {
         let Some(shown) = &mut self.shown else { return };
-        let selected = self.selection.workspace();
+        let selected = self.selection.workspace().filter(|_| self.archived.is_none());
         if shown.in_full.as_ref().map(FollowedWorkspace::workspace) != selected {
             shown.in_full = selected.map(|id| shown.feed.follow_workspace(id));
         }

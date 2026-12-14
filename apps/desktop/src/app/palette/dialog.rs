@@ -1,0 +1,208 @@
+use client_core::Hub;
+use client_core::records::Snapshot;
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, ScrollStrategy, UniformListScrollHandle, Window, px};
+use protocol::model::{ProjectId, WorkspaceId};
+
+use super::{Choice, Command, Search, choices};
+use crate::app::AppView;
+use crate::app::archived::Jump;
+use crate::home::ArchiveFilter;
+
+struct Visit {
+    workspace: WorkspaceId,
+    jump: Option<Jump>,
+}
+
+impl EventEmitter<Visit> for Palette {}
+
+pub(super) struct Palette {
+    pub hub: Hub,
+    pub records: Snapshot,
+    pub commands: Vec<Command>,
+    pub current: Option<WorkspaceId>,
+    pub recent: Vec<WorkspaceId>,
+    pub field: Entity<InputState>,
+    pub text: String,
+    pub project: Option<ProjectId>,
+    pub archive: ArchiveFilter,
+    pub rows: Vec<Choice>,
+    pub at: usize,
+    pub scroll: UniformListScrollHandle,
+    pub search: Option<Search>,
+    pub back: Option<(String, Option<Choice>)>,
+    /// Only one hub call at a time. When it returns, the current selection determines what to ask next.
+    pub busy: bool,
+}
+
+fn placeholder(expanded: bool) -> &'static str {
+    if expanded { "Search prompts and replies…" } else { "Find a workspace or run a command…" }
+}
+
+impl AppView {
+    pub(crate) fn open_palette(&mut self, expanded: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if look::dialog_open(window, cx) || !self.is_connected() {
+            return;
+        }
+        let commands = choices::commands(self, window, cx);
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(expanded)));
+        let palette = cx.new(|cx| {
+            cx.subscribe_in(&field, window, |p: &mut Palette, _, event, window, cx| match event {
+                InputEvent::Change => p.typed(cx),
+                InputEvent::PressEnter { secondary: true, .. } if p.search.is_none() => p.expand(window, cx),
+                InputEvent::PressEnter { .. } => p.choose(p.at, window, cx),
+                InputEvent::Focus | InputEvent::Blur => {}
+            })
+            .detach();
+            let mut p = Palette {
+                commands,
+                field: field.clone(),
+                hub: self.linked.clone(),
+                records: self.records.clone(),
+                current: self.selected().cloned(),
+                recent: self.selection.recent().to_vec(),
+                project: None,
+                archive: ArchiveFilter::Show,
+                text: String::new(),
+                rows: Vec::new(),
+                at: 0,
+                scroll: UniformListScrollHandle::new(),
+                search: expanded.then(Search::default),
+                back: None,
+                busy: false,
+            };
+            p.rebuild(None, cx);
+            p
+        });
+        cx.subscribe_in(&palette, window, |app, _, visit: &Visit, window, cx| {
+            look::close_dialog(window, cx);
+            app.visit_result(visit.workspace.clone(), visit.jump.clone(), window, cx);
+        })
+        .detach();
+        look::open_plain_dialog(window, cx, move |window, cx| {
+            let width = if palette.read(cx).search.is_some() { px(904.0) } else { px(608.0) };
+            let width = width.min(window.viewport_size().width - px(32.0));
+            look::plain_dialog(palette.clone(), width).on_confirm(|_, _| false)
+        });
+        field.update(cx, |input, cx| input.focus(window, cx));
+    }
+}
+
+impl Palette {
+    pub(super) fn typed(&mut self, cx: &mut Context<Self>) {
+        self.text = self.field.read(cx).value().to_string();
+        if self.search.is_some() {
+            self.search = Some(Search::default());
+        }
+        self.rebuild(None, cx);
+    }
+
+    pub(super) fn rebuild(&mut self, keep: Option<&Choice>, cx: &mut Context<Self>) {
+        self.rows = if let Some(search) = &self.search { self.grouped(search) } else { self.quick() };
+        self.at = keep
+            .and_then(|c| self.rows.iter().position(|row| row == c))
+            .or_else(|| self.rows.iter().position(|row| !matches!(row, Choice::Heading(_))))
+            .unwrap_or(0);
+        if self.scrolling() > 0 {
+            self.scroll.scroll_to_item(self.at.saturating_sub(1), ScrollStrategy::Top);
+        }
+        self.request(cx);
+        cx.notify();
+    }
+
+    fn reset_field(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.text = text;
+        self.field.update(cx, |input, cx| {
+            input.set_placeholder(placeholder(self.search.is_some()), window, cx);
+            if input.value().as_ref() != self.text {
+                input.set_value(self.text.clone(), window, cx);
+                input.set_selected_range(self.text.len()..self.text.len(), cx);
+            }
+            input.focus(window, cx);
+        });
+        window.refresh();
+    }
+
+    pub(super) fn expand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search.is_some() {
+            return;
+        }
+        self.back = Some((self.text.clone(), self.rows.get(self.at).cloned()));
+        self.search = Some(Search::default());
+        let query = if self.text.trim_start().starts_with('>') { String::new() } else { self.text.clone() };
+        self.reset_field(query, window, cx);
+        self.rebuild(None, cx);
+    }
+
+    pub(super) fn return_to_quick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, keep) = self.back.take().unwrap_or_else(|| (self.text.clone(), None));
+        self.search = None;
+        self.reset_field(text, window, cx);
+        self.rebuild(keep.as_ref(), cx);
+    }
+
+    pub(super) fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        for _ in 0..self.rows.len() {
+            self.at = crate::app::wrapped_step(self.at, by, self.rows.len());
+            if !matches!(self.rows[self.at], Choice::Heading(_)) {
+                break;
+            }
+        }
+        if self.at < self.scrolling() {
+            self.scroll.scroll_to_item(self.at, ScrollStrategy::Nearest);
+        }
+        self.preview(0, cx);
+        cx.notify();
+    }
+
+    pub(super) fn scrolling(&self) -> usize {
+        self.rows.len()
+            - usize::from(
+                !self.text.trim().is_empty()
+                    && !self.text.trim_start().starts_with('>')
+                    && self.rows.last() == Some(&Choice::Search),
+            )
+    }
+
+    pub(super) fn click(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.at = at;
+        if self.search.is_some() {
+            self.preview(0, cx);
+            self.field.update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            self.choose(at, window, cx);
+        }
+    }
+
+    pub(super) fn choose(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(choice) = self.rows.get(at).cloned() else { return };
+        match choice {
+            Choice::Heading(_) => {}
+            Choice::Search => self.expand(window, cx),
+            Choice::Commands => {
+                self.reset_field("> ".to_owned(), window, cx);
+                self.rebuild(None, cx);
+            }
+            Choice::Run(i) => {
+                let action = self.commands[i].action.boxed_clone();
+                look::close_dialog(window, cx);
+                window.dispatch_action(action, cx);
+            }
+            Choice::Workspace(id) => {
+                let jump = if let Some(search) = &self.search {
+                    let Some(exchange) = &search.exchange else { return };
+                    Some(Jump {
+                        workspace: id.clone(),
+                        chat: exchange.chat.clone(),
+                        seq: exchange.seq,
+                        place: exchange.place,
+                        query: self.text.trim().to_owned(),
+                    })
+                } else {
+                    None
+                };
+                cx.emit(Visit { workspace: id, jump });
+            }
+        }
+    }
+}

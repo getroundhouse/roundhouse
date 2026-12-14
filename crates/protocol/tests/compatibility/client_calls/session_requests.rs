@@ -139,6 +139,19 @@ fn every_request_that_reads_a_sessions_log_keeps_its_form() {
         r#"{"method":"session_compaction_list","id":"s"}"#,
     );
     asked(
+        ClientRequest::TranscriptSearch(log::TranscriptSearch { query: "login".into() }),
+        r#"{"method":"transcript_search","query":"login"}"#,
+    );
+    asked(
+        ClientRequest::TranscriptPreview(log::TranscriptPreview {
+            query: "login".into(),
+            workspace: "w".into(),
+            newest_ms: 9,
+            offset: 0,
+        }),
+        r#"{"method":"transcript_preview","query":"login","workspace":"w","newest_ms":9,"offset":0}"#,
+    );
+    asked(
         ClientRequest::SessionFind(log::SessionFind { id: "s".into(), subagent: None, query: "login".into() }),
         r#"{"method":"session_find","id":"s","subagent":null,"query":"login"}"#,
     );
@@ -306,5 +319,31 @@ fn every_request_about_the_new_workspace_dialog_keeps_its_form() {
     asked(
         ClientRequest::NewWorkspaceCreate(create),
         r#"{"method":"new_workspace_create","made_of":{"text":"fix the login","files":["f1"]},"client_request_id":"make it"}"#,
+    );
+}
+
+#[test]
+fn transcript_search_returns_counts_and_only_the_selected_exchange() {
+    use protocol::client::ClientResponse;
+
+    use super::answered;
+    let group = log::TranscriptGroup { workspace: "w".into(), count: 33, newest_ms: 9 };
+    answered(
+        ClientResponse::TranscriptGroups(log::TranscriptGroups { groups: vec![group] }),
+        r#"{"result":"transcript_groups","groups":[{"workspace":"w","count":33,"newest_ms":9}]}"#,
+    );
+    let exchange = log::Exchange {
+        chat: "s".into(),
+        seq: Seq::new(7),
+        place: Place::new(4),
+        at_ms: 9,
+        prompt: Some("login".into()),
+        from_agent: false,
+        reply: None,
+        matched_reply: false,
+    };
+    answered(
+        ClientResponse::Preview(log::Preview { exchange: Some(exchange) }),
+        r#"{"result":"preview","exchange":{"chat":"s","seq":7,"place":4,"at_ms":9,"prompt":"login","from_agent":false,"reply":null,"matched_reply":false}}"#,
     );
 }

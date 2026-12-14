@@ -28,6 +28,7 @@ mod proposal;
 mod questions;
 mod read_aloud;
 mod references;
+mod restore;
 mod reveal;
 mod rows;
 mod scroll_area;
@@ -47,6 +48,7 @@ pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
 pub use questions::QuestionPanel;
 pub use read_aloud::{ReadAloud, TurnToRead};
+pub use restore::restore_panel;
 pub use rows::compaction::ICON as COMPACTION_ICON;
 pub use rows::{
     ABOVE_THE_COMPOSER, CallLine, EditPreview, FollowLine, ProposalResponseLine, around_column, call_line,

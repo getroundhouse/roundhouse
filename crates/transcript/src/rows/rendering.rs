@@ -159,7 +159,7 @@ fn render_shown(
             let m = model.borrow();
             let (at_work, folds, heard) = (&m.at_work, &m.folds, &m.heard);
             let end = EndOfChat { tail, waiting: &waiting, at_work, folds, heard, tool_servers: &m.tool_servers };
-            shared.texts.drawing(Of::Tail, || render_tail(&end, shared, window, cx))
+            shared.texts.drawing(Of::Tail, || render_tail(&end, shared, find, window, cx))
         }
         // Each text an event's row no longer draws is hidden, such as one in a fold that's been closed, or all of
         // them once it's drawn elsewhere.

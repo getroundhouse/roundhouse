@@ -20,6 +20,7 @@ macro_rules! pinned {
 }
 
 pinned! {
+    "client_calls/session_requests.rs" => [TranscriptGroups(_), Preview(_)],
     "client_calls/devices.rs" => [Devices(_), Pairing(_), Device(_)],
     "client_calls/projects.rs" => [ProjectFolder(_), ProjectAddition(_), BuildLog(_)],
     "client_calls/replies.rs" => [

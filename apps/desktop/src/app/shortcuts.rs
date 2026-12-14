@@ -25,6 +25,12 @@ impl AppView {
                 root.on_action(cx.listener(|t, _: &NewWorkspace, window, cx| t.new_workspace_here(window, cx)))
             })
             .when(connected, |root| {
+                root.on_action(cx.listener(|t, _: &crate::OpenPalette, window, cx| t.open_palette(false, window, cx)))
+                    .on_action(
+                        cx.listener(|t, _: &crate::SearchTranscripts, window, cx| t.open_palette(true, window, cx)),
+                    )
+            })
+            .when(connected, |root| {
                 root.on_action(cx.listener(|t, _: &AddRepository, window, cx| t.add_repository(window, cx)))
             })
             .when(self.can_go_through_history(Way::Back), |root| {
@@ -48,6 +54,7 @@ impl AppView {
             })
             .when(self.chat_showing(cx), |root| with_chat_shortcuts(root, cx))
             .when(self.find_showing(cx), |root| with_find_shortcuts(root, cx))
+            .when(self.archived.is_some() && !self.home_showing(), |root| self.history_keys(root, cx))
     }
 
     /// `None` while there's no reply in it to mark, or Home hides it.

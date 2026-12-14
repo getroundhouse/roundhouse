@@ -46,6 +46,7 @@ mod lines;
 mod long_chats;
 mod mark_states;
 mod own_turn_chats;
+mod palette_screens;
 mod patch;
 mod pictures;
 mod places;

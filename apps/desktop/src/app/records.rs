@@ -27,13 +27,15 @@ impl AppView {
         }
         self.records = records;
         self.keep_workers_as_they_move(cx);
-        let still_there = self.selected().and_then(|id| self.records.workspace(id)).is_some_and(crate::sidebar::lists);
+        self.refresh_history(cx);
+        let still_there = self.archived.is_some()
+            || self.selected().and_then(|id| self.records.workspace(id)).is_some_and(crate::sidebar::lists);
         if !still_there {
             self.select_a_fall_back(cx);
             self.keep_selected(cx);
         }
         let has_pane = self.selected().is_some_and(|id| self.panes.contains_key(id));
-        if !still_there || !has_pane {
+        if self.archived.is_none() && (!still_there || !has_pane) {
             self.show_selected(cx);
         }
         // Once the selection has fallen back, so the workspace it falls back to is followed at its own level.

@@ -238,6 +238,9 @@ impl Transcript {
     /// Retry makes a card taller. The record, the events and what's sent each change it, and the first two arrive apart
     /// in either order, so it's followed as each changes rather than as a card is drawn.
     pub(super) fn follow_retry(&self) {
+        if self.read_only {
+            return;
+        }
         let now = crate::rows::retry_at(&self.log, &self.model.borrow().at_work);
         let before = std::mem::replace(&mut self.model.borrow_mut().retry_at, now);
         if before == now {

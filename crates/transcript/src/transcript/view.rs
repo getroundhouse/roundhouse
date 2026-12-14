@@ -35,6 +35,7 @@ pub struct Transcript {
     /// The hub's round as of the last catch up, since it asks again for what failed on the one before once on each new
     /// one.
     pub(super) round: Round,
+    pub(super) read_only: bool,
     pub(super) session_id: SessionId,
     /// The list's id, which differs between a chat and the subagent tab showing its work.
     pub(super) list_id: String,
@@ -69,6 +70,13 @@ impl Transcript {
     pub fn new(hub: Hub, records: &RecordsFeed, session: &Session, cx: &mut Context<Self>) -> Self {
         let at_work = AtWork::of(&records.snapshot(), session);
         Self::start(hub, records, session, View::Own, at_work, cx)
+    }
+
+    #[must_use]
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self.model.borrow_mut().retry_at = None;
+        self
     }
 
     #[must_use]
@@ -132,6 +140,7 @@ impl Transcript {
         Self {
             round: hub.round(),
             hub,
+            read_only: false,
             session_id: session.id.clone(),
             list_id,
             session: open,
