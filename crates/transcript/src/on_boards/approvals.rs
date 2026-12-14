@@ -208,17 +208,11 @@ fn feedback(window: &mut Window, cx: &mut App) -> Div {
 
 pub fn waiting_to_review(waiting: &'static str, title: &'static str) -> Undecided {
     Undecided::new(move |window, cx| {
-        let colors = look::colors(cx);
-        h_flex()
-            .gap(Space::Medium)
-            .child(
-                Icon::new(Lucide::MessageCircleQuestionMark)
-                    .sized(IconSize::Regular, window)
-                    .text_color(colors.needs_you),
-            )
-            .child(div().emphasis().child(waiting))
-            .child(div().flex_1().text_color(colors.text_muted).child(title))
-            .child(look::button("go-to", ButtonKind::Outlined, ControlSize::Regular, "Review").icon(Lucide::ArrowDown))
+        let mark = Icon::new(Lucide::MessageCircleQuestionMark)
+            .sized(IconSize::Regular, window)
+            .text_color(look::colors(cx).needs_you)
+            .into_any_element();
+        client_ui::TranscriptCard::review("go-to", mark, waiting, title, client_ui::CardLocation::Below)
             .into_any_element()
     })
 }

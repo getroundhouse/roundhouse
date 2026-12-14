@@ -11,23 +11,30 @@ use gpui_kit::{
 use look::{ButtonKind, ControlSize, Hand as _, IconSize, InRegion as _, Reach, Region, Space, Type, Typeset as _};
 use protocol::capability::turns::{Goal, GoalStatus};
 use protocol::client::agent::GoalChange;
-use written_counts::whole;
 
-use super::{Action, Bar, Indicator};
+use super::{Action, Bar, Indicator, Usage};
 
 type Press = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 
-struct Controls {
+pub(super) struct Controls {
     press: Press,
-    handheld: bool,
+    pub(super) handheld: bool,
     waiting: bool,
     checking: bool,
 }
 
 impl Controls {
-    fn bind(&self, button: look::Button, action: Action) -> look::Button {
+    pub(super) fn new(press: impl Fn(Action, &mut Window, &mut App) + 'static, waiting: bool, window: &Window) -> Self {
+        Self { press: Rc::new(press), handheld: Reach::of(window) == Reach::Handheld, waiting, checking: false }
+    }
+
+    pub(super) fn bind(&self, button: look::Button, action: Action) -> look::Button {
         let press = self.press.clone();
         button.off(self.waiting).on_click(move |_, window, cx| press(action, window, cx))
+    }
+
+    pub(super) fn clear(&self, size: ControlSize) -> look::Button {
+        self.bind(look::button("clear-goal", ButtonKind::Quiet, size, "Clear goal"), Action::Clear)
     }
 
     fn actions(&self, bar: &Bar) -> Vec<look::Button> {
@@ -43,8 +50,7 @@ impl Controls {
             return actions;
         }
         match bar.status() {
-            None | Some(GoalStatus::Unknown | GoalStatus::Proposed) => return actions,
-            Some(GoalStatus::Met) => return vec![self.bind(button("dismiss-goal", "Dismiss"), Action::Clear)],
+            None | Some(GoalStatus::Unknown | GoalStatus::Proposed | GoalStatus::Met) => return actions,
             Some(GoalStatus::Active) => {
                 let pause = if bar.pause_failed() {
                     button("retry-pause", "Try again")
@@ -106,10 +112,8 @@ impl Bar {
             return None;
         }
         let controls = Controls {
-            press: Rc::new(press),
-            handheld: Reach::of(window) == Reach::Handheld,
-            waiting: self.pending.is_some() || !connected,
             checking: !connected && self.goal.is_some(),
+            ..Controls::new(press, self.pending.is_some() || !connected, window)
         };
         let row = self.row(&controls, window, cx);
         let mut heading = v_flex()
@@ -214,33 +218,22 @@ impl Bar {
             .gap(Space::Small)
             .pt(Space::XSmall)
             .when_some(hint, |body, why| body.child(detail(why, muted, window)))
-            .child(h_flex().w_full().flex_wrap().gap(Space::Small).child(detail(usage(goal), muted, window)).when(
-                can_clear,
-                |row| {
-                    row.child(
-                        h_flex().ml_auto().child(controls.bind(button("clear-goal", "Clear goal"), Action::Clear)),
-                    )
-                },
-            ))
+            .child(
+                h_flex()
+                    .w_full()
+                    .flex_wrap()
+                    .gap(Space::Small)
+                    .child(detail(Usage::from(goal).text(), muted, window))
+                    .when(can_clear, |row| row.child(h_flex().ml_auto().child(controls.clear(ControlSize::Small)))),
+            )
             .into_any_element()
     }
 }
 
-fn detail(text: impl Into<SharedString>, ink: Hsla, window: &Window) -> gpui_kit::Div {
+pub(super) fn detail(text: impl Into<SharedString>, ink: Hsla, window: &Window) -> gpui_kit::Div {
     div().typeset(Type::Detail, window).text_color(ink).child(text.into())
 }
 
 fn button(id: &'static str, label: impl Into<SharedString>) -> look::Button {
     look::button(id, ButtonKind::Quiet, ControlSize::Small, label)
-}
-
-fn usage(goal: &Goal) -> String {
-    let tokens = whole(goal.used_tokens);
-    let amount = goal
-        .budget_tokens
-        .map_or_else(|| format!("{tokens} tokens"), |total| format!("{tokens} of {} tokens", whole(total)));
-    match goal.used_seconds {
-        Some(s) => format!("{amount} · {}m {}s", s / 60, s % 60),
-        None => amount,
-    }
 }

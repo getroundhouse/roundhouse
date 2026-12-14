@@ -241,9 +241,30 @@ pub(super) fn several_follows() -> TestHub {
 }
 
 pub(super) fn working_with_goal() -> TestHub {
+    with_goal(working_with_steps(), chats::goal())
+}
+
+pub(super) fn blocked_goal() -> TestHub {
+    idle_with_goal(chats::blocked_goal())
+}
+
+pub(super) fn goal_to_review() -> TestHub {
+    idle_with_goal(chats::goal_to_review())
+}
+
+pub(super) fn met_goal() -> TestHub {
+    idle_with_goal(chats::met_goal())
+}
+
+fn idle_with_goal((events, goal): (Vec<protocol::event::EventBody>, protocol::capability::turns::Goal)) -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, events);
+    with_goal(hub, goal)
+}
+
+fn with_goal(hub: TestHub, goal: protocol::capability::turns::Goal) -> TestHub {
     use protocol::capability::{Capabilities, Claimed};
     use protocol::model::{RunCapabilities, RunId};
-    let hub = working_with_steps();
     let chat = hub.last_session_id().unwrap();
     let mut claims = Capabilities::default();
     claims.turns.goals = Some(Claimed {});
@@ -253,6 +274,6 @@ pub(super) fn working_with_goal() -> TestHub {
         session.model = protocol::model::ModelName::named("gpt-6.1-sol");
         session.agent_capabilities = Some(RunCapabilities::new(RunId::new(1), claims));
     });
-    hub.observe(observed::goal(chat, Some(chats::goal())));
+    hub.observe(observed::goal(chat, Some(goal)));
     hub
 }

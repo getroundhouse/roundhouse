@@ -1,10 +1,11 @@
 use protocol::capability::Report;
-use protocol::capability::turns::{Goal, GoalStatus, GoalTarget};
+use protocol::capability::turns::{Goal, GoalMet, GoalStatus, GoalTarget};
+use protocol::event::EventBody;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::running::Shared;
-use super::state::ThreadId;
+use super::state::{Conversation, ThreadId, TurnId};
 use crate::{AgentError, AgentOutput};
 
 #[derive(Deserialize)]
@@ -50,6 +51,7 @@ impl From<ThreadGoal> for Goal {
             used_tokens: goal.tokens_used,
             used_seconds: goal.time_used_seconds,
             turns: None,
+            reply: None,
         }
     }
 }
@@ -72,7 +74,7 @@ pub(super) async fn before_resume(shared: &Shared, id: &str) -> Result<(), Agent
 
 pub(super) async fn answer(shared: &Shared, value: &Value) {
     if let Ok(goal) = Option::<ThreadGoal>::deserialize(value) {
-        publish(shared, goal).await;
+        publish(shared, goal, None).await;
     }
 }
 
@@ -82,30 +84,85 @@ pub(super) async fn changed(shared: &Shared, method: &str, params: &Value) -> Re
         return Ok(());
     }
     let goal = if method == "thread/goal/cleared" { None } else { Some(ThreadGoal::deserialize(&params["goal"])?) };
-    publish(shared, goal).await;
+    publish(shared, goal, params["turnId"].as_str()).await;
     Ok(())
 }
 
 pub(super) async fn forget_missing_thread(shared: &Shared) {
-    publish(shared, None).await;
+    publish(shared, None, None).await;
 }
 
-async fn publish(shared: &Shared, goal: Option<ThreadGoal>) {
-    let goal = {
+async fn publish(shared: &Shared, goal: Option<ThreadGoal>, turn: Option<&str>) {
+    let (goal, met) = {
         let mut state = shared.state.lock();
         if let (Some(root), Some(goal)) = (&state.thread, &goal)
             && *root != goal.thread_id
         {
             return;
         }
-        let goal = goal.map(Goal::from);
+        let mut goal = goal.map(Goal::from);
+        // Usage can change again after the tool call, without another turn ID.
+        if let Some(next) = &mut goal
+            && let Some(previous) = &state.goal
+            && previous.same_target(next)
+        {
+            next.reply.clone_from(&previous.reply);
+        } else {
+            state.blocked_turn = None;
+        }
+        if goal.as_ref().is_some_and(|g| g.reply.is_none() && g.status == GoalStatus::Blocked)
+            && let Some(id) = &state.turn
+            && turn == Some(id.0.as_str())
+        {
+            state.blocked_turn = Some(id.clone());
+        }
         if goal.is_some() && state.goal == goal {
             return;
         }
+        let met = goal.as_ref().filter(|g| g.status == GoalStatus::Met).and_then(|g| completed(&mut state, g, turn));
         state.goal.clone_from(&goal);
-        goal
+        (goal, met)
     };
+    if let Some(met) = met {
+        shared.run.event(EventBody::GoalMet(met), None).await;
+    }
     shared.run.emit(AgentOutput::Report(Report::Goal { goal })).await;
+}
+
+// Reading a saved goal on resume isn't a new completion. During a turn Codex can still add usage and write
+// its answer after reporting success, so keep the latest totals until the turn ends.
+fn completed(state: &mut Conversation, goal: &Goal, turn: Option<&str>) -> Option<GoalMet> {
+    if state.goal.as_ref().is_some_and(|old| old.same_target(goal)) {
+        if let Some(pending) = &mut state.pending_completion {
+            *pending = goal.into();
+        }
+        return None;
+    }
+    if state.goal.is_none() && turn.is_none() {
+        return None;
+    }
+    if let Some(current) = &state.turn {
+        if turn.is_none_or(|id| id == current.0) {
+            state.pending_completion = Some(goal.into());
+        }
+        return None;
+    }
+    Some(goal.into())
+}
+
+/// A tool can report the goal before the agent writes the reply that explains it.
+pub(super) async fn finished(shared: &Shared, turn: &TurnId) {
+    let goal = {
+        let mut state = shared.state.lock();
+        if state.blocked_turn.take().as_ref() != Some(turn) {
+            return;
+        }
+        let Some(reply) = state.reply_id.take() else { return };
+        let Some(goal) = &mut state.goal else { return };
+        goal.reply = Some(reply);
+        goal.clone()
+    };
+    shared.run.emit(AgentOutput::Report(Report::Goal { goal: Some(goal) })).await;
 }
 
 pub(super) async fn start(shared: &Shared, objective: &str, budget: Option<u64>) -> Result<(), AgentError> {
@@ -153,33 +210,39 @@ async fn change(shared: &Shared, target: Option<&GoalTarget>, params: Option<Val
 }
 
 async fn apply(shared: &Shared, target: Option<&GoalTarget>, params: Option<Value>) -> Result<(), AgentError> {
-    let thread = {
+    let (thread, replace) = {
         let state = shared.state.lock();
-        match (target, &state.goal) {
-            (None, None) => {}
+        let replace = match (target, &state.goal) {
+            (None, None) => false,
+            (None, Some(goal)) if goal.status == GoalStatus::Met => true,
             (None, Some(_)) => {
                 return Err(AgentError::Refused("Clear the current goal before setting another.".into()));
             }
-            (Some(want), Some(goal)) if want == &goal.target() => {}
+            (Some(want), Some(goal)) if want == &goal.target() => false,
             (Some(want), Some(goal))
                 if want.status == GoalStatus::Active
                     && goal.status == GoalStatus::Paused
                     && want.created_at == goal.created_at
-                    && want.objective == goal.objective => {}
+                    && want.objective == goal.objective =>
+            {
+                false
+            }
             _ => return Err(AgentError::Refused("The goal changed. Check it before trying again.".into())),
-        }
+        };
         if state.settings.mode.plan && params.as_ref().is_some_and(|p| p["status"] == "active") {
             return Err(AgentError::Refused("Leave Plan mode before starting or resuming a goal.".into()));
         }
-        state.thread.clone().ok_or(AgentError::Exited)?
+        (state.thread.clone().ok_or(AgentError::Exited)?, replace)
     };
+    // Setting a new objective on an existing goal edits it in place, keeping its usage.
+    if replace || params.is_none() {
+        shared.rpc.ask("thread/goal/clear", json!({"threadId":thread})).await?;
+    }
     if let Some(mut params) = params {
         params["threadId"] = json!(thread);
         params["origin"] = json!("user");
         let reply = shared.rpc.ask("thread/goal/set", params).await?;
         ThreadGoal::deserialize(&reply["goal"])?;
-    } else {
-        shared.rpc.ask("thread/goal/clear", json!({"threadId":thread})).await?;
     }
     Ok(())
 }

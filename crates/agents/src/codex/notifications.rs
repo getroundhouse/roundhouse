@@ -132,7 +132,7 @@ async fn dispatch(
             if scope.parent.is_none() && (method == "item/started" || params["item"]["type"] == "agentMessage") {
                 shared.state.lock().retries = 0;
             }
-            items::Reader { shared, scope }.item(&params["item"], method == "item/completed", raw).await?;
+            items::Reader { shared, scope }.item(params, method == "item/completed", raw).await?;
         }
         "item/agentMessage/delta" | "item/plan/delta" | "item/reasoning/summaryTextDelta" => {
             delta(shared, method, params, scope).await;
@@ -243,16 +243,27 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
     }
     control::settle(shared, None).await;
     record_end(shared, outcome, error, Some(raw)).await;
+    if outcome == TurnOutcome::Success {
+        super::goals::finished(shared, &id).await;
+    }
     shared.turn_done.send_replace(Some(id));
     Ok(())
 }
 
 /// A cancelled turn has no reply, since what it last said was cut off.
 pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Option<TurnError>, raw: Option<String>) {
-    let (reply, compacted, (models, tokens)) = {
+    let (reply, met, compacted, (models, tokens)) = {
         let mut state = shared.state.lock();
-        (state.reply.take(), state.compaction.take_if(|asked| asked.turn.is_some()), state.usage.finish())
+        (
+            state.reply.take(),
+            state.pending_completion.take(),
+            state.compaction.take_if(|asked| asked.turn.is_some()),
+            state.usage.finish(),
+        )
     };
+    if let Some(met) = met {
+        shared.run.event(EventBody::GoalMet(met), None).await;
+    }
     // Codex compacts in a new turn, whose end is drawn as the compaction's. One that went wrong is drawn, to say
     // what went wrong.
     let only_compacted = outcome == TurnOutcome::Success && compacted.is_some_and(|asked| asked.answered);

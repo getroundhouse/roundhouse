@@ -167,6 +167,7 @@ pub enum EventBody {
     },
     /// A request went to another model. The agent might make more requests in this turn.
     ModelRerouted(ModelReroute),
+    GoalMet(crate::capability::turns::GoalMet),
     TurnEnded {
         outcome: TurnOutcome,
         result: Option<String>,

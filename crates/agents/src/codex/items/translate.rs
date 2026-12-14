@@ -21,7 +21,8 @@ pub(in crate::codex) struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    pub(in crate::codex) async fn item(&self, value: &Value, completed: bool, raw: String) -> Result<(), AgentError> {
+    pub(in crate::codex) async fn item(&self, params: &Value, completed: bool, raw: String) -> Result<(), AgentError> {
+        let value = &params["item"];
         let item: Item = serde_json::from_value(value.clone())?;
         if !completed && item.starts_work() {
             let changed = self.shared.state.lock().work(self.scope.parent.as_ref()).show_running(value["id"].as_str());
@@ -33,7 +34,7 @@ impl Reader<'_> {
             Item::UserMessage {} => self.user_message(completed, raw).await,
             Item::AgentMessage { id, text } | Item::Plan { id, text } => {
                 if completed {
-                    self.note_reply(&text, value["type"] == "plan");
+                    self.note_reply(&text, &id, params);
                 }
                 self.message(id, text, false, completed, raw).await;
             }
@@ -112,7 +113,8 @@ impl Reader<'_> {
         Some(asked.asked)
     }
 
-    fn note_reply(&self, text: &str, plan: bool) {
+    fn note_reply(&self, text: &str, id: &str, params: &Value) {
+        let plan = params["item"]["type"] == "plan";
         let mut state = self.shared.state.lock();
         if let Some(parent) = &self.scope.parent {
             if !plan
@@ -127,6 +129,10 @@ impl Reader<'_> {
                 state.plan = Some(text.to_owned());
             } else {
                 state.reply = Some(text.to_owned());
+                state.reply_id = (params["item"]["phase"] != "commentary"
+                    && !text.trim().is_empty()
+                    && state.turn.as_ref().is_some_and(|turn| Some(turn.0.as_str()) == params["turnId"].as_str()))
+                .then(|| id.into());
             }
         }
     }

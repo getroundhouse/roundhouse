@@ -190,6 +190,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
         | EventBody::ConversationStarted { .. }

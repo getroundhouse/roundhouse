@@ -4,6 +4,17 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EventBody, FailureKind, RequestFailure, TaskChange, TaskKind, TaskOutcome};
 use protocol::model::{FollowEnd, Seq, Watching};
 
+#[test]
+fn a_goal_met_keeps_the_totals_the_agent_knew() {
+    let stored = r#"{"type":"goal_met","objective":"Fix the build","used_tokens":42}"#;
+    let body: EventBody = serde_json::from_str(stored).unwrap();
+    let EventBody::GoalMet(goal) = &body else { panic!("{body:?}") };
+    assert_eq!(goal.budget_tokens, None);
+    assert_eq!(goal.used_seconds, None);
+    assert_eq!(body.kind(), "goal_met");
+    assert_eq!(serde_json::to_string(&body).unwrap(), stored);
+}
+
 /// A chat takes a start that says nothing of builds as not having been updated.
 #[test]
 fn an_agent_s_start_from_before_builds_were_recorded_says_nothing_of_them() {

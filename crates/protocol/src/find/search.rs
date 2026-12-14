@@ -145,6 +145,7 @@ fn any_text(body: &EventBody, found: &mut impl FnMut(&str) -> bool) -> bool {
             serde_json::to_value(&request.asks).is_ok_and(|asks| any_text_in_input(&asks, found))
                 || request.why.as_deref().is_some_and(&mut *found)
         }
+        EventBody::GoalMet(goal) => found(&goal.objective),
         EventBody::Notice { message, .. } => found(message),
         EventBody::RequestFailed { failure, .. } => found(&failure.message),
         EventBody::SubagentStarted { kind, description, prompt, .. } => {

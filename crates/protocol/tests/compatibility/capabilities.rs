@@ -158,6 +158,7 @@ fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
         used_tokens: 20,
         used_seconds: Some(5),
         turns: None,
+        reply: None,
     };
     let target = goal.target();
     let expected = json!({"created_at":17,"objective":"Test","status":"paused"});
@@ -168,10 +169,18 @@ fn goals_keep_their_controls_and_only_the_usage_the_agent_reports() {
         &json!({"control":"set_goal_budget","budget_tokens":null,"target":expected}),
     );
     keeps_its_form(Control::ClearGoal { target }, &json!({"control":"clear_goal","target":expected}));
+    let blocked = Goal { reply: Some("final".into()), status: GoalStatus::Blocked, ..goal.clone() };
     let report = Report::Goal { goal: Some(goal) };
     let form = json!({"report":"goal","goal":{"created_at":17,"objective":"Test","status":"paused","used_tokens":20,"used_seconds":5}});
     assert_eq!(serde_json::to_value(&report).unwrap(), form);
-    assert_eq!(serde_json::from_value::<Report>(form).unwrap(), report);
+    assert_eq!(serde_json::from_value::<Report>(form.clone()).unwrap(), report);
+
+    let mut linked = form;
+    linked["goal"]["status"] = json!("blocked");
+    linked["goal"]["reply"] = json!("final");
+    let report = Report::Goal { goal: Some(blocked) };
+    assert_eq!(serde_json::to_value(&report).unwrap(), linked);
+    assert_eq!(serde_json::from_value::<Report>(linked).unwrap(), report);
 }
 
 #[test]

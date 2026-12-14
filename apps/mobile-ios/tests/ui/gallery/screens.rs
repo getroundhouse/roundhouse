@@ -117,6 +117,13 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::Type("Keep the old colours for the dark theme."),
         ],
     },
+    Screen { name: "goal-blocked", hub: Hub::Holds(worlds::blocked_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen {
+        name: "goal-review",
+        hub: Hub::Holds(worlds::goal_to_review),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen { name: "goal-met", hub: Hub::Holds(worlds::met_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "goal", hub: Hub::Holds(worlds::working_with_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "goal-details",

@@ -4,13 +4,137 @@ use protocol::event::{AgentRunState, EventBody};
 use serde_json::{Value, json};
 
 use super::harness::Harness;
-use super::script::{play, turn};
+use super::script::{bodies, item, message, play, turn};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 fn goal(status: &str) -> Value {
     json!({"threadId":"thread","objective":"Fix the build","status":status,"tokenBudget":500,
         "createdAt":17,"tokensUsed":42,"timeUsedSeconds":8})
+}
+
+fn goal_replies(output: &[AgentOutput]) -> impl DoubleEndedIterator<Item = Option<&str>> {
+    output.iter().filter_map(|item| {
+        let AgentOutput::Report(Report::Goal { goal: Some(goal) }) = item else { return None };
+        Some(goal.reply.as_ref().map(protocol::model::MessageId::as_str))
+    })
+}
+
+#[tokio::test]
+async fn only_the_reply_in_the_turn_that_blocked_the_goal_travels_with_it() {
+    for (status, turn_id, outcome, expected) in [
+        ("blocked", "root-turn", "completed", Some("message-thread-root-turn")),
+        ("complete", "root-turn", "completed", None),
+        ("blocked", "elsewhere", "completed", None),
+        ("blocked", "root-turn", "interrupted", None),
+        ("paused", "root-turn", "completed", None),
+    ] {
+        let update = |turn: Option<&str>| {
+            json!({"method":"thread/goal/updated",
+            "params":{"threadId":"thread","turnId":turn,"goal":goal(status)}})
+        };
+        let output = play(vec![
+            turn("thread", "root-turn", "inProgress"),
+            update(Some(turn_id)),
+            item(
+                "thread",
+                "root-turn",
+                json!({"type":"agentMessage","id":"progress","phase":"commentary","text":"Checking"}),
+                true,
+            ),
+            message("thread", "root-turn", "My reply"),
+            turn("thread", "root-turn", outcome),
+            update(None),
+            turn("thread", "next", "inProgress"),
+            message("thread", "next", "An unrelated reply"),
+            turn("thread", "next", "completed"),
+        ])
+        .await;
+
+        assert_eq!(goal_replies(&output).next_back(), Some(expected), "{status} {turn_id} {outcome}");
+    }
+}
+
+#[tokio::test]
+async fn a_completion_follows_the_reply_once_with_the_last_usage() {
+    let mut last = goal("complete");
+    last["tokensUsed"] = json!(99);
+    let update = |turn: Option<&str>, goal: Value| json!({"method":"thread/goal/updated","params":{"threadId":"thread","turnId":turn,"goal":goal}});
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        update(Some("root-turn"), goal("complete")),
+        message("thread", "root-turn", "The build passed."),
+        update(None, last),
+        turn("thread", "root-turn", "completed"),
+        update(None, goal("complete")),
+    ])
+    .await;
+
+    let events = bodies(&output);
+    let summaries = events.iter().filter(|event| matches!(event, EventBody::GoalMet(_))).count();
+    assert_eq!(summaries, 1);
+    let at = events.iter().position(|event| matches!(event, EventBody::GoalMet(_))).unwrap();
+    assert!(matches!(events[at - 1], EventBody::Assistant { .. }));
+    assert!(matches!(events[at + 1], EventBody::TurnEnded { .. }));
+    let EventBody::GoalMet(met) = events[at] else { unreachable!() };
+    assert_eq!(met.objective, "Fix the build");
+    assert_eq!((met.used_tokens, met.used_seconds, met.budget_tokens), (99, Some(8), Some(500)));
+}
+
+#[tokio::test]
+async fn reopening_a_completed_goal_records_nothing_and_the_next_goal_starts_fresh() {
+    use protocol::capability::conversation::Start;
+    let mut h = Harness::starting(
+        &json!([
+            {"on":"thread/goal/get","actions":[{"result":{"goal":goal("complete")}}]},
+            {"on":"thread/resume","actions":[{"result":{"thread":{"id":"thread"}}},
+                {"method":"thread/goal/updated","params":{"threadId":"thread","goal":goal("complete")}}]},
+            {"on":"thread/goal/clear","params":{"threadId":"thread"},"actions":[{"result":{"cleared":true}},
+                {"method":"thread/goal/cleared","params":{"threadId":"thread"}}]},
+            {"on":"thread/goal/set","params":{"threadId":"thread","origin":"user","objective":"Fix the build",
+                "tokenBudget":null,"status":"active"},"actions":[{"result":{"goal":goal("active")}}]}
+        ]),
+        crate::AgentOptions::default(),
+        Start::Resume { conversation: "thread".into() },
+    );
+    let agent = h.started().await;
+    let start = Control::SetGoal { objective: "Fix the build".into(), budget_tokens: None };
+    agent.control(&start).await.unwrap();
+    let mut cleared = false;
+    loop {
+        let item = h.next().await;
+        assert!(!matches!(item, AgentOutput::Event { body: EventBody::GoalMet(_), .. }));
+        if let AgentOutput::Report(Report::Goal { goal }) = item {
+            if goal.is_none() {
+                cleared = true;
+            } else if goal.is_some_and(|g| g.status == GoalStatus::Active) {
+                break;
+            }
+        }
+    }
+    assert!(cleared);
+    assert!(agent.control(&start).await.is_err());
+    agent.stop().await;
+}
+
+#[tokio::test]
+async fn commentary_alone_is_never_the_reply_for_a_blocked_goal() {
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        json!({"method":"thread/goal/updated",
+            "params":{"threadId":"thread","turnId":"root-turn","goal":goal("blocked")}}),
+        item(
+            "thread",
+            "root-turn",
+            json!({
+                "type":"agentMessage","id":"progress","phase":"commentary","text":"Checking"
+            }),
+            true,
+        ),
+        turn("thread", "root-turn", "completed"),
+    ])
+    .await;
+    assert_eq!(goal_replies(&output).collect::<Vec<_>>(), [None]);
 }
 
 #[tokio::test]

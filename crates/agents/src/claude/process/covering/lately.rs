@@ -43,16 +43,7 @@ impl Lately {
                 let found = report.as_deref().map_or_else(String::new, |report| format!(": {}", clip(report, 200)));
                 self.note(format!("a subagent finished{found}"));
             }
-            EventBody::Assistant { subagent: None, blocks, .. } => {
-                for block in blocks {
-                    match block {
-                        ContentBlock::Thinking { text } => self.note(format!("thought: {}", clip(text, 200))),
-                        ContentBlock::Text { text, .. } => self.note(format!("said: {}", clip(text, 160))),
-                        ContentBlock::Call { call, .. } => self.note(called(call)),
-                        ContentBlock::CallResult { .. } | ContentBlock::Image { .. } | ContentBlock::Unknown => {}
-                    }
-                }
-            }
+            EventBody::Assistant { subagent: None, blocks, .. } => self.assistant(blocks),
             EventBody::UserPrompt { .. }
             | EventBody::PromptDropped { .. }
             | EventBody::AgentStarted { .. }
@@ -73,10 +64,22 @@ impl Lately {
             | EventBody::AgentCompacting { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => {}
+        }
+    }
+
+    fn assistant(&mut self, blocks: &[ContentBlock]) {
+        for block in blocks {
+            match block {
+                ContentBlock::Thinking { text } => self.note(format!("thought: {}", clip(text, 200))),
+                ContentBlock::Text { text, .. } => self.note(format!("said: {}", clip(text, 160))),
+                ContentBlock::Call { call, .. } => self.note(called(call)),
+                ContentBlock::CallResult { .. } | ContentBlock::Image { .. } | ContentBlock::Unknown => {}
+            }
         }
     }
 

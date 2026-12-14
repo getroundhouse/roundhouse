@@ -1,0 +1,52 @@
+#![cfg(test)]
+
+use gpui_kit::TestAppContext;
+use protocol::capability::{Capabilities, Claimed};
+use protocol::fixtures::observed;
+use protocol::model::{RunCapabilities, RunId, SessionStatus};
+use spec_screens::chats;
+use test_hub::TestHub;
+
+use crate::support::{Phone, a_workspace};
+
+#[gpui_kit::test]
+fn a_blocked_goal_can_be_reviewed_and_resumed(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let (events, mut goal) = chats::goal_to_review();
+    let chat = hub.chat(&workspace.id, SessionStatus::Idle, events);
+    let mut claims = Capabilities::default();
+    claims.turns.goals = Some(Claimed {});
+    hub.update_session(&chat, |s| s.agent_capabilities = Some(RunCapabilities::new(RunId::new(1), claims)));
+    let asked = hub.asked();
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    let reply = goal.reply.take();
+    hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
+    phone.wait("blocked without a known reply", |p| p.has("goal") && p.has("resume-goal"));
+    assert!(!phone.has("review-goal") && !phone.has("goal-card"));
+
+    goal.reply = reply;
+    hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
+    phone.wait("Review above the composer", |p| p.has("review-goal") && !p.has("goal"));
+    phone.tap("review-goal");
+    phone.wait("back at the card", |p| p.has("goal-card") && !p.has("review-goal") && !p.has("goal"));
+    phone.tap("resume-goal");
+    phone.wait("resume", |_| asked.count("session_goal") == 1);
+    assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
+    hub.observe(observed::goal(chat.clone(), Some(chats::goal())));
+    phone.wait("running", |p| p.has("pause-goal") && !p.has("goal-card"));
+}
+
+#[gpui_kit::test]
+fn the_completed_goal_is_still_in_the_transcript_without_a_live_goal(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let (events, _) = chats::met_goal();
+    hub.chat(&workspace.id, SessionStatus::Idle, events);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.wait("the goal summary", |p| p.has("goal-met/event/4/0"));
+    assert!(!phone.has("goal") && !phone.has("dismiss-goal") && !phone.has("review-goal"));
+    assert_eq!(hub.asked().count("session_goal"), 0);
+}

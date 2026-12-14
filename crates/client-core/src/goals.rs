@@ -46,6 +46,7 @@ mod tests {
             used_tokens: 220,
             used_seconds: None,
             turns: None,
+            reply: None,
         };
         assert!(exhausted(&goal));
         goal.budget_tokens = Some(300);
