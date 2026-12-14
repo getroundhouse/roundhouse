@@ -9,8 +9,7 @@ fn settings(id: &'static str, page: SettingsPage) -> Part {
 // For the studio build of sidebar-on-home, the gallery takes OnAPairedHub before clicking Home.
 // The paired fixture uses the menu’s name for the hub, Mac Studio.
 fn on_studio(id: &'static str, page: SettingsPage) -> Part {
-    holder(id, client_ui::on_boards::settings_window(page).on_studio())
-        .of([screen("sidebar-on-home").built("studio").cut(0, 0, 289, 80)])
+    holder(id, client_ui::on_boards::settings_window(page).on_studio()).of([screen("sidebar-on-home").built("studio").cut(0, 0, 289, 80)])
 }
 
 fn switching() -> Part {

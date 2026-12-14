@@ -14,19 +14,8 @@ fn window(id: &'static str, base: &'static str, chat: Part) -> Part {
     holder(id, transcript::on_boards::approval_window()).of([screen(base).window().cut(0, 0, 2208, 860), chat])
 }
 
-fn chat(
-    id: &'static str,
-    placement: Placement,
-    source: &'static str,
-    height: u16,
-    review: Part,
-    composer: Part,
-) -> Part {
-    holder(id, transcript::on_boards::approval_chat(placement, height)).of([
-        screen(source).window().cut(561, 80, 944, height),
-        review,
-        composer,
-    ])
+fn chat(id: &'static str, placement: Placement, source: &'static str, height: u16, review: Part, composer: Part) -> Part {
+    holder(id, transcript::on_boards::approval_chat(placement, height)).of([screen(source).window().cut(561, 80, 944, height), review, composer])
 }
 
 fn review(id: &'static str, request: ToolRequest, source: &'static str, y: u16, height: u16) -> Part {

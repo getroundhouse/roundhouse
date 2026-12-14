@@ -37,14 +37,8 @@ fn question_in_chat() -> Part {
         says("The question keeps its answer choices in the chat. The composer is free for a separate message."),
         holder("ask", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
             stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                frame(
-                    "ask-prompt",
-                    transcript::on_boards::yours("Can you work out why the Linux image stopped building?"),
-                ),
-                frame(
-                    "ask-read",
-                    transcript::call_line("read", Lucide::FileText, "Read the build log and image script"),
-                ),
+                frame("ask-prompt", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
+                frame("ask-read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
             ]),
             live("choice", Entry::Question),
             screen("working-background").window().cut(569, 678, 928, 182),
