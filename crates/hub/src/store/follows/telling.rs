@@ -28,13 +28,15 @@ pub struct Judged {
 }
 
 impl Judged {
-    /// With what `other` did too, telling each chat once.
+    /// Several follows can queue news in one chat during recovery. Announce its latest queue once.
     pub fn extend(&mut self, other: Judged) {
         let Judged { changed, chats, unqueued, files } = other;
         self.changed.extend(changed);
         for chat in chats {
-            if !self.chats.iter().any(|told| told.id == chat.id) {
-                self.chats.push(chat);
+            match self.chats.iter_mut().find(|told| told.id == chat.id) {
+                Some(previous) if previous.rev < chat.rev => *previous = chat,
+                Some(_) => {}
+                None => self.chats.push(chat),
             }
         }
         self.unqueued.extend(unqueued);
@@ -102,6 +104,20 @@ mod tests {
     use protocol::model::{PromptDrop, PullRequestNumber, SetupStatus, WorkspaceId};
 
     use super::*;
+
+    #[test]
+    fn several_notices_for_one_chat_announce_its_newest_revision_once() {
+        let update = |rev| {
+            let chat = Session { rev: protocol::model::Rev::new(rev), ..protocol::fixtures::session("s") };
+            Judged { chats: vec![chat], ..Judged::default() }
+        };
+
+        let mut combined = update(1);
+        combined.extend(update(3));
+        combined.extend(update(2));
+
+        assert_eq!(combined.chats, update(3).chats);
+    }
 
     #[test]
     fn each_news_names_its_follow_and_counts_toward_the_next_ones_id() {

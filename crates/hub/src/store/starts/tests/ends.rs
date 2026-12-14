@@ -7,7 +7,8 @@ use protocol::prompt::{Prompt, PromptFrom};
 use super::started::{
     archive, chat, how_it_ended, lisbon_id, made, pending, start, started, told, with_its_chat, with_its_prompt_queued,
 };
-use crate::store::{Ended, Judged, Move, Queued, Store};
+use crate::store::tests::open_in;
+use crate::store::{Ended, Judged, Move, Queued, Store, StoreError};
 
 fn ends_with(store: &Store, judged: &Judged, said: &str, how: FollowEnd) {
     assert_eq!(told(store), [format!("{said}, which ended follow f.")]);
@@ -40,6 +41,37 @@ fn its_agent_taking_the_prompt_ends_it_saying_how_its_setup_went() {
     let said = "roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon has your prompt, though its setup failed \
                 (exit 1), so its agent may find things missing";
     ends_with(&store, &taken.told, said, FollowEnd::PromptTaken);
+}
+
+#[test]
+fn failing_to_queue_news_rolls_back_the_event_and_follow_until_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = started(dir.path());
+    with_its_prompt_queued(&store);
+    let prompt = sent(&store);
+    let event = EventBody::PromptTaken { prompt };
+    let refuse_news = "CREATE TEMP TRIGGER refuse_news BEFORE UPDATE OF queued ON sessions
+                       WHEN OLD.id = 's' BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END";
+    store.holding_writes().execute_batch(refuse_news).unwrap();
+
+    let result = store.append(&chat(), None, &event, None, None, None);
+    assert!(matches!(result, Err(StoreError::Database(_))));
+    drop(store);
+
+    let store = open_in(dir.path());
+    assert!(store.read_events(&chat(), prompt.next(), 1, u64::MAX, false).unwrap().is_empty());
+    assert_eq!(how_it_ended(&store), None);
+    assert!(told(&store).is_empty());
+    let taken = store.append(&chat(), None, &event, None, None, None).unwrap();
+    assert_eq!(taken.event.seq, prompt.next());
+    drop(store);
+
+    let store = open_in(dir.path());
+    let events = store.read_events(&chat(), prompt.next(), 2, u64::MAX, false).unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].body, event);
+    assert_eq!(how_it_ended(&store), Some(FollowEnd::PromptTaken));
+    assert_eq!(told(&store).len(), 1);
 }
 
 #[test]
