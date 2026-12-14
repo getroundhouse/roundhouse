@@ -124,7 +124,7 @@ pub(in super::super) struct BlockAround {
     pub(in super::super) server: Option<SharedString>,
     /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
-    pub(in super::super) started: Option<LiveChip>,
+    pub(in super::super) started: Option<crate::transcript::Start>,
     pub(in super::super) with_call: bool,
     pub(in super::super) unheard_from: Option<usize>,
 }

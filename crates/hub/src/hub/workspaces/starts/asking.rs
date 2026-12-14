@@ -6,8 +6,8 @@ use protocol::attachment::Attachment;
 use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, AskKey, Follow, FollowId, FollowOf, ProjectId, Refusal, Repository, SessionId, StartedBy, ToldBy,
-    Workspace, WorkspaceId,
+    AgentKind, AskKey, Follow, FollowId, FollowOf, ProjectId, Repository, SessionId, StartedBy, ToldBy, Workspace,
+    WorkspaceId,
 };
 use protocol::prompt::Prompt;
 use protocol::worker::{StartWorkspace, WorkspaceStarted};
@@ -16,8 +16,9 @@ use tracing::Instrument as _;
 
 use super::super::super::{Hub, new_id};
 use super::super::naming::Names;
-use super::files::checked_files;
 use super::repositories;
+use crate::attachment_files::FileFor;
+use crate::hub::attachments::checked_files;
 use crate::spans;
 use crate::store::{PendingStart, StartRecorded, Store, WorkspacePlacement};
 
@@ -58,7 +59,14 @@ impl Hub {
             self.blocking(move |store| store.get_project(&project)).await?
         };
         let id = workspace.id.clone();
-        let files = self.keep_start_files(&id, std::mem::take(&mut asked.attachments)).await?;
+        let keeping = FileFor::Start(id.clone());
+        let files = match self.keep_start_files(&keeping, std::mem::take(&mut asked.attachments)).await {
+            Ok(files) => files,
+            Err(e) => {
+                self.remove_start_files(&id).await;
+                return Err(e);
+            }
+        };
         let (start, kept, key) = (pending(&follow, &asked, agent, files), placement.clone(), asked.key.clone());
         let recording =
             move |store: &Store, record: &Workspace| store.record_start(record, &kept, &start, &follow, &key);
@@ -98,13 +106,9 @@ impl Hub {
         Prompt::carrying(asked.prompt.as_str(), asked.attachments.iter().collect()).check()?;
         checked_files(&asked.attachments)?;
         let agent = asked.agent.unwrap_or_else(|| self.new_chat_kind());
-        self.agent(agent)?;
         let repository = repositories::named(&self.project_repositories(project).await?, asked.repository.as_deref())?;
         let target = ModelTarget::Repository { project: project.clone(), repository: repository.id.clone() };
-        let description = self.agent_for(agent, target).await.map_err(|e| models_unread(agent, e))?;
-        description
-            .settings_for(asked.model.clone(), asked.effort.clone(), asked.mode)
-            .map_err(|refusal| ApiError::new(ErrorCode::InvalidRequest, refusal.to_string()))?;
+        self.settings_for_start(agent, target, asked.model.clone(), asked.effort.clone(), asked.mode).await?;
         Ok((repository, agent))
     }
 
@@ -163,10 +167,4 @@ fn pending(follow: &Follow, asked: &StartWorkspace, agent: AgentKind, files: Vec
         mode: asked.mode,
         session: None,
     }
-}
-
-/// The agent discovers its models, and the hub couldn't read them for the project, for `why`.
-fn models_unread(agent: AgentKind, why: ApiError) -> ApiError {
-    let refusal = Refusal::ModelsUnread { agent, why: Some(why.message) };
-    ApiError::new(ErrorCode::Unavailable, refusal.to_string())
 }

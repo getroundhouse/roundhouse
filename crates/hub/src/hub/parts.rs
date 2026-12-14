@@ -92,6 +92,7 @@ impl Hub {
             gh: parts.gh,
             machine: parts.machine,
             client_attempts: crate::retries::Attempts::default(),
+            chat_starts: crate::retries::Attempts::default(),
             worker_attempts: crate::retries::Attempts::default(),
             additions: Mutex::default(),
             links: super::repo_links::Passes::default(),

@@ -191,10 +191,10 @@ impl Printer {
     }
 
     pub(super) fn tool(&self, caller: &SessionId, id: &ToolUseId, call: Recorded<'_>) -> String {
-        let Some(workspace) = self.records.workspace_starts(caller).and_then(|starts| starts.get(id)) else {
+        let Some(subject) = self.records.starts(caller).and_then(|starts| starts.get(id)) else {
             return called(call);
         };
-        let title = format!("Started {}", Subject::Workspace(workspace.clone()).with_link(&self.records));
+        let title = format!("Started {}", subject.with_link(&self.records));
         let prompt = call.input().get("prompt").and_then(serde_json::Value::as_str);
         about(&title, prompt.map(|text| first_line(text).to_string()))
     }

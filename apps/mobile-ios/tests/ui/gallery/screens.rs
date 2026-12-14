@@ -176,6 +176,11 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("more-follows")],
     },
     Screen {
+        name: "started-chat",
+        hub: Hub::Holds(super::worlds::chat_start),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
         name: "starting-workspace",
         hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::starting)),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],

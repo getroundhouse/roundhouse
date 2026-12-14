@@ -1,21 +1,37 @@
-//! Only the record of the new workspace can identify the call. Without it, keep the ordinary tool line.
+//! Only the record of the new workspace or chat can identify the call. Without it, keep the ordinary tool line.
 
 use std::collections::HashMap;
 
 use client_core::records::Snapshot;
-use client_ui::LiveChip;
+use client_ui::{Destination, LiveChip};
 use gpui_kit::Context;
 use protocol::event::ContentBlock;
 use protocol::model::{SessionId, ToolUseId};
 
 use super::Transcript;
 
-fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, LiveChip> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Start {
+    pub(crate) chip: LiveChip,
+    pub(crate) agent: Option<String>,
+}
+
+fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, Start> {
     records
-        .workspace_starts(caller)
+        .starts(caller)
         .into_iter()
         .flatten()
-        .filter_map(|(call, id)| Some((call.clone(), LiveChip::of_workspace(records, id)?)))
+        .filter_map(|(call, subject)| {
+            let chip = LiveChip::of_subject(records, subject)?;
+            let agent = match chip.destination() {
+                Some(Destination::Chat(_, id)) => {
+                    let kind = records.session(id)?.agent;
+                    Some(records.agents().of(kind).map_or_else(|| kind.as_str().to_string(), |a| a.name.clone()))
+                }
+                _ => None,
+            };
+            Some((call.clone(), Start { chip, agent }))
+        })
         .collect()
 }
 
@@ -57,11 +73,18 @@ mod tests {
             workspace.started_by = StartedBy::Session { session_id: caller.into(), call: call.map(Into::into) };
             held.apply_record(Record::Workspace(workspace));
         }
+        let mut first = protocol::fixtures::session("first");
+        first.workspace_id = "one".into();
+        first.started_by = StartedBy::Session { session_id: "a".into(), call: Some("call".into()) };
+        held.apply_record(Record::Session(first));
+        let mut other = protocol::fixtures::session("other");
+        other.started_by = StartedBy::Session { session_id: "a".into(), call: None };
+        held.apply_record(Record::Session(other));
         let records = held.snapshot();
         let a = starts(&records, &"a".into());
         assert_eq!(a.len(), 1, "no match without a call ID");
-        assert_eq!(a[&"call".into()].name().as_str(), "one");
-        assert_eq!(starts(&records, &"b".into())[&"call".into()].name().as_str(), "two");
+        assert_eq!(a[&"call".into()].chip.name().as_str(), "one");
+        assert_eq!(starts(&records, &"b".into())[&"call".into()].chip.name().as_str(), "two");
         assert!(starts(&records, &"other".into()).is_empty());
     }
 }

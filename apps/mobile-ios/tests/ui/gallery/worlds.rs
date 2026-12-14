@@ -21,14 +21,25 @@ pub(super) fn empty() -> TestHub {
     hub
 }
 
+pub(super) fn chat_start() -> TestHub {
+    let (hub, focus) = parser_workspace(test_hub::starts::with_reviewer());
+    test_hub::starts::reviewing(&hub, &focus);
+    hub
+}
+
 pub(super) fn workspace_start<T>(seed: impl FnOnce(&TestHub, &WorkspaceId) -> T) -> TestHub {
-    let (hub, focus) = workspaces();
+    let (hub, focus) = parser_workspace(TestHub::new());
+    seed(&hub, &focus);
+    hub
+}
+
+fn parser_workspace(hub: TestHub) -> (TestHub, WorkspaceId) {
+    let (hub, focus) = workspaces_in(hub);
     hub.update_workspace(&focus, |workspace| {
         workspace.title = Title::tidied("Parser cleanup");
         workspace.branch = "parser-cleanup".into();
     });
-    seed(&hub, &focus);
-    hub
+    (hub, focus)
 }
 
 fn workspaces() -> (TestHub, WorkspaceId) {

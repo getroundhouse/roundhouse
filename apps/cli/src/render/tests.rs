@@ -87,6 +87,29 @@ fn a_start_names_the_workspace_that_reports_the_call_in_this_chat() {
     assert_eq!(printer.tool(&"other".into(), &"c".into(), call), called(call));
 }
 
+#[test]
+fn a_chat_start_prints_the_link_to_that_chat() {
+    let mut held = client_core::records::HubRecords::default();
+    let mut chat = fixtures::session("review");
+    chat.title = protocol::model::Title::tidied("Review the parsers");
+    chat.started_by = protocol::model::StartedBy::Session { session_id: "s".into(), call: Some("c".into()) };
+    held.apply_record(protocol::model::Record::Session(chat));
+    let printer = Printer::naming(held.snapshot(), &"s".into());
+    let block = fixtures::typed_call(
+        "c",
+        Call::Mcp {
+            server: "roundhouse".into(),
+            tool: "start_chat".into(),
+            input: json!({"prompt":"Review this change"}),
+        },
+    );
+    let call = Recorded::of(&block).unwrap();
+    assert_eq!(
+        printer.tool(&"s".into(), &"c".into(), call),
+        "Started Review the parsers (roundhouse://chat/review): Review this change"
+    );
+}
+
 fn printed(block: &ContentBlock) -> Vec<String> {
     came_back(&Returned::of(block).expect("a result"))
 }

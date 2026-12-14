@@ -16,7 +16,6 @@ use protocol::model::{
 };
 use protocol::prompt::Prompt;
 use tokio::sync::oneshot;
-use tracing::warn;
 
 use super::super::Hub;
 use crate::error::internal;
@@ -255,9 +254,7 @@ impl Hub {
         self.session_observations_gone(&SessionKey { workspace_id: was.workspace_id.clone(), session_id: id.clone() })
             .await;
         // Gone whether or not its files are, so failing only leaves them on disk.
-        if let Err(e) = self.attachment_files.remove_session(&id).await {
-            warn!(name: "session.files_unremoved", session_id = %id, error = %e, "Couldn't remove a session's files");
-        }
+        self.remove_session_files(&id).await;
         Ok(was)
     }
 

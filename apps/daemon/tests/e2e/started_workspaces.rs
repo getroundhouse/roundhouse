@@ -63,3 +63,33 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
     assert_eq!(std::fs::read(folder.join("shot.png")).unwrap(), png(300));
     assert_eq!(std::fs::read(folder.join("notes.txt")).unwrap(), b"one\n");
 }
+
+/// Through the worker's MCP server and a second worker, including the model list read for the target.
+#[test]
+fn claude_starts_a_codex_chat_in_an_existing_workspace() {
+    use protocol::link::Link;
+    use protocol::model::{AgentKind, ModelName, StartedBy};
+    use serde_json::json;
+
+    let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
+    let daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let model = ModelName::named("reviewer");
+    crate::model_discovery::offer_models(&daemon, &model);
+    let client = daemon.client();
+    let (source, caller) = daemon.workspace(&client);
+    let target = client.workspace_create(&source.project_id, None, None, None).unwrap();
+    let args = json!({
+        "agent":"codex",
+        "workspace": Link::Workspace(target.id.clone()).to_string(),
+        "prompt":"Review the parser",
+    });
+    let answered = calls::run(&client, &caller.id, &format!("mcp:start_chat {args}"), 1);
+    let [(said, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
+    let receipt: serde_json::Value = serde_json::from_str(said).unwrap();
+    let chats = client.session_list(&target.id).unwrap();
+    let [started] = chats.as_slice() else { panic!("expected one chat") };
+    assert_eq!(receipt, json!({"chat":Link::Session(started.id.clone()).to_string(),"following":false}));
+    assert_eq!(started.agent, AgentKind::Codex);
+    assert!(matches!(&started.started_by, StartedBy::Session{session_id,call:Some(_)} if *session_id == caller.id));
+    crate::model_discovery::saw_first_turn(&target, &model);
+}

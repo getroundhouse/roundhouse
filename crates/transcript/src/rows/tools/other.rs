@@ -37,17 +37,22 @@ pub(super) fn draw(
 
 /// Keep the call's input and output under the line, including the whole prompt.
 pub(super) fn started(
-    workspace: &client_ui::LiveChip,
+    start: &crate::transcript::Start,
     input: &Value,
     answer: Option<&Answer>,
     toggle: &Toggle,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let chip = toggle.shared.chip(workspace, toggle.key.element("started-workspace"));
-    let destination = workspace.destination().cloned();
+    let (icon, chip_id, button_id) = if start.agent.is_some() {
+        (IconName::MessagesSquare, "started-chat", "open-chat")
+    } else {
+        (IconName::AppWindow, "started-workspace", "open-workspace")
+    };
+    let chip = toggle.shared.chip(&start.chip, toggle.key.element(chip_id));
+    let destination = start.chip.destination().cloned();
     let go = toggle.shared.go_to();
-    let open = line::open_button(toggle.key.element("open-workspace")).off(destination.is_none()).when_some(
+    let open = line::open_button(toggle.key.element(button_id)).off(destination.is_none()).when_some(
         destination,
         |button, target| {
             button.on_click(move |_, _, cx| {
@@ -58,10 +63,14 @@ pub(super) fn started(
     );
     let summary =
         input.get("prompt").and_then(Value::as_str).and_then(|text| line::start_while_closed(text, toggle.open));
-    let line = call_line(toggle.line_id(), IconName::AppWindow, "Started")
+    let summary = summary.map(|prompt| match &start.agent {
+        Some(agent) => format!("{agent} · {prompt}"),
+        None => prompt,
+    });
+    let line = call_line(toggle.line_id(), icon, "Started")
         .chip(chip)
         .when_some(summary, CallLine::summary)
-        .accessibility_label(format!("Started {}", workspace.name()))
+        .accessibility_label(format!("Started {}", start.chip.name()))
         .action(open)
         .shows_output(true);
     let opened = || Some(opened(input, answer, toggle, window, cx).into_any_element());

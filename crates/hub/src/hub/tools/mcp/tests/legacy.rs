@@ -28,7 +28,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         "get_transcript",
         "search_transcript",
     ]);
-    tools.push(workspaces::START);
+    tools.extend([workspaces::START, workspaces::chat::NAME]);
     assert_eq!(named, tools);
     assert!(listed["result"].get("resultType").is_none());
 }

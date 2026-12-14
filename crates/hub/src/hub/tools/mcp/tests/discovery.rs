@@ -37,6 +37,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "get_transcript",
         "search_transcript",
         workspaces::START,
+        workspaces::chat::NAME,
     ];
     assert_eq!(names(&answer), all);
     assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
@@ -52,11 +53,12 @@ async fn the_tools_listed_are_the_ones_it_answers() {
             proposals::REVISE,
             proposals::WITHDRAW,
             workspaces::START,
+            workspaces::chat::NAME,
         ];
         let reads = !changes.into_iter().any(|name| tool["name"] == *name);
         assert_eq!(
             tool["annotations"]["readOnlyHint"], reads,
-            "only following, proposing and starting a workspace change what the hub keeps: {}",
+            "only following, proposing and starting a workspace or chat change what the hub keeps: {}",
             tool["name"]
         );
     }

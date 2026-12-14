@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 
-use protocol::model::{Branches, Observation, ObservationKey, SessionId, ToolUseId, Workspace, WorkspaceId};
+use protocol::model::{Branches, Observation, ObservationKey, SessionId, ToolUseId, Workspace};
 
 use super::Snapshot;
 use super::observed::said;
+use crate::follows::Subject;
 
 impl Snapshot {
-    /// Only the calling chat can match a tool call to the workspace it started.
-    pub fn workspace_starts(&self, caller: &SessionId) -> Option<&HashMap<ToolUseId, WorkspaceId>> {
+    /// Only the calling chat can match a tool call to the workspace or chat it started.
+    pub fn starts(&self, caller: &SessionId) -> Option<&HashMap<ToolUseId, Subject>> {
         self.records.starts.get(caller)
     }
 

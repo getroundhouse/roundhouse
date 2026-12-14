@@ -5,7 +5,7 @@ use protocol::model::{AgentDescription, AgentKind, FollowEnd, ModelName, SetupSt
 use protocol::prompt::PromptFrom;
 
 use super::starting::{followed, given_a_prompt, left_ready, log, prompts, told};
-use crate::hub::stand_in_workers::{a_chat, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
+use crate::hub::stand_in_workers::{TIMEOUT, a_chat, hub_whose_stand_ins_answer_first, hub_with_stand_in_workers};
 use crate::hub::tests::described;
 use crate::store::PendingStart;
 
@@ -75,4 +75,41 @@ async fn a_client_that_opens_a_started_workspace_first_makes_its_chat_with_the_a
     let opened = hub.session_ensure(followed(&follow), AgentKind::Claude).await.unwrap();
 
     assert_eq!(opened.agent, AgentKind::Codex);
+}
+
+/// The workspace is ready but its first prompt is still pending. An independent chat can be there already.
+#[tokio::test]
+async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
+    use protocol::fixtures::mcp::{body, said};
+    use protocol::worker::{ForwardMcp, WorkerAsk};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (source, chat) = a_chat(&hub).await;
+    let follow = left_ready(&hub, &chat, |start| start).await;
+    let id = followed(&follow);
+    let worker = hub.workers.lock().get(&source.id).unwrap().clone();
+    let args = json!({"workspace":format!("roundhouse://workspace/{id}"),"prompt":"Review the parser"});
+    let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
+    let ask = ForwardMcp { key: "review".into(), headers: said(), body: String::from_utf8(call).unwrap() };
+    hub.answer_ask(&source.id, &worker, chat.id.clone(), WorkerAsk::ForwardMcp(ask)).await.unwrap();
+    let review = hub.store.list_sessions(&id).unwrap().pop().unwrap();
+
+    hub.clone().carry_on_starts().await;
+    waiting::task::until(TIMEOUT, "the workspace prompt to be queued", || {
+        hub.store.pending_start(&id).unwrap().is_none()
+    })
+    .await;
+
+    let sessions = hub.store.list_sessions(&id).unwrap();
+    assert_eq!(sessions.len(), 2);
+    let first = sessions.iter().find(|other| other.id != review.id).unwrap();
+    waiting::task::until(TIMEOUT, "both chats to get their own prompts", || {
+        sessions.iter().all(|s| !asked.prompts_given(&s.id).is_empty())
+    })
+    .await;
+    let from = PromptFrom::Session { session: chat.id };
+    assert_eq!(prompts(&hub, &first.id), [("Make the build faster".into(), from.clone())]);
+    assert_eq!(prompts(&hub, &review.id), [("Review the parser".into(), from)]);
 }

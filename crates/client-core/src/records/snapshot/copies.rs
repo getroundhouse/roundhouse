@@ -12,6 +12,7 @@ use super::by_session::SessionsListed;
 use super::github::GithubListed;
 use super::observed::ObservationsListed;
 use crate::Agents;
+use crate::follows::Subject;
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
@@ -30,7 +31,7 @@ pub(in super::super) struct Listed {
     pub(super) repositories: Vec<Repository>,
     pub(super) project_at: HashMap<ProjectId, usize>,
     pub(super) workspaces: Vec<Workspace>,
-    pub(super) starts: HashMap<SessionId, HashMap<ToolUseId, WorkspaceId>>,
+    pub(super) starts: HashMap<SessionId, HashMap<ToolUseId, Subject>>,
     pub(super) workspace_at: HashMap<WorkspaceId, (usize, Taken)>,
     pub(super) sessions: HashMap<WorkspaceId, Group<Session>>,
     pub(super) session_at: HashMap<SessionId, (WorkspaceId, usize)>,
@@ -80,6 +81,7 @@ impl Listed {
                 Record::Repository(repository) => listed.repositories.push(repository.clone()),
                 Record::Workspace(workspace) => workspaces.push((workspace.clone(), taken)),
                 Record::Session(session) => {
+                    listed.index_start(&session.started_by, || Subject::Chat(session.id.clone()));
                     let its: &mut Vec<_> = sessions.entry(session.workspace_id.clone()).or_default();
                     its.push((session.clone(), taken));
                 }
@@ -125,12 +127,17 @@ impl Listed {
         listed
     }
 
+    fn index_start(&mut self, by: &StartedBy, subject: impl FnOnce() -> Subject) {
+        if let StartedBy::Session { session_id, call: Some(call) } = by {
+            self.starts.entry(session_id.clone()).or_default().insert(call.clone(), subject());
+        }
+    }
+
     fn list_workspaces(&mut self, mut workspaces: Vec<(Workspace, Taken)>) {
         workspaces.sort_by(|(a, _), (b, _)| a.oldest_first(b));
         for (at, (workspace, taken)) in workspaces.into_iter().enumerate() {
-            if let StartedBy::Session { session_id, call: Some(call) } = &workspace.started_by {
-                self.starts.entry(session_id.clone()).or_default().insert(call.clone(), workspace.id.clone());
-            }
+            // Its first chat can report the same call. Index workspaces last so that call opens the workspace.
+            self.index_start(&workspace.started_by, || Subject::Workspace(workspace.id.clone()));
             self.workspace_at.insert(workspace.id.clone(), (at, taken));
             self.workspaces.push(workspace);
         }

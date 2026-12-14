@@ -43,6 +43,12 @@ pub(in crate::hub) fn checked(media_type: MediaType, data: &AttachmentBytes) -> 
 }
 
 impl Hub {
+    pub(in crate::hub) async fn remove_session_files(&self, id: &SessionId) {
+        if let Err(e) = self.attachment_files.remove_session(id).await {
+            warn!(name: "session.files_unremoved", session_id = %id, error = %e, "Couldn't remove a session's files");
+        }
+    }
+
     /// Sent again with the same ID, it returns what the first one added without looking at the rest.
     pub(crate) async fn file_add(
         &self,
