@@ -441,7 +441,15 @@ These trials used Codex 0.177.4 on ARM64 Debian 12, a custom Responses provider,
 
 On ARM64 Linux, a scripted HTTP 400 with `x-openai-authorization-error: 400` and the message “Bad Request” left Codex 0.177.4 using the same token on the next prompt. With `refresh_interval_ms = 0`, the credential command ran again only after a restart. A scripted 401 made Codex call it immediately. With a 500 ms interval and a one-second gap between prompts, Codex called it before sending the next request. These trials used synthetic tokens and establish no cause for a live 400.
 
+The command also ran twice **within one turn**. With a 500 ms interval, the service waited one second before asking Codex to run a shell command. The next model request carried the replacement token and the turn finished. With the interval set to zero, the same request carried the original token and failed with 400.
+
+Codex [defaults to five minutes](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/config.schema.json#L3416-L3422). It [runs the command on the next lookup](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/login/src/auth/external_bearer.rs#L35-L67) once its answer is that old. An idle chat makes no periodic calls. In another trial the command returned the same token on a routine check. A 401 made Codex call it again immediately and retry with the replacement.
+
+Codex gives the command no reason for the lookup. The [worker](../../crates/agents/src/codex/credential.rs) treats a repeat within the cache interval as a refusal. A 401 that arrives after that interval can look like a routine check.
+
 In `hub.log`, match a `session.request_failed` event to the latest `login.plan_launch` or `login.plan_replacement` for the same `session_id` and `run`. Compare the failure's `recorded_at_ms` with that token's `expires_at_ms`. Both are Unix milliseconds. The hub records the failure after the request, possibly much later if the worker lost its connection.
+
+On `login.plan_replacement`, `can_reuse` says whether the worker allowed the hub to reuse the token. The `changed` field says whether the hub returned a different token.
 
 A `login.plan_renewed` event means the hub saved a new token for the account. Another chat can keep using the previous one. A `login.plan_replacement_failed` event leaves the run's last known expiry unchanged.
 

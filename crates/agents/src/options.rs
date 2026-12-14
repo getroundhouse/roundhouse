@@ -6,10 +6,11 @@ use process::Environment;
 use protocol::model::{AgentLogin, LoginToken};
 use tokio::sync::{mpsc, oneshot};
 
-/// The adapter asks its worker only after the agent has been refused. The worker knows the run and its hub.
+/// The worker adds the run before asking its hub to check or replace access.
 #[derive(Debug)]
 pub struct RenewLogin {
-    pub refused: LoginToken,
+    pub previous: LoginToken,
+    pub can_reuse: bool,
     pub reply: oneshot::Sender<Result<AgentLogin, protocol::client::ApiError>>,
 }
 

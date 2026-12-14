@@ -78,8 +78,8 @@ fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agent
     let (tx, mut rx) = mpsc::channel::<agents::RenewLogin>(1);
     let asks = Arc::clone(&state.asks);
     tokio::spawn(async move {
-        while let Some(agents::RenewLogin { refused, reply }) = rx.recv().await {
-            let asked = protocol::worker::RenewAgentLogin { run, refused };
+        while let Some(agents::RenewLogin { previous, can_reuse, reply }) = rx.recv().await {
+            let asked = protocol::worker::RenewAgentLogin { run, previous, can_reuse };
             let _ = reply.send(asks.ask(session.clone(), asked).await);
         }
     });
