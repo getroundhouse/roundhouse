@@ -164,19 +164,21 @@ fn a_person_adds_a_size_and_can_switch_back_to_it_after_using_the_provider_defau
     ui.wait("a valid size", |ui| ui.on("size-add"));
     ui.click("size-add");
     let custom = Size { cpus: 3, memory_mib: 5632 };
-    let check = |count, chosen| {
-        let record = &hub.projects()[0];
+    // The menu uses the window's project. The hub can finish the build before that record arrives.
+    let ready = |ui: &Ui<'_>, count, chosen| {
+        let view = ui.view();
+        let record = &view.records().projects()[0];
         record.images.len() == count
             && record.images[0].state == ImageState::Current
             && record.machines[&"remote".into()].size == chosen
     };
-    ui.wait("new size", |ui| check(1, Some(custom)) && ui.on("size"));
+    ui.wait("new size", |ui| ready(ui, 1, Some(custom)) && ui.on("size"));
     ui.click("size");
     ui.click_menu_item("Provider default");
-    ui.wait("provider default", |ui| check(2, None) && ui.on("size"));
+    ui.wait("provider default", |ui| ready(ui, 2, None) && ui.on("size"));
     ui.click("size");
     ui.click_menu_item("3 CPUs  ·  5.5 GiB");
-    ui.wait("using the saved size again", |_| check(3, Some(custom)));
+    ui.wait("using the saved size again", |ui| ready(ui, 3, Some(custom)));
     assert_eq!(hub.projects()[0].machines[&"remote".into()].sizes, [custom]);
 }
 
