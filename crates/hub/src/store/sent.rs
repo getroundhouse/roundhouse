@@ -1,4 +1,4 @@
-//! Sending to a session's agent is when the person last did something in its workspace too.
+//! Only the person's own activity moves their chat, workspace and account in order of last use.
 
 use protocol::event::EventBody;
 use protocol::model::{Account, ClientMessageId, RunId, SessionId};
@@ -9,12 +9,13 @@ use super::StoreError;
 use super::accounts::used_by_session;
 use super::queue::take_out_on;
 
-/// A prompt, or an answer they decided rather than the hub's settings. Only the hub records them, so one with a run
-/// came from the agent, and a prompt taken out of the queue as it's recorded was counted when it was queued.
+/// Their own prompt, or an answer they decided rather than the hub's settings. Only the hub records them, so one with a
+/// run came from the agent, and a prompt taken out of the queue as it's recorded was counted when it was queued.
 fn sent_by_the_person(body: &EventBody) -> bool {
     matches!(
         body,
-        EventBody::UserPrompt { .. } | EventBody::ApprovalResolved { decision: Some(_), by_setting: false, .. }
+        EventBody::UserPrompt { from: PromptFrom::Person, .. }
+            | EventBody::ApprovalResolved { decision: Some(_), by_setting: false, .. }
     )
 }
 

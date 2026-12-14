@@ -2,7 +2,7 @@
 //! then the prompt queued there, from the asking chat. Each finds the start the follow `follow` is of, so nothing is
 //! written once it's gone, as when the person archived the workspace meanwhile.
 
-use protocol::model::{FollowId, QueuedPrompt, SessionId, WorkspaceId};
+use protocol::model::{FollowId, QueueDelivery, QueueIntent, QueuedPrompt, SessionId, WorkspaceId};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{OptionalExtension, params};
 
@@ -76,6 +76,7 @@ impl Store {
             add_on(&tx, session, file, AddedBy::Client, at_ms)?;
         }
         let prompt = QueuedPrompt {
+            intent: Some(QueueIntent::chat(QueueDelivery::Steer)),
             client_msg_id: start.prompt_id(),
             prompt: Prompt::carrying(start.prompt.as_str(), start.files.clone()),
             from: PromptFrom::Session { session: asking.into() },

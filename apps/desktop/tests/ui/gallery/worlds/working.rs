@@ -224,6 +224,7 @@ pub(in crate::gallery) fn steered_thinking() -> TestHub {
 fn three_queued() -> Vec<QueuedPrompt> {
     vec![
         QueuedPrompt {
+            intent: None,
             client_msg_id: "queued-1".into(),
             prompt: Prompt::carrying(
                 "Once that's in, add the PR state to the header as well, as in this sketch.",
@@ -238,12 +239,14 @@ fn three_queued() -> Vec<QueuedPrompt> {
             compaction: None,
         },
         QueuedPrompt {
+            intent: None,
             client_msg_id: "queued-2".into(),
             prompt: Prompt::new("Then open a draft PR for all of it."),
             from: PromptFrom::Person,
             compaction: None,
         },
         QueuedPrompt {
+            intent: None,
             client_msg_id: "queued-3".into(),
             prompt: Prompt::new(
                 "After that, look at whether the CLI should show it too. It lists workspaces with their \
@@ -272,6 +275,7 @@ pub(in crate::gallery) fn queued_compaction() -> TestHub {
     queued.insert(
         1,
         QueuedPrompt {
+            intent: None,
             client_msg_id: "queued-compaction".into(),
             prompt: Prompt::new(format!("/compact {keeping}")),
             from: PromptFrom::Person,

@@ -1,5 +1,5 @@
 use protocol::client::agent::PromptSent;
-use protocol::model::{AttachmentId, ClientMessageId, QueuedPrompt, Session, SessionId};
+use protocol::model::{AttachmentId, ClientMessageId, QueueIntent, QueuedPrompt, Session, SessionId};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::Hub;
@@ -19,6 +19,7 @@ impl Written {
     pub fn on_its_way(&self) -> QueuedPrompt {
         let files = self.prompt.files.iter().map(|file| file.attachment.clone()).collect();
         QueuedPrompt {
+            intent: Some(QueueIntent::PERSON),
             client_msg_id: self.client_msg_id.clone(),
             prompt: self.prompt.carrying_too(files),
             from: PromptFrom::Person,

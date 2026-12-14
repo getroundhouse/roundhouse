@@ -114,8 +114,14 @@ pub(crate) enum Command {
     SendQueued,
     /// Sends each prompt the hub queued now, unless the agent can't take them yet.
     SendTheHubs,
+    /// Give an agent's message its chance to go before reporting whether it's still queued.
+    DeliverMessage {
+        between_turns: bool,
+        reply: oneshot::Sender<()>,
+    },
     /// Sends the queued prompt with this ID now, whether or not the agent is ready for it.
     SendQueuedNow {
+        agent: Option<crate::store::operations::Operation>,
         client_msg_id: ClientMessageId,
         reply: oneshot::Sender<Result<Session, ApiError>>,
     },

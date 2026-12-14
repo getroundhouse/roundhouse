@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use protocol::link::Link;
-use protocol::model::{ClientMessageId, Follow, FollowNews, QueuedPrompt, Session, SessionId, ToldBy};
+use protocol::model::{ClientMessageId, Follow, FollowNews, QueueIntent, QueuedPrompt, Session, SessionId, ToldBy};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, params};
 
@@ -95,7 +95,7 @@ pub(crate) fn prompt(follow: &Follow, told: &mut Told, news: FollowNews) -> Queu
         Some(false) | None => format!("{} ({link}).", news.said()),
     };
     let from = PromptFrom::Follow { follow: follow.id.clone(), news };
-    QueuedPrompt { client_msg_id, prompt: Prompt::new(text), from, compaction: None }
+    QueuedPrompt { intent: Some(QueueIntent::HUB), client_msg_id, prompt: Prompt::new(text), from, compaction: None }
 }
 
 #[cfg(test)]

@@ -1,9 +1,10 @@
 use protocol::client::ApiError;
 use protocol::client::agent::PromptSent;
-use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, QueuedPrompt, Seq};
+use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, QueueIntent, QueuedPrompt, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::oneshot;
 
+use super::super::conversation::Sending;
 use super::super::queue::IfOneIsQueued;
 use super::super::{LiveSession, Unready};
 use super::compact::{Asked, Unable, read_as_compaction};
@@ -48,12 +49,16 @@ impl LiveSession {
     ) -> Result<(PromptSent, Option<Seq>), ApiError> {
         let claims = self.available_claims(hub);
         if let Some(compaction) = read_as_compaction(&prompt, &PromptFrom::Person, claims.as_ref()) {
-            match (self.ask_to_compact(hub, client_msg_id.clone(), &compaction).await?, unready) {
+            match (
+                self.ask_to_compact(hub, client_msg_id.clone(), &compaction, Sending::Sent { device }).await?,
+                unready,
+            ) {
                 (Asked::Recorded { seq, duplicate }, _) => {
                     return Ok((PromptSent::Recorded { seq, duplicate }, (!duplicate).then_some(seq)));
                 }
                 (Asked::Unable(Unable::Busy), Unready::Queued) => {
                     let queued = QueuedPrompt {
+                        intent: Some(QueueIntent::PERSON),
                         client_msg_id: client_msg_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string().into()),
                         prompt: Prompt::new(prompt.text),
                         from: PromptFrom::Person,

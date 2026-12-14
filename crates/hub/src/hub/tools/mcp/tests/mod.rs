@@ -7,6 +7,7 @@ mod chats;
 mod current;
 mod discovery;
 mod legacy;
+mod messages;
 mod proposing;
 mod reads;
 mod support;

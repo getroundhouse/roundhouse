@@ -19,7 +19,7 @@ fn in_worktree() -> Server {
     server
 }
 
-fn with_log() -> std::sync::Arc<WorkerLink> {
+pub(super) fn with_log() -> std::sync::Arc<WorkerLink> {
     WorkerLink::answering(|request| {
         let WorkerRequest::ReadToolFiles(ReadToolFiles { session_id, paths, kind: ToolFileKind::Required, .. }) =
             request

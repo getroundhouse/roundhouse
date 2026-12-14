@@ -49,6 +49,7 @@ pub(super) fn no_draft(store: &Store) -> Said {
 
 pub(super) fn queue(store: &Store) -> Said {
     let prompt = QueuedPrompt {
+        intent: None,
         client_msg_id: "a".into(),
         prompt: Prompt::new("first"),
         from: PromptFrom::Person,

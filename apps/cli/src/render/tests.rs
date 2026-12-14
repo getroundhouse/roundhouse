@@ -110,6 +110,28 @@ fn a_chat_start_prints_the_link_to_that_chat() {
     );
 }
 
+#[test]
+fn only_a_roundhouse_message_names_the_destination_chat() {
+    let mut held = client_core::records::HubRecords::default();
+    let mut chat = fixtures::session("review");
+    chat.title = protocol::model::Title::tidied("Review the parsers");
+    held.apply_record(protocol::model::Record::Session(chat));
+    let printer = Printer::naming(held.snapshot(), &"s".into());
+    let line = |server: &str| {
+        let block = fixtures::typed_call(
+            "m",
+            Call::Mcp {
+                server: server.into(),
+                tool: "prompt_chat".into(),
+                input: json!({"chat":"roundhouse://chat/review","text":"Check the fixtures"}),
+            },
+        );
+        printer.tool(&"s".into(), &"m".into(), Recorded::of(&block).unwrap())
+    };
+    assert_eq!(line("roundhouse"), "Message Review the parsers (roundhouse://chat/review): Check the fixtures");
+    assert!(!line("another").starts_with("Message "));
+}
+
 fn printed(block: &ContentBlock) -> Vec<String> {
     came_back(&Returned::of(block).expect("a result"))
 }

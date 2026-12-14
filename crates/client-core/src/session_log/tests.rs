@@ -115,6 +115,7 @@ fn live_events_never_build_up_past_the_limit() {
 fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
     let mut log = SessionLog::new(Place::new(5));
     log.add_pending(QueuedPrompt {
+        intent: None,
         client_msg_id: "m1".into(),
         prompt: Prompt::new("hello"),
         from: PromptFrom::Person,
@@ -141,6 +142,7 @@ fn a_prompt_shows_at_once_with_the_tail_then_becomes_the_recorded_event() {
 fn a_typed_compact_on_its_way_becomes_the_compaction_the_hub_records_it_as() {
     let mut log = SessionLog::new(Place::new(5));
     let typed = |id: &str| QueuedPrompt {
+        intent: None,
         client_msg_id: id.into(),
         prompt: Prompt::new("/compact keep the tests"),
         from: PromptFrom::Person,
@@ -159,6 +161,7 @@ fn a_typed_compact_on_its_way_becomes_the_compaction_the_hub_records_it_as() {
 fn a_prompt_that_could_not_be_sent_can_be_taken_back() {
     let mut log = SessionLog::new(Place::default());
     log.add_pending(QueuedPrompt {
+        intent: None,
         client_msg_id: "m1".into(),
         prompt: Prompt::new("hello"),
         from: PromptFrom::Person,
@@ -204,6 +207,7 @@ fn the_streaming_tail_follows_deltas_and_clears_with_the_finished_message() {
 fn changes_gather_into_one_range_until_a_view_looks() {
     let mut log = SessionLog::new(Place::default());
     log.add_pending(QueuedPrompt {
+        intent: None,
         client_msg_id: "p".into(),
         prompt: Prompt::new("hi"),
         from: PromptFrom::Person,

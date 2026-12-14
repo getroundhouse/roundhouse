@@ -46,12 +46,15 @@ pub(crate) struct Model {
     pub(crate) tool_servers: ToolServerNames,
     pub(crate) records: Snapshot,
     /// Rows with live names and marks need measuring again only when their particular chip changes.
-    pub(crate) chips_drawn: RefCell<HashMap<Seq, (Subject, Option<LiveChip>)>>,
-    pub(crate) starts: HashMap<ToolUseId, super::Start>,
+    pub(crate) chips_drawn: RefCell<DrawnChips>,
+    pub(crate) starts: HashMap<ToolUseId, super::Directed>,
     /// In the subagent tab, the one subagent it shows.
     pub alone: Option<SubagentId>,
     pub find: Rc<FindLook>,
 }
+
+// One event may carry several message calls to different chats.
+type DrawnChips = HashMap<(Seq, Option<ToolUseId>), (Subject, Option<LiveChip>)>;
 
 impl Model {
     /// Taken as so until its claims are known, as from a hub from before runs claimed, which only Claude's ran under.
@@ -63,10 +66,10 @@ impl Model {
         client_core::claims_of_the_asker(self.claims.as_ref(), run, self.kind_claims.as_ref())
     }
 
-    pub(crate) fn prompt_chip(&self, seq: Seq, subject: &Subject) -> Option<LiveChip> {
+    pub(crate) fn live_chip(&self, seq: Seq, call: Option<&ToolUseId>, subject: &Subject) -> Option<LiveChip> {
         let chip = LiveChip::of_subject(&self.records, subject);
         if subject.is_live() {
-            self.chips_drawn.borrow_mut().insert(seq, (subject.clone(), chip.clone()));
+            self.chips_drawn.borrow_mut().insert((seq, call.cloned()), (subject.clone(), chip.clone()));
         }
         chip
     }

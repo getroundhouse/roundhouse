@@ -60,6 +60,16 @@ impl<'a> Recorded<'a> {
         }
     }
 
+    /// The destination is part of the request, even when the harness supplies no call ID.
+    pub fn message_to(&self) -> Option<protocol::model::SessionId> {
+        let Self::Typed(Call::Mcp { server, tool, input }) = *self else { return None };
+        if server.as_str() != protocol::worker::TOOLS_SERVER || tool != "prompt_chat" {
+            return None;
+        }
+        let protocol::link::Link::Session(id) = input.get("chat")?.as_str()?.parse().ok()? else { return None };
+        Some(id)
+    }
+
     pub fn hands_off(&self) -> bool {
         matches!(self, Self::Typed(Call::Subagent(_)))
     }

@@ -63,8 +63,8 @@ pub(in super::super) fn call(
     if let Some(made) = &drawing.proposal {
         return proposal::draw(made, toggle);
     }
-    if let Some(started) = &drawing.started {
-        return other::started(started, input, answer, toggle, window, cx);
+    if let Some(directed) = &drawing.directed {
+        return other::directed(directed, input, answer, toggle, window, cx);
     }
     match ToolCall::read(recorded) {
         ToolCall::Command(command) => match only(&command, answer) {
@@ -93,7 +93,7 @@ pub(in super::super) fn call(
 pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &BlockAround, gather: &mut Gather) {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
-    if drawing.started.is_some() {
+    if drawing.directed.is_some() {
         other::shown_opened(input, answer, key, gather);
         line::shown_denial(answer, key, gather);
         return;

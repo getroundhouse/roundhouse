@@ -73,7 +73,21 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             }
             Command::SendQueued => session.send_queued().await,
             Command::SendTheHubs => session.send_the_hubs().await,
-            Command::SendQueuedNow { client_msg_id, reply } => session.send_queued_now(client_msg_id, reply).await,
+            Command::DeliverMessage { between_turns, reply } => {
+                if between_turns {
+                    session.send_queued().await;
+                } else {
+                    session.send_the_hubs().await;
+                }
+                let _ = reply.send(());
+            }
+            Command::SendQueuedNow { agent, client_msg_id, reply } => {
+                crate::store::operations::Operation::resume(
+                    agent,
+                    session.send_queued_now(client_msg_id, agent.is_some(), reply),
+                )
+                .await;
+            }
             // What reaches the agent is the delivery task's, after whatever was handed on before it.
             Command::WakeAgent => session.hand_over(Outgoing::WakeAgent),
             Command::TellTheMode => session.hand_over(Outgoing::TellTheMode),

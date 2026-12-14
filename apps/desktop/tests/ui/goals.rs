@@ -168,6 +168,7 @@ fn editing_a_prompt_into_a_goal_leaves_the_queue_editor_open(cx: &mut TestAppCon
     hub.update_session(&chat, |s| {
         s.status = SessionStatus::Running;
         s.queued = vec![protocol::model::QueuedPrompt {
+            intent: None,
             client_msg_id: "later".into(),
             prompt: protocol::prompt::Prompt::new("Original"),
             from: protocol::prompt::PromptFrom::Person,

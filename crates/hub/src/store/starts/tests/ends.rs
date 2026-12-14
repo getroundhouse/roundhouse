@@ -105,7 +105,7 @@ fn queued_in_its_chat(store: &Store) -> Vec<String> {
 /// The person queues another prompt behind the start's.
 fn the_person_queues_one_too(store: &Store) {
     let (prompt, from) = (Prompt::new("And the tests"), PromptFrom::Person);
-    let theirs = QueuedPrompt { client_msg_id: "p-1".into(), prompt, from, compaction: None };
+    let theirs = QueuedPrompt { intent: None, client_msg_id: "p-1".into(), prompt, from, compaction: None };
     let Queued::Done(_) = store.queue_prompt(&chat(), &theirs).unwrap() else { panic!("refused") };
 }
 

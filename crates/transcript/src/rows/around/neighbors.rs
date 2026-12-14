@@ -124,7 +124,7 @@ pub(in super::super) struct BlockAround {
     pub(in super::super) server: Option<SharedString>,
     /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
-    pub(in super::super) started: Option<crate::transcript::Start>,
+    pub(in super::super) directed: Option<crate::transcript::Directed>,
     pub(in super::super) with_call: bool,
     pub(in super::super) unheard_from: Option<usize>,
 }
@@ -218,11 +218,11 @@ impl Around {
             PromptFrom::Session { session } => {
                 // A missing sender keeps the ordinary prompt bubble.
                 self.prompt_chip =
-                    m.prompt_chip(seq, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
+                    m.live_chip(seq, None, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
             }
             PromptFrom::Follow { news, .. } => {
                 self.news = words(news).map(|words| {
-                    self.prompt_chip = m.prompt_chip(seq, &words.subject);
+                    self.prompt_chip = m.live_chip(seq, None, &words.subject);
                     let label = words.in_a_line(&m.records);
                     (words, label)
                 });
@@ -260,11 +260,16 @@ impl BlockAround {
             if nearby::call_before(log, seq, tool_use_id, NEAR).is_some());
         let server = Recorded::of(block).and_then(|call| call.server());
         let server = server.map(|server| SharedString::from(m.tool_servers.shown(server).to_string()));
-        let mut started = None;
+        let mut directed = None;
         let (reply, subagent, names, proposal) = match block {
             ContentBlock::Call { id, .. } => {
-                started = m.starts.get(id).cloned();
                 let recorded = Recorded::of(block);
+                directed = match recorded.and_then(|call| call.message_to()) {
+                    Some(chat) => m.live_chip(seq, Some(id), &Subject::Chat(chat)).map(|chip| {
+                        crate::transcript::Directed { chip, kind: crate::transcript::DirectedKind::Message }
+                    }),
+                    None => m.starts.get(id).cloned(),
+                };
                 let hands_off = recorded.is_some_and(|call| call.hands_off());
                 let subagent = hands_off.then(|| Subagent::read(log, m, seq, id, open, opening));
                 let names = recorded.and_then(|call| Names::read(m, call));
@@ -277,7 +282,7 @@ impl BlockAround {
             | ContentBlock::Image { .. }
             | ContentBlock::Unknown => (Reply::Nothing, None, None, None),
         };
-        Self { key, fold, open, reply, subagent, names, server, proposal, started, with_call, unheard_from: None }
+        Self { key, fold, open, reply, subagent, names, server, proposal, directed, with_call, unheard_from: None }
     }
 }
 

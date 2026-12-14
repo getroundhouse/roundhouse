@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::ApiError;
 use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, Session, SessionId};
-use protocol::prompt::Prompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::oneshot;
 
 use crate::error::internal;
@@ -28,7 +28,7 @@ impl Hub {
         client_msg_id: ClientMessageId,
         text: String,
     ) -> Result<Session, ApiError> {
-        self.live_session(&id).await?.change_queued(client_msg_id, text).await
+        self.live_session(&id).await?.change_queued(client_msg_id, text, PromptFrom::Person).await
     }
 
     pub(crate) async fn session_unqueue(
@@ -36,7 +36,7 @@ impl Hub {
         id: SessionId,
         client_msg_id: ClientMessageId,
     ) -> Result<Session, ApiError> {
-        self.live_session(&id).await?.unqueue(client_msg_id).await
+        self.live_session(&id).await?.unqueue(client_msg_id, false).await
     }
 
     pub(crate) async fn session_send_queued(
@@ -44,28 +44,30 @@ impl Hub {
         id: SessionId,
         client_msg_id: ClientMessageId,
     ) -> Result<Session, ApiError> {
-        let session = self.live_session(&id).await?;
+        self.send_queued_now(&id, client_msg_id, None).await
+    }
+
+    pub(in crate::hub) async fn send_queued_now(
+        self: &Arc<Self>,
+        id: &SessionId,
+        client_msg_id: ClientMessageId,
+        agent: Option<crate::store::operations::Operation>,
+    ) -> Result<Session, ApiError> {
+        let session = self.live_session(id).await?;
         let (reply, sent) = oneshot::channel();
-        session.command(Command::SendQueuedNow { client_msg_id, reply }).await?;
+        session.command(Command::SendQueuedNow { agent, client_msg_id, reply }).await?;
         sent.await.map_err(|_| internal("the session has stopped"))?
     }
 
-    /// Starts the session of each chat with a queue, so a queue that was ready to send when the last hub went away is
-    /// sent now, rather than once its chat is opened.
+    /// Opening the chat wakes an idle queue. An agent still working after a restart can also take a steer
+    /// that the last hub queued before it went away.
     pub(crate) async fn start_queues(self: &Arc<Self>) {
         let ids = match self.blocking(Store::sessions_with_queues).await {
             Ok(ids) => ids,
             Err(e) => return tracing::error!(name: "queue.unread", error = %e, "Couldn't read the queues"),
         };
         for id in ids {
-            if let Err(e) = self.live_session(&id).await {
-                tracing::error!(
-                    name: "queue.session_unstarted",
-                    session_id = %id,
-                    error = %e,
-                    "Couldn't start a session with a queue"
-                );
-            }
+            self.send_the_hubs(&id).await;
         }
     }
 }

@@ -22,8 +22,8 @@ pub(in crate::hub) fn checked_files(files: &[NewAttachment]) -> Result<(), ApiEr
 }
 
 impl Hub {
-    /// Both starts write into a fresh folder. The caller removes it if writing or committing the record fails.
-    pub(in crate::hub) async fn keep_start_files(
+    /// The caller removes any bytes written if writing or committing the record fails.
+    pub(in crate::hub) async fn keep_prompt_files(
         &self,
         kept_for: &FileFor,
         files: Vec<NewAttachment>,

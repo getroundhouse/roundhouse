@@ -254,6 +254,7 @@ fn a_prompt_waits_for_the_agent_from_when_its_sent_until_its_taken() {
     assert!(!log.has_prompts_waiting(), "taken");
 
     log.add_pending(protocol::model::QueuedPrompt {
+        intent: None,
         client_msg_id: "m".into(),
         prompt: Prompt::new("steer"),
         from: PromptFrom::Person,

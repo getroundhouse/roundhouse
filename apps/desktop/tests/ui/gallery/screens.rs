@@ -98,6 +98,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen { name: "started-chat", hub: Some(super::worlds::chat_start), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
+        name: "message-chat",
+        hub: Some(|| super::worlds::workspace_start(test_hub::starts::messaging)),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
         name: "starting-workspace",
         hub: Some(|| super::worlds::workspace_start(test_hub::starts::starting)),
         frame: CHAT,

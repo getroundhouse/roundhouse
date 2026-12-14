@@ -74,41 +74,41 @@ fn a_prompt_queued_keeps_its_form() {
 }
 
 /// A session's stored row holds its queue in this form.
+fn older_prompt(id: &str, prompt: Prompt<Attachment>, from: PromptFrom) -> QueuedPrompt {
+    QueuedPrompt { client_msg_id: id.into(), prompt, from, intent: None, compaction: None }
+}
+
+#[test]
+fn a_queued_prompt_keeps_its_intent_when_the_person_edits_another_chats_message() {
+    use protocol::model::{QueueDelivery, QueueIntent};
+
+    let form = json!({
+        "client_msg_id": "m", "text": "edited", "intent": {"origin": "chat", "delivery": "queue"}
+    });
+    let prompt = QueuedPrompt {
+        intent: Some(QueueIntent::chat(QueueDelivery::Queue)),
+        ..older_prompt("m", Prompt::new("edited"), PromptFrom::Person)
+    };
+    keeps_its_json_form(&form, &prompt);
+}
+
 #[test]
 fn a_queued_prompt_on_its_session_s_record_keeps_its_form() {
     let with_files = json!({"client_msg_id": "m", "text": "why?", "attachments": [log_form()]});
-    keeps_its_json_form(
-        &with_files,
-        &QueuedPrompt {
-            client_msg_id: "m".into(),
-            prompt: Prompt::carrying("why?", vec![log()]),
-            from: PromptFrom::Person,
-            compaction: None,
-        },
-    );
+    keeps_its_json_form(&with_files, &older_prompt("m", Prompt::carrying("why?", vec![log()]), PromptFrom::Person));
 
     let bare = json!({"client_msg_id": "m", "text": "go"});
-    keeps_its_json_form(
-        &bare,
-        &QueuedPrompt {
-            client_msg_id: "m".into(),
-            prompt: Prompt::new("go"),
-            from: PromptFrom::Person,
-            compaction: None,
-        },
-    );
+    keeps_its_json_form(&bare, &older_prompt("m", Prompt::new("go"), PromptFrom::Person));
 
     let answering = json!({"client_msg_id": "m", "text": "I chose B", "from": {"from": "proposal_response", "proposal": "p", "revision": 1}});
     let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
-    keeps_its_json_form(
-        &answering,
-        &QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new("I chose B"), from, compaction: None },
-    );
+    keeps_its_json_form(&answering, &older_prompt("m", Prompt::new("I chose B"), from));
 
     let compacting = json!({"client_msg_id": "m", "text": "/compact The API", "compaction": {"keeping": "The API"}});
     keeps_its_json_form(
         &compacting,
         &QueuedPrompt {
+            intent: None,
             client_msg_id: "m".into(),
             prompt: Prompt::new("/compact The API"),
             from: PromptFrom::Person,
@@ -318,10 +318,7 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
     let from = || PromptFrom::Follow { follow: "f".into(), news: FollowNews::Gone { pull_request: seven() } };
     let text = "#7 is gone from GitHub, which ended roundhouse://follow/f";
     let queued = json!({"client_msg_id": "m", "text": text, "from": gone});
-    keeps_its_json_form(
-        &queued,
-        &QueuedPrompt { client_msg_id: "m".into(), prompt: Prompt::new(text), from: from(), compaction: None },
-    );
+    keeps_its_json_form(&queued, &older_prompt("m", Prompt::new(text), from()));
     let recorded = json!({"type": "user_prompt", "client_msg_id": "m", "text": text, "from": gone});
     keeps_its_json_form(
         &recorded,
@@ -367,10 +364,7 @@ fn a_prompt_another_chat_sent_keeps_its_form() {
     let text = "Move the JSON parser";
 
     let queued = json!({"client_msg_id": "start:f-1", "text": text, "from": sent_by});
-    keeps_its_json_form(
-        &queued,
-        &QueuedPrompt { client_msg_id: "start:f-1".into(), prompt: Prompt::new(text), from: from(), compaction: None },
-    );
+    keeps_its_json_form(&queued, &older_prompt("start:f-1", Prompt::new(text), from()));
     let recorded = json!({"type": "user_prompt", "client_msg_id": "start:f-1", "text": text, "from": sent_by});
     keeps_its_json_form(
         &recorded,
