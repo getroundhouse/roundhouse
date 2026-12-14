@@ -10,7 +10,7 @@ use protocol::model::{
     GithubRepositoryName, IssueNumber, Level, Observation, ObservationKey, Observed, ReferenceAsk, ReferenceSaid, Rev,
 };
 
-use super::super::held::GithubHeld;
+use super::super::held::{ChipKey, ChipsShown};
 use crate::client::at_level::LevelSource;
 use crate::client::follow::{Following, Source as _};
 use crate::records::HubRecords;
@@ -23,8 +23,8 @@ fn ask(n: u64) -> ReferenceAsk {
     ReferenceAsk { repository: GithubRepositoryName::named("o/r"), number: IssueNumber::try_from(n).unwrap() }
 }
 
-fn chips(numbers: &[u64]) -> Vec<ReferenceAsk> {
-    numbers.iter().map(|n| ask(*n)).collect()
+fn chips(numbers: &[u64]) -> Vec<ChipKey> {
+    numbers.iter().map(|n| ChipKey::Github(ask(*n))).collect()
 }
 
 fn said(records: &RecordsFeed, ask: &ReferenceAsk) -> Observed<ReferenceSaid> {
@@ -91,7 +91,7 @@ fn what_views_show_is_followed_together_and_what_the_hub_sends_reaches_them() {
     let (client, asked) = hub_that_says_missing(&dir.path().join("hub.sock"));
     let records = RecordsFeed::start(&client);
     waiting::thread::until(TIMEOUT, "the hub's records", || records.connected());
-    let feed = records.github();
+    let feed = records.chips();
     let (first, second) = (feed.view(), feed.view());
     while records.changed().try_recv().is_ok() {}
 
@@ -117,7 +117,7 @@ fn what_views_show_is_followed_together_and_what_the_hub_sends_reaches_them() {
 
 #[test]
 fn past_the_most_chips_the_newest_views_are_kept() {
-    let mut held = GithubHeld::default();
+    let mut held = ChipsShown::default();
     held.add(1);
     held.add(2);
     let most = u64::try_from(protocol::client::github::MOST_REFERENCES_SHOWN).unwrap();
@@ -127,8 +127,8 @@ fn past_the_most_chips_the_newest_views_are_kept() {
     let shown = held.shown();
 
     assert_eq!(shown.len(), protocol::client::github::MOST_REFERENCES_SHOWN);
-    assert_eq!(shown.first(), Some(&ask(most + 1)), "the newest view's");
-    assert!(!shown.contains(&ask(most)), "the oldest view's last");
+    assert_eq!(shown.first(), Some(&ChipKey::Github(ask(most + 1))), "the newest view's");
+    assert!(!shown.contains(&ChipKey::Github(ask(most))), "the oldest view's last");
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn a_refused_start_is_asked_for_again_only_once_what_s_shown_changes() {
     });
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(GithubHeld::default()), LevelSource::<ReferenceAsk>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
     held.lock().add(1);
     let _subscription = source.resume(&client, &held).unwrap();
     let mut show = |shown| {
@@ -163,7 +163,7 @@ fn what_s_sent_of_a_chip_no_longer_followed_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let (client, _) = hub_that_says_missing(&dir.path().join("hub.sock"));
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(GithubHeld::default()), LevelSource::<ReferenceAsk>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
     held.lock().add(1);
     held.lock().show(1, chips(&[1]));
     let _subscription = source.resume(&client, &held).unwrap();
@@ -196,7 +196,7 @@ fn what_s_held_of_a_chip_stays_through_a_new_connection_until_its_level_lists_it
     });
     let client = stand_in_hub::connect_at(&socket, "test").unwrap();
     let records = Following::unstarted(HubRecords::default());
-    let (held, mut source) = (Mutex::new(GithubHeld::default()), LevelSource::<ReferenceAsk>::new(records.reach()));
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
     held.lock().add(1);
     held.lock().show(1, chips(&[1]));
     let _first = source.resume(&client, &held).unwrap();
@@ -210,4 +210,45 @@ fn what_s_held_of_a_chip_stays_through_a_new_connection_until_its_level_lists_it
 
     let key = ObservationKey::Reference { reference: ask(1) };
     assert!(records.reach().read(|records| records.snapshot().observation(&key).is_some()).unwrap());
+}
+
+#[test]
+fn a_proposal_is_shared_until_the_last_view_leaves_and_keeps_the_latest_summary() {
+    use protocol::client::listed::{ProposalListing, ProposalStanding, ProposalSummary};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _) = hub_that_says_missing(&dir.path().join("hub.sock"));
+    let records = Following::unstarted(HubRecords::default());
+    let (held, mut source) = (Mutex::new(ChipsShown::default()), LevelSource::<ChipKey>::new(records.reach()));
+    let key = ChipKey::Proposal("p".into());
+    for view in [1, 2] {
+        held.lock().add(view);
+        held.lock().show(view, vec![key.clone(), key.clone()]);
+    }
+    assert_eq!(held.lock().shown(), [key]);
+    let _first = source.resume(&client, &held).unwrap();
+    let listed = |rev, title: &str| {
+        let summary =
+            ProposalSummary { session_id: "s".into(), title: title.into(), standing: ProposalStanding::Waiting };
+        let listed = ProposalListing { id: "p".into(), summary: Some(summary), rev: Rev::new(rev) };
+        SubscriptionItem::Listed(Box::new(Listed::Proposal(listed)))
+    };
+    let snapshot = || records.reach().read(HubRecords::snapshot).unwrap();
+    let title = || snapshot().proposal_listing(&"p".into()).and_then(|p| p.summary.as_ref()).map(|s| s.title.clone());
+    let before = snapshot();
+    source.apply(&client, &held, listed(4, "New title")).unwrap();
+    assert!(snapshot().changes_since(&before).any());
+    source.apply(&client, &held, listed(2, "Stale")).unwrap();
+    held.lock().hide(1);
+    source.asked(Some(&client), &held, &|| {}).unwrap();
+    assert_eq!(title().as_deref(), Some("New title"));
+    source.reconnected();
+    let _second = source.resume(&client, &held).unwrap();
+    assert_eq!(title().as_deref(), Some("New title"));
+    source.apply(&client, &held, listed(5, "Revised")).unwrap();
+    assert_eq!(title().as_deref(), Some("Revised"));
+    held.lock().hide(2);
+    source.asked(Some(&client), &held, &|| {}).unwrap();
+    source.apply(&client, &held, listed(6, "Late")).unwrap();
+    assert_eq!(title(), None);
 }

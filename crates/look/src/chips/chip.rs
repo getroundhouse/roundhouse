@@ -58,7 +58,6 @@ pub struct Chip {
     doing: Option<(Signal, Work)>,
     /// What paints that mark over the view it's in, where the view's drawing is cached.
     marks: Option<MovingMarks>,
-    /// The colour a proposal's icon takes for where it stands, so `on_boards` can draw it.
     tint: Option<Ink>,
     action: Option<(ElementId, Action)>,
     leads_nowhere: bool,
@@ -207,14 +206,11 @@ impl Chip {
         self
     }
 
-    /// Gives a proposal's icon the colour of where it stands, as `on_boards` draws it.
     pub(crate) fn tinted(mut self, ink: Ink) -> Self {
         self.tint = Some(ink);
         self
     }
 
-    /// What can't be resolved: a broken chain in the colour of what went wrong, and its name muted, as `on_boards`
-    /// draws it.
     pub(crate) fn leads_nowhere(mut self) -> Self {
         self.leads_nowhere = true;
         self

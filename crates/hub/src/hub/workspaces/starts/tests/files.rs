@@ -193,7 +193,7 @@ async fn a_forwarded_start_finds_the_older_workers_start_even_if_the_files_are_g
     let AskReply::Mcp(answer) = reply else { panic!("an MCP reply") };
     let record = &answer.body.unwrap()["result"]["structuredContent"];
     assert_eq!(record["workspace"], protocol::link::Link::Workspace(workspace).to_string());
-    assert_eq!(record["follow"], protocol::link::Link::Follow(first.follow.id).to_string());
+    assert_eq!(record["follow_id"], first.follow.id.as_str());
     assert_eq!(workspaces(&hub), before + 1);
     assert_eq!(carried(&hub, &given)[0].0.len(), 2);
 }
@@ -257,7 +257,7 @@ async fn a_start_whose_files_the_hub_no_longer_has_sends_nothing_and_ends_its_fo
 
     let said = format!(
         "Roundhouse made roundhouse://workspace/{id} but couldn't start its chat (the hub no longer has parser.log), \
-         which ended roundhouse://follow/f-lisbon."
+         which ended follow f-lisbon."
     );
     assert_eq!(news, [said]);
     assert_eq!(hub.store.follow(&follow.id).unwrap().ended.map(|ended| ended.how), Some(FollowEnd::PromptNotTaken));

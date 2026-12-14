@@ -11,6 +11,7 @@ use crate::{linked_images, references};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Taken {
     Standard,
+    Prompt,
     Document,
     Agent { file_chips: bool },
 }
@@ -24,6 +25,9 @@ impl Taken {
     ) -> Arc<MarkdownExtensions> {
         // Each block of a document is drawn from its own parse, so a footnote is drawn where it's written.
         let mut extensions = MarkdownExtensions::default().footnotes_in_place();
+        if self == Self::Prompt {
+            return Arc::new(references::local_links(extensions, from));
+        }
         if self != Self::Standard {
             extensions = fences::reading(extensions, from);
             if source.contains("![") {

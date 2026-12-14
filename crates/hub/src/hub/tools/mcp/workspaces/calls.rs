@@ -11,7 +11,7 @@ pub(in crate::hub::tools::mcp) const START: &str = "start_workspace";
 
 const DESCRIPTION: &str = "Starts a workspace in this project, with its own branch and a chat whose agent gets your \
     prompt once setup is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in \
-    this chat when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with the follow link to \
+    this chat when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with follow_id to \
     stop waiting.";
 
 pub(in crate::hub::tools::mcp) fn definition() -> Value {

@@ -3,11 +3,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use protocol::client::github::MOST_REFERENCES_SHOWN;
-use protocol::client::subscriptions::{Refused, Subject, Subscribe, Subscribed, Subscription};
+use protocol::client::subscriptions::{MOST_PROPOSALS_SHOWN, Refused, Subject, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ErrorCode};
 use tokio::sync::oneshot;
 
-use super::{hub_level, reference_level, session_level, workspace_level};
+use super::chip_level::Chip;
+use super::{hub_level, session_level, workspace_level};
 use crate::hub::{Followed, Hub};
 use crate::server::Connection;
 use crate::server::subscribing::{self, taken, unsubscribe};
@@ -46,6 +47,12 @@ async fn start_one(
             Some(subscription) if followed.as_ref() == Some(&subscription.followed) => return Ok(()),
             Some(_) => return Err(taken(subscription_id)),
             None => {}
+        }
+        if matches!(followed, Some(Followed::Proposal(_)))
+            && subscriptions.values().filter(|s| matches!(s.followed, Followed::Proposal(_))).count()
+                >= MOST_PROPOSALS_SHOWN
+        {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "too many proposal subscriptions"));
         }
         let references = subscriptions.values().filter(|s| matches!(s.followed, Followed::Reference(_))).count();
         if matches!(followed, Some(Followed::Reference(_))) && references >= MOST_REFERENCES_SHOWN {
@@ -103,8 +110,9 @@ async fn feeding(
             feeding.into()
         }
         Subject::Reference { reference } => {
-            reference_level::feeding(hub, reference, subscription_id, frames, closer).await?.into()
+            Chip::Reference(reference).feeding(hub, subscription_id, frames, closer).await?.into()
         }
+        Subject::Proposal { id } => Chip::Proposal(id).feeding(hub, subscription_id, frames, closer).await?.into(),
         Subject::Unknown => return Err(unknown("a level")),
     })
 }

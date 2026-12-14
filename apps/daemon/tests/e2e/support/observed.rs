@@ -46,7 +46,7 @@ impl Observing {
                     Listed::Workspace(listed) => listed.observations,
                     Listed::Session(records) => records.observations,
                     Listed::Reference(listed) => listed.observations,
-                    Listed::Unknown => Vec::new(),
+                    Listed::Proposal(_) | Listed::Unknown => Vec::new(),
                 };
                 self.held = observations.into_iter().map(|observation| (observation.key(), observation)).collect();
             }

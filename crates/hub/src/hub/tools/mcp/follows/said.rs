@@ -36,10 +36,7 @@ pub(super) fn started(FollowAnswer { follow, already, earlier }: &FollowAnswer) 
 
 pub(super) fn stopped(follow: &Follow) -> Called {
     let Some(ended) = follow.ended else {
-        return Called::error(
-            "still_following",
-            format!("Roundhouse didn't stop {}.", Link::Follow(follow.id.clone())),
-        );
+        return Called::error("still_following", format!("Roundhouse didn't stop follow {}.", follow.id));
     };
     let mut body = json!({"already_ended":ended.how != FollowEnd::Cancelled});
     match &follow.of {
@@ -59,7 +56,7 @@ pub(super) fn stopped(follow: &Follow) -> Called {
 }
 
 pub(in crate::hub::tools::mcp) fn receipt(mut body: Value, follow: &Follow) -> Called {
-    body["follow"] = json!(Link::Follow(follow.id.clone()).to_string());
+    body["follow_id"] = json!(follow.id);
     body["ended"] = json!(follow.ended.is_some());
     if let Some(ended) = follow.ended {
         body["end_reason"] = json!(ended.how);

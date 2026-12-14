@@ -59,7 +59,7 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(one["chats"][0]["chat"], chat);
     assert_eq!(status["status"], "waiting");
     let wait = &status["waiting_on"][0];
-    assert_eq!(wait["question"], Link::Question(sibling.id.clone(), group).to_string(), "{status}");
+    assert_eq!(wait["question_id"], group.as_str(), "{status}");
     assert_eq!(wait["questions"][0]["options"][1]["label"], "Blue");
     assert_eq!(log["turns"][0]["parts"][0]["text"], "say:first reply", "{log}");
     assert_eq!(log["turns"][1]["end"], "not_recorded");

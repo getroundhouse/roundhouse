@@ -1,13 +1,14 @@
 //! Opening a screen over the chat replaces the one open, so following subagents leaves no trail to go back through.
 
 use client_core::records::{Snapshot, subagent_named};
+use client_ui::LinkedProposal;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _, SharedString, Styled as _,
     Subscription, Window, div,
 };
-use protocol::model::{ProposalId, SubagentId};
+use protocol::model::{ProposalId, SessionId, SubagentId};
 use transcript::{ProposalEvent, ProposalView, Transcript, TranscriptEvent, shown_kind, subagent_standing};
 
 use super::view::{ChatEvent, ChatView, prose_lines, read};
@@ -25,6 +26,7 @@ pub(super) enum Over {
 pub(super) enum Screen {
     Subagent(SubagentScreen),
     Proposal(ProposalScreen),
+    Loading(LinkedProposal),
 }
 
 pub(super) struct SubagentScreen {
@@ -67,13 +69,42 @@ impl Over {
 
     fn put_behind(&mut self) {
         *self = match std::mem::take(self) {
+            Over::Nothing | Over::InFront(Screen::Loading(_)) => Over::Nothing,
             Over::InFront(screen) | Over::Behind(screen) => Over::Behind(screen),
-            Over::Nothing => Over::Nothing,
         };
     }
 }
 
 impl ChatView {
+    pub(crate) fn open_linked_proposal(&mut self, id: SessionId, proposal: LinkedProposal, cx: &mut Context<Self>) {
+        let Some(shown) = &self.shown else {
+            self.pending_proposal = Some((id, proposal));
+            return;
+        };
+        if shown.session.id != id {
+            return;
+        }
+        if self.feed.snapshot().proposal(&id, &proposal.id).is_some() {
+            self.open_proposal(&proposal.id, cx);
+            return;
+        }
+        self.over = Over::InFront(Screen::Loading(proposal));
+        self.showing_changed(cx);
+        cx.notify();
+    }
+
+    pub(super) fn show_links(&self, visible: bool, cx: &mut Context<Self>) {
+        let over = self.over.in_front();
+        if let Some(shown) = &self.shown {
+            shown.transcript.update(cx, |t, cx| t.set_shown(visible && !over, cx));
+        }
+        match self.over.screen() {
+            Some(Screen::Subagent(screen)) => screen.transcript.update(cx, |t, cx| t.set_shown(visible && over, cx)),
+            Some(Screen::Proposal(screen)) => screen.view.update(cx, |v, cx| v.set_in_sight(visible && over, cx)),
+            Some(Screen::Loading(_)) | None => {}
+        }
+    }
+
     pub(super) fn open_subagent(&mut self, subagent: SubagentId, title: String, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
         let records = self.feed.snapshot();
@@ -121,8 +152,8 @@ impl ChatView {
             view.read(cx).follow_records(self.feed.clone());
             let answers = cx.subscribe(&view, |chat, _, event: &ProposalEvent, cx| match event {
                 ProposalEvent::Error(message) => chat.say(message, cx),
-                ProposalEvent::GoToWorkspace(workspace) => {
-                    cx.emit(ChatEvent::GoTo(client_ui::Destination::Workspace(workspace.clone())));
+                ProposalEvent::GoTo(target) => {
+                    cx.emit(ChatEvent::GoTo(target.clone()));
                 }
             });
             self.over = Over::Behind(Screen::Proposal(ProposalScreen { view, _answers: answers }));
@@ -135,6 +166,10 @@ impl ChatView {
     pub(super) fn over_records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let Some(session) = self.session().cloned() else { return };
         match self.over.screen_mut() {
+            Some(Screen::Loading(proposal)) => {
+                let id = proposal.id.clone();
+                self.open_proposal(&id, cx);
+            }
             Some(Screen::Subagent(screen)) => {
                 // The hub follows one opened by the call that started it by the ID its agent gives it, once the agent
                 // says it started.
@@ -162,6 +197,11 @@ impl ChatView {
             cx.notify();
         });
         let (title, under, body) = match screen {
+            Screen::Loading(proposal) => (
+                proposal.title.clone(),
+                Some("Proposal".to_string()),
+                look::nothing_to_show("Loading proposal…").into_any_element(),
+            ),
             Screen::Subagent(screen) => {
                 let records = self.feed.snapshot();
                 let record =
@@ -200,7 +240,7 @@ impl ChatView {
     pub(crate) fn subagent_transcript(&self) -> Option<Entity<Transcript>> {
         match &self.over {
             Over::InFront(Screen::Subagent(screen)) => Some(screen.transcript.clone()),
-            Over::InFront(Screen::Proposal(_)) | Over::Behind(_) | Over::Nothing => None,
+            Over::InFront(Screen::Proposal(_) | Screen::Loading(_)) | Over::Behind(_) | Over::Nothing => None,
         }
     }
 }

@@ -1,4 +1,3 @@
-use protocol::link::Link;
 use protocol::model::{AskKey, FollowId};
 use protocol::worker::{FollowAnswer, StartFollow, StopFollow};
 use serde_json::{Map, Value, json};
@@ -14,9 +13,9 @@ pub(in crate::hub::tools::mcp) const STOP: &str = "stop_following";
 const FOLLOW_DESCRIPTION: &str = "Follows pull requests across pushes until their checks pass or they merge, as \
     until says. Open pull requests below them in their stacks are included. You can end your turn or carry on. \
     Roundhouse sends each new problem and the end of the follow to this chat. It reports existing_problems again \
-    only if they clear and return. To end the follow early, pass its link to stop_following.";
+    only if they clear and return. To end the follow early, pass follow_id to stop_following.";
 
-const STOP_DESCRIPTION: &str = "Stops one of this chat's follows by the link follow_pull_requests or start_workspace \
+const STOP_DESCRIPTION: &str = "Stops one of this chat's follows by the follow_id follow_pull_requests or start_workspace \
     returned. No further prompt announces a stop you requested. If the follow already ended, returns how it ended.";
 
 pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
@@ -34,8 +33,8 @@ pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
     });
     let stop = json!({
         "type": "object",
-        "properties": { "follow": { "type": "string", "description": "The follow's link, roundhouse://follow/ and its ID." } },
-        "required": ["follow"],
+        "properties": { "follow_id": { "type": "string", "description": "The ID returned in follow_id." } },
+        "required": ["follow_id"],
         "additionalProperties": false,
     });
     vec![
@@ -77,7 +76,7 @@ pub(in crate::hub::tools::mcp) async fn follow(caller: &Caller<'_>, params: &Map
 }
 
 pub(in crate::hub::tools::mcp) async fn stop(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
-    let follow = match linked(params) {
+    let follow = match follow_id(params) {
         Ok(follow) => follow,
         Err(problem) => return Called::error("invalid_input", problem),
     };
@@ -109,22 +108,16 @@ pub(super) fn arguments(params: &Map<String, Value>, fallback: &AskKey) -> Resul
     Ok(StartFollow { pull_requests, until, timeout_seconds, call, key })
 }
 
-/// Refused, naming the kind it takes, unless it's a follow's link as Roundhouse writes one.
-pub(super) fn linked(params: &Map<String, Value>) -> Result<FollowId, String> {
-    let args = params.get("arguments").and_then(Value::as_object).ok_or("give the follow's link")?;
-    if args.keys().any(|key| key != "follow") {
+pub(super) fn follow_id(params: &Map<String, Value>) -> Result<FollowId, String> {
+    let args = params.get("arguments").and_then(Value::as_object).ok_or("give follow_id")?;
+    if args.keys().any(|key| key != "follow_id") {
         return Err("unknown stop_following argument".into());
     }
-    let written = args.get("follow").and_then(Value::as_str).ok_or("give the follow's link as text")?;
-    let problem = match written.trim().parse() {
-        Ok(Link::Follow(id)) => return Ok(id),
-        Ok(
-            other @ (Link::Workspace(_) | Link::Session(_) | Link::Proposal(_) | Link::Question(..) | Link::Queued(..)),
-        ) => format!("it's a link to a {}", other.kind()),
-        Err(problem) => problem.to_string(),
-    };
-    Err(format!(
-        "Roundhouse couldn't read {written} as a follow's link: {problem}. It takes a follow's link, \
-         roundhouse://follow/ and its ID, as follow_pull_requests returned it."
-    ))
+    let id = args
+        .get("follow_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && !id.contains("://"))
+        .ok_or("give the ID returned in follow_id")?;
+    Ok(id.into())
 }

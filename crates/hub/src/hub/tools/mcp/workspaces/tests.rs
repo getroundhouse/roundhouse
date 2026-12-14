@@ -30,7 +30,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
         tool["description"],
         "Starts a workspace in this project, with its own branch and a chat whose agent gets your prompt once setup \
          is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in this chat \
-         when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with the follow link to stop waiting."
+         when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with follow_id to stop waiting."
     );
     let input = &tool["inputSchema"];
     assert_eq!(input["required"], json!(["prompt"]));
@@ -119,7 +119,7 @@ fn a_start_asked_again_once_its_follow_ended_says_how_it_ended() {
     for (result, how) in [(taken, "prompt_taken"), (not_made, "not_made"), (stopped, "called_off_by_person")] {
         let body = result.structured.unwrap();
         assert_eq!(body["workspace"], "roundhouse://workspace/w-lisbon");
-        assert_eq!(body["follow"], "roundhouse://follow/f-1");
+        assert_eq!(body["follow_id"], "f-1");
         assert_eq!(body["ended"], true);
         assert_eq!(body["end_reason"], how);
     }
@@ -143,7 +143,7 @@ fn a_started_workspace_is_said_by_its_link_and_the_follow_of_its_start() {
     assert_eq!(
         serde_json::from_str::<Value>(&answer.text).unwrap(),
         json!({
-            "workspace":"roundhouse://workspace/w-lisbon","follow":"roundhouse://follow/f-1","ended":false
+            "workspace":"roundhouse://workspace/w-lisbon","follow_id":"f-1","ended":false
         })
     );
 }

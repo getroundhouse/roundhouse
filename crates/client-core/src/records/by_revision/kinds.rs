@@ -1,4 +1,4 @@
-use protocol::model::{Level, Observation, ObservationKey, Record, RecordKey, Rev, SessionId};
+use protocol::model::{Level, Observation, ObservationKey, ProposalId, Record, RecordKey, Rev, SessionId};
 
 use super::Revised;
 use crate::records::of_session::OfSession;
@@ -49,5 +49,21 @@ impl<R: OfSession> Revised for R {
 
     fn level((session, _): &Self::Key) -> Option<Level> {
         Some(Level::Session { id: session.clone() })
+    }
+}
+
+impl Revised for protocol::client::listed::ProposalListing {
+    type Key = ProposalId;
+
+    fn key(&self) -> Option<ProposalId> {
+        Some(self.id.clone())
+    }
+
+    fn rev(&self) -> Rev {
+        self.rev
+    }
+
+    fn level(id: &ProposalId) -> Option<Level> {
+        Some(Level::Proposal { id: id.clone() })
     }
 }

@@ -28,9 +28,22 @@ pub(super) struct Proposals {
 
 struct ProposalTab {
     session: SessionId,
-    view: Entity<ProposalView>,
+    content: Content,
     in_front: bool,
-    _answers: Subscription,
+}
+
+enum Content {
+    Loading(client_ui::LinkedProposal),
+    Ready { view: Entity<ProposalView>, _answers: Subscription },
+}
+
+impl ProposalTab {
+    fn title(&self, cx: &App) -> String {
+        match &self.content {
+            Content::Loading(proposal) => proposal.title.clone(),
+            Content::Ready { view, .. } => view.read(cx).proposal().current.proposed.title.trim().to_string(),
+        }
+    }
 }
 
 impl Proposals {
@@ -49,18 +62,39 @@ impl Proposals {
     }
 
     pub(super) fn view(&self) -> Option<&Entity<ProposalView>> {
-        self.tab.as_ref().map(|tab| &tab.view)
+        match &self.tab.as_ref()?.content {
+            Content::Loading(..) => None,
+            Content::Ready { view, .. } => Some(view),
+        }
     }
 
     /// Ends what its note was dictating, which a view that's gone can't do.
     fn take(&mut self, cx: &mut App) -> Option<ProposalTab> {
         let tab = self.tab.take()?;
-        tab.view.update(cx, |view, cx| view.set_in_sight(false, cx));
+        if let Content::Ready { view, .. } = &tab.content {
+            view.update(cx, |view, cx| view.set_in_sight(false, cx));
+        }
         Some(tab)
     }
 }
 
 impl WorkspacePane {
+    /// A chip can name a proposal before the feed of its chat has caught up.
+    pub(super) fn open_linked_proposal(
+        &mut self,
+        session: SessionId,
+        proposal: client_ui::LinkedProposal,
+        cx: &mut Context<Self>,
+    ) {
+        if self.shown.all().proposal(&session, &proposal.id).is_some() {
+            self.open_proposal_tab(session, &proposal.id, true, cx);
+            return;
+        }
+        self.proposals.take(cx);
+        self.proposals.tab = Some(ProposalTab { session, content: Content::Loading(proposal), in_front: true });
+        self.bring_to_front(Showing::Proposal, cx);
+    }
+
     pub fn proposal_tab(&self, cx: &App) -> Option<ProposalId> {
         Some(self.proposals.view()?.read(cx).proposal().id.clone())
     }
@@ -97,12 +131,13 @@ impl WorkspacePane {
             view.read(cx).follow_records(self.records.clone());
             let answers = cx.subscribe(&view, |_, _, event: &ProposalEvent, cx| match event {
                 ProposalEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
-                ProposalEvent::GoToWorkspace(workspace) => {
-                    cx.emit(PaneEvent::GoTo(client_ui::Destination::Workspace(workspace.clone())));
+                ProposalEvent::GoTo(target) => {
+                    cx.emit(PaneEvent::GoTo(target.clone()));
                 }
             });
             self.proposals.take(cx);
-            self.proposals.tab = Some(ProposalTab { session, view, in_front, _answers: answers });
+            self.proposals.tab =
+                Some(ProposalTab { session, content: Content::Ready { view, _answers: answers }, in_front });
         }
         if to_front {
             // Open on a line in the chat asks for the proposal as it is now, so a revision the tab held back shows.
@@ -147,6 +182,12 @@ impl WorkspacePane {
                     unseen.filter(|newest| newest.created_at_ms > proposal.created_at_ms).or(Some(proposal.clone()));
             }
         }
+        if let Some(ProposalTab { session, content: Content::Loading(proposal), in_front }) = &self.proposals.tab {
+            if changes.proposals(session) {
+                self.open_proposal_tab(session.clone(), &proposal.id.clone(), *in_front, cx);
+            }
+            return;
+        }
         // Not over what the person has chosen or written in the tab and not sent, which showing another would lose.
         let unsent = self.proposals.view().is_some_and(|view| view.read(cx).has_unsent(cx));
         if let Some(proposal) = unseen.filter(|_| !self.proposals.in_front() && !unsent) {
@@ -155,7 +196,7 @@ impl WorkspacePane {
     }
 
     pub(super) fn proposal_tab_element(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let title = self.proposals.view()?.read(cx).proposal().current.proposed.title.trim().to_string();
+        let title = self.proposals.tab.as_ref()?.title(cx);
         let selected = self.showing() == Showing::Proposal;
         let close =
             tab::close_button("close-proposal-tab", "Close proposal tab", cx, |t, _, cx| t.close_proposal_tab(cx));
@@ -172,7 +213,10 @@ impl WorkspacePane {
 
     pub(super) fn proposal_view(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = &self.proposals.tab else { return div().into_any_element() };
-        let proposal = tab.view.read(cx).proposal().clone();
+        let body = match &tab.content {
+            Content::Loading(..) => look::nothing_to_show("Loading proposal…").into_any_element(),
+            Content::Ready { view, .. } => view.clone().into_any_element(),
+        };
         let from = self.shown.session(&tab.session).map(|chat| (chat.id.clone(), chat.label().to_string()));
         v_flex()
             .region(Region::Proposal)
@@ -184,13 +228,13 @@ impl WorkspacePane {
                     id: "proposal",
                     icon: Icon::new(PROPOSAL_ICON),
                     from,
-                    title: proposal.current.proposed.title.trim().to_string(),
+                    title: tab.title(cx),
                     after: None,
                     end: None,
                 }
                 .element(window, cx),
             )
-            .child(div().flex_1().min_h_0().w_full().child(tab.view.clone()))
+            .child(div().flex_1().min_h_0().w_full().child(body))
             .into_any_element()
     }
 

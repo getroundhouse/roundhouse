@@ -38,10 +38,10 @@ async fn an_agent_following_a_pull_request_through_a_failing_check_until_it_pass
     assert_eq!((follow.ended, &running), (None, &none()), "open, with nothing told of the check running");
     assert_eq!((failed, failed_again), (vec![news(&follow, 1)], none()));
     assert_eq!((after_the_restart, passed), (none(), vec![news(&follow, 2)]));
-    let link = format!("roundhouse://follow/{}", follow.id);
+    let id = follow.id.as_str();
     let told = [
-        format!("#7's checks failed: checks ({link})."),
-        format!("The required checks passed on #7, which ended {link}."),
+        format!("#7's checks failed: checks (follow {id})."),
+        format!("The required checks passed on #7, which ended follow {id}."),
     ];
     assert_eq!(following.said(), told, "each once, in the chat");
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::ChecksPassed));
@@ -114,7 +114,7 @@ async fn a_start_a_hub_was_making_as_it_went_is_told_cut_off_by_the_next_as_it_s
 
     assert_eq!(following.hears().await, [news(&follow, 1)]);
     let said = "Roundhouse restarted while making roundhouse://workspace/w-lisbon, so it's gone, which ended \
-                roundhouse://follow/f-lisbon.";
+                follow f-lisbon.";
     assert_eq!(following.said(), [said]);
 }
 
@@ -133,7 +133,7 @@ async fn a_start_whose_making_failed_is_told_at_once() {
 
     assert_eq!(following.hears().await, [news(&follow, 1)]);
     let said = "Roundhouse couldn't make roundhouse://workspace/w-lisbon: couldn't find origin/nope, which ended \
-                roundhouse://follow/f-lisbon.";
+                follow f-lisbon.";
     assert_eq!(following.said(), [said]);
 }
 

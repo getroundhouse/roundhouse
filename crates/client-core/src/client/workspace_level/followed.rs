@@ -33,16 +33,19 @@ impl AtLevel for WorkspaceId {
     fn at(level: Level) -> Option<Self> {
         match level {
             Level::Workspace { id } => Some(id),
-            Level::Hub | Level::Session { .. } | Level::Terminal { .. } | Level::Reference { .. } | Level::Unknown => {
-                None
-            }
+            Level::Hub
+            | Level::Session { .. }
+            | Level::Terminal { .. }
+            | Level::Reference { .. }
+            | Level::Proposal { .. }
+            | Level::Unknown => None,
         }
     }
 
     fn take_list(records: &mut HubRecords, listed: Listed) -> bool {
         match listed {
             Listed::Workspace(observations) => records.apply_workspace_list(observations),
-            Listed::Hub(_) | Listed::Session(_) | Listed::Reference(_) | Listed::Unknown => false,
+            Listed::Hub(_) | Listed::Session(_) | Listed::Reference(_) | Listed::Proposal(_) | Listed::Unknown => false,
         }
     }
 }

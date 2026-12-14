@@ -50,7 +50,11 @@ impl Followers {
         let followers = self.by.lock();
         let ask = |followed: &Followed| match followed {
             Followed::Reference(ask) => Some(ask.clone()),
-            Followed::Hub | Followed::Workspace(_) | Followed::Session(_) | Followed::Terminal(_) => None,
+            Followed::Proposal(_)
+            | Followed::Hub
+            | Followed::Workspace(_)
+            | Followed::Session(_)
+            | Followed::Terminal(_) => None,
         };
         followers.keys().filter_map(ask).collect()
     }
@@ -63,7 +67,11 @@ impl Followers {
         let followers = self.by.lock();
         let workspace = |followed: &Followed| match followed {
             Followed::Workspace(id) => Some(id.clone()),
-            Followed::Hub | Followed::Session(_) | Followed::Terminal(_) | Followed::Reference(_) => None,
+            Followed::Proposal(_)
+            | Followed::Hub
+            | Followed::Session(_)
+            | Followed::Terminal(_)
+            | Followed::Reference(_) => None,
         };
         followers.keys().filter_map(workspace).collect()
     }
@@ -78,6 +86,7 @@ impl Followers {
                     all.push((ask.repository.clone(), ask.number));
                 }
                 Followed::Reference(_)
+                | Followed::Proposal(_)
                 | Followed::Hub
                 | Followed::Workspace(_)
                 | Followed::Session(_)
@@ -145,7 +154,7 @@ impl Hub {
                     workspaces.push(id.clone());
                 }
                 Followed::Reference(ask) => references.push(ask.clone()),
-                Followed::Hub | Followed::Session(_) => {}
+                Followed::Proposal(_) | Followed::Hub | Followed::Session(_) => {}
             }
         }
         self.read_newly_followed(references, workspaces);
@@ -159,7 +168,7 @@ impl Hub {
             match followed {
                 Followed::Terminal(id) => self.terminal_watching_soon(id),
                 Followed::Workspace(id) => self.changes_watching_soon(id),
-                Followed::Hub | Followed::Session(_) | Followed::Reference(_) => {}
+                Followed::Proposal(_) | Followed::Hub | Followed::Session(_) | Followed::Reference(_) => {}
             }
         }
     }

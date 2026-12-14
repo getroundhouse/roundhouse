@@ -7,11 +7,24 @@ pub(super) struct ChatReading {
     reading: Reading,
     app_in_front: bool,
     hub_here: bool,
+    visible: bool,
+    _visibility: gpui_kit::Subscription,
 }
 
 impl ChatReading {
-    pub(super) fn new(window: &Window) -> Self {
-        Self { reading: Reading::default(), app_in_front: window.is_window_active(), hub_here: true }
+    pub(super) fn new(window: &mut Window, cx: &Context<ChatView>) -> Self {
+        // The chat can stay visible while the app is inactive, for example under a system prompt.
+        let visibility = cx.observe_window_visibility(window, |chat, visibility, _, cx| {
+            chat.read.visible = visibility.is_visible();
+            chat.show_links(chat.read.visible, cx);
+        });
+        Self {
+            reading: Reading::default(),
+            app_in_front: window.is_window_active(),
+            hub_here: true,
+            visible: window.is_visible(),
+            _visibility: visibility,
+        }
     }
 }
 
@@ -32,6 +45,7 @@ impl ChatView {
 
     /// Call after anything that changes which chat shows, what it holds, what's over it, or whether the app's in front.
     pub(super) fn showing_changed(&mut self, cx: &mut Context<Self>) {
+        self.show_links(self.read.visible, cx);
         self.read_showing(cx);
         self.dictation_follows_the_composer(cx);
     }

@@ -13,4 +13,4 @@ pub(crate) use drawing::drawing;
 pub(crate) use of_transcript::of_transcript;
 #[cfg(test)]
 pub(crate) use reading::parsed_at;
-pub(crate) use reading::{Seen, named, reading, seen_in};
+pub(crate) use reading::{Seen, local_links, named, reading, seen_in};

@@ -39,6 +39,7 @@ pub(crate) struct ChatView {
     pub(super) agents: Agents,
     pub(super) shown: Option<Shown>,
     pub(super) over: Over,
+    pub(super) pending_proposal: Option<(SessionId, client_ui::LinkedProposal)>,
     pub(super) composer: Entity<TextareaState>,
     pub(super) kept: Kept,
     pub(super) dictation: Dictation,
@@ -100,10 +101,11 @@ impl ChatView {
             agents,
             shown: None,
             over: Over::default(),
+            pending_proposal: None,
             composer,
             kept,
             dictation,
-            read: ChatReading::new(window),
+            read: ChatReading::new(window, cx),
             models: client_ui::FollowedModels::default(),
             error: None,
             put_back: None,
@@ -229,6 +231,9 @@ impl ChatView {
         let mut goal = client_ui::goals::Bar::default();
         goal.sync(&records, &session, self.hub.round());
         self.shown = Some(Shown { session, transcript, todos, steps, goal, _events: events });
+        if let Some((id, proposal)) = self.pending_proposal.take() {
+            self.open_linked_proposal(id, proposal, cx);
+        }
         if keep_typed {
             self.keep_typed(true, cx);
         } else {

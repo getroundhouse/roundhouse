@@ -127,7 +127,6 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
     client.session_prompt(&target, &format!("hang-until:{gate}"), None).unwrap();
     wait_for_tool(&client, &target);
     queue(&client, &target, "q1", "say:original");
-    let persons = Link::Queued(target.clone(), "q1".into()).to_string();
     let call = |tool: &str, args: Value, turn| {
         let replies = calls::run(&client, &caller.id, &format!("mcp:{tool} {args}"), turn);
         let [(text, false)] = replies.as_slice() else { panic!("expected a successful call, got {replies:?}") };
@@ -138,14 +137,18 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
     gate.wait_for_a_prompt();
     let later = call("prompt_chat", json!({"chat":chat,"text":"say:never","deliver":"queue"}), 2);
     assert_eq!(later["delivery"], "queued");
-    call("change_chat_queue", json!({"prompt":persons,"action":"edit","text":"say:revised"}), 3);
+    call("change_chat_queue", json!({"chat":chat,"queued_prompt_id":"q1","action":"edit","text":"say:revised"}), 3);
     let waiting = client.session_get(&target).unwrap().queued;
     assert_eq!(waiting.len(), 2);
     assert_eq!(waiting[0].prompt.text, "say:revised");
     assert_eq!(waiting[0].from, PromptFrom::Session { session: caller.id.clone() });
     assert_eq!(waiting[1].from, PromptFrom::Session { session: caller.id.clone() });
-    call("change_chat_queue", json!({"prompt":later["prompt"],"action":"remove"}), 4);
-    call("change_chat_queue", json!({"prompt":persons,"action":"send_now"}), 5);
+    call(
+        "change_chat_queue",
+        json!({"chat":later["chat"],"queued_prompt_id":later["queued_prompt_id"],"action":"remove"}),
+        4,
+    );
+    call("change_chat_queue", json!({"chat":chat,"queued_prompt_id":"q1","action":"send_now"}), 5);
     assert!(client.session_get(&target).unwrap().queued.is_empty());
     gate.open();
     let events = wait_for_turn_end(&client, &target, 1);

@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::model::{ApprovalId, ClientMessageId, FollowId, ProposalId, SessionId, WorkspaceId};
+use crate::model::{ProposalId, SessionId, WorkspaceId};
 
 const SCHEME: &str = "roundhouse://";
 
@@ -22,10 +22,7 @@ pub enum Link {
     Workspace(WorkspaceId),
     /// Written `chat`, the word agents and people read.
     Session(SessionId),
-    Follow(FollowId),
     Proposal(ProposalId),
-    Question(SessionId, ApprovalId),
-    Queued(SessionId, ClientMessageId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -40,15 +37,17 @@ pub enum LinkError {
 }
 
 impl Link {
+    /// Even unrecognized Roundhouse addresses stay inside the app.
+    pub fn uses_scheme(text: &str) -> bool {
+        text.get(..SCHEME.len()).is_some_and(|scheme| scheme.eq_ignore_ascii_case(SCHEME))
+    }
+
     /// As the link writes it.
     pub fn kind(&self) -> &'static str {
         match self {
             Link::Workspace(_) => "workspace",
             Link::Session(_) => "chat",
-            Link::Follow(_) => "follow",
             Link::Proposal(_) => "proposal",
-            Link::Question(..) => "question",
-            Link::Queued(..) => "queued prompt",
         }
     }
 
@@ -56,10 +55,7 @@ impl Link {
         match self {
             Link::Workspace(id) => id.as_str(),
             Link::Session(id) => id.as_str(),
-            Link::Follow(id) => id.as_str(),
             Link::Proposal(id) => id.as_str(),
-            Link::Question(_, id) => id.as_str(),
-            Link::Queued(_, id) => id.as_str(),
         }
     }
 }
@@ -67,17 +63,7 @@ impl Link {
 impl fmt::Display for Link {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let encoded = utf8_percent_encode(self.id(), ESCAPED);
-        match self {
-            Link::Question(chat, _) => {
-                write!(f, "{SCHEME}chat/{}/question/{encoded}", utf8_percent_encode(chat.as_str(), ESCAPED))
-            }
-            Link::Queued(chat, _) => {
-                write!(f, "{SCHEME}chat/{}/queued/{encoded}", utf8_percent_encode(chat.as_str(), ESCAPED))
-            }
-            Link::Workspace(_) | Link::Session(_) | Link::Proposal(_) | Link::Follow(_) => {
-                write!(f, "{SCHEME}{}/{encoded}", self.kind())
-            }
-        }
+        write!(f, "{SCHEME}{}/{encoded}", self.kind())
     }
 }
 
@@ -86,25 +72,16 @@ impl FromStr for Link {
 
     /// The scheme is read without case, as a URL's is, and nothing may follow the ID.
     fn from_str(link: &str) -> Result<Self, Self::Err> {
-        let scheme = link.get(..SCHEME.len()).filter(|scheme| scheme.eq_ignore_ascii_case(SCHEME));
-        let path = scheme.map(|_| &link[SCHEME.len()..]).ok_or(LinkError::NotALink)?;
+        if !Self::uses_scheme(link) {
+            return Err(LinkError::NotALink);
+        }
+        let path = &link[SCHEME.len()..];
         let (kind, rest) = path.split_at(path.find(['/', '?', '#']).unwrap_or(path.len()));
         let id = rest.strip_prefix('/');
         match kind {
             "workspace" => Ok(Link::Workspace(id_of(id, "workspace")?.into())),
             "proposal" => Ok(Link::Proposal(id_of(id, "proposal")?.into())),
-            "chat" => {
-                let mut fields = id.unwrap_or_default().split('/');
-                let chat = id_of(fields.next(), "chat")?.into();
-                match (fields.next(), fields.next(), fields.next()) {
-                    (None, None, None) => Ok(Link::Session(chat)),
-                    (Some("question"), part, None) => Ok(Link::Question(chat, id_of(part, "chat")?.into())),
-                    (Some("queued"), part, None) => Ok(Link::Queued(chat, id_of(part, "chat")?.into())),
-                    (Some(kind), Some(_), None) => Err(LinkError::UnknownKind(kind.to_owned())),
-                    _ => Err(LinkError::Malformed("chat")),
-                }
-            }
-            "follow" => Ok(Link::Follow(id_of(id, "follow")?.into())),
+            "chat" => Ok(Link::Session(id_of(id, "chat")?.into())),
             _ => Err(LinkError::UnknownKind(kind.to_string())),
         }
     }
@@ -133,7 +110,6 @@ mod tests {
         for (link, written) in [
             (Link::Workspace(uuid.into()), "workspace"),
             (Link::Session(uuid.into()), "chat"),
-            (Link::Follow(uuid.into()), "follow"),
             (Link::Proposal(uuid.into()), "proposal"),
         ] {
             assert_eq!(link.to_string(), format!("roundhouse://{written}/{uuid}"));
@@ -149,7 +125,11 @@ mod tests {
         assert_eq!(refused("https://github.com/o/r/pull/7"), LinkError::NotALink);
         assert_eq!(refused("roundhouse://pair?v=1"), LinkError::UnknownKind("pair".into()));
         assert_eq!(refused("roundhouse://session/s"), LinkError::UnknownKind("session".into()));
-        for kind in ["workspace", "chat", "follow"] {
+        assert_eq!(refused("roundhouse://follow/f"), LinkError::UnknownKind("follow".into()));
+        for path in ["question/q", "queued/p"] {
+            assert_eq!(refused(&format!("roundhouse://chat/c/{path}")), LinkError::Malformed("chat"));
+        }
+        for kind in ["workspace", "chat", "proposal"] {
             for malformed in [
                 "roundhouse://{kind}",
                 "roundhouse://{kind}/",
@@ -170,10 +150,7 @@ mod tests {
         prop_oneof![
             ".+".prop_map(|id| Link::Workspace(id.into())),
             ".+".prop_map(|id| Link::Session(id.into())),
-            ".+".prop_map(|id| Link::Follow(id.into())),
             ".+".prop_map(|id| Link::Proposal(id.into())),
-            (".+", ".+").prop_map(|(c, a)| Link::Question(c.into(), a.into())),
-            (".+", ".+").prop_map(|(c, q)| Link::Queued(c.into(), q.into())),
         ]
     }
 

@@ -5,7 +5,7 @@ use protocol::model::WorkspaceId;
 
 use super::super::follow::{FollowError, Following, Reach, Source};
 use super::super::workspace_level::{FollowedWorkspace, Workspaces};
-use super::super::{ClientError, Connection, GithubFeed, Result, Subscription, SubscriptionItem};
+use super::super::{ChipFeed, ClientError, Connection, Result, Subscription, SubscriptionItem};
 use crate::Agents;
 use crate::records::{HubRecords, Snapshot};
 
@@ -13,7 +13,7 @@ use crate::records::{HubRecords, Snapshot};
 #[derive(Clone)]
 pub struct RecordsFeed {
     pub(super) follow: Following<HubRecords>,
-    github: GithubFeed,
+    chips: ChipFeed,
     workspaces: Workspaces,
 }
 
@@ -27,10 +27,10 @@ impl RecordsFeed {
     /// With no `connection`, it waits for one given to [`RecordsFeed::reconnect`].
     pub(crate) fn started(connection: Option<&Connection>) -> RecordsFeed {
         let records = Following::unstarted(HubRecords::default());
-        let github = GithubFeed::start(connection, records.reach());
+        let chips = ChipFeed::start(connection, records.reach());
         let workspaces = Workspaces::start(connection, records.reach());
         let follow = records.start(connection, || RecordsSource);
-        let feed = RecordsFeed { follow, github, workspaces };
+        let feed = RecordsFeed { follow, chips, workspaces };
         if let Some(connection) = connection {
             connection.inner.folding.reach(&feed.follow);
         }
@@ -55,7 +55,7 @@ impl RecordsFeed {
         self.follow.quietly(HubRecords::connected_again);
         connection.inner.folding.reach(&self.follow);
         self.follow.reconnect(connection);
-        self.github.reconnect(connection);
+        self.chips.reconnect(connection);
         self.workspaces.reconnect(connection);
     }
 
@@ -69,8 +69,8 @@ impl RecordsFeed {
         self.follow.reach()
     }
 
-    pub fn github(&self) -> GithubFeed {
-        self.github.clone()
+    pub fn chips(&self) -> ChipFeed {
+        self.chips.clone()
     }
 
     /// True once it has caught up on a connection, and false from when that connection goes, or following
@@ -113,7 +113,11 @@ impl Source for RecordsSource {
         Ok(match item {
             SubscriptionItem::Listed(listed) => match *listed {
                 Listed::Hub(records) => held.lock().apply_list(*records),
-                Listed::Session(_) | Listed::Workspace(_) | Listed::Reference(_) | Listed::Unknown => false,
+                Listed::Session(_)
+                | Listed::Workspace(_)
+                | Listed::Reference(_)
+                | Listed::Proposal(_)
+                | Listed::Unknown => false,
             },
             SubscriptionItem::Notice(notice) => held.lock().apply_notice(*notice),
             SubscriptionItem::Event(_)

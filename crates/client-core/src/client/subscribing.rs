@@ -209,6 +209,7 @@ impl SubscriptionItem {
                 Listed::Reference(observations) => Some(Level::Reference { reference: observations.reference.clone() }),
                 Listed::Hub(_) => Some(Level::Hub),
                 Listed::Session(records) => Some(Level::Session { id: records.session_id.clone() }),
+                Listed::Proposal(listed) => Some(Level::Proposal { id: listed.id.clone() }),
                 Listed::Unknown => None,
             },
             SubscriptionItem::Notice(notice) => notice.level(),

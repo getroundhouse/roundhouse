@@ -241,6 +241,16 @@ A link to a folder opens it in All files, at the top of the list, and leaves the
 
 ![A reply with a file chip labelled file guide](../../../spec/screens/reply-file-chip.png)
 
+## Links within Roundhouse
+
+Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works.
+
+Click a proposal’s title to open it in its chat. The icon is blue while the proposal waits for you and gray once you’ve answered. A line through the title means the agent withdrew it.
+
+A red broken link means this hub couldn’t find what the link names.
+
+![A reply with links to a chat, a workspace and a proposal](../../../spec/screens/roundhouse-links.png)
+
 ## Issues and pull requests in a reply
 
 A link to an issue or a pull request on GitHub in a reply shows as a chip, whatever the link's words: its state's mark in its state's colour, its number, and, the first time the reply links to it, its title. Roundhouse tells the agent to link to each one it mentions, and which repository on GitHub its workspace's is, so its links go to the right place. A number written alone, such as `#1021`, stays as it's written, since it could be another repository's, or the number of something else. A subagent's report, a plan and a proposal show chips too. In a prompt and a thought, a link stays a link.
@@ -251,7 +261,7 @@ A link to an issue or a pull request on GitHub in a reply shows as a chip, whate
 - **Resting the pointer on one shows its card:** where it stands, such as where a pull request is in the merge queue, in the bar's words, who opened it and when, its labels, a pull request's lines changed and checks, the workspace it's in, and the start of what it says.
 - **A right-click, or the ⋯ on its card, opens its menu:** Open on GitHub, Copy link, and Go to the workspace it's in, unless that's archived.
 - **Copying and Find use the link's words as they're written,** such as `#1021`, not the title.
-- **One that can't be found stays the link it's written as,** such as a typo, or one in a repository the workspace's GitHub account can't read.
+- **A red broken link** means Roundhouse couldn’t find the issue or pull request. Click it to try opening it with your own GitHub account.
 
 The hub looks each up on GitHub with the account the workspace's pull request is read as, for every client at once, and looks again about once a minute while one is on screen, so a pull request that merges says so. A chip of a pull request a workspace's bar shows says what the bar does.
 

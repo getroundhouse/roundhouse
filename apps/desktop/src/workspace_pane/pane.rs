@@ -81,7 +81,7 @@ pub(super) struct Chat {
 /// Shown once client-core's copy of the records has it open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Next {
-    Chat(SessionId),
+    Chat(SessionId, Option<client_ui::LinkedProposal>),
     Terminal(TerminalId),
 }
 
@@ -142,7 +142,7 @@ impl WorkspacePane {
     pub(crate) fn new(
         of_hub: OfHub,
         shown: InWorkspace,
-        requested: Option<SessionId>,
+        requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -200,13 +200,25 @@ impl WorkspacePane {
         };
         this.subscriptions.push(cx.on_release(Self::let_go_unsaid));
         this.take_kept_drafts(cx);
-        // Choose a linked chat before asking for one. Reopening the last closed tab mustn't also create an empty one.
-        let latest = || Session::last_worked_in(this.open_sessions()).map(|s| s.id.clone());
-        match requested.filter(|id| this.shown.session(id).is_some()).or_else(latest) {
-            Some(id) => this.go_to_chat(id, cx),
-            None => this.ensure_chat(cx),
-        }
+        this.show_initial_chat(requested, cx);
         this
+    }
+
+    /// Reopening the last closed tab mustn't also create an empty chat.
+    fn show_initial_chat(
+        &mut self,
+        requested: Option<(SessionId, Option<client_ui::LinkedProposal>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((id, proposal)) = requested.filter(|(id, _)| self.shown.session(id).is_some()) {
+            self.go_to_chat(id, proposal, cx);
+            return;
+        }
+        let latest = Session::last_worked_in(self.open_sessions()).map(|s| s.id.clone());
+        match latest {
+            Some(id) => self.activate(id, cx),
+            None => self.ensure_chat(cx),
+        }
     }
 
     fn follow_settings(cx: &mut Context<Self>) -> Subscription {

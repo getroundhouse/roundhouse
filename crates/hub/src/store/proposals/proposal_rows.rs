@@ -1,4 +1,5 @@
 use protocol::attachment::Attachment;
+use protocol::client::listed::ProposalListing;
 use protocol::event::LinkedImage;
 use protocol::model::{
     AnswerProblem, AskKey, ClientMessageId, ClientRequestId, Proposal, ProposalId, ProposalRevision, Proposed,
@@ -246,6 +247,17 @@ impl Store {
         let withdrawn = proposal_on(&tx, id)?;
         tx.commit()?;
         Ok(Withdrawing::Withdrew(withdrawn))
+    }
+
+    pub(crate) fn list_proposal(&self, id: ProposalId) -> Result<ProposalListing, StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let listing = match super::proposal_reads::newest(&tx, &id)? {
+            Some(proposal) => ProposalListing::from(&proposal),
+            None => ProposalListing { id, summary: None, rev: super::super::current_rev(&tx)? },
+        };
+        tx.commit()?;
+        Ok(listing)
     }
 
     pub fn get_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {

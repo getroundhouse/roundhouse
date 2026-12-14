@@ -202,7 +202,7 @@ async fn a_starts_prompt_dropped_once_the_hub_serves_is_told_to_the_asking_chat_
         .collect();
     let dropped = format!(
         "The agent of roundhouse://chat/{started} in roundhouse://workspace/{lisbon} couldn't take your prompt, which \
-         ended roundhouse://follow/{}.",
+         ended follow {}.",
         follow.id
     );
     assert_eq!(said, [dropped]);

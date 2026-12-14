@@ -5,7 +5,7 @@ use protocol::model::{GithubRepositoryName, IssueNumber, ReferenceAsk};
 const GITHUB: [&str; 2] = ["https://github.com/", "http://github.com/"];
 
 pub(crate) fn may_link(source: &str) -> bool {
-    GITHUB.iter().any(|github| source.contains(github))
+    source.contains("://")
 }
 
 /// The issue or pull request a github.com address names, with or without a comment's anchor after it. `None` for any
@@ -49,7 +49,8 @@ mod tests {
     }
 
     #[test]
-    fn only_a_text_with_an_address_on_github_may_link_to_one() {
+    fn both_roundhouse_and_github_links_reach_the_parser() {
+        assert!(may_link("See [a chat](roundhouse://chat/a)."));
         assert!(may_link("See [#12](https://github.com/o/r/pull/12)."));
         assert!(!may_link("Fixed in #12."));
     }

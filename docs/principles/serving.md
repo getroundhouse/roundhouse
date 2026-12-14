@@ -24,6 +24,7 @@ See [state ownership](state.md) and [client synchronization](sync.md).
 | Session | Events from the requested position, the live reply, subagents, proposals, how each spoken reply ended and observations such as context usage |
 | Terminal | Its screen |
 | Issue or pull request | The observation a chip displays |
+| Proposal | Its chat, title and standing while a chip is in view, or confirmation that the ID is missing |
 
 The owner decides the levels. Subscribers to the same subject get the same updates, without per-client filters. The level determines delivery only. An observation always uses a revision.
 

@@ -18,7 +18,7 @@ use super::{proposal_chats, pull_requests};
 const ASK: &str = "Where are we with the sidebar's pull request badges?";
 
 /// One with its own link text and one in bold, which its chip doesn't take, and `#1999`, which GitHub has no issue for,
-/// so it stays the link it's written as.
+/// so its chip shows a broken link.
 const REPLY: &str = "[#1158](https://github.com/example/roundhouse/pull/1158) is merged, so the hub reads every \
      workspace's pull request now, and [#1162](https://github.com/example/roundhouse/pull/1162) takes the sidebar's \
      last read of GitHub out of the client. Its checks are still running.\n\n\
@@ -126,6 +126,23 @@ fn on_github(hub: &TestHub) {
     }
 }
 
+fn links() -> TestHub {
+    use spec_screens::{proposal_chats as proposals, question_chats};
+    let hub = test_hub::TestHub::new();
+    let focus = super::worlds::sidebar(&hub);
+    let birch = hub.find_workspace("birch").unwrap();
+    let other = hub.chat(&birch, SessionStatus::WaitingApproval, question_chats::question());
+    hub.update_session(&other, |s| s.title = protocol::model::Title::tidied("Late arrivals"));
+    let session = hub.session(&other).unwrap();
+    for proposal in proposals::linked_proposals(&session) {
+        hub.add_proposal(&proposal);
+    }
+    hub.update_workspace(&birch, |w| w.title = protocol::model::Title::tidied("Timetables"));
+    hub.update_workspace(&focus, |w| w.title = protocol::model::Title::tidied("Train delays"));
+    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session));
+    hub
+}
+
 fn file_link() -> TestHub {
     let prompt = "Where can I read about the file tab?";
     let reply = "See the [file guide](docs/guide/reference/the-diff.md:113) for how Markdown previews work.";
@@ -173,6 +190,7 @@ const MENU: Frame = Frame::Transcript(&[Part::Menu]);
 const CARD_AND_MENU: Frame = Frame::Transcript(&[Part::Region(Region::ReferenceCard), Part::Menu]);
 
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen { name: "roundhouse-links", hub: Some(links), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen { name: "reply-file-chip", hub: Some(file_link), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen { name: "references", hub: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {

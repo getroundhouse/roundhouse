@@ -28,7 +28,7 @@ impl AppView {
             let (conversations, tool_sign_in) = (self.conversations.clone(), self.tool_sign_in.clone());
             let linked = self.linked.clone();
             let of_hub = OfHub { linked, records, conversations, tool_sign_in };
-            let chat = self.chat_to_show.take_if(|(at, _)| *at == id).map(|(_, chat)| chat);
+            let chat = self.chat_to_show.take_if(|(at, ..)| *at == id).map(|(_, chat, proposal)| (chat, proposal));
             let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, chat, window, cx));
             let (busy, retitling) = (self.busy.clone(), self.retitling.contains(&id));
             pane.update(cx, |pane, cx| {
@@ -50,7 +50,10 @@ impl AppView {
                 }
                 PaneEvent::Present(present) => t.present(cx, move |_, window, cx| present(window, cx)),
                 PaneEvent::GoTo(client_ui::Destination::Workspace(id)) => t.open_workspace(id, cx),
-                PaneEvent::GoTo(client_ui::Destination::Chat(at, chat)) => t.open_chat(at, chat, window, cx),
+                PaneEvent::GoTo(client_ui::Destination::Chat(at, chat)) => t.open_chat(at, chat, None, window, cx),
+                PaneEvent::GoTo(client_ui::Destination::Proposal(at, chat, proposal)) => {
+                    t.open_chat(at, chat, Some(proposal), window, cx);
+                }
                 PaneEvent::OpenGit => {
                     t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx));
                 }

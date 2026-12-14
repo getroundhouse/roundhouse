@@ -42,7 +42,7 @@ pub struct ProposalView {
     /// The page is drawn again as each comes.
     linked: LinkedImages<()>,
     /// A chip names one by only its number in the proposal's workspace's repository.
-    references: References<()>,
+    pub(super) references: References<()>,
     pub(super) hub: Hub,
     pub(super) selection: Selection,
     /// The focus a press on the page's text takes, so a copy and a select all come to it.
@@ -72,14 +72,14 @@ impl ProposalView {
             move |_, cx| {
                 let _ = changed.update(cx, |_, cx| cx.notify());
             },
-            move |workspace, cx| {
-                let _ = go_to.update(cx, |_, cx| cx.emit(ProposalEvent::GoToWorkspace(workspace)));
+            move |target, cx| {
+                let _ = go_to.update(cx, |_, cx| cx.emit(ProposalEvent::GoTo(target)));
             },
             // Each chip it draws is in what it shows.
             |(), _| true,
         );
         let focus = cx.focus_handle();
-        let selection = Selection::new(texts.clone(), focus.clone());
+        let selection = Selection::new(texts.clone(), focus.clone()).with_links(&references);
         let answering = Answering::default();
         Self {
             proposal,

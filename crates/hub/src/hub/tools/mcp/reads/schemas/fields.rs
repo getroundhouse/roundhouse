@@ -67,10 +67,10 @@ pub(super) fn news() -> Value {
         "unknown",
     ]);
     let mut schema = object(
-        &["from", "follow", "happened", "ended"],
+        &["from", "follow_id", "happened", "ended"],
         json!({
             "instruction":text(), "from":choices(&["roundhouse"]),
-            "follow":link("follow"), "happened":happened, "ended":{"type":"boolean"},
+            "follow_id":text(), "happened":happened, "ended":{"type":"boolean"},
             "pull_request":positive(), "pull_requests":{"type":"array","items":positive()},
             "checks":{"type":"array","items":text()}, "until":until(), "workspace":link("workspace"), "chat":link("chat"),
             "name":text(), "setup":setup(), "reason":text(), "why":text()

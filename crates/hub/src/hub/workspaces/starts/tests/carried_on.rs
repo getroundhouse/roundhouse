@@ -52,7 +52,7 @@ async fn a_start_whose_chat_cant_be_given_what_it_asked_for_sends_nothing_and_en
     let said = format!(
         "Roundhouse started roundhouse://chat/{} in roundhouse://workspace/{id} but couldn't give it what you asked \
          for (claude doesn't offer gpt-9 in this project), so it didn't send your prompt, which ended \
-         roundhouse://follow/f-lisbon.",
+         follow f-lisbon.",
         made.id
     );
     assert_eq!(news, [said]);

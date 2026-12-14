@@ -19,6 +19,7 @@ fn calls(subagents: &Subagents, session: &str) -> Vec<String> {
         Arc::default(),
         Arc::default(),
         Arc::default(),
+        Arc::default(),
     );
     shown.subagents(&session.into()).iter().map(|subagent| subagent.call.to_string()).collect()
 }
@@ -28,6 +29,7 @@ fn shown(subagents: &Subagents, session: &str, call: &str) -> Option<Subagent> {
         Arc::default(),
         Arc::default(),
         subagents.listed(),
+        Arc::default(),
         Arc::default(),
         Arc::default(),
         Arc::default(),
@@ -133,6 +135,7 @@ fn a_sessions_proposals_are_kept_as_its_subagents_are_in_the_order_they_were_mad
         proposals.listed(),
         Arc::default(),
         Arc::default(),
+        Arc::default(),
     );
     let ids: Vec<_> = shown.proposals(&"s".into()).iter().map(|proposal| proposal.id.to_string()).collect();
     assert_eq!(ids, ["q", "p"]);
@@ -155,8 +158,15 @@ fn how_a_sessions_replies_were_heard_is_kept_as_its_proposals_are_and_found_by_r
     assert!(kept.apply(heard("s", "m2", Ending::ToTheEnd, 5)));
     assert!(!kept.apply(heard("t", "m3", Ending::ToTheEnd, 6)), "another session");
 
-    let shown =
-        Snapshot::new(Arc::default(), Arc::default(), Arc::default(), Arc::default(), kept.listed(), Arc::default());
+    let shown = Snapshot::new(
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        kept.listed(),
+        Arc::default(),
+        Arc::default(),
+    );
     let found = |message: &str| shown.reply_heard(&"s".into(), &message.into()).map(|heard| heard.ending);
     assert_eq!((found("m1"), found("m2"), found("m3")), (Some(Ending::NotReadOut), Some(Ending::ToTheEnd), None));
 }

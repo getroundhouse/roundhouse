@@ -61,7 +61,7 @@ fn workspace_schema(detail: bool) -> Value {
             "base":text(), "repository":text(),
             "state":choices(&["creating","archiving","restoring","archived","unknown"]),
             "archived_at":timestamp(), "setup":setup(), "pull_request":pull_request(),
-            "chats":{"type":"array","items":chat_schema(chats)}, "followed_by_you":nonempty(link("follow"))
+            "chats":{"type":"array","items":chat_schema(chats)}, "followed_by_you":nonempty(text())
         }),
     );
     if !detail {

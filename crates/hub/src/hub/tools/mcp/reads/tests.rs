@@ -72,7 +72,7 @@ fn follow_news_has_links_and_fields_instead_of_repeated_prose() {
     assert_eq!(
         body["turns"][0]["parts"][0],
         json!({"kind":"prompt","at":"1970-01-01T00:00:00.001Z","from":"roundhouse",
-        "follow":"roundhouse://follow/f","happened":"prompt_taken","workspace":"roundhouse://workspace/w",
+        "follow_id":"f","happened":"prompt_taken","workspace":"roundhouse://workspace/w",
         "chat":"roundhouse://chat/b","setup":{"state":"failed","exit_code":1},"ended":true})
     );
 }
@@ -134,11 +134,11 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
     assert!(size(&body) <= TARGET_ANSWER_BYTES);
     assert_eq!(body["failure"]["omitted_chars"], 1);
     assert_eq!(body["background"]["wait"], 2);
-    assert_eq!(body["queued"][0]["prompt"], "roundhouse://chat/s/queued/q%2F1");
+    assert_eq!(body["queued"][0]["queued_prompt_id"], "q/1");
     assert_eq!(body["queued"][0]["omitted_chars"], 1000);
     let news = &body["queued"][1];
-    assert_eq!(news["follow"], "roundhouse://follow/f");
-    assert_eq!(news["prompt"], "roundhouse://chat/s/queued/news");
+    assert_eq!(news["follow_id"], "f");
+    assert_eq!(news["queued_prompt_id"], "news");
     assert_eq!(news["happened"], "stopped_by_person");
     assert_eq!(news["ended"], true);
     assert!(news["instruction"].as_str().unwrap().contains("unless the person asks"));

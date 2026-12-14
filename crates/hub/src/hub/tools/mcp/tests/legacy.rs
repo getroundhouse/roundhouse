@@ -91,12 +91,12 @@ async fn retrying_a_legacy_call_after_its_follow_changed_and_stopped_returns_the
 
     let original = follow("required_checks");
     let first = server.forward("start", said(), &original).await;
-    let link = &first["result"]["structuredContent"]["follow"];
-    assert!(link.as_str().unwrap().starts_with("roundhouse://follow/"), "{first}");
+    let id = &first["result"]["structuredContent"]["follow_id"];
+    assert!(!id.as_str().unwrap().is_empty(), "{first}");
     // Changing the follow replaces its key. Only the original call's receipt can find it after it ends.
     let changed = server.forward("change", said(), &follow("merged")).await;
     assert_eq!(changed["result"]["structuredContent"]["change"], "updated", "{changed}");
-    let stop = body("tools/call", &json!({"name":follows::STOP,"arguments":{"follow":link}}));
+    let stop = body("tools/call", &json!({"name":follows::STOP,"arguments":{"follow_id":id}}));
     let stopped = server.forward("stop", said(), &stop).await;
     let again = server.forward("start", said(), &original).await;
     assert_eq!(again["result"]["structuredContent"]["until"], "merged", "{again}");
@@ -104,7 +104,7 @@ async fn retrying_a_legacy_call_after_its_follow_changed_and_stopped_returns_the
     for (answer, ended) in [(&first, false), (&changed, false), (&stopped, true), (&again, true)] {
         assert!(answer["result"].get("resultType").is_none());
         let record = &answer["result"]["structuredContent"];
-        assert_eq!(record["follow"], *link);
+        assert_eq!(record["follow_id"], *id);
         assert_eq!(record["ended"], ended);
         assert_eq!(answer["result"]["content"][0]["text"], record.to_string());
     }

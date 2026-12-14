@@ -19,8 +19,8 @@ pub(in crate::workspace_pane) fn references(
         move |_, cx| {
             let _ = changed.update(cx, |_, cx| cx.notify());
         },
-        move |workspace, cx| {
-            let _ = go_to.update(cx, |_, cx| cx.emit(PaneEvent::GoTo(client_ui::Destination::Workspace(workspace))));
+        move |target, cx| {
+            let _ = go_to.update(cx, |_, cx| cx.emit(PaneEvent::GoTo(target)));
         },
         |(), _| true,
     );

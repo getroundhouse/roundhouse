@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use protocol::client::listed::Listed;
-use protocol::client::{ApiError, HubFrame};
+use protocol::client::{ApiError, HubFrame, HubNotice};
 use protocol::model::Level;
 use tokio::sync::{broadcast, mpsc};
 use tracing::warn;
@@ -28,6 +28,13 @@ pub(super) async fn forward<F: Future<Output = Result<Listed, ApiError>>>(
 ) {
     loop {
         let frame = match feed.recv().await {
+            Ok(notice) if matches!(level, Level::Proposal { .. }) => {
+                let (Level::Proposal { id }, HubNotice::Proposal(proposal)) = (level, &*notice) else { continue };
+                if *id != proposal.id {
+                    continue;
+                }
+                HubFrame::Listed { subscription_id, listed: Listed::Proposal(proposal.into()) }
+            }
             Ok(notice) if notice.level().as_ref() == Some(level) => {
                 HubFrame::Notice { subscription_id, notice: Arc::unwrap_or_clone(notice) }
             }

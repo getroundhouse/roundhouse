@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ReferenceAsk, SessionId, TerminalId, WorkspaceId};
+use super::{ProposalId, ReferenceAsk, SessionId, TerminalId, WorkspaceId};
 
 /// What a subscription follows: one of the levels `docs/principles/serving.md` names, and which thing at it. A client
 /// can't narrow one by a condition.
@@ -17,6 +17,8 @@ pub enum Level {
     Terminal { id: TerminalId },
     /// An issue or a pull request, as a chip draws it.
     Reference { reference: ReferenceAsk },
+    /// The current title, chat and standing for one proposal, replaced in full on each change.
+    Proposal { id: ProposalId },
     #[serde(other)]
     Unknown,
 }

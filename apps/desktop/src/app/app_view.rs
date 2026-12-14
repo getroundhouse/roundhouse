@@ -110,7 +110,7 @@ pub struct AppView {
     pub(super) telling: notifying::Telling,
     /// A chat to show once its workspace's pane is made, so the pane shows it from the start rather than reading
     /// another first.
-    pub(super) chat_to_show: Option<(WorkspaceId, SessionId)>,
+    pub(super) chat_to_show: Option<(WorkspaceId, SessionId, Option<client_ui::LinkedProposal>)>,
     /// Starting the hub's service, until its hub listens, so Start can't be pressed twice.
     pub(super) starting_service: Option<Task<()>>,
 }

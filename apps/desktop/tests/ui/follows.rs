@@ -68,7 +68,10 @@ fn the_persons_stop_ends_a_follow_and_the_agent_hears_of_it_as_its_news_line_say
     ui.wait("the line to go with the hub's follow", |ui| !ui.has(stop.clone()));
     ui.wait("the agent to hear", |_| heard.lock().is_some());
     let told = heard.lock().clone().unwrap();
-    assert!(told.contains(&format!("roundhouse://follow/{}", follow.id)), "names the follow: {told}");
+    let news: serde_json::Value = serde_json::from_str(&told).unwrap();
+    assert_eq!(news["follow_id"], follow.id.as_str());
+    assert_eq!(news["happened"], "stopped_by_person");
+    assert!(news.get("follow").is_none());
     let news = format!("follow-news/prompt/follow:{}:1", follow.id);
     ui.wait("the news's line to say so", |ui| ui.shows_label(&news, "Stopped following #7 \u{b7}\u{a0}by you"));
     ui.wait("the agent's reply", |ui| ui.assistant_text().contains("I've stopped following #7"));

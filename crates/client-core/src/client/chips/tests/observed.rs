@@ -95,6 +95,7 @@ fn listed_for(subject: &Subject, records: &Records, elm: &WorkspaceId, oak: &Wor
         }
         Subject::Workspace { .. }
         | Subject::Reference { .. }
+        | Subject::Proposal { .. }
         | Subject::Session { .. }
         | Subject::Terminal { .. }
         | Subject::Unknown => None,
@@ -113,15 +114,15 @@ fn unseen() -> RepositoryUnseen {
 }
 
 /// Reads the workspace `elm` once the hub has said it all, with every workspace followed at its own level.
-fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorkspace>, crate::GithubView)) {
+fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorkspace>, crate::ChipView)) {
     let records = RecordsFeed::start(client);
     waiting::thread::until(TIMEOUT, "the hub's records", || records.connected());
-    let feed = records.github();
+    let feed = records.chips();
     let view = feed.view();
     let workspaces = records.snapshot().workspaces().iter().map(|workspace| workspace.id.clone()).collect::<Vec<_>>();
     let elm = workspaces.iter().find(|id| records.snapshot().workspace(id).unwrap().name == "elm").unwrap().clone();
     let followed = workspaces.iter().map(|id| records.follow_workspace(id)).collect();
-    view.show(vec![twelve()]);
+    view.show(vec![crate::ChipKey::Github(twelve())]);
     let read = || Read::of(&records.snapshot(), &elm);
     waiting::thread::until(TIMEOUT, "the pull request with its checks, the unseen repository and the chip", || {
         let read = read();

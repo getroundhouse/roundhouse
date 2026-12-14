@@ -1,0 +1,58 @@
+use client_core::records::Snapshot;
+use gpui_kit::ElementId;
+use protocol::client::listed::ProposalStanding;
+use protocol::link::Link;
+use protocol::model::{SessionId, WorkspaceId};
+
+use crate::{Destination, LinkedProposal, LiveChip};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Resolved {
+    ChatOrWorkspace(LiveChip),
+    Proposal { workspace: WorkspaceId, chat: SessionId, proposal: LinkedProposal, standing: look::ProposalStands },
+    Missing(&'static str),
+}
+
+impl Resolved {
+    /// None while the hub hasn't answered. A closed chat and an archived workspace still have records.
+    pub(super) fn read(records: &Snapshot, link: &Link) -> Option<Self> {
+        let chip = match link {
+            Link::Workspace(id) => LiveChip::of_workspace(records, id),
+            Link::Session(id) => LiveChip::of_chat(records, id),
+            Link::Proposal(id) => {
+                let Some(summary) = records.proposal_listing(id)?.summary.as_ref() else {
+                    return Some(Self::Missing("This proposal isn’t on this hub"));
+                };
+                let chat = records.session(&summary.session_id)?;
+                let standing = match summary.standing {
+                    ProposalStanding::Waiting => look::ProposalStands::Waiting,
+                    ProposalStanding::Withdrawn => look::ProposalStands::Withdrawn,
+                    ProposalStanding::Responded | ProposalStanding::Unknown => look::ProposalStands::Answered,
+                };
+                return Some(Self::Proposal {
+                    workspace: chat.workspace_id.clone(),
+                    chat: chat.id.clone(),
+                    proposal: LinkedProposal { id: id.clone(), title: summary.title.clone() },
+                    standing,
+                });
+            }
+        };
+        Some(chip.map_or(Self::Missing("This link leads nowhere on this hub"), Self::ChatOrWorkspace))
+    }
+
+    pub(super) fn draw(self, id: ElementId, words: &str) -> look::Chip {
+        match self {
+            Self::ChatOrWorkspace(chip) => chip.inline(),
+            Self::Proposal { proposal, standing, .. } => look::proposal_chip(standing, proposal.title),
+            Self::Missing(why) => look::unresolved_chip(look::ChipSize::Small, words.to_owned()).unresolved(id, why),
+        }
+    }
+
+    pub(super) fn destination(self) -> Option<Destination> {
+        match self {
+            Self::Missing(_) => None,
+            Self::Proposal { workspace, chat, proposal, .. } => Some(Destination::Proposal(workspace, chat, proposal)),
+            Self::ChatOrWorkspace(chip) => chip.destination().cloned(),
+        }
+    }
+}

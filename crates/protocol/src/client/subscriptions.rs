@@ -3,7 +3,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::ApiError;
-use crate::model::{Level, Place, ReferenceAsk, Seq, SessionId, SubagentId, TerminalId, WorkspaceId};
+use crate::model::{Level, Place, ProposalId, ReferenceAsk, Seq, SessionId, SubagentId, TerminalId, WorkspaceId};
+
+/// A connection can show more chips than fit in a window, including those on a proposal page.
+pub const MOST_PROPOSALS_SHOWN: usize = 200;
 
 /// Stops go first, then starts, in order. A hub takes one connection's `Subscribe` requests in the order they were
 /// sent, so a client needn't wait for one's reply before it sends the next. Starting an ID that already follows the
@@ -51,6 +54,8 @@ pub enum Subject {
     Terminal { id: TerminalId },
     /// Sends a [`Listed::Reference`](super::listed::Listed::Reference), then each change to it.
     Reference { reference: ReferenceAsk },
+    /// The current title, chat and standing for one proposal, replaced in full on each change.
+    Proposal { id: ProposalId },
     /// One a newer client sent, which the hub refuses as unsupported.
     #[serde(other)]
     Unknown,
@@ -64,6 +69,7 @@ impl Subject {
             Subject::Session { id, .. } => Level::Session { id: id.clone() },
             Subject::Terminal { id } => Level::Terminal { id: id.clone() },
             Subject::Reference { reference } => Level::Reference { reference: reference.clone() },
+            Subject::Proposal { id } => Level::Proposal { id: id.clone() },
             Subject::Unknown => Level::Unknown,
         }
     }

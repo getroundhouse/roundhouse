@@ -38,6 +38,39 @@ pub fn first(response: Option<Response>) -> ProposalRevision {
     }
 }
 
+pub fn linked_proposals(session: &Session) -> [Proposal; 3] {
+    use protocol::model::{Choice, Withdrawal};
+
+    let waiting = proposal(session, vec![first(None)]);
+    let choice = Choice { chosen: vec![OptionPlace(0)], note: String::new(), at_ms: session.created_at_ms };
+    let mut answered = proposal(session, vec![first(Some(Response::Chose(choice)))]);
+    answered.id = "signals".into();
+    answered.current.call = None;
+    answered.current.proposed.title = "Signal timing".into();
+    let mut withdrawn = waiting.clone();
+    withdrawn.id = "bypass".into();
+    withdrawn.current.call = None;
+    withdrawn.current.proposed.title = "Bypass track".into();
+    withdrawn.withdrawn =
+        Some(Withdrawal { why: "We can use the loop.".into(), call: None, at_ms: session.created_at_ms });
+    [waiting, answered, withdrawn]
+}
+
+/// A reply linking to each place the person can open.
+pub fn linked(other: &Session) -> Vec<EventBody> {
+    use protocol::link::Link;
+
+    let workspace = Link::Workspace(other.workspace_id.clone());
+    let chat = Link::Session(other.id.clone());
+    let proposal = Link::Proposal(ID.into());
+    let reply = format!(
+        "I asked [the other chat]({chat}) in [the workspace]({workspace}) to check what happens when a train arrives late.\n\n\
+         I couldn’t find [the old timetable](roundhouse://workspace/old).\n\n\
+         [A decision]({proposal}) is waiting for you. You answered [the first one](roundhouse://proposal/signals) and I withdrew [another](roundhouse://proposal/bypass)."
+    );
+    crate::chats::answered("Where did we leave things?", &reply)
+}
+
 pub fn events() -> Vec<EventBody> {
     first_turn(
         user_prompt("Trains should be able to wait at a signal for longer than a minute. Work out how first."),

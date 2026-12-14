@@ -105,21 +105,21 @@ impl Transcript {
         };
         let open = hub.open_session(session, view);
         let log = open.version();
-        let (rows, loaded) = rows_and_loaded(&log);
         let this = cx.weak_entity();
         let texts = Texts::new(move |of, cx| {
             let _ = this.update(cx, |transcript, cx| transcript.redrawn(of, cx));
         });
-        let selection = Selection::new(texts.clone(), cx.focus_handle());
+        let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
+        references.follow_records(records.clone());
+        let selection = Selection::new(texts.clone(), cx.focus_handle()).with_links(&references);
         let list = TranscriptList::new(selection.clone(), cx);
+        let (rows, loaded) = rows_and_loaded(&log);
         list.set_rows(rows, loaded);
         let linked = LinkedImages::new(
             hub.clone(),
             ReadFrom::Chat(session.id.clone()),
             Self::remeasure_waiting(cx.weak_entity()),
         );
-        let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
-        references.follow_records(records.clone());
         let ticking = tick(&at_work, cx);
         let model = Rc::new(RefCell::new(Model {
             approvals: RecordedApprovals::of(session),
@@ -128,14 +128,7 @@ impl Transcript {
             records: records.snapshot(),
             ..Model::with(at_work)
         }));
-        let signals = open.changed().clone();
-        let following = cx.spawn(async move |this, cx| {
-            while signals.recv_async().await.is_ok() {
-                if this.update(cx, Transcript::catch_up).is_err() {
-                    return;
-                }
-            }
-        });
+        let following = Self::listen(&open, cx);
         Self {
             round: hub.round(),
             hub,
@@ -159,6 +152,17 @@ impl Transcript {
             dictation_hints: None,
             moving: MovingMarks::default(),
         }
+    }
+
+    fn listen(open: &OpenSession, cx: &mut Context<Self>) -> Task<()> {
+        let signals = open.changed().clone();
+        cx.spawn(async move |this, cx| {
+            while signals.recv_async().await.is_ok() {
+                if this.update(cx, Transcript::catch_up).is_err() {
+                    return;
+                }
+            }
+        })
     }
 
     /// Cached, so it's drawn again only when it changes, with the marks that move at the end of the chat painted over

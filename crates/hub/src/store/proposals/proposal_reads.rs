@@ -100,14 +100,16 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<RevisionSummary> {
     })
 }
 
+pub(super) fn newest(conn: &Connection, id: &ProposalId) -> rusqlite::Result<Option<Proposal>> {
+    conn.query_row(
+        &format!("SELECT {} FROM {PROPOSAL_WITH_NEWEST} WHERE p.id = ?", proposal_columns()),
+        [id.as_str()],
+        proposal_from_row,
+    )
+    .optional()
+}
+
 pub(super) fn proposal_on(conn: &Connection, id: &ProposalId) -> Result<Proposal, StoreError> {
-    let proposal = conn
-        .query_row(
-            &format!("SELECT {} FROM {PROPOSAL_WITH_NEWEST} WHERE p.id = ?", proposal_columns()),
-            [id.as_str()],
-            proposal_from_row,
-        )
-        .optional()?
-        .ok_or_else(|| StoreError::NotFound { kind: "proposal", id: id.to_string() })?;
+    let proposal = newest(conn, id)?.ok_or_else(|| StoreError::NotFound { kind: "proposal", id: id.to_string() })?;
     with_summaries(conn, proposal)
 }
