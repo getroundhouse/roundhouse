@@ -137,8 +137,8 @@ impl NewWorkspaceDialog {
             })
             .into_any_element()
         });
-        let agents: Vec<_> = self.offer.agents.named().map(|a| (a.kind, a.name.clone())).collect();
-        let agent_picker = (agents.len() > 1).then(|| {
+        let agents: Vec<_> = self.offer.agents.to_choose_from().into_iter().map(|a| (a.kind, a.name.clone())).collect();
+        let agent_picker = (!agents.is_empty()).then(|| {
             let this = cx.weak_entity();
             let current = self.base_agent().map(|a| a.kind);
             let name = self.base_agent().map_or("Agent", |a| a.name.as_str()).to_string();

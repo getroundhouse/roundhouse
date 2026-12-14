@@ -104,14 +104,15 @@ impl WorkspacePane {
 
     /// New chat and New terminal are the app's actions, so each shows its key and does what its key does.
     fn new_tab_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let agents: Vec<_> = self.records.snapshot().agents().named().map(|a| (a.kind, a.name.clone())).collect();
+        let records = self.records.snapshot();
+        let agents: Vec<_> = records.agents().to_choose_from().into_iter().map(|a| (a.kind, a.name.clone())).collect();
         let this = cx.weak_entity();
         look::icon_button("new-tab", look::ButtonKind::Borderless, look::ControlSize::Regular, IconName::Plus)
             .accessibility_label(NEW_TAB_LABEL)
             .tooltip(NEW_TAB_LABEL)
             .menu(Anchor::TopLeft, move |mut menu: look::Menu, _, _| {
                 let chat = |label: String| look::menu_row(label).icon(Lucide::MessageSquarePlus);
-                if agents.len() < 2 {
+                if agents.is_empty() {
                     menu = menu.row(chat("New chat".into()).key(Box::new(NewChat)));
                 } else {
                     for (kind, name) in &agents {

@@ -1,0 +1,59 @@
+#![cfg(test)]
+
+use gpui_kit::{ElementId, TestAppContext};
+use protocol::capability::settings::{Effort, ModelCatalog};
+use protocol::model::AgentKind;
+use test_hub::TestHub;
+
+use crate::support::{Phone, a_workspace};
+
+fn every_agent() -> TestHub {
+    TestHub::builder().agents(agents::descriptions()).build()
+}
+
+/// In each repository the hub has, so a Codex chat there has a model to start on.
+fn offer_codex_models(hub: &TestHub) {
+    let offer = protocol::fixtures::offer("gpt-6-luna", "GPT-6 Luna", &[Effort::Xhigh], Effort::Xhigh);
+    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![offer], default_model: None });
+}
+
+#[gpui_kit::test]
+fn a_hub_with_several_agents_offers_a_new_chat_with_each_and_the_first_chat_keeps_its_own(cx: &mut TestAppContext) {
+    let hub = every_agent();
+    let workspace = a_workspace(&hub);
+    offer_codex_models(&hub);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    let first = phone.chat_shown().unwrap();
+
+    phone.tap("chats");
+    phone.choose("New Codex chat");
+
+    phone.wait("the Codex chat", |phone| {
+        phone.shown_record().is_some_and(|chat| chat.id != first && chat.agent == AgentKind::Codex)
+    });
+    assert_eq!(hub.session(&first).unwrap().agent, AgentKind::Claude, "the first chat is still Claude's");
+}
+
+#[gpui_kit::test]
+fn a_hub_with_several_agents_asks_which_a_new_workspace_starts_with(cx: &mut TestAppContext) {
+    let hub = every_agent();
+    let project = hub.project("signals");
+    offer_codex_models(&hub);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.wait("the connection", |phone| phone.is_connected());
+    phone.tap("new-workspace");
+    let row = ElementId::Name(format!("repo-{project}").into());
+    phone.wait("the repository", |phone| phone.has(row.clone()));
+
+    phone.tap(row.clone());
+    assert!(phone.has("action-sheet"), "it asks which agent");
+    phone.tap("action-sheet-cancel");
+    assert!(!phone.has("action-sheet") && hub.workspaces().is_empty(), "cancelling makes nothing");
+
+    phone.tap(row);
+    phone.tap("agent-codex");
+
+    phone.wait("the new workspace's chat", |phone| phone.has("composer") && phone.transcript_shown());
+    assert_eq!(phone.shown_record().map(|chat| chat.agent), Some(AgentKind::Codex));
+}
