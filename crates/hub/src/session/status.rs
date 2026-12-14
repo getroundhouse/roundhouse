@@ -105,6 +105,8 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::GoalBlocked { .. }
+        | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }

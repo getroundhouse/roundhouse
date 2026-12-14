@@ -183,7 +183,7 @@ impl Around {
         if let EventBody::AgentMode { .. } = body {
             around.mode_before = nearby::mode_before(log, seq);
         }
-        if matches!(body, EventBody::AgentCompacted { .. }) {
+        if matches!(body, EventBody::AgentCompacted { .. } | EventBody::GoalBlocked { .. }) {
             around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
         }
         if let EventBody::UserPrompt { prompt, from, .. } = body {

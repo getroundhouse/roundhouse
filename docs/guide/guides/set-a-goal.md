@@ -24,6 +24,8 @@ When Codex needs your help, **Goal blocked** appears below the reply that explai
 
 ![A blocked goal below the reply, with Clear goal and Resume goal](../../spec/screens/goal-blocked.png)
 
+After you resume or clear the goal, **Goal was blocked** stays under that reply. Open the line to see the objective and usage when work stopped. Each block leaves its own line. [Find](../reference/chats/finding-tabs-and-closing.md#finding-text) opens the line when the objective matches.
+
 If Roundhouse can’t identify the reply that explains a blocked goal, the goal stays above the composer.
 
 When Codex reports **Goal met**, the objective, time and tokens used stay in the transcript below the final reply. You can start another goal right away with `/goal`.
@@ -35,7 +37,7 @@ When Codex reports **Goal met**, the objective, time and tokens used stay in the
 - **Pause** lets the current turn finish and prevents Codex from starting another for the goal. Queued prompts can still run.
 - **Stop** or `Cmd-.` ends the current turn as well. The goal pauses and queued prompts wait.
 - **Resume** lets Codex pick up the goal again. If it's blocked, give it what it needs first. Resume is unavailable while the goal is over budget.
-- **Clear goal** removes the objective. A turn already in progress can finish. The queue stays as it was.
+- **Clear goal** removes the current goal and keeps its history. A turn already in progress can finish. The queue stays as it was.
 
 Switching to Plan mode pauses an active goal. Leave Plan mode to resume it. If the Codex process stops, Roundhouse pauses any unfinished active goal before reopening the chat.
 

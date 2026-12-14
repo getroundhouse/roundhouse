@@ -224,6 +224,8 @@ impl Tail {
             | EventBody::SubagentContext { .. }
             | EventBody::TaskChanged { .. }
             | EventBody::AgentOther { .. }
+            | EventBody::GoalBlocked { .. }
+            | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }

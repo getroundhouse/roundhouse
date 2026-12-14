@@ -109,3 +109,66 @@ async fn a_restored_goal_report_waits_for_the_launch_reply_to_supply_its_claims(
     report.await;
     assert_eq!(hub.observation_value::<SessionGoal>(&live.observed_as()), Some(None));
 }
+
+#[tokio::test]
+async fn each_stop_keeps_its_own_answer_even_when_the_decision_is_on_another_page() {
+    use protocol::capability::turns::GoalAction;
+    use protocol::event::EventBody;
+
+    use crate::session::Origin;
+    use crate::store::Places;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    let mut claims = claimed();
+    claims.turns.goals = Some(Claimed {});
+    let (_link, _asked) = worker(&hub, None, claims);
+    let live = hub.live_session(&"s".into()).await.unwrap();
+    live.ensure_agent().await.unwrap();
+    let run = current_run(&live);
+    let mut stops = Vec::new();
+    for (reply, used_tokens, action) in [("first", 12, GoalAction::Resumed), ("second", 47, GoalAction::Cleared)] {
+        let goal = Goal {
+            created_at: Some(17),
+            objective: "Fix the sidebar".into(),
+            status: GoalStatus::Blocked,
+            used_tokens,
+            budget_tokens: None,
+            used_seconds: None,
+            turns: None,
+            reply: Some(reply.into()),
+        };
+        let target = goal.target();
+        let blocked = EventBody::GoalBlocked { goal: Box::new(goal), resolution: None };
+        let origin = Origin::Run { run, current: true, numbered: None };
+        let (event, _) = live.record(origin, blocked, None).await.unwrap();
+        let command = if action == GoalAction::Resumed {
+            GoalChange::Resume { target: target.clone() }
+        } else {
+            GoalChange::Clear { target: target.clone() }
+        };
+        hub.session_goal(live.id.clone(), command).await.unwrap();
+        let open = hub.blocking(move |s| s.blocked_goal(&"s".into(), &target)).await.unwrap();
+        assert!(open.is_none(), "an accepted action closes its block only once");
+        stops.push((event, used_tokens, action));
+    }
+    for (event, tokens, action) in stops {
+        let page = async |through| {
+            let from = event.place;
+            hub.blocking(move |store| {
+                let places = Places { subagent: None, from, through };
+                store.read_places(&"s".into(), places, 1, u64::MAX, false)
+            })
+            .await
+            .unwrap()
+            .0
+            .remove(0)
+        };
+        assert_eq!(page(Some(event.seq)).await, event, "no later outcome in a read through the block");
+        let EventBody::GoalBlocked { goal, resolution: Some(answer) } = page(None).await.body else {
+            panic!("missing outcome");
+        };
+        assert_eq!((goal.used_tokens, answer.action), (tokens, action));
+        assert!(answer.wait_ms.is_some());
+    }
+}

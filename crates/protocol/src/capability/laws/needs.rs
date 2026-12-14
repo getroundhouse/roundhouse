@@ -7,7 +7,9 @@ pub fn needs(body: &EventBody) -> Vec<Capability> {
         EventBody::AgentTasks { tasks, .. } => tasks.iter().map(|task| task_needs(task.kind)).collect(),
         EventBody::AgentLimits { .. } => vec![crate::capability::account::Capability::Limits.into()],
         EventBody::ModelRerouted(_) => vec![output::Capability::Rerouting.into()],
-        EventBody::GoalMet(_) => vec![turns::Capability::Goals.into()],
+        EventBody::GoalBlocked { .. } | EventBody::GoalResolved { .. } | EventBody::GoalMet(_) => {
+            vec![turns::Capability::Goals.into()]
+        }
         EventBody::OwnTurn(_) => vec![turns::Capability::OwnTurns.into()],
         EventBody::SubagentStarted { .. } | EventBody::SubagentContext { .. } | EventBody::SubagentEnded { .. } => {
             vec![background::Capability::Subagents.into()]

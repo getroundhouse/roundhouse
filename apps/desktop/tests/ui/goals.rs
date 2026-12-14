@@ -192,7 +192,7 @@ fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(c
     use gpui_kit::{ScrollDelta, point, px};
     use protocol::fixtures::events::text;
     let (mut events, mut goal) = chats::blocked_goal();
-    events.insert(events.len() - 2, text("earlier", &"Checking the sidebar.\n\n".repeat(60)));
+    events.insert(events.len() - 3, text("earlier", &"Checking the sidebar.\n\n".repeat(60)));
     let (hub, chat) = codex_with(events);
     let asked = hub.asked();
     let show = |goal: &protocol::capability::turns::Goal| hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
@@ -208,10 +208,24 @@ fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(c
     ui.click("resume-goal");
     ui.wait("resume", |_| asked.count("session_goal") == 1);
     assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
+    let mut last = ui.events().pop().unwrap();
+    let resolution = protocol::capability::turns::GoalResolution {
+        action: protocol::capability::turns::GoalAction::Resumed,
+        wait_ms: Some(240_000),
+    };
+    let blocked = protocol::model::Seq::new(5);
+    hub.following().send_after(&mut last, protocol::event::EventBody::GoalResolved { blocked, resolution });
     goal.status = GoalStatus::Active;
     goal.reply = None;
     show(&goal);
-    ui.wait("the running goal", |ui| ui.visible("pause-goal") && !ui.has("goal-card"));
+    ui.wait("the running goal and the earlier stop", |ui| {
+        ui.visible("pause-goal") && !ui.has("goal-card") && ui.visible("call/event/5/0")
+    });
+    ui.click("call/event/5/0");
+    ui.wait("read the old objective", |ui| ui.visible("goal-blocked/event/5/0"));
+    ui.click("call/event/5/0");
+    ui.wait("close the line", |ui| !ui.has("goal-blocked/event/5/0"));
+    assert_eq!(asked.count("session_goal"), 1);
 }
 
 #[gpui_kit::test]
@@ -270,4 +284,16 @@ fn slash_goal_finds_a_blocked_goal_above_the_latest_exchange(cx: &mut TestAppCon
     hub.observe(observed::goal(chat, None));
     ui.wait("the card is gone", |ui| !ui.has("goal-card") && !ui.has("goal") && !ui.has("review-goal"));
     assert!(ui.assistant_text().contains("The badge fits"));
+}
+
+#[gpui_kit::test]
+fn finding_the_old_goal_opens_its_line_after_the_chat_is_reopened(cx: &mut TestAppContext) {
+    let (hub, chat) = codex_with(chats::resolved_goal());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the earlier stop", |ui| ui.visible("call/event/4/0"));
+    assert!(!ui.has("goal-blocked/event/4/0") && !ui.has("resume-goal") && !ui.has("clear-goal"));
+    crate::finding::find(&mut ui, "without covering");
+    crate::finding::settle_with_the_match_in_view(&mut ui);
+    assert!(ui.visible("goal-blocked/event/4/0"));
+    assert_eq!(hub.asked().count("session_goal"), 0);
 }

@@ -52,6 +52,17 @@ async fn only_the_reply_in_the_turn_that_blocked_the_goal_travels_with_it() {
         .await;
 
         assert_eq!(goal_replies(&output).next_back(), Some(expected), "{status} {turn_id} {outcome}");
+        let events = bodies(&output);
+        let stops: Vec<_> = events
+            .iter()
+            .enumerate()
+            .filter_map(|(i, body)| {
+                let EventBody::GoalBlocked { goal, resolution: None } = body else { return None };
+                assert!(matches!(events[i + 1], EventBody::TurnEnded { .. }));
+                Some(goal.reply.as_ref().unwrap().as_str())
+            })
+            .collect();
+        assert_eq!(stops, expected.into_iter().collect::<Vec<_>>());
     }
 }
 
@@ -114,6 +125,28 @@ async fn reopening_a_completed_goal_records_nothing_and_the_next_goal_starts_fre
     }
     assert!(cleared);
     assert!(agent.control(&start).await.is_err());
+    agent.stop().await;
+}
+
+#[tokio::test]
+async fn an_unchanged_block_does_not_confirm_a_resume_or_clear() {
+    use protocol::capability::conversation::Start;
+    let mut h = Harness::starting(
+        &json!([
+            {"on":"thread/goal/get","actions":[{"result":{"goal":goal("blocked")}}]},
+            {"on":"thread/resume","actions":[{"result":{"thread":{"id":"thread"}}},
+                {"method":"thread/goal/updated","params":{"threadId":"thread","goal":goal("blocked")}}]},
+            {"on":"thread/goal/set","actions":[{"result":{"goal":goal("blocked")}}]},
+            {"on":"thread/goal/clear","actions":[{"result":{"cleared":false}}]}
+        ]),
+        crate::AgentOptions::default(),
+        Start::Resume { conversation: "thread".into() },
+    );
+    let agent = h.started().await;
+    let target = agent.shared.state.lock().goal.as_ref().unwrap().target();
+    for control in [Control::ResumeGoal { target: target.clone() }, Control::ClearGoal { target }] {
+        assert!(matches!(agent.control(&control).await, Err(crate::AgentError::Refused(_))));
+    }
     agent.stop().await;
 }
 

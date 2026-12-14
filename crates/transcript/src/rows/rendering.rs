@@ -229,11 +229,7 @@ pub(super) fn render_event(
     match body {
         // Said in a later failure's card, which hosts the failures in a row.
         _ if around.failures.in_a_later_card() => empty(),
-        // Asked in the composer's place while it waits, so it's drawn here once it's no longer waiting, as a call.
-        EventBody::ApprovalRequested { .. } if asks_questions(body) => match &around.asked {
-            Some(asked) => asked::draw(seq, asked, shared, window, cx),
-            None => empty(),
-        },
+        EventBody::ApprovalRequested { .. } => approval(event, around, shared, window, cx),
         // The compaction says all there is of what asked for it, and of a turn that was only it, and a failed
         // request's card all there is of the turn that failed on it.
         EventBody::CompactionAsked { .. }
@@ -243,6 +239,9 @@ pub(super) fn render_event(
             failed_request::card(seq, failure, around, shared, find, window, cx)
         }
         EventBody::AgentCompacted { .. } => compaction::of(seq, body, around, shared, window, cx),
+        EventBody::GoalBlocked { goal, resolution: Some(resolution) } => {
+            super::goal::Stop::new(goal, *resolution).draw(seq, around.open, shared, find, window, cx)
+        }
         EventBody::GoalMet(goal) => goal_met(seq, goal, find, window, cx),
         EventBody::ModelRerouted(route) => super::reroute_line(seq, around.agent.as_deref(), route, window, cx),
         EventBody::CacheExpired { idle_ms, read_tokens, written_tokens } => {
@@ -259,12 +258,6 @@ pub(super) fn render_event(
             message::draw(seq, blocks, around, shared, find, window, cx)
         }
         EventBody::TurnEnded { .. } => turn_end::line(event, around, find, window, cx),
-        // A plan's card. A tool's use is asked in the composer's place too, and its call's own line is what the
-        // transcript keeps of it, with what became of it after.
-        EventBody::ApprovalRequested { .. } if super::image_request(body) => {
-            super::project_change::card(seq, body, around.approval_open, shared, window, cx)
-        }
-        EventBody::ApprovalRequested { .. } => plan_card(seq, body, around.approval_open, shared),
         // A question's line says what became of it, and so does a denied call's, as `Closes` says.
         EventBody::ApprovalResolved { .. } if matches!(around.closes, Closes::SaidElsewhere) => empty(),
         EventBody::ApprovalResolved { decision: None, .. } => muted_line("Approval cancelled", window, cx),
@@ -275,7 +268,9 @@ pub(super) fn render_event(
         EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, cx),
         // These tell the hub things, and there's nothing here for a person. An agent's start says something only when
         // it's on another build than the chat's agent last was, above.
-        EventBody::PromptTaken { .. }
+        EventBody::GoalBlocked { resolution: None, .. }
+        | EventBody::GoalResolved { .. }
+        | EventBody::PromptTaken { .. }
         | EventBody::PromptDropped { .. }
         | EventBody::ToolCallDropped { .. }
         | EventBody::AgentStarted { .. }
@@ -293,6 +288,21 @@ pub(super) fn render_event(
         | EventBody::ApprovalResolved { .. }
         | EventBody::Unknown => empty(),
     }
+}
+
+fn approval(event: &SessionEvent, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+    let (seq, body) = (event.seq, &event.body);
+    if asks_questions(body) {
+        // The question takes the composer's place until it's answered.
+        return match &around.asked {
+            Some(asked) => asked::draw(seq, asked, shared, window, cx),
+            None => empty(),
+        };
+    }
+    if super::image_request(body) {
+        return super::project_change::card(seq, body, around.approval_open, shared, window, cx);
+    }
+    plan_card(seq, body, around.approval_open, shared)
 }
 
 fn goal_met(seq: Seq, goal: &GoalMet, find: &FindLook, window: &Window, cx: &App) -> AnyElement {

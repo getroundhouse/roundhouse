@@ -32,6 +32,8 @@ impl EventBody {
             EventBody::CompactionAsked { .. } => "compaction_asked",
             EventBody::AgentCompacting { .. } => "agent_compacting",
             EventBody::AgentCompacted { .. } => "agent_compacted",
+            EventBody::GoalBlocked { .. } => "goal_blocked",
+            EventBody::GoalResolved { .. } => "goal_resolved",
             EventBody::GoalMet(_) => "goal_met",
             EventBody::ModelRerouted(_) => "model_rerouted",
             EventBody::CacheExpired { .. } => "cache_expired",
@@ -77,6 +79,8 @@ impl EventBody {
             | EventBody::AgentMode { .. }
             | EventBody::AgentCompacting { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::GoalBlocked { .. }
+            | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }

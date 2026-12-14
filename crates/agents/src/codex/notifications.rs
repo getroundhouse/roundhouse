@@ -242,10 +242,10 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         return Ok(());
     }
     control::settle(shared, None).await;
-    record_end(shared, outcome, error, Some(raw)).await;
     if outcome == TurnOutcome::Success {
         super::goals::finished(shared, &id).await;
     }
+    record_end(shared, outcome, error, Some(raw)).await;
     shared.turn_done.send_replace(Some(id));
     Ok(())
 }

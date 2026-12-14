@@ -37,6 +37,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "goal-detailsboth", hub: Some(both), frame: FRAME, steps: OPEN },
     Screen { name: "goal-blocked", hub: Some(blocked), frame: CHAT, steps: SELECT },
     Screen { name: "goal-review", hub: Some(review), frame: CHAT, steps: SELECT },
+    Screen { name: "goal-history", hub: Some(history), frame: CHAT, steps: SELECT },
+    Screen {
+        name: "goal-history-open",
+        hub: Some(history),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::Click("call/event/4/0"), Step::MoveAway],
+    },
     Screen { name: "goal-met", hub: Some(met), frame: CHAT, steps: SELECT },
     Screen { name: "goal-long", hub: Some(long), frame: FRAME, steps: SELECT },
 ];
@@ -59,6 +66,12 @@ fn blocked() -> TestHub {
 fn review() -> TestHub {
     let (events, goal) = chats::goal_to_review();
     with_goal(chat_world(SessionStatus::Idle, events), goal)
+}
+
+fn history() -> TestHub {
+    let hub = chat_world(SessionStatus::Idle, chats::resolved_goal());
+    chat_servers::on_codex(&hub);
+    hub
 }
 
 fn met() -> TestHub {

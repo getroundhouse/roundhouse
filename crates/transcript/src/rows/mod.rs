@@ -7,6 +7,7 @@ pub(crate) mod compaction;
 mod conversation_rule;
 mod failed_request;
 mod follow_news;
+pub(crate) mod goal;
 mod line;
 mod message;
 mod mode;

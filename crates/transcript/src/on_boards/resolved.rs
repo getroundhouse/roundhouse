@@ -6,8 +6,10 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div};
 use look::on_boards::Undecided;
 use look::{Space, Type, Typeset as _};
+use protocol::capability::turns::{GoalAction, GoalResolution};
 
 use crate::call_line;
+use crate::rows::goal::Stop;
 
 #[derive(Clone, Copy)]
 pub enum GoalOutcome {
@@ -17,37 +19,27 @@ pub enum GoalOutcome {
     ClearedWithoutTime,
 }
 
-impl GoalOutcome {
-    fn note(self) -> &'static str {
-        match self {
-            Self::Resumed => "Resumed 4m later",
-            Self::Cleared => "Cleared 2m later",
-            Self::ResumedWithoutTime => "Resumed",
-            Self::ClearedWithoutTime => "Cleared",
-        }
-    }
-}
-
-const AT_BLOCK: &str = "When blocked · 8,420 tokens · 6m 12s";
-const TITLE: &str = "Goal was blocked";
-
 pub fn goal_history(outcome: GoalOutcome, open: bool) -> Undecided {
     Undecided::new(move |window, cx| {
-        let note = outcome.note();
-        let line = call_line("past-goal", IconName::Goal, TITLE)
-            .set_apart(note)
-            .accessibility_label(format!("{TITLE}. {note}"))
-            .copies(GOAL_OBJECTIVE)
-            .open(open);
-        let row = v_flex().w_full().typeset(Type::Body, window).gap(Space::XSmall).child(line);
-        if !open {
-            return row.into_any_element();
-        }
-        let details = v_flex()
+        let (action, wait_ms) = match outcome {
+            GoalOutcome::Resumed => (GoalAction::Resumed, Some(240_000)),
+            GoalOutcome::Cleared => (GoalAction::Cleared, Some(120_000)),
+            GoalOutcome::ResumedWithoutTime => (GoalAction::Resumed, None),
+            GoalOutcome::ClearedWithoutTime => (GoalAction::Cleared, None),
+        };
+        let stop = Stop {
+            objective: GOAL_OBJECTIVE.into(),
+            usage: Usage { tokens: 8_420, budget: None, seconds: Some(372) },
+            resolution: GoalResolution { action, wait_ms },
+        };
+        let line = stop.line("past-goal").open(open);
+        v_flex()
+            .w_full()
+            .typeset(Type::Body, window)
             .gap(Space::XSmall)
-            .child(div().child(GOAL_OBJECTIVE))
-            .child(div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(AT_BLOCK));
-        row.child(look::transcript_card().child(details)).into_any_element()
+            .child(line)
+            .children(open.then(|| stop.details(GOAL_OBJECTIVE, window, cx)))
+            .into_any_element()
     })
 }
 

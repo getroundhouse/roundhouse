@@ -50,3 +50,19 @@ fn the_completed_goal_is_still_in_the_transcript_without_a_live_goal(cx: &mut Te
     assert!(!phone.has("goal") && !phone.has("dismiss-goal") && !phone.has("review-goal"));
     assert_eq!(hub.asked().count("session_goal"), 0);
 }
+
+#[gpui_kit::test]
+fn a_past_block_opens_in_place_without_goal_controls(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    hub.chat(&workspace.id, SessionStatus::Idle, chats::resolved_goal());
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.wait("the recorded stop", |p| p.has("call/event/4/0"));
+    phone.tap("call/event/4/0");
+    phone.wait("original goal and usage", |p| p.has("goal-blocked/event/4/0"));
+    assert!(!phone.has("resume-goal") && !phone.has("clear-goal"));
+    phone.tap("call/event/4/0");
+    phone.wait("closed", |p| !p.has("goal-blocked/event/4/0"));
+    assert_eq!(hub.asked().count("session_goal"), 0);
+}

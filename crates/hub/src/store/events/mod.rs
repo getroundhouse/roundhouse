@@ -13,6 +13,7 @@ pub(crate) mod tests;
 
 mod agent_log;
 mod change;
+mod goals;
 mod recording;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;

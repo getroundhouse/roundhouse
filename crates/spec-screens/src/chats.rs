@@ -3,14 +3,14 @@ use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
-use protocol::capability::turns::{Goal, GoalStatus};
+use protocol::capability::turns::{Goal, GoalAction, GoalResolution, GoalStatus};
 use protocol::event::{AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
 use protocol::fixtures::events::{
     command, first_turn, in_background, mcp, mcp_said, monitor, printed, read, read_back, replied, said, text, thought,
     turn_ending_with, user_prompt,
 };
 use protocol::fixtures::{self, ApprovalRequest, approval_request};
-use protocol::model::{MessageId, ToolUseId};
+use protocol::model::{MessageId, Seq, ToolUseId};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 use serde_json::json;
@@ -365,7 +365,10 @@ pub fn goal() -> Goal {
 pub fn blocked_goal() -> (Vec<EventBody>, Goal) {
     let reply = "The badge fits in the wide sidebar. At the narrowest width, should I shorten the branch name or hide the badge?";
     let goal = Goal { status: GoalStatus::Blocked, reply: Some("msg-1".into()), budget_tokens: None, ..goal() };
-    (answered("Check both sidebar widths.", reply), goal)
+    let block = EventBody::GoalBlocked { goal: Box::new(goal.clone()), resolution: None };
+    let events =
+        first_turn(user_prompt("Check both sidebar widths."), [text("msg-1", reply), block, replied(reply, 9, 0.04)]);
+    (events, goal)
 }
 
 pub fn met_goal() -> (Vec<EventBody>, Goal) {
@@ -385,4 +388,11 @@ pub fn goal_to_review() -> (Vec<EventBody>, Goal) {
         turn_ending_with(&mut events, user_prompt(prompt), [text(id, reply)], replied(reply, 21, 0.08));
     }
     (events, goal)
+}
+
+pub fn resolved_goal() -> Vec<EventBody> {
+    let (mut events, _) = blocked_goal();
+    let resolution = GoalResolution { action: GoalAction::Cleared, wait_ms: Some(120_000) };
+    events.push(EventBody::GoalResolved { blocked: Seq::new(4), resolution });
+    events
 }
