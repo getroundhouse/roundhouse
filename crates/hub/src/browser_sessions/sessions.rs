@@ -98,7 +98,9 @@ impl BrowserSessions {
     /// Turns the browser on or off, as the hub's setting says. Turned on, it looks for a build at once, so the first
     /// session doesn't wait for a download, and then every [`BrowserSessions::look_every`]. Turned off, every session
     /// closes, the browser stops, and nothing more is asked of Google. Called again with what it is, it does nothing.
+    /// A hub that can't run one keeps it off, whatever its setting says.
     pub(crate) fn turn(&self, on: bool) {
+        let on = on && self.chrome.is_some();
         let mut state = self.state.lock();
         if state.on == on || state.stopped {
             return;

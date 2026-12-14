@@ -1,14 +1,69 @@
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Waker};
 use std::time::Duration;
 
 use fetching::serving::Reply;
-use protocol::model::UpdateAttempt;
+use protocol::client::HubNotice;
+use protocol::model::{HubUpdate, UpdateAttempt};
 
 use super::looking::listed;
-use super::updating::{failed, found_update, told, under_way, updating_itself};
+use super::updating::{failed, found_update, reading_update, told, under_way, updating_itself};
+use crate::hub::Hub;
 
-async fn attempt(hub: &crate::hub::Hub) -> Option<UpdateAttempt> {
+async fn attempt(hub: &Hub) -> Option<UpdateAttempt> {
     listed(hub).await.and_then(|update| update.attempt)
+}
+
+fn started(update: &HubUpdate) -> bool {
+    update.attempt == Some(under_way())
+}
+
+/// Keeping on updating by itself, having found nothing to update to, so it waits for whatever wakes it.
+fn waiting(hub: &Arc<Hub>) -> Pin<Box<impl Future<Output = ()> + Send + 'static>> {
+    let mut keeping = Box::pin(Arc::clone(hub).keep_updating_by_itself());
+    assert!(keeping.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending(), "it waits");
+    keeping
+}
+
+/// As on a server nobody's connected to, where the count of clients in use never changes.
+#[tokio::test]
+async fn a_hub_nobody_is_using_updates_itself_as_a_look_finds_a_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = archive_bytes();
+    let (held, release) = Reply::file(archive.clone()).held_after(1);
+    let (hub, source) = reading_update(dir.path(), &archive, held);
+    let mut notices = hub.subscribe_feed();
+    let keeping = waiting(&hub);
+
+    hub.look_for_update(&source, Duration::ZERO).await;
+    let keeping = tokio::spawn(keeping);
+
+    told(&mut notices, started).await;
+    release.now();
+    keeping.abort();
+}
+
+/// Off as a look finds a release, so only turning it on wakes the hub.
+#[tokio::test]
+async fn a_hub_nobody_is_using_updates_itself_as_its_turned_back_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = archive_bytes();
+    let (held, release) = Reply::file(archive.clone()).held_after(1);
+    let (hub, source) = reading_update(dir.path(), &archive, held);
+    hub.hub_configure(updating_itself(false)).await.unwrap();
+    let mut notices = hub.subscribe_feed();
+    let keeping = waiting(&hub);
+    hub.look_for_update(&source, Duration::ZERO).await;
+    let keeping = tokio::spawn(keeping);
+    let while_off = tokio::time::timeout(Duration::from_millis(300), told(&mut notices, started)).await;
+
+    hub.hub_configure(updating_itself(true)).await.unwrap();
+
+    told(&mut notices, started).await;
+    release.now();
+    keeping.abort();
+    assert!(while_off.is_err(), "it updated while it was off");
 }
 
 /// A client connected says nothing at first, as the command line never does, so it's in use until it says otherwise.
@@ -70,7 +125,10 @@ async fn a_hub_doesnt_try_again_by_itself_a_release_it_failed_to_update_to() {
     told(&mut notices, failed).await;
     hub.update_if_unused().await;
 
-    assert!(failed(&listed(&hub).await.unwrap()), "it didn't try again");
+    // An update says it's under way before the call that starts it returns.
+    let mut since = std::iter::from_fn(|| notices.try_recv().ok());
+    let again = since.any(|notice| matches!(&*notice, HubNotice::HubUpdate(update) if started(update)));
+    assert!(!again, "it tried again");
     hub.update_to("0.1.9".into()).await.expect("a client tries again");
 }
 

@@ -21,7 +21,7 @@ use super::agents::ModelPreflight;
 use super::bundles::ArchiveBundles;
 use super::observations::Observations;
 use super::parts::HubParts;
-use super::updates::Updates;
+use super::updates::{UpdateFeed, Updates};
 use crate::attachment_files::{AttachmentFiles, AttachmentsInMemory};
 use crate::browser_sessions::{BrowserSessions, HubChrome};
 use crate::cache_file::CacheFile;
@@ -59,6 +59,9 @@ pub struct InMemoryHub {
     pub tool_sign_in: ToolSignIn,
     /// `None` for a hub that runs no browser.
     pub browser: Option<HubChrome>,
+    /// The update feed it reads, as a hub installed as a service does, so it's one that updates itself. Nothing starts
+    /// its looks at it, so it's never offered a release, and never downloads one.
+    pub update_feed: Option<UpdateFeed>,
     /// Where `provider` and `extra_providers` deliver the workers they start.
     pub dial: InMemoryDial,
     pub files: FilesInMemory,
@@ -120,6 +123,9 @@ impl Hub {
             pairing_host: config.pairing,
             store,
         }));
+        if let Some(feed) = config.update_feed {
+            hub.updates.read_from(feed, config.build.version(), PathBuf::new());
+        }
         hub.publish_providers().await;
         Ok(hub)
     }

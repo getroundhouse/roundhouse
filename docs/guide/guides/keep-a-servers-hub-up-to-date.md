@@ -6,7 +6,7 @@ A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-se
 
 The hub looks for a newer release as it starts, and every 10 minutes. Once it has found one, it updates as soon as no app or command connected to it is in use, and restarts on the new release.
 
-- **The app is in use while its window shows and you've used its computer in the last half hour.** The app in the menu bar or the system tray isn't, and neither is the app on a computer that's asleep. On Linux, which can't tell when you last used the computer, the app is in use while its window is open. The hub's own machine counts as any other does.
+- **The app is in use while its window is open and you've used its computer in the last half hour.** A window behind others, or minimised, still counts. The app in the menu bar or the system tray doesn't, and neither does the app on a computer that's asleep. On Linux, which can't tell when you last used the computer, the app is in use while its window is open. The hub's own machine counts as any other does.
 - **The iPhone app is in use while it's on screen.**
 - **A `roundhouse` command is in use until it ends,** such as `roundhouse attach` while it's attached.
 - **Agents at work don't hold it back.** They keep going through the restart.

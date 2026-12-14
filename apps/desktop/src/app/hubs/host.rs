@@ -123,12 +123,8 @@ impl Render for Hubs {
     }
 }
 
-pub(super) fn open_hubs(cx: &App) -> Option<Entity<Hubs>> {
-    cx.try_global::<OpenHubs>()?.0.upgrade()
-}
-
 pub(crate) fn select(remote: Option<PairedHub>, window: &mut Window, cx: &mut App) {
-    if let Some(host) = open_hubs(cx) {
+    if let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) {
         host.update(cx, |host, cx| {
             host.intent += 1;
             host.select(remote, window, cx);

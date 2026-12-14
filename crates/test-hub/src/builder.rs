@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use hub::{
     BrowserBuilds, Clock, FilesInMemory, GithubConfig, GithubScript, GithubStandIn, Hub, HubChrome, InMemoryDial,
-    InMemoryHub, Timers,
+    InMemoryHub, Timers, UpdateFeed,
 };
 use parking_lot::Mutex;
 use protocol::client::HubStart;
@@ -173,9 +173,6 @@ impl TestHubBuilder {
         );
         let files = config.files.clone();
         let hub = runtime::block_on(Hub::in_memory(config)).unwrap();
-        if self.build.start == HubStart::AsService {
-            hub.says_it_updates_itself();
-        }
         let credential_notices = {
             let _entered = runtime::handle().enter();
             hub.spawn_credential_notices()
@@ -240,6 +237,7 @@ fn build_hub_config(
         pairing: stand_ins.pairing.clone(),
         tool_sign_in: ToolSignIn::offline(CLIENT_DOCUMENT),
         browser,
+        update_feed: (hub_build.start == HubStart::AsService).then(UpdateFeed::unserved),
         dial,
         files: listing_the_client(),
     }

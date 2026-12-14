@@ -7,7 +7,7 @@ A hub [installed as a service](hub-package.md) updates itself, unless someone tu
 
 A client is in use while someone could be working in it:
 
-- **The app is in use while its window shows, and its computer has had input in the last 30 minutes or so.** An app hidden in the menu bar or the system tray isn't, though it stays connected. On Linux, which can't tell, it's in use while its window shows.
+- **The app is in use while its window is open, and its computer has had input in the last 30 minutes or so.** An app hidden in the menu bar or the system tray isn't, though it stays connected. On Linux, which can't tell, only its window counts.
 - **The iPhone app is in use while it's on screen.**
 - **A `roundhouse` command is in use until it ends,** and so is an app from before this, while it's connected.
 
@@ -27,7 +27,7 @@ Agents at work don't hold an update back, since they outlive it wherever workers
 
 - **A hub moves to a new release with nobody choosing it,** including a hub installed before this, whose person was told it updates only when they say.
 - **The app tells the hub whether it's in use,** which adds a form to the client protocol, and needs how long the computer has had no input, read on each platform.
-- **Someone who leaves the window showing for half an hour can come back to a hub that has restarted.** Their app connects again by itself.
+- **Someone who leaves the window open for half an hour can come back to a hub that has restarted.** Their app connects again by itself.
 - **A restart closes every browser session,** so an agent that had signed in to a site signs in again. It also stops the agents of a provider whose workers don't outlive their hub.
 - **A client that can't update itself stays cut off,** such as the iPhone app, which is built from source, until it's built again.
 - **A broken release lands with nobody watching.** The next release mends it only if the broken one still finds and takes updates.

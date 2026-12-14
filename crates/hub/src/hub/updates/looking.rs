@@ -1,6 +1,5 @@
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -28,8 +27,6 @@ pub(crate) struct Updates {
     changing: AsyncMutex<()>,
     found: Mutex<Found>,
     source: OnceLock<Source>,
-    /// Whether the hub reads the update feed, so it updates itself, which a client may turn off.
-    reads_feed: AtomicBool,
     pub(crate) clients: super::by_itself::ClientsInUse,
 }
 
@@ -102,7 +99,6 @@ impl Updates {
             changing: AsyncMutex::new(()),
             found: Mutex::default(),
             source: OnceLock::new(),
-            reads_feed: AtomicBool::new(false),
             clients: super::by_itself::ClientsInUse::default(),
         }
     }
@@ -117,11 +113,11 @@ impl Updates {
     /// Before any client is served, so none is told the hub doesn't update itself.
     pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str, service_builds: PathBuf) {
         let _ = self.source.set(Source { feed, running, service_builds });
-        self.reads_feed.store(true, Ordering::Relaxed);
     }
 
+    /// A hub that reads the update feed updates itself, unless someone turned that off.
     pub(crate) fn updates_itself(&self) -> bool {
-        self.reads_feed.load(Ordering::Relaxed)
+        self.source.get().is_some()
     }
 
     pub(super) fn source(&self) -> Option<&Source> {
@@ -201,12 +197,6 @@ impl Hub {
             self.notify(HubNotice::HubUpdate(record));
         }
         Ok(outcome)
-    }
-
-    /// As a hub that reads the update feed does, for a test of a client, which can't give it one.
-    #[cfg(any(test, feature = "testing"))]
-    pub fn says_it_updates_itself(&self) {
-        self.updates.reads_feed.store(true, Ordering::Relaxed);
     }
 
     #[cfg(any(test, feature = "testing"))]

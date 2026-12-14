@@ -11,11 +11,21 @@ use crate::{Connection, Hub};
 /// Answers whether its client is in use, and refuses everything else, such as a list of projects, which a test asks for
 /// to know the hub has heard everything sent before it.
 fn hub_that_hears() -> (Connection, flume::Receiver<ClientRequest>) {
-    stand_in_hub::pipe(|request| {
+    hub_that_hears_holding(None)
+}
+
+/// As [`hub_that_hears`], answering the first it hears of whether its client is in use only once `held` is sent
+/// something.
+fn hub_that_hears_holding(mut held: Option<flume::Receiver<()>>) -> (Connection, flume::Receiver<ClientRequest>) {
+    stand_in_hub::pipe(move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
         } else if in_use_said(&request).is_some() {
-            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)))
+            let answers = Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)));
+            match held.take() {
+                Some(held) => Does::After(held, Box::new(answers)),
+                None => answers,
+            }
         } else {
             doesnt_know()
         }
@@ -33,7 +43,7 @@ fn said(heard: &flume::Receiver<ClientRequest>, count: usize) -> Vec<bool> {
 }
 
 /// Everything `heard` hears of whether its client is in use, once it has heard what `hub` asks after it, and a while
-/// after, since each is sent on a thread of its own.
+/// after, since each is sent on a separate thread.
 fn said_by_now(hub: &Hub, heard: &flume::Receiver<ClientRequest>) -> Vec<bool> {
     let _ = hub.ask(ProjectList).wait();
     waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
@@ -76,14 +86,24 @@ fn a_client_says_when_it_stops_and_starts_being_in_use_and_on_each_new_connectio
     assert_eq!(on_the_last, Vec::<bool>::new(), "said so on a new connection once in use again");
 }
 
+/// Each change is sent on a separate thread, so without waiting their turn, quick changes could reach the hub in any
+/// order, and the last it heard be older than the newest.
 #[test]
-fn the_last_a_hub_hears_of_changes_made_quickly_is_the_newest() {
-    let (connection, heard) = hub_that_hears();
+fn a_hub_hears_each_change_in_turn_and_each_says_whats_newest_as_it_goes() {
+    let (answer, held) = flume::bounded(1);
+    let (connection, heard) = hub_that_hears_holding(Some(held));
     let hub = Hub::caught_up_on(&connection);
 
-    for in_use in [false, true, false, true, false] {
+    hub.set_in_use(false);
+    let first = said(&heard, 1);
+    for in_use in [true, false, true] {
         hub.set_in_use(in_use);
     }
+    let while_unanswered = said_by_now(&hub, &heard);
+    answer.send(()).unwrap();
+    let once_answered = said(&heard, 3);
 
-    assert_eq!(said(&heard, 5).last(), Some(&false));
+    assert_eq!(first, [false]);
+    assert_eq!(while_unanswered, Vec::<bool>::new(), "said more before the first was answered");
+    assert_eq!(once_answered, [true, true, true], "said what was newest when it was sent");
 }

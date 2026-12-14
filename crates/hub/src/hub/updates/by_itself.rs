@@ -91,22 +91,21 @@ impl Hub {
     }
 
     /// A release whose update failed isn't tried again by itself, so a broken one isn't downloaded at every look. A
-    /// client's `Update hub` tries it again, and a newer release is tried once a look finds it.
+    /// client's `Update hub` tries it again, and a newer release is tried once a look finds it. The setting is read
+    /// last, as the store can keep it waiting, so a look with nothing to update to ends at once.
     pub(super) async fn update_if_unused(self: &Arc<Self>) {
         if !self.updates.clients.none() {
             return;
         }
-        let on = match self.blocking(Store::hub_settings).await {
-            Ok(settings) => settings.auto_update == Some(true),
+        let offered = self.observations.value_of::<ReleaseOffered>(&()).and_then(|offered| offered.version);
+        let Some(version) = offered.filter(|version| !self.updates.failed_to_update_to(version)) else { return };
+        match self.blocking(Store::hub_settings).await {
+            Ok(settings) if settings.auto_update == Some(true) => {}
+            Ok(_) => return,
             Err(e) => {
                 warn!(name: "update.settings_unread", error = e.message, "Couldn't read whether the hub updates itself");
                 return;
             }
-        };
-        let offered = self.observations.value_of::<ReleaseOffered>(&()).and_then(|offered| offered.version);
-        let Some(version) = offered.filter(|_| on) else { return };
-        if self.updates.failed_to_update_to(&version) {
-            return;
         }
         match self.start_updating(version, StartedBy::Itself).await {
             Ok(()) => {}

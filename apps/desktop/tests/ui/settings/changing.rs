@@ -235,7 +235,7 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let hub = TestHub::new();
+    let hub = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
     hub.update_hub_settings(|settings| settings.keep_awake = false);
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
@@ -270,6 +270,11 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     ui.wait("the hub to be told to turn the browser on", |_| configured("browser_on") == Some(true));
     ui.wait("the browser's switch to show on", |ui| switch(ui, BROWSER) == (true, true));
 
+    assert_eq!(switch(&mut ui, UPDATE_AUTOMATICALLY), (true, true), "a hub installed as a service updates itself");
+    ui.click_label(UPDATE_AUTOMATICALLY);
+    ui.wait("the hub to be told to stop updating itself", |_| configured("auto_update") == Some(false));
+    ui.wait("Update automatically to show off", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (false, true));
+
     hub.update_hub_settings(|settings| settings.keep_awake = true);
 
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
@@ -286,23 +291,4 @@ fn a_hub_that_cant_run_a_browser_or_doesnt_update_itself_has_no_switch_for_eithe
 
     assert!(ui.labelled(BROWSER).is_empty(), "no switch for a hub that can't run a browser");
     assert!(ui.labelled(UPDATE_AUTOMATICALLY).is_empty(), "no switch for a hub that doesn't update itself");
-}
-
-#[gpui_kit::test]
-fn a_hub_that_updates_itself_shows_it_does_until_its_switch_turns_that_off(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
-    let asked = hub.asked();
-    let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-hub-general");
-    ui.wait("the switch to show the hub updates itself", |ui| {
-        !ui.labelled(UPDATE_AUTOMATICALLY).is_empty() && switch(ui, UPDATE_AUTOMATICALLY) == (true, true)
-    });
-
-    ui.click_label(UPDATE_AUTOMATICALLY);
-
-    let configured = || asked.last("hub_configure")?.get("auto_update")?.as_bool();
-    ui.wait("the hub to be told to stop updating itself", |_| configured() == Some(false));
-    ui.wait("the switch to show off", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (false, true));
-    assert_eq!(keep_awake_switch(&mut ui), (true, true), "Keep awake is left as it was");
 }

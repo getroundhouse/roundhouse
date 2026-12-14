@@ -30,16 +30,21 @@ fn release_of(version: &str, archive: &[u8]) -> String {
 }
 
 /// A hub on 0.1.8 that reads a feed with 0.1.9, whose archive is served as `served`, though the feed describes it as
-/// `archive`, and that has read it, so it would update to it.
+/// `archive`.
+pub(super) fn reading_update(dir: &std::path::Path, archive: &[u8], served: Reply) -> (Arc<crate::hub::Hub>, Source) {
+    let hub = hub_in(dir);
+    let feed = served_beside(&[release_of("0.1.9", archive)], None, vec![(archive_name("0.1.9"), served)]);
+    hub.updates.read_from(feed.clone(), "0.1.8", dir.join("service"));
+    (hub, on(feed, "0.1.8", dir))
+}
+
+/// As [`reading_update`], having read it, so it would update to it.
 pub(super) async fn found_update(
     dir: &std::path::Path,
     archive: &[u8],
     served: Reply,
 ) -> (Arc<crate::hub::Hub>, Source) {
-    let hub = hub_in(dir);
-    let feed = served_beside(&[release_of("0.1.9", archive)], None, vec![(archive_name("0.1.9"), served)]);
-    hub.updates.read_from(feed.clone(), "0.1.8", dir.join("service"));
-    let source = on(feed, "0.1.8", dir);
+    let (hub, source) = reading_update(dir, archive, served);
     hub.look_for_update(&source, Duration::ZERO).await;
     (hub, source)
 }

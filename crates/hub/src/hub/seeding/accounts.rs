@@ -27,9 +27,7 @@ impl Hub {
         if settings.sent.is_none() {
             self.github_logins.republish(self.now_ms());
         }
-        let updated = self.store.hub_settings()?;
-        self.notify(HubNotice::HubSettings(updated.clone()));
-        Ok(updated)
+        Ok(self.tell_settings(self.store.hub_settings()?))
     }
 
     pub fn seed_github_account(

@@ -107,7 +107,8 @@ mod tests {
     /// Whatever it kept, as a hub moved to a machine Chrome for Testing has no build for would have, and whether it
     /// would update itself, where it doesn't read the update feed, as one a client started doesn't.
     #[tokio::test]
-    async fn a_hub_says_nothing_of_a_browser_it_cant_run_or_of_updating_itself_where_it_doesnt_whatever_it_kept() {
+    async fn a_hub_keeps_off_and_says_nothing_of_a_browser_it_cant_run_or_of_updating_itself_where_it_doesnt_whatever_it_kept()
+     {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_running_no_browser(dir.path());
         hub.store.change_hub_settings(&browser(true)).unwrap();
@@ -117,8 +118,10 @@ mod tests {
         let answered = answered.await.unwrap();
         let listed = hub.records_list().await.unwrap().hub_settings.unwrap();
         let told = std::sync::Arc::unwrap_or_clone(feed.try_recv().unwrap());
+        let refused = hub.browser.chat_tab(&"w".into(), &"s".into()).await;
 
         let HubNotice::HubSettings(told) = told else { panic!("{told:?}") };
+        assert!(matches!(refused, Err(BrowserError::Off)), "{refused:?}");
         let kept = hub.store.hub_settings().unwrap();
         assert_eq!((kept.browser_on, kept.auto_update), (Some(true), Some(true)), "what's stored stays");
         assert_eq!([answered.browser_on, listed.browser_on, told.browser_on], [None; 3]);

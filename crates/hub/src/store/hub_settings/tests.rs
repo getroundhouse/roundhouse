@@ -1,4 +1,4 @@
-use protocol::model::HubSettingsChange;
+use protocol::model::{HubSettings, HubSettingsChange};
 
 use crate::store::tests::store_with_session;
 use crate::store::{OneValue, Store, lock, older, schema};
@@ -73,67 +73,35 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
     assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
 }
 
-/// It reaches whatever the hub's machine does, so it's off on every hub, new or updated, until someone turns it on.
+/// On every hub, new or updated from before it had the switch, until someone changes it. The browser reaches whatever
+/// the hub's machine does, and computer use the person's own apps, so both start off. A hub installed as a service
+/// keeps up with releases unless someone says otherwise.
 #[test]
-fn a_hubs_browser_is_off_new_or_updated_until_someone_turns_it_on_and_then_remembers() {
-    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let store = store_with_session(dir.path());
-    let at_first = store.hub_settings().unwrap();
-    let updated = older::store_from_before(updated_dir.path(), schema::BEFORE_BROWSER_ON, "").hub_settings().unwrap();
+fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_remembers() {
+    // Its name, the schema version before it, the change that sets it, where it is in the settings, and what it starts
+    // as.
+    type Switch = (&'static str, usize, fn(bool) -> HubSettingsChange, fn(&mut HubSettings) -> &mut Option<bool>, bool);
+    let switches: [Switch; 3] = [
+        ("the browser", schema::BEFORE_BROWSER_ON, browser, |settings| &mut settings.browser_on, false),
+        ("computer use", schema::BEFORE_COMPUTER_ON, computer, |settings| &mut settings.computer_on, false),
+        ("updating itself", schema::BEFORE_AUTO_UPDATE, auto_update, |settings| &mut settings.auto_update, true),
+    ];
+    for (name, before, change, switch, starts) in switches {
+        let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = store_with_session(dir.path());
+        let mut at_first = store.hub_settings().unwrap();
+        let mut updated = older::empty_store_from_before(updated_dir.path(), before).hub_settings().unwrap();
 
-    let on = store.change_hub_settings(&browser(true)).unwrap();
+        let changed = store.change_hub_settings(&change(!starts)).unwrap();
 
-    assert_eq!((at_first.browser_on, updated.browser_on), (Some(false), Some(false)));
-    assert_eq!(on.browser_on, Some(true));
-    assert!(on.keep_awake && on.allow_asked_in_full_access == Some(false), "the other settings are left as they were");
-    assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
-    drop(store);
-    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
-}
-
-/// Agents would use the person's own apps, so it's off on every hub, new or updated, until someone turns it on.
-#[test]
-fn computer_use_is_off_new_or_updated_until_someone_turns_it_on_and_then_remembers() {
-    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let store = store_with_session(dir.path());
-    let at_first = store.hub_settings().unwrap();
-    let updated = older::store_from_before(updated_dir.path(), schema::BEFORE_COMPUTER_ON, "").hub_settings().unwrap();
-
-    let on = store.change_hub_settings(&computer(true)).unwrap();
-
-    assert_eq!((at_first.computer_on, updated.computer_on), (Some(false), Some(false)));
-    assert_eq!(on.computer_on, Some(true));
-    assert_eq!(
-        (on.keep_awake, on.browser_on),
-        (at_first.keep_awake, at_first.browser_on),
-        "the others are as they were"
-    );
-    assert!(on.rev > at_first.rev, "{} isn't past {}", on.rev, at_first.rev);
-    drop(store);
-    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), on);
-}
-
-/// A hub installed as a service keeps up with releases unless someone says otherwise, one from before it could too.
-#[test]
-fn a_hub_updates_itself_new_or_updated_until_someone_turns_it_off_and_then_remembers() {
-    let (dir, updated_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let store = store_with_session(dir.path());
-    let at_first = store.hub_settings().unwrap();
-    let updated =
-        older::empty_store_from_before(updated_dir.path(), schema::BEFORE_AUTO_UPDATE).hub_settings().unwrap();
-
-    let off = store.change_hub_settings(&auto_update(false)).unwrap();
-
-    assert_eq!((at_first.auto_update, updated.auto_update), (Some(true), Some(true)));
-    assert_eq!(off.auto_update, Some(false));
-    assert_eq!(
-        (off.keep_awake, off.browser_on, off.computer_on),
-        (at_first.keep_awake, at_first.browser_on, at_first.computer_on),
-        "the others are as they were"
-    );
-    assert!(off.rev > at_first.rev, "{} isn't past {}", off.rev, at_first.rev);
-    drop(store);
-    assert_eq!(reopened(dir.path()).hub_settings().unwrap(), off);
+        assert_eq!((*switch(&mut at_first), *switch(&mut updated)), (Some(starts), Some(starts)), "{name}");
+        assert!(changed.rev > at_first.rev, "{name}: {} isn't past {}", changed.rev, at_first.rev);
+        let mut only_it = HubSettings { rev: changed.rev, ..at_first };
+        *switch(&mut only_it) = Some(!starts);
+        assert_eq!(changed, only_it, "{name}: only it changed");
+        drop(store);
+        assert_eq!(reopened(dir.path()).hub_settings().unwrap(), changed, "{name}");
+    }
 }
 
 /// A hub from before it recorded them has none, so every client takes every provider as set up until the hub that
