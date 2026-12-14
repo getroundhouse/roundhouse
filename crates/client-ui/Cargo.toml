@@ -19,7 +19,18 @@ tracing.workspace = true
 # Writes a count as every client writes it, such as how many comments a reference's card says it has.
 written-counts.workspace = true
 
+# The app process's CPU time and memory in Performance Stats.
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+mach2.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
 [dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
 protocol = { workspace = true, features = ["testing"] }
 
 [lints]

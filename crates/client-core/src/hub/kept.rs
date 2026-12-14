@@ -104,6 +104,11 @@ impl Kept {
         self.ready.lock().clone()
     }
 
+    pub(super) fn connection_round(&self) -> (u64, Option<Connection>) {
+        let connection = self.ready.lock();
+        (self.round(), connection.clone())
+    }
+
     pub(crate) fn round(&self) -> u64 {
         self.round.load(Ordering::SeqCst)
     }

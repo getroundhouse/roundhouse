@@ -10,7 +10,12 @@ pub trait Streams: Send + Sync {
     /// Start receiving subscriptions once hello has agreed on streams. False rejects an unexpected frame.
     fn follow(&self, take: Box<dyn Fn(FeedItem) -> bool + Send + Sync>) -> io::Result<()>;
 
-    fn call(&self, request: &[u8], route: Route) -> super::Result<Vec<u8>>;
+    fn call(
+        &self,
+        request: &[u8],
+        route: Route,
+        progress: Option<&mut crate::diagnostics::Progress>,
+    ) -> super::Result<Vec<u8>>;
 }
 
 /// A stream another crate supplies, as `client-dial` does over iroh, so only a client that dials needs what dialing
@@ -22,6 +27,10 @@ pub trait Ends: Send + Sync {
     /// A stable, authenticated identity for retrying a prepared call on a new connection.
     /// Without one, the call belongs to this connection alone.
     fn hub_key(&self) -> Option<String> {
+        None
+    }
+
+    fn network(&self) -> Option<crate::diagnostics::Network> {
         None
     }
 
@@ -77,6 +86,10 @@ pub(super) struct Closer(Box<dyn Ends>);
 impl Closer {
     pub(super) fn hub_key(&self) -> Option<String> {
         self.0.hub_key()
+    }
+
+    pub(crate) fn network(&self) -> Option<crate::diagnostics::Network> {
+        self.0.network()
     }
 
     pub(super) fn streams(&self) -> Option<&dyn Streams> {

@@ -43,7 +43,7 @@ impl Streams for Link {
         Ok(())
     }
 
-    fn call(&self, request: &[u8], _: Route) -> crate::Result<Vec<u8>> {
+    fn call(&self, request: &[u8], _: Route, _: Option<&mut crate::diagnostics::Progress>) -> crate::Result<Vec<u8>> {
         let (reply, answer) = flume::bounded(1);
         self.calls.send(Attempt { bytes: request.to_vec(), reply }).unwrap();
         answer.recv_timeout(TIMEOUT).unwrap()
@@ -128,6 +128,9 @@ fn a_lost_reply_repeats_the_same_save_across_connections() {
 #[test]
 fn a_reset_stream_retries_the_same_edit_without_a_reconnect() {
     let (client, heard) = connect(true);
+    let lasting = crate::client::Lasting::default();
+    client.share(&lasting);
+    let stats = lasting.recorder.watch();
     let drafts = Drafts::start(&client);
     drafts.set(change("one"));
     let sent = heard.recv_timeout(TIMEOUT).unwrap();
@@ -138,6 +141,7 @@ fn a_reset_stream_retries_the_same_edit_without_a_reconnect() {
     let same = retry.kept("one");
     drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
     assert!(!drafts.from_elsewhere(&same));
+    assert_eq!(stats.completed().iter().map(|c| c.retry).collect::<Vec<_>>(), [false, true]);
     assert!(!drafts.unkept(&DraftKey::NewWorkspace));
 }
 

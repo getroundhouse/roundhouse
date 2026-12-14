@@ -28,7 +28,9 @@ async fn send(mut stream: SendStream, mut bytes: &[u8], route: Route) -> io::Res
         stream.set_priority(-1).map_err(io::Error::other)?;
     }
     while !bytes.is_empty() {
-        let written = tokio::time::timeout(WRITE_WITHIN, stream.write(bytes)).await.map_err(io::Error::other)??;
+        let written = tokio::time::timeout(WRITE_WITHIN, stream.write(bytes))
+            .await
+            .map_err(|e| io::Error::new(io::ErrorKind::TimedOut, e))??;
         if written == 0 {
             return Err(io::ErrorKind::WriteZero.into());
         }
@@ -39,18 +41,27 @@ async fn send(mut stream: SendStream, mut bytes: &[u8], route: Route) -> io::Res
 
 /// A large upload over a relay can take minutes. Limit the gap between reads. The caller sets its own deadline
 /// for the operation, so it can wait as long as it needs for the first byte of a reply.
-async fn receive(stream: RecvStream, first_within: Option<Duration>) -> io::Result<Vec<u8>> {
+async fn receive(
+    stream: RecvStream,
+    first_within: Option<Duration>,
+    mut first_byte: impl FnMut(),
+) -> io::Result<Vec<u8>> {
     let mut reader = stream.take(MAX_FRAME_BYTES as u64 + 1);
     let mut within = first_within;
     let mut bytes = Vec::new();
     loop {
         let read = reader.read_buf(&mut bytes);
         let received = match within {
-            Some(limit) => tokio::time::timeout(limit, read).await.map_err(io::Error::other)??,
+            Some(limit) => {
+                tokio::time::timeout(limit, read).await.map_err(|e| io::Error::new(io::ErrorKind::TimedOut, e))??
+            }
             None => read.await?,
         };
         if received == 0 {
             return Ok(bytes);
+        }
+        if bytes.len() == received {
+            first_byte();
         }
         if bytes.len() > MAX_FRAME_BYTES {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "the message exceeds the frame limit"));
@@ -92,6 +103,16 @@ impl Calls {
 
     /// Never retry on the control stream. Losing the reply doesn't say whether the request took effect.
     pub async fn call(&self, request: &[u8], route: Route) -> io::Result<Vec<u8>> {
+        self.call_observed(request, route, || {}, || {}).await
+    }
+
+    pub async fn call_observed(
+        &self,
+        request: &[u8],
+        route: Route,
+        sending: impl FnOnce(),
+        first_byte: impl FnMut(),
+    ) -> io::Result<Vec<u8>> {
         let _waiting = Waiting::new(&self.waiting);
         let _transfer = if route == Route::Transfer {
             Some(self.transfers.acquire().await.map_err(io::Error::other)?)
@@ -99,8 +120,9 @@ impl Calls {
             None
         };
         let (write, read) = self.connection.open_bi().await.map_err(io::Error::other)?;
+        sending();
         send(write, request, route).await?;
-        receive(read, None).await
+        receive(read, None, first_byte).await
     }
 }
 
@@ -121,7 +143,7 @@ where
         while reading.try_join_next().is_some() {}
         let answer = answer.clone();
         reading.spawn(async move {
-            let Ok(bytes) = receive(read, Some(READ_WITHIN)).await else {
+            let Ok(bytes) = receive(read, Some(READ_WITHIN), || {}).await else {
                 return;
             };
             let Ok(request) = tokio::task::spawn_blocking(move || frame::decode::<R>(&bytes)).await else { return };

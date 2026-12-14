@@ -14,6 +14,7 @@ mod follows;
 mod gallery;
 mod goals;
 mod in_use;
+mod performance;
 mod reopening;
 mod steps;
 mod support;

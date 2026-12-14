@@ -1,11 +1,11 @@
-//! Only the desktop process. A hub and the agents it runs can be on another machine.
+//! Usage of this app process. The hub and agents may be on another machine.
 
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Default)]
-pub(super) struct Usage {
-    pub(super) cpu_percent: Option<f64>,
-    pub(super) memory_bytes: Option<u64>,
+pub(crate) struct Usage {
+    pub(crate) cpu_percent: Option<f64>,
+    pub(crate) memory_bytes: Option<u64>,
 }
 
 #[derive(Default)]
@@ -50,6 +50,23 @@ fn memory_bytes() -> Option<u64> {
         }
         Some(info.assume_init().ri_phys_footprint)
     }
+}
+
+#[cfg(target_os = "ios")]
+fn memory_bytes() -> Option<u64> {
+    use mach2::kern_return::KERN_SUCCESS;
+    use mach2::task::task_info;
+    use mach2::task_info::{TASK_VM_INFO, task_vm_info};
+    use mach2::traps::mach_task_self;
+    use mach2::vm_types::natural_t;
+
+    let mut info = task_vm_info::default();
+    let mut count = u32::try_from(size_of::<task_vm_info>() / size_of::<natural_t>()).ok()?;
+    // SAFETY: The current task port is valid and count limits the write to the words in info.
+    let result = unsafe { task_info(mach_task_self(), TASK_VM_INFO, (&raw mut info).cast(), &raw mut count) };
+    let written = usize::try_from(count).ok()? * size_of::<natural_t>();
+    let needed = std::mem::offset_of!(task_vm_info, phys_footprint) + size_of::<u64>();
+    (result == KERN_SUCCESS && written >= needed).then_some(info.phys_footprint)
 }
 
 #[cfg(target_os = "linux")]

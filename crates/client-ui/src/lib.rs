@@ -16,6 +16,7 @@ mod model_lookup;
 mod model_picker;
 mod needs_updating;
 pub mod on_boards;
+pub mod performance;
 pub mod plan_mode;
 pub mod references;
 mod satin;

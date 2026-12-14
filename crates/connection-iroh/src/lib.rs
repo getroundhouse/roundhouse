@@ -9,5 +9,6 @@ mod transport;
 
 pub use error::TransportError;
 pub use frames::{read_frame, write_frame};
-pub use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
+pub use iroh::TransportAddr;
+pub use iroh::endpoint::{Connection, Incoming, Path, RecvStream, SendStream};
 pub use transport::{direct_address, loopback_only, no_relay_transport, relay_url, remote_key};

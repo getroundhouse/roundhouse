@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime};
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubNotice, Reply as _, Request};
+use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubNotice, Request};
 use protocol::event::SessionEvent;
 use protocol::frame::{self, Invocation};
 use protocol::model::{AttachmentId, DeviceId, SessionId};
@@ -125,6 +125,7 @@ pub(super) struct Inner {
 /// What a [`Hub`](crate::Hub)'s connections share, so it outlasts each one.
 #[derive(Clone, Default)]
 pub(crate) struct Lasting {
+    pub(crate) recorder: Arc<crate::diagnostics::Recorder>,
     pub(super) running: Arc<commands::Running>,
     pub(super) lines: Arc<lines::Lines>,
     pub(super) queueing: Arc<queueing::Queueing>,
@@ -165,6 +166,10 @@ pub struct Connection {
 }
 
 impl Connection {
+    pub(crate) fn network(&self) -> Option<crate::diagnostics::Network> {
+        self.closer.network()
+    }
+
     pub(super) fn hub_has_gone(&self, deadline: Instant) -> bool {
         self.closer.hub_has_gone(deadline)
     }
@@ -229,37 +234,22 @@ impl Connection {
 
     pub(super) fn call_until<R: Request>(&self, request: R, deadline: Option<Instant>) -> Result<R::Reply> {
         let call = self.inner.invocation(prepared(request));
-        self.invoke::<R>(&call, deadline)
+        self.invoke::<R>(&call, deadline, false)
     }
 
-    fn invoke<R: Request>(&self, call: &Invocation<ClientRequest>, deadline: Option<Instant>) -> Result<R::Reply> {
-        let route = call.request.route();
-        let response = if self.inner.streams.get().is_some()
-            && route != protocol::rpc::Route::Ordered
-            && let Some(streams) = self.closer.streams()
-        {
-            if self.is_disconnected() {
-                return Err(ClientError::Disconnected);
-            }
-            let unexpected = |e: serde_json::Error| {
-                ClientError::Unexpected(format!("{:?} error at line {}, column {}", e.classify(), e.line(), e.column()))
-            };
-            // Goes at client protocol 7 if it requires operation envelopes. Hubs on 6 can read bare requests.
-            let bytes =
-                if self.inner.durable.get().is_some() { frame::encode(call) } else { frame::encode(&call.request) }
-                    .map_err(unexpected)?;
-            let reply = streams.call(&bytes, route).inspect_err(|error| {
-                if matches!(error, ClientError::Disconnected) {
-                    end_connection(&self.inner);
-                }
-            })?;
-            frame::decode::<protocol::client::Outcome<R::Reply>>(&reply).map_err(unexpected)?.into_result()?
-        } else {
-            let response = self.exchange_until(call, deadline)?;
-            R::Reply::read(response).map_err(|response| ClientError::Unexpected(format!("{response:?}")))?
-        };
-        self.inner.folding.fold(&response);
-        Ok(response)
+    fn invoke<R: Request>(
+        &self,
+        call: &Invocation<ClientRequest>,
+        deadline: Option<Instant>,
+        retry: bool,
+    ) -> Result<R::Reply> {
+        let mut attempt = self.inner.lasting.lock().recorder.begin::<R>(retry);
+        let result = self.exchange::<R>(call, deadline, attempt.as_mut().map(|a| &mut a.progress));
+        if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
+            attempt.failed(error);
+        }
+        drop(attempt);
+        result.inspect(|response| self.inner.folding.fold(response))
     }
 
     /// Keep this across a lost reply. A peer without durable retries can still take an ordinary call.
@@ -271,6 +261,7 @@ impl Connection {
             origin: Arc::downgrade(&self.closer),
             hub_key: self.closer.hub_key(),
             device: self.device().cloned(),
+            attempted: std::sync::atomic::AtomicBool::new(false),
             made: SystemTime::now(),
             kind: std::marker::PhantomData,
         })
@@ -294,14 +285,16 @@ impl Connection {
         {
             return None;
         }
-        Some(self.invoke::<R>(&prepared.call, None))
+        let retry = prepared.attempted.swap(true, Ordering::Relaxed);
+        Some(self.invoke::<R>(&prepared.call, None, retry))
     }
 
     /// Sends now, in order with what's sent after it, and waits for the reply only when asked, for a thread that
     /// can't wait, as a terminal's can't.
     pub(super) fn send_call<R: Request>(&self, request: R) -> Result<SentCall<R>> {
+        let attempt = self.inner.lasting.lock().recorder.begin::<R>(false);
         let reply = self.send_waited(&self.inner.invocation(prepared(request)))?;
-        Ok(SentCall::new(reply, self.clone()))
+        Ok(SentCall::new(reply, self.clone(), attempt))
     }
 
     fn send_waited(&self, request: &Invocation<ClientRequest>) -> Result<flume::Receiver<Result<ClientResponse>>> {
@@ -324,7 +317,11 @@ impl Connection {
     }
 
     /// A reply that misses `deadline` ends the whole connection.
-    fn exchange_until(&self, request: &Invocation<ClientRequest>, deadline: Option<Instant>) -> Result<ClientResponse> {
+    pub(super) fn exchange_until(
+        &self,
+        request: &Invocation<ClientRequest>,
+        deadline: Option<Instant>,
+    ) -> Result<ClientResponse> {
         let reply_rx = self.send_waited(request)?;
         match deadline {
             None => reply_rx.recv().map_err(|_| ClientError::Disconnected)?,
@@ -372,6 +369,7 @@ pub struct Prepared<R> {
     origin: std::sync::Weak<Closer>,
     hub_key: Option<String>,
     device: Option<DeviceId>,
+    attempted: std::sync::atomic::AtomicBool,
     made: SystemTime,
     kind: std::marker::PhantomData<fn() -> R>,
 }

@@ -1,33 +1,37 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
+pub(super) use client_core::diagnostics::SPAN;
 use gpui_kit::FrameSample;
 
 use super::usage::Usage;
+pub(crate) const COLUMNS: u16 = 50;
 
-pub(super) const SPAN: Duration = Duration::from_secs(5);
-pub(super) const COLUMNS: u16 = 120;
-
-/// A column covers about 42 ms. Keep the worst frame in it so a hitch stays visible on a fast display.
+/// A column covers 100 ms. Keep the worst frame in it so a hitch stays visible on a fast display.
 #[derive(Default)]
-pub(super) struct Column {
-    pub(super) worst: Option<FrameSample>,
-    pub(super) scroll: bool,
+pub(crate) struct Column {
+    pub(crate) worst: Option<FrameSample>,
+    pub(crate) scroll: bool,
 }
 
-pub(super) struct Plot {
-    pub(super) columns: Vec<Column>,
-    pub(super) budget: Duration,
-    pub(super) fps: Option<f64>,
-    pub(super) missed_percent: Option<f64>,
-    pub(super) usage: Usage,
-    pub(super) p99: Duration,
-    pub(super) peak: Duration,
-    pub(super) slowest: Option<usize>,
+pub(crate) struct Plot {
+    pub(crate) columns: Vec<Column>,
+    pub(crate) budget: Duration,
+    pub(crate) fps: Option<f64>,
+    pub(crate) missed_percent: Option<f64>,
+    pub(crate) usage: Usage,
+    pub(crate) p99: Duration,
+    pub(crate) peak: Duration,
+    pub(crate) slowest: Option<usize>,
 }
 
 impl Plot {
-    pub(super) fn new(frames: &VecDeque<FrameSample>, refresh: Option<Duration>, usage: Usage) -> Self {
+    pub(crate) fn new(
+        frames: &VecDeque<FrameSample>,
+        refresh: Option<Duration>,
+        usage: Usage,
+        mut age: Duration,
+    ) -> Self {
         let budget = refresh.filter(|time| !time.is_zero()).unwrap_or(Duration::from_secs_f64(1.0 / 60.0));
         let mut plot = Self {
             columns: (0..COLUMNS).map(|_| Column::default()).collect(),
@@ -39,7 +43,6 @@ impl Plot {
             peak: Duration::ZERO,
             slowest: None,
         };
-        let mut age = Duration::ZERO;
         let mut gaps = Vec::with_capacity(frames.len());
         let mut total = Duration::ZERO;
         let mut missed = 0;
@@ -128,7 +131,7 @@ mod tests {
         let mut frames = VecDeque::from([gap(10); 99]);
         frames.push_back(gap(60));
         frames.push_back(gap(500));
-        let plot = Plot::new(&frames, None, Usage::default());
+        let plot = Plot::new(&frames, None, Usage::default(), Duration::ZERO);
         assert_eq!(plot.missed_percent, Some(1.0));
         assert_eq!(plot.p99, Duration::from_millis(10));
         assert_eq!(plot.peak, Duration::from_millis(60));
@@ -138,18 +141,27 @@ mod tests {
     #[test]
     fn missed_counts_every_late_interval_even_in_one_column_and_ignores_idle_time() {
         let mut frames = VecDeque::from([gap(500)]);
-        let plot = |frames: &VecDeque<_>| Plot::new(frames, Some(Duration::from_millis(10)), Usage::default());
+        let plot =
+            |frames: &VecDeque<_>| Plot::new(frames, Some(Duration::from_millis(10)), Usage::default(), Duration::ZERO);
         assert_eq!(plot(&frames).missed_percent, None);
         frames.extend([gap(14), gap(15), gap(16), gap(10)]);
         assert_eq!(plot(&frames).missed_percent, Some(50.0));
-        assert_eq!(Plot::new(&frames, None, Usage::default()).missed_percent, Some(0.0));
+        assert_eq!(Plot::new(&frames, None, Usage::default(), Duration::ZERO).missed_percent, Some(0.0));
+    }
+
+    #[test]
+    fn time_since_the_last_draw_leaves_room_for_more_recent_traffic() {
+        let frames = VecDeque::from([gap(16)]);
+        let static_window = |idle| Plot::new(&frames, None, Usage::default(), idle);
+        assert_eq!(static_window(Duration::from_secs(2)).slowest, Some(29));
+        assert_eq!(static_window(SPAN).slowest, None);
     }
 
     #[test]
     fn choosing_a_column_reads_all_the_times_from_its_slowest_frame() {
         let fast = FrameSample { scrolled: true, draw: Duration::from_millis(6), ..gap(8) };
         let slow = FrameSample { submit: Duration::from_millis(27), ..gap(33) };
-        let plot = Plot::new(&VecDeque::from([gap(55), gap(5000), slow, fast]), None, Usage::default());
+        let plot = Plot::new(&VecDeque::from([gap(55), gap(5000), slow, fast]), None, Usage::default(), Duration::ZERO);
         let selected = plot.nearest(1.0).unwrap();
         assert_eq!(plot.slowest, Some(selected));
         let column = &plot.columns[selected];
