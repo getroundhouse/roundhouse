@@ -5,9 +5,9 @@ use protocol::capability::conversation::Start;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{GithubRepositoryName, InteractionMode, RunCapabilities, RunId};
+use protocol::model::{AccountId, GithubRepositoryName, InteractionMode, RunCapabilities, RunId};
 use protocol::worker::{AgentSpec, AgentStarted, AgentStop};
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use super::super::chat_settings::ChatSettings;
 use super::super::had_servers::HadServers;
@@ -147,17 +147,17 @@ impl LiveSession {
         // Before the launch, so the new agent's first events aren't recorded ahead of its start.
         let build = link.said_build().map(str::to_string);
         let previous_build = self.previous_build(hub, build.as_deref()).await;
-        let (session_id, agent, login) = (self.id.clone(), self.agent, login.map(|handed| handed.login));
+        let plan = login.as_ref().and_then(|h| h.access_ends_at_ms.map(|ends| (h.account.clone(), ends)));
         let spec = AgentSpec {
-            session_id,
+            session_id: self.id.clone(),
             run: asked,
-            agent,
+            agent: self.agent,
             cwd,
             start,
             settings,
             env,
             tools_token,
-            login,
+            login: login.map(|handed| handed.login),
             repository,
             interaction,
             browser: hub.browser.is_on(),
@@ -168,7 +168,7 @@ impl LiveSession {
         let has = link.tool_servers().borrow().clone();
         self.state.lock().agent = Some(starting);
         self.run_keeps_its_tool_servers(hub, asked).await;
-        let launched = self.launch(link, spec).await;
+        let launched = self.launch(link, spec, plan).await;
         let AgentStarted { pid, run, already_running, capabilities } = launched.inspect_err(|_| {
             let mut state = self.state.lock();
             if state.agent == Some(starting) {
@@ -269,8 +269,26 @@ impl LiveSession {
     }
 
     /// Launches the agent, and fails if its run claims what it can't be held to.
-    async fn launch(&self, link: &WorkerLink, spec: AgentSpec) -> Result<AgentStarted, ApiError> {
+    async fn launch(
+        &self,
+        link: &WorkerLink,
+        spec: AgentSpec,
+        plan: Option<(AccountId, i64)>,
+    ) -> Result<AgentStarted, ApiError> {
         let started: AgentStarted = link.call(spec).await?;
+        // A worker that found the agent still running left it on the access it had before.
+        if !started.already_running
+            && let Some((account_id, expires_at_ms)) = plan
+        {
+            info!(
+                name: "login.plan_launch",
+                session_id = %self.id,
+                run = started.run.get(),
+                %account_id,
+                expires_at_ms,
+                "Started the agent with access to a ChatGPT plan"
+            );
+        }
         self.held_to(link, &started.capabilities).await?;
         Ok(started)
     }
