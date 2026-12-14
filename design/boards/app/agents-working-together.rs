@@ -456,19 +456,11 @@ fn reply_with_links(width: u16) -> Part {
         ),
         labelled(
             "A workspace this hub has no record of",
-            chat(width).of([reply_line().of([
-                words("It's in"),
-                among(frame("nowhere", look::unresolved_chip(ChipSize::Small, "Move the TOML parser"))),
-                words("."),
-            ])]),
+            chat(width).of([reply_line().of([words("It's in"), among(frame("nowhere", look::unresolved_chip(ChipSize::Small, "Move the TOML parser"))), words(".")])]),
         ),
         labelled(
             "An issue the hub can't see",
-            chat(width).of([reply_line().of([
-                words("That's the bug in"),
-                among(frame("unseen", look::unresolved_chip(ChipSize::Small, "#123"))),
-                words("."),
-            ])]),
+            chat(width).of([reply_line().of([words("That's the bug in"), among(frame("unseen", look::unresolved_chip(ChipSize::Small, "#123"))), words(".")])]),
         ),
     ])
 }
