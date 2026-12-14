@@ -228,7 +228,8 @@ async fn the_worker_can_renew_only_the_login_on_the_recorded_run_in_its_workspac
     let spec = a_turn(&hub, &asked, &chat.id, protocol::prompt::Prompt::new("go"), None).await;
     assert_eq!(spec.login.unwrap().token.as_str(), "first");
     let link = crate::hub::tests::stand_in_worker(&hub);
-    let renew = |run| WorkerAsk::RenewAgentLogin(RenewAgentLogin { run, refused: LoginToken::new("first") });
+    let renew =
+        |run| WorkerAsk::RenewAgentLogin(RenewAgentLogin { run, previous: LoginToken::new("first"), can_reuse: false });
     assert!(hub.answer_ask(&"elsewhere".into(), &link, chat.id.clone(), renew(spec.run)).await.is_err());
     assert!(hub.answer_ask(&workspace.id, &link, chat.id.clone(), renew(RunId::new(999))).await.is_err());
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 0);

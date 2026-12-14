@@ -10,11 +10,13 @@ use std::time::Duration;
 use protocol::client::ErrorCode;
 use protocol::event::{FailureKind, RequestFailure};
 use protocol::model::{AgentLogin, LoginToken};
+use protocol::worker::RenewAgentLogin;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::starting::{self, Launched};
 use crate::{AgentError, AgentOptions, RenewLogin};
@@ -100,18 +102,44 @@ impl Drop for Credential {
     }
 }
 
-async fn renew(login: &mut AgentLogin, worker: &mpsc::Sender<RenewLogin>) -> Result<(), Failure> {
-    let (reply, response) = oneshot::channel();
-    let ask = RenewLogin { refused: login.token.clone(), reply };
-    worker.send(ask).await.map_err(|_| Failure::Unreachable)?;
-    *login = response.await.map_err(|_| Failure::Unreachable)?.map_err(|error| {
-        if matches!(error.code, ErrorCode::Conflict | ErrorCode::NotFound | ErrorCode::Unauthorized) {
-            Failure::Account
-        } else {
-            Failure::Renewal
+enum Cache {
+    Launched(Instant),
+    Supplied(Instant),
+    Refused,
+}
+
+impl Cache {
+    async fn lookup(
+        &mut self,
+        login: &AgentLogin,
+        worker: Option<&mpsc::Sender<RenewLogin>>,
+    ) -> Result<AgentLogin, Failure> {
+        // Codex doesn't say why it called. Before its cache expires, only a refusal makes it ask again.
+        let can_reuse = match self {
+            Self::Launched(at) if worker.is_none() || at.elapsed() < RenewAgentLogin::LAUNCH_WINDOW => {
+                return Ok(login.clone());
+            }
+            Self::Launched(_) => true,
+            Self::Supplied(at) => at.elapsed() >= RenewAgentLogin::CACHE_FOR,
+            Self::Refused => false,
+        };
+        // A one-off has no run to renew.
+        let worker = worker.ok_or(Failure::Account)?;
+        // Keep a refusal across failed attempts, even after the interval passes.
+        if !can_reuse {
+            *self = Self::Refused;
         }
-    })?;
-    Ok(())
+        let (reply, response) = oneshot::channel();
+        let ask = RenewLogin { previous: login.token.clone(), can_reuse, reply };
+        worker.send(ask).await.map_err(|_| Failure::Unreachable)?;
+        response.await.map_err(|_| Failure::Unreachable)?.map_err(|error| {
+            if matches!(error.code, ErrorCode::Conflict | ErrorCode::NotFound | ErrorCode::Unauthorized) {
+                Failure::Account
+            } else {
+                Failure::Renewal
+            }
+        })
+    }
 }
 
 async fn serve(
@@ -119,29 +147,30 @@ async fn serve(
     key: uuid::Uuid,
     mut login: AgentLogin,
     worker: Option<mpsc::Sender<RenewLogin>>,
+    mut cache: Cache,
 ) {
-    let mut given = false;
     while let Ok((mut connection, _)) = listener.accept().await {
         let mut request = [0; 16];
         let read = tokio::time::timeout(Duration::from_secs(2), connection.read_exact(&mut request)).await;
         if !matches!(read, Ok(Ok(_))) || &request != key.as_bytes() {
             continue;
         }
-        // With refresh_interval_ms = 0, Codex calls again only after a refusal. A one-off has no run to renew.
-        let reply = match (given, &worker) {
-            (false, _) => Ok(&login.token),
-            (true, None) => Err(Failure::Account),
-            (true, Some(worker)) => renew(&mut login, worker).await.map(|()| &login.token),
-        };
+        let answer = cache.lookup(&login, worker.as_ref()).await;
+        let reply = answer.as_ref().map(|access| &access.token);
         let Ok(bytes) = serde_json::to_vec(&reply) else { return };
         let Ok(length) = u32::try_from(bytes.len()) else { return };
         let write = async {
             connection.write_u32(length).await?;
             connection.write_all(&bytes).await
         };
+        // Codex starts its timer after the helper exits. Start ours just before sending the answer.
+        let now = Instant::now();
         let sent = matches!(tokio::time::timeout(WITHIN, write).await, Ok(Ok(())));
-        if reply.is_ok() {
-            given = sent;
+        if let Ok(access) = answer {
+            if sent {
+                login = access;
+                cache = Cache::Supplied(now);
+            }
         } else if worker.is_none() {
             return;
         }
@@ -168,9 +197,10 @@ pub(super) async fn start(
     let mut command = starting::piped(bin, cwd);
     command.args(super::launch::ARGS).envs(env.iter().map(|(name, value)| (name, value)));
     command.env(HANDLE, handle);
+    let interval = if options.renewal.is_some() { RenewAgentLogin::CACHE_FOR.as_millis() } else { 0 };
     // Replace the provider in full. Clear just our handle in the shell, keeping the person's own exclusion list.
     let provider = format!(
-        r#"model_providers.{PROVIDER}={{name="ChatGPT plan",base_url="https://api.openai.com/v1",wire_api="responses",supports_websockets=false,auth={{command={},args=["codex-credential"],timeout_ms=30000,refresh_interval_ms=0}}}}"#,
+        r#"model_providers.{PROVIDER}={{name="ChatGPT plan",base_url="https://api.openai.com/v1",wire_api="responses",supports_websockets=false,auth={{command={},args=["codex-credential"],timeout_ms=30000,refresh_interval_ms={interval}}}}}"#,
         serde_json::Value::from(helper)
     );
     command.args([
@@ -181,9 +211,10 @@ pub(super) async fn start(
         "-c",
         &format!(r#"shell_environment_policy.set.{HANDLE}="""#),
     ]);
+    let cache = Cache::Launched(Instant::now());
     let child = starting::start(&mut command, bin, cwd, &options.environment)?;
     let launched = Launched::new("Codex", bin, child, options.pid_file.as_deref())?;
-    let serving = tokio::spawn(serve(listener, key, login.clone(), options.renewal.clone()));
+    let serving = tokio::spawn(serve(listener, key, login.clone(), options.renewal.clone(), cache));
     Ok((launched, Some(Credential(serving))))
 }
 
@@ -200,6 +231,41 @@ mod tests {
         tokio::task::spawn_blocking(move || receive(&handle)).await.unwrap()
     }
 
+    async fn pass(minutes: u64) {
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_mins(minutes)).await;
+        tokio::time::resume();
+    }
+
+    #[tokio::test]
+    async fn a_delayed_first_lookup_and_an_expired_cache_can_reuse_the_token() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let key = uuid::Uuid::new_v4();
+        let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
+        let (renew, mut requests) = mpsc::channel(1);
+        let cache = Cache::Launched(Instant::now());
+        let _serving = Credential(tokio::spawn(serve(listener, key, token("launch"), Some(renew), cache)));
+
+        for (minutes, previous, can_reuse, returned) in [
+            (2, "launch", true, Some("fresh")),
+            (5, "fresh", true, Some("fresh")),
+            (0, "fresh", false, Some("replacement")),
+            (60, "replacement", true, None),
+            (0, "replacement", true, Some("later")),
+        ] {
+            pass(minutes).await;
+            let (answer, ()) = tokio::join!(command(&handle), async {
+                let next = tokio::time::timeout(Duration::from_secs(5), requests.recv()).await.unwrap().unwrap();
+                assert_eq!(next.can_reuse, can_reuse);
+                assert_eq!(next.previous.as_str(), previous);
+                if let Some(value) = returned {
+                    next.reply.send(Ok(token(value))).unwrap();
+                }
+            });
+            assert_eq!(answer, returned.map(LoginToken::new).ok_or(Failure::Unreachable));
+        }
+    }
+
     #[tokio::test]
     async fn only_this_launch_can_ask_and_a_failed_renewal_never_returns_the_refused_token() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
@@ -207,7 +273,8 @@ mod tests {
         let key = uuid::Uuid::new_v4();
         let handle = format!("{port}:{key}");
         let (renew, mut requests) = mpsc::channel(1);
-        let serving = Credential(tokio::spawn(serve(listener, key, token("before"), Some(renew))));
+        let cache = Cache::Launched(Instant::now());
+        let serving = Credential(tokio::spawn(serve(listener, key, token("before"), Some(renew), cache)));
         assert_eq!(command(&format!("{port}:{}", uuid::Uuid::new_v4())).await, Err(Failure::Unreachable));
         assert_eq!(command(&handle).await.unwrap().as_str(), "before");
         assert!(requests.try_recv().is_err());
@@ -215,22 +282,26 @@ mod tests {
         for (code, reason) in [(ErrorCode::Conflict, Failure::Account), (ErrorCode::Unavailable, Failure::Renewal)] {
             let (answer, ()) = tokio::join!(command(&handle), async {
                 let next = requests.recv().await.unwrap();
-                assert_eq!(next.refused.as_str(), "before");
+                assert!(!next.can_reuse);
+                assert_eq!(next.previous.as_str(), "before");
                 next.reply.send(Err(protocol::client::ApiError::new(code, "private detail"))).unwrap();
             });
             assert_eq!(answer, Err(reason));
+            pass(5).await;
         }
 
         let (answer, ()) = tokio::join!(command(&handle), async {
             let next = requests.recv().await.unwrap();
-            assert_eq!(next.refused.as_str(), "before");
+            assert!(!next.can_reuse);
+            assert_eq!(next.previous.as_str(), "before");
             next.reply.send(Ok(token("after"))).unwrap();
         });
         assert_eq!(answer.unwrap().as_str(), "after");
 
         let (answer, ()) = tokio::join!(command(&handle), async {
             let next = requests.recv().await.unwrap();
-            assert_eq!(next.refused.as_str(), "after");
+            assert!(!next.can_reuse);
+            assert_eq!(next.previous.as_str(), "after");
             drop(next.reply);
         });
         assert_eq!(answer, Err(Failure::Unreachable));
@@ -251,7 +322,7 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let key = uuid::Uuid::new_v4();
         let handle = format!("{}:{key}", listener.local_addr().unwrap().port());
-        let serving = tokio::spawn(serve(listener, key, token("one-off"), None));
+        let serving = tokio::spawn(serve(listener, key, token("one-off"), None, Cache::Launched(Instant::now())));
         assert_eq!(command(&handle).await.unwrap().as_str(), "one-off");
         assert_eq!(command(&handle).await, Err(Failure::Account));
         serving.await.unwrap();

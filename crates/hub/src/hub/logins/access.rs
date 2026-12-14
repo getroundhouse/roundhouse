@@ -4,6 +4,7 @@ use std::time::Duration;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AccountId, AgentLogin, LoginToken};
+use protocol::worker::RenewAgentLogin;
 use tool_sign_in::chatgpt::{Error, ModelError, Session};
 use tracing::{info, warn};
 
@@ -13,8 +14,8 @@ use crate::error::internal;
 use crate::logins::{AccountChange, Handed, PlanAccess};
 use crate::store::later_ms;
 
-/// Leave time for a launch, a model list or a title to finish without asking again.
-const HEADROOM: Duration = Duration::from_mins(2);
+/// The agent can cache a token for the full interval starting at its first use.
+const HEADROOM: Duration = RenewAgentLogin::CACHE_FOR.saturating_add(RenewAgentLogin::LAUNCH_WINDOW);
 
 enum Renewed {
     Access(PlanAccess),
@@ -29,7 +30,7 @@ impl Hub {
     pub(crate) async fn renew_agent_login(
         self: &Arc<Self>,
         session: protocol::model::Session,
-        asked: protocol::worker::RenewAgentLogin,
+        asked: RenewAgentLogin,
     ) -> Result<AgentLogin, ApiError> {
         let refused = || ApiError::new(ErrorCode::Conflict, "that run has no renewable login");
         let id = session.id.clone();
@@ -37,14 +38,16 @@ impl Hub {
         if session.hub_account() != Some(&account) {
             return Err(refused());
         }
-        let access = self.plan_access(account.clone(), Some(asked.refused)).await.inspect_err(|error| {
+        let rejected = (!asked.can_reuse).then(|| asked.previous.clone());
+        let access = self.plan_access(account.clone(), rejected).await.inspect_err(|error| {
             warn!(
                 name: "login.plan_replacement_failed",
                 session_id = %session.id,
                 run = asked.run.get(),
                 account_id = %account,
+                can_reuse = asked.can_reuse,
                 code = ?error.code,
-                "Couldn't replace the agent's access to the ChatGPT plan"
+                "Couldn't supply access to the ChatGPT plan"
             );
         })?;
         info!(
@@ -52,8 +55,10 @@ impl Hub {
             session_id = %session.id,
             run = asked.run.get(),
             account_id = %account,
+            can_reuse = asked.can_reuse,
+            changed = access.token != asked.previous,
             expires_at_ms = access.expires_at_ms,
-            "Returning replacement access to the agent's credential command"
+            "Returning access to the agent's credential command"
         );
         Ok(AgentLogin { token: access.token })
     }
