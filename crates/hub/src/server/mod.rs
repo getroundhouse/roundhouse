@@ -14,6 +14,7 @@ mod admit;
 mod counted;
 mod dispatch;
 mod hello;
+mod replay;
 
 #[cfg(test)]
 mod tests;

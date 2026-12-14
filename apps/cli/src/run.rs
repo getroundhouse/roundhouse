@@ -195,10 +195,11 @@ fn hub_command(own: anyhow::Result<Paths>, command: &HubCmd) -> anyhow::Result<(
         HubCmd::Status => admin_command(&own?, Admin::Status),
         HubCmd::Stop => admin_command(&own?, Admin::Stop),
         HubCmd::Update => admin_command(&own?, Admin::Update),
-        HubCmd::Install { user } => crate::service::install(user.as_deref()),
+        HubCmd::Install { user, auto_update } => crate::service::install(user.as_deref(), *auto_update),
         HubCmd::Uninstall => crate::service::uninstall(),
         HubCmd::Place => crate::service::place(&own?),
         HubCmd::Running => crate::service::print_running(&own?),
+        HubCmd::AutoUpdate { on } => crate::service::print_auto_update(&own?, *on),
     }
 }
 

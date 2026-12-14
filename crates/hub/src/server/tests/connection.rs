@@ -115,5 +115,6 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
         subscriptions: Mutex::new(HashMap::new()),
         closed: Arc::new(watch::Sender::new(false)),
         closer: crate::server::Closer::default(),
+        in_use: crate::hub::ClientsInUse::default().connection(),
     })
 }

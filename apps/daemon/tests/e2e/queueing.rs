@@ -84,9 +84,7 @@ fn a_new_hub_sends_a_queue_the_last_one_left_ready() {
     let (_, session) = daemon.workspace(&client);
     daemon.kill_hub();
     // As a hub that went away with the agent idle, and before the queue went, leaves it.
-    let store =
-        hub::store::Store::open(&daemon.paths().database, &daemon.paths().backups_dir, hub::HubBrowser::CantRun)
-            .unwrap();
+    let store = hub::store::Store::open(&daemon.paths().database, &daemon.paths().backups_dir).unwrap();
     for (id, text) in [("q1", "say:first"), ("q2", "say:second")] {
         let prompt = QueuedPrompt {
             intent: None,

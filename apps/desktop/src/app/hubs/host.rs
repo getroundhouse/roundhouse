@@ -31,6 +31,7 @@ impl Hubs {
         cx.set_global(OpenHubs(weak));
         let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), window, cx));
         Self::watch_background(&view, cx);
+        Self::keep_saying_in_use(cx);
         let settings = crate::settings::get(cx);
         if let Some(saved) = settings.hubs.into_iter().find(|hub| Some(&hub.hub_key) == settings.selected_hub.as_ref())
         {
@@ -101,6 +102,7 @@ impl Hubs {
             view.keep_menus_current(window, cx);
             quitting::ask_first(window, cx);
         });
+        self.say_in_use(cx);
         cx.notify();
     }
 

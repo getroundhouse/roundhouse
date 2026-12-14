@@ -46,6 +46,9 @@ pub struct Timers {
     pub check_tool_sign_ins_every: Duration,
     /// How often a hub installed as a service reads the update feed, after the read as it starts.
     pub look_for_updates_every: Duration,
+    /// How long a hub installed as a service runs before it updates itself, so an install that turns that off is heard
+    /// first.
+    pub update_by_itself_after: Duration,
     /// How often the hub looks for a newer Stable build of Chrome while its browser is on, after the look as it's
     /// turned on, or as the hub starts with it on.
     pub look_for_browser_builds_every: Duration,
@@ -95,6 +98,8 @@ impl Timers {
         check_tool_sign_ins_every: Duration::from_secs(60),
         // As often as the app looks for its updates.
         look_for_updates_every: Duration::from_mins(10),
+        // Installing turns it off within a second or two of the hub answering. *Unconfirmed:* a minute.
+        update_by_itself_after: Duration::from_mins(1),
         // Google puts out a Stable build about once a week, and a security fix sooner. *Unconfirmed:* once a day.
         look_for_browser_builds_every: Duration::from_hours(24),
     };
@@ -114,6 +119,7 @@ impl Timers {
         fresh_for_clients: Duration::ZERO,
         read_forgotten_again: Duration::from_millis(100),
         sign_in_pace: Duration::from_millis(100),
+        update_by_itself_after: Duration::ZERO,
         ..Self::DEFAULT
     };
 
@@ -153,7 +159,7 @@ mod tests {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
         #[test]
-        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform16(duration())) {
+        fn a_hub_takes_the_timers_a_test_gives_it(times in prop::array::uniform17(duration())) {
             let [
                 wait_poll,
                 agent_spacing,
@@ -170,6 +176,7 @@ mod tests {
                 check_github_logins_every,
                 check_tool_sign_ins_every,
                 look_for_updates_every,
+                update_by_itself_after,
                 look_for_browser_builds_every,
             ] = times;
             let given = Timers {
@@ -188,6 +195,7 @@ mod tests {
                 check_github_logins_every,
                 check_tool_sign_ins_every,
                 look_for_updates_every,
+                update_by_itself_after,
                 look_for_browser_builds_every,
             };
             let (name, value) = given.env();

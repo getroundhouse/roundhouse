@@ -15,7 +15,6 @@ use protocol::tail::{DeltaChange, StreamDelta, Tail};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use tokio::sync::oneshot;
-use tracing::Instrument as _;
 
 use super::{Hub, HubDirs};
 use crate::github_logins::Connect;
@@ -66,29 +65,44 @@ pub(crate) fn hub_in(dir: &Path) -> Arc<Hub> {
     hub_describing(dir, vec![described()])
 }
 
+/// A hub on a machine Chrome for Testing has no build for, which runs no browser.
+pub(crate) fn hub_running_no_browser(dir: &Path) -> Arc<Hub> {
+    let (github, dirs) =
+        (Github::new(GithubConfig::at(NO_GITHUB.to_string())), HubDirs { browser: None, ..HubDirs::in_dir(dir) });
+    Arc::new(hub_on(store_with_session(dir), dirs, local(dir), vec![described()], github, &Timers::DEFAULT, &[]))
+}
+
 pub(super) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<Hub> {
     hub_of(dir, agents, Github::new(GithubConfig::at(NO_GITHUB.to_string())))
 }
 
 pub(crate) fn hub_in_again(dir: &Path) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
-    Arc::new(hub_on(open_in(dir), dir, local(dir), vec![described()], github, Timers::DEFAULT, &[]))
+    Arc::new(hub_on(open_in(dir), HubDirs::in_dir(dir), local(dir), vec![described()], github, &Timers::DEFAULT, &[]))
 }
 
 /// Asks after a sign-in's token as often as a test's hub does, since a test that calls a stand-in can't pause tokio's
 /// clock.
 pub(crate) fn hub_calling_github(dir: &Path, api: String) -> Arc<Hub> {
-    hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), CALLING_GITHUB)
+    hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), &CALLING_GITHUB)
 }
 
 pub(crate) fn hub_calling_github_given(dir: &Path, api: String, given: &[(&str, &str)]) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(api));
-    Arc::new(hub_on(store_with_session(dir), dir, local(dir), vec![described()], github, CALLING_GITHUB, given))
+    Arc::new(hub_on(
+        store_with_session(dir),
+        HubDirs::in_dir(dir),
+        local(dir),
+        vec![described()],
+        github,
+        &CALLING_GITHUB,
+        given,
+    ))
 }
 
 pub(crate) fn hub_calling_github_again(dir: &Path, api: String) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(api));
-    Arc::new(hub_on(open_in(dir), dir, local(dir), vec![described()], github, CALLING_GITHUB, &[]))
+    Arc::new(hub_on(open_in(dir), HubDirs::in_dir(dir), local(dir), vec![described()], github, &CALLING_GITHUB, &[]))
 }
 
 const CALLING_GITHUB: Timers = Timers { sign_in_pace: Timers::FOR_TESTS.sign_in_pace, ..Timers::DEFAULT };
@@ -96,7 +110,7 @@ const CALLING_GITHUB: Timers = Timers { sign_in_pace: Timers::FOR_TESTS.sign_in_
 /// Looks at a worker of another build as often as a test's hub does, so a test sees it replaced within a few looks.
 pub(crate) fn hub_looking_often(dir: &Path) -> Arc<Hub> {
     let timers = Timers { look_every: Timers::FOR_TESTS.look_every, ..Timers::DEFAULT };
-    hub_timed(dir, vec![described()], Github::new(GithubConfig::at(NO_GITHUB.to_string())), timers)
+    hub_timed(dir, vec![described()], Github::new(GithubConfig::at(NO_GITHUB.to_string())), &timers)
 }
 
 /// Where a test's hub that isn't about GitHub has GitHub's API, which nothing serves, so a call that reaches it fails
@@ -104,11 +118,11 @@ pub(crate) fn hub_looking_often(dir: &Path) -> Arc<Hub> {
 pub(crate) const NO_GITHUB: &str = "http://127.0.0.1:9";
 
 fn hub_of(dir: &Path, agents: Vec<AgentDescription>, github: Github) -> Arc<Hub> {
-    hub_timed(dir, agents, github, Timers::DEFAULT)
+    hub_timed(dir, agents, github, &Timers::DEFAULT)
 }
 
-fn hub_timed(dir: &Path, agents: Vec<AgentDescription>, github: Github, timers: Timers) -> Arc<Hub> {
-    Arc::new(hub_on(store_with_session(dir), dir, local(dir), agents, github, timers, &[]))
+fn hub_timed(dir: &Path, agents: Vec<AgentDescription>, github: Github, timers: &Timers) -> Arc<Hub> {
+    Arc::new(hub_on(store_with_session(dir), HubDirs::in_dir(dir), local(dir), agents, github, timers, &[]))
 }
 
 fn local(dir: &Path) -> Arc<dyn Provider> {
@@ -127,36 +141,25 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
 
 fn hub_on(
     store: Store,
-    dir: &Path,
+    dirs: HubDirs,
     provider: Arc<dyn Provider>,
     agents: Vec<AgentDescription>,
     github: Github,
-    timers: Timers,
+    timers: &Timers,
     given: &[(&str, &str)],
 ) -> Hub {
     let (store, providers) = (Arc::new(store), ProviderSet::only(provider));
     // Only `bin` in the test's directory, where a test about `gh` puts a stand-in for it, so no test runs the real one.
-    let path = dir.join("bin").display().to_string();
+    let path = dirs.data.join("bin").display().to_string();
     let vars: Vec<(&str, &str)> = [("PATH", path.as_str())].into_iter().chain(given.iter().copied()).collect();
     let machine = crate::machine_environment::MachineEnvironment::only(&vars);
-    let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));
-    Hub::new(
-        Build::UNSTAMPED,
-        store,
-        HubDirs::in_dir(dir),
-        &endpoints,
-        providers,
-        github,
-        machine,
-        agents,
-        HubStart::ByHand,
-        timers,
-    )
+    let endpoints = Arc::new(Endpoints::in_dir(&dirs.data, Arc::clone(&store)));
+    Hub::new(Build::UNSTAMPED, store, dirs, &endpoints, providers, github, machine, agents, HubStart::ByHand, timers)
 }
 
 pub(super) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
-    hub_on(store_with_session(dir), dir, provider, agents, github, Timers::DEFAULT, &[])
+    hub_on(store_with_session(dir), HubDirs::in_dir(dir), provider, agents, github, &Timers::DEFAULT, &[])
 }
 
 pub(super) fn hub_provided_in_memory(
@@ -179,7 +182,10 @@ pub(super) fn hub_reading_in_memory(
 ) -> Hub {
     let store = if again { open_in(dir) } else { store_with_session(dir) };
     let github = Github::new(GithubConfig::at(api));
-    dialing_in_memory(hub_on(store, dir, provider, vec![described()], github, Timers::FOR_TESTS, &[]), dial)
+    dialing_in_memory(
+        hub_on(store, HubDirs::in_dir(dir), provider, vec![described()], github, &Timers::FOR_TESTS, &[]),
+        dial,
+    )
 }
 
 fn dialing_in_memory(mut hub: Hub, dial: crate::worker_dial::InMemoryDial) -> Hub {
@@ -275,16 +281,16 @@ pub(crate) fn hub_with_worktree(dir: &Path) -> Arc<Hub> {
 /// Its repository `r` is example/project on github.com, and its default GitHub account is `ada`, whose token is
 /// `a-token`. It runs with a test's timers, since a test that calls a stand-in can't pause tokio's clock.
 pub(crate) fn hub_reading_github(dir: &Path, api: String) -> Arc<Hub> {
-    hub_reading_github_timed(dir, api, Timers::FOR_TESTS)
+    hub_reading_github_timed(dir, api, &Timers::FOR_TESTS)
 }
 
-pub(crate) fn hub_reading_github_timed(dir: &Path, api: String, timers: Timers) -> Arc<Hub> {
+pub(crate) fn hub_reading_github_timed(dir: &Path, api: String, timers: &Timers) -> Arc<Hub> {
     let hub = hub_without_account(dir, api, timers);
     reading_as_ada(&hub);
     hub
 }
 
-pub(crate) fn hub_without_account(dir: &Path, api: String, timers: Timers) -> Arc<Hub> {
+pub(crate) fn hub_without_account(dir: &Path, api: String, timers: &Timers) -> Arc<Hub> {
     let hub = hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), timers);
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     let address = protocol::model::RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
@@ -306,20 +312,20 @@ pub(crate) fn reading_as_ada(hub: &Hub) {
 /// makes one, with `w` on `branch` at `head-7`, pushed to origin's `branch` at the same commit, as the stand-in's
 /// pull requests are from, and #7 is at.
 pub(crate) async fn hub_on_github(dir: &Path) -> (Arc<Hub>, PullRequests, StandIn) {
-    hub_on_github_timed(dir, Timers::FOR_TESTS).await
+    hub_on_github_timed(dir, &Timers::FOR_TESTS).await
 }
 
-pub(crate) async fn hub_on_github_timed(dir: &Path, timers: Timers) -> (Arc<Hub>, PullRequests, StandIn) {
+pub(crate) async fn hub_on_github_timed(dir: &Path, timers: &Timers) -> (Arc<Hub>, PullRequests, StandIn) {
     hub_on_github_answering(dir, timers, None).await
 }
 
 pub(crate) async fn hub_on_github_with(dir: &Path, references: &References) -> (Arc<Hub>, PullRequests, StandIn) {
-    hub_on_github_answering(dir, Timers::FOR_TESTS, Some(references.clone())).await
+    hub_on_github_answering(dir, &Timers::FOR_TESTS, Some(references.clone())).await
 }
 
 async fn hub_on_github_answering(
     dir: &Path,
-    timers: Timers,
+    timers: &Timers,
     references: Option<References>,
 ) -> (Arc<Hub>, PullRequests, StandIn) {
     let pull_requests = PullRequests::default();
@@ -386,14 +392,4 @@ pub(crate) fn changes(added: u64, removed: u64) -> protocol::model::ChangeSummar
         name_not_utf8: false,
     };
     ChangeSummary::new("base".into(), vec![file])
-}
-
-#[tokio::test]
-async fn what_runs_off_the_async_threads_is_in_the_spans_its_asked_for_in() {
-    let _logs = logging::testing::Logs::capture();
-    let named = || Ok::<_, ApiError>(tracing::Span::current().metadata().map(tracing::Metadata::name));
-
-    let within = super::coordinator::off_thread(named).instrument(crate::spans::request(1, 2)).await.unwrap();
-
-    assert_eq!(within, Some("request"));
 }

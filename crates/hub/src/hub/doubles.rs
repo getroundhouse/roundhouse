@@ -61,6 +61,7 @@ pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
         })),
         tool_sign_in: ToolSignIn::offline(CLIENT_DOCUMENT),
         browser: None,
+        update_feed: None,
         dial,
         files: FilesInMemory::default(),
     }

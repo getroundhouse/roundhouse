@@ -113,7 +113,7 @@ impl Cmd {
         match self {
             Self::Hub(HubCmd::Install { .. } | HubCmd::Uninstall) => Acts::ForAnother,
             // `hub stop` works on a hub of any version.
-            Self::Hub(HubCmd::Place | HubCmd::Running | HubCmd::Stop) => Acts::AsThisBuild,
+            Self::Hub(HubCmd::Place | HubCmd::Running | HubCmd::AutoUpdate { .. } | HubCmd::Stop) => Acts::AsThisBuild,
             Self::Hub(HubCmd::Status | HubCmd::Update)
             | Self::Device(_)
             | Self::Repo(_)
@@ -147,6 +147,10 @@ pub(crate) enum HubCmd {
         /// that user's data directory.
         #[arg(long)]
         user: Option<String>,
+        /// Whether the hub updates itself once nobody is using a client of it, as it does until this turns it off.
+        /// Left out, it stays as it was.
+        #[arg(long, value_name = "true|false")]
+        auto_update: Option<bool>,
     },
     /// Remove the service `hub install` made, which stops its hub, and the `roundhouse` it put on the PATH. The hub's
     /// data and its builds stay where they are.
@@ -160,6 +164,15 @@ pub(crate) enum HubCmd {
     /// only its own build's, so what this prints can change.
     #[command(hide = true)]
     Running,
+    /// `hub install --auto-update` runs this as the hub's user once the service's hub answers, to change the setting
+    /// without connecting to the hub as the administrator. It prints whether the hub now updates itself, as JSON, or
+    /// `null` where it doesn't read the update feed. `hub install` runs only its own build's, so what this prints can
+    /// change.
+    #[command(hide = true)]
+    AutoUpdate {
+        #[arg(value_name = "true|false", action = clap::ArgAction::Set)]
+        on: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -310,14 +323,15 @@ mod tests {
         assert_eq!(from(&["roundhouse", "attach", "s"]), Seq::FIRST);
     }
 
-    /// `hub install` runs the first three as the hub's user, and a hub updating itself runs `hub place`, each of the
+    /// `hub install` runs each of these as the hub's user, and a hub updating itself runs `hub place`, each of the
     /// build being put in place.
     #[test]
     fn what_an_installer_runs_of_the_build_it_installs_stays_that_build_s() {
         let acts = |typed: &[&str]| Args::try_parse_from(typed).unwrap().command.acts();
 
-        for of_this_build in ["running", "place", "stop"] {
-            assert_eq!(acts(&["roundhouse", "hub", of_this_build]), Acts::AsThisBuild, "hub {of_this_build}");
+        for of_this_build in [&["running"][..], &["place"], &["stop"], &["auto-update", "false"]] {
+            let typed = [&["roundhouse", "hub"][..], of_this_build].concat();
+            assert_eq!(acts(&typed), Acts::AsThisBuild, "hub {of_this_build:?}");
         }
         assert_eq!(acts(&["roundhouse", "hub", "install", "--user", "agent"]), Acts::ForAnother);
         assert_eq!(acts(&["roundhouse", "hub", "uninstall"]), Acts::ForAnother);
@@ -325,6 +339,21 @@ mod tests {
             let typed = [&["roundhouse"][..], of_the_hubs].concat();
             assert_eq!(acts(&typed), Acts::AsTheHubsBuild, "{of_the_hubs:?}");
         }
+    }
+
+    #[test]
+    fn hub_install_changes_whether_the_hub_updates_itself_only_where_it_s_told_to() {
+        let auto_update = |typed: &[&str]| {
+            let typed = [&["roundhouse", "hub", "install"][..], typed].concat();
+            let Cmd::Hub(HubCmd::Install { auto_update, .. }) = Args::try_parse_from(typed).unwrap().command else {
+                panic!("not hub install")
+            };
+            auto_update
+        };
+
+        assert_eq!(auto_update(&["--auto-update=false"]), Some(false));
+        assert_eq!(auto_update(&["--auto-update", "true"]), Some(true));
+        assert_eq!(auto_update(&["--user", "agent"]), None);
     }
 
     #[test]

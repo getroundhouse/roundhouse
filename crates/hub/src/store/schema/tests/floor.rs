@@ -66,7 +66,7 @@ fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let backups = dir.path().join("backups");
     made_from(&path, LEFT_BY_THE_FLOOR);
 
-    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
+    let store = Store::open(&path, &backups).unwrap();
 
     assert_eq!(schema_version(&open_connection(&path).unwrap()).unwrap(), KNOWN);
     assert_eq!(files_in(&backups).len(), 1, "copied before it migrated");

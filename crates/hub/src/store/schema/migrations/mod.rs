@@ -2,6 +2,7 @@
 
 mod account_defaults;
 mod accounts;
+mod auto_update;
 mod browser;
 mod computer;
 mod conversations;

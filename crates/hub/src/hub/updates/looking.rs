@@ -27,6 +27,7 @@ pub(crate) struct Updates {
     changing: AsyncMutex<()>,
     found: Mutex<Found>,
     source: OnceLock<Source>,
+    pub(crate) clients: super::by_itself::ClientsInUse,
 }
 
 #[derive(Clone, Debug)]
@@ -94,7 +95,12 @@ impl Found {
 
 impl Updates {
     pub(crate) fn new() -> Self {
-        Self { changing: AsyncMutex::new(()), found: Mutex::default(), source: OnceLock::new() }
+        Self {
+            changing: AsyncMutex::new(()),
+            found: Mutex::default(),
+            source: OnceLock::new(),
+            clients: super::by_itself::ClientsInUse::default(),
+        }
     }
 
     pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Option<HubUpdate>) {
@@ -104,12 +110,22 @@ impl Updates {
     }
 
     /// Only the first feed given is kept.
+    /// Before any client is served, so none is told the hub doesn't update itself.
     pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str, service_builds: PathBuf) {
         let _ = self.source.set(Source { feed, running, service_builds });
     }
 
+    /// A hub that reads the update feed updates itself, unless someone turned that off.
+    pub(crate) fn updates_itself(&self) -> bool {
+        self.source.get().is_some()
+    }
+
     pub(super) fn source(&self) -> Option<&Source> {
         self.source.get()
+    }
+
+    pub(super) fn failed_to_update_to(&self, version: &str) -> bool {
+        matches!(&self.found.lock().attempt, Some(UpdateAttempt::Failed { to, .. }) if to == version)
     }
 }
 
@@ -144,6 +160,7 @@ impl Hub {
         if let Err(e) = recorded {
             warn!(name: "update.unrecorded", error = e.message, "Couldn't record what the update feed says");
         }
+        self.updates.clients.look_again();
     }
 
     /// Keeps which release the feed offers, or lets go of it if the feed couldn't be read. It's called before the

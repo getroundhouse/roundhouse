@@ -22,6 +22,7 @@ Choose a [project](../concepts/projects.md) to rename it or see its repositories
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
 | Skip Claude's safety checks | Lets the few commands Claude still asks about with full access run without asking, such as a removal of a path it can't see. Plan mode and questions still ask | Off |
 | Let agents use a browser | Lets agents open the pages a fetch can't read, and click and type in them, in a Chrome the hub downloads from Google and runs on its computer. See [The browser](#the-browser) | Off |
+| Update automatically | Once there's a newer release, the hub updates and restarts as soon as nobody is using the app or a command with it, and agents at work keep going. Only a hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) has it. See [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) | On |
 
 Work is a turn, something an agent left running in the background, or a workspace being set up. An agent that's only waiting on you isn't, since it could wait all night. The display still sleeps, and closing the lid or a low battery still puts the Mac to sleep.
 

@@ -10,7 +10,6 @@ use rusqlite::{Connection, OpenFlags};
 
 use super::schema::{migrate, open_memdb_connection};
 use super::{Store, StoreError};
-use crate::browser_sessions::HubBrowser;
 use crate::clock::Clock;
 
 static NEXT_MEMDB: AtomicU64 = AtomicU64::new(0);
@@ -18,14 +17,14 @@ static NEXT_MEMDB: AtomicU64 = AtomicU64::new(0);
 impl Store {
     /// Opens a store in RAM, as a copy of the database at `copy_of`, which every one of this build's migrations has run
     /// on, or as a new database that runs them all.
-    pub fn in_memory(clock: Clock, copy_of: Option<&Path>, browser: HubBrowser) -> Result<Self, StoreError> {
+    pub fn in_memory(clock: Clock, copy_of: Option<&Path>) -> Result<Self, StoreError> {
         let uri = next_uri();
         let mut writer = open_memdb_connection(&uri)?;
         match copy_of {
             Some(path) => copy_into(path, &mut writer)?,
             None => migrate(&mut writer, None)?,
         }
-        open_rest(&uri, writer, clock, browser)
+        open_rest(&uri, writer, clock)
     }
 }
 
@@ -41,7 +40,7 @@ fn copy_into(path: &Path, dest: &mut Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn open_rest(uri: &str, writer: Connection, clock: Clock, browser: HubBrowser) -> Result<Store, StoreError> {
+fn open_rest(uri: &str, writer: Connection, clock: Clock) -> Result<Store, StoreError> {
     let reader = open_memdb_connection(uri)?;
     let finder = open_memdb_connection(uri)?;
     Ok(Store {
@@ -50,7 +49,6 @@ fn open_rest(uri: &str, writer: Connection, clock: Clock, browser: HubBrowser) -
         finder: Mutex::new(finder),
         clock,
         durable: false,
-        browser,
     })
 }
 
@@ -66,8 +64,8 @@ mod tests {
     #[test]
     fn memdb_shares_state_across_writer_reader_and_finder_and_isolates_stores() {
         let clock = Clock::fixed(1_700_000_000_000);
-        let first = Store::in_memory(clock.clone(), migrated_for_memory(), HubBrowser::CantRun).unwrap();
-        let second = Store::in_memory(Clock::fixed(1_700_000_060_000), None, HubBrowser::CantRun).unwrap();
+        let first = Store::in_memory(clock.clone(), migrated_for_memory()).unwrap();
+        let second = Store::in_memory(Clock::fixed(1_700_000_060_000), None).unwrap();
         let repo = ProjectId::from("r");
         let session = SessionId::from("s");
         first.add_project(&repo, &"repo-r".into(), "repo", "/repo", clock.now_ms()).unwrap();
@@ -92,7 +90,7 @@ mod tests {
     #[test]
     fn clock_advances_and_controls_store_timestamps() {
         let clock = Clock::fixed(10_000);
-        let store = Store::in_memory(clock.clone(), migrated_for_memory(), HubBrowser::CantRun).unwrap();
+        let store = Store::in_memory(clock.clone(), migrated_for_memory()).unwrap();
         let repo = ProjectId::from("r");
         let session = SessionId::from("s");
         store.add_project(&repo, &"repo-r".into(), "repo", "/repo", 10_000).unwrap();
@@ -109,7 +107,7 @@ mod tests {
 
     #[test]
     fn seed_events_preserves_seq_place_and_subagent_and_prompt_invariants() {
-        let store = Store::in_memory(Clock::fixed(20_000), migrated_for_memory(), HubBrowser::CantRun).unwrap();
+        let store = Store::in_memory(Clock::fixed(20_000), migrated_for_memory()).unwrap();
         let repo = ProjectId::from("r");
         let session = SessionId::from("s");
         store.add_project(&repo, &"repo-r".into(), "repo", "/repo", 10_000).unwrap();

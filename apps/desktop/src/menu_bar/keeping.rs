@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, BorrowAppContext as _, Global};
+use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
 use protocol::client::HubStatus;
 
 use super::entries::{Entry, Heard, Reading};
@@ -160,9 +160,23 @@ pub fn keep_running_without_an_item(cx: &mut App) {
     start_with(false, protocol::Build::UNSTAMPED, PathBuf::new(), cx);
 }
 
+/// Whether the window has gone to the menu bar or the tray, where nobody works in it. Never where there's neither.
+/// Calls `changed` after anything about the menu bar changes, such as the app leaving for it or coming back, once the
+/// update that changed it is done.
+pub(crate) fn observe<V: 'static>(
+    cx: &mut Context<V>,
+    changed: impl FnMut(&mut V, &mut Context<V>) + 'static,
+) -> Subscription {
+    cx.observe_global::<MenuBar>(changed)
+}
+
+pub(crate) fn away(cx: &App) -> bool {
+    cx.try_global::<MenuBar>().is_some_and(|bar| bar.away)
+}
+
 #[cfg(any(test, feature = "testing"))]
 pub fn in_the_menu_bar(cx: &App) -> bool {
-    cx.try_global::<MenuBar>().is_some_and(|bar| bar.away)
+    away(cx)
 }
 
 #[cfg(any(test, feature = "testing"))]

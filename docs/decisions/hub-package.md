@@ -1,6 +1,6 @@
 # A hub on its own machine is installed from an archive as a service, and a client updates it
 
-**Status:** Decided. The archive's workers are [replaced](machines-fetch-their-worker.md). Added to by [a Mac's bundle](hub-bundle-on-a-mac.md) and [a system copy](hub-command-on-the-path.md).
+**Status:** Decided. The archive's workers are [replaced](machines-fetch-their-worker.md). When it updates is [replaced](hub-updates-itself-while-no-client-is-in-use.md). Added to by [a Mac's bundle](hub-bundle-on-a-mac.md) and [a system copy](hub-command-on-the-path.md).
 **First recorded:** 2026-11-20, in #2119.
 
 A hub that runs on a machine with no desktop app, such as a server, is installed from a separate archive. Each release publishes one for each OS and processor, listed in the signed update feed beside the app's packages. It holds `roundhoused`, `roundhouse`, and the Linux workers a provider puts in its instances.

@@ -9,7 +9,7 @@ use test_hub::{HOUR_MS, TestHub};
 use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
-use super::worlds::{accounts, automatic, conversation, none_found, reserves};
+use super::worlds::{accounts, automatic, conversation, none_found, reserves, updates_itself};
 
 const FIND: &str = "secondary-f";
 
@@ -77,6 +77,12 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(super::worlds::plan_usage),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("context"), shows: "account" }],
+    },
+    Screen {
+        name: "settings-hub-general",
+        hub: Some(updates_itself),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-hub-general")],
     },
     Screen {
         name: "settings-search",

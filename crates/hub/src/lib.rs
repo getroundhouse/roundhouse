@@ -59,7 +59,7 @@ pub use tool_sign_in::{
 };
 
 pub use crate::attachment_files::{AttachmentsInMemory, FileFor};
-pub use crate::browser_sessions::{BrowserBuilds, HubBrowser, HubChrome};
+pub use crate::browser_sessions::{BrowserBuilds, HubChrome};
 pub use crate::clock::Clock;
 pub use crate::error::HubError;
 pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};

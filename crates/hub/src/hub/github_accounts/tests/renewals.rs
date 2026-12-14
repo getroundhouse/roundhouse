@@ -140,5 +140,5 @@ async fn every_client_is_told_of_the_settings_as_what_workers_are_sent_changes_a
     assert_eq!(why, UnusableLogin::Renewing);
     assert_eq!(GithubCredential::Blocked { reason }, sent(&hub), "with the reason workers are given");
     assert!(told.rev > before.rev);
-    assert_eq!(hub.store.hub_settings().unwrap(), told);
+    assert_eq!(hub.as_clients_see(hub.store.hub_settings().unwrap()), told);
 }

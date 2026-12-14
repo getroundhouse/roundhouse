@@ -25,9 +25,11 @@ macro_rules! pinned {
 pinned! {
     "client_calls/account_sign_ins.rs" => [AccountSignInStart(_), AccountSignInFinish(_), AccountSignInCancel(_)],
     "client_calls/devices.rs" => [PairingStart, PairingWait(_), DeviceList, DeviceRevoke(_)],
+    "client_calls/hub_settings.rs" => [HubConfigure(_)],
     "client_calls/projects.rs" => [ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ProjectAdd(_), ProjectRename(_), CheckProjectFolder(_), ProjectProgress(_)],
     "client_calls/requests.rs" => [
-        Hello(_), HubStatus, HubShutdown, HubShutdownIfIdle, HubRestart, HubUpdateTo(_), HubConfigure(_), RepoAdd(_),
+        Hello(_), HubStatus, HubShutdown, HubShutdownIfIdle, HubRestart, HubUpdateTo(_), ClientInUse(_),
+        RepoAdd(_),
         RepoList, AgentList, ModelsFor(_), AccountConnect(_),
         AccountSetDefault(_), AccountSetAutomatic(_), AccountDisconnect(_), AccountSetReserve(_),
         GithubAccountConnect(_), GithubAccountDisconnect(_),

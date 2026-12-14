@@ -21,9 +21,9 @@ use super::agents::ModelPreflight;
 use super::bundles::ArchiveBundles;
 use super::observations::Observations;
 use super::parts::HubParts;
-use super::updates::Updates;
+use super::updates::{UpdateFeed, Updates};
 use crate::attachment_files::{AttachmentFiles, AttachmentsInMemory};
-use crate::browser_sessions::{BrowserSessions, HubBrowser, HubChrome};
+use crate::browser_sessions::{BrowserSessions, HubChrome};
 use crate::cache_file::CacheFile;
 use crate::clock::Clock;
 use crate::gh::Gh;
@@ -59,6 +59,9 @@ pub struct InMemoryHub {
     pub tool_sign_in: ToolSignIn,
     /// `None` for a hub that runs no browser.
     pub browser: Option<HubChrome>,
+    /// The update feed it reads, as a hub installed as a service does, so it's one that updates itself. Nothing starts
+    /// its looks at it, so it's never offered a release, and never downloads one.
+    pub update_feed: Option<UpdateFeed>,
     /// Where `provider` and `extra_providers` deliver the workers they start.
     pub dial: InMemoryDial,
     pub files: FilesInMemory,
@@ -77,8 +80,7 @@ pub struct FilesInMemory {
 
 impl Hub {
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
-        let browser = HubBrowser::of(config.browser.as_ref());
-        let store = Arc::new(Store::in_memory(config.clock, config.database.as_deref(), browser)?);
+        let store = Arc::new(Store::in_memory(config.clock, config.database.as_deref())?);
         let file = Arc::new(CacheFile::in_memory_alone());
         let started_at_ms = store.clock().now_ms();
         let observations = Arc::new(Observations::open(Arc::clone(&file), &store));
@@ -121,6 +123,9 @@ impl Hub {
             pairing_host: config.pairing,
             store,
         }));
+        if let Some(feed) = config.update_feed {
+            hub.updates.read_from(feed, config.build.version(), PathBuf::new());
+        }
         hub.publish_providers().await;
         Ok(hub)
     }

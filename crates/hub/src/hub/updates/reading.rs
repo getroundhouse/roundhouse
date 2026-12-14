@@ -34,6 +34,12 @@ impl UpdateFeed {
         Some(Self { base: update_feed::URL.to_owned(), key: update_feed::KEY, channel })
     }
 
+    /// At an address nothing serves, for an in-memory hub, which never looks at its feed.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn unserved() -> Self {
+        Self { base: "http://127.0.0.1:9".to_owned(), key: update_feed::UpdateFeedKey([0; 32]), channel: "osx" }
+    }
+
     /// Every platform's hubs are published beside the feed, each with a record signed as the feed is.
     pub(super) fn hubs(&self) -> ReleasedHubs {
         ReleasedHubs { base: self.base.clone(), key: self.key }

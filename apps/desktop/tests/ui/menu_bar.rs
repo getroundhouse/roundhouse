@@ -3,11 +3,14 @@
 
 #![cfg(test)]
 
+use std::time::Duration;
+
 use desktop::app::{AppView, HubSource, Linking, Quitting, StoppedHub};
+use desktop::last_input::last_input_was;
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::VisualTestContext;
 use tempfile::TempDir;
-use test_hub::{HubBuild, TestHub};
+use test_hub::{Asked, HubBuild, TestHub};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{TestDaemon, Ui, direct_source, wait_out_setup};
@@ -81,6 +84,34 @@ fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &
     ui.click("quit-act");
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert!(hub.connect("test").is_ok(), "the hub was left running");
+}
+
+/// What the app last told the hub of whether someone could be working in it, `None` before it has said.
+fn said_in_use(asked: &Asked) -> Option<bool> {
+    asked.last("client_in_use")?.get("in_use")?.as_bool()
+}
+
+/// A hub that updates itself waits for every app connected to it to say it isn't in use.
+#[gpui_kit::test]
+fn the_app_tells_the_hub_it_isnt_in_use_while_in_the_menu_bar_or_once_the_computer_is_left_half_an_hour(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (hub, _dir, mut ui) = kept_in_the_menu_bar_on_a_hub(cx);
+    let asked = hub.asked();
+    let a_minute = Duration::from_mins(1);
+    ui.cx.update(|cx| last_input_was(Some(Duration::from_secs(1)), cx));
+
+    choose(&mut ui, QUIT.0, QUIT.1);
+    ui.wait("the hub to hear the app went to the menu bar", |_| said_in_use(&asked) == Some(false));
+    use_the_item(&mut ui, Some(Choice::Open));
+    ui.wait("the hub to hear the app came back", |_| said_in_use(&asked) == Some(true));
+
+    ui.cx.update(|cx| last_input_was(Some(Duration::from_mins(31)), cx));
+    ui.cx.executor().advance_clock(a_minute);
+    ui.wait("the hub to hear nobody has used the computer for half an hour", |_| said_in_use(&asked) == Some(false));
+    ui.cx.update(|cx| last_input_was(Some(Duration::from_secs(1)), cx));
+    ui.cx.executor().advance_clock(a_minute);
+    ui.wait("the hub to hear someone is back", |_| said_in_use(&asked) == Some(true));
 }
 
 /// A run to try a change goes once its window is closed.

@@ -220,6 +220,8 @@ const SKIP_SAFETY_CHECKS: &str = "Skip Claude's safety checks";
 
 const BROWSER: &str = "Let agents use a browser";
 
+const UPDATE_AUTOMATICALLY: &str = "Update automatically";
+
 fn switch(ui: &mut Ui<'_>, name: &str) -> (bool, bool) {
     let switch = &ui.labelled(name)[0];
     (switch.checked() == Some(true), switch.disabled() != Some(true))
@@ -233,7 +235,7 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let hub = TestHub::new();
+    let hub = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
     hub.update_hub_settings(|settings| settings.keep_awake = false);
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
@@ -268,13 +270,18 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     ui.wait("the hub to be told to turn the browser on", |_| configured("browser_on") == Some(true));
     ui.wait("the browser's switch to show on", |ui| switch(ui, BROWSER) == (true, true));
 
+    assert_eq!(switch(&mut ui, UPDATE_AUTOMATICALLY), (true, true), "a hub installed as a service updates itself");
+    ui.click_label(UPDATE_AUTOMATICALLY);
+    ui.wait("the hub to be told to stop updating itself", |_| configured("auto_update") == Some(false));
+    ui.wait("Update automatically to show off", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (false, true));
+
     hub.update_hub_settings(|settings| settings.keep_awake = true);
 
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
 }
 
 #[gpui_kit::test]
-fn a_hub_that_cant_run_a_browser_has_no_switch_for_one(cx: &mut TestAppContext) {
+fn a_hub_that_cant_run_a_browser_or_doesnt_update_itself_has_no_switch_for_either(cx: &mut TestAppContext) {
     let hub = TestHub::builder().runs_no_browser().build();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
@@ -283,4 +290,5 @@ fn a_hub_that_cant_run_a_browser_has_no_switch_for_one(cx: &mut TestAppContext) 
     ui.wait("the hub's settings to show", |ui| keep_awake_switch(ui) == (true, true));
 
     assert!(ui.labelled(BROWSER).is_empty(), "no switch for a hub that can't run a browser");
+    assert!(ui.labelled(UPDATE_AUTOMATICALLY).is_empty(), "no switch for a hub that doesn't update itself");
 }

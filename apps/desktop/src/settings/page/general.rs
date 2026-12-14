@@ -65,7 +65,21 @@ pub(super) fn hub(hub: &OfHub) -> Page {
         ),
         status_box: None,
     });
-    let settings = [keep_awake, allow_asked].into_iter().chain(browser).collect();
+    // Only where the hub says whether it's on, which only a hub installed as a service does, since the app updates the
+    // hub it starts, and leaves alone a hub someone runs themselves.
+    let updates_itself = hub.records.hub_settings().is_some_and(|settings| settings.auto_update.is_some()).then(|| {
+        Setting {
+            name: "Update automatically",
+            does: "Once there's a newer release, the hub updates and restarts as soon as nobody is using the app or a command with it. Agents at work keep going.",
+            control: hub_switch(
+                hub,
+                |settings| settings.auto_update,
+                |on| HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() },
+            ),
+            status_box: None,
+        }
+    });
+    let settings = [keep_awake, allow_asked].into_iter().chain(browser).chain(updates_itself).collect();
     Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 

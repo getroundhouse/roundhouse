@@ -11,9 +11,9 @@ use protocol::event::{CompactedBy, SessionEvent};
 use protocol::find::Found;
 use protocol::model::{
     Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
-    GhLogin, GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSettings, GithubSignIn,
-    HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq,
-    SshLogin, WorktreeFiles,
+    GhLogin, GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin,
+    HubSettings, MachineLogins, NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq, SshLogin,
+    WorktreeFiles,
 };
 use protocol::{fixtures, frame};
 
@@ -24,76 +24,6 @@ const EVENT: &str =
 
 fn event() -> SessionEvent {
     serde_json::from_str(EVENT).unwrap()
-}
-
-#[test]
-fn a_hubs_settings_keep_their_form_and_ones_that_say_nothing_of_allowing_tools_the_browser_apps_or_github_leave_each_not_known()
- {
-    let settings = |github| HubSettings {
-        clones: None,
-        account_defaults: None,
-        keep_awake: false,
-        allow_asked_in_full_access: Some(true),
-        browser_on: None,
-        computer_on: None,
-        github,
-        rev: Rev::new(3),
-    };
-    answered(
-        ClientResponse::HubSettings(settings(None)),
-        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"rev":3}"#,
-    );
-    answered(
-        ClientResponse::HubSettings(settings(Some(GithubSettings {
-            account: Some("g".into()),
-            sent: None,
-            left_to_machine: Vec::new(),
-            set_up: Vec::new(),
-        }))),
-        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"github":{"account":"g"},"rev":3}"#,
-    );
-    // No default, on a hub that keeps GitHub accounts.
-    answered(
-        ClientResponse::HubSettings(settings(Some(GithubSettings {
-            account: None,
-            sent: None,
-            left_to_machine: Vec::new(),
-            set_up: Vec::new(),
-        }))),
-        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"github":{"account":null},"rev":3}"#,
-    );
-    // A hub that can run the browser says whether it's on.
-    answered(
-        ClientResponse::HubSettings(HubSettings { browser_on: Some(true), ..settings(None) }),
-        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"browser_on":true,"rev":3}"#,
-    );
-    answered(
-        ClientResponse::HubSettings(HubSettings {
-            clones: Some(protocol::model::CloneSettings { managed: false, folder: Some("/src".into()) }),
-            ..settings(None)
-        }),
-        r#"{"result":"hub_settings","clones":{"managed":false,"folder":"/src"},"keep_awake":false,"allow_asked_in_full_access":true,"rev":3}"#,
-    );
-    // A hub that knows of computer use says whether agents may.
-    answered(
-        ClientResponse::HubSettings(HubSettings { computer_on: Some(false), ..settings(None) }),
-        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"computer_on":false,"rev":3}"#,
-    );
-    // Settings that say nothing of allowing a tool's use, of the browser, of apps, nor of GitHub, which leave each not
-    // known.
-    let unsaid: ClientResponse =
-        serde_json::from_str(r#"{"result":"hub_settings","keep_awake":true,"rev":3}"#).unwrap();
-    let settings = HubSettings {
-        clones: None,
-        account_defaults: None,
-        keep_awake: true,
-        allow_asked_in_full_access: None,
-        browser_on: None,
-        computer_on: None,
-        github: None,
-        rev: Rev::new(3),
-    };
-    assert_eq!(unsaid, ClientResponse::HubSettings(settings));
 }
 
 #[test]
@@ -381,6 +311,7 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
                 allow_asked_in_full_access: Some(false),
                 browser_on: Some(false),
                 computer_on: Some(false),
+                auto_update: None,
                 github: None,
                 rev: Rev::new(1),
             }),

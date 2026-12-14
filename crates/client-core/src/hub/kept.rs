@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use parking_lot::Mutex;
 use protocol::model::DeviceId;
 
+use super::in_use::InUse;
 use crate::client::{Carried, Lasting};
 use crate::{Connection, Drafts, RecordsFeed};
 
@@ -19,6 +20,7 @@ pub(crate) struct Kept {
     ready: Mutex<Option<Connection>>,
     round: AtomicU64,
     opened: Mutex<Opened>,
+    in_use: InUse,
     #[cfg(any(test, feature = "testing"))]
     pub(super) asks_held: (Mutex<bool>, parking_lot::Condvar),
 }
@@ -44,6 +46,7 @@ impl Kept {
             ready: Mutex::new(None),
             round: AtomicU64::new(0),
             opened: Mutex::default(),
+            in_use: InUse::new(),
             #[cfg(any(test, feature = "testing"))]
             asks_held: (Mutex::new(false), parking_lot::Condvar::new()),
         }
@@ -87,6 +90,10 @@ impl Kept {
         self.device.lock().clone()
     }
 
+    pub(crate) fn in_use(&self) -> &InUse {
+        &self.in_use
+    }
+
     pub(crate) fn rounds(&self) -> flume::Receiver<()> {
         let (tell, told) = flume::bounded(1);
         self.rounds.lock().push(tell);
@@ -111,6 +118,7 @@ impl Kept {
         *self.device.lock() = connection.device().cloned();
         self.connected_once.store(true, Ordering::SeqCst);
         self.on_this_machine.store(connection.hub_on_this_machine(), Ordering::SeqCst);
+        self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
         opened.each.retain(|open| open.carry_on(connection));

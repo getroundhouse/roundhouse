@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use protocol::client::{
-    ApiError, ClientRequest, ClientResponse, ErrorCode, Incoming, accounts, admin, agent, attachments, comments,
-    conversation, drafts, files, github_accounts, github_apps, log, new_workspace, queue, records, references,
-    sessions, tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
+    ApiError, ClientRequest, ErrorCode, Incoming, accounts, admin, agent, attachments, comments, conversation, drafts,
+    files, github_accounts, github_apps, log, new_workspace, queue, records, references, sessions, tool_server_saves,
+    tool_servers, tool_sign_ins, waits, workspaces,
 };
 use protocol::model::ByteRange;
 
@@ -31,51 +31,12 @@ pub(super) async fn handle<T: protocol::client::Respond>(
         .run(async || {
             let Some(operation) = operation else { return perform(hub, connection, greeting, request).await };
             if let Some(saved) = hub.recorded(operation).await? {
-                return replay(hub, saved, &request).await;
+                return super::replay::replay(hub, saved, &request).await;
             }
             operation.run(perform(hub, connection, greeting, request)).await
         })
         .await?;
     reply(result).ok_or_else(|| crate::error::internal("the shared reply was for another request"))
-}
-
-async fn replay(
-    hub: &Hub,
-    saved: crate::store::operations::Saved,
-    request: &ClientRequest,
-) -> Result<ClientResponse, ApiError> {
-    use crate::store::operations::Saved;
-    Ok(match saved {
-        Saved::Comment(id) => ClientResponse::Comment(hub.blocking(move |store| store.get_comment(&id)).await?),
-        Saved::Deleted => ClientResponse::Ok,
-        Saved::Sent(_) | Saved::Queued(_) if matches!(request, ClientRequest::SessionCompact(_)) => ClientResponse::Ok,
-        Saved::Sent(seq) if matches!(request, ClientRequest::SessionPrompt(_)) => {
-            ClientResponse::PromptRecorded(agent::PromptRecorded { seq, duplicate: true })
-        }
-        Saved::Sent(seq) => ClientResponse::PromptSent(agent::PromptSent::Recorded { seq, duplicate: true }),
-        Saved::Queued(id) if matches!(request, ClientRequest::SessionSend(_)) => {
-            ClientResponse::PromptSent(agent::PromptSent::Queued { session: Box::new(hub.session_get(id).await?) })
-        }
-        Saved::Added(id) => {
-            let ClientRequest::ProjectAdd(plan) = request else {
-                return Err(crate::error::internal("the operation belonged to another request"));
-            };
-            ClientResponse::ProjectAddition(records::ProjectAddition {
-                steps: vec![records::RepositoryStep::Ready; plan.repositories.len()],
-                added: Some(id),
-            })
-        }
-        Saved::Project(id) => ClientResponse::Repo(hub.blocking(move |store| store.get_project(&id)).await?),
-        Saved::Workspace(id) => ClientResponse::Workspace(hub.workspace(&id).await?),
-        Saved::Queued(id) | Saved::Session(id) => ClientResponse::Session(hub.session_get(id).await?),
-        Saved::Draft => {
-            ClientResponse::NewWorkspaceDraft(hub.blocking(crate::store::Store::new_workspace_draft).await?)
-        }
-        Saved::Proposal(id) => ClientResponse::Proposal(hub.blocking(move |store| store.get_proposal(&id)).await?),
-        Saved::Follow(_) | Saved::Message(_) => {
-            return Err(crate::error::internal("a worker operation on the client link"));
-        }
-    })
 }
 
 #[expect(clippy::too_many_lines, reason = "a flat dispatch, with one short arm per request")]
@@ -128,6 +89,10 @@ async fn perform<T: protocol::client::Respond>(
         }
         R::HubUpdateTo(admin::HubUpdateTo { version }, reply) => {
             hub.update_to(version).await?;
+            reply(())
+        }
+        R::ClientInUse(admin::ClientInUse { in_use }, reply) => {
+            connection.in_use.set(in_use);
             reply(())
         }
         R::HubConfigure(admin::HubConfigure { settings }, reply) => reply(hub.hub_configure(settings).await?),

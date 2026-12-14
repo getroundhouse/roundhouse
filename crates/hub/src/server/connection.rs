@@ -19,7 +19,7 @@ use super::counted::Counted;
 use super::in_order::{Answering, Subscribes, in_order};
 use super::subscribing::Served;
 use super::{admit, dispatch};
-use crate::hub::Hub;
+use crate::hub::{Hub, InUse};
 use crate::spans;
 use crate::worker_dial::{Arrived, Endpoint};
 
@@ -130,6 +130,8 @@ pub(super) struct Connection {
     /// True once the connection has closed, so a request that only waits, with nothing to carry on with, can stop.
     pub(super) closed: Arc<watch::Sender<bool>>,
     pub(super) closer: Closer,
+    /// Whether someone could be working in the client, which holds back a hub that updates itself.
+    pub(super) in_use: InUse,
 }
 
 /// No frame tells a client that one subscription has ended, so the hub closes the connection, and the client follows
@@ -200,6 +202,7 @@ pub(super) async fn serve_connection(
         subscriptions,
         closed: closed.clone(),
         closer: Closer::default(),
+        in_use: hub.updates.clients.connection(),
     });
     let revoked = gate.revoked();
     let mut revoking = revoked.clone();
@@ -237,6 +240,7 @@ where
 {
     let ending = read_requests(hub, &connection, gate, reader, revoked).await;
     connection.closed.send_replace(true);
+    connection.in_use.end();
     // The writer finishes once nothing can queue a frame, and this is one thing that can.
     drop(connection);
     if let Ending::Closed = ending {

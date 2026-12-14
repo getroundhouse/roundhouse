@@ -13,7 +13,7 @@ use providers::local::{LocalConfig, LocalProvider};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
-use crate::browser_sessions::{BrowserBuilds, HubBrowser};
+use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
@@ -204,7 +204,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
     let lock_file = take_lock(&paths).await?;
 
-    let store = open_store(&paths, HubBrowser::of(browser.as_ref()))?;
+    let store = open_store(&paths)?;
     let lock = HubLock { store: store.clone(), _lock: lock_file };
     let unfinished = recover(&store).map_err(HubError::Recover)?;
     let left_at_work = LeftAtWork::read(&store).map_err(HubError::Recover)?;
@@ -218,7 +218,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let endpoints =
         Arc::new(Endpoints::new(&paths.data_dir, &paths.authorized_clients, relays, endpoint_ports, store.clone()));
     let dirs = HubDirs { browser, ..HubDirs::of(&paths) };
-    let hub = Arc::new(Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, timers));
+    let hub = Arc::new(Hub::new(build, store, dirs, &endpoints, providers, github, machine, agents, start, &timers));
     hub.publish_providers().await;
     // Before any client is served, so none is told the hub doesn't read the feed while it's starting to.
     read_update_feed(&hub, update_feed, build, &paths);
@@ -335,6 +335,7 @@ fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet
         serving.spawn(Arc::clone(hub).watch_tool_sign_ins());
     }
     serving.spawn(Arc::clone(hub).look_for_updates());
+    serving.spawn(Arc::clone(hub).update_by_itself());
 }
 
 async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<()>>) {
@@ -384,12 +385,12 @@ async fn asked_to_go(hub: &Hub, terminate: &mut Terminate, stops_with: impl Futu
     }
 }
 
-fn open_store(paths: &Paths, browser: HubBrowser) -> Result<Arc<Store>, HubError> {
+fn open_store(paths: &Paths) -> Result<Arc<Store>, HubError> {
     // Made here so it has its mode before SQLite opens it, which gives its -wal and -shm files the same one.
     private_files::file_options()
         .create(true)
         .append(true)
         .open(&paths.database)
         .map_err(|e| HubError::io(format!("creating {}", paths.database.display()), e))?;
-    Ok(Arc::new(Store::open(&paths.database, &paths.backups_dir, browser).map_err(HubError::OpenDatabase)?))
+    Ok(Arc::new(Store::open(&paths.database, &paths.backups_dir).map_err(HubError::OpenDatabase)?))
 }

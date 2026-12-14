@@ -124,6 +124,12 @@ impl Hub {
         self.kept.device()
     }
 
+    /// Whether someone could be working in this client, said on each connection from now on, since a hub that updates
+    /// itself waits until nobody is. A client is in use until it says otherwise.
+    pub fn set_in_use(&self, in_use: bool) {
+        self.kept.in_use().set(in_use);
+    }
+
     /// Hears each time a new connection catches up, while it's held.
     pub(crate) fn rounds(&self) -> flume::Receiver<()> {
         self.kept.rounds()

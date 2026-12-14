@@ -9,6 +9,6 @@ mod system_folder;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub(crate) use as_user::print_running;
+pub(crate) use as_user::{print_auto_update, print_running};
 pub(crate) use installing::{install, uninstall};
 pub(crate) use placing::place;

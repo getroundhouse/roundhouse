@@ -1,5 +1,6 @@
 //! The feed is an outside system, so only `reading` reads it and downloads from beside it.
 
+mod by_itself;
 mod looking;
 mod placing;
 mod reading;
@@ -10,5 +11,8 @@ mod tests;
 mod unpacking;
 mod updating;
 
+#[cfg(test)]
+pub(crate) use by_itself::ClientsInUse;
+pub(crate) use by_itself::InUse;
 pub(crate) use looking::Updates;
 pub use reading::UpdateFeed;

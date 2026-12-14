@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use super::{Store, StoreError, schema};
-use crate::browser_sessions::HubBrowser;
 
 /// Any other build is another binary, so it can't read what one with other migrations kept, and when one of this
 /// build's migrations fails, so does every test that would copy it.
@@ -70,7 +69,7 @@ pub fn migrated_for_memory() -> Option<&'static Path> {
 /// Migrates the database at `path`, with what's in its log moved into it once its store has closed. A database made
 /// from nothing has nothing to back up.
 fn migrate(path: &Path) -> Result<(), StoreError> {
-    drop(Store::open(path, &path.with_extension("backups"), HubBrowser::CantRun)?);
+    drop(Store::open(path, &path.with_extension("backups"))?);
     let mut log = path.as_os_str().to_owned();
     log.push("-wal");
     assert!(!Path::new(&log).exists(), "the store's log is left beside it, so the database isn't whole");

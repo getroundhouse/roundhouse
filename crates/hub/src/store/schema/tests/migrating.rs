@@ -223,7 +223,7 @@ fn workspaces_from_before_placement_migrate_to_their_repos_checkout_without_movi
         conn.query_row("SELECT rev FROM workspaces WHERE id = 'w'", [], OneValue::read).unwrap()
     };
 
-    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
+    let store = Store::open(&path, &backups).unwrap();
 
     assert_eq!(store.workspace_placement(&"w".into()).unwrap(), WorkspacePlacement::local_checkout("/repo"));
     assert_eq!(
@@ -253,7 +253,7 @@ fn a_github_account_disconnected_before_removal_is_removed_and_as_the_default_bu
         .unwrap();
     }
 
-    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
+    let store = Store::open(&path, &backups).unwrap();
 
     let ids = store.list_records().unwrap().github_accounts.into_iter().map(|account| account.id.to_string());
     assert_eq!(ids.collect::<Vec<_>>(), ["installed", "held"]);

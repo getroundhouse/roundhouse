@@ -146,6 +146,19 @@ impl<'a> Phone<'a> {
         self.frame();
     }
 
+    /// As iOS takes the app off screen, for another app or the home screen, which also sends it to the back.
+    pub(crate) fn take_off_screen(&mut self) {
+        let window = gpui_kit::VisualTestContext::from_window(self.handle, self.cx);
+        window.simulate_visibility_change(gpui_kit::WindowVisibility::Hidden);
+        self.frame();
+    }
+
+    pub(crate) fn put_on_screen(&mut self) {
+        let window = gpui_kit::VisualTestContext::from_window(self.handle, self.cx);
+        window.simulate_visibility_change(gpui_kit::WindowVisibility::Visible);
+        self.frame();
+    }
+
     pub(crate) fn bring_to_front(&mut self) {
         self.cx.update_window(self.handle, |_, window, _| window.activate_window()).unwrap();
         self.frame();

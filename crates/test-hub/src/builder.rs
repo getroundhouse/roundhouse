@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use hub::{
     BrowserBuilds, Clock, FilesInMemory, GithubConfig, GithubScript, GithubStandIn, Hub, HubChrome, InMemoryDial,
-    InMemoryHub, Timers,
+    InMemoryHub, Timers, UpdateFeed,
 };
 use parking_lot::Mutex;
 use protocol::client::HubStart;
@@ -46,25 +46,32 @@ const NO_GITHUB: &str = "http://127.0.0.1:9";
 pub struct HubBuild {
     pub version: &'static str,
     pub number: u64,
-    pub on_demand: bool,
+    pub start: HubStart,
     pub keeps_workers: bool,
 }
 
 impl Default for HubBuild {
     fn default() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, on_demand: false, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::ByHand, keeps_workers: true }
     }
 }
 
 impl HubBuild {
     /// Simulates an older hub build from before worker keep-alive.
     pub const fn older(version: &'static str, number: u64, on_demand: bool) -> Self {
-        Self { version, number, on_demand, keeps_workers: false }
+        let start = if on_demand { HubStart::OnDemand } else { HubStart::ByHand };
+        Self { version, number, start, keeps_workers: false }
     }
 
     /// The default test build started on demand by the app.
     pub const fn on_demand() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, on_demand: true, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::OnDemand, keeps_workers: true }
+    }
+
+    /// The default test build installed as a service, which updates itself, so its settings have a switch for that. It
+    /// reads no update feed, so it never finds a release by itself.
+    pub const fn as_service() -> Self {
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::AsService, keeps_workers: true }
     }
 }
 
@@ -218,7 +225,7 @@ fn build_hub_config(
         clock,
         database: hub::store::migrated_for_memory().map(Path::to_path_buf),
         agents,
-        start: if hub_build.on_demand { HubStart::OnDemand } else { HubStart::ByHand },
+        start: hub_build.start,
         keeps_workers: hub_build.keeps_workers,
         timers: Timers::FOR_TESTS,
         provider: local,
@@ -230,6 +237,7 @@ fn build_hub_config(
         pairing: stand_ins.pairing.clone(),
         tool_sign_in: ToolSignIn::offline(CLIENT_DOCUMENT),
         browser,
+        update_feed: (hub_build.start == HubStart::AsService).then(UpdateFeed::unserved),
         dial,
         files: listing_the_client(),
     }

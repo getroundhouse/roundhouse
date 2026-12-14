@@ -36,6 +36,15 @@ pub struct HubUpdateTo {
     pub version: String,
 }
 
+/// Whether someone could be working in the client that sent it, which holds back a hub that updates itself. A
+/// connection is in use until its client says otherwise, so one that never says, such as the command line or a client
+/// from before this, holds it back for as long as it's connected. Said again after each hello, since it's the
+/// connection's. A hub from before this answers `Unsupported`, which changes nothing.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientInUse {
+    pub in_use: bool,
+}
+
 /// A setting left out is left as it is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct HubConfigure {

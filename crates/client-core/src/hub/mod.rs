@@ -4,6 +4,7 @@
 mod edit_saving;
 mod file_diff;
 mod handle;
+mod in_use;
 mod kept;
 #[cfg(any(test, feature = "testing"))]
 mod on_hub;
