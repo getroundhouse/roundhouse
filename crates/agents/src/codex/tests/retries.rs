@@ -88,12 +88,15 @@ async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
     let throttled = problem(json!({"responseTooManyFailedAttempts":{"httpStatusCode":429}}));
     let refusal = json!({"codexErrorInfo":"other",
         "message":json!({"error":{"type":"invalid_request_error","message":"Please try later."}}).to_string()});
+    let untyped = json!({"codexErrorInfo":"other",
+        "message":json!({"status":400,"error":{"type":null,"message":"Please try later."}}).to_string()});
     for (notification, end, kind) in [
         (Some(&server), failed(&server), FailureKind::ServerError),
         (None, failed(&stream), FailureKind::Overloaded),
         (Some(&limit), failed(&Value::Null), FailureKind::Limit),
         (Some(&throttled), failed(&throttled), FailureKind::Limit),
         (Some(&refusal), failed(&refusal), FailureKind::Refused),
+        (Some(&untyped), failed(&Value::Null), FailureKind::Refused),
     ] {
         let mut actions = vec![turn("thread", "root-turn", "inProgress")];
         if kind == FailureKind::ServerError {
@@ -106,6 +109,22 @@ async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
         let output = play(actions).await;
         let failure = only_failure(&output);
         assert_eq!(*failure, RequestFailure { message: "Please try later.".into(), kind, resets_at_ms: None });
+    }
+}
+
+#[tokio::test]
+async fn a_bad_request_without_a_reason_explains_how_to_restart_and_try_again() {
+    for message in [Some("Bad Request"), None] {
+        let body = json!({"error":{"message":message,"type":null,"code":null,"param":null},"status":400});
+        let problem = json!({"codexErrorInfo":"other","message":serde_json::to_string_pretty(&body).unwrap()});
+        let output =
+            play(vec![turn("thread", "root-turn", "inProgress"), error(false, &problem), failed(&problem)]).await;
+
+        let failure = only_failure(&output);
+        assert_eq!(failure.kind, FailureKind::Refused);
+        assert!(failure.message.contains("HTTP 400"));
+        assert!(failure.message.contains("Restart agent"));
+        assert!(!failure.message.contains('{'));
     }
 }
 

@@ -34,13 +34,24 @@ fn an_initialization_that_said_its_run_s_claims_still_reads() {
     let read: EventBody = serde_json::from_value(stored).unwrap();
 
     assert_eq!(read.claims(), None);
-    let EventBody::AgentInit { agent_session_id: Some(id), model: Some(model), .. } = &read else { panic!("{read:?}") };
+    let EventBody::AgentInit { agent_session_id: Some(id), model: Some(model), launch_only, .. } = &read else {
+        panic!("{read:?}")
+    };
+    assert!(!launch_only, "older workers implied a turn");
     assert_eq!((id.as_str(), model.as_str()), ("a", "opus"));
     assert_eq!(
         serde_json::to_value(&read).unwrap(),
         json!({"type":"agent_init","agent_session_id":"a","model":"opus","cwd":"/w","agent_version":"2.1"}),
         "a hub that sends it on sends no claims with it"
     );
+}
+
+#[test]
+fn an_agent_can_open_a_conversation_without_starting_a_turn() {
+    let opened = protocol::fixtures::conversation_opened("thread".into());
+    let wire = serde_json::to_value(&opened).unwrap();
+    assert_eq!(wire["launch_only"], true);
+    assert_eq!(serde_json::from_value::<EventBody>(wire).unwrap(), opened);
 }
 
 #[test]

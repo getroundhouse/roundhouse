@@ -194,22 +194,6 @@ pub(super) async fn clear(shared: &Shared, target: &GoalTarget) -> Result<(), Ag
 }
 
 async fn change(shared: &Shared, target: Option<&GoalTarget>, params: Option<Value>) -> Result<(), AgentError> {
-    let reply = apply(shared, target, params).await;
-    // AgentInit marks a new run busy. A refusal or an edit to a paused goal may be all it does.
-    let idle = {
-        let state = shared.state.lock();
-        state.last_ended.is_none()
-            && state.turn.is_none()
-            && state.untaken.is_empty()
-            && !state.goal.as_ref().is_some_and(|g| g.status == GoalStatus::Active)
-    };
-    if idle {
-        super::control::report_state(shared).await;
-    }
-    reply
-}
-
-async fn apply(shared: &Shared, target: Option<&GoalTarget>, params: Option<Value>) -> Result<(), AgentError> {
     let (thread, replace) = {
         let state = shared.state.lock();
         let replace = match (target, &state.goal) {

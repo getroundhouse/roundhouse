@@ -88,10 +88,6 @@ mod tests {
         EventBody::AgentMode { mode }
     }
 
-    fn turn_started_in(mode: ApprovalMode) -> EventBody {
-        EventBody::AgentInit { agent_session_id: None, model: None, cwd: None, mode: Some(mode), agent_version: None }
-    }
-
     #[test]
     fn nearby_events_go_as_far_as_their_reach() {
         let log = log((1..=5).map(|seq| event(Seq::new(seq), result("x"))));
@@ -120,7 +116,7 @@ mod tests {
     #[test]
     fn the_mode_before_is_the_last_one_the_agent_reported() {
         let log = log([
-            event(Seq::new(1), turn_started_in(plan_mode())),
+            event(Seq::new(1), protocol::fixtures::turn_init(Some(plan_mode()))),
             event(Seq::new(2), changed_to(full_access())),
             event(Seq::new(3), result("a")),
             event(Seq::new(4), changed_to(plan_mode())),

@@ -80,8 +80,11 @@ pub enum EventBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capabilities: Option<Box<crate::capability::Capabilities>>,
     },
-    /// Claude sends one at the start of every turn.
     AgentInit {
+        /// Codex and Antigravity open the conversation before any turn. Claude sends this at the start of each
+        /// turn, which can be the only sign it started one by itself. Older workers always implied a turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        launch_only: bool,
         agent_session_id: Option<AgentSessionId>,
         /// Untrusted, so not a [`ModelName`], which refuses some names as it's read and would fail every read of the
         /// log that reached this event.

@@ -80,7 +80,7 @@ async fn background_over(live: &LiveSession) {
 }
 
 fn picked_up() -> EventBody {
-    EventBody::AgentInit { agent_session_id: None, model: None, cwd: None, mode: None, agent_version: None }
+    protocol::fixtures::turn_init(None)
 }
 
 fn turn_ended() -> EventBody {

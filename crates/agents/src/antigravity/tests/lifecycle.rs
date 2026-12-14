@@ -129,7 +129,9 @@ async fn agent_launch_gives_each_tool_server_by_a_resume_after_session_new_with_
         ])
     );
     let init_version = loop {
-        if let AgentOutput::Event { body: EventBody::AgentInit { agent_version, .. }, .. } = h.next().await {
+        if let AgentOutput::Event { body: EventBody::AgentInit { agent_version, launch_only, .. }, .. } = h.next().await
+        {
+            assert!(launch_only);
             break agent_version;
         }
     };

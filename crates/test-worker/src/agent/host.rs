@@ -365,6 +365,7 @@ fn emit_turn_start(turn: &AgentTurn, seq: Seq) {
     let settings = turn.settings();
     turn.event(EventBody::PromptTaken { prompt: seq });
     turn.event(EventBody::AgentInit {
+        launch_only: false,
         agent_session_id: Some(turn.session_id.as_str().into()),
         model: settings.model.map(|m| m.as_str().to_string()),
         cwd: Some(turn.spec().cwd.clone()),
