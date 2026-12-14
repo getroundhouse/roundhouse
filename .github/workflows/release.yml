@@ -69,6 +69,8 @@ jobs:
     timeout-minutes: 45
     concurrency:
       group: release-build-macos-${{ github.ref }}
+    env:
+      DOTNET_INSTALL_DIR: ~/.local/share/dotnet
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,7 +79,17 @@ jobs:
           persist-credentials: false
           # Keep target/ on the Studio's disk between builds.
           clean: false
+      # Resolve the patch once so the cache and the installer agree on which SDK goes in this directory.
+      - name: Resolve the .NET SDK for vpk
+        id: sdk
+        run: |
+          channel="${DOTNET_SDK%.x}"
+          version="$(curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/Sdk/$channel/latest.version")"
+          [[ "$version" == "$channel".* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/mac-tools
+        with:
+          extra-cache: custom, path=${{ env.DOTNET_INSTALL_DIR }}, version=${{ steps.sdk.outputs.version }}
       - name: Build
         id: build
         run: |
@@ -88,10 +100,9 @@ jobs:
       - name: Build the tool that publishes the release
         run: cargo build --release --locked -p publish
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
+          dotnet-version: ${{ steps.sdk.outputs.version }}
+          check-latest: false
       # So package.sh checks the signature, hardened runtime and entitlements. Then the feed, as release-macos writes
       # it before it signs, against an empty folder for the bucket, so the tool has read what this vpk made.
       - name: Package, signed ad hoc, and write the feed

@@ -1,14 +1,20 @@
 name: Mac build tools
 description: Installs the pinned toolchains on the self-hosted Mac's sticky disk
+inputs:
+  extra-cache:
+    description: Additional sticky_cache entries for this job
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
-    - uses: zlangbert/homelab-ci-action@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+    - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       with:
         sticky_cache: |
           rustup
           zig
           custom, path=~/.local/bin
+          ${{ inputs.extra-cache }}
     - shell: bash
       run: |
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
