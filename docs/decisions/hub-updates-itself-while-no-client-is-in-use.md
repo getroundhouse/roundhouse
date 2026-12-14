@@ -1,7 +1,7 @@
 # A hub installed as a service updates itself while nobody is using a client of it
 
 **Status:** Decided, and built.
-**First recorded:** 2026-12-14.
+**First recorded:** 2026-12-14, in #3949.
 
 A hub [installed as a service](hub-package.md) updates itself, unless someone turns that off, in the app's Settings, or by installing the hub with `--auto-update=false`. That holds for every such hub, including those installed before this. The hub updates to the release it would offer a client, as soon as no client of it is in use. It downloads, checks and restarts on the release as it does when a client asks, and a client can still ask at once.
 
