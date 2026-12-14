@@ -1,6 +1,6 @@
-//! Whether someone could be working in the app, which each hub hears, so a hub that updates itself waits until nobody
-//! is. Nobody is while the app is away in the menu bar or the tray, or once nobody has used this computer for
-//! [`IDLE_AFTER`], whatever shows on it.
+//! Whether someone could be working in the app on a hub, which each hub it has shown hears, so a hub that updates
+//! itself waits until nobody is. Only the hub on screen can be, and none is while the app is away in the menu bar or
+//! the tray, or once nobody has used this computer for [`IDLE_AFTER`], whatever shows on it.
 
 use std::time::Duration;
 
@@ -32,8 +32,8 @@ impl Hubs {
 
     pub(super) fn say_in_use(&self, cx: &App) {
         let in_use = in_use(cx);
-        for view in self.views.values() {
-            view.read(cx).hub().set_in_use(in_use);
+        for (key, view) in &self.views {
+            view.read(cx).hub().set_in_use(in_use && *key == self.selected);
         }
     }
 }

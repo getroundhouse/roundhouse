@@ -42,6 +42,7 @@ mod home;
 mod home_order;
 mod image_zoom;
 mod images;
+mod in_use;
 mod kept_while_written;
 mod last_workspace;
 mod lost_release;

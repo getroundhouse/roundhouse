@@ -7,11 +7,11 @@ A hub [installed as a service](hub-package.md) updates itself, unless someone tu
 
 A client is in use while someone could be working in it:
 
-- **The app is in use while its window is open, and its computer has had input in the last 30 minutes or so.** An app hidden in the menu bar or the system tray isn't, though it stays connected. On Linux, which can't tell, only its window counts.
+- **The app is in use on the hub it shows, while its window is open and its computer has had input in the last half hour.** It isn't on another hub, or while hidden in the menu bar or the system tray. On Linux, which can't tell, only its window counts.
 - **The iPhone app is in use while it's on screen.**
 - **A `roundhouse` command is in use until it ends,** and so is an app from before this, while it's connected.
 
-The hub doesn't check which protocol versions its clients speak. A client that comes back two protocol breaks behind it can't connect, and the app says `Update required`, and that it's the app that needs updating. The app updates itself, so it catches up as it restarts.
+The hub doesn't check which protocol versions its clients speak. A client that comes back two protocol breaks behind it can't connect, and the app says `Update required`, and that it's the app that needs updating.
 
 Agents at work don't hold an update back, since they outlive it wherever workers outlive their hub.
 
