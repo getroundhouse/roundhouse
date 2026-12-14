@@ -6,6 +6,8 @@ Which model a chat runs, how hard it thinks, and whether it asks before changing
 
 The new-workspace dialog offers Claude, Codex and Antigravity. In an existing workspace, the `+` beside the chat tabs offers a new chat for each agent. A chat keeps its agent; choose another by opening another chat.
 
+On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with. In a chat, tap the workspace's name at the top for a new chat with each agent.
+
 For Codex, you can pick a model and effort before creating your first workspace. If the chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly. It can show your choices before a sandbox starts. With the machine’s login, the hub asks the Codex CLI.
 
 All projects and workspaces using the same connected plan share its list. With the machine’s login, each repository and provider gets its own list.

@@ -15,12 +15,8 @@ use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, W
 use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
 
 use super::MobileApp;
+use super::asking::Asking;
 use crate::safe_area;
-
-pub(super) enum Asking {
-    Archive { id: WorkspaceId, named: SharedString },
-    ArchiveAnyway { id: WorkspaceId, reason: SharedString },
-}
 
 pub(super) struct Renaming {
     id: WorkspaceId,
@@ -99,15 +95,8 @@ impl MobileApp {
         .detach();
     }
 
-    pub(super) fn ask(&mut self, asking: Option<Asking>, cx: &mut Context<Self>) {
-        if let Some(followed) = self.followed_mut() {
-            followed.asking = asking;
-        }
-        cx.notify();
-    }
-
     /// With no connection the sheet stays, to be tried again once the hub's back.
-    fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
+    pub(super) fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
         let (Some(hub), Some(key)) = (self.ready_hub(cx), self.shown_key()) else {
             return self.say(client_core::refusals::couldnt("archive", &ClientError::Disconnected), cx);
         };
@@ -133,31 +122,6 @@ impl MobileApp {
             });
         })
         .detach();
-    }
-
-    pub(super) fn asking_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let asking = self.followed()?.asking.as_ref()?;
-        let bottom = safe_area::insets(window, cx).safe_area.bottom;
-        let cancel = cx.listener(|app, _, _, cx| app.ask(None, cx));
-        let sheet = match asking {
-            Asking::Archive { id, named } => {
-                let id = id.clone();
-                look::action_sheet(format!("Archive {named}?")).removes(
-                    "archive",
-                    "Archive",
-                    cx.listener(move |app, _, _, cx| app.archive(id.clone(), false, cx)),
-                )
-            }
-            Asking::ArchiveAnyway { id, reason } => {
-                let id = id.clone();
-                look::action_sheet("Archive anyway?").says(reason.clone()).removes(
-                    "archive-anyway",
-                    "Archive anyway",
-                    cx.listener(move |app, _, _, cx| app.archive(id.clone(), true, cx)),
-                )
-            }
-        };
-        Some(sheet.clear(bottom).on_cancel(cancel).into_any_element())
     }
 
     fn start_renaming(&mut self, id: &WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {

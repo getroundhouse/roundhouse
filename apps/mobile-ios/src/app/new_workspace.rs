@@ -3,12 +3,13 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{IconSize, IconSizing as _, RowSize, Type, Typeset as _};
 use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
-use protocol::model::{HubKey, NewWorkspaceDraftToKeep, Project, ProjectId, Repository, RepositoryId};
+use protocol::model::{AgentKind, HubKey, NewWorkspaceDraftToKeep, Project, ProjectId, Repository, RepositoryId};
 
+use super::asking::Asking;
 use super::{Creating, Followed, MobileApp};
 use crate::chat::ChatView;
 use crate::{chrome, safe_area};
@@ -90,21 +91,44 @@ impl MobileApp {
         let repository_id = repository.map(|repo| repo.id.clone());
         let row_id =
             repository_id.as_ref().map_or_else(|| format!("repo-{}", project.id), |id| format!("repository-{id}"));
+        let label = SharedString::from(label.to_owned());
         look::list_row(ElementId::Name(row_id.into()), RowSize::Large)
             .off(creating.is_some())
             .child(Icon::new(icon).sized(IconSize::Large, window).text_color(muted))
             .child(names)
             .on_click(cx.listener(move |app, _, window, cx| {
-                app.create_workspace(id.clone(), repository_id.clone(), window, cx);
+                app.start_workspace(id.clone(), repository_id.clone(), label.clone(), window, cx);
             }))
             .into_any_element()
     }
 
-    /// The task is the followed hub's, so forgetting the hub, or pairing with it again, stops it.
-    fn create_workspace(
+    /// Asks which agent first, when the hub has more than one.
+    fn start_workspace(
+        &mut self,
+        project: ProjectId,
+        repository: Option<RepositoryId>,
+        named: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let records = self.link().and_then(|link| link.read(cx).snapshot());
+        let agents: Vec<(AgentKind, SharedString)> = records.as_ref().map_or_else(Vec::new, |records| {
+            let choices = records.agents().to_choose_from().into_iter();
+            choices.map(|agent| (agent.kind, agent.name.clone().into())).collect()
+        });
+        if agents.is_empty() {
+            return self.create_workspace(project, repository, None, window, cx);
+        }
+        self.ask(Some(Asking::Agent { project, repository, named, agents }), cx);
+    }
+
+    /// The task is the followed hub's, so forgetting the hub, or pairing with it again, stops it. With no `agent`, the
+    /// hub gives the first chat the one it starts a new chat with.
+    pub(super) fn create_workspace(
         &mut self,
         project: ProjectId,
         repository_id: Option<RepositoryId>,
+        agent: Option<AgentKind>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -116,6 +140,7 @@ impl MobileApp {
             return;
         }
         let made_of = NewWorkspaceDraftToKeep {
+            agent,
             repository_id: repository_id.clone(),
             project_id: Some(project.clone()),
             ..NewWorkspaceDraftToKeep::default()

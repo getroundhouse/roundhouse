@@ -50,4 +50,11 @@ impl Agents {
     pub fn new_chat(&self) -> Option<&AgentDescription> {
         self.named().next()
     }
+
+    /// What a person picks from for a new chat or workspace: none while the hub names fewer than two, since there's
+    /// nothing to pick.
+    pub fn to_choose_from(&self) -> Vec<&AgentDescription> {
+        let named: Vec<_> = self.named().collect();
+        if named.len() < 2 { Vec::new() } else { named }
+    }
 }

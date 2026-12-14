@@ -163,6 +163,11 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen { name: "question", hub: Hub::Holds(worlds::asking), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "tool-use", hub: Hub::Holds(worlds::asking_to_run), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "new-workspace", hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("new-workspace")] },
+    Screen {
+        name: "new-workspace-agent",
+        hub: Hub::Holds(worlds::every_agent),
+        steps: &[Step::Tap("new-workspace"), Step::Tap("repo-repo-1"), Step::WaitFor("action-sheet")],
+    },
     Screen { name: "model-rerouted", hub: Hub::Holds(worlds::rerouted), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "turn-card-rerouted",
@@ -270,6 +275,11 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen {
         name: "chats-menu",
         hub: Hub::Holds(worlds::several_chats),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("chats"), Step::WaitFor("popup-menu")],
+    },
+    Screen {
+        name: "chats-menu-agents",
+        hub: Hub::Holds(worlds::every_agent),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("chats"), Step::WaitFor("popup-menu")],
     },
     Screen {

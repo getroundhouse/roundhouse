@@ -80,7 +80,15 @@ fn workspaces_in(hub: TestHub) -> (TestHub, WorkspaceId) {
 }
 
 pub(super) fn hub() -> TestHub {
-    let (hub, focus) = workspaces();
+    finished_chat(workspaces())
+}
+
+/// A hub that runs Claude, Codex and Antigravity, with Claude's chat open.
+pub(super) fn every_agent() -> TestHub {
+    finished_chat(workspaces_in(TestHub::builder().agents(agents::descriptions()).build()))
+}
+
+fn finished_chat((hub, focus): (TestHub, WorkspaceId)) -> TestHub {
     let chat = hub.chat(&focus, SessionStatus::Idle, chats::finished());
     hub.last_turn_took(&chat, 108_000);
     hub.read_reply(&chat);

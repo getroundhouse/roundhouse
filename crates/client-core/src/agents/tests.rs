@@ -77,3 +77,14 @@ fn a_kind_has_a_login_the_hub_can_be_given_when_its_description_says_what_makes_
     assert_eq!(agents.with_logins().collect::<Vec<_>>(), [&claude, &codex], "only sign-ins the client knows");
     assert_eq!(agents.named().count(), 4);
 }
+
+#[test]
+fn a_person_picks_an_agent_only_once_the_hub_names_two_this_build_can() {
+    let newer = described(AgentKind::Unknown);
+    let one = Agents { described: vec![newer.clone(), described(AgentKind::Claude)] };
+    let two = Agents { described: vec![newer, described(AgentKind::Claude), described(AgentKind::Codex)] };
+
+    assert!(one.to_choose_from().is_empty(), "a newer kind is no choice");
+    let offered: Vec<_> = two.to_choose_from().into_iter().map(|agent| agent.kind).collect();
+    assert_eq!(offered, [AgentKind::Claude, AgentKind::Codex], "in the order the hub lists them");
+}

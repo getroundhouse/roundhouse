@@ -12,8 +12,9 @@ use gpui_kit::{
 use protocol::model::{HubKey, ProjectId, WorkspaceId};
 
 use super::Panel;
+use super::asking::Asking;
 use super::open::{OneAtATime, Open, OpenChat};
-use super::workspace_menu::{Asking, Renaming};
+use super::workspace_menu::Renaming;
 use crate::chat::{ChatEvent, ChatView};
 use crate::hub_link::{self, ConnectTo, HubLink};
 use crate::paired_hubs::PairedHubs;
