@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
@@ -7,7 +8,7 @@ use gpui::{
 };
 
 use crate::{
-    LayoutDirection, Positioner, ResolvedPosition, StyledExt as _,
+    Align, LayoutDirection, Placement, Positioner, ResolvedPosition, StyledExt as _,
     beyond_window::ExtendBeyondWindow as _,
 };
 
@@ -34,6 +35,7 @@ pub struct Popup {
     base: gpui::Stateful<Div>,
     style: StyleRefinement,
     anchor: Anchor,
+    flip: bool,
     offset: Pixels,
     boundary: Option<Bounds<Pixels>>,
     on_position: Option<Box<dyn Fn(ResolvedPosition, Bounds<Pixels>)>>,
@@ -49,6 +51,7 @@ impl Popup {
             id,
             style: StyleRefinement::default(),
             anchor: Anchor::TopLeft,
+            flip: false,
             offset: px(0.),
             boundary: None,
             on_position: None,
@@ -59,6 +62,13 @@ impl Popup {
 
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
+        self
+    }
+
+    /// Prefer the requested side of the trigger, flipping to the opposite
+    /// side if it fits better. By default the popup only slides into view.
+    pub fn flip(mut self) -> Self {
+        self.flip = true;
         self
     }
 
@@ -145,6 +155,23 @@ fn anchor_position(anchor: Anchor, trigger: Bounds<Pixels>, offset: Pixels) -> P
     }
 }
 
+// Start and end already follow the layout direction in Positioner. Only
+// physical left and right placements need mirroring here.
+fn side_for_anchor(anchor: Anchor, direction: LayoutDirection) -> (Placement, Align) {
+    match anchor {
+        Anchor::TopLeft => (Placement::Bottom, Align::Start),
+        Anchor::TopCenter => (Placement::Bottom, Align::Center),
+        Anchor::TopRight => (Placement::Bottom, Align::End),
+        Anchor::BottomLeft => (Placement::Top, Align::Start),
+        Anchor::BottomCenter => (Placement::Top, Align::Center),
+        Anchor::BottomRight => (Placement::Top, Align::End),
+        Anchor::LeftCenter if direction.is_rtl() => (Placement::Left, Align::Center),
+        Anchor::RightCenter if direction.is_rtl() => (Placement::Right, Align::Center),
+        Anchor::LeftCenter => (Placement::Right, Align::Center),
+        Anchor::RightCenter => (Placement::Left, Align::Center),
+    }
+}
+
 impl Styled for Popup {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
@@ -163,14 +190,17 @@ impl RenderOnce for Popup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state =
             window.use_keyed_state((self.id, "anchor"), cx, |_, _| PopupAnchorState::default());
-        let anchor = logical_anchor(self.anchor, LayoutDirection::global(cx));
+        let direction = LayoutDirection::global(cx);
+        let anchor = logical_anchor(self.anchor, direction);
         let trigger_bounds = Rc::new(Cell::new(state.read(cx).bounds));
         let offset = self.offset;
-        let position = Rc::new(Cell::new(anchor_position(
-            anchor,
-            state.read(cx).bounds,
-            offset,
-        )));
+        let corner = (!self.flip).then(|| {
+            Rc::new(Cell::new(anchor_position(
+                anchor,
+                trigger_bounds.get(),
+                offset,
+            )))
+        });
 
         // A closed popup places nothing: it notes its trigger's bounds, for when
         // it opens, without asking for another frame.
@@ -182,11 +212,13 @@ impl RenderOnce for Popup {
                 canvas(
                     {
                         let state = state.clone();
-                        let position = position.clone();
+                        let corner = corner.clone();
                         let trigger_bounds = trigger_bounds.clone();
                         move |bounds, window, cx| {
                             trigger_bounds.set(bounds);
-                            position.set(anchor_position(anchor, bounds, offset));
+                            if let Some(position) = &corner {
+                                position.set(anchor_position(anchor, bounds, offset));
+                            }
                             let first = state.update(cx, |state, _| {
                                 let first = !state.captured;
                                 state.bounds = bounds;
@@ -214,8 +246,15 @@ impl RenderOnce for Popup {
             return root;
         }
 
-        let positioner =
-            Positioner::corner(anchor, position.get()).tracked_corner_position(position);
+        let positioner = if let Some(position) = corner {
+            Positioner::corner(anchor, position.get()).tracked_corner_position(position)
+        } else {
+            let (placement, align) = side_for_anchor(self.anchor, direction);
+            Positioner::tracked_side(trigger_bounds.clone())
+                .placement(placement)
+                .align(align)
+                .offset(offset)
+        };
         let positioner = match self.boundary {
             Some(boundary) => positioner.boundary(boundary),
             None => positioner,
@@ -405,6 +444,43 @@ mod tests {
             window.debug_bounds("popup-content").unwrap().size,
             gpui::Size::new(px(20.), px(20.))
         );
+    }
+
+    #[gpui::test]
+    fn flipping_follows_the_trigger_in_the_frame_it_moves(cx: &mut gpui::TestAppContext) {
+        struct Moving {
+            top: Pixels,
+        }
+
+        impl Render for Moving {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(
+                    Popup::new("popup", div().size(px(20.)))
+                        .absolute()
+                        .top(self.top)
+                        .left(px(100.))
+                        .size(px(20.))
+                        .anchor(Anchor::TopCenter)
+                        .offset(px(4.))
+                        .flip()
+                        .content(div().debug_selector(|| "card".into()).size(px(60.))),
+                )
+            }
+        }
+
+        let (view, window) = cx.add_window_view(|_, _| Moving { top: px(20.) });
+        window.simulate_resize(gpui::size(px(300.), px(200.)));
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        // At 108 the popup fits exactly with its gap and the window margin.
+        for (top, expected) in [(108., 132.), (109., 45.), (20., 44.)] {
+            view.update(window, |view, cx| {
+                view.top = px(top);
+                cx.notify();
+            });
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            let card = window.debug_bounds("card").unwrap();
+            assert_eq!(card.origin, point(px(80.), px(expected)));
+        }
     }
 
     /// Where the platform can show it beyond the window, a popup that does

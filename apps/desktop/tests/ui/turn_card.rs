@@ -48,13 +48,13 @@ fn resting_on_a_finished_turn_shows_what_it_asked_of_the_model_just_above_its_li
 }
 
 #[gpui_kit::test]
-fn a_card_with_no_room_above_its_line_moves_down_only_as_far_as_it_has_to(cx: &mut TestAppContext) {
+fn a_turn_card_with_no_room_above_its_line_opens_just_below_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, line) = resting_on_a_turn(cx, &["hello"]);
 
     let (card, line) = (ui.bounds("turn-card"), ui.bounds(line));
     assert!(line.top() - card.size.height < px(0.0), "this line is too near the top for the card: {line:?}");
-    assert!(card.top() >= px(0.0) && card.top() < px(8.0), "in the window, at its top: {card:?}");
-    assert!((card.center().x - line.center().x).abs() < px(1.0), "still centred on it: {card:?} over {line:?}");
+    assert_eq!(card.top() - line.bottom(), look::Space::XSmall.size(), "just below: {card:?} {line:?}");
+    assert!((card.center().x - line.center().x).abs() < px(1.0), "still centred on it: {card:?} below {line:?}");
 }
 
 #[gpui_kit::test]
