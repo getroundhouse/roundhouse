@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{GitFile, GitStatus, RepoUrl, WorkspaceStatus};
+use protocol::model::{GitFile, GitStatus, RepoUrl, Workspace, WorkspaceStatus};
 use protocol::provider::{ClonePersistence, WorkerEnvironment, WorkerFilesystem};
 use protocol::worker::{
     ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, RestoreWorkspace, WorkerRequest, WorkerResponse,
@@ -43,12 +43,19 @@ fn hub_ephemeral(
     (hub, asked)
 }
 
+/// Waits for the setup making it starts, which a restore's own setup would otherwise find still running.
+async fn set_up(hub: &Arc<Hub>, name: &str) -> Workspace {
+    let made = hub.workspace_create("r".into(), Some(name.into()), None, None).await.unwrap();
+    hub.wait_for_setup(&made.id).await;
+    made
+}
+
 #[tokio::test]
 async fn ephemeral_archive_persists_bundle_before_destroy_and_restore_sends_exact_payload() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_ephemeral(dir.path(), |_| None);
 
-    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let made = set_up(&hub, "birch").await;
     let meta_file = dir.path().join("bundles").join(format!("{}.json", made.id));
     let bundle_file = dir.path().join("bundles").join(format!("{}.bundle", made.id));
     let (meta_seen, bundle_seen) = (meta_file.clone(), bundle_file.clone());
@@ -85,7 +92,7 @@ async fn restoring_an_older_builds_archived_ephemeral_workspace_without_bundle_r
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_ephemeral(dir.path(), |_| None);
 
-    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let made = set_up(&hub, "birch").await;
     // As a workspace archived by an older build: Archived in SQLite, instance still Ready, no bundle.
     hub.store.start_move(&made.id, Move::Archive).unwrap();
     hub.store.end_move(&made.id, Move::Archive, crate::store::Ended::Done).unwrap();
@@ -166,7 +173,7 @@ async fn transient_destroy_failure_still_archives_and_restore_destroys_before_re
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_ephemeral(dir.path(), |_| None);
 
-    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let made = set_up(&hub, "birch").await;
     asked.fail_destroys(true);
 
     let archived = hub.workspace_archive(made.id.clone(), false).await.unwrap();
@@ -195,7 +202,7 @@ async fn failed_ephemeral_restore_destroys_fresh_instance_and_keeps_bundle_for_r
         None
     });
 
-    let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let made = set_up(&hub, "birch").await;
     hub.workspace_archive(made.id.clone(), false).await.unwrap();
 
     let err = hub.workspace_restore(made.id.clone()).await.unwrap_err();
