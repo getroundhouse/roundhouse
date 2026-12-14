@@ -245,7 +245,7 @@ jobs:
       - run: cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
       - run: tools/check-stamp.sh
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -361,7 +361,7 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         run: rm -rf target/tmp/chrome-for-testing
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -436,7 +436,7 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
         with:
           target_dirs: target/gpui-kit
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -485,7 +485,7 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean -p video -p libvpx-build
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
