@@ -156,6 +156,8 @@ async fn a_project_tool_change_waits_for_one_personal_approval_and_cannot_be_rep
         let approval = pending_change(&hub).await;
         let always = Decision::Allow { remember: Remember::Conversation };
         assert!(hub.session_decide("s".into(), approval.clone(), always).await.is_err());
+        waiting::task::until(TIMEOUT, "both saves to share the approval", || hub.worker_attempts.has_waiting_retry())
+            .await;
         let allow = protocol::fixtures::allow_once();
         hub.session_decide("s".into(), approval.clone(), allow.clone()).await.unwrap();
         assert!(hub.session_decide("s".into(), approval, allow).await.is_err());

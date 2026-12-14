@@ -121,6 +121,12 @@ impl Attempts<AskReply> {
 }
 
 impl<R> Attempts<R> {
+    // An open approval alone can't tell a test whether a retry has reached the same call.
+    #[cfg(test)]
+    pub(crate) fn has_waiting_retry(&self) -> bool {
+        self.0.lock().running.values().any(|call| !call.waiting.is_empty())
+    }
+
     pub(crate) fn enter(
         &self,
         caller: Option<&str>,
