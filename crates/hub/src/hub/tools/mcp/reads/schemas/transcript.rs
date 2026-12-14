@@ -11,7 +11,7 @@ pub(in crate::hub::tools::mcp::reads) fn transcript() -> Value {
             "chat":chat_input(),
             "turns":{"type":"integer","minimum":1,"maximum":MOST_TURNS,"default":1,
                      "description":format!("Read up to this many matching turns, from 1 to {MOST_TURNS}. Defaults to 1.")},
-            "before":described(positive(), "Pass the page's before to continue in the same view. To open a prompt's exchange, pass its turn's context_before with view conversation and turns 2."),
+            "before":described(positive(), "Use the page's before to continue in the same view. To open a prompt's exchange, use its turn's get_transcript_before with view conversation and turns 2."),
             "view":{"type":"string","enum":["prompts","conversation","expanded"],"default":"conversation",
                     "description":"Use prompts for the person's prompts and responses to proposals, conversation for prompts, replies and progress in unfinished turns, or expanded to include progress in completed turns too."}
         }),
@@ -21,7 +21,7 @@ pub(in crate::hub::tools::mcp::reads) fn transcript() -> Value {
         json!({
             "end":choices(&["success","cancelled","error","unknown","not_recorded","after_window"]),
             "parts":{"type":"array","items":part()}, "ended_at":timestamp(),
-            "context_before":described(positive(), "Pass as before in conversation or expanded to read back from this turn.")
+            "get_transcript_before":described(positive(), "Pass as before in conversation or expanded to read back from this turn.")
         }),
     );
     let mut output = object(

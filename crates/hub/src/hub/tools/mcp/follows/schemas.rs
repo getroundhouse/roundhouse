@@ -40,14 +40,14 @@ pub(in crate::hub::tools::mcp) fn workspace() -> Value {
 }
 
 fn receipt(mut schema: Value) -> Value {
-    crate::hub::tools::mcp::schema::require(&mut schema, &["follow_id", "ended"]);
+    crate::hub::tools::mcp::schema::require(&mut schema, &["follow_id", "follow_ended"]);
     let fields = &mut schema["properties"];
     fields["follow_id"] = text();
-    fields["ended"] = json!({"type":"boolean"});
+    fields["follow_ended"] = json!({"type":"boolean"});
     fields["end_reason"] = text();
     fields["ended_at"] = timestamp();
     fields["instruction"] = text();
-    schema["if"] = json!({"properties":{"ended":{"const":true}}});
+    schema["if"] = json!({"properties":{"follow_ended":{"const":true}}});
     schema["then"] = json!({"required":["end_reason","ended_at"]});
     schema
 }

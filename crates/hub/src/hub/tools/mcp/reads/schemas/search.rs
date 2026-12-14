@@ -26,11 +26,11 @@ pub(in crate::hub::tools::mcp::reads) fn search() -> Value {
     );
     input["not"] = json!({"required":["chat","workspace"]});
     let hit = object(
-        &["workspace", "chat", "at", "kind", "from", "snippet", "context_before"],
+        &["workspace", "chat", "at", "kind", "from", "snippet", "get_transcript_before"],
         json!({
             "workspace":link("workspace"), "chat":link("chat"), "at":timestamp(), "kind":kind, "from":from,
             "snippet":{"type":"string","description":"Excerpt around the first match in this message."},
-            "context_before":described(positive(),"Pass as before with this chat in get_transcript.")
+            "get_transcript_before":described(positive(),"Pass as before with this chat in get_transcript.")
         }),
     );
     definition(
@@ -38,7 +38,7 @@ pub(in crate::hub::tools::mcp::reads) fn search() -> Value {
         "Search transcript",
         "Finds text in prompts, proposal responses and final replies across this project, including closed chats and \
          archived workspaces. One hit per message, newest first. Excludes progress, thinking, tool calls and output. \
-         Read the exchange with get_transcript using the hit's chat and context_before as before.",
+         To read the exchange, call get_transcript with the hit's chat and pass get_transcript_before as before.",
         input,
         object(&["hits"], json!({"hits":{"type":"array","items":hit,"maxItems":MOST_HITS},"before":cursor})),
     )

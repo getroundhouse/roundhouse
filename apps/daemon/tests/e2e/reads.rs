@@ -74,8 +74,8 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(started["matched"], 0);
 
     let hit = only_hit(search, &chat, &workspace);
-    let before = &hit["context_before"];
-    assert_eq!(*before, prompts["turns"][0]["context_before"]);
+    let before = hit["get_transcript_before"].as_u64().unwrap();
+    assert_eq!(before, prompts["turns"][0]["get_transcript_before"]);
     let context = |view| call("get_transcript", &json!({"chat":chat,"before":before,"view":view}));
     let script = [context("conversation"), context("expanded")].join(";");
     let opened = answers(calls::run(&client, &caller.id, &script, 2));

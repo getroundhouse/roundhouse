@@ -73,7 +73,7 @@ fn follow_news_has_links_and_fields_instead_of_repeated_prose() {
         body["turns"][0]["parts"][0],
         json!({"kind":"prompt","at":"1970-01-01T00:00:00.001Z","from":"roundhouse",
         "follow_id":"f","happened":"prompt_taken","workspace":"roundhouse://workspace/w",
-        "chat":"roundhouse://chat/b","setup":{"state":"failed","exit_code":1},"ended":true})
+        "chat":"roundhouse://chat/b","setup":{"state":"failed","exit_code":1},"follow_ended":true})
     );
 }
 
@@ -140,7 +140,7 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
     assert_eq!(news["follow_id"], "f");
     assert_eq!(news["queued_prompt_id"], "news");
     assert_eq!(news["happened"], "stopped_by_person");
-    assert_eq!(news["ended"], true);
+    assert_eq!(news["follow_ended"], true);
     assert!(news["instruction"].as_str().unwrap().contains("unless the person asks"));
     assert!(news.get("text").is_none());
     assert_eq!(body["pending_proposals"][0]["details_omitted"], true);
@@ -330,6 +330,7 @@ fn a_search_page_continues_from_the_last_hit_that_fit_even_when_the_hub_sent_eve
         .collect();
     let page = TranscriptMatches { hits, earlier: false };
     let body = super::search::results(&page).unwrap();
+    assert_eq!(body["hits"][0]["get_transcript_before"], 21);
     let n = body["hits"].as_array().unwrap().len();
     assert!((1..20).contains(&n));
     assert!(size(&body) <= TARGET_ANSWER_BYTES);

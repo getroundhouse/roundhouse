@@ -120,7 +120,7 @@ fn a_start_asked_again_once_its_follow_ended_says_how_it_ended() {
         let body = result.structured.unwrap();
         assert_eq!(body["workspace"], "roundhouse://workspace/w-lisbon");
         assert_eq!(body["follow_id"], "f-1");
-        assert_eq!(body["ended"], true);
+        assert_eq!(body["follow_ended"], true);
         assert_eq!(body["end_reason"], how);
     }
 }
@@ -143,7 +143,7 @@ fn a_started_workspace_is_said_by_its_link_and_the_follow_of_its_start() {
     assert_eq!(
         serde_json::from_str::<Value>(&answer.text).unwrap(),
         json!({
-            "workspace":"roundhouse://workspace/w-lisbon","follow_id":"f-1","ended":false
+            "workspace":"roundhouse://workspace/w-lisbon","follow_id":"f-1","follow_ended":false
         })
     );
 }
