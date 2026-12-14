@@ -57,7 +57,7 @@ pub(super) fn stopped(follow: &Follow) -> Called {
 
 pub(in crate::hub::tools::mcp) fn receipt(mut body: Value, follow: &Follow) -> Called {
     body["follow_id"] = json!(follow.id);
-    body["ended"] = json!(follow.ended.is_some());
+    body["follow_ended"] = json!(follow.ended.is_some());
     if let Some(ended) = follow.ended {
         body["end_reason"] = json!(ended.how);
         body["ended_at"] = json!(time(ended.at_ms));

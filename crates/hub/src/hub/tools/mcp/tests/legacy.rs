@@ -105,7 +105,7 @@ async fn retrying_a_legacy_call_after_its_follow_changed_and_stopped_returns_the
         assert!(answer["result"].get("resultType").is_none());
         let record = &answer["result"]["structuredContent"];
         assert_eq!(record["follow_id"], *id);
-        assert_eq!(record["ended"], ended);
+        assert_eq!(record["follow_ended"], ended);
         assert_eq!(answer["result"]["content"][0]["text"], record.to_string());
     }
 }

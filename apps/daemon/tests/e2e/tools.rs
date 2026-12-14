@@ -199,7 +199,7 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     let receipt = serde_json::from_str::<Value>(&said).unwrap();
     assert_eq!(receipt["follow_id"], id);
     assert_eq!(receipt["until"], "required_checks");
-    assert_eq!(receipt["ended"], false);
+    assert_eq!(receipt["follow_ended"], false);
     assert_eq!((follow.told_by, following.status), (ToldBy::Queue, SessionStatus::Idle), "answered with no task");
     assert!(following.background_tasks.is_empty());
     let each_once = [
@@ -247,6 +247,7 @@ fn an_agent_stopping_its_follow_by_its_id_isnt_told_of_it() {
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     let stopped = serde_json::from_str::<Value>(text).unwrap();
     assert_eq!(stopped["follow_id"], id);
+    assert_eq!(stopped["follow_ended"], true);
     assert_eq!(stopped["end_reason"], "cancelled");
     assert_eq!(stopped["pull_requests"], json!([7]));
     assert_eq!(client.session_get(&chat.id).unwrap().follows, []);

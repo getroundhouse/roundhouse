@@ -51,7 +51,7 @@ pub(super) fn results(page: &TranscriptMatches) -> Option<Value> {
         let item = json!({
             "workspace":Link::Workspace(hit.workspace.clone()).to_string(),
             "chat":chat, "at":at, "kind":hit.kind, "from":hit.from, "snippet":hit.snippet,
-            "context_before":hit.context_before
+            "get_transcript_before":hit.context_before
         });
         let next =
             (page.earlier || i + 1 < page.hits.len()).then(|| json!({"before":{"chat":chat,"at":at,"seq":pos.seq}}));

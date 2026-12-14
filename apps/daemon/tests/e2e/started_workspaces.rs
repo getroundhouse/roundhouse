@@ -33,7 +33,7 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
     let answered = calls::run(&client, &chat.id, START, 1);
     let [(said, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     let receipt: serde_json::Value = serde_json::from_str(said).unwrap();
-    assert_eq!(receipt["ended"], false);
+    assert_eq!(receipt["follow_ended"], false);
     assert!(!receipt["follow_id"].as_str().unwrap().is_empty());
     wait_for_pid("the new workspace's setup to start", &sleep);
     drop(client);

@@ -14,7 +14,7 @@ pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     let mut item = json!(news);
     item["from"] = json!("roundhouse");
     item["follow_id"] = json!(follow);
-    item["ended"] = json!(ended);
+    item["follow_ended"] = json!(ended);
     if let Some(id) = item["workspace"].as_str() {
         item["workspace"] = json!(Link::Workspace(id.into()).to_string());
     }

@@ -75,7 +75,7 @@ fn starting_says_its_id_until_what_and_the_problems_it_wont_tell_with_where_they
     assert!(!said.is_error);
     let body = said.structured.unwrap();
     assert_eq!(body["follow_id"], "f1");
-    assert_eq!(body["ended"], false);
+    assert_eq!(body["follow_ended"], false);
     assert_eq!(body["change"], "started");
     assert_eq!(body["requested"], json!([7]));
     assert_eq!(body["until"], "required_checks");
@@ -121,7 +121,7 @@ fn starting_one_that_has_stopped_says_how_and_promises_nothing() {
     let follow = Follow { ended: Some(FollowEnded { at_ms: 2, how: FollowEnd::ChecksPassed }), ..following() };
 
     let body = started(&FollowAnswer { follow, already: Vec::new(), earlier: None }).structured.unwrap();
-    assert_eq!(body["ended"], true);
+    assert_eq!(body["follow_ended"], true);
     assert_eq!(body["end_reason"], "checks_passed");
     assert_eq!(body["change"], "ended");
     assert_eq!(body["until"], "required_checks");

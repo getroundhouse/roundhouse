@@ -52,7 +52,7 @@ async fn news_waits_for_the_persons_answer_to_what_the_agent_asked_and_comes_aft
         let body: serde_json::Value = serde_json::from_str(&prompt.text).unwrap();
         assert_eq!(body["from"], "roundhouse");
         assert_eq!(body["happened"], "checks_failed");
-        assert_eq!(body["ended"], false);
+        assert_eq!(body["follow_ended"], false);
         assert_eq!(body["pull_request"], 7);
         assert_eq!(body["follow_id"], follow.id.as_str());
         Some("the news")
