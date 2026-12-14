@@ -59,8 +59,13 @@ pub(in super::super) fn waiting(log: &SessionLog, m: &Model) -> Vec<Waiting> {
 }
 
 /// A call shows once it's recorded, since until then it isn't running, and the working line says the agent is at work.
-/// Nothing's found at the end of the chat, so nothing's marked there either.
-pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+pub(in super::super) fn render_tail(
+    end: &EndOfChat,
+    shared: &Shared,
+    find: &FindLook,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let EndOfChat { tail, waiting, at_work, folds, heard, tool_servers } = *end;
     let (written, placed) = still_writing(tail, heard, shared, folds.thinking_open(), window, cx);
     let mut after: Vec<AnyElement> = Vec::new();
@@ -78,8 +83,12 @@ pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, window: &W
     }
     // Each prompt is its own row, as it will be once it's read, between what the agent is writing and the working line,
     // which stays the chat's last.
-    let prompts =
-        (placed..).zip(waiting).map(|(n, prompt)| waiting_prompt(prompt, TextAt::at_the_end(n), shared, window, cx));
+    // Find in chat skips the tail. A palette jump can point to a specific waiting prompt.
+    let idle = FindLook::default();
+    let find = if find.only_here { find } else { &idle };
+    let prompts = (placed..)
+        .zip(waiting)
+        .map(|(n, prompt)| waiting_prompt(prompt, TextAt::at_the_end(n), shared, find, window, cx));
     v_flex()
         .w_full()
         .when(!written.is_empty(), |d| d.child(row().children(written)))
@@ -132,13 +141,19 @@ fn still_writing(
 }
 
 /// Drawn as it will be once it's read, faint until then.
-fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
-    let find = FindLook::default();
+fn waiting_prompt(
+    prompt: &Waiting,
+    at: TextAt,
+    shared: &Shared,
+    find: &FindLook,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     match prompt {
-        Waiting::Recorded(event, around) => render_event(event, around, at, shared, &find, window, cx),
+        Waiting::Recorded(event, around) => render_event(event, around, at, shared, find, window, cx),
         Waiting::Sending(sent, carried) => {
             let key = ItemKey::Prompt(sent.client_msg_id.clone());
-            let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find: &find, at, sent_by: None };
+            let text = Prompt { text: &sent.prompt.text, spoken: sent.prompt.spoken, find, at, sent_by: None };
             prompt_bubble(&key, text, carried, None, shared, window, cx)
         }
     }

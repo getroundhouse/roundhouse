@@ -124,6 +124,9 @@ impl Transcript {
 
     pub fn answer_approval(&mut self, approval_id: ApprovalId, decision: Decision, cx: &mut Context<Self>) {
         let id = self.session_id.clone();
+        if self.read_only {
+            return;
+        }
         let answering_id = approval_id.clone();
         let answering = self.hub.ask(SessionDecide { id, approval_id, decision });
         cx.spawn(async move |this, cx| {

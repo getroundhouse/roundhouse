@@ -193,6 +193,7 @@ pub(super) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
         .chain(sidebar_screens::SCREENS)
         .chain(super::add_project_screens::SCREENS)
         .chain(home_screens::SCREENS)
+        .chain(super::palette_screens::SCREENS)
         .chain(settings_screens::SCREENS)
         .chain(super::git_screens::SCREENS)
         .chain(super::git_app_screens::SCREENS)

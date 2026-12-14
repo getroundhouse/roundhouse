@@ -84,6 +84,11 @@ impl AppView {
         if let Some(rows) = home {
             return crate::home::page(self, rows, window, cx).into_any_element();
         }
+        if let Some(history) = &self.archived
+            && matches!(self.linking(), Linking::Ready | Linking::Connecting | Linking::Stopped(_))
+        {
+            return self.history_view(history, window, cx);
+        }
         match self.linking() {
             Linking::Connecting if self.pane_to_draw().is_none() => {
                 look::nothing_to_show("Connecting…").into_any_element()

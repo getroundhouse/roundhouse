@@ -3,6 +3,7 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext as _, Context, Entity, Pixels, Subscription, Task, Window, px};
 
+use super::Finding;
 use crate::transcript::Transcript;
 
 /// How long finding waits after a key, so a word isn't looked for a letter at a time.
@@ -42,8 +43,8 @@ impl Bar {
 
 impl Transcript {
     fn typed(&mut self, cx: &mut Context<Self>) {
-        let Some(finding) = &mut self.finding else { return };
-        finding.bar.waiting = Some(cx.spawn(async move |this, cx| {
+        let Some(Finding::Chat { bar, .. }) = &mut self.finding else { return };
+        bar.waiting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
             // Unless Enter has looked for it already.
             let _ = this.update(cx, |t, cx| {
@@ -55,16 +56,15 @@ impl Transcript {
     }
 
     pub(crate) fn typing(&self, cx: &gpui_kit::App) -> bool {
-        self.finding.as_ref().is_some_and(|finding| {
-            finding.query.as_ref().map_or("", |query| query.needle.query()) != finding.bar.query(cx)
-        })
+        let Some(Finding::Chat { bar, query }) = &self.finding else { return false };
+        query.as_ref().map_or("", |query| query.needle.query()) != bar.query(cx)
     }
 
     pub(crate) fn find_bar(&self, cx: &mut Context<Self>) -> Option<look::FindBar> {
-        let finding = self.finding.as_ref()?;
+        let Finding::Chat { bar, query } = self.finding.as_ref()? else { return None };
         let everything_held = self.log.holds_every_event();
-        let found = finding.query.as_ref().map(|query| query.found(everything_held));
-        let bar = look::find_bar(&finding.bar.input, found)
+        let found = query.as_ref().map(|query| query.found(everything_held));
+        let bar = look::find_bar(&bar.input, found)
             .clear_right(RIGHT)
             .on_step(cx.listener(|t, step: &look::FindStep, window, cx| {
                 t.find_next(*step == look::FindStep::Next, window, cx);

@@ -93,7 +93,7 @@ impl Transcript {
     }
 
     pub fn selected_end_in_sight(&self) -> Option<bool> {
-        self.selection.end_in(super::find::in_view(self.finding.is_some(), self.list.viewport()))
+        self.selection.end_in(super::find::in_view(self.find_bar_open(), self.list.viewport()))
     }
 
     pub fn kept_texts(&self) -> Vec<String> {

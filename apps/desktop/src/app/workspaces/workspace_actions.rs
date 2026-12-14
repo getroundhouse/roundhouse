@@ -18,6 +18,9 @@ use crate::workspace_pane::{OfHub, PaneEvent, WorkspacePane};
 impl AppView {
     pub(in super::super) fn make_selected_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.selected().cloned() else { return };
+        if self.archived.is_some() {
+            return;
+        }
         if !self.panes.contains_key(&id) {
             let (true, Some(shown)) = (self.is_connected(), self.records.in_workspace(&id)) else { return };
             // Only for one the sidebar lists, which one being archived is until it's gone.
@@ -46,6 +49,7 @@ impl AppView {
                     // while the app reconnects too.
                     if t.pane_to_draw().as_ref() == Some(pane) {
                         t.focus_pane(shown_id.clone(), window, cx);
+                        t.jump_when_ready(cx);
                     }
                 }
                 PaneEvent::Present(present) => t.present(cx, move |_, window, cx| present(window, cx)),
@@ -67,6 +71,7 @@ impl AppView {
         }
         self.read_on_screen(window.is_window_active(), cx);
         self.focus_pane(id, window, cx);
+        self.jump_when_ready(cx);
         cx.notify();
     }
 

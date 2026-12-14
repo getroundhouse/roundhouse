@@ -253,3 +253,83 @@ fn a_restored_chat_can_reuse_a_position_for_new_text() {
     assert!(find(&store, &query("apples")).hits.is_empty());
     assert_eq!(find(&store, &query("pears")).hits[0].position.seq, seq);
 }
+
+#[test]
+fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
+    use protocol::client::log::TranscriptPreview;
+    use protocol::model::Place;
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    store.add_project(&"other".into(), &"other".into(), "other", "/other", 0).unwrap();
+    let mut w = fixtures::workspace("old");
+    w.project_id = "other".into();
+    w.status = WorkspaceStatus::Archived;
+    w.archived_at_ms = Some(4);
+    store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/other"), None).unwrap();
+    let mut chat = idle_session(1);
+    chat.session.id = "closed".into();
+    chat.session.workspace_id = w.id.clone();
+    chat.session.closed_at_ms = Some(4);
+    store.insert_session(&chat, None).unwrap();
+    store
+        .seed_events(
+            &chat.session.id,
+            &[
+                (1, events::user_prompt("where?")),
+                (2, events::taken(Seq::new(1))),
+                (3, events::within("child", events::text("hidden", "in the sidebar"))),
+                (4, events::text("a", "in the sidebar")),
+                (5, reply("in the sidebar")),
+            ],
+        )
+        .unwrap();
+    store.seed_events(&"s".into(), &vec![(8, events::user_prompt("sidebar sidebar")); 33]).unwrap();
+    store.seed_events(&"s".into(), &[(9, EventBody::PromptDropped { prompt: Seq::new(1) })]).unwrap();
+    for text in ["si", "Sidebar"] {
+        let needle = query(text).needle().unwrap();
+        assert_eq!(find(&store, &query(text)).hits.len(), MOST_HITS);
+        let groups = store.transcript_groups(&needle).unwrap().groups;
+        assert_eq!(groups.len(), 2);
+        assert_eq!((groups[0].workspace.as_str(), groups[0].count, groups[1].count), ("old", 1, 32));
+        let ask = TranscriptPreview { workspace: w.id.clone(), query: text.into(), newest_ms: 5, offset: 0 };
+        let exchange = store.transcript_preview(&ask, &needle).unwrap().exchange.unwrap();
+        assert_eq!(exchange.chat, chat.session.id);
+        assert_eq!((exchange.seq, exchange.place), (Seq::new(4), Place::new(3)));
+        assert_eq!(exchange.prompt.as_deref(), Some("where?"));
+        assert_eq!(exchange.reply.as_deref(), Some("in the sidebar"));
+        let older = TranscriptPreview { workspace: "w".into(), newest_ms: 8, offset: 31, ..ask };
+        assert_eq!(store.transcript_preview(&older, &needle).unwrap().exchange.unwrap().place, Place::new(2));
+    }
+}
+
+#[test]
+fn the_preview_pairs_a_queued_prompt_with_the_turn_that_took_it() {
+    use protocol::client::log::TranscriptPreview;
+    use protocol::model::Place;
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    store
+        .seed_events(
+            &"s".into(),
+            &[
+                (1, events::user_prompt("first")),
+                (2, events::taken(Seq::new(1))),
+                (3, events::user_prompt("queued")),
+                (4, reply("first response")),
+                (5, events::taken(Seq::new(3))),
+                (6, events::user_prompt("waiting")),
+                (7, reply("second response")),
+            ],
+        )
+        .unwrap();
+    let preview = |text: &str| {
+        let ask = TranscriptPreview { workspace: "w".into(), query: text.into(), newest_ms: 7, offset: 0 };
+        store.transcript_preview(&ask, &query(text).needle().unwrap()).unwrap().exchange.unwrap()
+    };
+    assert_eq!(preview("first response").prompt.as_deref(), Some("first"));
+    assert!(preview("waiting").reply.is_none());
+    let queued = preview("queued");
+    assert_eq!((queued.seq, queued.place), (Seq::new(3), Place::new(3)));
+    assert_eq!(queued.reply.as_deref(), Some("second response"));
+    assert_eq!(preview("second response").prompt.as_deref(), Some("queued"));
+}

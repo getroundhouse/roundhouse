@@ -132,6 +132,8 @@ pub(crate) struct Spot {
 pub(crate) struct FindLook {
     needle: Option<Needle>,
     here: Option<Spot>,
+    /// A palette jump marks only the chosen text. Find in chat marks every matching text.
+    pub(crate) only_here: bool,
     found: RefCell<Seen>,
     reveal: Reveal,
     colors: MatchColors,
@@ -150,11 +152,15 @@ type Seen = HashMap<TextId, (usize, Rc<[Range<usize>]>)>;
 impl FindLook {
     pub(crate) fn new(needle: Option<Needle>, here: Option<Spot>, reveal: Reveal, colors: &look::Colors) -> Self {
         let colors = MatchColors { found: colors.found(), here: colors.found_here() };
-        Self { needle, here, found: RefCell::default(), reveal, colors }
+        Self { needle, here, only_here: false, found: RefCell::default(), reveal, colors }
     }
 
     fn nth_here(&self, id: &TextId) -> Option<usize> {
         self.here.as_ref().filter(|here| here.text == *id).map(|here| here.nth)
+    }
+
+    fn looks_in(&self, id: &TextId) -> bool {
+        self.needle.is_some() && (!self.only_here || self.nth_here(id).is_some())
     }
 
     pub(crate) fn marks(&self, id: &TextId, text: &str) -> Marks {
@@ -168,7 +174,7 @@ impl FindLook {
 
     /// Marks what's found in the text `id`, making the text only while something's being found.
     pub(crate) fn marks_of<'t>(&self, id: &TextId, text: impl FnOnce() -> Cow<'t, str>) -> Marks {
-        if self.needle.is_none() {
+        if !self.looks_in(id) {
             return Marks::default();
         }
         let text = text();
@@ -178,7 +184,7 @@ impl FindLook {
     /// No match runs from one leaf into the next. They're counted as one text, as find counts them, each leaf a line
     /// after the one before.
     pub(crate) fn marks_in_leaves(&self, id: &TextId, leaves: &[Leaf]) -> Vec<Marks> {
-        if self.needle.is_none() {
+        if !self.looks_in(id) {
             return Vec::new();
         }
         let shown = |leaf: &Leaf| leaf.shows().len();
@@ -330,6 +336,18 @@ mod tests {
             None,
             "another text's isn't"
         );
+    }
+
+    #[test]
+    fn a_palette_jump_marks_only_the_text_it_goes_to() {
+        let (mut look, id) = look("ab", Some(0));
+        let other = (ItemKey::Event(Seq::new(2), 0), Part::Output);
+        assert!(!look.marks(&other, "ab").is_empty());
+
+        look.only_here = true;
+
+        assert_eq!(look.marks(&id, "ab").here(), Some(0..2));
+        assert!(look.marks(&other, "ab").is_empty());
     }
 
     #[test]

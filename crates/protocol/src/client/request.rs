@@ -143,6 +143,10 @@ pub trait Client {
     fn session_compaction_list(request: log::SessionCompactionList) -> log::Compactions;
     #[call(stream = independent, retry = safe)]
     fn session_find(request: log::SessionFind) -> Found;
+    #[call(stream = independent, retry = safe)]
+    fn transcript_search(request: log::TranscriptSearch) -> log::TranscriptGroups;
+    #[call(stream = independent, retry = safe)]
+    fn transcript_preview(request: log::TranscriptPreview) -> log::Preview;
 
     #[call(stream = independent, retry = durable(client_request_id))]
     fn proposal_answer(request: proposals::ProposalAnswer) -> Proposal;

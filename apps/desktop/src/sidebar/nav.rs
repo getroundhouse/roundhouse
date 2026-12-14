@@ -27,8 +27,11 @@ pub(super) fn nav(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> 
                 .off(!can_create)
                 .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
         )
-        // Search isn't built, so it's only a place for it.
-        .child(item("search", IconName::Search, "Search", window, cx))
+        .child(
+            item("search", IconName::Search, "Search", window, cx)
+                .off(!app.is_connected())
+                .on_click(cx.listener(|t, _, window, cx| t.open_palette(true, window, cx))),
+        )
 }
 
 /// An item: a muted icon and label, chosen while what it opens is showing.

@@ -229,9 +229,9 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionCompactionList(log::SessionCompactionList { id }, reply) => {
             reply(log::Compactions { compactions: hub.session_compaction_list(id).await? })
         }
-        R::SessionFind(log::SessionFind { id, subagent, query }, reply) => {
-            reply(hub.session_find(id, subagent, &query).await?)
-        }
+        R::TranscriptSearch(ask, reply) => reply(hub.transcript_search(ask).await?),
+        R::TranscriptPreview(ask, reply) => reply(hub.transcript_preview(ask).await?),
+        R::SessionFind(ask, reply) => reply(hub.session_find(ask.id, ask.subagent, &ask.query).await?),
         R::SessionReadPlaces(
             log::SessionReadPlaces { id, subagent, from_place, limit, max_bytes, include_raw },
             reply,

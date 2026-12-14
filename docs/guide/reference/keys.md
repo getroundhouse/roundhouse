@@ -15,6 +15,19 @@ The app's keyboard shortcuts. They're written as a Mac's. On Windows and Linux, 
 | `Cmd-Shift-B` | Show or hide the sidebar of changes |
 | `Cmd-Shift-P` | Ask the agent for a pull request |
 
+## Search
+
+| Key | Action |
+|---|---|
+| `Cmd-K` | Find a workspace or run a command |
+| `>` | At the start of the query, show only commands |
+| `Cmd-Shift-F` | Search transcripts |
+| `Cmd-Enter` | Search transcripts for the text in the palette |
+| Up, Down | Select a result |
+| `Cmd-G`, `Cmd-Shift-G` | In transcript search, the next or previous matching message in this workspace |
+| Enter | Open the selection |
+| Escape | Back to the palette from transcript search, or close it if opened directly |
+
 ## Chats
 
 | Key | Action |

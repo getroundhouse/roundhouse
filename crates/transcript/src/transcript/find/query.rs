@@ -8,6 +8,7 @@ use client_core::{Search, Searched};
 use count::{At, Counts};
 use gpui_kit::{Context, Task, Window};
 use protocol::find::Needle;
+use protocol::model::Seq;
 
 use super::super::{Model, Transcript, TranscriptEvent};
 use super::{bar, count, stretch};
@@ -15,14 +16,21 @@ use crate::find::FindLook;
 use crate::reveal::Wanted;
 use crate::rows::{NEAR, found_in_row, rows_drawing, rows_to_count};
 
-pub(crate) struct Finding {
-    pub(super) bar: Bar,
-    /// `None` until something has been looked for.
-    pub(super) query: Option<Query>,
+pub(crate) enum Finding {
+    Chat {
+        bar: Bar,
+        query: Option<Box<Query>>,
+    },
+    /// A palette selection already identifies a message. Only its page needs to load.
+    Message {
+        seq: Seq,
+        row: usize,
+        pending: Option<Needle>,
+    },
 }
 
 /// Each is new, so nothing found for one typed before is kept.
-pub(super) struct Query {
+pub(crate) struct Query {
     pub(super) needle: Needle,
     pub(super) search: Search,
     pub(super) counts: Counts,
@@ -80,14 +88,18 @@ impl Query {
 impl Transcript {
     /// Opens the find bar, or brings focus back to it with what's in it selected.
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.finding.is_none() {
-            let bar = Bar::new(window, cx);
-            self.finding = Some(Finding { bar, query: None });
+        if !self.find_bar_open() {
+            self.clear_match();
+            self.finding = Some(Finding::Chat { bar: Bar::new(window, cx), query: None });
         }
-        if let Some(finding) = &self.finding {
-            finding.bar.focus(window, cx);
+        if let Some(Finding::Chat { bar, .. }) = &self.finding {
+            bar.focus(window, cx);
         }
         cx.notify();
+    }
+
+    pub(in crate::transcript) fn find_bar_open(&self) -> bool {
+        matches!(self.finding, Some(Finding::Chat { .. }))
     }
 
     pub fn is_finding(&self) -> bool {
@@ -95,13 +107,16 @@ impl Transcript {
     }
 
     pub fn find_says(&self) -> Option<String> {
-        let finding = self.finding.as_ref()?;
+        let Finding::Chat { query, .. } = self.finding.as_ref()? else { return None };
         let everything_held = self.log.holds_every_event();
-        Some(finding.query.as_ref().map_or_default(|query| query.found(everything_held).said()))
+        Some(query.as_ref().map_or_default(|query| query.found(everything_held).said()))
     }
 
     pub fn found_row(&self) -> Option<usize> {
-        self.query().and_then(|query| query.at).map(|at| at.row)
+        match self.finding.as_ref()? {
+            Finding::Chat { query, .. } => query.as_ref()?.at.map(|at| at.row),
+            Finding::Message { row, pending, .. } => pending.is_none().then_some(*row),
+        }
     }
 
     /// A call opened to show one stays open.
@@ -109,18 +124,22 @@ impl Transcript {
         if self.finding.take().is_none() {
             return;
         }
-        self.selection.reveal().done_with(Wanted::Match);
-        self.model.borrow_mut().find = Rc::default();
+        self.clear_match();
         cx.emit(TranscriptEvent::FindClosed);
         cx.notify();
     }
 
+    pub(super) fn clear_match(&self) {
+        self.selection.reveal().done_with(Wanted::Match);
+        self.model.borrow_mut().find = Rc::default();
+    }
+
     pub(crate) fn find_again(&mut self, cx: &mut Context<Self>) {
-        let Some(finding) = &mut self.finding else { return };
-        let needle = Needle::new(&finding.bar.query(cx)).ok();
+        let Some(Finding::Chat { bar, query }) = &mut self.finding else { return };
+        let needle = Needle::new(&bar.query(cx)).ok();
         let reveal = self.selection.reveal();
         reveal.done_with(Wanted::Match);
-        finding.query = needle.clone().map(|needle| Query::new(needle, &self.session));
+        *query = needle.clone().map(|needle| Box::new(Query::new(needle, &self.session)));
         self.model.borrow_mut().find = Rc::new(FindLook::new(needle.clone(), None, reveal.clone(), look::colors(cx)));
         if let Some(needle) = needle {
             let (found, rows) = held_to_count(&self.log, &needle);
@@ -134,7 +153,7 @@ impl Transcript {
 
     pub(crate) fn find_on_new_connection(&mut self) {
         let session = &self.session;
-        let Some(query) = self.finding.as_mut().and_then(|finding| finding.query.as_mut()) else { return };
+        let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
         if query.search.searched() == Searched::Failed {
             query.search = session.search(query.needle.clone(), NEAR);
         }
@@ -207,11 +226,13 @@ impl Transcript {
     }
 
     pub(super) fn query(&self) -> Option<&Query> {
-        self.finding.as_ref().and_then(|finding| finding.query.as_ref())
+        let Finding::Chat { query, .. } = self.finding.as_ref()? else { return None };
+        query.as_deref()
     }
 
     pub(super) fn query_mut(&mut self) -> Option<&mut Query> {
-        self.finding.as_mut().and_then(|finding| finding.query.as_mut())
+        let Finding::Chat { query, .. } = self.finding.as_mut()? else { return None };
+        query.as_deref_mut()
     }
 }
 

@@ -55,6 +55,7 @@ mod notifications;
 mod other_hubs;
 mod outline;
 mod pairing;
+mod palette;
 mod pickers;
 mod proposal_rounds;
 mod proposals;

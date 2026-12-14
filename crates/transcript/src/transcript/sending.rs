@@ -29,7 +29,7 @@ impl Transcript {
         refused: fn(String, Prompt<FileToSend>) -> TranscriptEvent,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !prompt.says_or_carries() {
+        if self.read_only || !prompt.says_or_carries() {
             return false;
         }
         let written = Written::new(prompt);
@@ -74,6 +74,9 @@ impl Transcript {
 
     /// What `Compact` asks. A refusal is a [`TranscriptEvent::Error`].
     pub fn compact(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         let id = self.session_id.clone();
         let asking =
             self.hub.ask(SessionCompact { id, client_msg_id: Some(client_core::new_message_id()), keeping: None });
@@ -88,6 +91,9 @@ impl Transcript {
     /// As the person's Stop on its line does, which the hub tells the agent of.
     /// A refusal says it couldn't stop the wait, for one told by its task, as that line calls it.
     pub fn stop_following(&mut self, follow: FollowId, told_by: ToldBy, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         let id = self.session_id.clone();
         let calling_off = self.hub.ask(SessionCallOffWait { id, wait: follow });
         let doing = match told_by {
@@ -104,6 +110,9 @@ impl Transcript {
     }
 
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         let id = self.session_id.clone();
         let stopping = self.hub.ask(SessionCancel { id });
         cx.spawn(async move |this, cx| {

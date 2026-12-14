@@ -10,6 +10,7 @@ pub(crate) struct Selection {
     showing: Option<WorkspaceId>,
     back: Vec<WorkspaceId>,
     forward: Vec<WorkspaceId>,
+    recent: Vec<WorkspaceId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,12 +24,22 @@ impl Selection {
         self.showing.as_ref()
     }
 
+    pub(super) fn recent(&self) -> &[WorkspaceId] {
+        &self.recent
+    }
+
+    fn left(recent: &mut Vec<WorkspaceId>, from: &WorkspaceId) {
+        recent.retain(|id| id != from);
+        push(recent, from.clone());
+    }
+
     /// What Back had come back from is forgotten, as a browser forgets it once a link is followed.
     pub(crate) fn choose(&mut self, to: WorkspaceId) {
         if self.showing.as_ref() == Some(&to) {
             return;
         }
         if let Some(from) = self.showing.replace(to) {
+            Self::left(&mut self.recent, &from);
             push(&mut self.back, from);
         }
         self.forward.clear();
@@ -48,6 +59,7 @@ impl Selection {
         while let Some(id) = from.pop() {
             if can_go_to(&id, self.showing.as_ref(), &can_show) {
                 if let Some(left) = self.showing.replace(id) {
+                    Self::left(&mut self.recent, &left);
                     push(to, left);
                 }
                 return true;

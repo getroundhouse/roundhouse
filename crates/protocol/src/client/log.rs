@@ -143,3 +143,50 @@ mod tests {
         assert_eq!(ReadLimit { events: 10, bytes: 10 }.cut(failing), Err("broken"));
     }
 }
+
+/// One count per workspace on this hub. The desktop filters these against its project and archive records.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptSearch {
+    pub query: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptGroups {
+    pub groups: Vec<TranscriptGroup>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptGroup {
+    pub workspace: crate::model::WorkspaceId,
+    pub count: u64,
+    pub newest_ms: i64,
+}
+
+/// Count messages newest first within this workspace, starting at zero.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TranscriptPreview {
+    pub query: String,
+    pub workspace: crate::model::WorkspaceId,
+    pub newest_ms: i64,
+    pub offset: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    /// A prompt can have been dropped since the search.
+    pub exchange: Option<Exchange>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Exchange {
+    pub chat: SessionId,
+    /// The prompt or assistant event to show. A prompt keeps its identity when the agent takes it.
+    pub seq: Seq,
+    /// Where to load that event. A queued prompt can be drawn on a different page.
+    pub place: Place,
+    pub at_ms: i64,
+    pub prompt: Option<String>,
+    pub from_agent: bool,
+    pub reply: Option<String>,
+    pub matched_reply: bool,
+}

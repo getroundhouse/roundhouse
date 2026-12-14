@@ -2,12 +2,14 @@ use std::rc::Rc;
 
 use client_core::session_log::Row;
 use gpui_kit::{Bounds, Context, Pixels, Window, point, size};
+use protocol::find::Needle;
+use protocol::model::{Place, Seq};
 
 use super::count::At;
-use super::is_loaded;
+use super::{Finding, is_loaded};
 use crate::find::{FindLook, Spot};
 use crate::reveal::Wanted;
-use crate::rows::found_in_row;
+use crate::rows::{Found, found_in_message, found_in_row};
 use crate::texts::Of;
 use crate::transcript::Transcript;
 
@@ -15,7 +17,7 @@ impl Transcript {
     /// With the bar closed, it opens it. With typing not yet looked for, it looks for it now, and shows the first
     /// match.
     pub fn find_next(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.finding.is_none() {
+        if !self.find_bar_open() {
             return self.open_find(window, cx);
         }
         if self.typing(cx) {
@@ -43,7 +45,43 @@ impl Transcript {
         cx.notify();
     }
 
+    /// Load the message itself first. A prompt can be taken pages later, even after the preview
+    /// opened, so the chat decides where to show it.
+    pub fn go_to_message(&mut self, seq: Seq, place: Place, text: &str, cx: &mut Context<Self>) {
+        let Some(row) = client_core::session_log::Position::of_place(place).row() else { return };
+        let Ok(needle) = Needle::new(text) else { return };
+        self.clear_match();
+        self.finding = Some(Finding::Message { seq, row, pending: Some(needle) });
+        self.go_on(cx);
+        cx.notify();
+    }
+
     pub(crate) fn go_on(&mut self, cx: &mut Context<Self>) {
+        if let Some(Finding::Message { seq, row, pending }) = &mut self.finding {
+            if pending.is_none() || self.log.row_count() == 0 {
+                return;
+            }
+            let Row::Event(event) = self.log.row(*row) else {
+                self.list.go_to_row(*row);
+                return;
+            };
+            if event.seq != *seq {
+                self.finding = None;
+                return;
+            }
+            let Some(target) = self.log.row_drawing(*seq) else { return };
+            self.list.go_to_row(target);
+            if target != self.log.row_count() && !is_loaded(&self.log, target) {
+                return;
+            }
+            *row = target;
+            let Some(needle) = pending.take() else { return };
+            let texts = found_in_message(&self.log, &self.model.borrow(), &needle, event);
+            if let Some(found) = texts.first() {
+                self.reveal_match(target, found, 0, needle, cx);
+            }
+            return;
+        }
         let Some(at) = self.query().and_then(|query| query.going_to) else { return };
         if is_loaded(&self.log, at.row) {
             self.show(at, cx);
@@ -51,15 +89,14 @@ impl Transcript {
     }
 
     fn show(&mut self, at: At, cx: &mut Context<Self>) {
-        let Some(finding) = &mut self.finding else { return };
-        let Some(query) = &mut finding.query else { return };
+        let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
         query.going_to = None;
         let needle = query.needle.clone();
         let texts = {
             let m = self.model.borrow();
             found_in_row(&self.log, &m, &needle, at.row)
         };
-        let spots: Vec<(&crate::rows::Found, usize)> =
+        let spots: Vec<(&Found, usize)> =
             texts.iter().flat_map(|found| (0..found.matches).map(move |nth| (found, nth))).collect();
         // The row draws a different number of matches now that it's loaded, such as when it was counted from a stretch
         // that didn't have a subagent's work in it.
@@ -75,6 +112,10 @@ impl Transcript {
             }
         }
         let Some((found, nth)) = spots.get(at.nth).copied() else { return };
+        self.reveal_match(at.row, found, nth, needle, cx);
+    }
+
+    fn reveal_match(&mut self, row: usize, found: &Found, nth: usize, needle: Needle, cx: &mut Context<Self>) {
         let spot = Spot { text: found.id.clone(), nth };
         let reveal = self.selection.reveal().clone();
         {
@@ -82,14 +123,18 @@ impl Transcript {
             for (key, fold) in &found.opens {
                 m.folds.choose(key.clone(), *fold, true);
             }
-            m.find = Rc::new(FindLook::new(Some(needle), Some(spot), reveal.clone(), look::colors(cx)));
+            let mut find = FindLook::new(Some(needle), Some(spot), reveal.clone(), look::colors(cx));
+            find.only_here = matches!(self.finding, Some(Finding::Message { .. }));
+            m.find = Rc::new(find);
         }
         // What it opened makes its row taller.
-        self.list.out_of_date(at.row..at.row + 1);
+        self.list.out_of_date(row..row + 1);
         // What scrolls the chat goes to its row first, if it doesn't show, as the next frame starts.
-        if let Row::Event(event) = self.log.row(at.row) {
-            reveal.want(Wanted::Match, Of::Event(event.seq));
-        }
+        let of = match self.log.row(row) {
+            Row::Event(event) => Of::Event(event.seq),
+            Row::Unloaded => Of::Tail,
+        };
+        reveal.want(Wanted::Match, of);
         cx.notify();
     }
 }

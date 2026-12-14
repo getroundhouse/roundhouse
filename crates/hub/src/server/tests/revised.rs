@@ -158,6 +158,8 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::Prompts(_)
         | C::Compactions(_)
         | C::Found(_)
+        | C::TranscriptGroups(_)
+        | C::Preview(_)
         | C::PromptRecorded(_)
         | C::PromptSent(PromptSent::Recorded { .. } | PromptSent::Unknown)
         | C::Attachment(_)

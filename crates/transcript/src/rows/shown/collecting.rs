@@ -24,12 +24,14 @@ pub(crate) struct Found {
 /// In the order it draws them. A row whose event is drawn in another's, such as a call's result, draws none itself,
 /// and one that settled a prompt draws the prompt.
 pub(crate) fn of_row(log: &SessionLog, m: &Model, needle: &Needle, ix: usize) -> Vec<Found> {
+    let Row::Event(event) = log.row(ix) else { return Vec::new() };
+    let Some(event) = drawn_in_row(log, event) else { return Vec::new() };
+    in_message(log, m, needle, event)
+}
+
+/// The palette can also point to a recorded prompt still waiting at the end of the chat.
+pub(crate) fn in_message(log: &SessionLog, m: &Model, needle: &Needle, event: &SessionEvent) -> Vec<Found> {
     let mut gather = Gather { needle, found: Vec::new(), opens: Vec::new() };
-    if ix >= log.row_count() {
-        return gather.found;
-    }
-    let Row::Event(event) = log.row(ix) else { return gather.found };
-    let Some(event) = drawn_in_row(log, event) else { return gather.found };
     let around = Around::read_as(log, m, event.seq, &event.body, Opening::All);
     of_event(event, &around, &mut gather);
     gather.found

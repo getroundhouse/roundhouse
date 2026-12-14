@@ -40,7 +40,7 @@ pub(super) fn scan_sql() -> String {
     format!(
         "SELECT {}, {} FROM workspaces w JOIN sessions s ON s.workspace_id=w.id
          CROSS JOIN events e INDEXED BY events_by_kind ON e.session_id=s.id
-         WHERE w.project_id=?1 AND (?2 IS NULL OR w.id=?2) AND (?3 IS NULL OR s.id=?3)
+         WHERE (?1 IS NULL OR w.project_id=?1) AND (?2 IS NULL OR w.id=?2) AND (?3 IS NULL OR s.id=?3)
            AND e.kind IN ('user_prompt','turn_ended') AND e.subagent IS NULL",
         MessageColumns::LIST,
         Scope::LIST
@@ -52,7 +52,7 @@ pub(super) fn candidates_sql() -> String {
         "SELECT {}, {} FROM transcript_grams JOIN transcript_messages m ON m.id=transcript_grams.rowid
          JOIN sessions s ON s.id=m.chat JOIN workspaces w ON w.id=s.workspace_id
          JOIN events e ON e.session_id=m.chat AND e.seq=m.seq
-         WHERE w.project_id=?1 AND (?2 IS NULL OR w.id=?2) AND transcript_grams MATCH ?3",
+         WHERE (?1 IS NULL OR w.project_id=?1) AND (?2 IS NULL OR w.id=?2) AND transcript_grams MATCH ?3",
         MessageColumns::LIST,
         Scope::LIST
     )
@@ -61,22 +61,15 @@ pub(super) fn candidates_sql() -> String {
 impl Search<'_> {
     fn read(&self, conn: &mut Connection, terms: Option<&str>) -> rusqlite::Result<TranscriptMatches> {
         let tx = conn.transaction()?;
-        let scope = Scope::at(MessageColumns::COUNT);
         let mut hits = Hits::new();
-        let sql = if terms.is_some() { candidates_sql() } else { scan_sql() };
-        let mut stmt = tx.prepare_cached(&sql)?;
-        let mut rows = stmt.query(params![
-            self.project.as_str(),
-            self.ask.workspace.as_ref().map(WorkspaceId::as_str),
-            terms.or_else(|| self.ask.chat.as_ref().map(SessionId::as_str))
-        ])?;
-        while let Some(row) = rows.next()? {
-            if let Some(message) = Message::read(row)? {
-                let chat = SessionId::from(row.at::<String>(scope.chat)?);
-                let workspace = WorkspaceId::from(row.at::<String>(scope.workspace)?);
-                self.consider(&tx, &workspace, &chat, &message, &mut hits)?;
-            }
-        }
+        messages(
+            &tx,
+            Some(self.project),
+            self.ask.workspace.as_ref(),
+            self.ask.chat.as_ref(),
+            terms,
+            |workspace, chat, message| self.consider(&tx, &workspace, &chat, &message, &mut hits),
+        )?;
         let earlier = hits.len() > MOST_HITS;
         let mut hits: Vec<_> = hits.into_values().rev().take(MOST_HITS).collect();
         for hit in &mut hits {
@@ -129,7 +122,33 @@ impl Search<'_> {
     }
 }
 
-fn dropped(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<bool> {
+pub(super) fn messages(
+    conn: &Connection,
+    project: Option<&ProjectId>,
+    workspace: Option<&WorkspaceId>,
+    chat: Option<&SessionId>,
+    terms: Option<&str>,
+    mut visit: impl FnMut(WorkspaceId, SessionId, Message) -> rusqlite::Result<()>,
+) -> rusqlite::Result<()> {
+    let scope = Scope::at(MessageColumns::COUNT);
+    let sql = if terms.is_some() { candidates_sql() } else { scan_sql() };
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let mut rows = stmt.query(params![
+        project.map(ProjectId::as_str),
+        workspace.map(WorkspaceId::as_str),
+        terms.or_else(|| chat.map(SessionId::as_str))
+    ])?;
+    while let Some(row) = rows.next()? {
+        if let Some(message) = Message::read(row)? {
+            let chat = SessionId::from(row.at::<String>(scope.chat)?);
+            let workspace = WorkspaceId::from(row.at::<String>(scope.workspace)?);
+            visit(workspace, chat, message)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn dropped(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<bool> {
     conn.prepare_cached(
         "SELECT EXISTS(SELECT 1 FROM events WHERE session_id=?1 AND kind='prompt_dropped'
                        AND seq>?2 AND json_extract(body,'$.prompt')=?2)",
@@ -146,7 +165,7 @@ fn context(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<Seq> {
     .query_row(params![p.chat.as_str(), seq_column(p.seq)], |row| Ok(seq_of(row, OneValue)?.next()))
 }
 
-fn snippet(text: &str, range: Range<usize>) -> String {
+pub(super) fn snippet(text: &str, range: Range<usize>) -> String {
     let start = text[..range.start].char_indices().rev().nth(99).map_or(0, |(i, _)| i);
     let end = text[range.end..].char_indices().nth(100).map_or(text.len(), |(i, _)| range.end + i);
     let left = if start > 0 { "…" } else { "" };

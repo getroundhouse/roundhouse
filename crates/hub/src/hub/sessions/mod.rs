@@ -13,6 +13,7 @@ use super::Hub;
 mod tests;
 
 mod creating;
+mod search;
 mod session_calls;
 mod telling;
 pub(super) use session_calls::Sessions;

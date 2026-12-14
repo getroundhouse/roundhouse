@@ -94,7 +94,7 @@ impl ArchiveFilter {
 
     /// One still being made isn't listed, since there's nothing to open yet. One being archived is listed as it was
     /// until it's gone, and one being restored until it's back.
-    pub(super) fn lists(self, status: WorkspaceStatus) -> bool {
+    pub(crate) fn lists(self, status: WorkspaceStatus) -> bool {
         use ArchiveFilter::{Hide, Only, Show};
         use WorkspaceStatus::{Archived, Archiving, Creating, Ready, Restoring, Unknown};
         match (self, status) {

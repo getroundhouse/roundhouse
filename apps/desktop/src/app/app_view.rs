@@ -111,18 +111,23 @@ pub struct AppView {
     /// A chat to show once its workspace's pane is made, so the pane shows it from the start rather than reading
     /// another first.
     pub(super) chat_to_show: Option<(WorkspaceId, SessionId, Option<client_ui::LinkedProposal>)>,
+    pub(super) archived: Option<super::archived::History>,
+    pub(super) jump: Option<super::archived::Jump>,
     /// Starting the hub's service, until its hub listens, so Start can't be pressed twice.
     pub(super) starting_service: Option<Task<()>>,
 }
 
 impl AppView {
-    pub fn new(hub: HubSource, checkout: Option<Checkout>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
-        window.focus(&focus, cx);
+    fn observe_window(window: &mut Window, cx: &mut Context<Self>) {
         Self::observe_the_app(cx);
         Self::observe_activation(window, cx);
         quitting::ask_first(window, cx);
-        let tool_sign_in = Self::tool_sign_in(cx);
+    }
+
+    pub fn new(hub: HubSource, checkout: Option<Checkout>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self::observe_window(window, cx);
         let link = Link::start(hub.clone());
         let linked = link.hub();
         let mut this = Self {
@@ -157,7 +162,7 @@ impl AppView {
             focus,
             settings: None,
             settings_focus: cx.focus_handle(),
-            tool_sign_in,
+            tool_sign_in: Self::tool_sign_in(cx),
             window: window.window_handle(),
             following: None,
             update_question: None,
@@ -173,6 +178,8 @@ impl AppView {
             menus_say: None,
             telling: notifying::Telling::default(),
             chat_to_show: None,
+            archived: None,
+            jump: None,
             starting_service: None,
         };
         quitting::wait_for(&this.linked, cx);

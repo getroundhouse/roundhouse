@@ -40,7 +40,7 @@ impl Render for Transcript {
         let line_text = LineText::new(window, cx);
         let row = self.frame_rows(line_text.clone(), cx);
         let room_under = crate::rows::room_under(&self.model.borrow());
-        let (log, rows, finding) = (self.log.clone(), self.list.row_count(), self.finding.is_some());
+        let (log, rows, finding) = (self.log.clone(), self.list.row_count(), self.find_bar_open());
         let rows = Rows {
             draw: move |ix, window: &mut Window, cx: &mut App| row(ix, window, cx),
             want: move |rows: std::ops::Range<usize>, unfetched: Option<usize>| {

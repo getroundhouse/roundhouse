@@ -11,6 +11,7 @@ On the left. It lists your projects, each with its workspaces under it.
 | Part | What it is |
 |---|---|
 | Hub switcher | The selected machine and its connection status; choose another saved hub or connect one |
+| Search | [Search prompts and replies](../guides/search.md) across this hub |
 | Home | Shows every workspace in one list, in place of the workspace |
 | Create | Opens the new-workspace dialog, as `Cmd-N` does |
 | Add project | Adds a [project](projects.md) with repositories from GitHub or, on this computer’s hub, local git folders |
