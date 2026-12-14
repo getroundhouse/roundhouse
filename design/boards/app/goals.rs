@@ -1,6 +1,7 @@
 // A chat’s goal above the composer and in the transcript.
 use board::prelude::*;
 use client_ui::on_boards::{GoalCard, GoalView};
+use transcript::on_boards::{GoalOutcome, GoalProgress, Placement};
 
 fn heading(id: &str, width: u16, view: GoalView) -> Part {
     stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::goal_heading(view))])
@@ -123,6 +124,92 @@ fn phone_cards(_: Combination, _: Width) -> Part {
     ])
 }
 
+fn record(id: &str, outcome: GoalOutcome, open: bool, width: u16) -> Part {
+    stack()
+        .width(width)
+        .fill(Color::pane())
+        .ink(Color::text())
+        .of([frame(id, transcript::on_boards::goal_history(outcome, open))])
+}
+
+fn examples(outcome: GoalOutcome, width: u16) -> Part {
+    stack()
+        .gap(Space::XXLarge)
+        .of([record("line", outcome, false, width), part("Opened in place").of([record("details", outcome, true, width)])])
+}
+
+fn history(width: u16) -> Part {
+    across()
+        .id("goal-history")
+        .pad(Space::XLarge)
+        .gap(Space::XXLarge)
+        .align(Align::Start)
+        .fill(Color::pane())
+        .ink(Color::text())
+        .of([
+            part("After Resume").of([reuse("resume", examples(GoalOutcome::Resumed, width))]),
+            part("After Clear").of([reuse("clear", examples(GoalOutcome::Cleared, width))]),
+        ])
+}
+
+fn outcomes() -> Part {
+    section("Back at the original reply").id("outcomes").of([
+        says("Once Codex confirms Resume or Clear, leave a searchable line under the reply that explained the block. Remove the actions and the shortcut above the composer. Keep your place in the chat."),
+        history(580),
+        says("Open the line to read the objective and usage as they were when work stopped. Later work changes only the current totals."),
+        says("Show how long the wait lasted only when both times are known. A later message alone tells us nothing about whether someone resumed or cleared a goal."),
+        part("When the wait is unknown").of([across()
+            .id("untimed")
+            .pad(Space::XLarge)
+            .gap(Space::XXLarge)
+            .align(Align::Start)
+            .fill(Color::pane())
+            .ink(Color::text())
+            .of([
+                record("resumed", GoalOutcome::ResumedWithoutTime, false, 580),
+                record("cleared", GoalOutcome::ClearedWithoutTime, false, 580),
+            ])]),
+    ])
+}
+
+fn phone(_: Combination, _: Width) -> Part {
+    history(346)
+}
+
+fn exchange(id: &str, next: GoalProgress) -> Part {
+    stack()
+        .id(id)
+        .width(896)
+        .pad(Space::XLarge)
+        .fill(Color::pane())
+        .ink(Color::text())
+        .of([reuse(id, frame("conversation", transcript::on_boards::goal_thread(next)))])
+}
+
+fn continuation() -> Part {
+    section("After you resume").id("later").of([
+        says("The first stop stays with its reply. Only a new block can ask for help. Goal met keeps its own green card with the final totals."),
+        across().gap(Space::XXLarge).align(Align::Start).of([
+            part("Work stops again").of([exchange("twice", GoalProgress::BlockedAgain)]),
+            part("Codex reaches the goal").of([exchange("reached", GoalProgress::Finished)]),
+        ]),
+    ])
+}
+
+fn window() -> Part {
+    holder("window", transcript::on_boards::approval_window()).of([
+        screen("goal-blocked").window().cut(0, 0, 2208, 860),
+        holder("chat", transcript::on_boards::approval_chat(Placement::InChat, 60)).of([
+            screen("goal-blocked").window().cut(561, 80, 944, 60),
+            stack()
+                .width(896)
+                .pad_x(Space::Large)
+                .of([frame("exchange", transcript::on_boards::goal_thread(GoalProgress::Finished))]),
+            screen("goal-blocked").window().cut(569, 678, 928, 182),
+        ]),
+    ])
+}
+
 pub fn goals() -> Board {
     board("Goals in a chat").status(Status::Ready).of([
         says("Set an outcome once and let Codex keep working until it can verify the result or needs you."),
@@ -132,6 +219,9 @@ pub fn goals() -> Board {
         opened(),
         waiting(),
         blocked(),
+        outcomes(),
+        continuation(),
+        section("In the workspace").id("workspace").of([window()]),
         section("Goal met").id("finished").of([
             says("Keep the same goal icon. When Codex verifies the outcome, use satin green with the same highlight as the copper in Set goal."),
             across().gap(Space::XXLarge).align(Align::Start).of([
@@ -147,6 +237,8 @@ pub fn goals() -> Board {
             says("The goal travels with the chat. Tap the line for its details, or the pause or play button to act directly."),
             each([Combination::PHONE]).down([Width::Compact]).draws(small),
             each([Combination::PHONE]).down([Width::Compact]).draws(phone_cards),
+            says("Tap the line to read the details. The original card has actions only while the goal needs help."),
+            each([Combination::PHONE]).down([Width::Compact]).draws(phone),
         ]),
     ])
 }
