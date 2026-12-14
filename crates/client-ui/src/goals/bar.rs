@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use client_core::goals::{exhausted, objective};
 use client_core::records::Snapshot;
 use protocol::capability::turns::{Goal, GoalStatus};
@@ -10,6 +13,7 @@ pub struct Bar {
     pub(crate) offered: bool,
     pub(crate) unsupported: Option<client_core::Round>,
     pub(crate) open: bool,
+    pub(crate) held: Rc<Cell<bool>>,
     pub(crate) pending: Option<GoalChange>,
     pub(crate) failed: Option<GoalChange>,
 }
@@ -48,7 +52,8 @@ impl Bar {
         };
         if changed {
             self.failed = None;
-            self.open = goal.is_some_and(|g| g.status != GoalStatus::Active);
+            self.held.set(false);
+            self.open = goal.is_some_and(|g| !matches!(g.status, GoalStatus::Active | GoalStatus::Blocked));
         }
         self.goal = goal.cloned();
         true

@@ -1,6 +1,7 @@
 // A chat’s goal above the composer and in the transcript.
 use board::prelude::*;
-use client_ui::on_boards::{GoalCard, GoalView};
+use client_ui::CardLocation;
+use client_ui::on_boards::{GoalCard, GoalPlace, GoalView};
 use transcript::on_boards::{GoalOutcome, GoalProgress, Placement};
 
 fn heading(id: &str, width: u16, view: GoalView) -> Part {
@@ -85,25 +86,28 @@ fn waiting() -> Part {
     ])
 }
 
-fn review(id: &str, width: u16) -> Part {
-    stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::review_blocked_goal())])
+fn controls(id: &str, width: u16, place: GoalPlace) -> Part {
+    stack()
+        .width(width)
+        .fill(Color::pane())
+        .ink(Color::text())
+        .of([frame(id, client_ui::on_boards::blocked_controls(place))])
 }
 
 fn blocked() -> Part {
     section("When a goal is blocked").id("blocked-goal").of([
-        says("Put the goal below the reply that explains what Codex needs. Leave the composer free for a follow-up. Resume goal brings the running goal back above the composer."),
-        across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Below the reply").of([
-                card("blocked", 848, GoalCard::Blocked),
-                says("Show time and tokens for the whole goal beside the actions. Include a token limit only when Codex reports one."),
-            ]),
-            part("When the card scrolls out of view").of([
-                review("blocked-review", 848),
-                says("Show Review above the composer only while the card is out of sight. Review returns to the card and its reply."),
-            ]),
+        says("Keep Clear goal and Resume goal in reach. The compact row and the full card share the same satin soft amber icon and actions."),
+        grid(2).gap(Space::XXLarge).align(Align::Start).of([
+            part("Before the reply").of([controls("before", 896, GoalPlace::Unlinked)]),
+            part("Opened above the composer").of([controls("expanded", 896, GoalPlace::Expanded)]),
+            part("Below the reply").of([card("blocked", 848, GoalCard::Blocked)]),
+            part("After a follow-up").of([controls("blocked-review", 896, GoalPlace::Away(CardLocation::Above))]),
+            part("Reading earlier messages").of([controls("below", 554, GoalPlace::Away(CardLocation::Below))]),
         ]),
-        says("Use the same satin soft amber goal icon on the card and beside Review. The heading stays in the regular text colour."),
-        says("When the reply is unknown, keep the same icon and heading above the composer without a Review shortcut."),
+        says("Until the reply can be located, the chevron opens the card here. Keep it here while open or while a button is pressed."),
+        says("Show one card below the reply. Keep the actions at the bottom edge if they would be cut off there. When the card scrolls away, show the compact row above the composer."),
+        says("The arrow before Clear goal points to the card. Jump to goal card brings the card and reply into view and leaves the draft alone. Clear goal and Resume goal work in place."),
+        says("Show time and tokens for the whole goal on the card. Include a token limit only when Codex reports one."),
     ])
 }
 
@@ -119,7 +123,10 @@ fn small(_: Combination, _: Width) -> Part {
 fn phone_cards(_: Combination, _: Width) -> Part {
     across().gap(Space::XXLarge).align(Align::Start).of([
         part("Needs help").of([card("blocked", 346, GoalCard::Blocked)]),
-        part("Out of view").of([review("blocked-review", 370)]),
+        part("Before the reply").of([controls("before", 343, GoalPlace::Unlinked)]),
+        part("Opened here").of([controls("expanded", 370, GoalPlace::Expanded)]),
+        part("Out of view").of([controls("blocked-review", 370, GoalPlace::Away(CardLocation::Above))]),
+        part("Narrow phone").of([controls("below", 343, GoalPlace::Away(CardLocation::Below))]),
         part("Goal met").of([card("met", 346, GoalCard::Met)]),
     ])
 }
@@ -154,7 +161,7 @@ fn history(width: u16) -> Part {
 
 fn outcomes() -> Part {
     section("Back at the original reply").id("outcomes").of([
-        says("Once Codex confirms Resume or Clear, leave a searchable line under the reply that explained the block. Remove the actions and the shortcut above the composer. Keep your place in the chat."),
+        says("Once Codex confirms Resume or Clear, leave a searchable line under the reply that explained the block. Remove the controls above the composer. Keep your place in the chat."),
         history(580),
         says("Open the line to read the objective and usage as they were when work stopped. Later work changes only the current totals."),
         says("Show how long the wait lasted only when both times are known. A later message alone tells us nothing about whether someone resumed or cleared a goal."),

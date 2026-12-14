@@ -1,4 +1,4 @@
-//! The composer, transcript card and Review shortcut share a goal's title and icon at either size.
+//! The composer, transcript card and compact row share a goal's title and icon at either size.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Icon;

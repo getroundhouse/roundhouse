@@ -267,6 +267,12 @@ pub(super) fn blocked_goal() -> TestHub {
     idle_with_goal(chats::blocked_goal())
 }
 
+pub(super) fn goal_before_reply() -> TestHub {
+    let (_, mut goal) = chats::blocked_goal();
+    goal.reply = None;
+    with_goal(working(), Some(goal))
+}
+
 pub(super) fn goal_to_review() -> TestHub {
     idle_with_goal(chats::goal_to_review())
 }

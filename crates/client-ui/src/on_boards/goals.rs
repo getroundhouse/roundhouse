@@ -93,16 +93,30 @@ fn blocked(objective: &'static str) -> Blocked {
 pub fn goal_card(state: GoalCard) -> Undecided {
     Undecided::new(move |window, cx| {
         let card = match state {
-            GoalCard::Blocked => blocked(CHECK).draw(|_, _, _| {}, window, cx),
-            GoalCard::BlockedAgain => blocked(OBJECTIVE).draw(|_, _, _| {}, window, cx),
+            GoalCard::Blocked => blocked(CHECK).draw(|_, _, _| {}, |_| {}, window, cx),
+            GoalCard::BlockedAgain => blocked(OBJECTIVE).draw(|_, _, _| {}, |_| {}, window, cx),
             GoalCard::Met => goals::met(CHECK, Usage { tokens: 18_720, budget: None, seconds: Some(849) }, window, cx),
         };
         card.into_any_element()
     })
 }
 
-pub fn review_blocked_goal() -> Undecided {
-    Undecided::new(|window, cx| {
-        blocked(CHECK).review(crate::CardLocation::Below, window, cx).in_card().into_any_element()
+#[derive(Clone, Copy)]
+pub enum GoalPlace {
+    Unlinked,
+    Expanded,
+    Away(crate::CardLocation),
+}
+
+pub fn blocked_controls(place: GoalPlace) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let goal = Blocked::new(OBJECTIVE, Usage { tokens: 8420, budget: None, seconds: Some(372) }, false);
+        let card = match place {
+            GoalPlace::Away(location) => goal.away(location, |_, _, _| {}, window, cx).in_card(),
+            GoalPlace::Unlinked | GoalPlace::Expanded => {
+                goal.here(matches!(place, GoalPlace::Expanded), |_, _, _| {}, window, cx)
+            }
+        };
+        card.into_any_element()
     })
 }
