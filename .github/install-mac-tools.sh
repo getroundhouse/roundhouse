@@ -1,22 +1,8 @@
 #!/usr/bin/env bash
-# Installs the pinned Rust, Zig and nextest toolchains for CI's macos job.
+# Installs Rust and Zig for builds on the self-hosted Mac. CI also pins nextest for its tests.
 # Everything lands under $RUSTUP_HOME, $CARGO_HOME, ~/.local/share/zig and ~/.local/bin, which homelab-ci-action maps
 # onto the sticky disk, so warm runs skip every download.
 set -euo pipefail
-
-# The versions CI pins, read from where Renovate raises them.
-pinned() {
-  local value
-  value="$(sed -n "s/^ *$1: *\([0-9][0-9.]*\)\$/\1/p" "$2")"
-  if [ "$(printf '%s\n' "$value" | grep -c .)" -ne 1 ]; then
-    echo "error: $2 doesn't pin $1 once" >&2
-    exit 1
-  fi
-  echo "$value"
-}
-
-zig_version="$(pinned version .github/actions/zig/action.yml)"
-nextest_version="${NEXTEST_VERSION:-$(pinned NEXTEST_VERSION .github/workflows/ci.yml)}"
 
 cargo_bin="${CARGO_HOME:-$HOME/.cargo}/bin"
 local_bin="$HOME/.local/bin"
@@ -32,6 +18,7 @@ rustup toolchain install --no-self-update
 
 # Zig, which builds Ghostty's terminal core. The checksum comes from ziglang.org's index of the same releases, so it
 # catches a broken download rather than a forged one.
+zig_version="$(tools/ci/pinned-zig.sh version)"
 if [ "$(zig version 2>/dev/null)" != "$zig_version" ]; then
   release="$(curl -fsSL --retry 3 https://ziglang.org/download/index.json | jq -c --arg v "$zig_version" '.[$v]["aarch64-macos"]')"
   if [ "$release" = null ]; then
@@ -54,6 +41,7 @@ if [ "$(zig version 2>/dev/null)" != "$zig_version" ]; then
 fi
 
 # nextest, installed into $CARGO_HOME/bin so it persists on the sticky disk.
-if ! grep -q "^cargo-nextest $nextest_version " <<<"$(cargo nextest --version 2>/dev/null)"; then
-  curl -fsSL --retry 3 "https://get.nexte.st/$nextest_version/mac" | tar -xzf - -C "$cargo_bin"
+if [ -n "${NEXTEST_VERSION:-}" ] &&
+  ! grep -q "^cargo-nextest $NEXTEST_VERSION " <<<"$(cargo nextest --version 2>/dev/null)"; then
+  curl -fsSL --retry 3 "https://get.nexte.st/$NEXTEST_VERSION/mac" | tar -xzf - -C "$cargo_bin"
 fi

@@ -4,7 +4,11 @@ Run `node --test tools/ci/changes.test.mjs` to exercise the job selection in [ci
 
 ## What a refresh buys
 
-Count PR and merge group jobs completed per hour while both VMs have work waiting. Count each main build against the two slots, including a failed build. Check queue waits at the median and 95th percentile, since main has priority.
+Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
+
+Count [Release's `build-macos`](../../.github/workflows/release.yml) jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+
+The two jobs keep separate disks. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 
 - Two VMs give 7,200 slot seconds per hour. Subtract the time spent refreshing main and divide by the **mean** occupancy of a PR or merge group to estimate capacity. Include startup and teardown. GitHub's job time alone misses both.
 - A refresh pays for itself when the time it saves across jobs that use it exceeds its full occupancy. Count jobs from the time the new disk becomes available. A queued job can check out code older than the disk.
