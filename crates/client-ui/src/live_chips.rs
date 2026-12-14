@@ -5,7 +5,7 @@ use client_core::follows::Subject;
 use client_core::records::Snapshot;
 use gpui_kit::{App, ElementId, SharedString};
 use look::{ChipKind, ChipSize, Signal, Work};
-use protocol::model::{SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ProposalId, SessionId, WorkspaceId, WorkspaceStatus};
 
 use crate::{chat_signal, recorded_work, workspace_signal};
 
@@ -14,6 +14,13 @@ use crate::{chat_signal, recorded_work, workspace_signal};
 pub enum Destination {
     Workspace(WorkspaceId),
     Chat(WorkspaceId, SessionId),
+    Proposal(WorkspaceId, SessionId, LinkedProposal),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedProposal {
+    pub id: ProposalId,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +93,10 @@ impl LiveChip {
     /// Its title, as the chip shows it.
     pub fn name(&self) -> &SharedString {
         &self.name
+    }
+
+    pub(super) fn inline(&self) -> look::Chip {
+        look::chip(ChipKind::WorkspaceOrChat, ChipSize::Small, self.name.clone()).doing(self.signal, self.work)
     }
 
     pub fn chip(&self, id: ElementId, go: impl Fn(Destination, &mut App) + 'static) -> look::Chip {

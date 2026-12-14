@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
 use client_core::records::{Snapshot, Tie};
-use client_core::{GithubView, RecordsFeed};
-use gpui_kit::App;
+use client_core::{ChipKey, ChipView, RecordsFeed};
+use gpui_kit::{App, ElementId};
 use parking_lot::Mutex;
+use protocol::link::Link;
 use protocol::model::{Observed, PullRequestNumber, ReferenceAsk, ReferenceSaid, WorkspaceId};
 
 use super::book::Book;
+use super::roundhouse::Resolved;
+use crate::Destination;
 
 /// What draws something, such as a transcript's row, which is told when what it drew changes.
 pub trait Waiter: Copy + PartialEq + Send + Sync + 'static {}
@@ -26,9 +29,9 @@ impl<W> Clone for References<W> {
 struct Shared<W> {
     /// Whose repository a chip names a reference in by only its number.
     workspace: WorkspaceId,
-    known: Mutex<Book<W>>,
+    known: Mutex<Books<W>>,
     records: Mutex<Option<RecordsFeed>>,
-    github: Mutex<Option<GithubView>>,
+    chips: Mutex<Option<ChipView>>,
     heard_from: Mutex<Option<Snapshot>>,
     changed: Changed<W>,
     /// Whether what draws a reference is in sight, since one can be drawn out of sight, as a row is when it's drawn
@@ -37,9 +40,15 @@ struct Shared<W> {
     go_to: GoTo,
 }
 
+struct Books<W> {
+    github: Book<W, ReferenceAsk, ReferenceSaid>,
+    local: Book<W, Link, Resolved>,
+    settling: bool,
+}
+
 type Changed<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 type InSight<W> = Box<dyn Fn(&W, &App) -> bool + Send + Sync>;
-type GoTo = Box<dyn Fn(WorkspaceId, &mut App) + Send + Sync>;
+type GoTo = Box<dyn Fn(Destination, &mut App) + Send + Sync>;
 
 impl<W: Waiter> References<W> {
     /// `changed` redraws what drew those whose word from the hub changed, and `go_to` shows a workspace, as a card's
@@ -47,14 +56,14 @@ impl<W: Waiter> References<W> {
     pub fn new(
         workspace: WorkspaceId,
         changed: impl Fn(Vec<W>, &mut App) + Send + Sync + 'static,
-        go_to: impl Fn(WorkspaceId, &mut App) + Send + Sync + 'static,
+        go_to: impl Fn(Destination, &mut App) + Send + Sync + 'static,
         in_sight: impl Fn(&W, &App) -> bool + Send + Sync + 'static,
     ) -> Self {
         Self(Arc::new(Shared {
             workspace,
-            known: Mutex::new(Book::new()),
+            known: Mutex::new(Books { github: Book::new(), local: Book::new(), settling: false }),
             records: Mutex::new(None),
-            github: Mutex::new(None),
+            chips: Mutex::new(None),
             heard_from: Mutex::new(None),
             changed: Box::new(changed),
             go_to: Box::new(go_to),
@@ -69,11 +78,24 @@ impl<W: Waiter> References<W> {
     /// `None` until the hub has said. What's drawn in a frame is what's shown once it's drawn.
     pub fn read(&self, ask: &ReferenceAsk, drawer: W, cx: &mut App) -> Option<ReferenceSaid> {
         let said = self.snapshot().and_then(|records| said(&records, ask));
-        let (said, first) = self.0.known.lock().drawn(ask, drawer, said);
-        if first {
-            self.settle_after(cx);
-        }
+        let said = self.0.known.lock().github.drawn(ask, drawer, said);
+        self.drawing(cx);
         said
+    }
+
+    pub fn inline(&self, link: &Link, words: &str, id: ElementId, drawer: W, cx: &mut App) -> Option<look::Chip> {
+        let resolved = self.snapshot().and_then(|records| Resolved::read(&records, link));
+        let chip = self.0.known.lock().local.drawn(link, drawer, resolved);
+        self.drawing(cx);
+        chip.map(|chip| chip.draw(id, words))
+    }
+
+    pub fn open(&self, link: &Link, cx: &mut App) {
+        if let Some(records) = self.snapshot()
+            && let Some(target) = Resolved::read(&records, link).and_then(Resolved::destination)
+        {
+            (self.0.go_to)(target, cx);
+        }
     }
 
     /// Tells what drew each that changed once the update this is called in is done, since what drew it may be in it.
@@ -81,7 +103,14 @@ impl<W: Waiter> References<W> {
         let earlier = self.0.heard_from.lock().replace(records.clone());
         let since = earlier.as_ref().map(|earlier| records.changes_since(earlier));
         let changed = |ask: &ReferenceAsk| since.as_ref().is_none_or(|since| since.reference_said(ask));
-        let drawers = self.0.known.lock().heard(|ask| changed(ask).then(|| said(records, ask)).flatten());
+        let mut known = self.0.known.lock();
+        let mut drawers = known.github.heard(|ask| changed(ask).then(|| said(records, ask)).flatten());
+        for drawer in known.local.heard(|link| Resolved::read(records, link)) {
+            if !drawers.contains(&drawer) {
+                drawers.push(drawer);
+            }
+        }
+        drop(known);
         if drawers.is_empty() {
             return;
         }
@@ -102,16 +131,18 @@ impl<W: Waiter> References<W> {
     pub fn set_shown(&self, shown: bool) -> bool {
         let (again, hides) = {
             let mut known = self.0.known.lock();
-            let again = shown && known.hidden;
-            known.hidden = !shown;
-            let hides = !shown && !known.shown.is_empty();
+            let again = shown && known.github.hidden;
+            known.github.hidden = !shown;
+            known.local.hidden = !shown;
+            let hides = !shown && (!known.github.shown.is_empty() || !known.local.shown.is_empty());
             if hides {
-                known.shown.clear();
+                known.github.shown.clear();
+                known.local.shown.clear();
             }
             (again, hides)
         };
         // Apart from the book's lock, as hearing from the hub takes them the other way round.
-        if hides && let Some(view) = &*self.0.github.lock() {
+        if hides && let Some(view) = &*self.0.chips.lock() {
             view.show(Vec::new());
         }
         again
@@ -121,12 +152,23 @@ impl<W: Waiter> References<W> {
         let references = self.clone();
         cx.defer(move |cx| {
             let in_sight = |by: &W| (references.0.in_sight)(by, cx);
-            let Some(shown) = references.0.known.lock().settled(in_sight) else { return };
-            let mut github = references.0.github.lock();
-            if github.is_none() {
-                *github = references.0.records.lock().as_ref().map(|records| records.github().view());
+            let mut known = references.0.known.lock();
+            known.settling = false;
+            let github = known.github.settled(in_sight);
+            let local = known.local.settled(in_sight);
+            if github.is_none() && local.is_none() {
+                return;
             }
-            if let Some(view) = &*github {
+            let mut shown: Vec<_> = known.github.shown.iter().cloned().map(ChipKey::Github).collect();
+            shown.extend(known.local.shown.iter().filter_map(|link| {
+                if let Link::Proposal(id) = link { Some(ChipKey::Proposal(id.clone())) } else { None }
+            }));
+            drop(known);
+            let mut chips = references.0.chips.lock();
+            if chips.is_none() && !shown.is_empty() {
+                *chips = references.0.records.lock().as_ref().map(|records| records.chips().view());
+            }
+            if let Some(view) = &*chips {
                 view.show(shown);
             }
         });
@@ -148,7 +190,7 @@ impl<W: Waiter> References<W> {
     }
 
     pub(super) fn go_to(&self, id: WorkspaceId, cx: &mut App) {
-        (self.0.go_to)(id, cx);
+        (self.0.go_to)(Destination::Workspace(id), cx);
     }
 
     fn snapshot(&self) -> Option<Snapshot> {

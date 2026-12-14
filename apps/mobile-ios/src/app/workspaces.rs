@@ -114,7 +114,7 @@ impl MobileApp {
     pub(super) fn open_workspace(
         &mut self,
         id: &WorkspaceId,
-        requested: Option<&SessionId>,
+        requested: Option<(&SessionId, Option<&client_ui::LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -123,7 +123,7 @@ impl MobileApp {
         let records = hub.feed.snapshot();
         let Some(workspace) = records.workspace(id).cloned() else { return };
         let session = match requested {
-            Some(chat) => {
+            Some((chat, _)) => {
                 let Some(chat) = records.session(chat) else { return };
                 Some(chat)
             }
@@ -131,6 +131,9 @@ impl MobileApp {
         }
         .cloned();
         let chat = cx.new(|cx| ChatView::new(workspace, session, hub, window, cx));
+        if let Some((id, Some(proposal))) = requested {
+            chat.update(cx, |chat, cx| chat.open_linked_proposal(id.clone(), proposal.clone(), cx));
+        }
         self.open_chat(chat, window, cx);
     }
 }

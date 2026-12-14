@@ -28,7 +28,7 @@ mod workspace_menu;
 mod workspace_popover;
 
 pub use composer_tray::{StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, steps_tray};
-pub use live_chips::{Destination, LiveChip};
+pub use live_chips::{Destination, LinkedProposal, LiveChip};
 pub use model_lookup::{FollowedModels, ModelCheck};
 pub use model_picker::{Picked, model_label, model_picker};
 pub use needs_updating::{NeedsUpdating, needs_updating};

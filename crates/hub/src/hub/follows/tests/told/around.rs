@@ -54,7 +54,7 @@ async fn news_waits_for_the_persons_answer_to_what_the_agent_asked_and_comes_aft
         assert_eq!(body["happened"], "checks_failed");
         assert_eq!(body["ended"], false);
         assert_eq!(body["pull_request"], 7);
-        assert_eq!(body["follow"], protocol::link::Link::Follow(follow.id.clone()).to_string());
+        assert_eq!(body["follow_id"], follow.id.as_str());
         Some("the news")
     });
     assert_eq!(order, ["the answer", "the news"]);

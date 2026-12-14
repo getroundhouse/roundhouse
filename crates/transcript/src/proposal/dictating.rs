@@ -13,6 +13,9 @@ impl ProposalView {
     /// Sets whether it's in sight, which is in front, in a workspace that's showing.
     pub fn set_in_sight(&mut self, in_sight: bool, cx: &mut Context<Self>) {
         self.in_sight = in_sight;
+        if self.references.set_shown(in_sight) {
+            cx.notify();
+        }
         self.follow_dictation(cx);
     }
 

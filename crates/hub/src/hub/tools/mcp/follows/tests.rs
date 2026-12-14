@@ -3,7 +3,7 @@ use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, FollowUntil, P
 use protocol::worker::FollowAnswer;
 use serde_json::{Value, json};
 
-use super::calls::{FOLLOW, definitions, linked};
+use super::calls::{FOLLOW, definitions, follow_id};
 use super::said::{started, stopped};
 
 fn number(n: u64) -> PullRequestNumber {
@@ -48,21 +48,20 @@ fn following_checks_the_schema_and_uses_the_post_key_when_the_cli_omits_its_call
 }
 
 #[test]
-fn stopping_takes_only_a_follows_link_and_says_which_kind_it_takes() {
-    let link = |written: &str| linked(&params(&json!({ "follow": written })));
-
-    assert_eq!(link("roundhouse://follow/f1"), Ok("f1".into()));
-    assert_eq!(link(" ROUNDHOUSE://follow/f1 "), Ok("f1".into()), "as a URL's scheme is read");
-    for wrong in ["f1", "roundhouse://chat/c1", "roundhouse://follow/", "https://github.com/o/r/pull/7"] {
-        let refused = link(wrong).unwrap_err();
-        assert!(refused.contains("It takes a follow's link, roundhouse://follow/ and its ID"), "{wrong}: {refused}");
+fn stopping_takes_only_the_follow_id() {
+    assert_eq!(follow_id(&params(&json!({"follow_id":"f1"}))), Ok("f1".into()));
+    for invalid in [
+        json!({"follow":"roundhouse://follow/f1"}),
+        json!({"follow_id":"roundhouse://follow/f1"}),
+        json!({"follow_id":"  "}),
+        json!({"follow_id":"f1","and":1}),
+    ] {
+        assert!(follow_id(&params(&invalid)).is_err(), "{invalid}");
     }
-    assert!(link("roundhouse://chat/c1").unwrap_err().contains("it's a link to a chat."));
-    assert!(linked(&params(&json!({ "follow": "roundhouse://follow/f1", "and": 1 }))).is_err());
 }
 
 #[test]
-fn starting_says_its_link_until_what_and_the_problems_it_wont_tell_with_where_they_stand() {
+fn starting_says_its_id_until_what_and_the_problems_it_wont_tell_with_where_they_stand() {
     let mut follow = following();
     let watch = pull_requests_of_mut(&mut follow).watch.as_mut().unwrap();
     watch.snapshot.pull_requests.push(pull_request(6));
@@ -75,7 +74,7 @@ fn starting_says_its_link_until_what_and_the_problems_it_wont_tell_with_where_th
 
     assert!(!said.is_error);
     let body = said.structured.unwrap();
-    assert_eq!(body["follow"], "roundhouse://follow/f1");
+    assert_eq!(body["follow_id"], "f1");
     assert_eq!(body["ended"], false);
     assert_eq!(body["change"], "started");
     assert_eq!(body["requested"], json!([7]));
@@ -98,7 +97,7 @@ fn following_again_says_the_chat_already_was_and_what_changed() {
         let body = started(&FollowAnswer { follow: following(), already: Vec::new(), earlier: Some(earlier) })
             .structured
             .unwrap();
-        assert_eq!(body["follow"], "roundhouse://follow/f1");
+        assert_eq!(body["follow_id"], "f1");
         assert_eq!(body["previous_until"], json!(earlier));
         assert_eq!(body["change"], change);
         assert_eq!(body["until"], "required_checks");
@@ -136,7 +135,7 @@ fn stopping_says_it_stopped_or_how_it_had_already() {
 
     let cancelled = stop(ended(FollowEnd::Cancelled));
     assert_eq!(cancelled["already_ended"], false);
-    assert_eq!(cancelled["follow"], "roundhouse://follow/f1");
+    assert_eq!(cancelled["follow_id"], "f1");
     assert_eq!(cancelled["pull_requests"], json!([7]));
     let expired = stop(ended(FollowEnd::TimedOut));
     assert_eq!(expired["already_ended"], true);
@@ -149,7 +148,7 @@ fn stopping_says_it_stopped_or_how_it_had_already() {
     for how in [FollowEnd::Cancelled, FollowEnd::PromptTaken] {
         let receipt = stop(start(how));
         assert_eq!(receipt["workspace"], "roundhouse://workspace/w-lisbon");
-        assert_eq!(receipt["follow"], "roundhouse://follow/f-1");
+        assert_eq!(receipt["follow_id"], "f-1");
         assert_eq!(receipt["already_ended"], how != FollowEnd::Cancelled);
         assert_eq!(receipt["end_reason"], json!(how));
     }

@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use protocol::link::Link;
 use protocol::model::{ClientMessageId, Follow, FollowNews, QueueIntent, QueuedPrompt, Session, SessionId, ToldBy};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, params};
@@ -89,10 +88,10 @@ pub(super) fn tell_end_on(tx: &Connection, follow: &Follow, told: &mut Told) -> 
 pub(crate) fn prompt(follow: &Follow, told: &mut Told, news: FollowNews) -> QueuedPrompt {
     told.count += 1;
     let client_msg_id = ClientMessageId::from(format!("follow:{}:{}", follow.id, told.count));
-    let link = Link::Follow(follow.id.clone());
+    let id = &follow.id;
     let text = match news.ends_it() {
-        Some(true) => format!("{}, which ended {link}.", news.said()),
-        Some(false) | None => format!("{} ({link}).", news.said()),
+        Some(true) => format!("{}, which ended follow {id}.", news.said()),
+        Some(false) | None => format!("{} (follow {id}).", news.said()),
     };
     let from = PromptFrom::Follow { follow: follow.id.clone(), news };
     QueuedPrompt { intent: Some(QueueIntent::HUB), client_msg_id, prompt: Prompt::new(text), from, compaction: None }
@@ -114,8 +113,8 @@ mod tests {
         let ended = prompt(&follow, &mut told, FollowNews::Closed { pull_request: seven });
 
         assert_eq!((first.client_msg_id.as_str(), ended.client_msg_id.as_str()), ("follow:f:1", "follow:f:2"));
-        assert_eq!(first.prompt.text, "#7's checks failed: build, test (roundhouse://follow/f).");
-        assert_eq!(ended.prompt.text, "#7 was closed, which ended roundhouse://follow/f.");
+        assert_eq!(first.prompt.text, "#7's checks failed: build, test (follow f).");
+        assert_eq!(ended.prompt.text, "#7 was closed, which ended follow f.");
         assert!(!first.from.is_person());
         assert_eq!(told.count, 2);
     }
@@ -124,7 +123,7 @@ mod tests {
     fn tells(news: FollowNews, said: &str) {
         let follow = protocol::fixtures::start_follow("f-1", "w-lisbon");
         let told = prompt(&follow, &mut Told::default(), news).prompt.text;
-        assert_eq!(told, format!("{said}, which ended roundhouse://follow/f-1."));
+        assert_eq!(told, format!("{said}, which ended follow f-1."));
     }
 
     #[test]

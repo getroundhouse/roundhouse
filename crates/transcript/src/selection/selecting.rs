@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use client_ui::references::{References, Waiter};
 use geometry::Geometry;
 use gpui_kit::base::TextSelection;
 use gpui_kit::base::input::{Copy, SelectAll};
@@ -13,6 +14,7 @@ use gpui_kit::{
 };
 use look::motion::ScrollingOn;
 use places::{copied, line_around, selected, word_around};
+use protocol::link::Link;
 
 use super::keys::Keyed;
 use super::{Paging, geometry, places};
@@ -54,6 +56,8 @@ pub(super) enum Unit {
     Paragraph,
 }
 
+type OpenLink = Arc<dyn Fn(&Link, &mut App) + Send + Sync>;
+
 /// The selection in one transcript. Cheap to clone.
 #[derive(Clone)]
 pub(crate) struct Selection {
@@ -64,6 +68,7 @@ pub(crate) struct Selection {
     pub(super) reveal: Reveal,
     pub(super) paging: Paging,
     pub(crate) file_links: Option<crate::FileLinks>,
+    roundhouse: Option<OpenLink>,
 }
 
 #[derive(Default)]
@@ -120,7 +125,14 @@ impl Selection {
             reveal: Reveal::default(),
             paging: Paging::default(),
             file_links: None,
+            roundhouse: None,
         }
+    }
+
+    pub(crate) fn with_links<W: Waiter>(mut self, references: &References<W>) -> Self {
+        let links = references.clone();
+        self.roundhouse = Some(Arc::new(move |link, cx| links.open(link, cx)));
+        self
     }
 
     /// The end of what's selected that a key moved, or the match Find is showing.
@@ -194,6 +206,7 @@ impl Selection {
     pub(crate) fn on_link(&self) -> impl Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static {
         let any = self.inner.borrow().any.clone();
         let files = self.file_links.clone();
+        let roundhouse = self.roundhouse.clone();
         move |url, click, _, cx| {
             let opens = match click {
                 ClickEvent::Mouse(click) => matches!(click.up.button, MouseButton::Left | MouseButton::Middle),
@@ -201,6 +214,14 @@ impl Selection {
                 ClickEvent::Touch(tap) => !tap.long_press,
             };
             if opens && !any.load(Ordering::Relaxed) {
+                if Link::uses_scheme(url) {
+                    if let Some(open) = &roundhouse
+                        && let Ok(link) = url.parse()
+                    {
+                        open(&link, cx);
+                    }
+                    return;
+                }
                 match &files {
                     Some(files) => files.follow(url, cx),
                     None => cx.open_url(url),

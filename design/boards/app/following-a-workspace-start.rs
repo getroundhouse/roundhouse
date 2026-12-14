@@ -205,7 +205,7 @@ fn gone(_: Combination, width: Width) -> Part {
                 frame(
                     "base",
                     transcript::call_line("base", Lucide::AppWindow, "Couldn’t create")
-                        .chip(look::on_boards::unresolved_chip(ChipSize::Regular, "lisbon"))
+                        .chip(look::unresolved_chip(ChipSize::Regular, "lisbon"))
                         .summary("Branch parser-fixes was not found.")
                         .opens(false),
                 ),
@@ -216,7 +216,7 @@ fn gone(_: Combination, width: Width) -> Part {
             pane(width).of([frame(
                 "restart",
                 transcript::call_line("restart", Lucide::AppWindow, "Couldn’t create")
-                    .chip(look::on_boards::unresolved_chip(ChipSize::Regular, "lisbon"))
+                    .chip(look::unresolved_chip(ChipSize::Regular, "lisbon"))
                     .set_apart("hub restarted")
                     .opens(false),
             )]),

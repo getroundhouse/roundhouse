@@ -23,8 +23,8 @@ async fn the_persons_stop_ends_a_follow_and_its_agent_hears_of_it_once() {
     let after = following.hears().await;
 
     assert_eq!((heard, after), (vec![news(&follow, 1)], Vec::new()));
-    let link = format!("roundhouse://follow/{}", follow.id);
-    assert_eq!(following.said(), [format!("The person stopped following #7, which ended {link}.")]);
+    let id = follow.id.as_str();
+    assert_eq!(following.said(), [format!("The person stopped following #7, which ended follow {id}.")]);
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::CalledOffByPerson));
 }
 
@@ -90,8 +90,8 @@ async fn a_followed_pull_request_github_no_longer_has_ends_the_follow_as_gone_to
 
     assert_eq!(unseen, (vec![news(&follow, 1)], None), "goes on");
     assert_eq!((gone, following.hears().await), (vec![news(&follow, 2)], Vec::new()));
-    let link = format!("roundhouse://follow/{}", follow.id);
-    assert_eq!(following.said()[1], format!("#7 is gone from GitHub, which ended {link}."));
+    let id = follow.id.as_str();
+    assert_eq!(following.said()[1], format!("#7 is gone from GitHub, which ended follow {id}."));
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::NoPullRequest));
 }
 
@@ -158,8 +158,8 @@ async fn closing_a_chat_stops_its_follow_and_its_agent_hears_of_it_if_it_goes_on
 
     assert_eq!(kept, (vec![news(&follow, 1)], Vec::new()), "kept for it, and not sent");
     assert_eq!(following.hears().await, [news(&follow, 1)]);
-    let link = format!("roundhouse://follow/{}", follow.id);
-    assert_eq!(following.said(), [format!("The person stopped following #7, which ended {link}.")]);
+    let id = follow.id.as_str();
+    assert_eq!(following.said(), [format!("The person stopped following #7, which ended follow {id}.")]);
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::CalledOffByPerson));
 }
 
@@ -181,7 +181,7 @@ async fn archiving_stops_a_follow_and_its_agent_hears_of_it_if_it_goes_on_after_
     assert!(archived.is_err(), "{archived:?}");
     assert_eq!(kept, (vec![news(&follow, 1)], Vec::new()), "kept for it, and not sent");
     assert_eq!(following.hears().await, [news(&follow, 1)]);
-    let link = format!("roundhouse://follow/{}", follow.id);
-    assert_eq!(following.said(), [format!("The person stopped following #7, which ended {link}.")]);
+    let id = follow.id.as_str();
+    assert_eq!(following.said(), [format!("The person stopped following #7, which ended follow {id}.")]);
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::CalledOffByPerson));
 }

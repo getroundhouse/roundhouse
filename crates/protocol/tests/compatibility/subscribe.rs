@@ -39,6 +39,7 @@ fn subscribing_at_every_level_keeps_its_form() {
             ),
             start(9, Subject::Terminal { id: "t".into() }),
             start(10, Subject::Reference { reference }),
+            start(11, Subject::Proposal { id: "p".into() }),
         ],
     };
 
@@ -53,7 +54,8 @@ fn subscribing_at_every_level_keeps_its_form() {
             r#"{"subscription_id":7,"level":"session","id":"s","from":{"by":"place","subagent":"a","place":3}},"#,
             r#"{"subscription_id":8,"level":"session","id":"s","from":{"by":"place","place":4}},"#,
             r#"{"subscription_id":9,"level":"terminal","id":"t"},"#,
-            r#"{"subscription_id":10,"level":"reference","reference":{"repository":"o/r","number":41}}]}"#
+            r#"{"subscription_id":10,"level":"reference","reference":{"repository":"o/r","number":41}},"#,
+            r#"{"subscription_id":11,"level":"proposal","id":"p"}]}"#
         ),
     );
     keeps_its_form(&ClientRequest::Subscribe(Subscribe::default()), r#"{"method":"subscribe"}"#);
@@ -126,6 +128,28 @@ fn where_each_level_stands_keeps_its_form() {
     let newer =
         frame::decode::<HubFrame>(br#"{"frame":"listed","subscription_id":4,"listed":{"level":"galaxy","rev":1}}"#);
     assert_eq!(newer.unwrap(), HubFrame::Listed { subscription_id: 4, listed: Listed::Unknown });
+}
+
+#[test]
+fn a_proposal_chip_reads_a_summary_or_a_confirmed_absence() {
+    use protocol::client::listed::{ProposalListing, ProposalStanding, ProposalSummary};
+    let frame = |summary| HubFrame::Listed {
+        subscription_id: 11,
+        listed: Listed::Proposal(ProposalListing { id: "p".into(), summary, rev: Rev::new(7) }),
+    };
+    let summary =
+        ProposalSummary { session_id: "s".into(), title: "Signals".into(), standing: ProposalStanding::Waiting };
+    keeps_its_form(
+        &frame(Some(summary)),
+        concat!(
+            r#"{"frame":"listed","subscription_id":11,"listed":{"level":"proposal","id":"p","#,
+            r#""summary":{"session_id":"s","title":"Signals","standing":"waiting"},"rev":7}}"#
+        ),
+    );
+    keeps_its_form(
+        &frame(None),
+        r#"{"frame":"listed","subscription_id":11,"listed":{"level":"proposal","id":"p","summary":null,"rev":7}}"#,
+    );
 }
 
 fn workspace_listed() -> WorkspaceObservations {

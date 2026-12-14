@@ -51,10 +51,6 @@ pub(super) fn link(kind: &str) -> Value {
     json!({"type":"string", "pattern":format!("^roundhouse://{kind}/{ID}$")})
 }
 
-pub(super) fn in_chat(kind: &str) -> Value {
-    link(&format!("chat/{ID}/{kind}"))
-}
-
 pub(super) fn until() -> Value {
     choices(&["done", "checks", "required_checks", "all_checks", "merged", "unknown"])
 }

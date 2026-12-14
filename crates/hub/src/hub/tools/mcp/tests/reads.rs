@@ -32,8 +32,8 @@ async fn wrong_links_and_invalid_windows_are_refused() {
     let server = Server::new();
     for (name, args, code) in [
         ("get_chat", json!({"turns":1}), "unexpected_input"),
-        ("get_workspace", json!({"workspace":"roundhouse://follow/f"}), "wrong_link_kind"),
-        ("get_chat", json!({"chat":"roundhouse://chat/s/question/a"}), "wrong_link_kind"),
+        ("get_workspace", json!({"workspace":"roundhouse://proposal/p"}), "wrong_link_kind"),
+        ("get_chat", json!({"chat":"roundhouse://chat/s/question/a"}), "invalid_link"),
         ("search_transcript", json!({}), "invalid_input"),
         ("search_transcript", json!({"query":"    "}), "invalid_input"),
         ("search_transcript", json!({"query":"x".repeat(1001)}), "invalid_input"),

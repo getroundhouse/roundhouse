@@ -1,9 +1,12 @@
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use protocol::client::listed::{ReferenceObservations, SessionRecords, WorkspaceObservations};
+use protocol::client::listed::{ProposalListing, ReferenceObservations, SessionRecords, WorkspaceObservations};
 use protocol::client::{HubNotice, ObservationNotice, RecordNotice};
-use protocol::model::{Level, Observation, Proposal, Record, RecordKey, Records, ReplyHeard, Rev, SessionId, Subagent};
+use protocol::model::{
+    Level, Observation, Proposal, ProposalId, Record, RecordKey, Records, ReplyHeard, Rev, SessionId, Subagent,
+};
 
 use super::by_revision::ByRevision;
 use super::of_session::BySession;
@@ -23,6 +26,8 @@ pub struct HubRecords {
     /// Made when a view next looks after a change.
     pub(super) shown: OnceCell<Arc<Listed>>,
     pub(super) shown_observations: OnceCell<Arc<ObservationsListed>>,
+    proposal_listings: ByRevision<ProposalListing>,
+    shown_proposals: OnceCell<Arc<HashMap<ProposalId, Arc<ProposalListing>>>>,
     pub(super) agents: Arc<Agents>,
 }
 
@@ -160,6 +165,7 @@ impl HubRecords {
                 Level::Hub
                 | Level::Session { .. }
                 | Level::Terminal { .. }
+                | Level::Proposal { .. }
                 | Level::Reference { .. }
                 | Level::Unknown => None,
             });
@@ -172,6 +178,13 @@ impl HubRecords {
             self.proposals.listed(),
             self.replies_heard.listed(),
             self.agents.clone(),
+            self.shown_proposals
+                .get_or_init(|| {
+                    Arc::new(
+                        self.proposal_listings.held.iter().map(|(id, kept)| (id.clone(), kept.copy.clone())).collect(),
+                    )
+                })
+                .clone(),
         )
     }
 
@@ -212,6 +225,13 @@ impl HubRecords {
     /// Lets go of the observations held only through `level`, since nothing tells the client of them once it stops
     /// following it.
     pub(crate) fn let_go_of(&mut self, level: &Level) -> bool {
+        if matches!(level, Level::Proposal { .. }) {
+            let changed = self.proposal_listings.let_go(level);
+            if changed {
+                self.shown_proposals.take();
+            }
+            return changed;
+        }
         let changed = self.observations.let_go(level);
         if changed {
             self.shown_observations.take();
@@ -226,6 +246,15 @@ impl HubRecords {
         let changed = self.observations.apply_list(&level, rev, observations, &mut self.taken);
         if changed {
             self.shown_observations.take();
+        }
+        changed
+    }
+
+    pub(crate) fn apply_proposal_listing(&mut self, listed: ProposalListing) -> bool {
+        let level = Level::Proposal { id: listed.id.clone() };
+        let changed = self.proposal_listings.apply_list(&level, listed.rev, [listed], &mut self.taken);
+        if changed {
+            self.shown_proposals.take();
         }
         changed
     }
@@ -247,6 +276,7 @@ impl HubRecords {
         self.observations.connected_again(&mut self.taken);
         self.subagents.connected_again();
         self.proposals.connected_again();
+        self.proposal_listings.connected_again(&mut self.taken);
         self.replies_heard.connected_again();
     }
 

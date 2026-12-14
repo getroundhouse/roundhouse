@@ -195,16 +195,16 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     read_github(&github, &client, &workspace.id);
     let events = wait_for_turn_end(&client, &chat.id, 3);
 
-    let link = format!("roundhouse://follow/{}", follow.id);
+    let id = follow.id.as_str();
     let receipt = serde_json::from_str::<Value>(&said).unwrap();
-    assert_eq!(receipt["follow"], link);
+    assert_eq!(receipt["follow_id"], id);
     assert_eq!(receipt["until"], "required_checks");
     assert_eq!(receipt["ended"], false);
     assert_eq!((follow.told_by, following.status), (ToldBy::Queue, SessionStatus::Idle), "answered with no task");
     assert!(following.background_tasks.is_empty());
     let each_once = [
-        (format!("#7's checks failed: checks ({link})."), 1),
-        (format!("The required checks passed on #7, which ended {link}."), 1),
+        (format!("#7's checks failed: checks (follow {id})."), 1),
+        (format!("The required checks passed on #7, which ended follow {id}."), 1),
     ];
     assert_eq!(told(&events), each_once);
     let open: Vec<_> = carried_on.follows.iter().map(|open| &open.id).collect();
@@ -226,27 +226,27 @@ fn an_agent_whose_follow_the_person_stops_is_told_so() {
     let events = wait_for_turn_end(&client, &chat.id, 2);
 
     assert_eq!(stopped.follows, [], "the follow is over at once");
-    let link = format!("roundhouse://follow/{}", follow.id);
-    assert_eq!(told(&events), [(format!("The person stopped following #7, which ended {link}."), 1)]);
+    let id = follow.id.as_str();
+    assert_eq!(told(&events), [(format!("The person stopped following #7, which ended follow {id}."), 1)]);
     wait_for_status(&client, &chat.id, SessionStatus::Idle);
 }
 
 #[test]
-fn an_agent_stopping_its_follow_by_its_link_isnt_told_of_it() {
+fn an_agent_stopping_its_follow_by_its_id_isnt_told_of_it() {
     let github = StandInGithub::start();
     github.say(7, Open);
     let (daemon, _gh) = github.daemon();
     let client = daemon.client();
     let (_, chat) = workspace_on_github(&daemon, &client);
     let (_, follow) = follow(&client, &chat.id);
-    let link = format!("roundhouse://follow/{}", follow.id);
+    let id = follow.id.as_str();
 
-    let answered = calls::run(&client, &chat.id, &format!(r#"mcp:stop_following {{"follow":"{link}"}}"#), 2);
+    let answered = calls::run(&client, &chat.id, &format!(r#"mcp:stop_following {{"follow_id":"{id}"}}"#), 2);
     wait_for_status(&client, &chat.id, SessionStatus::Idle);
 
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     let stopped = serde_json::from_str::<Value>(text).unwrap();
-    assert_eq!(stopped["follow"], link);
+    assert_eq!(stopped["follow_id"], id);
     assert_eq!(stopped["end_reason"], "cancelled");
     assert_eq!(stopped["pull_requests"], json!([7]));
     assert_eq!(client.session_get(&chat.id).unwrap().follows, []);
@@ -273,8 +273,8 @@ fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) {
     let events = wait_for_turn_end(&client, &chat.id, 2);
 
     assert_eq!((following.follows, following.queue_held), (vec![follow.clone()], false), "nothing was cut off");
-    let link = format!("roundhouse://follow/{}", follow.id);
-    assert_eq!(told(&events), [(format!("The required checks passed on #7, which ended {link}."), 1)]);
+    let id = follow.id.as_str();
+    assert_eq!(told(&events), [(format!("The required checks passed on #7, which ended follow {id}."), 1)]);
     let told_by = latest_started_pid(&events);
     assert!(told_by.is_some_and(|told_by| told_by != agent), "the agent went with the hub, so another tells");
 }

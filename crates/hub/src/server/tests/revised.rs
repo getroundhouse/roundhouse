@@ -85,6 +85,7 @@ fn of_listed(listed: &Listed) -> Vec<(String, Rev)> {
             revisions.push(list("a reference's observations", reference.rev));
             revisions
         }
+        Listed::Proposal(summary) => vec![list("a proposal", summary.rev)],
         Listed::Unknown => Vec::new(),
     }
 }

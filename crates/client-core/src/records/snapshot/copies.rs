@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use protocol::client::listed::ProposalListing;
 use protocol::model::{
     Account, AccountId, DiffComment, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
     Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId, Session, SessionId,
@@ -22,6 +23,7 @@ pub struct Snapshot {
     pub(super) proposals: Arc<SessionsListed<Proposal>>,
     pub(super) replies_heard: Arc<SessionsListed<ReplyHeard>>,
     pub(super) agents: Arc<Agents>,
+    proposal_listings: Arc<HashMap<ProposalId, Arc<ProposalListing>>>,
 }
 
 #[derive(Debug, Default)]
@@ -152,8 +154,14 @@ impl Snapshot {
         proposals: Arc<SessionsListed<Proposal>>,
         replies_heard: Arc<SessionsListed<ReplyHeard>>,
         agents: Arc<Agents>,
+        proposal_listings: Arc<HashMap<ProposalId, Arc<ProposalListing>>>,
     ) -> Self {
-        Snapshot { records, observations, subagents, proposals, replies_heard, agents }
+        Snapshot { records, observations, subagents, proposals, replies_heard, agents, proposal_listings }
+    }
+
+    /// None until the hub has answered. The listing itself says whether the proposal exists.
+    pub fn proposal_listing(&self, id: &ProposalId) -> Option<&ProposalListing> {
+        self.proposal_listings.get(id).map(AsRef::as_ref)
     }
 
     /// Empty until the hub has said.
@@ -286,6 +294,7 @@ impl Changes<'_> {
             || !Arc::ptr_eq(&self.now.observations, &self.then.observations)
             || !Arc::ptr_eq(&self.now.subagents, &self.then.subagents)
             || !Arc::ptr_eq(&self.now.proposals, &self.then.proposals)
+            || !Arc::ptr_eq(&self.now.proposal_listings, &self.then.proposal_listings)
             || !Arc::ptr_eq(&self.now.replies_heard, &self.then.replies_heard)
             || self.agents()
     }

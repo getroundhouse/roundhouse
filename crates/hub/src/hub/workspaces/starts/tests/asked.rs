@@ -47,7 +47,7 @@ async fn an_agents_start_is_answered_at_once_and_its_chat_given_the_prompt_once_
     let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
     assert_eq!(prompts(&hub, &started.id), [("Make the build faster".to_string(), from_the_chat)]);
     let said = format!(
-        "roundhouse://chat/{} in roundhouse://workspace/{id} has your prompt, which ended roundhouse://follow/{}.",
+        "roundhouse://chat/{} in roundhouse://workspace/{id} has your prompt, which ended follow {}.",
         started.id, answer.follow.id
     );
     assert_eq!(news, [said]);

@@ -10,7 +10,7 @@ use super::started::{
 use crate::store::{Ended, Judged, Move, Queued, Store};
 
 fn ends_with(store: &Store, judged: &Judged, said: &str, how: FollowEnd) {
-    assert_eq!(told(store), [format!("{said}, which ended roundhouse://follow/f.")]);
+    assert_eq!(told(store), [format!("{said}, which ended follow f.")]);
     assert_eq!(how_it_ended(store), Some(how));
     let changed: Vec<_> =
         judged.changed.iter().map(|follow| (follow.id.as_str(), follow.ended.map(|e| e.how))).collect();
@@ -214,9 +214,7 @@ fn a_restart_while_making_it_ends_it() {
     assert_eq!(unfinished.len(), 1);
     assert_eq!(
         told(&store),
-        [
-            "Roundhouse restarted while making roundhouse://workspace/w-lisbon, so it's gone, which ended roundhouse://follow/f."
-        ]
+        ["Roundhouse restarted while making roundhouse://workspace/w-lisbon, so it's gone, which ended follow f."]
     );
     assert_eq!(how_it_ended(&store), Some(FollowEnd::NotMade));
 }
@@ -298,7 +296,7 @@ fn after_the_persons_stop_nothing_more_is_told() {
 
         assert!(judged.changed.is_empty() && judged.chats.is_empty(), "{end}");
         let said = "The person stopped following the start of roundhouse://workspace/w-lisbon, which ended \
-                    roundhouse://follow/f.";
+                    follow f.";
         assert_eq!(told(&store), [said], "{end}");
         assert_eq!(how_it_ended(&store), Some(FollowEnd::CalledOffByPerson), "{end}");
     }

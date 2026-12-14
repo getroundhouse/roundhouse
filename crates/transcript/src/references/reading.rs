@@ -4,6 +4,7 @@ use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph};
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin};
 use parking_lot::Mutex;
+use protocol::link::Link;
 use protocol::model::{IssueNumber, ReferenceAsk};
 
 use super::addresses::addressed;
@@ -18,6 +19,12 @@ pub(crate) fn named(node: &InlineNode) -> bool {
 }
 
 #[derive(Clone, Debug)]
+pub(super) struct Local {
+    pub(super) link: Option<Link>,
+    pub(super) at: usize,
+}
+
+#[derive(Clone, Debug)]
 pub(super) struct Named {
     pub(super) ask: ReferenceAsk,
     /// Whether it's the first mention, which shows its title.
@@ -28,7 +35,11 @@ pub(super) struct Named {
 
 /// Has `extensions` read references too, with `seen` already linked in the blocks before `from`.
 pub(crate) fn reading(extensions: MarkdownExtensions, from: usize, seen: HashSet<Seen>) -> MarkdownExtensions {
-    extensions.plugin(ReadsReferences { from, named: Mutex::new(seen) })
+    extensions.plugin(ReadsReferences { from, named: Some(Mutex::new(seen)) })
+}
+
+pub(crate) fn local_links(extensions: MarkdownExtensions, from: usize) -> MarkdownExtensions {
+    extensions.plugin(ReadsReferences { from, named: None })
 }
 
 /// The mentions in `blocks`, so a parse of what follows them knows which mentions are not first.
@@ -83,7 +94,7 @@ fn seen_key(ask: &ReferenceAsk) -> Seen {
 struct ReadsReferences {
     from: usize,
     /// The mentions named so far, as the kit reads the text from its start.
-    named: Mutex<HashSet<Seen>>,
+    named: Option<Mutex<HashSet<Seen>>>,
 }
 
 impl MarkdownPlugin for ReadsReferences {
@@ -95,11 +106,15 @@ impl MarkdownPlugin for ReadsReferences {
     /// space one space, or its address if it has none, such as one whose words are an image.
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let url = cx.link_destination(node)?;
-        let ask = addressed(url)?;
-        let first = self.named.lock().insert(seen_key(&ask));
         let at = self.from + cx.offset() + node.position().map_or(0, |pos| pos.start.offset);
         let words = node.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
         let text = if words.is_empty() { url.to_owned() } else { words };
+        if Link::uses_scheme(url) {
+            let link = url.parse::<Link>().ok();
+            return Some(MarkdownNode::new(REFERENCE, Local { link, at }).text(text));
+        }
+        let ask = addressed(url)?;
+        let first = self.named.as_ref()?.lock().insert(seen_key(&ask));
         Some(MarkdownNode::new(REFERENCE, Named { ask, first, at }).text(text))
     }
 }
@@ -118,6 +133,32 @@ mod tests {
     use gpui_kit::base::text::editor_host::{BlockNode, parse_markdown};
 
     use super::*;
+
+    #[test]
+    fn a_prompt_only_converts_roundhouse_links_and_keeps_retired_links_as_words() {
+        let source = "[Chat](roundhouse://chat/c) [Ask](roundhouse://chat/c/question/q) \
+                      [Edit](roundhouse://chat/c/queued/p) [Stop](roundhouse://follow/old) [Issue](https://github.com/o/r/issues/1) `[A](roundhouse://workspace/w)`";
+        let blocks = parse_markdown(source, Arc::new(local_links(MarkdownExtensions::default(), 0))).unwrap();
+        let BlockNode::Paragraph(line) = &blocks[0] else { panic!("a paragraph") };
+        let links: Vec<_> = line
+            .children()
+            .iter()
+            .filter_map(|node| {
+                let custom = node.as_custom()?;
+                let local = custom.data::<Local>()?;
+                Some((node.text().to_string(), local.link.clone()))
+            })
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("Chat".into(), Some(Link::Session("c".into()))),
+                ("Ask".into(), None),
+                ("Edit".into(), None),
+                ("Stop".into(), None)
+            ]
+        );
+    }
 
     fn named_in(source: &str) -> Vec<(String, String, bool)> {
         let blocks = parse_markdown(source, Arc::new(reading(MarkdownExtensions::default(), 0, HashSet::new())))

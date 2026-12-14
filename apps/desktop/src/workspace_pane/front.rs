@@ -101,12 +101,12 @@ impl WorkspacePane {
 
     pub(super) fn show_next(&mut self, cx: &mut Context<Self>) {
         let ready = match &self.showing_next {
-            Some(Next::Chat(id)) => self.open_sessions().any(|s| &s.id == id),
+            Some(Next::Chat(id, ..)) => self.open_sessions().any(|s| &s.id == id),
             Some(Next::Terminal(id)) => self.shown.terminals().iter().any(|open| &open.id == id),
             None => false,
         };
         match self.showing_next.take_if(|_| ready) {
-            Some(Next::Chat(id)) => self.activate(id, cx),
+            Some(Next::Chat(id, proposal)) => self.activate_at(id, proposal, cx),
             Some(Next::Terminal(id)) => self.show_terminal(id, cx),
             None => {}
         }

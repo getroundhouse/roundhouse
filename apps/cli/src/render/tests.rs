@@ -266,11 +266,11 @@ fn a_follows_news_is_printed_in_the_apps_words_or_as_the_hub_wrote_it_where_this
     let numbered = PullRequestNumber::try_from(12).unwrap();
     let failed = FollowNews::ChecksFailed { pull_request: numbered, checks: vec!["lint".into()] };
     let from = |news| PromptFrom::Follow { follow: "f".into(), news };
-    let told = "#12's checks failed: lint (roundhouse://follow/f).";
+    let told = "#12's checks failed: lint (follow f).";
 
     assert_eq!(prompted(&Snapshot::default(), &from(failed), told, &[]), "hub: Checks failed #12: lint");
     let stopped = FollowNews::StoppedByPerson { pull_requests: vec![numbered], workspace: None };
-    let ended = "The person stopped following #12, which ended roundhouse://follow/f.";
+    let ended = "The person stopped following #12, which ended follow f.";
     assert_eq!(
         prompted(&Snapshot::default(), &from(stopped), ended, &[]),
         "hub: Stopped following #12 \u{b7}\u{a0}by you"

@@ -31,7 +31,7 @@ fn observations(frame: &HubFrame) -> Vec<ObservationKey> {
             Listed::Hub(records) => listed(&records.observations),
             Listed::Workspace(workspace) => listed(&workspace.observations),
             Listed::Reference(reference) => listed(&reference.observations),
-            Listed::Session(_) | Listed::Unknown => Vec::new(),
+            Listed::Session(_) | Listed::Proposal(_) | Listed::Unknown => Vec::new(),
         };
     }
     let HubFrame::Notice { notice, .. } = frame else { return Vec::new() };

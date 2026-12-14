@@ -118,8 +118,8 @@ fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
     let session = feed.snapshot().session(&chat).unwrap().clone();
     let _open = hub.open_session(&session, View::Own);
     let twelve = protocol::fixtures::issue("example/project", 12, "").asked().unwrap();
-    let view = feed.github().view();
-    view.show(vec![twelve.clone()]);
+    let view = feed.chips().view();
+    view.show(vec![client_core::ChipKey::Github(twelve.clone())]);
     let read = || Read::of(&feed, &elm, &chat, &twelve);
     waiting::thread::until(TIMEOUT, "what the first hub says at every level", || read() == Read::said_by(1));
 

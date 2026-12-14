@@ -66,7 +66,7 @@ impl WorkspacePane {
     fn chat_created(&mut self, created: Result<Session, client_core::ClientError>, cx: &mut Context<Self>) {
         self.creating_chat = false;
         match created {
-            Ok(session) => self.show_chat_once_open(session.id, cx),
+            Ok(session) => self.show_chat_once_open(session.id, None, cx),
             Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt("start a chat", &e))),
         }
         if let Some(agent) = self.chats_asked_for.pop_front() {
@@ -75,11 +75,23 @@ impl WorkspacePane {
     }
 
     /// A link from another chat can still name a closed tab.
-    pub fn go_to_chat(&mut self, id: SessionId, cx: &mut Context<Self>) {
+    pub fn go_to_chat(&mut self, id: SessionId, proposal: Option<client_ui::LinkedProposal>, cx: &mut Context<Self>) {
         if self.shown.session(&id).is_some_and(|chat| !chat.is_open()) {
-            self.reopen_chat(id, cx);
+            self.reopen_chat_at(id, proposal, cx);
         } else {
-            self.activate(id, cx);
+            self.activate_at(id, proposal, cx);
+        }
+    }
+
+    pub(super) fn activate_at(
+        &mut self,
+        id: SessionId,
+        proposal: Option<client_ui::LinkedProposal>,
+        cx: &mut Context<Self>,
+    ) {
+        self.activate(id.clone(), cx);
+        if let Some(proposal) = proposal {
+            self.open_linked_proposal(id, proposal, cx);
         }
     }
 
@@ -231,11 +243,15 @@ impl WorkspacePane {
     }
 
     pub fn reopen_chat(&mut self, id: SessionId, cx: &mut Context<Self>) {
+        self.reopen_chat_at(id, None, cx);
+    }
+
+    fn reopen_chat_at(&mut self, id: SessionId, proposal: Option<client_ui::LinkedProposal>, cx: &mut Context<Self>) {
         let reopening = self.linked.ask(SessionReopen { id });
         cx.spawn(async move |this, cx| {
             let reopened = reopening.recv().await;
             let _ = this.update(cx, |t, cx| match reopened {
-                Ok(session) => t.show_chat_once_open(session.id, cx),
+                Ok(session) => t.show_chat_once_open(session.id, proposal, cx),
                 Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt("reopen the chat", &e))),
             });
         })
@@ -261,8 +277,13 @@ impl WorkspacePane {
     }
 
     /// It may be open already, since client-core takes in the record a reply carries before the reply comes.
-    fn show_chat_once_open(&mut self, id: SessionId, cx: &mut Context<Self>) {
-        self.showing_next = Some(Next::Chat(id));
+    fn show_chat_once_open(
+        &mut self,
+        id: SessionId,
+        proposal: Option<client_ui::LinkedProposal>,
+        cx: &mut Context<Self>,
+    ) {
+        self.showing_next = Some(Next::Chat(id, proposal));
         self.show_next(cx);
     }
 

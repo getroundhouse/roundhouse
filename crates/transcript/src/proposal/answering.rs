@@ -7,14 +7,14 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, IntoElement as _, Subscription, WeakEntity, Window,
 };
 use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
-use protocol::model::{ClientRequestId, OptionLetter, OptionPlace, RevisionStanding, WorkspaceId};
+use protocol::model::{ClientRequestId, OptionLetter, OptionPlace, RevisionStanding};
 
 use super::view::ProposalView;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProposalEvent {
     Error(String),
-    GoToWorkspace(WorkspaceId),
+    GoTo(client_ui::Destination),
 }
 
 #[derive(Clone, Debug, PartialEq)]

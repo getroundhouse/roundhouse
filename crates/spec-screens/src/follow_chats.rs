@@ -70,7 +70,7 @@ pub fn following() -> Vec<EventBody> {
     let fixed = "The lint check failed on an unused import. I've removed it and pushed again.";
     turn_ending_with(
         &mut events,
-        told(1, failed, "#182's checks failed: lint (roundhouse://follow/f1)."),
+        told(1, failed, "#182's checks failed: lint (follow f1)."),
         [text("msg-2", fixed)],
         replied(fixed, 52, 0.14),
     );
@@ -84,7 +84,7 @@ pub fn followed() -> Vec<EventBody> {
     let queued = "#182's required checks passed, so I've added it to the merge queue.";
     turn_ending_with(
         &mut events,
-        told(2, passed, "The required checks passed on #182, which ended roundhouse://follow/f1."),
+        told(2, passed, "The required checks passed on #182, which ended follow f1."),
         [text("msg-3", queued)],
         replied(queued, 9, 0.03),
     );
@@ -97,7 +97,7 @@ pub fn queued(count: u32) -> QueuedPrompt {
     QueuedPrompt {
         intent: None,
         client_msg_id: format!("follow:{ID}:{count}").into(),
-        prompt: Prompt::new(format!("#{PULL_REQUEST}'s checks failed: lint (roundhouse://follow/{ID}).")),
+        prompt: Prompt::new(format!("#{PULL_REQUEST}'s checks failed: lint (follow {ID}).")),
         from: PromptFrom::Follow { follow: ID.into(), news: failed },
         compaction: None,
     }

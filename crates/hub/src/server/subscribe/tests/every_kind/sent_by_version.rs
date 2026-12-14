@@ -134,7 +134,7 @@ fn listed(client: &Connection, at: u64) -> impl Iterator<Item = &Observation> {
             Listed::Session(records) => &records.observations,
             Listed::Workspace(listed) => &listed.observations,
             Listed::Reference(listed) => &listed.observations,
-            Listed::Unknown => &[],
+            Listed::Proposal(_) | Listed::Unknown => &[],
         }
     })
 }

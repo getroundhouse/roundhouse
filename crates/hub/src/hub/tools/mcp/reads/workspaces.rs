@@ -18,11 +18,10 @@ pub(super) fn list(page: &WorkspacesListed) -> Value {
 }
 
 pub(super) fn workspace(w: &WorkspaceRead, detail: bool) -> Value {
-    let follows: Vec<_> = w.followed_by_you.iter().map(|id| Link::Follow(id.clone()).to_string()).collect();
     let mut result = optional(json!({
         "workspace":Link::Workspace(w.workspace.clone()).to_string(),"name":w.name,"title":w.title,
         "branch":w.branch,"base":w.base,"repository":w.repository,"started_by":starter(&w.started_by),
-        "archived_at":w.archived_at_ms.map(time),"followed_by_you":follows,
+        "archived_at":w.archived_at_ms.map(time),"followed_by_you":w.followed_by_you,
     }));
     if w.state != WorkspaceStatus::Ready {
         result["state"] = json!(w.state);

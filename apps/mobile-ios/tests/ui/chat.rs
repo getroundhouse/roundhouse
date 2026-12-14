@@ -179,6 +179,33 @@ fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn a_proposal_chip_in_a_reply_opens_the_other_chats_proposal(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let other = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
+    let proposal = proposal_chats::proposal(&hub.session(&other).unwrap(), vec![proposal_chats::first(None)]);
+    hub.add_proposal(&proposal);
+    hub.advance_clock(1_000);
+    let link = protocol::link::Link::Proposal(proposal.id);
+    hub.chat(
+        &workspace.id,
+        SessionStatus::Idle,
+        vec![
+            test_hub::events::user_prompt("What’s next?"),
+            test_hub::events::text("reply", &format!("See [the decision]({link}).")),
+        ],
+    );
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.tap_starting("chip/roundhouse://proposal/");
+    phone.wait("the proposal over its chat", |phone| {
+        phone.chat_shown().as_ref() == Some(&other) && phone.has("send-proposal-answer")
+    });
+    phone.tap("back");
+    phone.wait("the proposal’s chat", |phone| phone.chat_shown().as_ref() == Some(&other) && phone.has("composer"));
+}
+
+#[gpui_kit::test]
 fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_chat(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);

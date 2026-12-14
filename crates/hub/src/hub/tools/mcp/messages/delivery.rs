@@ -97,7 +97,7 @@ pub(super) async fn report(hub: &Hub, chat: SessionId, id: ClientMessageId) -> R
     let mut result = json!({"chat":Link::Session(chat.clone()).to_string(), "status":status(&session)});
     if session.queued.iter().any(|q| q.client_msg_id == id) {
         result["delivery"] = json!("queued");
-        result["prompt"] = json!(Link::Queued(chat, id).to_string());
+        result["queued_prompt_id"] = json!(id);
     } else if hub.blocking(move |store| store.sent_at(&chat, &id)).await?.is_some() {
         result["delivery"] = json!("sent");
     } else {

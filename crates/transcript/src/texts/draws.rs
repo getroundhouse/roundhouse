@@ -13,6 +13,7 @@ use crate::linked_images::LinkedImages;
 pub(crate) enum Draws {
     #[default]
     Standard,
+    Prompt(MarkdownExtensions),
     Document(Extensions),
     Agent(Extensions),
 }
@@ -23,6 +24,10 @@ pub(crate) struct Extensions {
 }
 
 impl Draws {
+    pub(crate) fn prompt<W: Waiter>(references: &References<W>, waiter: W) -> Self {
+        Self::Prompt(crate::references::drawing(MarkdownExtensions::default().footnotes_in_place(), references, waiter))
+    }
+
     pub(crate) fn document(linked: &LinkedImages<()>) -> Self {
         Self::Document(Extensions::new(linked, (), &[]))
     }
@@ -43,6 +48,7 @@ impl Draws {
     pub(super) fn taken(&self, file_chips: bool) -> Taken {
         match self {
             Self::Standard => Taken::Standard,
+            Self::Prompt(_) => Taken::Prompt,
             Self::Document(_) => Taken::Document,
             Self::Agent(_) => Taken::Agent { file_chips },
         }
@@ -51,6 +57,7 @@ impl Draws {
     pub(super) fn apply(self, context: RenderContext) -> RenderContext {
         match self {
             Self::Standard => context,
+            Self::Prompt(plugins) => context.with_markdown_extensions(Arc::new(plugins)),
             Self::Document(extensions) | Self::Agent(extensions) => {
                 context.with_image_source(extensions.resolver).with_markdown_extensions(Arc::new(extensions.plugins))
             }

@@ -3,9 +3,7 @@ use serde_json::{Value, json};
 
 use super::fields::{chat_input, definition, sender, starter};
 use crate::hub::tools::mcp::proposals;
-use crate::hub::tools::mcp::schema::{
-    choices, flag, in_chat, link, nonempty, object, positive, text, timestamp, until,
-};
+use crate::hub::tools::mcp::schema::{choices, flag, link, nonempty, object, positive, text, timestamp, until};
 
 pub(in crate::hub::tools::mcp::reads) fn chat() -> Value {
     definition(
@@ -100,8 +98,8 @@ fn approval() -> Value {
         }),
     );
     json!({"oneOf":[
-        object(&["kind","question","questions"], json!({
-            "kind":choices(&["questions"]), "question":in_chat("question"), "questions":nonempty(question)
+        object(&["kind","question_id","questions"], json!({
+            "kind":choices(&["questions"]), "question_id":text(), "questions":nonempty(question)
         })),
         object(&["kind","requires_person","plan"], json!({
             "kind":choices(&["plan"]), "requires_person":flag(), "plan":text(), "file":text(), "omitted_chars":positive()
@@ -126,29 +124,29 @@ fn approval() -> Value {
 
 fn queued() -> Value {
     let mut event = super::fields::news();
-    event["properties"]["prompt"] = in_chat("queued");
-    crate::hub::tools::mcp::schema::require(&mut event, &["prompt"]);
+    event["properties"]["queued_prompt_id"] = text();
+    crate::hub::tools::mcp::schema::require(&mut event, &["queued_prompt_id"]);
     json!({"oneOf":[
         event,
-        object(&["prompt","from","text"], json!({
-            "prompt":in_chat("queued"), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
+        object(&["queued_prompt_id","from","text"], json!({
+            "queued_prompt_id":text(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),
-        object(&["prompt","from","kind"], json!({
-            "prompt":in_chat("queued"), "from":sender(), "kind":choices(&["compaction"])
+        object(&["queued_prompt_id","from","kind"], json!({
+            "queued_prompt_id":text(), "from":sender(), "kind":choices(&["compaction"])
         }))
     ]})
 }
 
 fn follow() -> Value {
     json!({"oneOf":[
-        object(&["follow","kind","pull_requests","until"], json!({
-            "follow":link("follow"), "kind":choices(&["pull_requests"]),
+        object(&["follow_id","kind","pull_requests","until"], json!({
+            "follow_id":text(), "kind":choices(&["pull_requests"]),
             "pull_requests":nonempty(positive()), "until":until(), "deadline":timestamp()
         })),
-        object(&["follow","kind","workspace"], json!({
-            "follow":link("follow"), "kind":choices(&["start"]), "workspace":link("workspace")
+        object(&["follow_id","kind","workspace"], json!({
+            "follow_id":text(), "kind":choices(&["start"]), "workspace":link("workspace")
         })),
-        object(&["follow","kind"], json!({"follow":link("follow"),"kind":choices(&["unknown"])}))
+        object(&["follow_id","kind"], json!({"follow_id":text(),"kind":choices(&["unknown"])}))
     ]})
 }
 

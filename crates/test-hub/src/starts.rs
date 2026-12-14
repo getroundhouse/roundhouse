@@ -17,8 +17,7 @@ const PROMPT: &str = "Fix the JSON parser so it accepts an empty array. Add a re
 
 fn called(workspace: &WorkspaceId) -> Vec<EventBody> {
     let said = "I’ll work on the fixtures here.";
-    let result =
-        json!({"workspace": format!("roundhouse://workspace/{workspace}"), "follow": "roundhouse://follow/parser"});
+    let result = json!({"workspace": format!("roundhouse://workspace/{workspace}"), "follow_id":"parser"});
     first_turn(
         user_prompt("Start a workspace for the JSON parser fix and update the fixtures here."),
         [

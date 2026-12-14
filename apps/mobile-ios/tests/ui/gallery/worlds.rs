@@ -179,6 +179,25 @@ pub(super) fn followed() -> TestHub {
     hub
 }
 
+pub(super) fn links() -> TestHub {
+    use spec_screens::{proposal_chats as proposals, question_chats};
+    let (hub, focus) = workspaces();
+    let birch = hub.find_workspace("birch").unwrap();
+    let other = hub.chat(&birch, SessionStatus::WaitingApproval, question_chats::question());
+    hub.update_session(&other, |s| s.title = protocol::model::Title::tidied("Late arrivals"));
+    let session = hub.session(&other).unwrap();
+    for proposal in proposals::linked_proposals(&session) {
+        hub.add_proposal(&proposal);
+    }
+    hub.update_workspace(&birch, |w| w.title = protocol::model::Title::tidied("Timetables"));
+    hub.update_workspace(&focus, |w| {
+        w.title = Title::tidied("Train delays");
+        w.branch = "train-delays".into();
+    });
+    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session));
+    hub
+}
+
 /// A chat another chat's agent directs, with that chat in another workspace, at work.
 pub(super) fn directed() -> TestHub {
     let (hub, focus) = workspaces();

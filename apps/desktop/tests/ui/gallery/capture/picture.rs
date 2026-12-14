@@ -106,8 +106,18 @@ impl Driver {
             let view = view.read(cx);
             let Some(feed) = view.feed().filter(RecordsFeed::connected) else { return Vec::new() };
             let unsaid = |ask: &ReferenceAsk| matches!(view.records().reference_said(ask), Observed::NotKnown);
-            let shown = feed.github().shown().into_iter();
-            shown.filter(unsaid).map(|ask| format!("{}#{}", ask.repository, ask.number)).collect()
+            feed.chips()
+                .shown()
+                .into_iter()
+                .filter_map(|chip| match chip {
+                    client_core::ChipKey::Github(ask) => {
+                        unsaid(&ask).then(|| format!("{}#{}", ask.repository, ask.number))
+                    }
+                    client_core::ChipKey::Proposal(id) => {
+                        view.records().proposal_listing(&id).is_none().then(|| id.to_string())
+                    }
+                })
+                .collect()
         })
     }
 }

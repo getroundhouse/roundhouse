@@ -428,7 +428,7 @@ fn reply_with_links(width: u16) -> Part {
             "Waiting for your answer",
             chat(width).of([reply_line().of([
                 words("It proposed"),
-                among(frame("proposal-waiting", look::on_boards::proposal_chip(look::on_boards::ProposalStands::Waiting, "Error types"))),
+                among(frame("proposal-waiting", look::proposal_chip(look::ProposalStands::Waiting, "Error types"))),
                 words("for"),
                 among(frame("for-waiting", look::chip(ChipKind::PullRequest, ChipSize::Small, "#12").state(PullRequestState::Open))),
                 words("."),
@@ -438,7 +438,7 @@ fn reply_with_links(width: u16) -> Part {
             "Answered",
             chat(width).of([reply_line().of([
                 words("You answered"),
-                among(frame("proposal-answered", look::on_boards::proposal_chip(look::on_boards::ProposalStands::Answered, "Error types"))),
+                among(frame("proposal-answered", look::proposal_chip(look::ProposalStands::Answered, "Error types"))),
                 words("for"),
                 among(frame("for-answered", look::chip(ChipKind::PullRequest, ChipSize::Small, "#12").state(PullRequestState::Open))),
                 words("."),
@@ -448,7 +448,7 @@ fn reply_with_links(width: u16) -> Part {
             "Withdrawn",
             chat(width).of([reply_line().of([
                 words("It withdrew"),
-                among(frame("proposal-withdrawn", look::on_boards::proposal_chip(look::on_boards::ProposalStands::Withdrawn, "Error types"))),
+                among(frame("proposal-withdrawn", look::proposal_chip(look::ProposalStands::Withdrawn, "Error types"))),
                 words("for"),
                 among(frame("for-withdrawn", look::chip(ChipKind::PullRequest, ChipSize::Small, "#12").state(PullRequestState::Open))),
                 words("."),
@@ -456,19 +456,11 @@ fn reply_with_links(width: u16) -> Part {
         ),
         labelled(
             "A workspace this hub has no record of",
-            chat(width).of([reply_line().of([
-                words("It's in"),
-                among(frame("nowhere", look::on_boards::unresolved_chip(ChipSize::Small, "Move the TOML parser"))),
-                words("."),
-            ])]),
+            chat(width).of([reply_line().of([words("It's in"), among(frame("nowhere", look::unresolved_chip(ChipSize::Small, "Move the TOML parser"))), words(".")])]),
         ),
         labelled(
             "An issue the hub can't see",
-            chat(width).of([reply_line().of([
-                words("That's the bug in"),
-                among(frame("unseen", look::on_boards::unresolved_chip(ChipSize::Small, "#123"))),
-                words("."),
-            ])]),
+            chat(width).of([reply_line().of([words("That's the bug in"), among(frame("unseen", look::unresolved_chip(ChipSize::Small, "#123"))), words(".")])]),
         ),
     ])
 }

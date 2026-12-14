@@ -109,9 +109,9 @@ async fn both_wait_for_an_approval_but_only_the_steer_goes_when_its_answered() {
     assert_eq!(waiting["status"], "waiting");
     assert_eq!(waiting["delivery"], "queued");
     assert_eq!(queued["delivery"], "queued");
-    let now = json!({"prompt":queued["prompt"],"action":"send_now"});
+    let now = json!({"chat":queued["chat"],"queued_prompt_id":queued["queued_prompt_id"],"action":"send_now"});
     assert_eq!(w.call("now", "change_chat_queue", &now).await["isError"], true);
-    let Link::Queued(_, id) = waiting["prompt"].as_str().unwrap().parse().unwrap() else { panic!("expected queued") };
+    let id = waiting["queued_prompt_id"].as_str().unwrap().into();
     hub.session_change_queued(w.id.clone(), id, "first, edited".into()).await.unwrap();
     assert_eq!(w.prompts().len(), 1);
     hub.session_decide(w.id.clone(), "a".into(), allow_once()).await.unwrap();
@@ -143,13 +143,29 @@ async fn both_wait_for_an_approval_but_only_the_steer_goes_when_its_answered() {
 }
 
 #[tokio::test]
+async fn the_same_queued_prompt_id_in_two_chats_changes_only_in_the_named_chat() {
+    let w = Working::new().await;
+    let hub = &w.server.hub;
+    let (_, other) = a_chat(hub).await;
+    hub.session_prompt(other.id.clone(), None, Prompt::new("work"), None).await.unwrap();
+    let id = protocol::model::ClientMessageId::from("same/id");
+    for chat in [&w.id, &other.id] {
+        hub.session_queue(chat.clone(), id.clone(), Prompt::new("original"), None).await.unwrap();
+    }
+
+    let edit = json!({"chat":w.chat, "queued_prompt_id":id, "action":"edit", "text":"revised"});
+    w.success("edit", "change_chat_queue", &edit).await;
+    assert_eq!(hub.store.queue(&w.id).unwrap()[0].prompt.text, "revised");
+    assert_eq!(hub.store.queue(&other.id).unwrap()[0].prompt.text, "original");
+}
+
+#[tokio::test]
 async fn changing_the_text_names_the_last_writer_without_turning_a_queued_prompt_into_a_steer() {
     let w = Working::new().await;
     let hub = &w.server.hub;
     let id = protocol::model::ClientMessageId::from("message-1");
     hub.session_queue(w.id.clone(), id.clone(), Prompt::new("original"), None).await.unwrap();
-    let link = Link::Queued(w.id.clone(), id.clone()).to_string();
-    let edit = |text: &str| json!({"prompt":link,"action":"edit","text":text});
+    let edit = |text: &str| json!({"chat":w.chat,"queued_prompt_id":id,"action":"edit","text":text});
     w.success("same", "change_chat_queue", &edit("original")).await;
     assert!(hub.store.queue(&w.id).unwrap()[0].from.is_person());
 
@@ -173,12 +189,13 @@ async fn editing_and_sending_a_queued_message_keeps_its_place_until_sent_and_rej
     let w = Working::new().await;
     let args = json!({"chat":w.chat,"text":"first","deliver":"queue"});
     let sent = w.success("q", "prompt_chat", &args).await;
-    let prompt = &sent["prompt"];
+    let prompt = sent["queued_prompt_id"].as_str().unwrap();
+    assert!(sent.get("prompt").is_none());
     let chat = w.success("read", "get_chat", &json!({"chat":w.chat})).await;
-    assert_eq!(chat["queued"][0]["prompt"], *prompt);
-    let edit = json!({"prompt":prompt,"action":"edit","text":"revised"});
+    assert_eq!(chat["queued"][0]["queued_prompt_id"], prompt);
+    let edit = json!({"chat":sent["chat"],"queued_prompt_id":prompt,"action":"edit","text":"revised"});
     w.success("edit", "change_chat_queue", &edit).await;
-    let now = json!({"prompt":prompt,"action":"send_now"});
+    let now = json!({"chat":sent["chat"],"queued_prompt_id":prompt,"action":"send_now"});
     w.success("now", "change_chat_queue", &now).await;
     w.success("now", "change_chat_queue", &now).await;
     assert_eq!(w.call("late", "change_chat_queue", &edit).await["isError"], true);
@@ -206,7 +223,7 @@ async fn removing_a_queued_message_releases_its_file_and_retries_do_not_bring_it
     let file = original.prompt.files[0].id.clone();
     hub.session_change_queued(w.id.clone(), original.client_msg_id, "edited".into()).await.unwrap();
     assert_eq!(hub.file_read(folder.clone(), file.clone()).await.unwrap().as_slice(), b"oops");
-    let remove = json!({"prompt":queued["prompt"],"action":"remove"});
+    let remove = json!({"chat":queued["chat"],"queued_prompt_id":queued["queued_prompt_id"],"action":"remove"});
     w.success("remove", "change_chat_queue", &remove).await;
     w.success("remove", "change_chat_queue", &remove).await;
     assert_eq!(w.call("late", "change_chat_queue", &remove).await["isError"], true);
@@ -232,7 +249,7 @@ async fn a_retry_after_restart_finds_the_queued_message_without_asking_for_its_f
     w.server.link = WorkerLink::unconnected();
 
     let again = w.success("q", "prompt_chat", &args).await;
-    assert_eq!(again["prompt"], first["prompt"]);
+    assert_eq!(again["queued_prompt_id"], first["queued_prompt_id"]);
     assert_eq!(w.server.hub.store.queue(&w.id).unwrap().len(), 1);
     let other = json!({"chat":w.chat,"text":"another message"});
     assert_eq!(w.call("q", "prompt_chat", &other).await["isError"], true);
@@ -257,8 +274,7 @@ async fn neither_tool_can_reach_a_closed_chat_or_a_chat_in_another_project() {
         let ask = json!({"chat":Link::Session(chat.clone()).to_string(),"text":"Do this","files":["unread"]});
         let sent = w.call(chat.as_str(), "prompt_chat", &ask).await;
         assert_eq!(sent["isError"], true);
-        let prompt = Link::Queued(chat.clone(), "a".into()).to_string();
-        let change = json!({"prompt":prompt,"action":"remove"});
+        let change = json!({"chat":ask["chat"],"queued_prompt_id":"a","action":"remove"});
         let result = w.call(chat.as_str(), "change_chat_queue", &change).await;
         assert_eq!(result["isError"], true);
         assert_eq!(sent["content"], result["content"]);
@@ -273,16 +289,32 @@ async fn both_tools_refuse_the_calling_chat_and_only_an_edit_takes_text() {
         ("prompt_chat", json!({"chat":"roundhouse://chat/s","text":"Go","follow":true}), "invalid_input"),
         ("prompt_chat", json!({"chat":"roundhouse://chat/s","text":"Go","deliver":"now"}), "invalid_input"),
         ("prompt_chat", json!({"chat":"roundhouse://workspace/w","text":"Go"}), "invalid_input"),
-        ("change_chat_queue", json!({"prompt":"roundhouse://chat/s/queued/a","action":"edit"}), "invalid_input"),
+        ("change_chat_queue", json!({"prompt":"roundhouse://chat/s/queued/a","action":"remove"}), "invalid_input"),
+        ("change_chat_queue", json!({"queued_prompt_id":"a","action":"remove"}), "invalid_input"),
+        ("change_chat_queue", json!({"chat":"roundhouse://chat/s","action":"remove"}), "invalid_input"),
         (
             "change_chat_queue",
-            json!({"prompt":"roundhouse://chat/s/queued/a","action":"remove","text":"x"}),
+            json!({"chat":"roundhouse://chat/s","queued_prompt_id":"","action":"remove"}),
             "invalid_input",
         ),
-        ("change_chat_queue", json!({"prompt":"roundhouse://chat/s/queued/a","action":"send_now"}), "refused"),
         (
             "change_chat_queue",
-            json!({"prompt":"roundhouse://chat/s/queued/a","action":"send_now","text":null}),
+            json!({"chat":"roundhouse://chat/s","queued_prompt_id":"a","action":"edit"}),
+            "invalid_input",
+        ),
+        (
+            "change_chat_queue",
+            json!({"chat":"roundhouse://chat/s","queued_prompt_id":"a","action":"remove","text":"x"}),
+            "invalid_input",
+        ),
+        (
+            "change_chat_queue",
+            json!({"chat":"roundhouse://chat/s","queued_prompt_id":"a","action":"send_now"}),
+            "refused",
+        ),
+        (
+            "change_chat_queue",
+            json!({"chat":"roundhouse://chat/s","queued_prompt_id":"a","action":"send_now","text":null}),
             "invalid_input",
         ),
     ] {

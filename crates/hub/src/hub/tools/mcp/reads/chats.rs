@@ -1,6 +1,5 @@
 use protocol::capability::approvals::Access;
 use protocol::link::Link;
-use protocol::model::SessionId;
 use protocol::worker::reads::{
     ApprovalRead, ChatRead, ChatStanding, ChatSummary, FailureKind, FailureRead, FollowRead, FollowTarget,
     MOST_FAILURE_CHARS, ProposalAt, QueuedRead, TARGET_ANSWER_BYTES,
@@ -50,13 +49,13 @@ pub(super) fn chat(c: &ChatRead) -> Value {
         body["failure"] = failure(f);
     }
     if !c.waiting.is_empty() {
-        body["waiting_on"] = Value::Array(c.waiting.iter().map(|a| approval(a, &c.standing.chat)).collect());
+        body["waiting_on"] = Value::Array(c.waiting.iter().map(approval).collect());
     }
     if !c.proposals.is_empty() {
         body["pending_proposals"] = Value::Array(c.proposals.iter().map(proposals::pending).collect());
     }
     if !c.queued.is_empty() {
-        body["queued"] = Value::Array(c.queued.iter().map(|q| queued(q, &c.standing.chat)).collect());
+        body["queued"] = Value::Array(c.queued.iter().map(queued).collect());
     }
     if !c.follows.is_empty() {
         body["follows"] = Value::Array(c.follows.iter().map(follow).collect());
@@ -101,13 +100,12 @@ fn fit(body: &mut Value) {
     }
 }
 
-fn queued(q: &QueuedRead, chat: &SessionId) -> Value {
-    let prompt = Link::Queued(chat.clone(), q.id.clone()).to_string();
+fn queued(q: &QueuedRead) -> Value {
     if let Some(mut event) = protocol::worker::reads::follow_prompt(&q.from) {
-        event["prompt"] = json!(prompt);
+        event["queued_prompt_id"] = json!(q.id);
         return event;
     }
-    let mut item = json!({"prompt":prompt,"from":sender(&q.from)});
+    let mut item = json!({"queued_prompt_id":q.id,"from":sender(&q.from)});
     if q.compaction {
         item["kind"] = json!("compaction");
     } else {
@@ -129,7 +127,7 @@ fn follow(f: &FollowRead) -> Value {
         }
         FollowTarget::Unknown => json!({"kind":"unknown"}),
     };
-    item["follow"] = json!(Link::Follow(f.follow.clone()).to_string());
+    item["follow_id"] = json!(f.follow);
     item
 }
 
@@ -140,10 +138,10 @@ fn failure(f: &FailureRead) -> Value {
     item
 }
 
-fn approval(a: &ApprovalRead, chat: &SessionId) -> Value {
+fn approval(a: &ApprovalRead) -> Value {
     match a {
         ApprovalRead::Questions { id, questions } => {
-            json!({"kind":"questions","question":Link::Question(chat.clone(),id.clone()).to_string(),"questions":questions})
+            json!({"kind":"questions","question_id":id,"questions":questions})
         }
         ApprovalRead::Access { access } => {
             let mut read = Vec::new();

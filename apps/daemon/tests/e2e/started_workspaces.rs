@@ -34,7 +34,7 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
     let [(said, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     let receipt: serde_json::Value = serde_json::from_str(said).unwrap();
     assert_eq!(receipt["ended"], false);
-    assert!(receipt["follow"].as_str().unwrap().starts_with("roundhouse://follow/"));
+    assert!(!receipt["follow_id"].as_str().unwrap().is_empty());
     wait_for_pid("the new workspace's setup to start", &sleep);
     drop(client);
     daemon.kill_hub();

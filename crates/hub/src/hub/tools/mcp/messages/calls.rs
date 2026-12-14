@@ -17,9 +17,9 @@ pub(in crate::hub::tools::mcp) const CHANGE: &str = "change_chat_queue";
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Change {
-    Edit { prompt: String, text: String },
-    Remove { prompt: String },
-    SendNow { prompt: String },
+    Edit { chat: String, queued_prompt_id: ClientMessageId, text: String },
+    Remove { chat: String, queued_prompt_id: ClientMessageId },
+    SendNow { chat: String, queued_prompt_id: ClientMessageId },
 }
 
 fn args<A: serde::de::DeserializeOwned>(params: &Map<String, Value>) -> Result<A, ApiError> {
@@ -40,9 +40,7 @@ pub(in crate::hub::tools::mcp) async fn prompt(
     params: &Map<String, Value>,
 ) -> Result<Value, ApiError> {
     let message = args::<delivery::Message>(params)?;
-    let Ok(Link::Session(chat)) = message.chat.parse() else {
-        return Err(ApiError::new(ErrorCode::InvalidRequest, "give a chat link from get_workspace"));
-    };
+    let chat = chat_link(&message.chat)?;
     let saved = caller
         .write_chat(PROMPT, call_of(params).as_ref(), message, async |message, operation| {
             target(caller, &chat).await?;
@@ -58,17 +56,16 @@ pub(in crate::hub::tools::mcp) async fn change(
     params: &Map<String, Value>,
 ) -> Result<Value, ApiError> {
     let change = args::<Change>(params)?;
-    let (prompt, action) = match &change {
-        Change::Edit { prompt, .. } => (prompt, "edit"),
-        Change::Remove { prompt } => (prompt, "remove"),
-        Change::SendNow { prompt } => (prompt, "send_now"),
+    let (link, id, action) = match &change {
+        Change::Edit { chat, queued_prompt_id, .. } => (chat, queued_prompt_id, "edit"),
+        Change::Remove { chat, queued_prompt_id } => (chat, queued_prompt_id, "remove"),
+        Change::SendNow { chat, queued_prompt_id } => (chat, queued_prompt_id, "send_now"),
     };
-    let Ok(Link::Queued(chat, id)) = prompt.parse() else {
-        return Err(ApiError::new(
-            ErrorCode::InvalidRequest,
-            "give a queued prompt's link from get_chat or prompt_chat",
-        ));
-    };
+    let chat = chat_link(link)?;
+    if id.as_str().is_empty() {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "give queued_prompt_id from get_chat or prompt_chat"));
+    }
+    let id = id.clone();
     caller
         .write_chat(CHANGE, call_of(params).as_ref(), change, async |change, operation| {
             target(caller, &chat).await?;
@@ -78,6 +75,13 @@ pub(in crate::hub::tools::mcp) async fn change(
         .await?;
     let session = caller.hub.session_get(chat.clone()).await?;
     Ok(json!({"chat":Link::Session(chat).to_string(), "action":action, "status":status(&session)}))
+}
+
+fn chat_link(link: &str) -> Result<SessionId, ApiError> {
+    let Ok(Link::Session(chat)) = link.parse() else {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "give a chat link from get_workspace or get_chat"));
+    };
+    Ok(chat)
 }
 
 async fn target(caller: &Caller<'_>, chat: &SessionId) -> Result<(), ApiError> {
