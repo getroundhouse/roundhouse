@@ -1,4 +1,4 @@
-# Publishes each merge to main as an update, and checks packaging on a PR that touches it. The Windows app is unsigned.
+# Publishes merges to main and checks PRs that change packaging or build tools. The Windows app is unsigned.
 #
 # The `release` environment's secrets, which infra/github.tf sets, as infra/README.md says:
 #   APPLE_DEVELOPER_ID_P12, APPLE_DEVELOPER_ID_P12_PASSWORD  The Developer ID Application certificate and key, a .p12
@@ -21,18 +21,23 @@ on:
       - site/**
       - tools/site/**
   pull_request:
+    # Cargo.lock changes on ordinary PRs too. A manual run on the branch can check a dependency's new build tools.
     paths:
       - tools/package/**
       - tools/publish/**
       - tools/build.sh
+      - tools/ci/pinned-zig.sh
       - tools/onnxruntime-fetch.sh
-      - Cargo.lock
       - rust-toolchain.toml
       - .cargo/config.toml
       - apps/desktop/icons/**
       - crates/update-feed/update-feed.*
       - .github/workflows/release.yml
+      - .github/actions/mac-tools/**
+      - .github/actions/nasm/**
+      - .github/actions/zig/**
       - .github/install-linux-packages.sh
+      - .github/install-mac-tools.sh
   workflow_dispatch:
 
 permissions:
@@ -55,7 +60,12 @@ env:
 jobs:
   # Compiles every dependency, so it runs where no key is.
   build-macos:
-    runs-on: macos-26
+    # Keep release builds on a separate disk since each job prunes unused Cargo outputs, including CI's test builds.
+    runs-on:
+      - homelab-macos=${{ github.run_id }}
+      - cpu=12
+      - ram=16
+      - sticky=release:80gb:work
     timeout-minutes: 45
     concurrency:
       group: release-build-macos-${{ github.ref }}
@@ -65,38 +75,17 @@ jobs:
           # package.sh counts the commits for the version.
           fetch-depth: 0
           persist-credentials: false
-      # No Zig cache, since target/ holds Ghostty's build.
-      - uses: ./.github/actions/zig
-      - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: release-macos-arm64-macos-26-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: release-macos-arm64-macos-26-
-      # sccache holds our own crates by their contents, since a checkout makes every file look changed to cargo.
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
+          # Keep target/ on the Studio's disk between builds.
+          clean: false
+      - uses: ./.github/actions/mac-tools
       - name: Build
         id: build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
         run: |
           build="$(tools/build.sh --package "$RUNNER_TEMP/binaries")"
           echo "build=$build" >> "$GITHUB_OUTPUT"
       # release-macos publishes with it on a Mac, and compiles nothing, so it's built here, as build-publisher builds
       # the one the other platforms publish with.
       - name: Build the tool that publishes the release
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
         run: cargo build --release --locked -p publish
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         env:
@@ -155,19 +144,6 @@ jobs:
           path: target/release/roundhouse-publish
           if-no-files-found: error
           retention-days: 7
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean --workspace --release
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
-      - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun.
   release-macos:

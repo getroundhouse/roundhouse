@@ -74,7 +74,8 @@ jobs:
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
               p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') ||
-              p === '.github/install-mac-tools.sh';
+              under(p, '.github/actions/mac-tools') || p === '.github/install-mac-tools.sh' ||
+              p === 'tools/ci/pinned-zig.sh';
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -507,25 +508,16 @@ jobs:
       - ram=16
       - sticky=cargo:80gb:work
     timeout-minutes: 60
+    env:
+      # GitHub's CI=true turns off incremental compilation.
+      CARGO_INCREMENTAL: "1"
     steps:
       # Over the sticky disk's checkout, so only the files this commit changed are new to cargo. The default would
       # clean target/ away.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - uses: zlangbert/homelab-ci-action@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
-        with:
-          sticky_cache: |
-            rustup
-            zig
-            custom, path=~/.local/bin
-      # Puts ~/.local/bin and $CARGO_HOME/bin on PATH, turns incremental compilation back on (GitHub's CI=true turns
-      # it off), and installs any missing pinned toolchains onto the sticky disk.
-      - run: |
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
-          echo CARGO_INCREMENTAL=1 >> "$GITHUB_ENV"
-          .github/install-mac-tools.sh
+      - uses: ./.github/actions/mac-tools
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # `chrome_for_tests` to refresh Chrome below, and `mac-tests`, which picks the tests to run.
