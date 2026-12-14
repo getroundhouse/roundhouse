@@ -18,7 +18,7 @@ fn offer_codex_models(hub: &TestHub) {
 }
 
 #[gpui_kit::test]
-fn a_hub_with_several_agents_offers_a_new_chat_with_each_and_the_first_chat_keeps_its_own(cx: &mut TestAppContext) {
+fn a_hub_with_several_agents_offers_a_new_chat_with_each_and_the_first_chat_keeps_its_agent(cx: &mut TestAppContext) {
     let hub = every_agent();
     let workspace = a_workspace(&hub);
     offer_codex_models(&hub);
