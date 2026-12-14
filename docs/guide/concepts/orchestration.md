@@ -30,7 +30,7 @@ Work that needs a separate checkout is always a workspace, so you can see its ch
 
 ## Waiting on other agents
 
-An agent doesn't keep checking on the agents it's waiting for. It follows their chats, for one turn or until it stops following, and hears when one finishes, needs an answer or fails, free to go on with other work meanwhile. With nothing left to do, it ends its turn, and the next thing it hears starts another.
+An agent can follow another chat and keep working. Roundhouse tells it when the other agent ends a turn, needs an answer or runs into an error.
 
 ## Handling questions and proposals
 
@@ -38,22 +38,14 @@ A chat that an agent started asks questions and makes proposals as any chat does
 
 ## How it works
 
-Agents have Roundhouse's tools, in its MCP server, `roundhouse`, which control Roundhouse much as you do from the app. In its project, an agent can:
+Roundhouse gives every agent the same set of tools through its built-in MCP server, `roundhouse`. Each agent can reach every workspace and chat in its project, including yours.
 
-- start a workspace, with its first prompt, and the agent, model and effort its chat runs with;
-- start a chat in any workspace;
-- list workspaces and chats, such as those working, those waiting on someone, or those it started;
-- check what a chat is waiting for and read earlier turns or what the agent has written so far
-- search prompts, proposal responses and final replies, including in closed chats and archived workspaces
-- inspect the changes in another workspace, even on another machine. Reading changes can wake that machine.
-- follow a chat, for one turn or until it stops following, to hear when it finishes, needs an answer or fails;
-- send a chat a prompt, which steers its agent or waits in its queue, as one of yours does;
-- answer a chat's question or proposal;
-- stop a chat's turn, close a chat, or archive a workspace.
+An agent controls Roundhouse by calling tools. Each call returns a result directly to the agent. For example, the call to start a workspace returns a link as soon as Roundhouse starts creating it.
 
-It reaches every workspace and chat in its project, yours included, and none in other projects. Claude, Codex and Antigravity can all use the tools, and start chats with any of the three.
+News arrives later as a prompt in the agent’s queue. That’s how the agent hears whether the new chat received its first prompt. Updates from chats it follows arrive the same way. If the agent has ended its turn, the news can start another one.
 
-[Archiving refuses](../guides/archive-and-restore.md#it-wont-lose-your-work) when work would be lost, as it does for you. An agent can go on past that, as you can, but it's told to only when you've said so.
+> [!NOTE]
+> Reading changes in a workspace can wake the machine it’s on. If [archiving a workspace](../guides/archive-and-restore.md#it-wont-lose-your-work) could lose work, Roundhouse refuses. Agents are instructed to override that check only with your permission.
 
 ## Example workflows
 
@@ -82,12 +74,12 @@ Start a chat with Codex in this workspace to review what you changed. Fix what i
 Several workspaces take the same task, each on a different model or with a different approach, and none sees the others' work. Then you, or the chat that started them, compare the results and keep the best. It suits a task with no clear best approach, such as a stubborn bug or a new screen.
 
 ```prompt
-Start three workspaces to make search faster, one each with Claude, Codex and Antigravity. When all three are done, compare their pull requests and tell me which you'd keep and why. Archive the others once I've chosen.
+Start three workspaces to make search faster, each with a different agent. When all three are done, compare their pull requests and tell me which you'd keep and why. Archive the others once I've chosen.
 ```
 
 ### A chat that keeps track
 
-One chat looks after the project as a whole, rather than any one change. It follows every workspace, gets the ones that are stuck moving again, and brings you only what needs you, so you don't have to check each one.
+One agent follows chats across the project. It helps other agents get unstuck and brings you the decisions that need your attention.
 
 ```prompt
 Keep track of this project's workspaces. When one's checks fail, tell its chat to fix them. When one is waiting on a decision, bring it to me with what you'd choose.

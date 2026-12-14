@@ -70,22 +70,11 @@ fn calls(width: u16) -> Part {
             )]),
         ),
         labelled(
-            "Following a chat for one of its turns",
-            chat(width).of([frame(
-                "follow-turn",
-                transcript::call_line("follow-turn", Lucide::Bell, "Following")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Working, Work::NoPr))
-                    .note("until its turn ends")
-                    .action(transcript::open_button("open-follow-turn")),
-            )]),
-        ),
-        labelled(
-            "Following a chat until it's cancelled",
+            "Following a chat",
             chat(width).of([frame(
                 "follow-on",
                 transcript::call_line("follow-on", Lucide::Bell, "Following")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr))
-                    .note("until it's cancelled")
                     .action(transcript::open_button("open-follow-on")),
             )]),
         ),
@@ -179,13 +168,22 @@ fn prompts_with_who_inside_outlined(width: u16) -> Part {
 fn what_the_hub_tells(width: u16) -> Part {
     cases().id("hub-lines").of([
         labelled(
-            "As a chat it follows finishes",
+            "When a turn ends",
             chat(width).of([frame(
                 "finished",
-                transcript::call_line("finished", Lucide::MessagesSquare, "Finished")
+                transcript::call_line("finished", Lucide::MessagesSquare, "Turn ended")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Idle, Work::Open))
-                    .summary("The old name stays as an alias. The tests pass, and the pull request is open.")
                     .action(transcript::open_button("open-finished")),
+            )]),
+        ),
+        labelled(
+            "When a turn ends with work still running",
+            chat(width).of([frame(
+                "turn-background",
+                transcript::call_line("turn-background", Lucide::MessagesSquare, "Turn ended")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Working, Work::Open))
+                    .summary("2 commands still running")
+                    .action(transcript::open_button("open-background")),
             )]),
         ),
         labelled(
@@ -216,6 +214,25 @@ fn what_the_hub_tells(width: u16) -> Part {
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the TOML parser").doing(Signal::Failed, Work::NoPr))
                     .summary("The agent exited before its turn ended.")
                     .action(transcript::open_button("open-failed")),
+            )]),
+        ),
+        labelled(
+            "When the chat closes",
+            chat(width).of([frame(
+                "chat-closed",
+                transcript::call_line("chat-closed", Lucide::BellOff, "Stopped following")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
+                    .set_apart("chat closed")
+                    .action(transcript::open_button("open-closed-chat")),
+            )]),
+        ),
+        labelled(
+            "When its workspace is archived",
+            chat(width).of([frame(
+                "workspace-archived",
+                transcript::call_line("workspace-archived", Lucide::BellOff, "Stopped following")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
+                    .set_apart("workspace archived"),
             )]),
         ),
     ])
@@ -288,7 +305,7 @@ fn answered_by_words(width: u16) -> Part {
 fn followed_chat(width: u16) -> Part {
     chat(width).id("followed-chat").of([frame(
         "chat-line",
-        transcript::follow_line("chat-line", "until its turn ends").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr)),
+        transcript::follow_line("chat-line", "").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr)),
     )])
 }
 
@@ -508,7 +525,7 @@ pub fn agents_working_together() -> Board {
                     ),
                     explained(
                         "The hub tells it how a chat it follows goes",
-                        "Each as a line saying what happened, with the chat's chip, and a proposal is told as a question is. It leaves out the chat's last reply, which could fill the agent's context. Only a chat that follows the other hears, as O5 and O9 decided.",
+                        "Only a chat following another hears about it. Each line names the chat and says what happened. A turn can end with work still running. Open the chat to read the reply.",
                     )
                     .of([and_on_a_phone(what_the_hub_tells(776), phone(what_the_hub_tells_on_a_phone))]),
                     explained(
@@ -521,7 +538,7 @@ pub fn agents_working_together() -> Board {
             section("Following").id("following").of([stack().of([
                 explained(
                     "A chat it follows, on its line",
-                    "While it follows, a line at the chat's end says so, with the chat's chip, as O10 decided. #3677 adds it.",
+                    "The line stays across turns. Stop ends the follow and leaves the other chat running. Closing either chat or archiving its workspace also ends the follow.",
                 )
                 .of([and_on_a_phone(followed_chat(776), phone(followed_chat_on_a_phone))]),
                 explained(
