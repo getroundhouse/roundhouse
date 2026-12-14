@@ -1,5 +1,5 @@
-use client_ui::goals::{Action, Effect};
-use gpui_kit::{AnyElement, Context, Focusable as _, Window};
+use client_ui::goals::Effect;
+use gpui_kit::{AnyElement, Context, Window};
 use protocol::client::agent::SessionGoal;
 
 use super::view::ChatView;
@@ -14,10 +14,7 @@ impl ChatView {
             move |action, window, cx| {
                 let _ = this.update(cx, |view, cx| {
                     let Some(current) = view.shown.as_mut().filter(|s| s.session.id == id) else { return };
-                    let effect = current.goal.act(action, window, cx);
-                    if matches!(action, Action::Cancel | Action::Apply) && !matches!(effect, Effect::Error(_)) {
-                        view.composer.focus_handle(cx).focus(window, cx);
-                    }
+                    let effect = current.goal.act(action);
                     view.goal_effect(effect, window, cx);
                 });
             },
@@ -40,7 +37,6 @@ impl ChatView {
         cx.notify();
         match effect {
             Effect::Nothing => {}
-            Effect::KeepDraft => self.keep_typed(true, cx),
             Effect::Empty => self.empty_goal(window, cx),
             Effect::Error(message) => self.say(message, cx),
             Effect::Ask(change) => {

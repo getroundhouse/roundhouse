@@ -18,6 +18,7 @@ mod needs_updating;
 pub mod on_boards;
 pub mod plan_mode;
 pub mod references;
+mod satin;
 pub mod script;
 mod signal;
 mod stations;

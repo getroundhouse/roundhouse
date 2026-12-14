@@ -45,7 +45,7 @@ pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) ->
         InputEvent::Change => {
             this.keep_typed(false, cx);
             if let Some(chat) = this.active.as_ref().and_then(|id| this.chats.get_mut(id)) {
-                chat.goal.typed(&this.composer.read(cx).value());
+                chat.goal.typed();
             }
             cx.notify();
         }

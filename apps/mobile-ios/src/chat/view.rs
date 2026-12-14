@@ -82,7 +82,7 @@ impl ChatView {
         let typing = cx.subscribe(&composer, |chat, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 if let Some(shown) = &mut chat.shown {
-                    shown.goal.typed(&chat.composer.read(cx).value());
+                    shown.goal.typed();
                 }
                 chat.keep_typed(false, cx);
                 cx.notify();

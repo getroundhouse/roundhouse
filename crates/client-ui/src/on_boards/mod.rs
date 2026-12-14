@@ -11,7 +11,7 @@ mod workspace_popover;
 
 pub use approval::Approval;
 pub use chatgpt::{PlanView, chatgpt};
-pub use goals::{GoalView, goal_heading};
+pub use goals::{GoalCard, GoalView, goal_card, goal_heading, review_blocked_goal};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, Reason, SettingsPage, SettingsWindow, project_image_approval, provider_page,
     settings_window,

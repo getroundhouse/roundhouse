@@ -1,28 +1,26 @@
-use gpui_kit::component::input::InputState;
-use gpui_kit::{AppContext as _, IntoElement as _, div};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div};
 use look::on_boards::Undecided;
+use look::{ButtonKind, ControlSize, IconSize, Reach, Space, Type, Typeset as _};
 use protocol::capability::turns::{Goal, GoalStatus};
 use protocol::client::agent::GoalChange;
 
-use crate::goals::Bar;
+use crate::goals::{Bar, Indicator};
 
 const OBJECTIVE: &str = "Show PR status at both sidebar widths without covering the branch name.";
 
 #[derive(Clone, Copy)]
 pub enum GoalView {
     Writing,
-    Budget,
-    BudgetSet,
     Starting,
     StartFailed,
     Active,
     Details,
     NoBudget,
     Paused,
-    Blocked,
     Limited,
     OverBudget,
-    RaiseBudget,
     Met,
     Checking,
     PauseFailed,
@@ -34,28 +32,19 @@ pub fn goal_heading(view: GoalView) -> Undecided {
         let start = GoalChange::Start { objective: OBJECTIVE.into(), budget_tokens: None };
         match view {
             GoalView::Writing => {}
-            GoalView::Budget => {
-                bar.editing = Some(cx.new(|cx| InputState::new(window, cx).default_value("20000")));
-            }
-            GoalView::BudgetSet => bar.draft_budget = Some(20_000),
             GoalView::Starting => bar.pending = Some(start),
             GoalView::StartFailed => bar.failed = Some(start),
             GoalView::Active
             | GoalView::Details
             | GoalView::NoBudget
             | GoalView::Paused
-            | GoalView::Blocked
             | GoalView::Limited
             | GoalView::OverBudget
-            | GoalView::RaiseBudget
             | GoalView::Met
             | GoalView::Checking
             | GoalView::PauseFailed => {
                 bar.goal = Some(example(view));
                 bar.open = !matches!(view, GoalView::Active | GoalView::Checking);
-                if matches!(view, GoalView::RaiseBudget) {
-                    bar.editing = Some(cx.new(|cx| InputState::new(window, cx).default_value("30000")));
-                }
                 if matches!(view, GoalView::PauseFailed) {
                     bar.failed = Some(GoalChange::Pause { target: example(view).target() });
                 }
@@ -69,15 +58,12 @@ pub fn goal_heading(view: GoalView) -> Undecided {
 fn example(view: GoalView) -> Goal {
     let status = match view {
         GoalView::Paused => GoalStatus::Paused,
-        GoalView::Blocked => GoalStatus::Blocked,
         GoalView::Limited => GoalStatus::Limited,
-        GoalView::OverBudget | GoalView::RaiseBudget => GoalStatus::OverBudget,
+        GoalView::OverBudget => GoalStatus::OverBudget,
         GoalView::Met => GoalStatus::Met,
         GoalView::Checking
         | GoalView::Active
         | GoalView::Writing
-        | GoalView::Budget
-        | GoalView::BudgetSet
         | GoalView::Starting
         | GoalView::StartFailed
         | GoalView::Details
@@ -100,4 +86,61 @@ fn example(view: GoalView) -> Goal {
         used_seconds: Some(seconds),
         turns: None,
     }
+}
+
+const CHECK: &str = "Verify PR status at both sidebar widths.";
+
+#[derive(Clone, Copy)]
+pub enum GoalCard {
+    Blocked,
+    Met,
+}
+
+pub fn goal_card(state: GoalCard) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let (status, totals) = match state {
+            GoalCard::Blocked => (GoalStatus::Blocked, "14,280 tokens · 11m 35s"),
+            GoalCard::Met => (GoalStatus::Met, "18,720 tokens · 14m 09s"),
+        };
+        let indicator = Indicator::Status(status);
+        let usage = div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(totals);
+        let mut body = v_flex().gap(Space::XSmall).child(div().typeset(Type::Body, window).child(CHECK));
+        let mut actions = h_flex().w_full().gap(Space::Small);
+        if Reach::of(window) == Reach::Handheld {
+            body = body.child(usage);
+            actions = actions.justify_end();
+        } else {
+            actions = actions.child(usage.flex_1());
+        }
+        let actions = match state {
+            GoalCard::Blocked => actions
+                .child(look::button("clear", ButtonKind::Quiet, ControlSize::Regular, "Clear goal"))
+                .child(look::button("resume", ButtonKind::Main, ControlSize::Regular, "Resume goal")),
+            GoalCard::Met => actions.child(look::button("dismiss", ButtonKind::Quiet, ControlSize::Regular, "Dismiss")),
+        };
+        let mark = indicator.icon(IconSize::Large, window, cx);
+        crate::TranscriptCard::with_mark(mark, indicator.title(), body, crate::Response::Waiting(actions), window)
+            .into_any_element()
+    })
+}
+
+pub fn review_blocked_goal() -> Undecided {
+    Undecided::new(|window, cx| {
+        let indicator = Indicator::Status(GoalStatus::Blocked);
+        let review =
+            look::button("review", ButtonKind::Outlined, ControlSize::Regular, "Review").icon(IconName::ArrowDown);
+        let mut objective = div().flex_1();
+        if Reach::of(window) != Reach::Handheld {
+            objective = objective.truncate().text_color(look::colors(cx).text_muted).child(CHECK);
+        }
+        let line = h_flex()
+            .w_full()
+            .gap(Space::Medium)
+            .typeset(Type::Body, window)
+            .child(indicator.icon(IconSize::Regular, window, cx))
+            .child(div().emphasis().child(indicator.title()))
+            .child(objective)
+            .child(review);
+        look::transcript_card().child(line).into_any_element()
+    })
 }

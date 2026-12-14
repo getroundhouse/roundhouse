@@ -2,21 +2,18 @@ use std::rc::Rc;
 
 use client_core::goals::objective;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled, Window, div,
 };
-use look::{
-    ButtonKind, ControlSize, FieldKind, Hand as _, IconSize, IconSizing as _, InRegion as _, Reach, Region, Space,
-    Type, Typeset as _,
-};
+use look::{ButtonKind, ControlSize, Hand as _, IconSize, InRegion as _, Reach, Region, Space, Type, Typeset as _};
 use protocol::capability::turns::{Goal, GoalStatus};
 use protocol::client::agent::GoalChange;
 use written_counts::whole;
 
-use super::{Action, Bar};
+use super::{Action, Bar, Indicator};
 
 type Press = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 
@@ -42,18 +39,11 @@ impl Controls {
             }
         };
         let mut actions = Vec::new();
-        if self.checking || bar.editing.is_some() || bar.starting() {
+        if self.checking {
             return actions;
         }
         match bar.status() {
-            None if bar.failed.is_some() => return actions,
-            None => {
-                let button = match bar.draft_budget {
-                    None => button("add-budget", "Set budget"),
-                    Some(amount) => button("edit-budget", format!("Budget · {} tokens", whole(amount))),
-                };
-                return vec![self.bind(button, Action::Edit)];
-            }
+            None | Some(GoalStatus::Unknown | GoalStatus::Proposed) => return actions,
             Some(GoalStatus::Met) => return vec![self.bind(button("dismiss-goal", "Dismiss"), Action::Clear)],
             Some(GoalStatus::Active) => {
                 let pause = if bar.pause_failed() {
@@ -68,7 +58,6 @@ impl Controls {
                     .push(self.bind(command("resume-goal", "Resume", IconName::Play, "Resume goal"), Action::Resume));
             }
             Some(GoalStatus::OverBudget) => {}
-            Some(GoalStatus::Unknown | GoalStatus::Proposed) => return actions,
         }
         let (chevron, label) =
             if bar.open { (IconName::ChevronDown, "Collapse goal") } else { (IconName::ChevronUp, "Expand goal") };
@@ -89,22 +78,16 @@ impl Bar {
         matches!(self.failed, Some(GoalChange::Pause { .. })) && self.status() == Some(GoalStatus::Active)
     }
 
-    fn label(&self, cx: &App) -> (IconName, &'static str, Hsla) {
-        let colors = look::colors(cx);
+    fn indicator(&self, checking: bool) -> Indicator {
+        if checking {
+            return Indicator::Status(GoalStatus::Unknown);
+        }
         match self.status() {
-            None if self.starting() => (IconName::Goal, "Starting goal…", colors.text_muted),
-            None if self.failed.is_some() => (IconName::TriangleAlert, "Couldn’t start goal", colors.error),
-            None => (IconName::Goal, "Set goal", colors.current),
-            Some(GoalStatus::Active) if self.pause_failed() => {
-                (IconName::TriangleAlert, "Couldn’t pause goal", colors.error)
-            }
-            Some(GoalStatus::Active) => (IconName::Goal, "Goal", colors.current),
-            Some(GoalStatus::Paused) => (IconName::Pause, "Goal paused", colors.text_muted),
-            Some(GoalStatus::Blocked) => (IconName::TriangleAlert, "Goal blocked", colors.warning),
-            Some(GoalStatus::Limited) => (IconName::TriangleAlert, "Usage limit reached", colors.warning),
-            Some(GoalStatus::OverBudget) => (IconName::TriangleAlert, "Goal budget reached", colors.warning),
-            Some(GoalStatus::Met) => (IconName::CircleCheck, "Goal met", colors.done),
-            Some(GoalStatus::Proposed | GoalStatus::Unknown) => (IconName::Goal, "Checking goal…", colors.text_muted),
+            None if self.starting() => Indicator::Starting,
+            None if self.failed.is_some() => Indicator::StartFailed,
+            None => Indicator::Draft,
+            Some(GoalStatus::Active) if self.pause_failed() => Indicator::PauseFailed,
+            Some(status) => Indicator::Status(status),
         }
     }
 
@@ -152,9 +135,7 @@ impl Bar {
                     .text_color(look::colors(cx).text)
                     .child(goal.objective.clone()),
             );
-            if self.editing.is_none() {
-                heading = heading.child(self.details(goal, &controls, window, cx));
-            }
+            heading = heading.child(self.details(goal, &controls, window, cx));
         } else if self.goal.is_none() && self.failed.is_some() {
             heading = heading.child(detail(
                 "Your draft is still in the composer. Send it to try again.",
@@ -162,20 +143,13 @@ impl Bar {
                 window,
             ));
         }
-        if let Some(input) = &self.editing {
-            heading = heading.child(self.budget(input, &controls, window, cx));
-        }
         Some(heading.into_any_element())
     }
 
     fn row(&self, controls: &Controls, window: &Window, cx: &App) -> gpui_kit::Div {
-        let (icon, label, ink) = if controls.checking {
-            (IconName::Goal, "Checking goal…", look::colors(cx).text_muted)
-        } else {
-            self.label(cx)
-        };
+        let indicator = self.indicator(controls.checking);
+        let icon = indicator.icon(IconSize::Large, window, cx);
         let toggle = !controls.waiting
-            && self.editing.is_none()
             && self
                 .status()
                 .is_some_and(|status| !matches!(status, GoalStatus::Met | GoalStatus::Unknown | GoalStatus::Proposed));
@@ -188,14 +162,8 @@ impl Bar {
             .when(toggle, |line| {
                 line.hand().aria_expanded(self.open).on_click(move |_, window, cx| click(Action::Toggle, window, cx))
             })
-            .child(
-                h_flex()
-                    .size(look::Size::Inline.width(window))
-                    .flex_none()
-                    .justify_center()
-                    .child(Icon::new(icon).sized(IconSize::Large, window).text_color(ink)),
-            )
-            .child(detail(label, ink, window).flex_none().emphasis())
+            .child(h_flex().size(look::Size::Inline.width(window)).flex_none().justify_center().child(icon))
+            .child(indicator.composer_label(window, cx).flex_none().emphasis())
             .children(self.headline(controls, window, cx));
         h_flex().w_full().gap(Space::Small).items_center().child(title).children(controls.actions(self))
     }
@@ -231,23 +199,15 @@ impl Bar {
 
     fn details(&self, goal: &Goal, controls: &Controls, window: &Window, cx: &App) -> AnyElement {
         let muted = look::colors(cx).text_muted;
-        let (hint, edit) = match self.status() {
+        let (hint, can_clear) = match self.status() {
             Some(GoalStatus::Paused) => (Some("Resume when you want Codex to work on this goal again."), true),
             Some(GoalStatus::Blocked) => (Some("Check the last reply for what Codex needs before you resume."), true),
             Some(GoalStatus::Limited) => (Some("Resume once your account has usage available again."), true),
-            Some(GoalStatus::OverBudget) => (Some("Raise the budget to keep working toward this goal."), true),
             Some(GoalStatus::Active) if self.pause_failed() => {
                 (Some("Codex may still start another turn. Try pausing again."), true)
             }
-            Some(GoalStatus::Active) => (None, true),
+            Some(GoalStatus::Active | GoalStatus::OverBudget) => (None, true),
             Some(GoalStatus::Met | GoalStatus::Proposed | GoalStatus::Unknown) | None => (None, false),
-        };
-        let label = if self.status() == Some(GoalStatus::OverBudget) {
-            "Raise budget"
-        } else if goal.budget_tokens.is_some() {
-            "Change budget"
-        } else {
-            "Set budget"
         };
         v_flex()
             .w_full()
@@ -255,50 +215,13 @@ impl Bar {
             .pt(Space::XSmall)
             .when_some(hint, |body, why| body.child(detail(why, muted, window)))
             .child(h_flex().w_full().flex_wrap().gap(Space::Small).child(detail(usage(goal), muted, window)).when(
-                edit,
+                can_clear,
                 |row| {
                     row.child(
-                        h_flex()
-                            .ml_auto()
-                            .gap(Space::Small)
-                            .child(controls.bind(button("clear-goal", "Clear goal"), Action::Clear))
-                            .child(controls.bind(
-                                look::button("budget", ButtonKind::Outlined, ControlSize::Small, label),
-                                Action::Edit,
-                            )),
+                        h_flex().ml_auto().child(controls.bind(button("clear-goal", "Clear goal"), Action::Clear)),
                     )
                 },
             ))
-            .into_any_element()
-    }
-
-    fn budget(
-        &self,
-        input: &gpui_kit::Entity<gpui_kit::component::input::InputState>,
-        controls: &Controls,
-        window: &Window,
-        cx: &App,
-    ) -> AnyElement {
-        let label = match self.goal.as_ref() {
-            Some(goal) => format!("{} tokens used. Set a higher total.", whole(goal.used_tokens)),
-            None => "Token budget (optional)".to_owned(),
-        };
-        let muted = look::colors(cx).text_muted;
-        v_flex()
-            .gap(Space::Small)
-            .child(detail(label, muted, window))
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap(Space::Small)
-                    .child(look::field("tokens", input, FieldKind::Boxed, ControlSize::Small).grows())
-                    .child(controls.bind(button("cancel-budget", "Cancel"), Action::Cancel))
-                    .child(controls.bind(
-                        look::button("save-budget", ButtonKind::Outlined, ControlSize::Small, "Apply"),
-                        Action::Apply,
-                    )),
-            )
-            .child(detail("The last request can take you over budget.", muted, window))
             .into_any_element()
     }
 }
