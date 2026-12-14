@@ -105,10 +105,12 @@ impl Store {
         Ok(ids.map(|id| id.map(SessionId::from)).collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Whether any chat has an open follow told through its queue, which is work that goes on with no agent running.
-    pub fn followed_through_the_queue(&self) -> Result<bool, StoreError> {
+    /// Starts and pull requests need work even with no agent running. A chat follow only listens
+    /// for work which already keeps the machine awake while it runs.
+    pub fn follow_needs_work(&self) -> Result<bool, StoreError> {
         let conn = lock(&self.reader);
-        let query = "SELECT EXISTS (SELECT 1 FROM follows WHERE ended_at_ms IS NULL AND told_by = ?)";
+        let query =
+            "SELECT EXISTS (SELECT 1 FROM follows WHERE ended_at_ms IS NULL AND told_by = ? AND kind != 'chat')";
         Ok(conn.prepare_cached(query)?.query_row([text_of(&ToldBy::Queue)], OneValue::read)?)
     }
 
@@ -155,7 +157,7 @@ pub(in crate::store) fn insert_on(
         told_by: &text_of(&follow.told_by),
         told: &serde_json::to_string(told)?,
         kind: &text_of(&kind),
-        followed: &followed.as_ref().map(WorkspaceId::as_str),
+        followed: &followed,
         ask_key: &key.map(AskKey::as_str),
     };
     tx.prepare_cached(&format!("INSERT INTO follows {}", FollowValues::INSERT))?.execute(values.params())?;
@@ -189,13 +191,22 @@ fn call_off_on(
     let mut called_off = Vec::new();
     for (mut follow, mut told) in open {
         let how = if follow.told_by == ToldBy::Queue { FollowEnd::CalledOffByPerson } else { by_task };
-        follow.ended = Some(FollowEnded { at_ms, how });
-        let end = "UPDATE follows SET ended_at_ms = ?, ended = ? WHERE id = ?";
-        tx.prepare_cached(end)?.execute(params![at_ms, text_of(&how), follow.id.as_str()])?;
-        tell_end_on(tx, &follow, &mut told)?;
+        end_on(tx, &mut follow, &mut told, FollowEnded { at_ms, how })?;
         called_off.push(follow);
     }
     Ok(called_off)
+}
+
+pub(super) fn end_on(
+    tx: &Connection,
+    follow: &mut Follow,
+    told: &mut Told,
+    ended: FollowEnded,
+) -> Result<bool, StoreError> {
+    follow.ended = Some(ended);
+    let end = "UPDATE follows SET ended_at_ms = ?, ended = ? WHERE id = ?";
+    tx.prepare_cached(end)?.execute(params![ended.at_ms, text_of(&ended.how), follow.id.as_str()])?;
+    tell_end_on(tx, follow, told)
 }
 
 /// Those open `which` picks, with what each has told.

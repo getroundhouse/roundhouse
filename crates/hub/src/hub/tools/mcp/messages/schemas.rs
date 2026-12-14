@@ -29,7 +29,7 @@ pub(in crate::hub::tools::mcp) fn definitions() -> [Value; 2] {
     let mut output = object(
         &["chat", "status", "delivery"],
         json!({
-            "chat":chat, "status":status, "delivery":choices(&["sent","queued"]), "queued_prompt_id":id
+            "chat":chat, "status":status,"follow_id":text(), "delivery":choices(&["sent","queued"]), "queued_prompt_id":id
         }),
     );
     output["if"] = json!({"properties":{"delivery":{"const":"queued"}}});
@@ -39,7 +39,7 @@ pub(in crate::hub::tools::mcp) fn definitions() -> [Value; 2] {
         json!({
             "name": PROMPT, "title": "Message a chat",
             "description": SEND,
-            "inputSchema":object(&["chat","text"], json!({"chat":chat, "text":text(), "files":files::schema(), "deliver":delivery})),
+            "inputSchema":object(&["chat","text"], json!({"chat":chat, "text":text(), "files":files::schema(), "deliver":delivery,"follow":super::super::follows::option()})),
             "outputSchema":output,
             "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
         }),

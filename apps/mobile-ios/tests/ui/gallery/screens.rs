@@ -219,6 +219,16 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
+        name: "stopped-following-chat",
+        hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::stopped_following_chat)),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "following-chat",
+        hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::following_chat)),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
         name: "starting-workspace",
         hub: Hub::Holds(|| super::worlds::workspace_start(test_hub::starts::starting)),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],

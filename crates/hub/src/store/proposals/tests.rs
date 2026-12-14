@@ -12,7 +12,7 @@ fn revise_to(store: &Store, newest: u32) {
         let mut proposed = fixtures::proposal("p").current.proposed;
         proposed.title = format!("Revision {number}");
         let revision = NewRevision { changed: "More".into(), call: None, proposed, made_at_ms: 0, images: Vec::new() };
-        let Revising::Wrote(_) = store.revise_proposal(&"p".into(), &revision, &format!("k{number}").into()).unwrap()
+        let Revising::Wrote(_) = store.revise_proposal(&"p".into(), &revision, &format!("k{number}").into()).unwrap().0
         else {
             panic!("not revised")
         };
@@ -33,8 +33,8 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
     let first = fixtures::proposal("p1");
     let second = fixtures::proposal("p2");
 
-    let (kept, new) = made(store.insert_proposal(&first, &"k1".into()).unwrap());
-    let (again, again_new) = made(store.insert_proposal(&fixtures::proposal("p3"), &"k1".into()).unwrap());
+    let (kept, new) = made(store.insert_proposal(&first, &"k1".into()).unwrap().0);
+    let (again, again_new) = made(store.insert_proposal(&fixtures::proposal("p3"), &"k1".into()).unwrap().0);
     store.insert_proposal(&second, &"k2".into()).unwrap();
 
     assert!(new && !again_new, "the same ask makes it once");
@@ -52,7 +52,7 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
 fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let (proposed, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap());
+    let (proposed, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
     let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], note: "Keep it small".into(), at_ms: 5 });
     let told = |_: &Proposal, _: &Response| Prompt::new("I chose B");
     let queue = || -> Vec<(String, PromptFrom)> {
@@ -129,7 +129,7 @@ fn an_answer_whose_prompt_is_taken_out_of_the_queue_is_taken_back() {
 fn only_a_proposals_newest_revision_is_listed_and_the_rest_are_read_a_page_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let (first, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap());
+    let (first, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
 
     revise_to(&store, 5);
 
@@ -235,4 +235,28 @@ fn a_response_this_build_cant_read_is_still_a_response() {
 
     assert_eq!(read.current.response, Some(Response::Unknown));
     assert!(matches!(answered, Answering::Otherwise(_)), "not answered again over it");
+}
+
+#[test]
+fn a_follower_hears_each_proposal_revision_once_even_if_the_call_is_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let mut other = crate::store::tests::idle_session(1);
+    other.session.id = "observer".into();
+    store.insert_session(&other, None).unwrap();
+    store.follow_chat(&other.session.id, &"s".into()).unwrap();
+    let proposal = fixtures::proposal("p");
+    let (_, told) = store.insert_proposal(&proposal, &"first".into()).unwrap();
+    assert_eq!(told.chats.len(), 1);
+    let (_, retried) = store.insert_proposal(&proposal, &"first".into()).unwrap();
+    assert!(retried.chats.is_empty());
+    revise_to(&store, 2);
+    let queue = store.queue(&other.session.id).unwrap();
+    let notices: Vec<_> = queue.iter().filter_map(|q| protocol::worker::reads::follow_prompt(&q.from)).collect();
+    assert_eq!(notices.len(), 2);
+    assert_eq!(notices[0]["happened"], "proposed");
+    assert_eq!(notices[0]["proposal"], "roundhouse://proposal/p");
+    assert_eq!(notices[0]["revision"], 1);
+    assert_eq!(notices[1]["revision"], 2);
+    assert_eq!(notices[1]["title"], "Revision 2");
 }

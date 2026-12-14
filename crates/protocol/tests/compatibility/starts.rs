@@ -18,6 +18,7 @@ fn follow() -> Follow {
 #[test]
 fn starting_a_workspace_keeps_its_form() {
     let least = StartWorkspace {
+        follow_chat: false,
         prompt: "Fix it".into(),
         attachments: Vec::new(),
         repository: None,

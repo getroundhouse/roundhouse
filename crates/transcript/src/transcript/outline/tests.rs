@@ -162,7 +162,12 @@ fn the_outline_names_a_start_again_when_only_the_receiving_chat_changes() {
     use client_core::records::HubRecords;
     use protocol::model::{Record, SetupStatus, Title};
 
-    let news = FollowNews::PromptTaken { workspace: "w".into(), session: "s".into(), setup: SetupStatus::Succeeded };
+    let news = FollowNews::PromptTaken {
+        chat_follow_id: None,
+        workspace: "w".into(),
+        session: "s".into(),
+        setup: SetupStatus::Succeeded,
+    };
     let from = PromptFrom::Follow { follow: "f".into(), news };
     let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("{}"), from };
     let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), told)]);

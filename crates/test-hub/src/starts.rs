@@ -95,6 +95,74 @@ pub fn messaging(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) 
     (hub.chat(source, SessionStatus::Idle, events), receiver)
 }
 
+/// A follow continues after the first report, even as the other agent's commands run on.
+pub fn following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
+    let workspace = made(hub, source);
+    let receiver = hub.chat(&workspace, SessionStatus::Running, vec![user_prompt(PROMPT)]);
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Fix the JSON parser"));
+    let chat = format!("roundhouse://chat/{receiver}");
+    let result = json!({"chat":chat,"follow_id":FOLLOW,"follow_ended":false});
+    let said = "I’ll keep an eye on the parser change.";
+    let mut events = first_turn(
+        user_prompt("Follow the chat fixing the JSON parser."),
+        [
+            mcp("m1", CALL, "roundhouse", "follow_chat", json!({"chat":chat})),
+            mcp_said(CALL, &result.to_string(), false),
+            text("m2", said),
+            replied(said, 4, 0.01),
+        ],
+    );
+    let event = protocol::model::ChatNews::TurnEnded {
+        get_transcript_before: Some(protocol::model::Seq::FIRST.next()),
+        background: vec![protocol::event::TaskKind::Command; 2],
+    };
+    let queued = queued(FollowNews::Chat { session: receiver.clone(), event: Box::new(event) });
+    let prompt =
+        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
+    let said = "The parser fix is in. The tests are still running.";
+    turn_ending_with(&mut events, prompt, [text("m3", said)], replied(said, 3, 0.01));
+    let caller = hub.chat(source, SessionStatus::Idle, events);
+    hub.add_wait(&Follow {
+        id: FOLLOW.into(),
+        session_id: caller.clone(),
+        workspace_id: source.clone(),
+        call: None,
+        told_by: ToldBy::Queue,
+        of: FollowOf::Chat { session: receiver.clone() },
+        ended: None,
+        started_at_ms: 1,
+    });
+    (caller, receiver)
+}
+
+/// The call to stop carries only a follow ID. The answer names the chat.
+pub fn stopped_following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
+    let workspace = made(hub, source);
+    let receiver = hub.chat(&workspace, SessionStatus::WaitingApproval, vec![user_prompt(PROMPT)]);
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Fix the JSON parser"));
+    let event = protocol::model::ChatNews::Asked {
+        question_id: "q".into(),
+        question_count: 1,
+        first_question: "Should an empty object return the same error as an empty array?".into(),
+        omitted_chars: None,
+    };
+    let queued = queued(FollowNews::Chat { session: receiver.clone(), event: Box::new(event) });
+    let prompt =
+        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
+    let result = json!({"chat":format!("roundhouse://chat/{receiver}"),"follow_id":FOLLOW,"follow_ended":true,"end_reason":"cancelled"});
+    let said = "The parser needs your input. I’ve stopped following it.";
+    let events = first_turn(
+        prompt,
+        [
+            mcp("m1", CALL, "roundhouse", "stop_following", json!({"follow_id":FOLLOW})),
+            mcp_said(CALL, &result.to_string(), false),
+            text("m2", said),
+            replied(said, 3, 0.01),
+        ],
+    );
+    (hub.chat(source, SessionStatus::Idle, events), receiver)
+}
+
 /// The workspace is ready to open while setup runs.
 pub fn starting(hub: &TestHub, source: &WorkspaceId) -> (SessionId, WorkspaceId) {
     let workspace = made(hub, source);
@@ -122,7 +190,8 @@ fn received(hub: &TestHub, workspace: &WorkspaceId) -> (SessionId, QueuedPrompt)
     hub.update_session(&session, |record| record.title = Title::tidied("Fix JSON parsing"));
     let setup = SetupStatus::Failed { code: Some(1) };
     hub.update_workspace(workspace, |record| record.setup = setup);
-    let news = FollowNews::PromptTaken { workspace: workspace.clone(), session: session.clone(), setup };
+    let news =
+        FollowNews::PromptTaken { chat_follow_id: None, workspace: workspace.clone(), session: session.clone(), setup };
     (session, queued(news))
 }
 
@@ -159,6 +228,7 @@ pub fn closed(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.close(&chat, 1);
     let news = FollowNews::PromptDropped {
+        chat_follow_id: None,
         workspace: workspace.clone(),
         session: Some(chat.clone()),
         why: PromptDrop::ChatClosed,

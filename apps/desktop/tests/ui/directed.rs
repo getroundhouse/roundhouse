@@ -212,3 +212,34 @@ fn a_message_tracks_the_receiving_chats_title_and_opens_it(cx: &mut TestAppConte
     ui.click(open);
     ui.wait("the receiving chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
+
+#[gpui_kit::test]
+fn stopping_a_chat_follow_leaves_the_other_agent_running_and_the_call_still_opens_its_chat(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, receiver) = test_hub::starts::following_chat(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let stop = "follow-stop/parser";
+    ui.wait("the chat follow", |ui| ui.has(stop));
+    ui.click(stop);
+    ui.wait("the follow to end", |ui| !ui.has(stop));
+    assert!(hub.session(&caller).unwrap().follows.is_empty());
+    assert_eq!(hub.session(&receiver).unwrap().status, SessionStatus::Running);
+    let open = ui.shown("open-followed-chat/").remove(0);
+    ui.click(open);
+    ui.wait("the followed chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}
+
+#[gpui_kit::test]
+fn the_question_and_stop_both_open_the_chat_after_the_follow_is_gone(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, receiver) = test_hub::starts::stopped_following_chat(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the stop and the question", |ui| {
+        !ui.shown("open-unfollowed-chat/").is_empty() && !ui.shown("open-news-chat/").is_empty()
+    });
+    let open = ui.shown("open-news-chat/").remove(0);
+    ui.click(open);
+    ui.wait("the chat asking", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}

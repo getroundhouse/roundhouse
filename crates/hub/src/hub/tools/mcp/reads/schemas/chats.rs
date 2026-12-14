@@ -29,12 +29,7 @@ pub(super) fn chat_schema(view: Chat) -> Value {
     let mut rules = vec![json!({
         "if":{"properties":{"status":{"const":"waiting"}},"required":["status"]},"then":{"required":["waiting_on"]}
     })];
-    let background = object(
-        &[],
-        json!({
-            "command":positive(), "subagent":positive(), "monitor":positive(), "wait":positive(), "unknown":positive()
-        }),
-    );
+    let background = background();
     let mut fields = json!({
         "chat":link("chat"), "title":text(), "agent":choices(&["claude","codex","antigravity","unknown"]),
         "background":background, "resumes_on":choices(&["tasks_end"]), "queue_held":flag(), "last_turn":choices(&["cancelled"])
@@ -143,6 +138,7 @@ fn follow() -> Value {
             "follow_id":text(), "kind":choices(&["pull_requests"]),
             "pull_requests":nonempty(positive()), "until":until(), "deadline":timestamp()
         })),
+        object(&["follow_id","kind","chat"], json!({"follow_id":text(), "kind":choices(&["chat"]), "chat":link("chat")})),
         object(&["follow_id","kind","workspace"], json!({
             "follow_id":text(), "kind":choices(&["start"]), "workspace":link("workspace")
         })),
@@ -150,7 +146,7 @@ fn follow() -> Value {
     ]})
 }
 
-fn failure() -> Value {
+pub(super) fn failure() -> Value {
     object(
         &["kind"],
         json!({
@@ -159,6 +155,15 @@ fn failure() -> Value {
             "message":{"type":"string","maxLength":MOST_FAILURE_CHARS}, "omitted_chars":positive(),
             "exit_code":{"type":"integer"}, "signal":{"type":"integer"},
             "resumes_on":choices(&["next_prompt"]), "prompt_dropped":flag()
+        }),
+    )
+}
+
+pub(super) fn background() -> Value {
+    object(
+        &[],
+        json!({
+            "command":positive(), "subagent":positive(), "monitor":positive(), "wait":positive(), "unknown":positive()
         }),
     )
 }

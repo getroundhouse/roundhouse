@@ -15,8 +15,7 @@ const FOLLOW_DESCRIPTION: &str = "Follows pull requests across pushes until thei
     Roundhouse sends each new problem and the end of the follow to this chat. It reports existing_problems again \
     only if they clear and return. To end the follow early, pass follow_id to stop_following.";
 
-const STOP_DESCRIPTION: &str = "Stops one of this chat's follows by the follow_id follow_pull_requests or start_workspace \
-    returned. No further prompt announces a stop you requested. If the follow already ended, returns how it ended.";
+const STOP_DESCRIPTION: &str = "Stops one of this chat's follows by its follow_id. No further prompt announces a stop you requested. If the follow already ended, returns how it ended.";
 
 pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
     let follow = json!({
@@ -38,6 +37,7 @@ pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
         "additionalProperties": false,
     });
     vec![
+        super::chat::definition(),
         json!({
             "name": FOLLOW,
             "title": "Follow pull requests",

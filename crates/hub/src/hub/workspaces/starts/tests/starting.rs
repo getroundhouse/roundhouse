@@ -16,6 +16,7 @@ use crate::store::{PendingStart, StartRecorded};
 /// Asking for `prompt` with nothing else chosen, keyed by the call `key`.
 pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
     StartWorkspace {
+        follow_chat: false,
         prompt: prompt.into(),
         attachments: Vec::new(),
         repository: None,
@@ -111,6 +112,7 @@ pub(super) async fn left_ready(
         ..protocol::fixtures::start_follow("f-lisbon", workspace.id.as_str())
     };
     let start = pending(PendingStart {
+        follow_chat: false,
         follow: follow.id.clone(),
         prompt: "Make the build faster".into(),
         files: Vec::new(),

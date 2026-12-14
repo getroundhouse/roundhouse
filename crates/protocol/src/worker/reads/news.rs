@@ -2,7 +2,7 @@
 use serde_json::{Value, json};
 
 use crate::link::Link;
-use crate::model::{FollowNews, SetupStatus};
+use crate::model::{ChatNews, FollowNews, SetupStatus, StoppedBy};
 use crate::prompt::PromptFrom;
 
 pub const STOPPED_BY_PERSON: &str = "Don't start another follow unless the person asks.";
@@ -11,7 +11,8 @@ pub const STOPPED_BY_PERSON: &str = "Don't start another follow unless the perso
 pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     let PromptFrom::Follow { follow, news } = from else { return None };
     let ended = news.ends_it()?;
-    let mut item = json!(news);
+    let mut item =
+        if let FollowNews::Chat { session, event } = news { chat_notice(session, event) } else { json!(news) };
     item["from"] = json!("roundhouse");
     item["follow_id"] = json!(follow);
     item["follow_ended"] = json!(ended);
@@ -32,6 +33,17 @@ pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     Some(item)
 }
 
+pub fn counts(tasks: &[crate::event::TaskKind]) -> Value {
+    let mut counts = json!({});
+    for task in tasks {
+        if let Value::String(key) = json!(task) {
+            let n = counts[&key].as_u64().unwrap_or(0);
+            counts[key] = json!(n + 1);
+        }
+    }
+    counts
+}
+
 pub fn setup(s: SetupStatus) -> Value {
     match s {
         SetupStatus::NotStarted => json!({"state":"not_started"}),
@@ -41,4 +53,34 @@ pub fn setup(s: SetupStatus) -> Value {
         SetupStatus::Failed { code: None } => json!({"state":"failed"}),
         SetupStatus::Unknown => json!({"state":"unknown"}),
     }
+}
+
+fn chat_notice(session: &crate::model::SessionId, event: &ChatNews) -> Value {
+    let mut item =
+        if matches!(event, ChatNews::PlanWaiting { .. }) { json!({"happened":"plan_waiting"}) } else { json!(event) };
+    item["chat"] = json!(Link::Session(session.clone()).to_string());
+    match event {
+        ChatNews::TurnEnded { background, .. } if !background.is_empty() => item["background"] = counts(background),
+        ChatNews::Proposed { proposal, .. } => {
+            item["proposal"] = json!(Link::Proposal(proposal.clone()).to_string());
+        }
+        ChatNews::PermissionRequested { .. } | ChatNews::PlanWaiting { .. } => {
+            item["requires_person"] = json!(true);
+        }
+        ChatNews::TurnStopped { stopped_by, .. } => {
+            item["stopped_by"] = match stopped_by {
+                StoppedBy::Chat { session } => json!(Link::Session(session.clone()).to_string()),
+                StoppedBy::Person => json!("person"),
+                StoppedBy::Unknown => json!("unknown"),
+            }
+        }
+        ChatNews::StoppedByPerson => item["instruction"] = json!(STOPPED_BY_PERSON),
+        ChatNews::ChatClosed
+        | ChatNews::WorkspaceArchived
+        | ChatNews::TurnEnded { .. }
+        | ChatNews::Asked { .. }
+        | ChatNews::Failed { .. }
+        | ChatNews::Unknown => {}
+    }
+    item
 }

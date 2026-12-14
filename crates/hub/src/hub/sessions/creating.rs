@@ -54,13 +54,15 @@ impl Hub {
         self: &Arc<Self>,
         mut chat: StoredSession,
         sender: SessionId,
+        follow: bool,
         call: Option<ToolUseId>,
         mut prompt: Prompt<NewAttachment>,
         operation: Operation,
-    ) -> Result<Session, ApiError> {
+    ) -> Result<(Session, crate::store::operations::Saved), ApiError> {
         prompt.check()?;
         checked_files(&prompt.files)?;
         let id = chat.session.id.clone();
+        let follower = follow.then(|| sender.clone());
         chat.session.started_by = StartedBy::Session { session_id: sender.clone(), call };
         let save = async {
             let files =
@@ -73,7 +75,7 @@ impl Hub {
                 compaction: None,
             });
             operation
-                .run(self.committing(move |store| store.insert_agent_chat(&chat)))
+                .run(self.committing(move |store| store.insert_agent_chat(&chat, follower.as_ref())))
                 .await?
                 .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "the workspace is no longer ready"))
         }

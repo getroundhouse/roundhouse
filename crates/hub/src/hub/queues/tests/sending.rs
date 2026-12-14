@@ -211,7 +211,7 @@ async fn startup_sends_only_the_steer_into_a_turn_still_in_progress() {
             intent: Some(QueueIntent::chat(delivery)),
             compaction: None,
         };
-        chat.hub.store.queue_message(&chat.id, &queued).unwrap().unwrap();
+        chat.hub.store.queue_message(&chat.id, &queued, None).unwrap().1.unwrap();
     }
     chat.hub.start_queues().await;
     chat.caught_up().await;

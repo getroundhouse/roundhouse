@@ -41,6 +41,9 @@ impl Store {
         let Some(mut start) = pending_on(&tx, workspace)?.filter(|start| start.follow == *follow) else {
             return Ok(None);
         };
+        if start.follow_chat && start.session.is_none() {
+            follow_started_chat(&tx, follow, session, self.clock.now_ms())?;
+        }
         start.session = Some(session.clone());
         set_pending_on(&tx, workspace, Some(&start))?;
         tx.execute(
@@ -88,4 +91,30 @@ impl Store {
         tx.commit()?;
         Ok(Some(session))
     }
+}
+
+/// Stopping the startup report leaves the request to follow the chat in place.
+/// A closed caller can no longer follow, but its workspace still starts.
+fn follow_started_chat(
+    tx: &rusqlite::Connection,
+    start: &FollowId,
+    target: &SessionId,
+    at_ms: i64,
+) -> Result<(), StoreError> {
+    let source = tx
+        .query_row(
+            "SELECT f.session_id FROM follows f JOIN sessions s ON s.id=f.session_id
+         JOIN workspaces w ON w.id=s.workspace_id WHERE f.id=? AND s.closed_at_ms IS NULL AND w.status='ready'",
+            [start.as_str()],
+            OneValue::read::<String>,
+        )
+        .optional()?;
+    let Some(source) = source else { return Ok(()) };
+    super::super::queue::check_agent_target(tx, target)?;
+    let id = super::super::follows::ensure_on(tx, &source.into(), target, at_ms)?;
+    tx.execute(
+        "UPDATE follows SET told=json_set(told,'$.chat_follow_id',?) WHERE id=?",
+        params![id.as_str(), start.as_str()],
+    )?;
+    Ok(())
 }

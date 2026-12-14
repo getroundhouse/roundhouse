@@ -1,7 +1,7 @@
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::client::ApiError;
-use protocol::event::{EventBody, ExitReason, TurnOutcome};
+use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{FollowOf, Proposal, Session, SessionStatus};
 use protocol::worker::reads::{
     ApprovalRead, CallKind, ChatRead, ChatStanding, ChatStatus, ChatSummary, FailureKind, FailureRead, FollowRead,
@@ -53,6 +53,7 @@ fn chat(store: &Store, s: Session) -> Result<ChatRead, StoreError> {
                     deadline_ms: pr.watch.and_then(|w| w.deadline_at_ms),
                 },
                 FollowOf::Start { workspace } => FollowTarget::Start { workspace },
+                FollowOf::Chat { session } => FollowTarget::Chat { session },
                 FollowOf::Unknown => FollowTarget::Unknown,
             };
             FollowRead { follow: f.id, target }
@@ -191,14 +192,7 @@ fn failed(store: &Store, s: &Session) -> Result<FailureRead, StoreError> {
         #[expect(clippy::wildcard_enum_match_arm, reason = "only these events can explain a failure")]
         match e.body {
             EventBody::AgentExited { reason, code, signal, stderr_tail } if f.interrupted => {
-                f.kind = match reason {
-                    ExitReason::Unexpected => FailureKind::AgentExited,
-                    ExitReason::Requested => FailureKind::AgentStopped,
-                    ExitReason::WorkerLost => FailureKind::WorkerLost,
-                    ExitReason::HubRestart => FailureKind::HubRestart,
-                    ExitReason::StartFailed => FailureKind::StartFailed,
-                    ExitReason::Unknown => FailureKind::Unknown,
-                };
+                f.kind = FailureKind::from(reason);
                 f.exit_code = code;
                 f.signal = signal;
                 f.message = stderr_tail.into_iter().rev().find(|s| !s.trim().is_empty());

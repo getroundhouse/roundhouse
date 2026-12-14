@@ -70,12 +70,16 @@ async fn a_steer_reaches_a_working_chat_once_and_doesnt_count_as_the_person() {
     let w = Working::new().await;
     let store = &w.server.hub.store;
     let before = store.get_session(&w.id).unwrap().session;
-    let args = json!({"chat":w.chat,"text":"Look at the logs","files":["parser.log"]});
+    let first_follow = w.success("watch", "follow_chat", &json!({"chat":w.chat})).await;
+    let args = json!({"chat":w.chat,"text":"Look at the logs","files":["parser.log"],"follow":false});
     let send = || w.success("same", "prompt_chat", &args);
     let (first, again) = tokio::join!(send(), send());
     assert_eq!(first, json!({"chat":w.chat,"delivery":"sent","status":"working"}));
     assert_eq!(first, again);
     assert_eq!(w.given(2).await.len(), 2);
+    let open = store.get_session(&"s".into()).unwrap().session.follows;
+    assert_eq!(open.len(), 1);
+    assert_eq!(first_follow["follow_id"], open[0].id.as_str());
     let after = store.get_session(&w.id).unwrap().session;
     assert_eq!(after.user_active_at_ms, before.user_active_at_ms);
     assert_eq!(w.prompts()[1], ("Look at the logs".into(), PromptFrom::Session { session: "s".into() }));
@@ -239,7 +243,7 @@ async fn a_retry_after_restart_finds_the_queued_message_without_asking_for_its_f
     use crate::worker_link::WorkerLink;
 
     let mut w = Working::new().await;
-    let args = json!({"chat":w.chat,"text":"keep this","files":["parser.log"],"deliver":"queue"});
+    let args = json!({"chat":w.chat,"text":"keep this","files":["parser.log"],"deliver":"queue","follow":true});
     let first = w.success("q", "prompt_chat", &args).await;
     drop(w.server.hub);
     let (hub, asked) =
@@ -250,13 +254,15 @@ async fn a_retry_after_restart_finds_the_queued_message_without_asking_for_its_f
 
     let again = w.success("q", "prompt_chat", &args).await;
     assert_eq!(again["queued_prompt_id"], first["queued_prompt_id"]);
+    assert!(first["follow_id"].is_string());
+    assert_eq!(first["follow_id"], again["follow_id"]);
     assert_eq!(w.server.hub.store.queue(&w.id).unwrap().len(), 1);
     let other = json!({"chat":w.chat,"text":"another message"});
     assert_eq!(w.call("q", "prompt_chat", &other).await["isError"], true);
 }
 
 #[tokio::test]
-async fn neither_tool_can_reach_a_closed_chat_or_a_chat_in_another_project() {
+async fn an_agent_cannot_reach_a_closed_chat_or_a_chat_in_another_project() {
     let w = Working::new().await;
     let hub = &w.server.hub;
     let (_, closed) = a_chat(hub).await;
@@ -278,15 +284,19 @@ async fn neither_tool_can_reach_a_closed_chat_or_a_chat_in_another_project() {
         let result = w.call(chat.as_str(), "change_chat_queue", &change).await;
         assert_eq!(result["isError"], true);
         assert_eq!(sent["content"], result["content"]);
+        let refused = w.call(chat.as_str(), "follow_chat", &json!({"chat":ask["chat"]})).await;
+        assert_eq!(sent["content"], refused["content"]);
     }
 }
 
 #[tokio::test]
-async fn both_tools_refuse_the_calling_chat_and_only_an_edit_takes_text() {
+async fn the_tools_refuse_the_calling_chat_and_only_an_edit_takes_text() {
     let server = Server::new();
     for (name, args, code) in [
+        ("follow_chat", json!({"chat":"roundhouse://chat/s"}), "refused"),
+        ("follow_chat", json!({"chat":"roundhouse://chat/s","until":"turn_end"}), "invalid_input"),
         ("prompt_chat", json!({"chat":"roundhouse://chat/s","text":"Go"}), "refused"),
-        ("prompt_chat", json!({"chat":"roundhouse://chat/s","text":"Go","follow":true}), "invalid_input"),
+        ("prompt_chat", json!({"chat":"roundhouse://chat/s","text":"Go","follow":"true"}), "invalid_input"),
         ("prompt_chat", json!({"chat":"roundhouse://chat/s","text":"Go","deliver":"now"}), "invalid_input"),
         ("prompt_chat", json!({"chat":"roundhouse://workspace/w","text":"Go"}), "invalid_input"),
         ("change_chat_queue", json!({"prompt":"roundhouse://chat/s/queued/a","action":"remove"}), "invalid_input"),
@@ -325,4 +335,62 @@ async fn both_tools_refuse_the_calling_chat_and_only_an_edit_takes_text() {
         let problem: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(problem["code"], code);
     }
+}
+
+#[tokio::test]
+async fn removing_a_message_is_quiet_and_the_next_turn_still_reaches_the_same_follower() {
+    let w = Working::new().await;
+    let request = json!({"chat":w.chat,"text":"Review","deliver":"queue","follow":true});
+    let sent = w.success("send", "prompt_chat", &request).await;
+    let follow = sent["follow_id"].as_str().unwrap();
+    let target = json!({"chat":w.chat});
+    let again = w.success("follow", "follow_chat", &target).await;
+    assert_eq!(again, json!({"chat":w.chat,"follow_id":follow,"follow_ended":false}));
+    let edit = json!({"chat":w.chat,"queued_prompt_id":sent["queued_prompt_id"],"action":"edit","text":"Read"});
+    w.success("edit", "change_chat_queue", &edit).await;
+    let remove = json!({"chat":w.chat,"queued_prompt_id":sent["queued_prompt_id"],"action":"remove"});
+    w.success("remove", "change_chat_queue", &remove).await;
+    let mine = w.success("read", "get_chat", &json!({})).await;
+    assert_eq!(mine["follows"], json!([{"kind":"chat","chat":w.chat,"follow_id":follow}]));
+    assert!(mine.get("queued").is_none(), "{mine}");
+
+    the_agent_says(&w.server.hub, &w.asked, &w.id, [turn_ended(TurnOutcome::Success)]).await;
+    let store = &w.server.hub.store;
+    let source = || store.get_session(&"s".into()).unwrap().session;
+    let news = || {
+        store
+            .read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false)
+            .unwrap()
+            .into_iter()
+            .filter_map(|e| {
+                let EventBody::UserPrompt { from, .. } = e.body else { return None };
+                protocol::worker::reads::follow_prompt(&from)
+            })
+            .collect::<Vec<_>>()
+    };
+    let queued = source().queued;
+    let notice = if queued.is_empty() {
+        news()
+    } else {
+        queued.iter().filter_map(|q| protocol::worker::reads::follow_prompt(&q.from)).collect()
+    };
+    assert_eq!(notice.len(), 1, "{queued:?} {:?}", store.get_session(&w.id).unwrap().session.status);
+    assert_eq!(notice[0]["happened"], "turn_ended");
+    assert_eq!(notice[0]["follow_id"], follow);
+    assert_eq!(notice[0]["follow_ended"], false);
+    let read = w
+        .success(
+            "exchange",
+            "get_transcript",
+            &json!({"chat":w.chat,"before":notice[0]["get_transcript_before"],"turns":1}),
+        )
+        .await;
+    assert_eq!(read["turns"][0]["end"], "success");
+    let stopped = w.success("stop", "stop_following", &json!({"follow_id":follow})).await;
+    assert_eq!(stopped["chat"], w.chat);
+    assert_eq!(stopped["follow_ended"], true);
+    let retry = w.success("follow", "follow_chat", &target).await;
+    assert_eq!(retry["follow_id"], follow);
+    assert_eq!(retry["follow_ended"], true);
+    assert!(source().follows.is_empty());
 }

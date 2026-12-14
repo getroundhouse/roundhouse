@@ -9,7 +9,7 @@ use crate::store::{Made, NewRevision, Revising, Withdrawing};
 impl Hub {
     /// Asked again with the same key, it returns the one it made.
     pub(crate) async fn propose(
-        &self,
+        self: &std::sync::Arc<Self>,
         workspace_id: &WorkspaceId,
         session_id: SessionId,
         asked: Propose,
@@ -42,19 +42,25 @@ impl Hub {
             created_at_ms: made_at_ms,
             rev: protocol::model::Rev::default(),
         };
-        let proposal = match self.committing(move |store| store.insert_proposal(&proposal, &key)).await? {
+        let (written, told) = self.committing(move |store| store.insert_proposal(&proposal, &key)).await?;
+        let proposal = match written {
             Made::New(made) => {
                 self.notify(HubNotice::Proposal(made.clone()));
                 made
             }
             Made::Earlier(made) => made,
         };
+        self.after_judging(told).await;
         Ok(ProposalRecord { proposal, revision: None })
     }
 
     /// Another chat's proposal is refused as not found, and a withdrawn one as a conflict. Asked again with the same
     /// key, it returns the proposal as it is now.
-    pub(crate) async fn revise(&self, session_id: &SessionId, asked: Revise) -> Result<ProposalRecord, ApiError> {
+    pub(crate) async fn revise(
+        self: &std::sync::Arc<Self>,
+        session_id: &SessionId,
+        asked: Revise,
+    ) -> Result<ProposalRecord, ApiError> {
         let Revise { id, proposed, changed, call, key, images, attachments } = asked;
         proposed.check()?;
         if changed.trim().is_empty() {
@@ -64,7 +70,8 @@ impl Hub {
         self.keep_from_agent(session_id, attachments).await;
         let revision =
             NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: self.now_ms(), images };
-        let proposal = match self.committing(move |store| store.revise_proposal(&id, &revision, &key)).await? {
+        let (written, told) = self.committing(move |store| store.revise_proposal(&id, &revision, &key)).await?;
+        let proposal = match written {
             Revising::Wrote(Made::New(made)) => {
                 self.notify(HubNotice::Proposal(made.clone()));
                 made
@@ -75,6 +82,7 @@ impl Hub {
                 return Err(ApiError::new(ErrorCode::Conflict, withdrawn));
             }
         };
+        self.after_judging(told).await;
         Ok(ProposalRecord { proposal, revision: None })
     }
 

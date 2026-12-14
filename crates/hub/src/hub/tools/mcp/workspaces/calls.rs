@@ -19,6 +19,9 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
         "repository",
         &json!({"type":"string", "description":"One of this project's repositories, by name, as get_project lists them. Needed only when it has more than one."}),
     );
+    fields["follow"]["description"] = json!(
+        "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone."
+    );
     fields["base"] = json!({"type":"string", "description":"The branch or commit to start from, if not the repository's default branch."});
     let input = crate::hub::tools::mcp::schema::object(&["prompt"], fields);
     json!({
@@ -66,6 +69,7 @@ pub(super) fn arguments(
     let (args, brief) = brief::read(params, &["repository", "base"])?;
     let call = call_of(params);
     let asked = StartWorkspace {
+        follow_chat: brief.follow,
         prompt: brief.prompt,
         attachments: Vec::new(),
         repository: text(args, "repository")?,

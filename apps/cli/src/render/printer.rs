@@ -198,8 +198,8 @@ impl Printer {
     }
 
     pub(super) fn tool(&self, caller: &SessionId, id: &ToolUseId, call: Recorded<'_>) -> String {
-        if let Some(chat) = call.message_to() {
-            let title = format!("Message {}", Subject::Chat(chat).with_link(&self.records));
+        if let Some((chat, action)) = call.chat_action(None) {
+            let title = format!("{} {}", action.title(), Subject::Chat(chat).with_link(&self.records));
             let text = call.input().get("text").and_then(serde_json::Value::as_str);
             return about(&title, text.map(|text| first_line(text).to_string()));
         }

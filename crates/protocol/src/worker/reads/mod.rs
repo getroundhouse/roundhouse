@@ -7,6 +7,6 @@ mod workspaces;
 
 pub use chats::*;
 pub use files::*;
-pub use news::{STOPPED_BY_PERSON, follow_prompt, setup};
+pub use news::{STOPPED_BY_PERSON, counts, follow_prompt, setup};
 pub use search::*;
 pub use workspaces::*;

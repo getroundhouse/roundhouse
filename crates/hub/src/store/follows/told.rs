@@ -11,6 +11,9 @@ pub struct Told {
     /// How many news it has told, which names the next one's prompt, so the same news queued twice is one prompt.
     #[serde(default, skip_serializing_if = "none_yet")]
     pub count: u32,
+    /// The chat follow to identify in a workspace start's news after its pending prompt is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_follow_id: Option<protocol::model::FollowId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pull_requests: Vec<ToldOf>,
 }
@@ -141,6 +144,7 @@ mod tests {
         let placed = StackPlace { destination: "main".into(), dependencies: vec![six] };
         let told = Told {
             count: 3,
+            chat_follow_id: None,
             pull_requests: vec![
                 ToldOf { number: six, placed: None, problems: Vec::new() },
                 ToldOf { number: seven, placed: Some(placed), problems },

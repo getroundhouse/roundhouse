@@ -18,7 +18,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
     assert!(initialized["result"].get("resultType").is_none());
     let named =
         listed["result"]["tools"].as_array().unwrap().iter().map(|tool| tool["name"].clone()).collect::<Vec<_>>();
-    let mut tools = vec![pull_request::NAME, follows::FOLLOW, follows::STOP, diff_comments::NAME];
+    let mut tools = vec![pull_request::NAME, follows::CHAT, follows::FOLLOW, follows::STOP, diff_comments::NAME];
     tools.extend([
         proposals::PROPOSE,
         proposals::REVISE,

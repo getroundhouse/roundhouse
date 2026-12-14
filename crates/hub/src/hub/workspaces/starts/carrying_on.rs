@@ -109,6 +109,11 @@ impl Hub {
         let Some(kept) = self.blocking(move |store| store.start_chat_made(&owned, &follow, &session)).await? else {
             return Ok(None);
         };
+        if start.follow_chat
+            && let StartedBy::Session { session_id, .. } = &kept.session.started_by
+        {
+            self.announce_follows(session_id).await;
+        }
         self.notify(HubNotice::Session(kept.session.clone()));
         Ok(Some(kept.session))
     }

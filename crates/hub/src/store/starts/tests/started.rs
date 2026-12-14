@@ -25,6 +25,7 @@ pub(super) fn lisbon() -> Workspace {
 
 pub(super) fn start() -> PendingStart {
     PendingStart {
+        follow_chat: false,
         follow: "f".into(),
         prompt: "Make the build faster".into(),
         files: Vec::new(),

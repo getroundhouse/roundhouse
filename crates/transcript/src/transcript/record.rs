@@ -50,16 +50,17 @@ pub(crate) struct IdleCache {
 pub(crate) struct OpenFollow {
     pub(crate) follow: Follow,
     pub(crate) read: Option<WaitRead>,
-    pub(crate) start: Option<(LiveChip, &'static str)>,
+    pub(crate) destination: Option<(LiveChip, &'static str)>,
 }
 
 impl OpenFollow {
     fn of(follow: &Follow, records: &Snapshot) -> Self {
-        let start = match &follow.of {
+        let destination = match &follow.of {
+            FollowOf::Chat { session } => LiveChip::of_chat(records, session).map(|chip| (chip, "")),
             FollowOf::Start { workspace } => start_progress(records, workspace),
             FollowOf::PullRequests(_) | FollowOf::Unknown => None,
         };
-        Self { follow: follow.clone(), read: records.wait_read(follow), start }
+        Self { follow: follow.clone(), read: records.wait_read(follow), destination }
     }
 }
 

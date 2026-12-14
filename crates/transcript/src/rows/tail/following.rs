@@ -120,8 +120,17 @@ impl FollowLine {
 }
 
 pub(super) fn line(open: &OpenFollow, shared: &Shared, window: &Window, cx: &App) -> BackgroundLine {
-    let OpenFollow { follow, read, start } = open;
-    if let Some((chip, stage)) = start {
+    let OpenFollow { follow, read, destination } = open;
+    if let Some((chip, stage)) = destination {
+        if matches!(follow.of, FollowOf::Chat { .. }) {
+            let id = ElementId::Name(format!("follow-chat/{}", follow.id).into());
+            let line = follow_line(follow.id.as_str().to_owned(), "")
+                .chip(shared.chip(chip, id))
+                .accessibility_label(format!("Following {}", chip.name()));
+            let mut line = stops(line, follow, shared).into_line(window, cx);
+            line.pointed_at = "Stop following to stop hearing about this chat";
+            return line;
+        }
         let label = format!("Following the start of {}, {stage}", chip.name());
         let id = ElementId::Name(format!("follow-workspace/{}", follow.id).into());
         let line =
@@ -165,7 +174,7 @@ fn stops(line: FollowLine, follow: &Follow, shared: &Shared) -> FollowLine {
 /// One chip per follow so the count, including the overflow, always counts follows. A failing PR in a stack takes
 /// precedence over the first requested PR. A failed refresh doesn't assert a stale failure.
 pub(super) fn preview(open: &OpenFollow, shared: &Shared) -> Option<super::FollowChip> {
-    if let Some((chip, _)) = &open.start {
+    if let Some((chip, _)) = &open.destination {
         let id = ElementId::Name(format!("follow-preview/{}", open.follow.id).into());
         let (chip, go, moving) = (chip.clone(), shared.go_to(), shared.moving.clone());
         return Some(super::FollowChip {

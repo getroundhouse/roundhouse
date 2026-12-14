@@ -18,8 +18,8 @@ use crate::store::operations::{Operation, Saved};
 pub(in crate::hub::tools::mcp) const NAME: &str = "start_chat";
 
 const DESCRIPTION: &str = "Starts a chat in an existing workspace in this project. Chats in a workspace share its \
-    files and branch. Write a self-contained prompt. The answer confirms the prompt is queued. You aren't following \
-    the new chat.";
+    files and branch. Write a self-contained prompt. The answer confirms the prompt is queued. Set follow to true \
+    to hear about the new chat.";
 
 pub(in crate::hub::tools::mcp) fn definition() -> Value {
     let mut workspace = schema::link("workspace");
@@ -27,7 +27,8 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
     let fields = brief::fields("workspace", &workspace);
     let output = json!({
         "chat": schema::link("chat"),
-        "following": { "type": "boolean", "const": false },
+        "following": { "type": "boolean" },
+        "follow_id": schema::text(),
     });
     json!({
         "name": NAME,
@@ -57,7 +58,14 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
         Err(why) => return Called::error("invalid_input", why),
     };
     match start_once(caller, workspace, brief, call_of(params)).await {
-        Ok(chat) => Called::record(json!({"chat": Link::Session(chat).to_string(), "following":false})),
+        Ok((chat, follow)) => {
+            let mut record = json!({"chat": Link::Session(chat).to_string(), "following":follow.is_some()});
+            if let Some(id) = follow {
+                caller.hub.announce_follows(&caller.session.id).await;
+                record["follow_id"] = json!(id);
+            }
+            Called::record(record)
+        }
         Err(error) if error.code == ErrorCode::InvalidRequest => Called::error("invalid_input", error.message),
         Err(error) => Called::error("refused", error.message),
     }
@@ -68,19 +76,22 @@ async fn start_once(
     workspace: WorkspaceId,
     brief: Brief,
     call: Option<ToolUseId>,
-) -> Result<SessionId, ApiError> {
+) -> Result<(SessionId, Option<protocol::model::FollowId>), ApiError> {
     let args = (workspace, brief, call.clone());
     let saved = caller
         .write_chat(NAME, call.as_ref(), args, async |(workspace, brief, call), operation| {
-            let chat = create(caller, workspace, brief, call, operation).await?;
+            let (chat, saved) = create(caller, workspace, brief, call, operation).await?;
             let id = chat.id.clone();
             caller.hub.notify(HubNotice::Session(chat));
             caller.hub.send_the_hubs(&id).await;
-            Ok(Saved::Session(id))
+            Ok(saved)
         })
         .await?;
+    if let Saved::FollowedChat(id, follow) = saved {
+        return Ok((id, Some(follow)));
+    }
     let Saved::Session(id) = saved else { return Err(internal("wrong receipt for a chat start")) };
-    Ok(id)
+    Ok((id, None))
 }
 
 async fn create(
@@ -89,7 +100,7 @@ async fn create(
     brief: Brief,
     call: Option<ToolUseId>,
     operation: Operation,
-) -> Result<Session, ApiError> {
+) -> Result<(Session, Saved), ApiError> {
     let hub = caller.hub;
     let target = hub.project_target(&caller.session.workspace_id, &workspace).await?;
     ReadyWorkspace::new(target)?;
@@ -99,7 +110,7 @@ async fn create(
     let chat = hub.fresh_session(workspace, agent, ChatSettings::named(chosen)?)?;
     let files = caller.files(ToolFileKind::Required, brief.files).await?;
     let prompt = Prompt::carrying(brief.prompt, files.into_iter().map(|file| file.contents).collect());
-    hub.insert_agent_chat(chat, caller.session.id.clone(), call, prompt, operation).await
+    hub.insert_agent_chat(chat, caller.session.id.clone(), brief.follow, call, prompt, operation).await
 }
 
 #[cfg(test)]
@@ -115,16 +126,20 @@ mod tests {
         let (workspace, session) = a_chat(&hub).await;
         let link = WorkerLink::unconnected();
         let caller = Caller { hub: &hub, session: &session, link: &link, key: "key".into() };
-        let params = json!({"arguments":{"prompt":"Review the parser"}});
+        let params = json!({"arguments":{"prompt":"Review the parser","follow":true}});
         let (_, brief) = arguments(params.as_object().unwrap(), &workspace.id).unwrap();
         let operation = Operation { id: [1; 32], input: [2; 32] };
-        let id = create(&caller, workspace.id, brief, None, operation).await.unwrap().id;
+        let (made, receipt) = create(&caller, workspace.id, brief, None, operation).await.unwrap();
+        let id = made.id;
         drop(hub);
 
         let (hub, asked) = hub_with_stand_in_workers_reading(dir.path(), crate::hub::tests::NO_GITHUB, true, |_| None);
         let chat = hub.store.get_session(&id).unwrap();
         assert_eq!(chat.session.queued[0].prompt.text, "Review the parser");
-        assert_eq!(hub.recorded(operation).await.unwrap(), Some(Saved::Session(id.clone())));
+        let follows = hub.store.get_session(&session.id).unwrap().session.follows;
+        assert_eq!(follows.len(), 1);
+        assert_eq!(receipt, Saved::FollowedChat(id.clone(), follows[0].id.clone()));
+        assert_eq!(hub.recorded(operation).await.unwrap(), Some(receipt));
         hub.start_queues().await;
         waiting::task::until(TIMEOUT, "the replacement hub to deliver the prompt", || {
             !asked.prompts_given(&id).is_empty()

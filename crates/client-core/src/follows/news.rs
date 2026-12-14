@@ -113,6 +113,7 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
     let about = |title, number: &PullRequestNumber| NewsWords::new(title, Subject::PullRequests(vec![*number]));
     let ending = |title, numbers: &[PullRequestNumber]| NewsWords::new(title, Subject::PullRequests(numbers.to_vec()));
     Some(match news {
+        FollowNews::Chat { session, event } => return chat_news(session, event),
         FollowNews::ChecksFailed { pull_request, checks } => {
             about("Checks failed", pull_request).summary(checks.join(", "))
         }
@@ -141,11 +142,11 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
             NewsWords::new("Stopped following", subject).reason("by you")
         }
         FollowNews::PromptTaken { session, setup, .. } => sent(session, *setup),
-        FollowNews::PromptDropped { workspace, session, why } => dropped(workspace, session.as_ref(), *why),
+        FollowNews::PromptDropped { workspace, session, why, .. } => dropped(workspace, session.as_ref(), *why),
         FollowNews::SettingsRefused { session, why, .. } => {
             NewsWords::new("Prompt not sent", Subject::Chat(session.clone())).summary(why)
         }
-        FollowNews::ChatNotStarted { workspace, why } => {
+        FollowNews::ChatNotStarted { workspace, why, .. } => {
             NewsWords::new("Chat not started", Subject::Workspace(workspace.clone())).summary(why)
         }
         FollowNews::NotMade { name, why, .. } => {
@@ -156,6 +157,64 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
         }
         FollowNews::Unknown => return None,
     })
+}
+
+fn chat_news(id: &SessionId, event: &protocol::model::ChatNews) -> Option<NewsWords> {
+    use protocol::model::{ChatNews, FailureKind, StoppedBy};
+    let line = |title| NewsWords::new(title, Subject::Chat(id.clone()));
+    Some(match event {
+        ChatNews::TurnEnded { background, .. } => {
+            let words = line("Turn ended");
+            if background.is_empty() { words } else { words.summary(running(background)) }
+        }
+        ChatNews::TurnStopped { stopped_by, .. } => match stopped_by {
+            StoppedBy::Person => line("Stopped").reason("by you"),
+            StoppedBy::Unknown => line("Stopped"),
+            StoppedBy::Chat { .. } => line("Stopped").reason("by another chat"),
+        },
+        ChatNews::Failed { failure, .. } => {
+            let words = line("Failed");
+            if let Some(message) = &failure.message {
+                words.summary(message)
+            } else if failure.kind == FailureKind::AgentExited {
+                words.summary("The agent exited before its turn ended.")
+            } else {
+                words
+            }
+        }
+        ChatNews::Asked { first_question, .. } => line("Asked").summary(first_question),
+        ChatNews::Proposed { title, .. } => line("Proposed").summary(title),
+        ChatNews::PlanWaiting { title } => {
+            let words = line("Waiting for you");
+            match title {
+                Some(heading) => words.summary(format!("to approve its plan, {heading}")),
+                None => words.summary("to approve its plan"),
+            }
+        }
+        ChatNews::PermissionRequested { what, .. } => line("Waiting for you").summary(what),
+        ChatNews::ChatClosed => line("Stopped following").reason("chat closed"),
+        ChatNews::WorkspaceArchived => line("Stopped following").reason("workspace archived"),
+        ChatNews::StoppedByPerson => line("Stopped following").reason("by you"),
+        ChatNews::Unknown => return None,
+    })
+}
+
+fn running(tasks: &[protocol::event::TaskKind]) -> String {
+    use protocol::event::TaskKind;
+    let mut counts = Vec::new();
+    for (kind, word) in [
+        (TaskKind::Command, "command"),
+        (TaskKind::Subagent, "subagent"),
+        (TaskKind::Monitor, "monitor"),
+        (TaskKind::Wait, "wait"),
+    ] {
+        let n = tasks.iter().filter(|&&k| k == kind).count();
+        if n > 0 {
+            let plural = if n == 1 { "" } else { "s" };
+            counts.push(format!("{n} {word}{plural}"));
+        }
+    }
+    format!("{} still running", counts.join(", "))
 }
 
 fn sent(session: &SessionId, setup: SetupStatus) -> NewsWords {

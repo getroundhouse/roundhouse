@@ -63,6 +63,7 @@ fn a_part_from_a_newer_hub_cannot_be_mistaken_for_a_turn_the_agent_started() {
 #[test]
 fn follow_news_has_links_and_fields_instead_of_repeated_prose() {
     let news = FollowNews::PromptTaken {
+        chat_follow_id: None,
         workspace: "w".into(),
         session: "b".into(),
         setup: SetupStatus::Failed { code: Some(1) },

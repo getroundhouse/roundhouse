@@ -15,6 +15,10 @@ use crate::link::Link;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "happened", rename_all = "snake_case")]
 pub enum FollowNews {
+    Chat {
+        session: SessionId,
+        event: Box<super::ChatNews>,
+    },
     /// Its required checks failed, or any of them for a follow until all checks, by their names.
     ChecksFailed {
         pull_request: PullRequestNumber,
@@ -78,6 +82,8 @@ pub enum FollowNews {
     /// The agent of the chat a start made took the prompt, which ended the follow. `setup` is how the workspace's setup
     /// had ended, since the prompt is sent after one that failed too.
     PromptTaken {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat_follow_id: Option<super::FollowId>,
         workspace: WorkspaceId,
         session: SessionId,
         setup: SetupStatus,
@@ -85,6 +91,8 @@ pub enum FollowNews {
     /// The prompt never reached the agent of the chat a start made, which ended the follow. `session` is `None` when
     /// the workspace was archived before its chat was recorded.
     PromptDropped {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat_follow_id: Option<super::FollowId>,
         workspace: WorkspaceId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         session: Option<SessionId>,
@@ -93,6 +101,8 @@ pub enum FollowNews {
     /// The chat a start made couldn't be given the model, effort or mode the agent asked for, so its prompt wasn't
     /// sent, which ended the follow. The workspace and the chat stay.
     SettingsRefused {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat_follow_id: Option<super::FollowId>,
         workspace: WorkspaceId,
         session: SessionId,
         why: String,
@@ -100,6 +110,8 @@ pub enum FollowNews {
     /// The workspace a start made is ready, but its chat couldn't be recorded or given the prompt, which ended the
     /// follow.
     ChatNotStarted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat_follow_id: Option<super::FollowId>,
         workspace: WorkspaceId,
         why: String,
     },
@@ -148,6 +160,7 @@ impl FollowNews {
     /// Whether the follow ended with it, which is the last it tells. `None` for news this build doesn't know.
     pub fn ends_it(&self) -> Option<bool> {
         match self {
+            FollowNews::Chat { event, .. } => event.ends_it(),
             FollowNews::ChecksFailed { .. }
             | FollowNews::Conflicts { .. }
             | FollowNews::ChangesRequested { .. }
@@ -183,6 +196,10 @@ impl FollowNews {
                 return (follow.ended?.how == FollowEnd::CalledOffByPerson)
                     .then(|| FollowNews::StoppedByPerson { pull_requests: Vec::new(), workspace });
             }
+            FollowOf::Chat { session } => {
+                let event = super::ChatNews::of_end(follow.ended?.how)?;
+                return Some(Self::Chat { session: session.clone(), event: Box::new(event) });
+            }
             FollowOf::Unknown => return None,
         };
         let pull_requests = followed.followed();
@@ -208,6 +225,8 @@ impl FollowNews {
             | FollowEnd::Replaced
             | FollowEnd::PromptTaken
             | FollowEnd::PromptNotTaken
+            | FollowEnd::ChatClosed
+            | FollowEnd::WorkspaceArchived
             | FollowEnd::NotMade
             | FollowEnd::Unknown => None,
         }
@@ -217,6 +236,7 @@ impl FollowNews {
     pub fn said(&self) -> String {
         let n = |number: &PullRequestNumber| format!("#{}", number.get());
         match self {
+            FollowNews::Chat { session, event } => event.said(session),
             FollowNews::ChecksFailed { pull_request, checks } => {
                 format!("{}'s checks failed: {}", n(pull_request), checks.join(", "))
             }
@@ -256,12 +276,12 @@ impl FollowNews {
             FollowNews::StoppedByPerson { pull_requests, workspace: None } => {
                 format!("The person stopped following {}", all(pull_requests))
             }
-            FollowNews::PromptTaken { workspace, session, setup } => start_news::taken(workspace, session, *setup),
-            FollowNews::PromptDropped { workspace, session, why } => {
+            FollowNews::PromptTaken { workspace, session, setup, .. } => start_news::taken(workspace, session, *setup),
+            FollowNews::PromptDropped { workspace, session, why, .. } => {
                 start_news::dropped(workspace, session.as_ref(), *why)
             }
-            FollowNews::SettingsRefused { workspace, session, why } => start_news::refused(workspace, session, why),
-            FollowNews::ChatNotStarted { workspace, why } => {
+            FollowNews::SettingsRefused { workspace, session, why, .. } => start_news::refused(workspace, session, why),
+            FollowNews::ChatNotStarted { workspace, why, .. } => {
                 format!("Roundhouse made {} but couldn't start its chat ({why})", Link::Workspace(workspace.clone()))
             }
             FollowNews::NotMade { workspace, why, .. } => {
@@ -330,8 +350,12 @@ mod tests {
         assert_eq!(reached.ends_it(), Some(true));
         let stopped = FollowNews::StoppedByPerson { pull_requests: vec![seven()], workspace: None };
         assert_eq!(stopped.ends_it(), Some(true));
-        let taken =
-            FollowNews::PromptTaken { workspace: "w".into(), session: "s".into(), setup: SetupStatus::Succeeded };
+        let taken = FollowNews::PromptTaken {
+            chat_follow_id: None,
+            workspace: "w".into(),
+            session: "s".into(),
+            setup: SetupStatus::Succeeded,
+        };
         assert_eq!(taken.ends_it(), Some(true), "a start's news each ends it");
         assert_eq!((newer.clone(), newer.ends_it()), (FollowNews::Unknown, None));
     }

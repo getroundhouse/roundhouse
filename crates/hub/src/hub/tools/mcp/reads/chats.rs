@@ -29,11 +29,8 @@ fn standing(s: &ChatStanding) -> Value {
             "agent":s.agent.as_str(),"status":s.status,"closed_at":s.closed_at_ms.map(time),
             "queue_held":s.queue_held.then_some(true),"last_turn":s.cancelled.then_some("cancelled"),
     }));
-    for task in &s.background {
-        if let Value::String(key) = json!(task) {
-            let n = result["background"][&key].as_u64().unwrap_or(0);
-            result["background"][key] = json!(n + 1);
-        }
+    if !s.background.is_empty() {
+        result["background"] = protocol::worker::reads::counts(&s.background);
     }
     if s.resumes_on_tasks_end {
         result["resumes_on"] = json!("tasks_end");
@@ -125,6 +122,7 @@ fn follow(f: &FollowRead) -> Value {
         FollowTarget::Start { workspace } => {
             json!({"kind":"start","workspace":Link::Workspace(workspace.clone()).to_string()})
         }
+        FollowTarget::Chat { session } => json!({"kind":"chat","chat":Link::Session(session.clone()).to_string()}),
         FollowTarget::Unknown => json!({"kind":"unknown"}),
     };
     item["follow_id"] = json!(f.follow);

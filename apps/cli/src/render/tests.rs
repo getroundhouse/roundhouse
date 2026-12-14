@@ -111,25 +111,33 @@ fn a_chat_start_prints_the_link_to_that_chat() {
 }
 
 #[test]
-fn only_a_roundhouse_message_names_the_destination_chat() {
+fn only_a_roundhouse_call_names_the_destination_chat() {
     let mut held = client_core::records::HubRecords::default();
     let mut chat = fixtures::session("review");
     chat.title = protocol::model::Title::tidied("Review the parsers");
     held.apply_record(protocol::model::Record::Session(chat));
     let printer = Printer::naming(held.snapshot(), &"s".into());
-    let line = |server: &str| {
+    let line = |server: &str, tool: &str| {
         let block = fixtures::typed_call(
             "m",
             Call::Mcp {
                 server: server.into(),
-                tool: "prompt_chat".into(),
-                input: json!({"chat":"roundhouse://chat/review","text":"Check the fixtures"}),
+                tool: tool.into(),
+                input: if tool == "prompt_chat" {
+                    json!({"chat":"roundhouse://chat/review","text":"Check the fixtures"})
+                } else {
+                    json!({"chat":"roundhouse://chat/review"})
+                },
             },
         );
         printer.tool(&"s".into(), &"m".into(), Recorded::of(&block).unwrap())
     };
-    assert_eq!(line("roundhouse"), "Message Review the parsers (roundhouse://chat/review): Check the fixtures");
-    assert!(!line("another").starts_with("Message "));
+    assert_eq!(
+        line("roundhouse", "prompt_chat"),
+        "Message Review the parsers (roundhouse://chat/review): Check the fixtures"
+    );
+    assert_eq!(line("roundhouse", "follow_chat"), "Following Review the parsers (roundhouse://chat/review)");
+    assert!(!line("another", "prompt_chat").starts_with("Message "));
 }
 
 fn printed(block: &ContentBlock) -> Vec<String> {
@@ -286,7 +294,12 @@ fn a_start_names_and_links_the_chat_it_reached() {
     let mut chat = fixtures::session("s");
     chat.title = Some(Title::typed("Fix JSON parsing").unwrap());
     records.apply_record(Record::Session(chat));
-    let news = FollowNews::PromptTaken { workspace: "w".into(), session: "s".into(), setup: SetupStatus::Succeeded };
+    let news = FollowNews::PromptTaken {
+        chat_follow_id: None,
+        workspace: "w".into(),
+        session: "s".into(),
+        setup: SetupStatus::Succeeded,
+    };
     let from = PromptFrom::Follow { follow: "f".into(), news };
 
     assert_eq!(

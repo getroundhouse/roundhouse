@@ -34,7 +34,7 @@ columns! {
     } then {
         follows = "(SELECT json_group_array(json_object('id', id, 'session_id', session_id, 'workspace_id', workspace_id,
             'number', number, 'call', call, 'until', until, 'started_at_ms', started_at_ms, 'watching', json(watch),
-            'told_by', told_by, 'kind', kind, 'workspace', followed))
+            'told_by', told_by, 'kind', kind, CASE kind WHEN 'chat' THEN 'session' ELSE 'workspace' END, followed))
             FROM (SELECT * FROM follows WHERE follows.session_id = sessions.id AND ended_at_ms IS NULL
                 ORDER BY started_at_ms, id))",
         rev,
@@ -165,7 +165,11 @@ fn insert_on(
 impl Store {
     /// Keep the chat, its queued brief, the files it names and the retry receipt together. An agent starting a chat
     /// leaves the time the person last worked in the workspace alone. Return None if archiving won the race.
-    pub(crate) fn insert_agent_chat(&self, stored: &StoredSession) -> Result<Option<Session>, StoreError> {
+    pub(crate) fn insert_agent_chat(
+        &self,
+        stored: &StoredSession,
+        follower: Option<&SessionId>,
+    ) -> Result<Option<(Session, Saved)>, StoreError> {
         use super::super::attachments::{AddedBy, add_on};
         use super::super::workspaces::workspace_on;
 
@@ -182,8 +186,15 @@ impl Store {
             }
         }
         let made = super::super::reading::session_on(&tx, &chat.id)?;
-        self.commit_rpc(tx, || Saved::Session(chat.id.clone()))?;
-        Ok(Some(made.session))
+        let saved = match follower {
+            Some(caller) => Saved::FollowedChat(
+                chat.id.clone(),
+                super::super::follows::ensure_on(&tx, caller, &chat.id, self.clock.now_ms())?,
+            ),
+            None => Saved::Session(chat.id.clone()),
+        };
+        self.commit_rpc(tx, || saved.clone())?;
+        Ok(Some((made.session, saved)))
     }
 
     /// Returns the session as stored, with its revision. Making it moves when the person last did something in its

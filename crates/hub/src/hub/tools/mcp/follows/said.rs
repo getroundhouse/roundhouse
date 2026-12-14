@@ -50,6 +50,7 @@ pub(super) fn stopped(follow: &Follow) -> Called {
             }
         }
         FollowOf::Start { workspace } => body["workspace"] = json!(Link::Workspace(workspace.clone()).to_string()),
+        FollowOf::Chat { session } => body["chat"] = json!(Link::Session(session.clone()).to_string()),
         FollowOf::Unknown => {}
     }
     receipt(body, follow)

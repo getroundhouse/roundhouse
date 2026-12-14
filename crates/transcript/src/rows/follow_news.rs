@@ -16,6 +16,7 @@ const NEVER_HEARD: &str = "The agent stopped before it read this, so it never he
 
 pub fn icon(news: &FollowNews) -> IconName {
     match news {
+        FollowNews::Chat { event, .. } if event.ends_it() == Some(true) => IconName::BellOff,
         FollowNews::StoppedByPerson { .. } | FollowNews::TimedOut { .. } => IconName::BellOff,
         FollowNews::ChecksFailed { .. }
         | FollowNews::Conflicts { .. }
@@ -28,7 +29,8 @@ pub fn icon(news: &FollowNews) -> IconName {
         | FollowNews::Reached { .. }
         | FollowNews::Closed { .. }
         | FollowNews::Gone { .. } => IconName::GitPullRequest,
-        FollowNews::PromptTaken { .. }
+        FollowNews::Chat { .. }
+        | FollowNews::PromptTaken { .. }
         | FollowNews::PromptDropped { session: Some(_), .. }
         | FollowNews::SettingsRefused { .. } => IconName::MessagesSquare,
         FollowNews::PromptDropped { session: None, .. }
@@ -62,6 +64,9 @@ pub(super) fn line(
                 }
             } else if let Some(chip) = &around.prompt_chip {
                 line = line.chip(shared.chip(chip, key.element("news-subject")));
+                if matches!(news, FollowNews::Chat { .. }) && chip.destination().is_some() {
+                    line = line.action(shared.open_button(chip, key.element("open-news-chat")));
+                }
             }
             match &words.detail {
                 Some(Detail::Summary(words)) => line.summary(words.clone()),

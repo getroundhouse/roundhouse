@@ -90,16 +90,27 @@ async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_
 async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again() {
     let mut server = in_worktree();
     server.link = with_log();
-    let call =
-        |text| body("tools/call", &json!({"name":"start_chat","arguments":{"prompt":text,"files":["parser.log"]}}));
+    let call = |text| {
+        body(
+            "tools/call",
+            &json!({"name":"start_chat","arguments":{"prompt":text,"files":["parser.log"],"follow":true}}),
+        )
+    };
     let one = server.forward("key", said(), &call("Review")).await;
     assert_eq!(one["result"]["isError"], false, "{one}");
+    let started = &one["result"]["structuredContent"];
+    assert_eq!(started["following"], true);
+    let follows = server.hub.store.get_session(&"s".into()).unwrap().session.follows;
+    assert_eq!(follows.len(), 1);
+    assert_eq!(started["follow_id"], follows[0].id.as_str());
+    server.hub.store.call_off_session_follow(&"s".into(), &follows[0].id, 5).unwrap().unwrap();
     drop(server.hub);
     server.hub = hub_in_again(server.dir.path());
     server.link = WorkerLink::unconnected();
     assert_eq!(server.forward("key", said(), &call("Review")).await, one);
     assert_eq!(server.forward("key", said(), &call("Different")).await["result"]["isError"], true);
     assert_eq!(server.hub.store.list_sessions(&"w".into()).unwrap().len(), 2);
+    assert!(server.hub.store.get_session(&"s".into()).unwrap().session.follows.is_empty());
 }
 
 #[tokio::test]
@@ -109,7 +120,7 @@ async fn an_unavailable_model_or_file_leaves_no_chat() {
         json!({"prompt":" "}),
         json!({"prompt":"Go","model":"missing"}),
         json!({"prompt":"Go","files":["missing"]}),
-        json!({"prompt":"Go","follow":true}),
+        json!({"prompt":"Go","follow":"true"}),
     ] {
         let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
         let answer = server.forward(&crate::hub::new_id(), said(), &call).await;

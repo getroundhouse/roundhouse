@@ -26,6 +26,7 @@ pub(super) enum Tool {
     PullRequest,
     PullRequests,
     Follow,
+    FollowChat,
     StopFollowing,
     DiffComments,
     Propose,
@@ -46,6 +47,7 @@ impl Tool {
         match name {
             pull_requests::READ => Some(Tool::PullRequests),
             follows::FOLLOW => Some(Tool::Follow),
+            follows::CHAT => Some(Tool::FollowChat),
             follows::STOP => Some(Tool::StopFollowing),
             pull_request::NAME => Some(Tool::PullRequest),
             diff_comments::NAME => Some(Tool::DiffComments),
@@ -67,6 +69,7 @@ impl Tool {
         match self {
             Tool::PullRequests => pull_requests::read(caller, params).await,
             Tool::Follow => follows::follow(caller, params).await,
+            Tool::FollowChat => follows::chat(caller, params).await,
             Tool::StopFollowing => follows::stop(caller, params).await,
             Tool::PullRequest => pull_request::call(caller).await,
             Tool::DiffComments => diff_comments::call(caller).await,

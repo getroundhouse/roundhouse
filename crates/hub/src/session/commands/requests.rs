@@ -341,6 +341,12 @@ impl LiveSession {
     /// Tells the agent to cancel at once if its worker can be reached, and otherwise first thing once it can be. Either
     /// way what the agent hasn't been handed is taken back, so it's never sent.
     pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
+        {
+            let mut state = self.state.lock();
+            if state.progress.status.in_turn() {
+                state.progress.stopped_by = Some(protocol::model::StoppedBy::Person);
+            }
+        }
         self.hold_the_queue().await;
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {

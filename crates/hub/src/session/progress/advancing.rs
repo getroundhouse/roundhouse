@@ -13,6 +13,8 @@ use crate::store::{Judged, SessionChange, StatusChange, Store, StoreError, TurnE
 /// new kind of event, or a new piece of this, goes there. [`Progress::step_answered`] is the one exception.
 #[derive(Debug)]
 pub(crate) struct Progress {
+    /// A request to stop can race a normal finish. Only attribute an actual cancellation.
+    pub(in super::super) stopped_by: Option<protocol::model::StoppedBy>,
     pub(in super::super) status: SessionStatus,
     pub(in super::super) approvals: Approvals,
     /// A wait the hub keeps outlives the agent, though nothing else does.
@@ -62,6 +64,7 @@ impl Progress {
         let mut queue = QueueWatch::starting(session.queue_held);
         queue.set_untaken(untaken);
         Self {
+            stopped_by: None,
             status: session.status,
             approvals: open_approvals.iter().map(|id| (id.clone(), asked_by)).collect(),
             background_tasks: session.background_tasks.clone(),
@@ -116,6 +119,12 @@ impl Progress {
         let changed = status != self.status || changed_tasks.is_some();
         let held = self.queue.held_after(&body, self.status, status, never_started(known, open));
         let change = SessionChange {
+            stopped_by: self.stopped_by.clone(),
+            request_error: if matches!(body, EventBody::TurnEnded { request_failed: true, .. }) {
+                self.failing.as_ref().map(|f| f.failure.message.clone())
+            } else {
+                None
+            },
             initialized: None,
             claims: None,
             status: changed.then_some(StatusChange { status, turn, background_tasks: changed_tasks }),
@@ -168,6 +177,9 @@ impl Progress {
         } else {
             self.opened_by
         };
+        if !next.status.in_turn() || next.turn == TurnEdge::Starts {
+            self.stopped_by = None;
+        }
         self.status = next.status;
         self.approvals = next.approvals;
         self.background_tasks = next.background_tasks;
@@ -201,8 +213,7 @@ impl Progress {
     }
 
     /// Records `body` from the hub with no live copy and no agent running, as before the hub serves, or once it serves
-    /// for a chat whose worker it reached only then. Returns what the follow of a start told, if `body` dropped the
-    /// start's prompt, which the caller sends.
+    /// for a chat whose worker it reached only then. Returns the news the caller needs to send to followers.
     pub(crate) fn record_in(&mut self, store: &Store, id: &SessionId, body: EventBody) -> Result<Judged, StoreError> {
         let Step { body, change, next, .. } = self.step(Origin::Hub, body, false);
         let appended = store.append(id, None, &body, None, None, Some(change))?;

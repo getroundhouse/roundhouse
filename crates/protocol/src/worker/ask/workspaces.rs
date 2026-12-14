@@ -16,6 +16,8 @@ use crate::model::{AgentKind, AskKey, Follow, ModelName, ToolUseId, Workspace};
 /// and the workspace as it is now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StartWorkspace {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow_chat: bool,
     /// What the new chat's agent is sent, as the asking agent wrote it.
     pub prompt: String,
     /// The files the prompt carries, read from the asking worktree as they were when the agent called, which the hub

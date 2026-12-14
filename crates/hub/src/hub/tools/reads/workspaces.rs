@@ -109,7 +109,7 @@ impl Hub {
                                 watch.numbers().iter().any(|n| n.get() == summary.number)
                             })
                     }
-                    FollowOf::Unknown => false,
+                    FollowOf::Chat { .. } | FollowOf::Unknown => false,
                 };
                 if matches {
                     r.followed_by_you.push(follow.id.clone());

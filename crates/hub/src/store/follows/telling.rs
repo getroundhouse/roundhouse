@@ -145,8 +145,14 @@ mod tests {
     #[test]
     fn each_end_of_a_starts_prompt_says_where_it_got_to_and_which_follow_it_ended() {
         let workspace = WorkspaceId::from("w-lisbon");
-        let taken = |setup| FollowNews::PromptTaken { workspace: workspace.clone(), session: "s-lisbon".into(), setup };
+        let taken = |setup| FollowNews::PromptTaken {
+            chat_follow_id: None,
+            workspace: workspace.clone(),
+            session: "s-lisbon".into(),
+            setup,
+        };
         let dropped = |session: Option<&str>, why| FollowNews::PromptDropped {
+            chat_follow_id: None,
             workspace: workspace.clone(),
             session: session.map(SessionId::from),
             why,
@@ -178,6 +184,7 @@ mod tests {
         let chat_in = "roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon";
 
         let stopped = FollowNews::PromptTaken {
+            chat_follow_id: None,
             workspace: workspace.clone(),
             session: "s-lisbon".into(),
             setup: SetupStatus::Failed { code: None },
@@ -187,12 +194,21 @@ mod tests {
              missing"
         );
         tells(stopped, &said);
-        let no_chat =
-            FollowNews::PromptDropped { workspace: workspace.clone(), session: None, why: PromptDrop::Removed };
+        let no_chat = FollowNews::PromptDropped {
+            chat_follow_id: None,
+            workspace: workspace.clone(),
+            session: None,
+            why: PromptDrop::Removed,
+        };
         let said = "Your prompt never reached a chat in roundhouse://workspace/w-lisbon, for a reason only a newer \
                     Roundhouse can name";
         tells(no_chat, said);
-        let newer = FollowNews::PromptDropped { workspace, session: Some("s-lisbon".into()), why: PromptDrop::Unknown };
+        let newer = FollowNews::PromptDropped {
+            chat_follow_id: None,
+            workspace,
+            session: Some("s-lisbon".into()),
+            why: PromptDrop::Unknown,
+        };
         let said =
             format!("Your prompt never reached the agent of {chat_in}, for a reason only a newer Roundhouse can name");
         tells(newer, &said);
@@ -205,9 +221,14 @@ mod tests {
         let why = "the store couldn't be written".to_string();
         let not_started = "Roundhouse made roundhouse://workspace/w-lisbon but couldn't start its chat (the store \
                            couldn't be written)";
-        tells(FollowNews::ChatNotStarted { workspace: workspace.clone(), why }, not_started);
+        tells(FollowNews::ChatNotStarted { chat_follow_id: None, workspace: workspace.clone(), why }, not_started);
         let why = "codex doesn't offer gpt-5.5 in this project".to_string();
-        let refused = FollowNews::SettingsRefused { workspace: workspace.clone(), session: "s-lisbon".into(), why };
+        let refused = FollowNews::SettingsRefused {
+            chat_follow_id: None,
+            workspace: workspace.clone(),
+            session: "s-lisbon".into(),
+            why,
+        };
         let said = "Roundhouse started roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon but couldn't give \
                     it what you asked for (codex doesn't offer gpt-5.5 in this project), so it didn't send your prompt";
         tells(refused, said);

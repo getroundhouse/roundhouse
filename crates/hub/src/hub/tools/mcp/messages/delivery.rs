@@ -29,6 +29,8 @@ enum Deliver {
 pub(super) struct Message {
     pub(super) chat: String,
     text: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    follow: bool,
     #[serde(default)]
     files: Vec<String>,
     #[serde(default)]
@@ -63,33 +65,33 @@ pub(super) async fn queue(
     let ids: Vec<_> = files.iter().map(|file| file.attachment.id.clone()).collect();
     let folder = FileFor::Session(chat.clone());
     let client_msg_id: ClientMessageId = new_id().into();
+    let follower = message.follow.then(|| caller.session.id.clone());
     let result = async {
         let files = hub.keep_prompt_files(&folder, files).await?;
         let prompt = prompt.with_files(files);
         prompt.check()?;
         let from = PromptFrom::Session { session: caller.session.id.clone() };
-        let queued = QueuedPrompt {
-            intent: Some(QueueIntent::chat(delivery)),
-            client_msg_id: client_msg_id.clone(),
-            prompt,
-            from,
-            compaction: None,
-        };
+        let queued =
+            QueuedPrompt { intent: Some(QueueIntent::chat(delivery)), client_msg_id, prompt, from, compaction: None };
         let id = chat.clone();
-        let ((), queued) =
-            operation.run(session.queue_with(move |store| Ok(((), store.queue_message(&id, &queued)?)))).await?;
-        queued.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that chat is no longer available"))
+        let (saved, queued) = operation
+            .run(session.queue_with(move |store| store.queue_message(&id, &queued, follower.as_ref())))
+            .await?;
+        queued.map(|_| saved).ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that chat is no longer available"))
     }
     .await;
-    if let Err(error) = result {
-        hub.let_go_of_bytes(&folder, &ids).await;
-        return Err(error);
-    }
+    let saved = match result {
+        Ok(saved) => saved,
+        Err(error) => {
+            hub.let_go_of_bytes(&folder, &ids).await;
+            return Err(error);
+        }
+    };
     let between_turns = delivery == QueueDelivery::Queue;
     let (reply, checked) = oneshot::channel();
     session.command(Command::DeliverMessage { between_turns, reply }).await?;
     checked.await.map_err(|_| internal("the session has stopped"))?;
-    Ok(Saved::Message(client_msg_id))
+    Ok(saved)
 }
 
 pub(super) async fn report(hub: &Hub, chat: SessionId, id: ClientMessageId) -> Result<Value, ApiError> {

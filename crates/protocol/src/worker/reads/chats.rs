@@ -190,6 +190,9 @@ pub enum FollowTarget {
     Start {
         workspace: WorkspaceId,
     },
+    Chat {
+        session: SessionId,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -205,20 +208,7 @@ pub struct FailureRead {
     pub signal: Option<i32>,
     pub interrupted: bool,
 }
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum FailureKind {
-    TurnError,
-    RequestFailed,
-    AgentExited,
-    StartFailed,
-    AgentStopped,
-    WorkerLost,
-    HubRestart,
-    NoAccount,
-    #[serde(other)]
-    Unknown,
-}
+pub use crate::model::FailureKind;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TranscriptRead {

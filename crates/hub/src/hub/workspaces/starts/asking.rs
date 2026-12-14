@@ -133,7 +133,7 @@ impl Hub {
                 Err(e) => return Err(e),
             },
             // A follow of something else under the same key, which no worker sends.
-            FollowOf::PullRequests(_) | FollowOf::Unknown => {
+            FollowOf::PullRequests(_) | FollowOf::Chat { .. } | FollowOf::Unknown => {
                 return Err(ApiError::new(ErrorCode::Conflict, "that key started something else"));
             }
         };
@@ -158,6 +158,7 @@ fn follow_of_start(asking: &WorkspaceId, session: SessionId, asked: &StartWorksp
 /// What the start `follow` follows makes and sends, with `files` kept already.
 fn pending(follow: &Follow, asked: &StartWorkspace, agent: AgentKind, files: Vec<Attachment>) -> PendingStart {
     PendingStart {
+        follow_chat: asked.follow_chat,
         follow: follow.id.clone(),
         prompt: asked.prompt.clone(),
         files,

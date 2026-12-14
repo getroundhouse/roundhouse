@@ -136,8 +136,9 @@ fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_de
     held.apply_record(Record::Session(chat));
     let records = held.snapshot();
     let says = |news| words(&news).unwrap().in_a_line(&records);
-    let sent = |setup| FollowNews::PromptTaken { workspace: w.clone(), session: s.clone(), setup };
-    let missed = |session, why| FollowNews::PromptDropped { workspace: w.clone(), session, why };
+    let sent =
+        |setup| FollowNews::PromptTaken { chat_follow_id: None, workspace: w.clone(), session: s.clone(), setup };
+    let missed = |session, why| FollowNews::PromptDropped { chat_follow_id: None, workspace: w.clone(), session, why };
     let setup = SetupStatus::Failed { code: Some(1) };
     assert_eq!(says(sent(SetupStatus::Succeeded)), "Prompt sent Fix JSON parsing");
     assert_eq!(says(sent(setup)), "Prompt sent Fix JSON parsing ·\u{a0}setup failed (exit 1)");
@@ -153,9 +154,17 @@ fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_de
     }
     assert_eq!(says(missed(None, PromptDrop::Unknown)), "Prompt not sent lisbon");
     assert_eq!(says(missed(Some(s.clone()), PromptDrop::Unknown)), "Prompt not sent Fix JSON parsing");
-    let refused = FollowNews::SettingsRefused { workspace: w.clone(), session: s.clone(), why: "No such model".into() };
+    let refused = FollowNews::SettingsRefused {
+        chat_follow_id: None,
+        workspace: w.clone(),
+        session: s.clone(),
+        why: "No such model".into(),
+    };
     assert_eq!(says(refused), "Prompt not sent Fix JSON parsing: No such model");
-    let failed = FollowNews::ChatNotStarted { workspace: w.clone(), why: "Couldn’t save the chat".into() };
+    let failed =
+        FollowNews::ChatNotStarted {
+            chat_follow_id: None, workspace: w.clone(), why: "Couldn’t save the chat".into()
+        };
     assert_eq!(says(failed), "Chat not started lisbon: Couldn’t save the chat");
     let stopped = FollowNews::StoppedByPerson { workspace: Some(w), pull_requests: vec![] };
     assert_eq!(says(stopped), "Stopped following lisbon ·\u{a0}by you");

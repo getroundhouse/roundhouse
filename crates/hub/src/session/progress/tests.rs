@@ -23,6 +23,7 @@ fn progress(status: SessionStatus, tasks: usize) -> Progress {
         outlives_this_hub: false,
         opened_by: None,
         failing: None,
+        stopped_by: None,
     }
 }
 
@@ -347,4 +348,15 @@ fn what_a_replaced_agent_says_ends_the_row_too() {
 
     let expected = [(1, None), (3, None), (4, Some(repeats(3, 2))), (5, Some(repeats(4, 3)))];
     assert_eq!(agains_from(bodies), expected);
+}
+
+#[test]
+fn the_turn_keeps_the_main_request_error_even_when_a_subagent_failed_later() {
+    let mut p = progress(SessionStatus::Running, 0);
+    let main = p.step(current(1), failed("limit", None), true);
+    p.take(main.next, Seq::new(1), 1, None);
+    let step = p.step(current(1), failed("another", Some("a")), true);
+    p.take(step.next, Seq::new(2), 2, None);
+    let failed = p.step(current(1), ended_on_a_failure(), true);
+    assert_eq!(failed.change.request_error.as_deref(), Some("limit"));
 }

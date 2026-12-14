@@ -103,7 +103,7 @@ impl Hub {
     pub(super) async fn at_work(&self) -> bool {
         !self.setup_gates.lock().is_empty()
             || self.sessions.lock().live.values().any(|session| session.works_unattended())
-            || self.blocking(Store::followed_through_the_queue).await.unwrap_or(false)
+            || self.blocking(Store::follow_needs_work).await.unwrap_or(false)
     }
 
     pub(crate) fn keep_awake(self: &Arc<Self>) -> Option<JoinHandle<()>> {

@@ -3,6 +3,7 @@ mod agent;
 mod branches;
 mod cache;
 mod changes;
+mod chat_news;
 mod client_device;
 mod compaction_line;
 mod configured_provider;
@@ -52,6 +53,7 @@ pub use changes::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, FileDiff, FileDiffBody, FileVersion,
     LineCounts, MOST_FILES_LISTED, MOST_PATCH_PAGE_BYTES, Versioning,
 };
+pub use chat_news::{ChatFailure, ChatNews, FailureKind, StoppedBy};
 pub use client_device::ClientDevice;
 pub use compaction_line::CompactionLine;
 pub use configured_provider::{ConfiguredProvider, ProviderDeclaration, ProviderStatus};
