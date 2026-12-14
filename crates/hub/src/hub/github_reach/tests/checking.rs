@@ -22,6 +22,7 @@ async fn refusing() -> StandIn {
     StandIn::with(Script { pushes: vec![("cli/cli", vec![refused])], ..Script::default() }).await
 }
 
+/// Tests of a login finish linking before starting the watcher. Its first scan can see an address without a link.
 async fn says_cli(hub: &Arc<Hub>) {
     reads(hub, "https://github.com/cli/cli.git").await;
 }
@@ -130,10 +131,10 @@ async fn a_new_default_or_a_renewed_login_has_every_repository_checked_again_wit
     let github = refusing().await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
+    says_cli(&hub).await;
     let mut feed = hub.subscribe_feed();
     let (credential, following) = watch::channel(account("ada", "a-token"));
     let _checking = checking(&hub, following);
-    says_cli(&hub).await;
     let ada = told(&mut feed).await;
 
     credential.send_replace(account("grace", "g-token"));
@@ -154,10 +155,10 @@ async fn an_answer_for_a_login_that_has_since_changed_is_let_go_of() {
     let github = StandIn::with(Script { pushes: vec![("cli/cli", vec![held])], ..Script::default() }).await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
+    says_cli(&hub).await;
     let mut feed = hub.subscribe_feed();
     let (credential, following) = watch::channel(account("ada", "a-token"));
     let _checking = checking(&hub, following);
-    says_cli(&hub).await;
     github.until_asked(1).await;
 
     credential.send_replace(no_account());
@@ -203,12 +204,14 @@ async fn the_hub_checks_with_the_default_its_logins_work_out() {
     .await;
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
+    says_cli(&hub).await;
     let mut feed = hub.subscribe_feed();
     let _checking = tokio::spawn(Arc::clone(&hub).watch_github_reach());
 
+    assert!(matches!(told(&mut feed).await.reach(), Reach::Blocked { repository, .. } if repository == CLI));
+
     let connect = GithubAccountConnect { token: GithubToken::new("a-token"), id: None };
     hub.github_account_connect(connect).await.unwrap();
-    says_cli(&hub).await;
     let reach = told(&mut feed).await;
 
     assert_eq!(reach.reach(), Reach::Pushes { repository: CLI, username: "ada".into() });
@@ -232,10 +235,10 @@ async fn an_installation_the_default_refused_a_repository_is_named_as_its_bot() 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
     hub.github_app_make(GithubManifestCode::new("a-code")).await.unwrap();
-    let mut feed = hub.subscribe_feed();
-    let _checking = tokio::spawn(Arc::clone(&hub).watch_github_reach());
-
     says_cli(&hub).await;
+    let mut feed = hub.subscribe_feed();
+
+    let _checking = tokio::spawn(Arc::clone(&hub).watch_github_reach());
     let reach = told(&mut feed).await;
 
     let installation = Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
