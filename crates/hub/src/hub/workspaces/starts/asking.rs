@@ -60,7 +60,7 @@ impl Hub {
         };
         let id = workspace.id.clone();
         let keeping = FileFor::Start(id.clone());
-        let files = match self.keep_start_files(&keeping, std::mem::take(&mut asked.attachments)).await {
+        let files = match self.keep_prompt_files(&keeping, std::mem::take(&mut asked.attachments)).await {
             Ok(files) => files,
             Err(e) => {
                 self.remove_start_files(&id).await;

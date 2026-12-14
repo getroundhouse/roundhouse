@@ -80,7 +80,7 @@ fn pending(p: Proposal) -> PendingRead {
     }
 }
 
-pub(super) fn status(s: &Session) -> ChatStatus {
+pub(in crate::hub::tools) fn status(s: &Session) -> ChatStatus {
     if !s.is_open() {
         ChatStatus::Closed
     } else if s.turn_failed() || s.needs_an_account {

@@ -101,7 +101,7 @@ pub use pull_request::{
     OwnPullRequest, Phase, PrState, PullRequest, PullRequestFound, PullRequestLink, PullRequestLinked, QueueState,
     Read, RepositoryUnseen, Review, Stack, Standing, Summary,
 };
-pub use queue::{QueuedCompaction, QueuedPrompt};
+pub use queue::{QueueDelivery, QueueIntent, QueueOrigin, QueuedCompaction, QueuedPrompt};
 pub use record::{Record, RecordKey, Records};
 pub use references::{
     About, Issue, IssueNumber, IssueNumberError, IssueState, IssueSummary, REFERENCE_BODY_CHARS, Reference,

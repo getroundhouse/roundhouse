@@ -99,3 +99,15 @@ fn a_started_chats_chip_selects_it_in_the_same_workspace_on_a_phone(cx: &mut Tes
     phone.tap_starting("started-chat/");
     phone.wait("the receiving chat", |phone| phone.chat_shown().as_ref() == Some(&receiver));
 }
+
+#[gpui_kit::test]
+fn a_message_opens_its_chat_in_another_workspace_on_a_phone(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = a_workspace(&hub);
+    let (caller, receiver) = test_hub::starts::messaging(&hub, &source.id);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&source);
+    phone.wait("the calling chat", |phone| phone.chat_shown().as_ref() == Some(&caller));
+    phone.tap_starting("message-chat/");
+    phone.wait("the receiving chat", |phone| phone.chat_shown().as_ref() == Some(&receiver));
+}

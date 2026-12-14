@@ -103,6 +103,7 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
     hub.say_todos(&chat, TodoList { items, note: None });
     hub.update_session(&chat, |s| {
         s.queued = vec![QueuedPrompt {
+            intent: None,
             client_msg_id: "q1".into(),
             prompt: Prompt::new("Follow-up prompt"),
             from: PromptFrom::Person,

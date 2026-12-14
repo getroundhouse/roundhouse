@@ -14,12 +14,15 @@ pub(crate) enum Sending<'a> {
     /// Typed, it turns conversation mode off, so every prompt sent while it's on was said out loud. Said out loud, it
     /// has to come from the device that has the conversation.
     Sent { device: Option<&'a ClientDevice> },
-    /// A prompt from the queue, or written by the hub, which leaves the mode as it is. One said out loud that waited
-    /// until the mode was off goes as typed, since nobody's listening for a reply.
-    Queued,
+    /// The person picked this prompt to send now, even from a held queue.
+    Now,
+    /// The next turn, only while the queue is still ready as the prompt is recorded.
+    Automatic,
     /// A prompt the hub wrote, sent at the agent's next chance as one from the queue is, and refused while the agent
     /// can't take it, which is decided in order with what's recorded, so an approval recorded first holds it.
     TheHubs,
+    /// An explicit `send_now` can pick a prompt from a held queue, but can't answer an approval.
+    Agent,
 }
 
 impl Sending<'_> {
@@ -34,14 +37,26 @@ impl Sending<'_> {
                 has_the_conversation(interaction, device).map(|()| (prompt, None))
             }
             Sending::Sent { .. } => Ok((prompt, (!interaction.is_typing()).then_some(Interaction::Typing))),
-            Sending::TheHubs if !state.takes_the_hubs() => {
-                Err(ApiError::new(ErrorCode::Conflict, "the agent can't take the hub's prompts now"))
+            Sending::Now | Sending::Automatic | Sending::TheHubs | Sending::Agent => {
+                if let Some(error) = self.refusal(state) {
+                    return Err(error);
+                }
+                // Nobody is listening for a reply once conversation mode is off.
+                let spoken = prompt.spoken && !interaction.is_typing();
+                Ok((Prompt { spoken, ..prompt }, None))
             }
-            Sending::Queued | Sending::TheHubs if prompt.spoken && interaction.is_typing() => {
-                Ok((Prompt { spoken: false, ..prompt }, None))
-            }
-            Sending::Queued | Sending::TheHubs => Ok((prompt, None)),
         }
+    }
+
+    /// Recheck as the prompt or compaction is recorded. An approval may have arrived during the queue read.
+    pub(super) fn refusal(self, state: &LiveState) -> Option<ApiError> {
+        let why = match self {
+            Sending::Sent { .. } | Sending::Now => None,
+            Sending::Automatic => (!state.ready_for_queue()).then_some("the queue is no longer ready"),
+            Sending::Agent => (!state.progress.approvals.is_empty()).then_some("the agent is waiting for approval"),
+            Sending::TheHubs => (!state.takes_the_hubs()).then_some("the agent can't take the hub's prompts now"),
+        }?;
+        Some(ApiError::new(ErrorCode::Conflict, why))
     }
 }
 

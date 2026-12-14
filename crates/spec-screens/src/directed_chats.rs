@@ -37,6 +37,7 @@ pub fn directed(directing: &SessionId) -> Vec<EventBody> {
 /// The later prompt `directing` sent, waiting in the chat's queue.
 pub fn queued(directing: &SessionId) -> QueuedPrompt {
     QueuedPrompt {
+        intent: None,
         client_msg_id: "from-a-chat".into(),
         prompt: Prompt::new(LATER),
         from: PromptFrom::Session { session: directing.clone() },

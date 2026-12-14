@@ -170,7 +170,7 @@ proptest! {
         }
         for prompt in 0..sent {
             let client_msg_id = format!("m{prompt}").into();
-            log.add_pending(QueuedPrompt { client_msg_id, prompt: Prompt::new("hello"), from: PromptFrom::Person, compaction: None });
+            log.add_pending(QueuedPrompt { intent: None, client_msg_id, prompt: Prompt::new("hello"), from: PromptFrom::Person, compaction: None });
         }
 
         let runs = log.loaded_rows();

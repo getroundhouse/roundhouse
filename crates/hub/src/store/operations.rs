@@ -18,7 +18,7 @@ pub(crate) struct Operation {
     pub(crate) input: [u8; 32],
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Saved {
     Comment(CommentId),
@@ -30,6 +30,7 @@ pub(crate) enum Saved {
     Draft,
     Sent(protocol::model::Seq),
     Queued(SessionId),
+    Message(protocol::model::ClientMessageId),
     Proposal(ProposalId),
     Follow(FollowId),
 }

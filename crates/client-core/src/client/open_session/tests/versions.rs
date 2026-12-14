@@ -24,6 +24,7 @@ fn a_version_stays_as_it_was_while_the_log_goes_on() {
     let before = open.version();
 
     open.add_pending(QueuedPrompt {
+        intent: None,
         client_msg_id: "m1".into(),
         prompt: Prompt::new("next"),
         from: PromptFrom::Person,

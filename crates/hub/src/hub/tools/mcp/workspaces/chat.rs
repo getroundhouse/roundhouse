@@ -5,14 +5,13 @@ use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::link::Link;
 use protocol::model::{Session, SessionId, ToolUseId, WorkspaceId};
 use protocol::prompt::Prompt;
-use protocol::rpc::Retry;
 use protocol::worker::ToolFileKind;
 use serde_json::{Map, Value, json};
 
 use super::brief::{self, Brief};
 use crate::error::internal;
 use crate::hub::ready::ReadyWorkspace;
-use crate::hub::tools::mcp::{Called, Caller, call_of, key_of, schema};
+use crate::hub::tools::mcp::{Called, Caller, call_of, schema};
 use crate::session::ChatSettings;
 use crate::store::operations::{Operation, Saved};
 
@@ -64,35 +63,24 @@ pub(in crate::hub::tools::mcp) async fn start(caller: &Caller<'_>, params: &Map<
     }
 }
 
-/// Compare the paths before asking the worker for bytes. The originals may be gone by the time it retries.
 async fn start_once(
     caller: &Caller<'_>,
     workspace: WorkspaceId,
     brief: Brief,
     call: Option<ToolUseId>,
 ) -> Result<SessionId, ApiError> {
-    let key = key_of(call.as_ref(), &caller.key);
-    let retry = Retry::Keyed { method: NAME, key: key.as_str(), scope: None };
-    let attempt = caller
-        .hub
-        .chat_starts
-        .enter(Some(caller.session.id.as_str()), retry, true, &(&workspace, &brief, &call))?
-        .ok_or_else(|| internal("a chat start needs a key"))?;
-    let operation = attempt.operation();
-    attempt
-        .run(async || {
-            let operation = operation.ok_or_else(|| internal("a chat start needs a receipt"))?;
-            if let Some(saved) = caller.hub.recorded(operation).await? {
-                let Saved::Session(id) = saved else { return Err(internal("wrong receipt for a chat start")) };
-                return Ok(id);
-            }
+    let args = (workspace, brief, call.clone());
+    let saved = caller
+        .write_chat(NAME, call.as_ref(), args, async |(workspace, brief, call), operation| {
             let chat = create(caller, workspace, brief, call, operation).await?;
             let id = chat.id.clone();
             caller.hub.notify(HubNotice::Session(chat));
             caller.hub.send_the_hubs(&id).await;
-            Ok(id)
+            Ok(Saved::Session(id))
         })
-        .await
+        .await?;
+    let Saved::Session(id) = saved else { return Err(internal("wrong receipt for a chat start")) };
+    Ok(id)
 }
 
 async fn create(

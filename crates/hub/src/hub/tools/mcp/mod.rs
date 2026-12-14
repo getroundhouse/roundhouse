@@ -3,8 +3,10 @@ use protocol::mcp::{Called, Code, RpcError, call_of};
 
 mod caller;
 mod diff_comments;
+mod files;
 mod follows;
 mod instructions;
+mod messages;
 mod project;
 mod proposals;
 mod pull_request;

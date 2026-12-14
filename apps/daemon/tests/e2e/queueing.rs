@@ -89,6 +89,7 @@ fn a_new_hub_sends_a_queue_the_last_one_left_ready() {
             .unwrap();
     for (id, text) in [("q1", "say:first"), ("q2", "say:second")] {
         let prompt = QueuedPrompt {
+            intent: None,
             client_msg_id: id.into(),
             prompt: Prompt::new(text),
             from: PromptFrom::Person,
@@ -105,4 +106,57 @@ fn a_new_hub_sends_a_queue_the_last_one_left_ready() {
     assert!(sent_at(&events, "q1").unwrap() < sent_at(&events, "q2").unwrap(), "in order");
     assert_eq!(assistant_text(&events), "firstsecond");
     wait_until("the queue to empty", || client.session_get(&session.id).unwrap().queued.is_empty());
+}
+
+#[test]
+fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
+    use protocol::capability::settings::Settings;
+    use protocol::link::Link;
+    use protocol::model::AgentKind;
+    use serde_json::{Value, json};
+
+    use crate::support::{Gate, calls};
+
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (home, caller) = daemon.workspace(&client);
+    let other = client.workspace_create(&home.project_id, None, None, None).unwrap();
+    let target = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap().id;
+    let chat = Link::Session(target.clone()).to_string();
+    let gate = Gate::new(&daemon, "work");
+    client.session_prompt(&target, &format!("hang-until:{gate}"), None).unwrap();
+    wait_for_tool(&client, &target);
+    queue(&client, &target, "q1", "say:original");
+    let persons = Link::Queued(target.clone(), "q1".into()).to_string();
+    let call = |tool: &str, args: Value, turn| {
+        let replies = calls::run(&client, &caller.id, &format!("mcp:{tool} {args}"), turn);
+        let [(text, false)] = replies.as_slice() else { panic!("expected a successful call, got {replies:?}") };
+        serde_json::from_str::<Value>(text).unwrap()
+    };
+    let sent = call("prompt_chat", json!({"chat":chat,"text":"say:steered"}), 1);
+    assert_eq!(sent["delivery"], "sent");
+    gate.wait_for_a_prompt();
+    let later = call("prompt_chat", json!({"chat":chat,"text":"say:never","deliver":"queue"}), 2);
+    assert_eq!(later["delivery"], "queued");
+    call("change_chat_queue", json!({"prompt":persons,"action":"edit","text":"say:revised"}), 3);
+    let waiting = client.session_get(&target).unwrap().queued;
+    assert_eq!(waiting.len(), 2);
+    assert_eq!(waiting[0].prompt.text, "say:revised");
+    assert_eq!(waiting[0].from, PromptFrom::Session { session: caller.id.clone() });
+    assert_eq!(waiting[1].from, PromptFrom::Session { session: caller.id.clone() });
+    call("change_chat_queue", json!({"prompt":later["prompt"],"action":"remove"}), 4);
+    call("change_chat_queue", json!({"prompt":persons,"action":"send_now"}), 5);
+    assert!(client.session_get(&target).unwrap().queued.is_empty());
+    gate.open();
+    let events = wait_for_turn_end(&client, &target, 1);
+    assert!(events.iter().any(|event| matches!(&event.body,
+        EventBody::UserPrompt {prompt,from:PromptFrom::Session{ session },..}
+            if *session==caller.id && prompt.text=="say:steered"
+    )));
+    let revised = sent_at(&events, "q1").unwrap();
+    assert!(events.iter().any(|event| event.seq == revised
+        && matches!(&event.body,
+            EventBody::UserPrompt {from:PromptFrom::Session{ session },..} if *session==caller.id
+        )));
+    assert!(!assistant_text(&events).contains("never"));
 }

@@ -11,15 +11,71 @@ use crate::prompt::{Prompt, PromptFrom};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct QueuedPrompt {
     pub client_msg_id: ClientMessageId,
-    /// Changing a queued prompt changes only its text.
+    /// An edit keeps the files and the prompt's place in the queue.
     #[serde(flatten)]
     pub prompt: Prompt<Attachment>,
+    /// Who last changed the text. Sending it unchanged preserves the writer.
     #[serde(default, skip_serializing_if = "PromptFrom::is_person")]
     pub from: PromptFrom,
+    /// Where the prompt came from and when to deliver it, both fixed when queued. Absent on older queues.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<QueueIntent>,
     /// Set by the hub when it reads the text as a `/compact`, and read again whenever the text changes. An older
     /// client shows the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction: Option<QueuedCompaction>,
+}
+
+impl QueuedPrompt {
+    /// Before edits could change the writer, the writer also told us how a prompt was queued.
+    pub fn intent(&self) -> QueueIntent {
+        self.intent.unwrap_or(match self.from {
+            PromptFrom::Person => QueueIntent::PERSON,
+            PromptFrom::Session { .. } if self.prompt.separate_turn => QueueIntent::chat(QueueDelivery::Queue),
+            PromptFrom::Session { .. } => QueueIntent::chat(QueueDelivery::Steer),
+            PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } => QueueIntent::HUB,
+            PromptFrom::Unknown => QueueIntent { origin: QueueOrigin::Unknown, delivery: QueueDelivery::Unknown },
+        })
+    }
+
+    pub fn steers(&self) -> bool {
+        self.compaction.is_none() && self.intent().delivery == QueueDelivery::Steer
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueueIntent {
+    pub origin: QueueOrigin,
+    pub delivery: QueueDelivery,
+}
+
+impl QueueIntent {
+    pub const HUB: Self = Self { origin: QueueOrigin::Hub, delivery: QueueDelivery::Steer };
+    pub const PERSON: Self = Self { origin: QueueOrigin::Person, delivery: QueueDelivery::Queue };
+
+    pub fn chat(delivery: QueueDelivery) -> Self {
+        Self { origin: QueueOrigin::Chat, delivery }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueOrigin {
+    Person,
+    /// A start or message from another chat carries its own copies of any files.
+    Chat,
+    Hub,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum QueueDelivery {
+    Steer,
+    Queue,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

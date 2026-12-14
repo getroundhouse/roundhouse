@@ -1,4 +1,4 @@
-//! Only the record of the new workspace or chat can identify the call. Without it, keep the ordinary tool line.
+//! A message names its chat in the call itself. A start needs the new workspace or chat's record.
 
 use std::collections::HashMap;
 
@@ -11,26 +11,35 @@ use protocol::model::{SessionId, ToolUseId};
 use super::Transcript;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Start {
+pub(crate) struct Directed {
     pub(crate) chip: LiveChip,
-    pub(crate) agent: Option<String>,
+    pub(crate) kind: DirectedKind,
 }
 
-fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, Start> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DirectedKind {
+    StartedWorkspace,
+    StartedChat(String),
+    Message,
+}
+
+fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, Directed> {
     records
         .starts(caller)
         .into_iter()
         .flatten()
         .filter_map(|(call, subject)| {
             let chip = LiveChip::of_subject(records, subject)?;
-            let agent = match chip.destination() {
+            let kind = match chip.destination() {
                 Some(Destination::Chat(_, id)) => {
                     let kind = records.session(id)?.agent;
-                    Some(records.agents().of(kind).map_or_else(|| kind.as_str().to_string(), |a| a.name.clone()))
+                    DirectedKind::StartedChat(
+                        records.agents().of(kind).map_or_else(|| kind.as_str().to_string(), |a| a.name.clone()),
+                    )
                 }
-                _ => None,
+                _ => DirectedKind::StartedWorkspace,
             };
-            Some((call.clone(), Start { chip, agent }))
+            Some((call.clone(), Directed { chip, kind }))
         })
         .collect()
 }

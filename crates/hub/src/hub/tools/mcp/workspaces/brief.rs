@@ -1,5 +1,4 @@
 //! Inputs shared by starting a workspace and starting a chat in one.
-use protocol::attachment::MAX_PER_PROMPT;
 use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ModelName};
@@ -7,7 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use super::files;
+use super::super::files;
 
 #[derive(Serialize)]
 pub(super) struct Brief {
@@ -22,8 +21,7 @@ pub(super) struct Brief {
 pub(super) fn fields(target: &str, field: &Value) -> Value {
     json!({
         "prompt": { "type": "string", "description": "What the new chat's agent is sent first." },
-        "files": { "type": "array", "items": { "type": "string" }, "maxItems": MAX_PER_PROMPT,
-            "description": "Files in your worktree that the prompt carries, by path." },
+        "files": files::schema(),
         (target): field,
         "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"],
             "description": "The agent the new chat runs." },

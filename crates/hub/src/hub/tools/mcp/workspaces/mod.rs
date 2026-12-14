@@ -7,6 +7,5 @@ mod tests;
 mod brief;
 mod calls;
 pub(super) mod chat;
-mod files;
 mod said;
 pub(super) use calls::{START, definition, start};

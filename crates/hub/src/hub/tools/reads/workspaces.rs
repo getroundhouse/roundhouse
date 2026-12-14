@@ -37,7 +37,11 @@ impl Hub {
         Ok(workspace)
     }
 
-    pub(super) async fn target_chat(&self, caller: &Session, id: SessionId) -> Result<Session, ApiError> {
+    pub(in crate::hub::tools) async fn target_chat(
+        &self,
+        caller: &Session,
+        id: SessionId,
+    ) -> Result<Session, ApiError> {
         let missing = Self::read_target_error("chat");
         let session = self.session_get(id).await.map_err(missing)?;
         self.project_target(&caller.workspace_id, &session.workspace_id).await.map_err(missing)?;

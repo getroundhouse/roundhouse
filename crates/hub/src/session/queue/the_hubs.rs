@@ -1,8 +1,10 @@
-//! A prompt the hub writes, such as the person's answer to a proposal or news of a follow, is the agent's at its next
+//! The hub sends its own prompts and steers from another chat at the receiving agent's next
 //! chance: at once, steering the turn it's on, or starting one. Only a held queue keeps it there, or an approval the
 //! agent waits on the person to answer, which an agent may refuse a prompt for. Then it goes once the approval is
-//! answered, or with the rest of the queue once the turn ends.
+//! answered, or with the rest of the queue once the turn ends. A message queued for a separate turn
+//! stays in place when an approval is answered.
 
+use protocol::model::QueuedPrompt;
 use tracing::{error, warn};
 
 use super::super::conversation::Sending;
@@ -35,7 +37,7 @@ impl LiveSession {
                 }
             };
             let mut to_deliver = Vec::new();
-            for prompt in queued.into_iter().filter(|queued| !queued.from.is_person() && queued.compaction.is_none()) {
+            for prompt in queued.into_iter().filter(QueuedPrompt::steers) {
                 match self.send_from_queue(&hub, prompt, Sending::TheHubs).await {
                     Ok(seq) => to_deliver.extend(seq),
                     // Whatever lets it take them again sends them then.

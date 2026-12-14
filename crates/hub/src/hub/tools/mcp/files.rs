@@ -2,6 +2,11 @@ use protocol::attachment::MAX_PER_PROMPT;
 use protocol::prompt::PromptProblem;
 use serde_json::{Map, Value};
 
+pub(super) fn schema() -> Value {
+    serde_json::json!({ "type": "array", "items": { "type": "string" }, "maxItems": MAX_PER_PROMPT,
+        "description": "Files in your worktree that the prompt carries, by path." })
+}
+
 const NOT_PATHS: &str = "files is a list of paths";
 
 /// The paths the input `files` gives, with `null` as none, or why they're refused, as a sentence without its full stop.

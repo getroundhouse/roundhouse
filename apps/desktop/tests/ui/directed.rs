@@ -37,7 +37,7 @@ fn a_prompt_another_chats_agent_wrote_names_that_chat_as_its_record_does(cx: &mu
 }
 
 #[gpui_kit::test]
-fn a_prompt_another_chats_agent_queued_can_be_sent_or_removed_but_not_changed(cx: &mut TestAppContext) {
+fn a_prompt_another_chats_agent_queued_can_be_sent_removed_or_changed(cx: &mut TestAppContext) {
     let (hub, directing, chat) = directed(|_| Vec::new());
     let queued = directed_chats::queued(&directing);
     let id = |name: &str| ElementId::Name(format!("{name}-{}", queued.client_msg_id).into());
@@ -51,7 +51,13 @@ fn a_prompt_another_chats_agent_queued_can_be_sent_or_removed_but_not_changed(cx
     ui.hover(id("queued"));
 
     assert!(ui.visible(id("remove-queued")) && ui.visible(id("send-queued")), "removed or sent, as any queued prompt");
-    assert!(!ui.has(id("edit-queued")), "only the person's can be changed");
+    ui.click(id("edit-queued"));
+    ui.press("secondary-a");
+    ui.paste_text("Check the fixture too");
+    ui.press("enter");
+    ui.wait("the changed prompt", |ui| {
+        crate::queue::queued(ui).first().is_some_and(|p| p.prompt.text == "Check the fixture too" && p.from.is_person())
+    });
 }
 
 #[gpui_kit::test]
@@ -189,6 +195,20 @@ fn a_started_chat_tracks_its_title_and_open_selects_it_in_this_workspace(cx: &mu
     hub.update_session(&receiver, |chat| chat.title = Title::tidied("Review empty arrays"));
     ui.wait("the new title", |ui| !ui.labelled("Started Review empty arrays").is_empty());
     let open = ui.shown("open-chat/").remove(0);
+    ui.click(open);
+    ui.wait("the receiving chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}
+
+#[gpui_kit::test]
+fn a_message_tracks_the_receiving_chats_title_and_opens_it(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, receiver) = test_hub::starts::messaging(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the message", |ui| !ui.labelled("Message Fix the JSON parser").is_empty());
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Fix empty arrays"));
+    ui.wait("the new title", |ui| !ui.labelled("Message Fix empty arrays").is_empty());
+    let open = ui.shown("open-message/").remove(0);
     ui.click(open);
     ui.wait("the receiving chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }

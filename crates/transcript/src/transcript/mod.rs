@@ -12,7 +12,7 @@ mod record;
 mod sending;
 mod shown;
 mod starts;
-pub(crate) use starts::Start;
+pub(crate) use starts::{Directed, DirectedKind};
 #[cfg(any(test, feature = "testing"))]
 mod testing;
 

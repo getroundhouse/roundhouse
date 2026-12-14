@@ -92,7 +92,8 @@ async fn another_chats_prompt_comes_with_a_line_saying_which_chat_sent_it_if_its
         let hub = hub_with_worktree(dir.path());
         let (_link, asked) = worker(&hub, None, claims);
         let prompt = Prompt::new("Move the JSON parser");
-        let brief = QueuedPrompt { client_msg_id: "brief".into(), prompt, from: from.clone(), compaction: None };
+        let brief =
+            QueuedPrompt { intent: None, client_msg_id: "brief".into(), prompt, from: from.clone(), compaction: None };
         hub.blocking(move |store| store.queue_prompt(&"s".into(), &brief)).await.unwrap();
         let live = hub.live_session(&"s".into()).await.unwrap();
 

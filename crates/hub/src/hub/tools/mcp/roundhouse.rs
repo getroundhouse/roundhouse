@@ -2,7 +2,8 @@
 use serde_json::{Map, Value};
 
 use super::{
-    Called, Caller, diff_comments, follows, project, proposals, pull_request, pull_requests, reads, workspaces,
+    Called, Caller, diff_comments, follows, messages, project, proposals, pull_request, pull_requests, reads,
+    workspaces,
 };
 
 /// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
@@ -16,6 +17,7 @@ pub(super) fn listed(reading: Value) -> Vec<Value> {
     tools.extend(reads::definitions());
     tools.push(workspaces::definition());
     tools.push(workspaces::chat::definition());
+    tools.extend(messages::definitions());
     tools
 }
 
@@ -34,6 +36,8 @@ pub(super) enum Tool {
     UpdateProject,
     StartWorkspace,
     StartChat,
+    PromptChat,
+    ChangeChatQueue,
     Read(&'static reads::Read),
 }
 
@@ -53,6 +57,8 @@ impl Tool {
             project::NAME => Some(Tool::GetProject),
             workspaces::chat::NAME => Some(Tool::StartChat),
             workspaces::START => Some(Tool::StartWorkspace),
+            messages::PROMPT => Some(Tool::PromptChat),
+            messages::CHANGE => Some(Tool::ChangeChatQueue),
             _ => reads::Read::named(name).map(Tool::Read),
         }
     }
@@ -71,6 +77,8 @@ impl Tool {
             Tool::Read(read) => read.call(caller, params).await,
             Tool::UpdateProject => project::update(caller, params).await,
             Tool::GetProject => project::call(caller).await,
+            Tool::PromptChat => messages::answer(messages::prompt(caller, params).await),
+            Tool::ChangeChatQueue => messages::answer(messages::change(caller, params).await),
             Tool::StartChat => workspaces::chat::start(caller, params).await,
             Tool::StartWorkspace => workspaces::start(caller, params).await,
         }

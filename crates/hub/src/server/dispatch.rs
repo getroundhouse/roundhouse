@@ -72,7 +72,9 @@ async fn replay(
             ClientResponse::NewWorkspaceDraft(hub.blocking(crate::store::Store::new_workspace_draft).await?)
         }
         Saved::Proposal(id) => ClientResponse::Proposal(hub.blocking(move |store| store.get_proposal(&id)).await?),
-        Saved::Follow(_) => return Err(crate::error::internal("a worker operation on the client link")),
+        Saved::Follow(_) | Saved::Message(_) => {
+            return Err(crate::error::internal("a worker operation on the client link"));
+        }
     })
 }
 

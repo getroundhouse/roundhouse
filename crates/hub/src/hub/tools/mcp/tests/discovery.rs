@@ -39,6 +39,8 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "search_transcript",
         workspaces::START,
         workspaces::chat::NAME,
+        "prompt_chat",
+        "change_chat_queue",
     ];
     assert_eq!(names(&answer), all);
     assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
@@ -56,6 +58,8 @@ async fn the_tools_listed_are_the_ones_it_answers() {
             project::UPDATE,
             workspaces::START,
             workspaces::chat::NAME,
+            "prompt_chat",
+            "change_chat_queue",
         ];
         let reads = !changes.into_iter().any(|name| tool["name"] == *name);
         assert_eq!(tool["annotations"]["readOnlyHint"], reads, "wrong readOnlyHint for {}", tool["name"]);

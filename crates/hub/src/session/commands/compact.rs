@@ -2,10 +2,11 @@ use protocol::capability::Capabilities;
 use protocol::capability::context::Keeping;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{ClientMessageId, QueuedCompaction, QueuedPrompt, Seq, SessionStatus};
+use protocol::model::{ClientMessageId, QueueIntent, QueuedCompaction, QueuedPrompt, Seq, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::oneshot;
 
+use super::super::conversation::Sending;
 use super::super::queue::IfOneIsQueued;
 use super::super::{LiveSession, LiveState, Origin};
 use crate::hub::Hub;
@@ -50,7 +51,7 @@ impl LiveSession {
         };
         let said = keeping.as_deref().and_then(said);
         let compaction = QueuedCompaction { keeping: to_keep(said.as_deref(), self.available_claims(&hub).as_ref()) };
-        let asked = self.ask_to_compact(&hub, client_msg_id.clone(), &compaction).await;
+        let asked = self.ask_to_compact(&hub, client_msg_id.clone(), &compaction, Sending::Sent { device: None }).await;
         match asked {
             Ok(Asked::Recorded { seq, duplicate }) => {
                 let _ = reply.send(Ok(()));
@@ -62,6 +63,7 @@ impl LiveSession {
                 let text =
                     compaction.keeping.as_ref().map_or_else(|| "/compact".to_string(), |k| format!("/compact {k}"));
                 let queued = QueuedPrompt {
+                    intent: Some(QueueIntent::PERSON),
                     client_msg_id: client_msg_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string().into()),
                     prompt: Prompt::new(text),
                     from: PromptFrom::Person,
@@ -86,12 +88,16 @@ impl LiveSession {
         hub: &Hub,
         client_msg_id: Option<ClientMessageId>,
         compaction: &QueuedCompaction,
+        sending: Sending<'_>,
     ) -> Result<Asked, ApiError> {
         self.can_be_asked(hub).await?;
         let asked =
             EventBody::CompactionAsked { client_msg_id: client_msg_id.clone(), keeping: compaction.keeping.clone() };
         let mut unable = None;
         let refused = |state: &LiveState| {
+            if let Some(refused) = sending.refusal(state) {
+                return Some(refused);
+            }
             unable = unable_to_compact(state);
             unable.map(Unable::error)
         };

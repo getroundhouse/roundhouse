@@ -60,6 +60,10 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 - **A compaction waits here too,** typed as `/compact` or from `Compact` on the context's card, as `Compact` and what to keep, and the agent compacts when its turn comes. It can be changed or taken out like a prompt. Its arrow can't steer the agent, since the agent compacts only between turns.
 - **Your answer to a proposal waits here too** while the queue is held, as `Answered` and what you chose, or as `Replied` when you asked for another round. Otherwise it's sent at once. It can be sent now, but not changed. Taking it out takes your answer back, so the proposal waits for you again, with what you chose still chosen, to send again or change first.
 
+An agent can steer or queue a prompt in another chat in the same project. Open the receiving chat from `Message`, or go back to the sender from `From`. The prompt waits if the receiving agent needs approval.
+
+You and agents in other chats in the project can edit, remove or send any queued prompt that you or an agent wrote. The chat shows whoever last changed the text as the sender.
+
 ## Stopping
 
 `Cmd-.` and the Stop button stop the agent's turn. The agent itself stays, and takes the next prompt.

@@ -4,8 +4,8 @@ use protocol::attachment::NewAttachment;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, ClientRequestId, Draft, QueuedPrompt, Rev, Seq, Session, SessionId, SessionStatus, StartedBy,
-    TitleSource, ToolUseId, WorkspaceId,
+    AgentKind, ClientRequestId, Draft, QueueDelivery, QueueIntent, QueuedPrompt, Rev, Seq, Session, SessionId,
+    SessionStatus, StartedBy, TitleSource, ToolUseId, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 
@@ -63,8 +63,10 @@ impl Hub {
         let id = chat.session.id.clone();
         chat.session.started_by = StartedBy::Session { session_id: sender.clone(), call };
         let save = async {
-            let files = self.keep_start_files(&FileFor::Session(id.clone()), std::mem::take(&mut prompt.files)).await?;
+            let files =
+                self.keep_prompt_files(&FileFor::Session(id.clone()), std::mem::take(&mut prompt.files)).await?;
             chat.session.queued.push(QueuedPrompt {
+                intent: Some(QueueIntent::chat(QueueDelivery::Steer)),
                 client_msg_id: new_id().into(),
                 prompt: prompt.with_files(files),
                 from: PromptFrom::Session { session: sender },

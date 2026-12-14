@@ -1,11 +1,15 @@
-use protocol::model::{Account, ClientMessageId, Proposal, QueuedCompaction, QueuedPrompt, Seq, SessionId};
+use protocol::model::{
+    Account, ClientMessageId, Proposal, QueuedCompaction, QueuedPrompt, Seq, SessionId, WorkspaceStatus,
+};
 use protocol::prompt::PromptFrom;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::follows::Judged;
 use super::super::proposals::take_back_answer_on;
+use super::super::reading::session_on;
 use super::super::sent::queued_by_the_person;
 use super::super::starts::{let_go_of_taken_out_on, prompt_removed_on};
+use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Reading, Saved, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
@@ -47,7 +51,18 @@ pub enum Changed {
     /// The change would leave it saying nothing and carrying nothing.
     WouldBeEmpty,
     /// The hub wrote it, such as to tell the agent the answer to a proposal, so its words are the hub's to say.
-    NotThePersons,
+    NotWritten,
+}
+
+/// Recheck under the same lock as the write. The chat may have closed or its workspace begun archiving
+/// since the tool looked up the chat.
+fn check_agent_target(conn: &Connection, id: &SessionId) -> Result<(), StoreError> {
+    let chat = session_on(conn, id)?.session;
+    if chat.is_open() && workspace_on(conn, &chat.workspace_id)?.status == WorkspaceStatus::Ready {
+        Ok(())
+    } else {
+        Err(StoreError::NotFound { kind: "open chat in a ready workspace", id: id.to_string() })
+    }
 }
 
 impl Store {
@@ -76,12 +91,29 @@ impl Store {
         Ok(queued)
     }
 
+    /// An agent's message, its files and its receipt must survive a restart together. Recheck that the
+    /// chat can still take a message after fetching the files from the sending worker.
+    pub(crate) fn queue_message(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Option<Queuing>, StoreError> {
+        use super::super::attachments::{AddedBy, add_on};
+
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        check_agent_target(&tx, id)?;
+        let now = self.clock.now_ms();
+        for file in &prompt.prompt.files {
+            add_on(&tx, id, file, AddedBy::Client, now)?;
+        }
+        let queued = queue_on(&tx, id, prompt, now)?.queuing();
+        self.commit_rpc(tx, || Saved::Message(prompt.client_msg_id.clone()))?;
+        Ok(queued)
+    }
+
     /// Queues `prompt` unless a compaction is queued already.
     pub fn queue_unless_compacting(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Queued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let queued = if read_queue(&tx, id)?.iter().any(|queued| queued.compaction.is_some()) {
-            let session = super::super::reading::session_on(&tx, id)?;
+            let session = session_on(&tx, id)?;
             let reading = Reading { session, changed: false };
             Queued::Done(Box::new(Queuing { reading, noted_active: false, account: None }))
         } else {
@@ -101,10 +133,14 @@ impl Store {
         id: &SessionId,
         client_msg_id: &ClientMessageId,
         text: &str,
+        editor: PromptFrom,
         read: impl FnOnce(&QueuedPrompt) -> Option<QueuedCompaction>,
     ) -> Result<Changed, StoreError> {
         let mut writer = lock(&self.writer);
         let conn = writer.transaction()?;
+        if matches!(editor, PromptFrom::Session { .. }) {
+            check_agent_target(&conn, id)?;
+        }
         if was_sent(&conn, id, client_msg_id)? {
             return Ok(Changed::AlreadySent);
         }
@@ -112,15 +148,18 @@ impl Store {
         let Some(queued) = queue.iter_mut().find(|queued| queued.client_msg_id == *client_msg_id) else {
             return Ok(Changed::NotQueued);
         };
-        if !queued.from.is_person() {
-            return Ok(Changed::NotThePersons);
+        if !queued.from.is_written() {
+            return Ok(Changed::NotWritten);
         }
-        text.clone_into(&mut queued.prompt.text);
-        // Nothing's written if it's refused, so the queue keeps what was there.
-        if !queued.prompt.says_or_carries() {
-            return Ok(Changed::WouldBeEmpty);
+        if queued.prompt.text != text {
+            text.clone_into(&mut queued.prompt.text);
+            if !queued.prompt.says_or_carries() {
+                return Ok(Changed::WouldBeEmpty);
+            }
+            queued.intent = Some(queued.intent());
+            queued.from = editor;
+            queued.compaction = read(queued);
         }
-        queued.compaction = read(queued);
         let result = Changed::Done(Box::new(rewrite_queue(&conn, id, &queue)?));
         self.commit_rpc(conn, || Saved::Session(id.clone()))?;
         Ok(result)
@@ -130,10 +169,25 @@ impl Store {
     /// is kept that its agent won't be told of. One a start was to send ends the follow of the start, and lets go of
     /// its files, which nothing else names.
     pub fn unqueue_prompt(&self, id: &SessionId, client_msg_id: &ClientMessageId) -> Result<Unqueued, StoreError> {
+        self.remove_queued(id, client_msg_id, false)
+    }
+
+    pub(crate) fn remove_queued(
+        &self,
+        id: &SessionId,
+        client_msg_id: &ClientMessageId,
+        by_agent: bool,
+    ) -> Result<Unqueued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
+        if by_agent {
+            check_agent_target(&tx, id)?;
+        }
         let mut queue = read_queue(&tx, id)?;
         let taken = queue.iter().position(|queued| queued.client_msg_id == *client_msg_id).map(|at| queue.remove(at));
+        if by_agent && taken.is_none() {
+            return Err(StoreError::NotFound { kind: "queued prompt", id: client_msg_id.to_string() });
+        }
         let mut told = match &taken {
             Some(_) => prompt_removed_on(&tx, id, client_msg_id.as_str(), self.clock.now_ms())?,
             None => Judged::default(),
@@ -202,7 +256,7 @@ pub(in super::super) fn queue_on(
     // Queuing the person's prompt is when they sent it, rather than when the hub does.
     let noted_active = changed && queued_by_the_person(&prompt.from);
     let account = if noted_active { super::super::sent::note_active(conn, id, at_ms)? } else { None };
-    let session = super::super::reading::session_on(conn, id)?;
+    let session = session_on(conn, id)?;
     Ok(Queued::Done(Box::new(Queuing { reading: Reading { session, changed }, noted_active, account })))
 }
 
@@ -254,5 +308,5 @@ fn write_queue(conn: &Connection, id: &SessionId, queue: &[QueuedPrompt]) -> Res
 
 fn rewrite_queue(conn: &Connection, id: &SessionId, queue: &[QueuedPrompt]) -> Result<Reading, StoreError> {
     let changed = write_queue(conn, id, queue)?;
-    Ok(Reading { session: super::super::reading::session_on(conn, id)?, changed })
+    Ok(Reading { session: session_on(conn, id)?, changed })
 }

@@ -79,6 +79,7 @@ fn a_file_the_draft_a_queued_prompt_or_a_sent_one_names_is_kept() {
     add_files(&store, &["drafted", "queued", "sent", "placed"]);
     store.set_draft(&id(), &with_files(&[log_file("drafted", "build.log")]), None).unwrap();
     let waiting = QueuedPrompt {
+        intent: None,
         client_msg_id: "q".into(),
         prompt: Prompt::carrying("", vec![log_file("queued", "build.log")]),
         from: PromptFrom::Person,

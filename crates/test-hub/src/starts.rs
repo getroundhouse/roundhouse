@@ -1,4 +1,4 @@
-//! Chat and workspace starts for the desktop and phone galleries and their navigation tests.
+//! Messages and starts for the desktop and phone galleries and their navigation tests.
 
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, turn_ending_with, user_prompt};
@@ -75,6 +75,27 @@ pub fn reviewing(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) 
     (caller, receiver)
 }
 
+/// An agent sends a follow-up to an existing chat in another workspace.
+pub fn messaging(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
+    let workspace = made(hub, source);
+    let receiver = hub.chat(&workspace, SessionStatus::Running, vec![user_prompt(PROMPT)]);
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Fix the JSON parser"));
+    let chat = format!("roundhouse://chat/{receiver}");
+    let result = json!({"chat":chat, "delivery":"sent", "status":"working"});
+    let prompt = "Keep the old error message for trailing commas.";
+    let said = "I’ve asked the parser agent to keep the error message.";
+    let events = first_turn(
+        user_prompt("Remind the parser agent that the error for a trailing comma needs to stay the same."),
+        [
+            mcp("m1", CALL, "roundhouse", "prompt_chat", json!({"chat":chat,"text":prompt})),
+            mcp_said(CALL, &result.to_string(), false),
+            text("m2", said),
+            replied(said, 4, 0.01),
+        ],
+    );
+    (hub.chat(source, SessionStatus::Idle, events), receiver)
+}
+
 /// The workspace is ready to open while setup runs.
 pub fn starting(hub: &TestHub, source: &WorkspaceId) -> (SessionId, WorkspaceId) {
     let workspace = made(hub, source);
@@ -108,6 +129,7 @@ fn received(hub: &TestHub, workspace: &WorkspaceId) -> (SessionId, QueuedPrompt)
 
 fn queued(news: FollowNews) -> QueuedPrompt {
     QueuedPrompt {
+        intent: None,
         client_msg_id: "follow:parser:1".into(),
         prompt: Prompt::new(json!(news).to_string()),
         from: PromptFrom::Follow { follow: FOLLOW.into(), news },

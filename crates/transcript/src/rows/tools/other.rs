@@ -36,21 +36,24 @@ pub(super) fn draw(
 }
 
 /// Keep the call's input and output under the line, including the whole prompt.
-pub(super) fn started(
-    start: &crate::transcript::Start,
+pub(super) fn directed(
+    target: &crate::transcript::Directed,
     input: &Value,
     answer: Option<&Answer>,
     toggle: &Toggle,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let (icon, chip_id, button_id) = if start.agent.is_some() {
-        (IconName::MessagesSquare, "started-chat", "open-chat")
-    } else {
-        (IconName::AppWindow, "started-workspace", "open-workspace")
+    use crate::transcript::DirectedKind;
+    let (title, field, icon, chip_id, button_id) = match target.kind {
+        DirectedKind::StartedChat(_) => ("Started", "prompt", IconName::MessagesSquare, "started-chat", "open-chat"),
+        DirectedKind::StartedWorkspace => {
+            ("Started", "prompt", IconName::AppWindow, "started-workspace", "open-workspace")
+        }
+        DirectedKind::Message => ("Message", "text", IconName::MessagesSquare, "message-chat", "open-message"),
     };
-    let chip = toggle.shared.chip(&start.chip, toggle.key.element(chip_id));
-    let destination = start.chip.destination().cloned();
+    let chip = toggle.shared.chip(&target.chip, toggle.key.element(chip_id));
+    let destination = target.chip.destination().cloned();
     let go = toggle.shared.go_to();
     let open = line::open_button(toggle.key.element(button_id)).off(destination.is_none()).when_some(
         destination,
@@ -61,16 +64,15 @@ pub(super) fn started(
             })
         },
     );
-    let summary =
-        input.get("prompt").and_then(Value::as_str).and_then(|text| line::start_while_closed(text, toggle.open));
-    let summary = summary.map(|prompt| match &start.agent {
-        Some(agent) => format!("{agent} · {prompt}"),
-        None => prompt,
+    let summary = input.get(field).and_then(Value::as_str).and_then(|text| line::start_while_closed(text, toggle.open));
+    let summary = summary.map(|prompt| match &target.kind {
+        DirectedKind::StartedChat(agent) => format!("{agent} · {prompt}"),
+        DirectedKind::StartedWorkspace | DirectedKind::Message => prompt,
     });
-    let line = call_line(toggle.line_id(), icon, "Started")
+    let line = call_line(toggle.line_id(), icon, title)
         .chip(chip)
         .when_some(summary, CallLine::summary)
-        .accessibility_label(format!("Started {}", start.chip.name()))
+        .accessibility_label(format!("{title} {}", target.chip.name()))
         .action(open)
         .shows_output(true);
     let opened = || Some(opened(input, answer, toggle, window, cx).into_any_element());

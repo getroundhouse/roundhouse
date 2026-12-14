@@ -49,6 +49,15 @@ async fn an_answer_to_a_request_in_the_log_is_taken_however_soon_it_comes() {
 /// approval recorded while the hub was reading its queue holds the prompt all the same.
 #[tokio::test]
 async fn the_hubs_prompt_waits_for_an_approval_recorded_while_it_was_on_its_way() {
+    approval_during_delivery(true).await;
+}
+
+#[tokio::test]
+async fn an_automatic_turn_waits_for_an_approval_recorded_while_it_was_on_its_way() {
+    approval_during_delivery(false).await;
+}
+
+async fn approval_during_delivery(steer: bool) {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let (link, _) = taking_worker(&hub);
@@ -59,15 +68,27 @@ async fn the_hubs_prompt_waits_for_an_approval_recorded_while_it_was_on_its_way(
     let init = protocol::fixtures::started_claiming(claims);
     live.send_item(Item::Event { run, body: Box::new(init), raw: None, attachments: Vec::new(), seq: None }).await;
     flushed(&live).await;
-    let from = PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } };
-    let news = QueuedPrompt { client_msg_id: "news".into(), prompt: Prompt::new("news"), from, compaction: None };
+    let from = if steer {
+        PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } }
+    } else {
+        assert!(live.ready_for_queue());
+        PromptFrom::Person
+    };
+    let news = QueuedPrompt {
+        intent: None,
+        client_msg_id: "news".into(),
+        prompt: Prompt::new("news"),
+        from,
+        compaction: None,
+    };
     let id = live.id.clone();
     hub.blocking(move |store| store.queue_prompt(&id, &news)).await.unwrap();
 
     // Reading its queue, and held from before that read until the approval is recorded.
     let in_order = live.recording.lock().await;
-    let mut sending = std::pin::pin!(live.send_the_hubs());
-    let _reading = sending.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+    let mut sending =
+        std::pin::pin!(async { if steer { live.send_the_hubs().await } else { live.send_queued().await } });
+    assert!(sending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
     let origin = Origin::Run { run, current: true, numbered: None };
     let request = approval_request("a", to_run("ls")).into();
     live.record_in_order(origin, request, None, |_| Ok(Admitted::default())).await.unwrap();

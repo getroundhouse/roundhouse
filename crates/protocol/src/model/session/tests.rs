@@ -88,6 +88,7 @@ fn a_compaction_waits_for_the_turn_and_every_prompt_to_be_taken_and_needs_a_conv
     assert_eq!(session("running").asking_to_compact(), AfterTheTurn, "a record that doesn't say still says when");
     assert_eq!(session("idle").asking_to_compact(), Now, "and is asked otherwise");
     let compaction = QueuedPrompt {
+        intent: None,
         client_msg_id: "c".into(),
         prompt: Prompt::new("/compact"),
         from: PromptFrom::Person,

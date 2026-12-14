@@ -194,3 +194,47 @@ async fn a_spoken_prompt_sent_again_after_the_mode_ended_gets_what_it_got_the_fi
     chat.caught_up().await;
     assert_eq!(chat.asked.prompts_given(&chat.id), [chat.given(2).await[0], first.0], "and nothing again");
 }
+
+/// The last hub went away after committing the messages, before asking for delivery. The agent is still at work.
+#[tokio::test]
+async fn startup_sends_only_the_steer_into_a_turn_still_in_progress() {
+    use protocol::model::{QueueDelivery, QueueIntent, QueuedPrompt};
+    use protocol::prompt::PromptFrom;
+
+    let dir = tempfile::tempdir().unwrap();
+    let chat = Chat::at_work(dir.path()).await;
+    for (id, delivery) in [("later", QueueDelivery::Queue), ("now", QueueDelivery::Steer)] {
+        let queued = QueuedPrompt {
+            client_msg_id: id.into(),
+            prompt: Prompt::new(id),
+            from: PromptFrom::Session { session: "other".into() },
+            intent: Some(QueueIntent::chat(delivery)),
+            compaction: None,
+        };
+        chat.hub.store.queue_message(&chat.id, &queued).unwrap().unwrap();
+    }
+    chat.hub.start_queues().await;
+    chat.caught_up().await;
+
+    assert_eq!(ids(&chat.record().queued), ["later"]);
+    let sent = sent_at(&chat.log(), "now").unwrap();
+    assert_eq!(chat.asked.prompts_given(&chat.id)[1..], [sent]);
+}
+
+#[tokio::test]
+async fn a_delivery_the_hub_doesnt_know_stays_queued_even_when_sent_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let chat = Chat::idle(dir.path()).await;
+    let prompt = serde_json::from_value(serde_json::json!({
+        "client_msg_id": "later", "text": "later", "intent": {"origin": "chat", "delivery": "scheduled"}
+    }))
+    .unwrap();
+    chat.hub.store.queue_prompt(&chat.id, &prompt).unwrap();
+
+    chat.queue("second", Prompt::new("second")).await.unwrap();
+    chat.caught_up().await;
+    let now = chat.hub.session_send_queued(chat.id.clone(), "later".into()).await;
+    assert_eq!(now.unwrap_err().code, protocol::client::ErrorCode::Unsupported);
+    assert_eq!(ids(&chat.record().queued), ["later", "second"]);
+    assert!(sent_at(&chat.log(), "later").is_none());
+}

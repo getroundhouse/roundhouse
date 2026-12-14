@@ -4,7 +4,9 @@ use protocol::client::ApiError;
 use protocol::model::{AskKey, Session, ToolUseId};
 use protocol::worker::{Answer, Ask, ReadToolFiles, TOOL_FILE_TRANSFER, ToolFile, ToolFileKind};
 
+use crate::error::internal;
 use crate::hub::Hub;
+use crate::store::operations::{Operation, Saved};
 use crate::worker_link::WorkerLink;
 
 /// Constructed only after the hub checks that the session belongs to this worker.
@@ -29,17 +31,43 @@ impl Caller<'_> {
         work: impl AsyncFnOnce(A) -> Result<A::Answer, ApiError>,
     ) -> Result<A::Answer, ApiError> {
         let ask = request.clone().into_ask();
-        let operation = ask
-            .operation_id(crate::hub::new_id)
-            .ok_or_else(|| crate::error::internal("a tool write needs a durable operation"))?;
+        let operation =
+            ask.operation_id(crate::hub::new_id).ok_or_else(|| internal("a tool write needs a durable operation"))?;
         let attempt = self
             .hub
             .worker_attempts
             .enter_ask(&self.session.id, &ask, Some(&operation))?
-            .ok_or_else(|| crate::error::internal("a tool write needs a key"))?;
+            .ok_or_else(|| internal("a tool write needs a key"))?;
         let reply =
             self.hub.run_attempt(attempt, true, || async move { work(request).await.map(Answer::tagged) }).await?;
-        A::Answer::read(reply).map_err(|_| crate::error::internal("wrong receipt for a tool write"))
+        A::Answer::read(reply).map_err(|_| internal("wrong receipt for a tool write"))
+    }
+
+    /// Compare the inputs before reading files. A retry can arrive after the originals have gone.
+    pub(super) async fn write_chat<A: serde::Serialize>(
+        &self,
+        method: &'static str,
+        call: Option<&ToolUseId>,
+        args: A,
+        write: impl AsyncFnOnce(A, Operation) -> Result<Saved, ApiError>,
+    ) -> Result<Saved, ApiError> {
+        let key = key_of(call, &self.key);
+        let retry = protocol::rpc::Retry::Keyed { method, key: key.as_str(), scope: None };
+        let attempt = self
+            .hub
+            .chat_writes
+            .enter(Some(self.session.id.as_str()), retry, true, &args)?
+            .ok_or_else(|| internal("a chat write needs a key"))?;
+        let operation = attempt.operation();
+        attempt
+            .run(async || {
+                let operation = operation.ok_or_else(|| internal("a chat write needs a receipt"))?;
+                if let Some(saved) = self.hub.recorded(operation).await? {
+                    return Ok(saved);
+                }
+                write(args, operation).await
+            })
+            .await
     }
 
     pub(super) async fn files(&self, kind: ToolFileKind, paths: Vec<String>) -> Result<Vec<ToolFile>, ApiError> {

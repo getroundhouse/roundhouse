@@ -133,6 +133,7 @@ fn a_session_anything_has_been_sent_in_is_kept() {
     });
     kept_once("a queued prompt", |store| {
         let later = QueuedPrompt {
+            intent: None,
             client_msg_id: "m".into(),
             prompt: Prompt::new("later"),
             from: PromptFrom::Person,

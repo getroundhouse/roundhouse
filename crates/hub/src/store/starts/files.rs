@@ -4,12 +4,12 @@
 
 use std::collections::HashSet;
 
-use protocol::model::{AttachmentId, QueuedPrompt, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, QueueOrigin, QueuedPrompt, SessionId, WorkspaceId};
 use rusqlite::Connection;
 
 use super::super::drafts::let_go;
 use super::super::{OneValue, Store, StoreError, lock};
-use super::pending::{PendingStart, follow_of};
+use super::pending::PendingStart;
 
 /// The bytes of a start's files that a commit left nothing to send, which the hub removes once it's committed.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -40,13 +40,13 @@ impl FilesLetGo {
 }
 
 /// Lets go of the files of `prompt`, taken out of `session`'s queue, on `conn`, once the queue is written without it.
-/// Only a start's prompt is let go of, which its ID tells.
+/// Starts and messages from other chats bring their own copies of the files.
 pub(in super::super) fn let_go_of_taken_out_on(
     conn: &Connection,
     session: &SessionId,
     prompt: &QueuedPrompt,
 ) -> Result<FilesLetGo, StoreError> {
-    if follow_of(prompt.client_msg_id.as_str()).is_none() {
+    if prompt.intent().origin != QueueOrigin::Chat {
         return Ok(FilesLetGo::default());
     }
     let mut let_go_of = Vec::new();

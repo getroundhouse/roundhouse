@@ -72,8 +72,8 @@ impl WorkspacePane {
         )
     }
 
-    /// A pending prompt is faint, and keeps the same row, so it doesn't move once the hub has it. Only a prompt the
-    /// person wrote can be changed.
+    /// A pending prompt is faint and keeps its row once the hub has it. The person can edit prompts
+    /// they wrote or another chat's agent wrote.
     fn queued_row(&self, prompt: &QueuedPrompt, row: Row, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = &prompt.client_msg_id;
         let answered = |answers| {
@@ -133,7 +133,7 @@ impl WorkspacePane {
                     None => queued_line(prompt, text, muted, window).into_any_element(),
                 },
             })
-            .child(queued_buttons(prompt, row, prompt.from.is_person(), group, cx))
+            .child(queued_buttons(prompt, row, prompt.from.is_written(), group, cx))
             .test_support()
             .into_any_element()
     }

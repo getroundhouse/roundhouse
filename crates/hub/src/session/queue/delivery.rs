@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, QueuedPrompt, Seq, Session, SessionStatus};
+use protocol::model::{
+    AttachmentId, ClientDevice, ClientMessageId, QueueDelivery, QueueIntent, QueueOrigin, QueuedPrompt, Seq, Session,
+    SessionStatus,
+};
 use protocol::prompt::{Prompt, PromptFrom, PromptProblem};
 use tokio::sync::oneshot;
 use tracing::{error, warn};
@@ -115,7 +118,13 @@ impl LiveSession {
             .queue_with(move |store| {
                 let files = store.attachments(&id, &prompt.files)?;
                 let prompt = prompt.with_files(files);
-                let prompt = QueuedPrompt { client_msg_id, prompt, from: PromptFrom::Person, compaction };
+                let prompt = QueuedPrompt {
+                    intent: Some(QueueIntent::PERSON),
+                    client_msg_id,
+                    prompt,
+                    from: PromptFrom::Person,
+                    compaction,
+                };
                 Ok(((), store.queue_prompt(&id, &prompt)?.queuing()))
             })
             .await?;
@@ -172,31 +181,32 @@ impl LiveSession {
         &self,
         client_msg_id: ClientMessageId,
         text: String,
+        editor: PromptFrom,
     ) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         let (id, claims) = (self.id.clone(), self.available_claims(&hub));
         let read = move |queued: &QueuedPrompt| read_as_compaction(&queued.prompt, &queued.from, claims.as_ref());
         let changed = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.committing(move |store| store.change_queued(&id, &client_msg_id, &text, read)).await?
+            hub.committing(move |store| store.change_queued(&id, &client_msg_id, &text, editor, read)).await?
         };
         match changed {
             Changed::Done(reading) => Ok(self.changed_queue(*reading)),
             Changed::AlreadySent => Err(ApiError::new(ErrorCode::Conflict, "that prompt has already been sent")),
             Changed::NotQueued => Err(ApiError::new(ErrorCode::NotFound, "that prompt isn't queued")),
             Changed::WouldBeEmpty => Err(PromptProblem::Empty.into()),
-            Changed::NotThePersons => {
+            Changed::NotWritten => {
                 Err(ApiError::new(ErrorCode::Conflict, "the hub wrote that prompt, so it can't be changed"))
             }
         }
     }
 
-    pub(crate) async fn unqueue(&self, client_msg_id: ClientMessageId) -> Result<Session, ApiError> {
+    pub(crate) async fn unqueue(&self, client_msg_id: ClientMessageId, by_agent: bool) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         let id = self.id.clone();
         let Unqueued { reading, taken_back, told } = {
             let _not_while_sending = self.queue_lock.lock().await;
-            hub.committing(move |store| store.unqueue_prompt(&id, &client_msg_id)).await?
+            hub.committing(move |store| store.remove_queued(&id, &client_msg_id, by_agent)).await?
         };
         if let Some(proposal) = taken_back {
             hub.notify(HubNotice::Proposal(proposal));
@@ -239,8 +249,9 @@ impl LiveSession {
                 }
             };
             next.prompt.separate_turn = true;
-            match self.send_from_queue(&hub, next, Sending::Queued).await {
+            match self.send_from_queue(&hub, next, Sending::Automatic).await {
                 Ok(to_deliver) => to_deliver,
+                Err(_) if !self.ready_for_queue() => return,
                 Err(e) => {
                     return warn!(
                         name: "queue.prompt_unsent",
@@ -261,6 +272,7 @@ impl LiveSession {
     pub(in super::super) async fn send_queued_now(
         &self,
         client_msg_id: ClientMessageId,
+        by_agent: bool,
         reply: oneshot::Sender<Result<Session, ApiError>>,
     ) {
         let hub = match self.hub() {
@@ -274,7 +286,12 @@ impl LiveSession {
             let _no_changes_meanwhile = self.queue_lock.lock().await;
             let (id, wanted) = (self.id.clone(), client_msg_id);
             match hub.blocking(move |store| store.queued_prompt(&id, &wanted)).await {
-                Ok(Some(prompt)) => self.send_from_queue(&hub, prompt, Sending::Queued).await,
+                Ok(Some(mut prompt)) => {
+                    prompt.prompt.separate_turn = false;
+                    let sending = if by_agent { Sending::Agent } else { Sending::Now };
+                    self.send_from_queue(&hub, prompt, sending).await
+                }
+                Ok(None) if by_agent => Err(ApiError::new(ErrorCode::NotFound, "that prompt isn't queued")),
                 // Sent already, or taken out.
                 Ok(None) => Ok(None),
                 Err(e) => Err(e),
@@ -304,9 +321,16 @@ impl LiveSession {
         prompt: QueuedPrompt,
         sending: Sending<'_>,
     ) -> Result<Option<Delivery>, ApiError> {
-        let QueuedPrompt { client_msg_id, prompt, from, compaction } = prompt;
+        let intent = prompt.intent();
+        if intent.origin == QueueOrigin::Unknown
+            || intent.delivery == QueueDelivery::Unknown
+            || prompt.from == PromptFrom::Unknown
+        {
+            return Err(ApiError::new(ErrorCode::Unsupported, "this hub can't deliver that kind of prompt"));
+        }
+        let QueuedPrompt { client_msg_id, prompt, from, compaction, .. } = prompt;
         if let Some(compaction) = compaction {
-            return match self.ask_to_compact(hub, Some(client_msg_id.clone()), &compaction).await? {
+            return match self.ask_to_compact(hub, Some(client_msg_id.clone()), &compaction, sending).await? {
                 Asked::Recorded { seq, duplicate } => Ok((!duplicate).then_some(seq)),
                 Asked::Unable(Unable::Busy) => Err(Unable::Busy.error()),
                 Asked::Unable(Unable::NothingYet) => {
@@ -335,6 +359,6 @@ impl LiveSession {
 
 impl LiveState {
     pub(in super::super) fn ready_for_queue(&self) -> bool {
-        self.progress.queue.ready(self.progress.status, !self.is_open())
+        self.progress.approvals.is_empty() && self.progress.queue.ready(self.progress.status, !self.is_open())
     }
 }

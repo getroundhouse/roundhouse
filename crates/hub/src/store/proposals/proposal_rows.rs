@@ -2,7 +2,7 @@ use protocol::attachment::Attachment;
 use protocol::event::LinkedImage;
 use protocol::model::{
     AnswerProblem, AskKey, ClientMessageId, ClientRequestId, Proposal, ProposalId, ProposalRevision, Proposed,
-    QueuedPrompt, Response, RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
+    QueueIntent, QueuedPrompt, Response, RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -173,7 +173,13 @@ impl Store {
         )?;
         let proposal = proposal_on(&tx, id)?;
         let from = PromptFrom::ProposalResponse { proposal: id.clone(), revision: answer.revision };
-        let prompt = QueuedPrompt { client_msg_id: answer.message, prompt: told, from, compaction: None };
+        let prompt = QueuedPrompt {
+            intent: Some(QueueIntent::HUB),
+            client_msg_id: answer.message,
+            prompt: told,
+            from,
+            compaction: None,
+        };
         let queued = queue_on(&tx, &proposal.session_id, &prompt, self.clock.now_ms())?;
         self.commit_rpc(tx, || Saved::Proposal(id.clone()))?;
         Ok(Answering::Kept { proposal, queued })

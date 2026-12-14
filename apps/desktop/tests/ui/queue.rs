@@ -195,6 +195,7 @@ fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &
     let (hub, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Work on it."), []));
     hub.update_session(&chat, |s| {
         s.queued = Vec::from_fn(30, |i| QueuedPrompt {
+            intent: None,
             client_msg_id: format!("q{i}").into(),
             prompt: Prompt::new(format!("say:queued {i}")),
             from: PromptFrom::Person,
