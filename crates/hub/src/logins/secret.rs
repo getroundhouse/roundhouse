@@ -3,6 +3,7 @@ use std::io;
 use protocol::model::{AgentLogin, LoginToken};
 use tool_sign_in::chatgpt::Session;
 
+use super::PlanAccess;
 use crate::login_files::{LoginSecret, Stored};
 
 /// Existing pasted tokens are text without control characters. The zero byte keeps a session apart even from a
@@ -21,8 +22,8 @@ impl Secret {
         match self {
             Self::Token(token) => (AgentLogin { token }, None),
             Self::ChatGpt(plan) => {
-                let token = LoginToken::new(plan.access.as_str());
-                (AgentLogin { token }, Some(plan.expires_at_ms))
+                let PlanAccess { token, expires_at_ms } = PlanAccess::of(&plan);
+                (AgentLogin { token }, Some(expires_at_ms))
             }
         }
     }

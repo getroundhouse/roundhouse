@@ -437,6 +437,14 @@ These trials used Codex 0.177.4 on ARM64 Debian 12, a custom Responses provider,
 - **With `auth.command` and `refresh_interval_ms = 0`,** a 401 after a command made Codex call the credential command again. It retried the model request with the new token and finished the turn, running the shell command only once. A second 401 failed the turn. A 429 failed it without asking for a new token.
 - **With a local proxy,** two app-server processes each sent a different token to the proxy. Only the proxy had the service's credentials. When the service refused both first requests with 401, the proxy renewed once and retried both before either stream began. Both turns finished. Each ran one shell command or, in a separate trial, called one tool on a stand-in MCP server.
 
+### Checking when access expires
+
+On ARM64 Linux, a scripted HTTP 400 with `x-openai-authorization-error: 400` and the message “Bad Request” left Codex 0.177.4 using the same token on the next prompt. With `refresh_interval_ms = 0`, the credential command ran again only after a restart. A scripted 401 made Codex call it immediately. With a 500 ms interval and a one-second gap between prompts, Codex called it before sending the next request. These trials used synthetic tokens and establish no cause for a live 400.
+
+In `hub.log`, match a `session.request_failed` event to the latest `login.plan_launch` or `login.plan_replacement` for the same `session_id` and `run`. Compare the failure's `recorded_at_ms` with that token's `expires_at_ms`. Both are Unix milliseconds. The hub records the failure after the request, possibly much later if the worker lost its connection.
+
+A `login.plan_renewed` event means the hub saved a new token for the account. Another chat can keep using the previous one. A `login.plan_replacement_failed` event leaves the run's last known expiry unchanged.
+
 ### Running commands in another process
 
 With the same CLI and scripted service, `environment/add` connected app-server to [codex-exec-server](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/exec-server/README.md) over loopback. The two processes ran in different directories in one container. With that executor selected in `thread/start.environments`, the model received the executor's `AGENTS.md`. A command read the executor's file and didn't inherit app-server's `ACCESS_TOKEN`. Stopping the executor before the turn left the trial waiting at 28 seconds, before any model request.

@@ -6,7 +6,7 @@ use protocol::client::{ApiError, HubNotice};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, SubagentId};
 use protocol::tail::Tail;
-use tracing::error;
+use tracing::{error, info};
 
 use super::conversation::{left_conversation, set_interaction};
 use super::progress::{Next, Step};
@@ -103,6 +103,19 @@ impl LiveSession {
             .await?;
         if appended.duplicate {
             return Ok((appended.event, true));
+        }
+        if let (Some(run), EventBody::RequestFailed { failure, subagent, .. }) = (run, &appended.event.body) {
+            info!(
+                name: "session.request_failed",
+                session_id = %self.id,
+                agent = self.agent.as_str(),
+                run = run.get(),
+                seq = appended.event.seq.get(),
+                recorded_at_ms = appended.event.ts_ms,
+                kind = ?failure.kind,
+                subagent = subagent.is_some(),
+                "Recorded a failed model request"
+            );
         }
         let told = std::mem::take(&mut appended.told);
         self.after_commit(&hub, vec![(origin, &appended, next)], made).await;

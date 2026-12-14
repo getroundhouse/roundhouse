@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AgentKind};
+use protocol::model::{AccountId, AgentKind, LoginToken};
 use tool_sign_in::chatgpt::{Registration, Session};
 
 use super::secret::Secret;
@@ -19,6 +19,18 @@ pub(crate) struct Returning {
 pub(crate) struct KeptPlan {
     pub(crate) file: LoginFile,
     pub(crate) session: Box<Session>,
+}
+
+/// Keep the expiry with the token it describes. A different run can renew the account before this run uses it.
+pub(crate) struct PlanAccess {
+    pub(crate) token: LoginToken,
+    pub(crate) expires_at_ms: i64,
+}
+
+impl PlanAccess {
+    pub(crate) fn of(session: &Session) -> Self {
+        Self { token: LoginToken::new(session.access.as_str()), expires_at_ms: session.expires_at_ms }
+    }
 }
 
 fn changed() -> ApiError {

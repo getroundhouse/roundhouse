@@ -24,7 +24,7 @@ pub(crate) use tests::plan_session;
 mod accounts;
 mod automatic;
 mod plans;
-pub(crate) use plans::Returning;
+pub(crate) use plans::{PlanAccess, Returning};
 mod reserves;
 mod secret;
 mod targets;

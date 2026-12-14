@@ -23,7 +23,7 @@ use crate::logins::plan_session;
 use crate::store::SessionLogin;
 
 #[derive(Default)]
-struct Service {
+pub(super) struct Service {
     approvals: AtomicUsize,
     refreshes: AtomicUsize,
     renew_after: Option<waiting::Gate>,
@@ -208,16 +208,11 @@ async fn the_worker_can_renew_only_the_login_on_the_recorded_run_in_its_workspac
     use protocol::model::RunId;
     use protocol::worker::{AskReply, RenewAgentLogin, WorkerAsk};
 
-    use crate::hub::stand_in_workers::{a_turn, hub_whose_stand_ins_answer_first};
+    use crate::hub::stand_in_workers::a_turn;
 
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(Service::default());
-    let mut codex = described();
-    codex.kind = AgentKind::Codex;
-    codex.login = None;
-    codex.sign_in = Some(AgentSignIn::ChatGpt);
-    let (mut hub, asked) = hub_whose_stand_ins_answer_first(dir.path(), vec![codex], |_| None);
-    Arc::get_mut(&mut hub).unwrap().plans = Plans::new(service.clone());
+    let (hub, asked) = super::access::with_workers(dir.path(), &service);
     let (_, finish) = opening(&hub, asking()).await;
     hub.account_sign_in_finish(finish).await.unwrap();
     let workspace = hub.workspace_create("r".into(), None, None, None).await.unwrap();
