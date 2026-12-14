@@ -5,7 +5,7 @@ use protocol::client::agent::GoalChange;
 
 use crate::goals::{self, Bar, Blocked, Usage};
 
-const OBJECTIVE: &str = "Show PR status at both sidebar widths without covering the branch name.";
+pub const OBJECTIVE: &str = "Show PR status at both sidebar widths without covering the branch name.";
 
 #[derive(Clone, Copy)]
 pub enum GoalView {
@@ -82,17 +82,19 @@ const CHECK: &str = "Verify PR status at both sidebar widths.";
 #[derive(Clone, Copy)]
 pub enum GoalCard {
     Blocked,
+    BlockedAgain,
     Met,
 }
 
-fn blocked() -> Blocked {
-    Blocked::new(CHECK, Usage { tokens: 14_280, budget: None, seconds: Some(695) }, false)
+fn blocked(objective: &'static str) -> Blocked {
+    Blocked::new(objective, Usage { tokens: 14_280, budget: None, seconds: Some(695) }, false)
 }
 
 pub fn goal_card(state: GoalCard) -> Undecided {
     Undecided::new(move |window, cx| {
         let card = match state {
-            GoalCard::Blocked => blocked().draw(|_, _, _| {}, window, cx),
+            GoalCard::Blocked => blocked(CHECK).draw(|_, _, _| {}, window, cx),
+            GoalCard::BlockedAgain => blocked(OBJECTIVE).draw(|_, _, _| {}, window, cx),
             GoalCard::Met => goals::met(CHECK, Usage { tokens: 18_720, budget: None, seconds: Some(849) }, window, cx),
         };
         card.into_any_element()
@@ -100,5 +102,7 @@ pub fn goal_card(state: GoalCard) -> Undecided {
 }
 
 pub fn review_blocked_goal() -> Undecided {
-    Undecided::new(|window, cx| blocked().review(crate::CardLocation::Below, window, cx).in_card().into_any_element())
+    Undecided::new(|window, cx| {
+        blocked(CHECK).review(crate::CardLocation::Below, window, cx).in_card().into_any_element()
+    })
 }
