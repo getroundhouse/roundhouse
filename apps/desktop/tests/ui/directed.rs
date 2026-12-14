@@ -178,3 +178,17 @@ fn the_started_line_expands_the_call_and_its_button_opens_the_workspace(cx: &mut
     ui.click(open);
     ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
 }
+
+#[gpui_kit::test]
+fn a_started_chat_tracks_its_title_and_open_selects_it_in_this_workspace(cx: &mut TestAppContext) {
+    let hub = test_hub::starts::with_reviewer();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, receiver) = test_hub::starts::reviewing(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the started chat", |ui| !ui.labelled("Started Review the parsers").is_empty());
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Review empty arrays"));
+    ui.wait("the new title", |ui| !ui.labelled("Started Review empty arrays").is_empty());
+    let open = ui.shown("open-chat/").remove(0);
+    ui.click(open);
+    ui.wait("the receiving chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}

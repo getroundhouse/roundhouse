@@ -7,7 +7,7 @@ use std::sync::Arc;
 use protocol::capability::settings::Settings;
 use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Refusal, Session, WorkspaceId};
+use protocol::model::{Refusal, Session, StartedBy, WorkspaceId};
 use tracing::{Instrument as _, error, warn};
 
 use super::super::super::Hub;
@@ -90,14 +90,17 @@ impl Hub {
         self.send_the_hubs(&id).await;
     }
 
-    /// The workspace's open chat, or one made with the start's agent, kept as the start's. `None` once the start has
-    /// gone. One with another agent, which the person made first, is refused.
+    /// Resume in the chat the start claimed. Before that, a client may already have opened a chat for the
+    /// workspace, but a separate agent call always has its own prompt and must keep its own chat.
     async fn chat_for_start(
         self: &Arc<Self>,
         workspace: &WorkspaceId,
         start: &PendingStart,
     ) -> Result<Option<Session>, ApiError> {
-        let chat = self.session_ensure(workspace.clone(), start.agent).await?;
+        if let Some(id) = &start.session {
+            return self.session_get(id.clone()).await.map(Some);
+        }
+        let chat = self.ensure_open_chat(workspace.clone(), start.agent, |s| s.started_by == StartedBy::Person).await?;
         if chat.agent != start.agent {
             let message = format!("the workspace already has a chat with {}", chat.agent.as_str());
             return Err(ApiError::new(ErrorCode::Conflict, message));

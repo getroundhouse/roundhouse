@@ -12,6 +12,12 @@ use super::github::{ada, add_with_token};
 use super::{chat_world, sidebar};
 use crate::gallery::pull_requests;
 
+pub(in crate::gallery) fn chat_start() -> TestHub {
+    let hub = test_hub::starts::with_reviewer();
+    test_hub::starts::reviewing(&hub, &sidebar(&hub));
+    hub
+}
+
 pub(in crate::gallery) fn workspace_start<T>(seed: impl FnOnce(&TestHub, &WorkspaceId) -> T) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);

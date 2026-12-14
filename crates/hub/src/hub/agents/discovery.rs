@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::{ModelCatalog, Models, Settings};
+use protocol::capability::approvals::ModeChoice;
+use protocol::capability::settings::{Effort, ModelCatalog, Models, Settings};
 use protocol::client::{ApiError, ErrorCode, admin};
-use protocol::model::{AgentDescription, AgentKind, AgentSignIn, ModelList, ModelListKey, ModelService, WorkspaceId};
+use protocol::model::{
+    AgentDescription, AgentKind, AgentSignIn, ModelList, ModelListKey, ModelName, ModelService, Refusal, WorkspaceId,
+};
 
 use super::super::Hub;
 use crate::logins::Selected;
@@ -17,6 +20,25 @@ impl Hub {
         }
         let lookup = self.model_lookup(asked.agent, asked.target).await?;
         self.ensure_model_list(lookup, asked.again).await
+    }
+
+    /// Both ways an agent can start a chat accept the same choices and explain refusals in the same words.
+    pub(in crate::hub) async fn settings_for_start(
+        self: &Arc<Self>,
+        agent: AgentKind,
+        target: admin::ModelTarget,
+        model: Option<ModelName>,
+        effort: Option<Effort>,
+        mode: Option<ModeChoice>,
+    ) -> Result<Settings, ApiError> {
+        self.agent(agent)?;
+        let description = self.agent_for(agent, target).await.map_err(|why| {
+            let refusal = Refusal::ModelsUnread { agent, why: Some(why.message) };
+            ApiError::new(ErrorCode::Unavailable, refusal.to_string())
+        })?;
+        description
+            .settings_for(model, effort, mode)
+            .map_err(|why| ApiError::new(ErrorCode::InvalidRequest, why.to_string()))
     }
 
     pub(crate) async fn initial_settings(

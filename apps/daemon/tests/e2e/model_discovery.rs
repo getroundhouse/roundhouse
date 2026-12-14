@@ -103,7 +103,7 @@ fn lists_asked(daemon: &TestDaemon) -> usize {
     requests(daemon).iter().filter(|v| v["method"] == "model/list" && v["params"]["cursor"].is_null()).count()
 }
 
-fn offer_models(daemon: &TestDaemon, model: &ModelName) {
+pub(super) fn offer_models(daemon: &TestDaemon, model: &ModelName) {
     offer_in(&daemon.repo(), model);
 }
 
@@ -121,7 +121,7 @@ fn offer_in(repo: &std::path::Path, model: &ModelName) {
     git(repo, &["commit", "-qm", "the project's model source"]);
 }
 
-fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
+pub(super) fn saw_first_turn(workspace: &protocol::model::Workspace, model: &ModelName) {
     let requests = std::path::Path::new(workspace.path.as_ref().unwrap()).join("native-requests.jsonl");
     wait_until("first turn with the selected model and effort", || {
         std::fs::read_to_string(&requests)

@@ -1,13 +1,19 @@
 use std::sync::Arc;
 
+use protocol::attachment::NewAttachment;
 use protocol::capability::settings::Settings;
-use protocol::client::{ApiError, HubNotice};
+use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, ClientRequestId, Draft, Rev, Seq, Session, SessionStatus, StartedBy, TitleSource, WorkspaceId,
+    AgentKind, ClientRequestId, Draft, QueuedPrompt, Rev, Seq, Session, SessionId, SessionStatus, StartedBy,
+    TitleSource, ToolUseId, WorkspaceId,
 };
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::{Hub, new_id};
+use crate::attachment_files::FileFor;
+use crate::hub::attachments::checked_files;
 use crate::session::ChatSettings;
+use crate::store::operations::Operation;
 use crate::store::{Made, StoredSession};
 
 impl Hub {
@@ -33,10 +39,59 @@ impl Hub {
         client_request_id: Option<ClientRequestId>,
     ) -> Result<Session, ApiError> {
         self.ready_workspace(&workspace_id).await?;
+        let stored = self.fresh_session(workspace_id, agent, settings)?;
+        match self.committing(move |store| store.insert_session(&stored, client_request_id.as_ref())).await? {
+            Made::New(made) => {
+                self.told_of_chat_made(made.session.clone()).await;
+                Ok(made.session)
+            }
+            Made::Earlier(made) => Ok(made.session),
+        }
+    }
+
+    /// An agent's new chat already has its first prompt in the queue when it becomes visible.
+    pub(in crate::hub) async fn insert_agent_chat(
+        self: &Arc<Self>,
+        mut chat: StoredSession,
+        sender: SessionId,
+        call: Option<ToolUseId>,
+        mut prompt: Prompt<NewAttachment>,
+        operation: Operation,
+    ) -> Result<Session, ApiError> {
+        prompt.check()?;
+        checked_files(&prompt.files)?;
+        let id = chat.session.id.clone();
+        chat.session.started_by = StartedBy::Session { session_id: sender.clone(), call };
+        let save = async {
+            let files = self.keep_start_files(&FileFor::Session(id.clone()), std::mem::take(&mut prompt.files)).await?;
+            chat.session.queued.push(QueuedPrompt {
+                client_msg_id: new_id().into(),
+                prompt: prompt.with_files(files),
+                from: PromptFrom::Session { session: sender },
+                compaction: None,
+            });
+            operation
+                .run(self.committing(move |store| store.insert_agent_chat(&chat)))
+                .await?
+                .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "the workspace is no longer ready"))
+        }
+        .await;
+        if save.is_err() {
+            self.remove_session_files(&id).await;
+        }
+        save
+    }
+
+    pub(in crate::hub) fn fresh_session(
+        &self,
+        workspace_id: WorkspaceId,
+        agent: AgentKind,
+        settings: ChatSettings,
+    ) -> Result<StoredSession, ApiError> {
         let id = new_id();
         let now = self.now_ms();
         let ChatSettings { model, mode, effort } = settings;
-        let stored = StoredSession {
+        Ok(StoredSession {
             session: Session {
                 account: None,
                 account_source: None,
@@ -76,14 +131,7 @@ impl Hub {
             },
             agent_session_id: self.new_conversation_id(agent, &id)?,
             agent_opened: false,
-        };
-        match self.committing(move |store| store.insert_session(&stored, client_request_id.as_ref())).await? {
-            Made::New(made) => {
-                self.told_of_chat_made(made.session.clone()).await;
-                Ok(made.session)
-            }
-            Made::Earlier(made) => Ok(made.session),
-        }
+        })
     }
 
     pub(in crate::hub) async fn told_of_chat_made(&self, session: Session) {
@@ -114,7 +162,16 @@ impl Hub {
         workspace_id: WorkspaceId,
         agent: AgentKind,
     ) -> Result<Session, ApiError> {
-        let open = |sessions: Vec<Session>| sessions.into_iter().rfind(Session::is_open);
+        self.ensure_open_chat(workspace_id, agent, |_| true).await
+    }
+
+    pub(in crate::hub) async fn ensure_open_chat(
+        self: &Arc<Self>,
+        workspace_id: WorkspaceId,
+        agent: AgentKind,
+        accepts: impl Fn(&Session) -> bool,
+    ) -> Result<Session, ApiError> {
+        let open = |sessions: Vec<Session>| sessions.into_iter().rfind(|chat| chat.is_open() && accepts(chat));
         if let Some(open) = open(self.session_list(workspace_id.clone()).await?) {
             return Ok(open);
         }

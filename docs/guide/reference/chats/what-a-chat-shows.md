@@ -156,6 +156,10 @@ The chat that handed off the work shows `Following` while Roundhouse creates the
 - **Prompt not sent** says why the prompt didn’t reach the agent. Click the chat name to open it, even if it’s been closed. If there’s no chat, the line names the workspace. A broken link means Roundhouse couldn’t create it.
 - **Stop** ends the follow. The workspace keeps starting and its agent can still get the prompt.
 
+## When an agent starts a chat
+
+An agent can start a chat in any workspace in the project. Chats in the same workspace share files and a branch, so Codex can review Claude’s changes before they’re committed. In Claude Code, click the chat name on the `Started` line to open it.
+
 ## Work in the background
 
 When Codex starts other work while a command is still running, the command appears at the bottom of the chat. For example, if Codex starts a build and then reads a file, you can see the build running while Codex works.

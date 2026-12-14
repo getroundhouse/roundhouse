@@ -151,7 +151,41 @@ fn with_session_values<R>(
     write(values)
 }
 
+fn insert_on(
+    conn: &Connection,
+    stored: &StoredSession,
+    client_request_id: Option<&ClientRequestId>,
+) -> Result<(), StoreError> {
+    with_session_values(stored, client_request_id, |values| {
+        conn.execute(&format!("INSERT INTO sessions {}", SessionValues::INSERT), values.params())?;
+        Ok(())
+    })
+}
+
 impl Store {
+    /// Keep the chat, its queued brief, the files it names and the retry receipt together. An agent starting a chat
+    /// leaves the time the person last worked in the workspace alone. Return None if archiving won the race.
+    pub(crate) fn insert_agent_chat(&self, stored: &StoredSession) -> Result<Option<Session>, StoreError> {
+        use super::super::attachments::{AddedBy, add_on};
+        use super::super::workspaces::workspace_on;
+
+        let mut conn = lock(&self.writer);
+        let tx = conn.transaction()?;
+        let chat = &stored.session;
+        if workspace_on(&tx, &chat.workspace_id)?.status != protocol::model::WorkspaceStatus::Ready {
+            return Ok(None);
+        }
+        insert_on(&tx, stored, None)?;
+        for queued in &chat.queued {
+            for file in &queued.prompt.files {
+                add_on(&tx, &chat.id, file, AddedBy::Client, chat.created_at_ms)?;
+            }
+        }
+        let made = super::super::reading::session_on(&tx, &chat.id)?;
+        self.commit_rpc(tx, || Saved::Session(chat.id.clone()))?;
+        Ok(Some(made.session))
+    }
+
     /// Returns the session as stored, with its revision. Making it moves when the person last did something in its
     /// workspace, in the same commit.
     pub fn insert_session(
@@ -165,10 +199,7 @@ impl Store {
             return Ok(Made::Earlier(made));
         }
         let session = &stored.session;
-        with_session_values(stored, client_request_id, |values| {
-            tx.execute(&format!("INSERT INTO sessions {}", SessionValues::INSERT), values.params())?;
-            Ok(())
-        })?;
+        insert_on(&tx, stored, client_request_id)?;
         // Making a chat is doing something in its workspace.
         tx.execute(
             "UPDATE workspaces SET user_active_at_ms = ? WHERE id = ?",

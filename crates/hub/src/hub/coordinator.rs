@@ -70,6 +70,7 @@ pub struct Hub {
     pub(super) ssh: Arc<dyn Ssh>,
     pub(crate) machine: MachineEnvironment,
     pub(crate) client_attempts: crate::retries::Attempts<protocol::client::ClientResponse>,
+    pub(super) chat_starts: crate::retries::Attempts<SessionId>,
     pub(super) worker_attempts: crate::retries::Attempts<protocol::worker::AskReply>,
     pub(super) additions: Mutex<HashMap<ClientRequestId, Arc<super::project_add::Attempt>>>,
     pub(super) links: super::repo_links::Passes,

@@ -71,6 +71,9 @@ async fn wrong_links_and_invalid_windows_are_refused() {
             "invalid_input",
         ),
         ("get_proposal", json!({"proposal":"old-id"}), "invalid_link"),
+        ("start_chat", json!({"prompt":"read","repository":"repo"}), "invalid_input"),
+        ("start_chat", json!({"prompt":"read","workspace":"roundhouse://chat/s"}), "invalid_input"),
+        ("start_chat", json!({}), "invalid_input"),
         ("start_workspace", json!({"prompt":"read","unexpected":true}), "invalid_input"),
         ("stop_following", json!({"follow":"wrong"}), "invalid_input"),
         ("follow_pull_requests", json!({"pull_requests":[1],"until":"invalid"}), "invalid_input"),
@@ -116,6 +119,13 @@ async fn the_worker_cannot_forward_as_another_workspaces_chat_or_reach_another_p
         errors.push(message.to_string());
     }
     assert_eq!(errors[0], errors[1]);
+
+    let call = body(
+        "tools/call",
+        &json!({"name":"start_chat","arguments":{"prompt":"read","workspace":"roundhouse://workspace/foreign"}}),
+    );
+    assert_eq!(server.forward("new", said(), &call).await["result"]["isError"], true);
+    assert!(hub.store.list_sessions(&w.id).unwrap().is_empty());
 }
 
 #[tokio::test]

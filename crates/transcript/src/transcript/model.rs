@@ -47,7 +47,7 @@ pub(crate) struct Model {
     pub(crate) records: Snapshot,
     /// Rows with live names and marks need measuring again only when their particular chip changes.
     pub(crate) chips_drawn: RefCell<HashMap<Seq, (Subject, Option<LiveChip>)>>,
-    pub(crate) starts: HashMap<ToolUseId, LiveChip>,
+    pub(crate) starts: HashMap<ToolUseId, super::Start>,
     /// In the subagent tab, the one subagent it shows.
     pub alone: Option<SubagentId>,
     pub find: Rc<FindLook>,

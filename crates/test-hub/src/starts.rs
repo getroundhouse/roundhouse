@@ -1,10 +1,10 @@
-//! A handoff between two workspaces for the desktop and phone galleries and their navigation tests.
+//! Chat and workspace starts for the desktop and phone galleries and their navigation tests.
 
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, turn_ending_with, user_prompt};
 use protocol::model::{
-    Follow, FollowNews, FollowOf, PromptDrop, QueuedPrompt, SessionId, SessionStatus, SetupStatus, StartedBy, Title,
-    ToldBy, WorkspaceId,
+    AgentDescription, AgentKind, Follow, FollowNews, FollowOf, PromptDrop, QueuedPrompt, SessionId, SessionStatus,
+    SetupStatus, StartedBy, Title, ToldBy, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::json;
@@ -37,6 +37,42 @@ fn made(hub: &TestHub, source: &WorkspaceId) -> WorkspaceId {
 
 fn by(caller: &SessionId) -> StartedBy {
     StartedBy::Session { session_id: caller.clone(), call: Some(CALL.into()) }
+}
+
+pub fn with_reviewer() -> TestHub {
+    let codex = AgentDescription {
+        kind: AgentKind::Codex,
+        name: "Codex".into(),
+        usage_heading: "Codex usage".into(),
+        login: None,
+        sign_in: None,
+        capabilities: protocol::capability::Capabilities::default(),
+    };
+    TestHub::builder().agents(vec![crate::builder::default_claude(), codex]).build()
+}
+
+/// A second chat reviews the changes in the same worktree.
+pub fn reviewing(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
+    let prompt = "Review the changes to the four parsers. Look for inputs that the old parsers accepted.";
+    let receiver = hub.chat(source, SessionStatus::Running, vec![user_prompt(prompt)]);
+    let result = json!({"chat":format!("roundhouse://chat/{receiver}"), "following":false});
+    let said = "Codex is reviewing the changes in a new chat.";
+    let events = first_turn(
+        user_prompt("Have Codex review the parser changes here."),
+        [
+            mcp("m1", CALL, "roundhouse", "start_chat", json!({"agent":"codex","prompt":prompt})),
+            mcp_said(CALL, &result.to_string(), false),
+            text("m2", said),
+            replied(said, 4, 0.01),
+        ],
+    );
+    let caller = hub.chat(source, SessionStatus::Idle, events);
+    hub.update_session(&receiver, |chat| {
+        chat.started_by = by(&caller);
+        chat.agent = AgentKind::Codex;
+        chat.title = Title::tidied("Review the parsers");
+    });
+    (caller, receiver)
 }
 
 /// The workspace is ready to open while setup runs.
