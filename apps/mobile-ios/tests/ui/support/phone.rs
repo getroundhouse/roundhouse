@@ -321,6 +321,11 @@ impl<'a> Phone<'a> {
             .unwrap()
     }
 
+    pub(crate) fn has_control(&mut self, label: &str) -> bool {
+        self.frame();
+        self.cx.update_window(self.handle, |_, window, _| !window.find_all_by_label(label).is_empty()).unwrap()
+    }
+
     pub(crate) fn tap_labelled(&mut self, label: &str) {
         self.frame();
         let found = self
