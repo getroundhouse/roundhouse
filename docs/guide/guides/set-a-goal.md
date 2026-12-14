@@ -20,13 +20,17 @@ Open the goal or type `/goal` on its own to read the full objective and see how 
 
 [Steer](steer-or-queue.md#steer) to correct course while Codex works. [Queue](steer-or-queue.md#queue) a prompt to send it in a separate turn. The next queued prompt goes through when the chat is ready, even if the goal is still open.
 
-When Codex needs your help, **Goal blocked** appears below the reply that explains what it needs. If you scroll away, choose **Review** above the composer to return to the reply and the goal. Give Codex what it needs, then choose **Resume goal**.
+When Codex needs your help, **Goal blocked** appears below the reply that explains what it needs. Give Codex what it needs, then choose **Resume goal**.
 
 ![A blocked goal below the reply, with Clear goal and Resume goal](../../spec/screens/goal-blocked.png)
 
 After you resume or clear the goal, **Goal was blocked** stays under that reply. Open the line to see the objective and usage when work stopped. Each block leaves its own line. [Find](../reference/chats/finding-tabs-and-closing.md#finding-text) opens the line when the objective matches.
 
-If Roundhouse can’t identify the reply that explains a blocked goal, the goal stays above the composer.
+If you scroll away, you can **Clear goal** or **Resume goal** above the composer without losing your place. Choose the arrow to jump back to the card and its reply. Your draft stays in the composer.
+
+![The arrow, Clear goal and Resume goal above the composer](../../spec/screens/goal-review.png)
+
+Until Roundhouse can locate the reply, the chevron opens the goal above the composer. Close it to return to the compact row.
 
 When Codex reports **Goal met**, the objective, time and tokens used stay in the transcript below the final reply. You can start another goal right away with `/goal`.
 

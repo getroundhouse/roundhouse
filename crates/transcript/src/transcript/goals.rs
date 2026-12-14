@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use client_core::session_log::{Position, SessionLog};
 use client_ui::CardLocation;
-use client_ui::goals::{Action, Bar, Blocked};
+use client_ui::goals::{Action, Bar, Blocked, above_composer};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EntityId, IntoElement, ParentElement as _, Styled as _, Window, div,
 };
@@ -29,8 +29,14 @@ pub(crate) struct GoalInChat {
 
 #[derive(Default)]
 struct Visibility {
-    drawn: Cell<bool>,
+    drawn: Cell<Option<Placement>>,
     away: Cell<Option<CardLocation>>,
+}
+
+#[derive(Clone, Copy)]
+enum Placement {
+    Here,
+    Away(CardLocation),
 }
 
 impl Transcript {
@@ -44,21 +50,22 @@ impl Transcript {
         window: &Window,
         cx: &mut Context<T>,
     ) -> Option<AnyElement> {
-        let next = if connected { bar.blocked_card() } else { None };
-        let current = this.read(cx).goal.as_ref().map(|g| (&g.reply, &g.card));
-        if current != next.as_ref().map(|(reply, card)| (*reply, card)) {
+        let current = this.read(cx).goal.as_ref();
+        let placed = current.filter(|g| g.row.is_some()).map(|g| &g.reply);
+        let next = if connected { bar.blocked_card(placed) } else { None };
+        if current.map(|g| (&g.reply, &g.card)) != next.as_ref().map(|(reply, card)| (*reply, card)) {
             let composer = cx.entity_id();
             this.update(cx, |chat, cx| chat.set_goal_card(next, Rc::new(press.clone()), composer, cx));
         }
         let Some(placed) = this.read(cx).goal.as_ref().filter(|g| g.row.is_some()) else {
             return bar.heading(text, connected, press, window, cx);
         };
-        let review = placed.card.review(placed.visibility.away.get()?, window, cx);
+        let review = placed.card.away(placed.visibility.away.get()?, press, window, cx);
         let weak = this.downgrade();
         let review = review.on_review(move |_, cx| {
             let _ = weak.update(cx, Self::review_goal);
         });
-        Some(div().w_full().flex_none().px(Space::Large).py(Space::Small).child(review.in_card()).into_any_element())
+        Some(above_composer(review.in_card(), window).into_any_element())
     }
 
     fn set_goal_card(
@@ -117,12 +124,11 @@ impl Transcript {
         let list = self.list.clone();
         let (visibility, composer) = (goal.visibility.clone(), goal.composer);
         chat.on_children_prepainted(move |_, _, cx| {
-            let away = if visibility.drawn.take() {
-                None
-            } else if list.below_view(row) {
-                Some(CardLocation::Below)
-            } else {
-                Some(CardLocation::Above)
+            let away = match visibility.drawn.take() {
+                Some(Placement::Here) => None,
+                Some(Placement::Away(side)) => Some(side),
+                None if list.below_view(row) => Some(CardLocation::Below),
+                None => Some(CardLocation::Above),
             };
             if visibility.away.replace(away) != away {
                 // The composer has already been laid out. Schedule its update after this frame.
@@ -138,12 +144,14 @@ impl GoalInChat {
             return None;
         }
         let press = self.press.clone();
-        let card = self.card.draw(move |action, window, cx| press(action, window, cx), window, cx);
         let visibility = self.visibility.clone();
-        let card = div().w_full().pb(Space::Large).child(card).on_children_prepainted(move |bounds, window, _| {
-            visibility.drawn.set(bounds.first().is_some_and(|card| card.intersects(&window.content_mask().bounds)));
-        });
-        Some(card)
+        let card = self.card.draw(
+            move |action, window, cx| press(action, window, cx),
+            move |away| visibility.drawn.set(Some(away.map_or(Placement::Here, Placement::Away))),
+            window,
+            cx,
+        );
+        Some(div().w_full().pb(Space::Large).child(card))
     }
 }
 

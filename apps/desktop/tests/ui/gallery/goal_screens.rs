@@ -36,6 +36,8 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen { name: "goal-detailsboth", hub: Some(both), frame: FRAME, steps: OPEN },
     Screen { name: "goal-blocked", hub: Some(blocked), frame: CHAT, steps: SELECT },
+    Screen { name: "goal-before-reply", hub: Some(before_reply), frame: CHAT, steps: SELECT },
+    Screen { name: "goal-before-reply-open", hub: Some(before_reply), frame: CHAT, steps: OPEN },
     Screen { name: "goal-review", hub: Some(review), frame: CHAT, steps: SELECT },
     Screen { name: "goal-history", hub: Some(history), frame: CHAT, steps: SELECT },
     Screen {
@@ -61,6 +63,12 @@ fn active() -> TestHub {
 fn blocked() -> TestHub {
     let (events, goal) = chats::blocked_goal();
     with_goal(chat_world(SessionStatus::Idle, events), goal)
+}
+
+fn before_reply() -> TestHub {
+    let (_, mut goal) = chats::blocked_goal();
+    goal.reply = None;
+    with_goal(streaming(), goal)
 }
 
 fn review() -> TestHub {

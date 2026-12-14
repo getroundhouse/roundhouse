@@ -202,9 +202,14 @@ fn review_returns_to_the_blocked_reply_and_resume_brings_back_the_running_goal(c
     assert!(!ui.has("goal") && !ui.has("review-goal"));
 
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(1200.0))));
-    ui.wait("the shortcut alone", |ui| ui.visible("review-goal") && !ui.visible("goal-card"));
+    ui.wait("controls pointing down to the card", |ui| ui.visible("review-goal") && !ui.visible("goal-card"));
+    assert!(ui.on("clear-goal") && ui.on("resume-goal"));
+    assert_eq!(ui.label("review-goal").as_deref(), Some("Jump to goal card"));
+    ui.input("Keep this draft.");
     ui.click("review-goal");
     ui.wait("the card again", |ui| ui.visible("goal-card") && !ui.has("review-goal"));
+    assert_eq!(ui.composer_text(), "Keep this draft.");
+    assert_eq!(asked.count("session_goal"), 0);
     ui.click("resume-goal");
     ui.wait("resume", |_| asked.count("session_goal") == 1);
     assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], "resume");
@@ -268,6 +273,19 @@ fn a_completed_goal_stays_in_the_transcript_as_the_next_one_starts_and_finishes(
 }
 
 #[gpui_kit::test]
+fn slash_goal_opens_the_card_here_when_the_reply_is_unavailable(cx: &mut TestAppContext) {
+    let (_, goal) = chats::blocked_goal();
+    let (hub, chat) = codex_with(Vec::new());
+    hub.observe(observed::goal(chat.clone(), Some(goal)));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the reply hasn't loaded", |ui| ui.on("open-goal"));
+    ui.input("/goal");
+    ui.press("enter");
+    ui.wait("the card above the composer", |ui| ui.visible("goal-card") && ui.on("open-goal"));
+    assert!(!ui.has("review-goal"));
+}
+
+#[gpui_kit::test]
 fn slash_goal_finds_a_blocked_goal_above_the_latest_exchange(cx: &mut TestAppContext) {
     let (events, goal) = chats::goal_to_review();
     let (hub, chat) = codex_with(events);
@@ -296,4 +314,83 @@ fn finding_the_old_goal_opens_its_line_after_the_chat_is_reopened(cx: &mut TestA
     crate::finding::settle_with_the_match_in_view(&mut ui);
     assert!(ui.visible("goal-blocked/event/4/0"));
     assert_eq!(hub.asked().count("session_goal"), 0);
+}
+
+#[gpui_kit::test]
+fn resume_and_clear_work_beside_the_draft_without_jumping_to_the_card(cx: &mut TestAppContext) {
+    for action in ["resume", "clear"] {
+        let (events, goal) = chats::goal_to_review();
+        let (hub, chat) = codex_with(events);
+        let asked = hub.asked();
+        hub.observe(observed::goal(chat.clone(), Some(goal)));
+        let mut ui = open_on_the_chat(cx, &hub, &chat);
+        ui.wait("the card is above the latest reply", |ui| ui.visible("review-goal"));
+        ui.input("Shorten the branch name.");
+        let button = if action == "resume" { "resume-goal" } else { "clear-goal" };
+        ui.click(button);
+        ui.wait("change the goal", |_| asked.count("session_goal") == 1);
+        assert_eq!(asked.last("session_goal").unwrap()["change"]["action"], action);
+        assert!(ui.visible("review-goal") && !ui.visible("goal-card"));
+        let resumed = (action == "resume").then(chats::goal);
+        hub.observe(observed::goal(chat, resumed));
+        ui.wait("the compact row goes away", |ui| !ui.has("review-goal") && !ui.has("resume-goal"));
+        assert_eq!(ui.has("pause-goal"), action == "resume");
+        assert_eq!(ui.composer_text(), "Shorten the branch name.");
+        assert_eq!(asked.count("session_goal"), 1);
+        assert_eq!(asked.count("session_send"), 0);
+    }
+}
+
+#[gpui_kit::test]
+fn a_reply_cannot_move_the_controls_during_a_press_or_while_reading_the_goal(cx: &mut TestAppContext) {
+    use gpui_kit::{MouseButton, MouseDownEvent, MouseUpEvent};
+    let (events, mut goal) = chats::goal_to_review();
+    let (hub, chat) = codex_with(events);
+    let reply = goal.reply.take();
+    hub.observe(observed::goal(chat.clone(), Some(goal.clone())));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("compact controls before the reply", |ui| {
+        ui.on("open-goal") && ui.on("clear-goal") && ui.on("resume-goal")
+    });
+    assert!(!ui.has("review-goal") && !ui.has("goal-card") && !ui.has("goal"));
+    let position = ui.bounds("open-goal").center();
+    ui.send(MouseDownEvent { position, button: MouseButton::Left, click_count: 1, ..Default::default() });
+    goal.reply = reply;
+    hub.observe(observed::goal(chat.clone(), Some(goal)));
+    ui.wait("the reply is known", |ui| {
+        let view = ui.view();
+        let records = view.records();
+        records.session(&chat).and_then(|s| records.goal(s)).is_some_and(|goal| goal.reply.is_some())
+    });
+    assert!(ui.visible("open-goal") && !ui.has("review-goal"));
+    ui.send(MouseUpEvent { position, button: MouseButton::Left, click_count: 1, ..Default::default() });
+    ui.wait("the full card above the composer", |ui| ui.visible("goal-card") && ui.visible("open-goal"));
+    assert!(!ui.has("review-goal"));
+    ui.click("open-goal");
+    ui.wait("after closing, jump to the reply", |ui| ui.visible("review-goal") && !ui.has("open-goal"));
+    assert_eq!(hub.asked().count("session_goal"), 0);
+}
+
+#[gpui_kit::test]
+fn a_partly_visible_card_keeps_its_actions_in_reach(cx: &mut TestAppContext) {
+    use gpui_kit::{ScrollDelta, point, px};
+    use protocol::fixtures::events::text;
+    let (mut events, goal) = chats::blocked_goal();
+    events.insert(events.len() - 3, text("earlier", &"Checking the sidebar.\n\n".repeat(60)));
+    let (hub, chat) = codex_with(events);
+    hub.observe(observed::goal(chat.clone(), Some(goal)));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the whole card", |ui| ui.visible("goal-card") && ui.on("clear-goal"));
+    let edge = ui.bounds("transcript").bottom();
+    let card = ui.bounds("goal-card");
+    let by = edge - card.top() - card.size.height * 0.7;
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), by)));
+    ui.wait("the card crosses the edge", |ui| ui.bounds("goal-card").bottom() > edge);
+    assert!(!ui.has("review-goal"));
+    for action in ["clear-goal", "resume-goal"] {
+        assert!(ui.bounds(action).bottom() <= edge);
+    }
+    ui.click("clear-goal");
+    ui.wait("clear from the pinned buttons", |_| hub.asked().count("session_goal") == 1);
+    assert_eq!(hub.asked().last("session_goal").unwrap()["change"]["action"], "clear");
 }

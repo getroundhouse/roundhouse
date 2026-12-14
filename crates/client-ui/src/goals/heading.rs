@@ -33,8 +33,9 @@ impl Controls {
         button.off(self.waiting).on_click(move |_, window, cx| press(action, window, cx))
     }
 
-    pub(super) fn clear(&self, size: ControlSize) -> look::Button {
-        self.bind(look::button("clear-goal", ButtonKind::Quiet, size, "Clear goal"), Action::Clear)
+    pub(super) fn clear(&self, size: ControlSize, short: bool) -> look::Button {
+        let label = if short { "Clear" } else { "Clear goal" };
+        self.bind(look::button("clear-goal", ButtonKind::Quiet, size, label), Action::Clear)
     }
 
     fn actions(&self, bar: &Bar) -> Vec<look::Button> {
@@ -59,11 +60,11 @@ impl Controls {
                 };
                 actions.push(self.bind(pause, Action::Pause));
             }
-            Some(GoalStatus::Paused | GoalStatus::Blocked | GoalStatus::Limited) => {
+            Some(GoalStatus::Paused | GoalStatus::Limited) => {
                 actions
                     .push(self.bind(command("resume-goal", "Resume", IconName::Play, "Resume goal"), Action::Resume));
             }
-            Some(GoalStatus::OverBudget) => {}
+            Some(GoalStatus::OverBudget | GoalStatus::Blocked) => {}
         }
         let (chevron, label) =
             if bar.open { (IconName::ChevronDown, "Collapse goal") } else { (IconName::ChevronUp, "Expand goal") };
@@ -110,6 +111,10 @@ impl Bar {
             || (self.goal.is_none() && objective(text).is_none() && !self.starting())
         {
             return None;
+        }
+        if connected && let Some(blocked) = self.blocked() {
+            let card = blocked.here(self.open, press, window, cx);
+            return Some(self.keep_in_place(card, window).into_any_element());
         }
         let controls = Controls {
             checking: !connected && self.goal.is_some(),
@@ -205,13 +210,14 @@ impl Bar {
         let muted = look::colors(cx).text_muted;
         let (hint, can_clear) = match self.status() {
             Some(GoalStatus::Paused) => (Some("Resume when you want Codex to work on this goal again."), true),
-            Some(GoalStatus::Blocked) => (Some("Check the last reply for what Codex needs before you resume."), true),
             Some(GoalStatus::Limited) => (Some("Resume once your account has usage available again."), true),
             Some(GoalStatus::Active) if self.pause_failed() => {
                 (Some("Codex may still start another turn. Try pausing again."), true)
             }
             Some(GoalStatus::Active | GoalStatus::OverBudget) => (None, true),
-            Some(GoalStatus::Met | GoalStatus::Proposed | GoalStatus::Unknown) | None => (None, false),
+            Some(GoalStatus::Blocked | GoalStatus::Met | GoalStatus::Proposed | GoalStatus::Unknown) | None => {
+                (None, false)
+            }
         };
         v_flex()
             .w_full()
@@ -224,7 +230,9 @@ impl Bar {
                     .flex_wrap()
                     .gap(Space::Small)
                     .child(detail(Usage::from(goal).text(), muted, window))
-                    .when(can_clear, |row| row.child(h_flex().ml_auto().child(controls.clear(ControlSize::Small)))),
+                    .when(can_clear, |row| {
+                        row.child(h_flex().ml_auto().child(controls.clear(ControlSize::Small, false)))
+                    }),
             )
             .into_any_element()
     }
