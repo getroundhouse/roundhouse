@@ -1,0 +1,102 @@
+// The floating card on the desktop and iPhone.
+use board::prelude::*;
+use client_ui::on_boards::{StatsArea, StatsTime};
+
+fn popover(id: &'static str, area: StatsArea, time: StatsTime) -> Part {
+    frame(id, client_ui::on_boards::performance_stats(area, time))
+}
+
+fn overview() -> Part {
+    section("From live readings to a moment").id("overview").of([
+        says("The three graphs cover the same five seconds. Open a row to see its graph in detail, or use the icons on the left. Hover over an icon for its name."),
+        across().align(Align::Start).gap(Space::XXLarge).of([
+            part("Live").of([popover("live", StatsArea::Overview, StatsTime::Live)]),
+            part("Paused at the spike").of([popover("paused", StatsArea::Overview, StatsTime::Paused)]),
+        ]),
+        says("Pause holds the five seconds on screen. The time beside Resume matches the marked point in each graph. Resume brings every view back to live readings."),
+    ])
+}
+
+fn inspecting() -> Part {
+    section("One moment across three views").id("focus").of([
+        says("Switch views to compare the late frame with the round-trip time to the selected hub and the slowest request. The selected time stays put. CPU and memory refer to the app on the device showing the card."),
+        across().align(Align::Start).gap(Space::XXLarge).of([
+            popover("inspect-frames", StatsArea::Frames, StatsTime::Paused),
+            popover("inspect-network", StatsArea::Network, StatsTime::Paused),
+            popover("inspect-requests", StatsArea::Requests, StatsTime::Paused),
+        ]),
+        says("Variation is the average absolute change between successive RTT estimates. TX loss is the share of packets the app sent that the transport marked lost. Reconnects count from when the card opened.").width(1024),
+        says("Each bar in Requests shows how long a completed request took. First byte measures the wait after leaving the queue. The request percentile and TX loss cover the whole graph.").width(1024),
+    ])
+}
+
+fn from_settings(_: Combination, _: Width) -> Part {
+    across().align(Align::Start).gap(Space::XXLarge).of([
+        screen("phone/workspaces").id("gear").ring(268, 62, 44, 44),
+        stack().width(402).of([
+            screen("phone/settings"),
+            stack().width(370).at(16, 480).of([frame("show-stats", client_ui::on_boards::performance_setting())]),
+        ]),
+    ])
+}
+
+fn shortcut(_: Combination, _: Width) -> Part {
+    across().align(Align::Start).gap(Space::XXLarge).of([
+        part("In a chat").of([screen("phone/chat").id("before-shortcut")]),
+        part("After a four-finger double tap").of([stack().width(402).of([
+            screen("phone/chat"),
+            stack().width(378).at(12, 370).of([popover("from-shortcut", StatsArea::Overview, StatsTime::Live)]),
+        ])]),
+    ])
+}
+
+fn phone(_: Combination, _: Width) -> Part {
+    across().align(Align::Start).gap(Space::XXLarge).of([
+        stack()
+            .width(402)
+            .of([screen("phone/chat"), stack().width(378).at(12, 370).of([popover("chat-stats", StatsArea::Network, StatsTime::Paused)])]),
+        part("Overview on a 375-point phone").of([stack().width(375).pad_x(Space::Medium).gap(Space::XLarge).of([
+            popover("phone-live", StatsArea::Overview, StatsTime::Live),
+            popover("phone-paused", StatsArea::Overview, StatsTime::Paused),
+        ])]),
+        part("The same moment on a 375-point phone").of([stack().width(375).pad_x(Space::Medium).gap(Space::XLarge).of([
+            popover("phone-frames", StatsArea::Frames, StatsTime::Paused),
+            popover("phone-network", StatsArea::Network, StatsTime::Paused),
+            popover("phone-requests", StatsArea::Requests, StatsTime::Paused),
+        ])]),
+    ])
+}
+
+pub fn performance_stats() -> Board {
+    board("Performance Stats").status(Status::ReadyForReview).of([
+        decided(
+            "2026-12-14",
+            "A · Vertical icons keep each view one click away without moving the time controls. The overview rows also open their graphs.",
+        )
+        .name("Q1 · Navigation"),
+        decided(
+            "2026-12-14",
+            "B · Smaller readings leave more of the conversation visible. The header, controls and footer stay at phone size.",
+        )
+        .name("Q2 · Text size on iPhone"),
+        decided(
+            "2026-12-14",
+            "Show Performance Stats in Settings and describe the four-finger double tap there. The chat menu stays focused on chats. The × on the card closes it.",
+        )
+        .name("Q3 · Opening the card on iPhone"),
+        overview(),
+        inspecting(),
+        section("Opening the card on iPhone").id("phone-settings").of([
+            says("Tap the gear in the workspace list. Under Developer, tap Show Performance Stats. Settings closes and the live overview opens over the workspace list. The card stays open when you enter a chat."),
+            each([Combination::PHONE]).down([Width::Compact]).draws(from_settings),
+        ]),
+        section("Opening stats without leaving the chat").id("phone-shortcut").of([
+            says("Double-tap with four fingers anywhere in Roundhouse. The live overview opens where you are. Neither tap activates a button or link beneath your fingers."),
+            each([Combination::PHONE]).down([Width::Compact]).draws(shortcut),
+        ]),
+        section("In a chat on iPhone").id("phone").of([
+            says("The live overview sits above the message field with 12 points on each side. Tap × below the four icons to close the card. The controls are 44 points tall."),
+            each([Combination::PHONE]).down([Width::Compact]).draws(phone),
+        ]),
+    ])
+}

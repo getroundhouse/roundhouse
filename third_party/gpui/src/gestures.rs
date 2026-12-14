@@ -524,8 +524,8 @@ const VELOCITY_MAX_SAMPLES: usize = 20;
 /// [`ClickEvent::Touch`](crate::ClickEvent), which keeps every existing
 /// mouse-driven behavior (click listeners, caret placement, double-tap
 /// selection) working before elements grow a direct tap-delivery path.
-/// Pinch recognition is not implemented yet, and additional touches are ignored
-/// while one is being recognized.
+/// Pinch recognition is not implemented yet. A window can take a pending touch
+/// for a multi-finger tap before the first finger commits to another gesture.
 pub(crate) struct TouchGestureRecognizer {
     tuning: GestureTuning,
     state: TouchGestureState,
@@ -614,6 +614,21 @@ struct Momentum {
 }
 
 impl TouchGestureRecognizer {
+    // Changed for Roundhouse: a window shortcut needs the platform's tolerances
+    // and must withdraw the pending click before more fingers lift.
+    pub(crate) fn tuning(&self) -> GestureTuning {
+        self.tuning
+    }
+
+    pub(crate) fn take_pending_tap(&mut self, id: TouchId) -> bool {
+        if !matches!(&self.state, TouchGestureState::Pending { touch, .. } if touch.id == id) {
+            return false;
+        }
+        self.state = TouchGestureState::Idle;
+        self.last_tap = None;
+        true
+    }
+
     pub(crate) fn new(tuning: GestureTuning) -> Self {
         Self {
             tuning,

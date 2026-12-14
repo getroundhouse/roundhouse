@@ -3,6 +3,7 @@
 mod approval;
 mod chatgpt;
 mod goals;
+mod performance;
 mod project_providers;
 mod settings_rows;
 mod stations;
@@ -14,6 +15,7 @@ pub use chatgpt::{PlanView, chatgpt};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
+pub use performance::{StatsArea, StatsTime, performance_setting, performance_stats};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, Reason, SettingsPage, SettingsWindow, project_image_approval, provider_page,
     settings_window,
