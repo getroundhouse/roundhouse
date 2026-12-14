@@ -1,4 +1,4 @@
-use client_core::calls::Other;
+use client_core::calls::{ChatAction, Other};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, SharedString, Window};
@@ -45,30 +45,27 @@ pub(super) fn directed(
     cx: &App,
 ) -> AnyElement {
     use crate::transcript::DirectedKind;
-    let (title, field, icon, chip_id, button_id) = match target.kind {
-        DirectedKind::StartedChat(_) => ("Started", "prompt", IconName::MessagesSquare, "started-chat", "open-chat"),
-        DirectedKind::StartedWorkspace => {
-            ("Started", "prompt", IconName::AppWindow, "started-workspace", "open-workspace")
+    let (title, icon, chip_id, button_id) = match target.kind {
+        DirectedKind::StartedChat(_) => ("Started", IconName::MessagesSquare, "started-chat", "open-chat"),
+        DirectedKind::StartedWorkspace => ("Started", IconName::AppWindow, "started-workspace", "open-workspace"),
+        DirectedKind::Chat(action) => {
+            let (icon, chip, open) = match action {
+                ChatAction::Message => (IconName::MessagesSquare, "message-chat", "open-message"),
+                ChatAction::Follow => (IconName::Bell, "followed-chat", "open-followed-chat"),
+                ChatAction::Unfollow => (IconName::BellOff, "unfollowed-chat", "open-unfollowed-chat"),
+            };
+            (action.title(), icon, chip, open)
         }
-        DirectedKind::Message => ("Message", "text", IconName::MessagesSquare, "message-chat", "open-message"),
     };
     let chip = toggle.shared.chip(&target.chip, toggle.key.element(chip_id));
-    let destination = target.chip.destination().cloned();
-    let go = toggle.shared.go_to();
-    let open = line::open_button(toggle.key.element(button_id)).off(destination.is_none()).when_some(
-        destination,
-        |button, target| {
-            button.on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                go(target.clone(), cx);
-            })
-        },
-    );
-    let summary = input.get(field).and_then(Value::as_str).and_then(|text| line::start_while_closed(text, toggle.open));
-    let summary = summary.map(|prompt| match &target.kind {
-        DirectedKind::StartedChat(agent) => format!("{agent} · {prompt}"),
-        DirectedKind::StartedWorkspace | DirectedKind::Message => prompt,
-    });
+    let open = toggle.shared.open_button(&target.chip, toggle.key.element(button_id));
+    let preview = |field: &str| line::start_while_closed(input.get(field)?.as_str()?, toggle.open);
+    let summary = match &target.kind {
+        DirectedKind::StartedChat(agent) => preview("prompt").map(|prompt| format!("{agent} · {prompt}")),
+        DirectedKind::StartedWorkspace => preview("prompt"),
+        DirectedKind::Chat(ChatAction::Message) => preview("text"),
+        DirectedKind::Chat(ChatAction::Follow | ChatAction::Unfollow) => None,
+    };
     let line = call_line(toggle.line_id(), icon, title)
         .chip(chip)
         .when_some(summary, CallLine::summary)

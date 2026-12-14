@@ -1,8 +1,8 @@
 //! What a follow follows, as its row keeps it: its kind in `kind`, as `FollowOf`'s `kind` names it, since a chat's
 //! record reads its follows from the columns, and the kind's own fields in the columns a follow of pull requests fills,
-//! or, for a start, the workspace in `followed`.
+//! or, for a start or chat, its ID in `followed`.
 
-use protocol::model::{Follow, FollowOf, FollowUntil, PullRequestFollow, WorkspaceId};
+use protocol::model::{Follow, FollowOf, FollowUntil, PullRequestFollow};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,7 @@ use super::FollowColumns;
 pub(super) enum Kind {
     PullRequests,
     Start,
+    Chat,
     /// One a newer hub follows.
     #[serde(other)]
     Unknown,
@@ -21,23 +22,24 @@ pub(super) enum Kind {
 
 /// What a follow keeps in the columns every row has. One of a kind other than pull requests keeps `number` 0 and
 /// `until` done, which it doesn't read.
-pub(super) struct KindColumns {
+pub(super) struct KindColumns<'a> {
     pub(super) kind: Kind,
     pub(super) number: u64,
     pub(super) until: FollowUntil,
-    pub(super) followed: Option<WorkspaceId>,
+    pub(super) followed: Option<&'a str>,
 }
 
 /// One of a kind this hub doesn't know says nothing in them, and reads back as it was.
-pub(super) fn kind_columns(follow: &Follow) -> KindColumns {
+pub(super) fn kind_columns(follow: &Follow) -> KindColumns<'_> {
     let (number, until) = (0, FollowUntil::Done);
     match &follow.of {
         FollowOf::PullRequests(followed) => {
             KindColumns { kind: Kind::PullRequests, number: followed.number, until: followed.until, followed: None }
         }
         FollowOf::Start { workspace } => {
-            KindColumns { kind: Kind::Start, number, until, followed: Some(workspace.clone()) }
+            KindColumns { kind: Kind::Start, number, until, followed: Some(workspace.as_str()) }
         }
+        FollowOf::Chat { session } => KindColumns { kind: Kind::Chat, number, until, followed: Some(session.as_str()) },
         FollowOf::Unknown => KindColumns { kind: Kind::Unknown, number, until, followed: None },
     }
 }
@@ -50,6 +52,7 @@ pub(super) fn followed_at(row: &Row<'_>, c: &FollowColumns) -> rusqlite::Result<
             watch: row.at::<Option<String>>(c.watch)?.map(|json| json_from(c.watch, &json)).transpose()?,
         }),
         Kind::Start => FollowOf::Start { workspace: row.at::<String>(c.followed)?.into() },
+        Kind::Chat => FollowOf::Chat { session: row.at::<String>(c.followed)?.into() },
         Kind::Unknown => FollowOf::Unknown,
     })
 }

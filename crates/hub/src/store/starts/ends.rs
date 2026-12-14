@@ -43,7 +43,12 @@ pub(in crate::store) fn prompt_settled_on(
         return end_on(conn, open, dropped(workspace, Some(session), PromptDrop::NotTaken), at_ms);
     }
     let setup = workspace_on(conn, &workspace)?.setup;
-    end_on(conn, open, (FollowEnd::PromptTaken, FollowNews::PromptTaken { workspace, session, setup }), at_ms)
+    end_on(
+        conn,
+        open,
+        (FollowEnd::PromptTaken, FollowNews::PromptTaken { chat_follow_id: None, workspace, session, setup }),
+        at_ms,
+    )
 }
 
 /// The person took the prompt `client_msg_id` out of `session`'s queue, which ends the follow of the start it was
@@ -137,7 +142,8 @@ impl Store {
     /// The workspace an agent started is ready, but its chat couldn't be recorded or given the prompt, for `why`, which
     /// ends the follow of its start, and clears what the start would send.
     pub fn chat_not_started(&self, workspace: &WorkspaceId, why: &str) -> Result<Judged, StoreError> {
-        let news = FollowNews::ChatNotStarted { workspace: workspace.clone(), why: why.to_string() };
+        let news =
+            FollowNews::ChatNotStarted { chat_follow_id: None, workspace: workspace.clone(), why: why.to_string() };
         self.start_given_up(workspace, news)
     }
 
@@ -151,6 +157,7 @@ impl Store {
         why: &str,
     ) -> Result<Judged, StoreError> {
         let news = FollowNews::SettingsRefused {
+            chat_follow_id: None,
             workspace: workspace.clone(),
             session: session.clone(),
             why: why.to_string(),
@@ -223,16 +230,23 @@ fn workspace_of(conn: &Connection, session: &SessionId) -> Result<WorkspaceId, S
 }
 
 fn dropped(workspace: WorkspaceId, session: Option<SessionId>, why: PromptDrop) -> (FollowEnd, FollowNews) {
-    (FollowEnd::PromptNotTaken, FollowNews::PromptDropped { workspace, session, why })
+    (FollowEnd::PromptNotTaken, FollowNews::PromptDropped { chat_follow_id: None, workspace, session, why })
 }
 
 /// Ends `open` as `how` says, telling `news` through its chat's queue, on `conn`.
 fn end_on(
     conn: &Connection,
     (mut follow, mut told): (Follow, Told),
-    (how, news): (FollowEnd, FollowNews),
+    (how, mut news): (FollowEnd, FollowNews),
     at_ms: i64,
 ) -> Result<Judged, StoreError> {
+    if let FollowNews::PromptTaken { chat_follow_id, .. }
+    | FollowNews::PromptDropped { chat_follow_id, .. }
+    | FollowNews::ChatNotStarted { chat_follow_id, .. }
+    | FollowNews::SettingsRefused { chat_follow_id, .. } = &mut news
+    {
+        chat_follow_id.clone_from(&told.chat_follow_id);
+    }
     follow.ended = Some(FollowEnded { at_ms, how });
     let end = "UPDATE follows SET ended_at_ms = ?, ended = ? WHERE id = ?";
     conn.prepare_cached(end)?.execute(params![at_ms, text_of(&how), follow.id.as_str()])?;

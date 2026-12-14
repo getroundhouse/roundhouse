@@ -35,7 +35,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
     let input = &tool["inputSchema"];
     assert_eq!(input["required"], json!(["prompt"]));
     let inputs: Vec<&str> = input["properties"].as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(inputs, ["prompt", "files", "repository", "agent", "model", "effort", "mode", "base"]);
+    assert_eq!(inputs, ["prompt", "files", "follow", "repository", "agent", "model", "effort", "mode", "base"]);
     assert_eq!(
         (&input["properties"]["files"]["items"], &input["properties"]["files"]["maxItems"]),
         (&json!({ "type": "string" }), &json!(10))
@@ -49,6 +49,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
         [
             "What the new chat's agent is sent first.",
             "Files in your worktree that the prompt carries, by path.",
+            "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone.",
             "One of this project's repositories, by name, as get_project lists them. Needed only when it has more \
              than one.",
             "The agent the new chat runs.",
@@ -76,6 +77,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     let (asked, paths) = arguments(named.as_object().unwrap()).unwrap();
 
     let expected = StartWorkspace {
+        follow_chat: false,
         prompt: "Fix it".into(),
         attachments: Vec::new(),
         repository: Some("api".into()),

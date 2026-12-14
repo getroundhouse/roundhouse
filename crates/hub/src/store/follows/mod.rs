@@ -10,8 +10,12 @@ use protocol::model::{Follow, FollowEnd, FollowEnded, FollowId};
 use super::{OneValue, Store, StoreError, lock, text_of};
 
 #[cfg(test)]
+mod chat_tests;
+#[cfg(test)]
 mod tests;
 
+pub(super) mod chats;
+pub(super) use chats::ensure_on;
 mod asked;
 pub use asked::FollowAsked;
 mod follow_rows;

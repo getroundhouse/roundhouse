@@ -117,6 +117,8 @@ pub(super) fn called_off(how: FollowEnd) -> &'static str {
         | FollowEnd::Unavailable
         | FollowEnd::PromptTaken
         | FollowEnd::PromptNotTaken
+        | FollowEnd::ChatClosed
+        | FollowEnd::WorkspaceArchived
         | FollowEnd::NotMade
         | FollowEnd::Unknown => "The wait was called off.",
     }
@@ -141,8 +143,11 @@ pub(super) fn how(ended: FollowEnd) -> &'static str {
         FollowEnd::TimedOut => "the requested deadline was reached.",
         FollowEnd::Unavailable => "GitHub is no longer accessible for this wait.",
         // Only a start's follow ends so, and it's never told by its task.
-        FollowEnd::PromptTaken | FollowEnd::PromptNotTaken | FollowEnd::NotMade | FollowEnd::Unknown => {
-            "for a reason only a newer Roundhouse can name."
-        }
+        FollowEnd::PromptTaken
+        | FollowEnd::PromptNotTaken
+        | FollowEnd::ChatClosed
+        | FollowEnd::WorkspaceArchived
+        | FollowEnd::NotMade
+        | FollowEnd::Unknown => "for a reason only a newer Roundhouse can name.",
     }
 }

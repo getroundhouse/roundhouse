@@ -255,6 +255,7 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
         ),
         (
             FollowNews::PromptTaken {
+                chat_follow_id: None,
                 workspace: "w-lisbon".into(),
                 session: "s-lisbon".into(),
                 setup: SetupStatus::Failed { code: Some(1) },
@@ -263,11 +264,17 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
                 "setup": {"state": "failed", "code": 1}}),
         ),
         (
-            FollowNews::PromptDropped { workspace: "w-lisbon".into(), session: None, why: PromptDrop::Archived },
+            FollowNews::PromptDropped {
+                chat_follow_id: None,
+                workspace: "w-lisbon".into(),
+                session: None,
+                why: PromptDrop::Archived,
+            },
             json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "why": "archived"}),
         ),
         (
             FollowNews::SettingsRefused {
+                chat_follow_id: None,
                 workspace: "w-lisbon".into(),
                 session: "s-lisbon".into(),
                 why: "claude doesn't offer gpt-9 in this project".into(),
@@ -276,7 +283,11 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
                 "why": "claude doesn't offer gpt-9 in this project"}),
         ),
         (
-            FollowNews::ChatNotStarted { workspace: "w-lisbon".into(), why: "the store couldn't be written".into() },
+            FollowNews::ChatNotStarted {
+                chat_follow_id: None,
+                workspace: "w-lisbon".into(),
+                why: "the store couldn't be written".into(),
+            },
             json!({"happened": "chat_not_started", "workspace": "w-lisbon", "why": "the store couldn't be written"}),
         ),
         (
@@ -297,6 +308,10 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
     for (news, form) in every {
         keeps_its_form_as_news(news, &form);
     }
+}
+
+#[test]
+fn why_a_start_dropped_its_prompt_keeps_its_form() {
     let drops = [
         (PromptDrop::Archived, "archived"),
         (PromptDrop::ChatClosed, "chat_closed"),
@@ -304,7 +319,12 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
         (PromptDrop::NotTaken, "not_taken"),
     ];
     for (why, name) in drops {
-        let dropped = FollowNews::PromptDropped { workspace: "w-lisbon".into(), session: Some("s-lisbon".into()), why };
+        let dropped = FollowNews::PromptDropped {
+            chat_follow_id: None,
+            workspace: "w-lisbon".into(),
+            session: Some("s-lisbon".into()),
+            why,
+        };
         let form = json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "session": "s-lisbon", "why": name});
         keeps_its_json_form(&form, &dropped);
     }
@@ -334,6 +354,7 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
         (
             json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "session": "s-lisbon", "why": "expired"}),
             FollowNews::PromptDropped {
+                chat_follow_id: None,
                 workspace: "w-lisbon".into(),
                 session: Some("s-lisbon".into()),
                 why: PromptDrop::Unknown,

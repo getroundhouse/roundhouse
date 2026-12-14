@@ -56,7 +56,7 @@ pub enum Changed {
 
 /// Recheck under the same lock as the write. The chat may have closed or its workspace begun archiving
 /// since the tool looked up the chat.
-fn check_agent_target(conn: &Connection, id: &SessionId) -> Result<(), StoreError> {
+pub(in crate::store) fn check_agent_target(conn: &Connection, id: &SessionId) -> Result<(), StoreError> {
     let chat = session_on(conn, id)?.session;
     if chat.is_open() && workspace_on(conn, &chat.workspace_id)?.status == WorkspaceStatus::Ready {
         Ok(())
@@ -93,7 +93,12 @@ impl Store {
 
     /// An agent's message, its files and its receipt must survive a restart together. Recheck that the
     /// chat can still take a message after fetching the files from the sending worker.
-    pub(crate) fn queue_message(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Option<Queuing>, StoreError> {
+    pub(crate) fn queue_message(
+        &self,
+        id: &SessionId,
+        prompt: &QueuedPrompt,
+        follower: Option<&SessionId>,
+    ) -> Result<(Saved, Option<Queuing>), StoreError> {
         use super::super::attachments::{AddedBy, add_on};
 
         let mut conn = lock(&self.writer);
@@ -104,8 +109,13 @@ impl Store {
             add_on(&tx, id, file, AddedBy::Client, now)?;
         }
         let queued = queue_on(&tx, id, prompt, now)?.queuing();
-        self.commit_rpc(tx, || Saved::Message(prompt.client_msg_id.clone()))?;
-        Ok(queued)
+        let message = prompt.client_msg_id.clone();
+        let saved = match follower {
+            Some(caller) => Saved::FollowedMessage(message, super::super::follows::ensure_on(&tx, caller, id, now)?),
+            None => Saved::Message(message),
+        };
+        self.commit_rpc(tx, || saved.clone())?;
+        Ok((saved, queued))
     }
 
     /// Queues `prompt` unless a compaction is queued already.

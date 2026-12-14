@@ -30,6 +30,8 @@ pub(crate) enum Saved {
     Draft,
     Sent(protocol::model::Seq),
     Queued(SessionId),
+    FollowedChat(SessionId, FollowId),
+    FollowedMessage(protocol::model::ClientMessageId, FollowId),
     Message(protocol::model::ClientMessageId),
     Proposal(ProposalId),
     Follow(FollowId),

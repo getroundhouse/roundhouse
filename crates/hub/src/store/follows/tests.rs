@@ -24,7 +24,7 @@ fn follow(id: &str) -> Follow {
     }
 }
 
-fn store_with_two_chats(dir: &std::path::Path) -> Store {
+pub(super) fn store_with_two_chats(dir: &std::path::Path) -> Store {
     let store = store_with_session(dir);
     let mut other = idle_session(1);
     other.session.id = "t".into();

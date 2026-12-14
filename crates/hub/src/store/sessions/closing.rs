@@ -4,10 +4,15 @@ use protocol::model::{AttachmentId, Rev, Session, SessionId};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 use super::super::drafts::forget_drafts;
-use super::super::follows::{Judged, call_off_chat_follows_on};
-use super::super::starts::chat_closed_on;
-use super::super::{Columns, OneValue, Saved, Store, StoreError, current_rev, lock};
+use super::super::follows::{Judged, call_off_chat_follows_on, chats};
+use super::super::{Columns, OneValue, Saved, Store, StoreError, current_rev, lock, starts};
 use super::session_rows::{SessionColumns, session_from_row};
+
+fn chat_closed_on(tx: &rusqlite::Connection, id: &SessionId, at_ms: i64) -> Result<Judged, StoreError> {
+    let mut told = starts::chat_closed_on(tx, id, at_ms)?;
+    told.extend(chats::closed_on(tx, id, at_ms)?);
+    Ok(told)
+}
 
 impl Store {
     /// Closes the session, or opens it again with `None`. Its draft goes as it closes, with any answer being typed, and

@@ -102,12 +102,16 @@ impl Hub {
     }
 
     pub(in crate::hub) async fn announce_chat_of(&self, follow: &Follow) {
-        if let Err(e) = self.announce_session(follow.session_id.clone()).await {
+        self.announce_follows(&follow.session_id).await;
+    }
+
+    pub(in crate::hub) async fn announce_follows(&self, id: &SessionId) {
+        if let Err(e) = self.announce_session(id.clone()).await {
             error!(
-                name: "wait.change_untold",
-                session_id = %follow.session_id,
+                name: "follow.change_untold",
+                session_id = %id,
                 error = %e,
-                "Couldn't announce a change to a chat's wait"
+                "Couldn't announce a change to a chat's follows"
             );
         }
     }
@@ -120,6 +124,7 @@ impl Hub {
             }
             FollowOf::PullRequests(PullRequestFollow { watch: Some(_), .. })
             | FollowOf::Start { .. }
+            | FollowOf::Chat { .. }
             | FollowOf::Unknown => None,
         };
         Ok(WaitAnswer { wait: follow, pull_request })

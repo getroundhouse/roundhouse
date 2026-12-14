@@ -261,8 +261,8 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// When it was archived moves only as archiving is done, and goes only as restoring is. Archiving one an agent
-    /// started before its chat's agent has the prompt ends the follow of its start, which this returns what it told of.
+    /// Archive and restore update the archive time only on success. Archiving ends follows of the
+    /// workspace start and its chats, returning any news the hub needs to deliver.
     pub fn end_move(&self, id: &WorkspaceId, moving: Move, ended: Ended) -> Result<(Workspace, Judged), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -276,6 +276,7 @@ impl Store {
                 )?;
                 if let Some(at_ms) = archived_at {
                     told = archived_on(&tx, id, at_ms)?;
+                    told.extend(super::super::follows::chats::archived_on(&tx, id, at_ms)?);
                 }
             }
             // Only from where the move left it, so nothing else is undone.

@@ -29,7 +29,7 @@ pub(super) fn stopped() -> Value {
         &["already_ended"],
         json!({
             "already_ended":{"type":"boolean"}, "pull_requests":{"type":"array","items":positive()},
-            "until":until(),"workspace":link("workspace"),"affected":nonempty(positive())
+            "until":until(),"workspace":link("workspace"),"chat":link("chat"),"affected":nonempty(positive())
         }),
     );
     receipt(schema)
@@ -39,7 +39,7 @@ pub(in crate::hub::tools::mcp) fn workspace() -> Value {
     receipt(object(&["workspace"], json!({"workspace":link("workspace")})))
 }
 
-fn receipt(mut schema: Value) -> Value {
+pub(super) fn receipt(mut schema: Value) -> Value {
     crate::hub::tools::mcp::schema::require(&mut schema, &["follow_id", "follow_ended"]);
     let fields = &mut schema["properties"];
     fields["follow_id"] = text();

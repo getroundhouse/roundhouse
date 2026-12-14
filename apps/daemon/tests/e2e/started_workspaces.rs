@@ -10,11 +10,11 @@ use protocol::prompt::Prompt;
 
 use crate::attachments::png;
 use crate::support::{
-    TestDaemon, a_sleep_unique_to_this_run, assistant_text, calls, commit_settings, wait_for_pid, wait_for_setup,
-    wait_for_turn_end, wait_until, workspace,
+    TestDaemon, a_sleep_unique_to_this_run, assistant_text, calls, commit_settings, read_all, wait_for_pid,
+    wait_for_setup, wait_for_turn_end, wait_until, workspace,
 };
 
-const START: &str = r#"mcp:start_workspace {"prompt":"attached","files":["shot.png","notes.txt"]}"#;
+const START: &str = r#"mcp:start_workspace {"prompt":"attached","follow":true,"files":["shot.png","notes.txt"]}"#;
 
 /// The prompt waits for the new workspace's setup, so a hub killed while the script runs leaves its files to the next.
 #[test]
@@ -59,6 +59,24 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
         _ => None,
     });
     assert_eq!(carried.unwrap(), ["shot.png", "notes.txt"]);
+    let mut notices = Vec::new();
+    wait_until("the agent to hear about startup and the first turn", || {
+        notices = read_all(&client, &chat.id)
+            .iter()
+            .filter_map(|event| {
+                let EventBody::UserPrompt { from, .. } = &event.body else { return None };
+                protocol::worker::reads::follow_prompt(from)
+            })
+            .collect();
+        notices.len() >= 2
+    });
+    assert_eq!(notices[0]["follow_id"], receipt["follow_id"]);
+    assert_eq!(notices[0]["happened"], "prompt_taken");
+    assert_eq!(notices[0]["follow_ended"], true);
+    assert_eq!(notices[1]["happened"], "turn_ended");
+    assert_eq!(notices[1]["follow_id"], notices[0]["chat_follow_id"]);
+    assert_ne!(notices[1]["follow_id"], receipt["follow_id"]);
+    assert_eq!(notices[1]["follow_ended"], false);
     let folder = PathBuf::from(workspace(&client, &started.id).path.unwrap()).join(".context/attachments");
     assert_eq!(std::fs::read(folder.join("shot.png")).unwrap(), png(300));
     assert_eq!(std::fs::read(folder.join("notes.txt")).unwrap(), b"one\n");

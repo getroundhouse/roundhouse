@@ -109,6 +109,8 @@ impl Hub {
             | Saved::Session(_)
             | Saved::Draft
             | Saved::Sent(_)
+            | Saved::FollowedChat(..)
+            | Saved::FollowedMessage(..)
             | Saved::Message(_)
             | Saved::Queued(_) => Err(crate::error::internal("a client operation on the worker link")),
         }

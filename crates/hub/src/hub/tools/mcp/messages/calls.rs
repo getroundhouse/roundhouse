@@ -47,8 +47,18 @@ pub(in crate::hub::tools::mcp) async fn prompt(
             delivery::queue(caller, &chat, message, operation).await
         })
         .await?;
-    let Saved::Message(id) = saved else { return Err(internal("wrong receipt for a message")) };
-    delivery::report(caller.hub, chat, id).await
+    let (id, follow) = if let Saved::FollowedMessage(id, follow) = saved {
+        (id, Some(follow))
+    } else {
+        let Saved::Message(id) = saved else { return Err(internal("wrong receipt for a message")) };
+        (id, None)
+    };
+    let mut record = delivery::report(caller.hub, chat, id).await?;
+    if let Some(follow) = follow {
+        caller.hub.announce_follows(&caller.session.id).await;
+        record["follow_id"] = json!(follow);
+    }
+    Ok(record)
 }
 
 pub(in crate::hub::tools::mcp) async fn change(
@@ -77,14 +87,14 @@ pub(in crate::hub::tools::mcp) async fn change(
     Ok(json!({"chat":Link::Session(chat).to_string(), "action":action, "status":status(&session)}))
 }
 
-fn chat_link(link: &str) -> Result<SessionId, ApiError> {
+pub(in crate::hub::tools::mcp) fn chat_link(link: &str) -> Result<SessionId, ApiError> {
     let Ok(Link::Session(chat)) = link.parse() else {
         return Err(ApiError::new(ErrorCode::InvalidRequest, "give a chat link from get_workspace or get_chat"));
     };
     Ok(chat)
 }
 
-async fn target(caller: &Caller<'_>, chat: &SessionId) -> Result<(), ApiError> {
+pub(in crate::hub::tools::mcp) async fn target(caller: &Caller<'_>, chat: &SessionId) -> Result<(), ApiError> {
     if *chat == caller.session.id {
         return Err(ApiError::new(ErrorCode::Conflict, "choose another chat"));
     }

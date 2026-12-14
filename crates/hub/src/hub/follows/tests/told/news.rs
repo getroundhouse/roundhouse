@@ -83,6 +83,7 @@ fn started_lisbon(following: &Following) -> (Workspace, Follow) {
         ..protocol::fixtures::start_follow("f-lisbon", "w-lisbon")
     };
     let start = PendingStart {
+        follow_chat: false,
         follow: follow.id.clone(),
         prompt: "Make the build faster".into(),
         files: Vec::new(),

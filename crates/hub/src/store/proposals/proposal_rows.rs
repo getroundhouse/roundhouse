@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::made::Made;
 use super::super::queue::{Queued, queue_on};
-use super::super::{Columns, OneValue, Saved, Store, StoreError, lock};
+use super::super::{Columns, Judged, OneValue, Saved, Store, StoreError, lock};
 use super::proposal_reads::{
     PROPOSAL_WITH_NEWEST, RevisionColumns, proposal_columns, proposal_from_row, proposal_on, revision_from_row,
     with_summaries,
@@ -79,6 +79,19 @@ pub(in super::super) fn take_back_answer_on(
     proposal_on(conn, id)
 }
 
+fn tell_on(tx: &rusqlite::Connection, proposal: &Proposal) -> Result<Judged, StoreError> {
+    use super::super::follows::chats::{inform_on, preview};
+    inform_on(tx, &proposal.session_id, || {
+        let (title, omitted_chars) = preview(&proposal.current.proposed.title);
+        Ok(protocol::model::ChatNews::Proposed {
+            proposal: proposal.id.clone(),
+            revision: proposal.current.number,
+            title,
+            omitted_chars,
+        })
+    })
+}
+
 impl Store {
     pub fn proposal_asked(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<Proposal>, StoreError> {
         let conn = lock(&self.reader);
@@ -93,7 +106,7 @@ impl Store {
     }
 
     /// Records the proposal, or returns the one its session's ask with `key` made already.
-    pub fn insert_proposal(&self, proposal: &Proposal, key: &AskKey) -> Result<Made<Proposal>, StoreError> {
+    pub fn insert_proposal(&self, proposal: &Proposal, key: &AskKey) -> Result<(Made<Proposal>, Judged), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let earlier = tx
@@ -104,7 +117,7 @@ impl Store {
             )
             .optional()?;
         if let Some(earlier) = earlier {
-            return Ok(Made::Earlier(proposal_on(&tx, &earlier.into())?));
+            return Ok((Made::Earlier(proposal_on(&tx, &earlier.into())?), Judged::default()));
         }
         tx.execute(
             "INSERT INTO proposals (id, workspace_id, session_id, ask_key, created_at_ms) VALUES (?, ?, ?, ?, ?)",
@@ -130,8 +143,9 @@ impl Store {
             ],
         )?;
         let made = proposal_on(&tx, &proposal.id)?;
+        let told = tell_on(&tx, &made)?;
         self.commit_rpc(tx, || Saved::Proposal(proposal.id.clone()))?;
-        Ok(Made::New(made))
+        Ok((Made::New(made), told))
     }
 
     /// Puts the prompt that tells its agent in its chat's queue in the same commit, so no answer is kept without it.
@@ -193,7 +207,7 @@ impl Store {
         id: &ProposalId,
         revision: &NewRevision,
         key: &AskKey,
-    ) -> Result<Revising, StoreError> {
+    ) -> Result<(Revising, Judged), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let earlier = proposal_on(&tx, id)?;
@@ -205,10 +219,10 @@ impl Store {
             )
             .optional()?;
         if asked.is_some() {
-            return Ok(Revising::Wrote(Made::Earlier(earlier)));
+            return Ok((Revising::Wrote(Made::Earlier(earlier)), Judged::default()));
         }
         if earlier.withdrawn.is_some() {
-            return Ok(Revising::Withdrawn(earlier));
+            return Ok((Revising::Withdrawn(earlier), Judged::default()));
         }
         tx.execute(
             "INSERT INTO proposal_revisions (proposal_id, number, call, proposed, made_at_ms, images, changed, ask_key)
@@ -225,8 +239,9 @@ impl Store {
             ],
         )?;
         let made = proposal_on(&tx, id)?;
+        let told = tell_on(&tx, &made)?;
         self.commit_rpc(tx, || Saved::Proposal(id.clone()))?;
-        Ok(Revising::Wrote(Made::New(made)))
+        Ok((Revising::Wrote(Made::New(made)), told))
     }
 
     /// Withdraws the proposal, unless it's withdrawn already or the person has chosen in its newest revision.

@@ -31,6 +31,9 @@ impl From<SessionStatus> for StatusChange {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionChange {
+    /// Facts about a turn that the end event alone cannot supply.
+    pub stopped_by: Option<protocol::model::StoppedBy>,
+    pub request_error: Option<String>,
     pub status: Option<StatusChange>,
     pub queue_held: Option<bool>,
     /// The number is the last recorded from that worker.

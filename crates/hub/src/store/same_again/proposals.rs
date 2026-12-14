@@ -12,7 +12,7 @@ pub(super) fn proposal(store: &Store) -> Rev {
 /// Makes the proposal `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn propose(store: &Store) -> Said {
     let (Made::New(proposal) | Made::Earlier(proposal)) =
-        store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
+        store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0;
     Said::record(&proposal)
 }
 
@@ -39,7 +39,7 @@ pub(super) fn revise(store: &Store) -> Said {
     let proposed = fixtures::proposal("p").current.proposed;
     let revision =
         NewRevision { changed: "Dropped B.".into(), call: None, proposed, made_at_ms: 6, images: Vec::new() };
-    match store.revise_proposal(&"p".into(), &revision, &"k2".into()).unwrap() {
+    match store.revise_proposal(&"p".into(), &revision, &"k2".into()).unwrap().0 {
         Revising::Wrote(Made::New(proposal) | Made::Earlier(proposal)) => Said::record(&proposal),
         Revising::Withdrawn(_) => panic!("not revised"),
     }

@@ -182,7 +182,9 @@ impl Store {
             return Ok(Appended::already_recorded(event));
         }
         let ts_ms = self.clock.now_ms();
-        let appended = append_in(&tx, session_id, Recording { ts_ms, run, body, raw, client_msg_id, change })?;
+        let news = super::news::Change::of(change.as_ref());
+        let mut appended = append_in(&tx, session_id, Recording { ts_ms, run, body, raw, client_msg_id, change })?;
+        news.tell(&tx, &mut appended)?;
         if client_msg_id.is_some() {
             self.commit_rpc(tx, || super::super::Saved::Sent(appended.event.seq))?;
         } else if matches!(body, EventBody::AgentMode { .. }) {

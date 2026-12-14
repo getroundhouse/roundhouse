@@ -37,6 +37,10 @@ const NEW_WORKSPACE_PROMPT: &str = "When the sidebar is narrow, the PR badge run
 
 const HUB_LOG: &str = "INFO hub: listening\nWARN layout: row fir overflows by 4 px\n";
 
+const fn chat(name: &'static str, hub: fn() -> TestHub) -> Screen {
+    Screen { name, hub: Some(hub), frame: CHAT, steps: &[Step::Select(FOCUS)] }
+}
+
 pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "first-run", hub: Some(TestHub::new), frame: Frame::Layout, steps: &[] },
     Screen {
@@ -96,37 +100,14 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS)],
     },
     Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
-    Screen { name: "started-chat", hub: Some(super::worlds::chat_start), frame: CHAT, steps: &[Step::Select(FOCUS)] },
-    Screen {
-        name: "message-chat",
-        hub: Some(|| super::worlds::workspace_start(test_hub::starts::messaging)),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "starting-workspace",
-        hub: Some(|| super::worlds::workspace_start(test_hub::starts::starting)),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "started-workspace",
-        hub: Some(|| super::worlds::workspace_start(test_hub::starts::delivered)),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "workspace-start-chat-closed",
-        hub: Some(|| super::worlds::workspace_start(test_hub::starts::closed)),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
-    Screen {
-        name: "workspace-not-created",
-        hub: Some(|| super::worlds::workspace_start(test_hub::starts::not_made)),
-        frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
-    },
+    chat("started-chat", super::worlds::chat_start),
+    chat("message-chat", || super::worlds::workspace_start(test_hub::starts::messaging)),
+    chat("following-chat", || super::worlds::workspace_start(test_hub::starts::following_chat)),
+    chat("stopped-following-chat", || super::worlds::workspace_start(test_hub::starts::stopped_following_chat)),
+    chat("starting-workspace", || super::worlds::workspace_start(test_hub::starts::starting)),
+    chat("started-workspace", || super::worlds::workspace_start(test_hub::starts::delivered)),
+    chat("workspace-start-chat-closed", || super::worlds::workspace_start(test_hub::starts::closed)),
+    chat("workspace-not-created", || super::worlds::workspace_start(test_hub::starts::not_made)),
     Screen {
         name: "queued-workspace-start",
         hub: Some(super::worlds::start_queued),

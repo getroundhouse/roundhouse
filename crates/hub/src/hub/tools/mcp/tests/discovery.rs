@@ -15,13 +15,9 @@ async fn the_tools_listed_are_the_ones_it_answers() {
     let discover_without =
         answered(&server, &headers("server/discover", None), &request("server/discover", &json!({}))).await;
 
-    let names = |answer: &Answer| {
-        let tools = answer.to_json()["result"]["tools"].clone();
-        let tools = tools.as_array().cloned().unwrap_or_default();
-        tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
-    };
     let all = [
         pull_requests::READ,
+        follows::CHAT,
         follows::FOLLOW,
         follows::STOP,
         diff_comments::NAME,
@@ -50,6 +46,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
     let tools = answer.to_json()["result"]["tools"].clone();
     for tool in tools.as_array().unwrap() {
         let changes = [
+            follows::CHAT,
             follows::FOLLOW,
             follows::STOP,
             proposals::PROPOSE,
@@ -87,4 +84,10 @@ async fn each_roundhouse_tool_has_an_output_schema_and_both_versions_agree_on_sh
             }
         }
     }
+}
+
+fn names(answer: &Answer) -> Vec<String> {
+    let tools = answer.to_json()["result"]["tools"].clone();
+    let tools = tools.as_array().cloned().unwrap_or_default();
+    tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
 }

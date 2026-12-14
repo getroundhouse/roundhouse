@@ -59,7 +59,7 @@ fn a_group_whose_line_goes_and_comes_back_starts_closed() {
     work.push(Work::Follow(crate::transcript::OpenFollow {
         follow: protocol::fixtures::pull_request_wait("first"),
         read: None,
-        start: None,
+        destination: None,
     }));
     let mut folds = opened(&[AGENTS, COMMANDS, Group::Follows]);
     let is_open = |folds: &Folds, group: Group| folds.is_open(&group.key(), Fold::Tasks);

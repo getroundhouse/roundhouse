@@ -59,6 +59,16 @@ impl Shared {
         }
     }
 
+    pub(super) fn open_button(&self, chip: &client_ui::LiveChip, id: ElementId) -> look::Button {
+        let open = super::line::open_button(id);
+        let Some(target) = chip.destination().cloned() else { return open.off(true) };
+        let go = self.go_to();
+        open.on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            go(target.clone(), cx);
+        })
+    }
+
     pub(super) fn chip(&self, live: &client_ui::LiveChip, id: ElementId) -> look::Chip {
         live.chip(id, self.go_to()).marks_painted_by(&self.moving)
     }

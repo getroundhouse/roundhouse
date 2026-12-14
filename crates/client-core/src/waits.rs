@@ -145,8 +145,13 @@ pub fn why_it_ended(how: FollowEnd) -> &'static str {
         FollowEnd::Cancelled => "Called off",
         FollowEnd::CalledOffByPerson => "Stopped",
         FollowEnd::Replaced => "Replaced by another wait",
-        // Only a start's follow ends so, and it's never told by its task, whose ends these name.
-        FollowEnd::PromptTaken | FollowEnd::PromptNotTaken | FollowEnd::NotMade | FollowEnd::Unknown => "Ended",
+        // Follows of chats and workspace starts never report their ends through a task.
+        FollowEnd::PromptTaken
+        | FollowEnd::PromptNotTaken
+        | FollowEnd::ChatClosed
+        | FollowEnd::WorkspaceArchived
+        | FollowEnd::NotMade
+        | FollowEnd::Unknown => "Ended",
     }
 }
 

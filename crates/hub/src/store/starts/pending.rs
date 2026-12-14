@@ -13,6 +13,8 @@ use super::super::{OneValue, StoreError};
 /// What an agent's start makes once its workspace is ready, and sends once its setup has ended.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PendingStart {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow_chat: bool,
     /// The asking chat's follow of the start, which the prompt is sent under.
     pub follow: FollowId,
     pub prompt: String,

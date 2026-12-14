@@ -23,7 +23,7 @@ use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
-use crate::transcript::{AtWork, IdleCache, Model, ProposalCall};
+use crate::transcript::{AtWork, Directed, DirectedKind, IdleCache, Model, ProposalCall};
 
 /// A result follows its call within a few events. One further away is drawn where it is.
 pub(crate) const NEAR: usize = 64;
@@ -264,16 +264,18 @@ impl BlockAround {
         let (reply, subagent, names, proposal) = match block {
             ContentBlock::Call { id, .. } => {
                 let recorded = Recorded::of(block);
-                directed = match recorded.and_then(|call| call.message_to()) {
-                    Some(chat) => m.live_chip(seq, Some(id), &Subject::Chat(chat)).map(|chip| {
-                        crate::transcript::Directed { chip, kind: crate::transcript::DirectedKind::Message }
-                    }),
+                let reply = Reply::to(log, m, seq, id);
+                let target = recorded.and_then(|call| call.chat_action(reply.result().and_then(Answer::success)));
+                directed = match target {
+                    Some((chat, action)) => m
+                        .live_chip(seq, Some(id), &Subject::Chat(chat))
+                        .map(|chip| Directed { chip, kind: DirectedKind::Chat(action) }),
                     None => m.starts.get(id).cloned(),
                 };
                 let hands_off = recorded.is_some_and(|call| call.hands_off());
                 let subagent = hands_off.then(|| Subagent::read(log, m, seq, id, open, opening));
                 let names = recorded.and_then(|call| Names::read(m, call));
-                (Reply::to(log, m, seq, id), subagent, names, m.proposals.get(id).cloned())
+                (reply, subagent, names, m.proposals.get(id).cloned())
             }
             ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m), None, None, None),
             ContentBlock::CallResult { .. }
