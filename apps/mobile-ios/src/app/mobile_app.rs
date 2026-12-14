@@ -130,8 +130,9 @@ impl MobileApp {
         });
         let activation = cx.observe_window_activation(window, Self::activation);
         // Not whether it's active, which it also stops being under Control Center, or iOS asking for the microphone.
-        let visibility = window.observe_window_visibility(|visibility, _, cx| {
+        let visibility = cx.observe_window_visibility(window, |app: &mut Self, visibility, _, cx| {
             crate::dictating::in_front(visibility.is_visible(), cx);
+            app.say_in_use(visibility.is_visible(), cx);
         });
         let [model, progress, waiting] = crate::dictating::redraw(cx);
         let redraw = [settings::redraw(cx), model, progress, waiting];
@@ -213,6 +214,15 @@ impl MobileApp {
             for followed in self.followed.values() {
                 followed.link.update(cx, HubLink::connect_now);
             }
+        }
+    }
+
+    /// While it's on screen, since a hub that updates itself waits until nobody could be working in the app. Off
+    /// screen, iOS soon suspends it, which may be before this is sent, so the hub hears it then only once the
+    /// connection goes.
+    fn say_in_use(&self, on_screen: bool, cx: &App) {
+        for followed in self.followed.values() {
+            followed.link.read(cx).hub().set_in_use(on_screen);
         }
     }
 

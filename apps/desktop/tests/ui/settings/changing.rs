@@ -220,6 +220,8 @@ const SKIP_SAFETY_CHECKS: &str = "Skip Claude's safety checks";
 
 const BROWSER: &str = "Let agents use a browser";
 
+const UPDATE_AUTOMATICALLY: &str = "Update automatically";
+
 fn switch(ui: &mut Ui<'_>, name: &str) -> (bool, bool) {
     let switch = &ui.labelled(name)[0];
     (switch.checked() == Some(true), switch.disabled() != Some(true))
@@ -274,7 +276,7 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
 }
 
 #[gpui_kit::test]
-fn a_hub_that_cant_run_a_browser_has_no_switch_for_one(cx: &mut TestAppContext) {
+fn a_hub_that_cant_run_a_browser_or_doesnt_update_itself_has_no_switch_for_either(cx: &mut TestAppContext) {
     let hub = TestHub::builder().runs_no_browser().build();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
@@ -283,4 +285,24 @@ fn a_hub_that_cant_run_a_browser_has_no_switch_for_one(cx: &mut TestAppContext) 
     ui.wait("the hub's settings to show", |ui| keep_awake_switch(ui) == (true, true));
 
     assert!(ui.labelled(BROWSER).is_empty(), "no switch for a hub that can't run a browser");
+    assert!(ui.labelled(UPDATE_AUTOMATICALLY).is_empty(), "no switch for a hub that doesn't update itself");
+}
+
+#[gpui_kit::test]
+fn a_hub_that_updates_itself_shows_it_does_until_its_switch_turns_that_off(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
+    let asked = hub.asked();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-hub-general");
+    ui.wait("the switch to show the hub updates itself", |ui| {
+        !ui.labelled(UPDATE_AUTOMATICALLY).is_empty() && switch(ui, UPDATE_AUTOMATICALLY) == (true, true)
+    });
+
+    ui.click_label(UPDATE_AUTOMATICALLY);
+
+    let configured = || asked.last("hub_configure")?.get("auto_update")?.as_bool();
+    ui.wait("the hub to be told to stop updating itself", |_| configured() == Some(false));
+    ui.wait("the switch to show off", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (false, true));
+    assert_eq!(keep_awake_switch(&mut ui), (true, true), "Keep awake is left as it was");
 }

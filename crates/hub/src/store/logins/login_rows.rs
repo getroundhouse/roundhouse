@@ -167,7 +167,7 @@ impl Store {
                 params![text_of(&agent), id.as_str()],
             )?;
             let defaults =
-                if first > 0 { Some(super::super::hub_settings::hub_settings(tx, self.browser)?) } else { None };
+                if first > 0 { Some(super::super::hub_settings::hub_settings(tx)?) } else { None };
             Ok(Connected { account: record, replaced: replaced.as_deref().and_then(LoginFile::parse), defaults })
         })
     }

@@ -108,7 +108,7 @@ impl Store {
         }
         let project = project(&tx, project_id)?;
         let repositories = project_repositories(&tx, project_id)?;
-        let settings = hub_settings(&tx, self.browser)?;
+        let settings = hub_settings(&tx)?;
         self.commit_rpc(tx, || Saved::Added(project_id.clone()))?;
         Ok(AddedProject { project, repositories, settings })
     }

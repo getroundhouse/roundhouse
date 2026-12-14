@@ -48,7 +48,7 @@ async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
         ..Script::default()
     };
     let github = StandIn::with(script).await;
-    let hub = hub_without_account(dir.path(), github.api(), Timers::FOR_TESTS);
+    let hub = hub_without_account(dir.path(), github.api(), &Timers::FOR_TESTS);
     let selection = pull_requests_of(&pull_request_wait("a")).watch.clone().unwrap().requested;
 
     let as_nobody = hub.read_remote_for_agent(&"w".into(), selection.clone()).await.map(|read| read.0);

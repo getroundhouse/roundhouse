@@ -44,6 +44,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
                 allow_asked_in_full_access: Some(true),
                 browser_on: Some(false),
                 computer_on: None,
+                auto_update: None,
                 github: None,
                 rev: Rev::new(4),
             }),

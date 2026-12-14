@@ -48,8 +48,7 @@ impl Hub {
     ) -> Result<HubSettings, ApiError> {
         let (logins, chosen, clock) = (Arc::clone(&self.github_logins), asked.account, self.clock().clone());
         let settings = off_thread(move || logins.set_default(chosen.as_ref(), clock.now_ms())).await?;
-        self.notify(HubNotice::HubSettings(settings.clone()));
-        Ok(settings)
+        Ok(self.tell_settings(settings))
     }
 
     /// Makes the GitHub logins' files and the GitHub accounts agree, then reads `gh` while an account holds its login,

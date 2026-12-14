@@ -23,7 +23,7 @@ use super::observations::Observations;
 use super::parts::HubParts;
 use super::updates::Updates;
 use crate::attachment_files::{AttachmentFiles, AttachmentsInMemory};
-use crate::browser_sessions::{BrowserSessions, HubBrowser, HubChrome};
+use crate::browser_sessions::{BrowserSessions, HubChrome};
 use crate::cache_file::CacheFile;
 use crate::clock::Clock;
 use crate::gh::Gh;
@@ -77,8 +77,7 @@ pub struct FilesInMemory {
 
 impl Hub {
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
-        let browser = HubBrowser::of(config.browser.as_ref());
-        let store = Arc::new(Store::in_memory(config.clock, config.database.as_deref(), browser)?);
+        let store = Arc::new(Store::in_memory(config.clock, config.database.as_deref())?);
         let file = Arc::new(CacheFile::in_memory_alone());
         let started_at_ms = store.clock().now_ms();
         let observations = Arc::new(Observations::open(Arc::clone(&file), &store));

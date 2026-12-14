@@ -2,6 +2,9 @@ pub(crate) use carrying_on::{Asked, Disconnected, LeftAtWork, NextAsk};
 pub(crate) use feed::Notices;
 pub(crate) use followers::{Followed, Following};
 pub(crate) use terminals::Watcher;
+#[cfg(test)]
+pub(crate) use updates::ClientsInUse;
+pub(crate) use updates::InUse;
 pub use updates::UpdateFeed;
 
 mod accounts;

@@ -22,8 +22,8 @@ pub(super) const NOT_ON_WINDOWS: &str = "installing a hub as a service isn't bui
 /// A hub the app started on that data directory is stopped only once the service is defined, so the app starts no
 /// other in its place. Only the system folder's copy of the build, and defining and starting the service, are done as
 /// the administrator. What it asks of the user's hub, and what it makes in their data directory, it does as them, so
-/// nothing there is root's.
-pub(crate) fn install(named: Option<&str>) -> anyhow::Result<()> {
+/// nothing there is root's. `auto_update` changes whether the hub updates itself, and `None` leaves it as it was.
+pub(crate) fn install(named: Option<&str>, auto_update: Option<bool>) -> anyhow::Result<()> {
     let system = SystemFolder::of_this_machine().context(NOT_ON_WINDOWS)?;
     anyhow::ensure!(service_user::is_administrator(), "registering a service takes an administrator. Run it with sudo");
     make_for_everyone();
@@ -57,6 +57,7 @@ pub(crate) fn install(named: Option<&str>) -> anyhow::Result<()> {
     stop_the_apps_hub(&as_user)?;
     manager::start()?;
     let status = answered(&as_user, &paths.log).context("waiting for the service's hub to start")?;
+    let updates = auto_update.map(|on| as_user.auto_update(on)).transpose().context("setting --auto-update")?;
     if stays {
         println!(
             "installed the service again, running as {user}, and left its hub on the build it was on, which is newer \
@@ -67,6 +68,9 @@ pub(crate) fn install(named: Option<&str>) -> anyhow::Result<()> {
         println!("installed build {} as a service, running as {user}, which started its hub", build.version());
     }
     println!("pid {}  version {}", status.pid, status.hub_version);
+    if let Some(updates) = updates {
+        println!("{}", updating(updates));
+    }
     println!("its log is {}", paths.log.display());
     println!("roundhouse is a command for every user here, at {}", command.display());
     println!("pair a device with it: {}", to_pair(&user, by_sudo.as_deref()));
@@ -204,6 +208,18 @@ fn is_the_services(start: HubStart) -> bool {
     start == HubStart::AsService
 }
 
+/// What the hub says of updating itself once `--auto-update` has asked it to change.
+fn updating(updates: Option<bool>) -> &'static str {
+    match updates {
+        Some(true) => "it updates itself once nobody is using a client of it",
+        Some(false) => "it waits to be updated, rather than updating itself",
+        None => {
+            "--auto-update changed nothing, since the hub doesn't read the update feed, as a build that isn't a \
+             release doesn't"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,6 +287,13 @@ mod tests {
         let current = paths.service_current();
         assert_eq!(runs(&plain), current.join("roundhoused"));
         assert_eq!(runs(&bundle), current.join("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub"));
+    }
+
+    #[test]
+    fn install_says_what_auto_update_left_the_hub_doing_and_why_a_hub_that_reads_no_feed_was_left_alone() {
+        assert_eq!(updating(Some(true)), "it updates itself once nobody is using a client of it");
+        assert_eq!(updating(Some(false)), "it waits to be updated, rather than updating itself");
+        assert!(updating(None).contains("doesn't read the update feed"), "{}", updating(None));
     }
 
     #[test]

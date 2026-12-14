@@ -11,9 +11,21 @@ use super::reading::fetch_archive;
 use crate::hub::Hub;
 use crate::hub::observations::ReleaseOffered;
 
+/// Who started an update, which its log says.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum StartedBy {
+    Client,
+    /// The hub, once no client of it was in use.
+    Itself,
+}
+
 impl Hub {
     /// Answers once the update has started. It goes on after, and the hub's record says how it's going.
     pub(crate) async fn update_to(self: &Arc<Self>, version: String) -> Result<(), ApiError> {
+        self.start_updating(version, StartedBy::Client).await
+    }
+
+    pub(super) async fn start_updating(self: &Arc<Self>, version: String, by: StartedBy) -> Result<(), ApiError> {
         let Some(source) = self.updates.source().cloned() else {
             let why = "this hub doesn't read the update feed, so it isn't updated from here. Only a release of a hub \
                 installed as a service is";
@@ -25,7 +37,7 @@ impl Hub {
         else {
             return Ok(());
         };
-        info!(name: "update.started", from = source.running, to = %version, "Updating the hub, as a client asked");
+        info!(name: "update.started", from = source.running, to = %version, ?by, "Updating the hub");
         tokio::spawn(Arc::clone(self).update(source, version, archive));
         Ok(())
     }

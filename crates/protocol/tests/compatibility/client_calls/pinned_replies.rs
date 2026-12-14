@@ -23,8 +23,9 @@ pinned! {
     "client_calls/session_requests.rs" => [TranscriptGroups(_), Preview(_)],
     "client_calls/devices.rs" => [Devices(_), Pairing(_), Device(_)],
     "client_calls/projects.rs" => [ProjectFolder(_), ProjectAddition(_), BuildLog(_)],
+    "client_calls/hub_settings.rs" => [HubSettings(_)],
     "client_calls/replies.rs" => [
-        Hello(_), Ok, HubStatus(_), HubSettings(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Repos(_),
+        Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Repos(_),
         Agents(_), Workspace(_), Workspaces(_), GitStatus(_), GitDiff(_), SetupLog(_), PullRequest(_),
         Comment(_), Comments(_), Session(_), Sessions(_), Events(_), PlacedEvents(_),
         Prompts(_), Compactions(_), Found(_), PromptRecorded(_), Attachment(_), AttachmentData(_),

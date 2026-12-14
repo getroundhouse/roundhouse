@@ -168,7 +168,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
         left_alone.map(|row| stored(&conn, row))
     };
 
-    let store = Store::open(&path, &backups, crate::browser_sessions::HubBrowser::CantRun).unwrap();
+    let store = Store::open(&path, &backups).unwrap();
 
     let workspace = store.get_workspace(&"w".into()).unwrap();
     assert_eq!((workspace.title.as_deref(), workspace.title_source), (Some("Login bug"), TitleSource::ByHand));

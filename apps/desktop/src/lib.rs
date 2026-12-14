@@ -29,6 +29,7 @@ mod haptics;
 mod home;
 pub mod image_diff;
 mod keys;
+pub mod last_input;
 mod limits;
 mod log;
 mod long_lines;

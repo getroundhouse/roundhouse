@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use super::Hub;
@@ -14,6 +14,19 @@ impl Hub {
         self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
+    }
+
+    /// What a client sees of them, as the hub lists them, tells of a change or answers with them: no switch for what
+    /// this hub can't do, which is run a browser where Chrome for Testing has no build for its machine, or update
+    /// itself where it doesn't read the update feed. What's stored stays, for a hub that can.
+    pub(crate) fn as_clients_see(&self, settings: HubSettings) -> HubSettings {
+        let runs_a_browser = self.browser.can_run() == HubBrowser::CanRun;
+        let updates_itself = self.updates.updates_itself();
+        HubSettings {
+            browser_on: settings.browser_on.filter(|_| runs_a_browser),
+            auto_update: settings.auto_update.filter(|_| updates_itself),
+            ..settings
+        }
     }
 
     pub(crate) fn allows_asked_in_full_access(&self) -> bool {
@@ -31,21 +44,30 @@ impl Hub {
         if change.browser_on == Some(true) && self.browser.can_run() == HubBrowser::CantRun {
             return Err(ApiError::new(ErrorCode::Unavailable, "Chrome for Testing has no build for the hub's machine"));
         }
+        if change.auto_update.is_some() && !self.updates.updates_itself() {
+            let why = "only a hub installed as a service updates itself, as it alone reads the update feed";
+            return Err(ApiError::new(ErrorCode::Unavailable, why));
+        }
         let _in_order = self.configuring.lock().await;
+        let turns_on_updating_itself = change.auto_update == Some(true);
         let settings = self.blocking(move |store| store.change_hub_settings(&change)).await?;
         self.carry_out(&settings);
-        self.notify(HubNotice::HubSettings(settings.clone()));
-        Ok(settings)
+        let seen = self.tell_settings(settings);
+        if turns_on_updating_itself {
+            self.updates.clients.look_again();
+        }
+        Ok(seen)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use protocol::client::HubNotice;
     use protocol::model::HubSettingsChange;
 
     use crate::browser_sessions::BrowserError;
     use crate::browser_sessions::tests::stand_in::with_a_stand_in;
-    use crate::hub::tests::{hub_in, hub_in_again};
+    use crate::hub::tests::{hub_in, hub_in_again, hub_running_no_browser};
 
     fn browser(on: bool) -> HubSettingsChange {
         HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
@@ -80,5 +102,31 @@ mod tests {
         assert_eq!(same.tab, opened.tab, "changing another setting left the browser as it was");
         assert!(restarted.is_ok(), "{restarted:?}");
         assert!(matches!(refused, Err(BrowserError::Off)), "{refused:?}");
+    }
+
+    /// Whatever it kept, as a hub moved to a machine Chrome for Testing has no build for would have, and whether it
+    /// would update itself, where it doesn't read the update feed, as one a client started doesn't.
+    #[tokio::test]
+    async fn a_hub_says_nothing_of_a_browser_it_cant_run_or_of_updating_itself_where_it_doesnt_whatever_it_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_running_no_browser(dir.path());
+        hub.store.change_hub_settings(&browser(true)).unwrap();
+        let mut feed = hub.subscribe_feed();
+
+        let answered = hub.hub_configure(HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() });
+        let answered = answered.await.unwrap();
+        let listed = hub.records_list().await.unwrap().hub_settings.unwrap();
+        let told = std::sync::Arc::unwrap_or_clone(feed.try_recv().unwrap());
+
+        let HubNotice::HubSettings(told) = told else { panic!("{told:?}") };
+        let kept = hub.store.hub_settings().unwrap();
+        assert_eq!((kept.browser_on, kept.auto_update), (Some(true), Some(true)), "what's stored stays");
+        assert_eq!([answered.browser_on, listed.browser_on, told.browser_on], [None; 3]);
+        assert_eq!([answered.auto_update, listed.auto_update, told.auto_update], [None; 3]);
+        assert_eq!(
+            [answered.keep_awake, listed.keep_awake, told.keep_awake],
+            [false; 3],
+            "the others say what they are"
+        );
     }
 }

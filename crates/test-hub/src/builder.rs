@@ -46,25 +46,32 @@ const NO_GITHUB: &str = "http://127.0.0.1:9";
 pub struct HubBuild {
     pub version: &'static str,
     pub number: u64,
-    pub on_demand: bool,
+    pub start: HubStart,
     pub keeps_workers: bool,
 }
 
 impl Default for HubBuild {
     fn default() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, on_demand: false, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::ByHand, keeps_workers: true }
     }
 }
 
 impl HubBuild {
     /// Simulates an older hub build from before worker keep-alive.
     pub const fn older(version: &'static str, number: u64, on_demand: bool) -> Self {
-        Self { version, number, on_demand, keeps_workers: false }
+        let start = if on_demand { HubStart::OnDemand } else { HubStart::ByHand };
+        Self { version, number, start, keeps_workers: false }
     }
 
     /// The default test build started on demand by the app.
     pub const fn on_demand() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, on_demand: true, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::OnDemand, keeps_workers: true }
+    }
+
+    /// The default test build installed as a service, which updates itself, so its settings have a switch for that. It
+    /// reads no update feed, so it never finds a release by itself.
+    pub const fn as_service() -> Self {
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::AsService, keeps_workers: true }
     }
 }
 
@@ -166,6 +173,9 @@ impl TestHubBuilder {
         );
         let files = config.files.clone();
         let hub = runtime::block_on(Hub::in_memory(config)).unwrap();
+        if self.build.start == HubStart::AsService {
+            hub.says_it_updates_itself();
+        }
         let credential_notices = {
             let _entered = runtime::handle().enter();
             hub.spawn_credential_notices()
@@ -218,7 +228,7 @@ fn build_hub_config(
         clock,
         database: hub::store::migrated_for_memory().map(Path::to_path_buf),
         agents,
-        start: if hub_build.on_demand { HubStart::OnDemand } else { HubStart::ByHand },
+        start: hub_build.start,
         keeps_workers: hub_build.keeps_workers,
         timers: Timers::FOR_TESTS,
         provider: local,

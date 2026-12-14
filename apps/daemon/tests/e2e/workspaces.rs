@@ -224,7 +224,7 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
     assert_eq!(started_on, [made.instance_id.to_string()]);
     daemon.kill_hub();
     let paths = daemon.paths();
-    let store = hub::store::Store::open(&paths.database, &paths.backups_dir, hub::HubBrowser::CantRun).unwrap();
+    let store = hub::store::Store::open(&paths.database, &paths.backups_dir).unwrap();
     let recorded: Vec<_> = store.recorded_instances().unwrap().into_iter().map(|i| (i.id, i.stage)).collect();
     assert_eq!(recorded, [(made.instance_id, hub::store::InstanceStage::Ready)]);
 }

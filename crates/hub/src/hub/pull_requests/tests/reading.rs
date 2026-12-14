@@ -40,7 +40,7 @@ fn counts(own: &OwnPullRequest) -> CheckCounts {
 #[tokio::test]
 async fn an_agent_asking_again_soon_after_a_read_waits_for_its_own_read() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), SPACED).await;
+    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), &SPACED).await;
     pull_requests.set(7, PullRequestState::Open);
     let first_at = tokio::time::Instant::now();
     hub.pull_request_for_agent(&"w".into()).await.unwrap();
@@ -85,7 +85,7 @@ async fn an_agent_is_refused_the_part_of_githubs_limit_kept_for_everything_else(
 #[tokio::test]
 async fn a_branch_moving_reads_again_no_sooner_than_an_agent_asking_would() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), SPACED).await;
+    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), &SPACED).await;
     pull_requests.set(7, PullRequestState::Open);
     let moved_at = tokio::time::Instant::now();
     hub.workspace_pull_request("w".into()).await.unwrap();
@@ -175,7 +175,7 @@ async fn with_no_account_to_read_as_a_workspace_with_nothing_known_has_none() {
     let pull_requests = github::PullRequests::default();
     let script = github::Script { pull_requests: Some(pull_requests.clone()), ..github::Script::default() };
     let github = github::StandIn::with(script).await;
-    let hub = hub_without_account(dir.path(), github.api(), Timers::FOR_TESTS);
+    let hub = hub_without_account(dir.path(), github.api(), &Timers::FOR_TESTS);
     hub.branches_known(&"w".into(), pushed("head-7", "head-7", (0, 0))).await;
     pull_requests.set(7, PullRequestState::Open);
 
@@ -292,7 +292,7 @@ async fn a_follow_on_a_stack_under_the_workspaces_pull_request_ends_with_its_rea
 #[tokio::test]
 async fn a_client_asking_just_after_a_read_is_answered_from_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, github) = hub_on_github_timed(dir.path(), CLIENTS_TAKE_A_READ).await;
+    let (hub, pull_requests, github) = hub_on_github_timed(dir.path(), &CLIENTS_TAKE_A_READ).await;
     pull_requests.set(7, PullRequestState::Open);
     hub.workspace_pull_request("w".into()).await.unwrap();
     let a_read = queries(&github).len();
@@ -312,7 +312,7 @@ async fn a_client_asking_just_after_a_read_is_answered_from_it() {
 #[tokio::test]
 async fn a_turn_ending_just_after_a_read_reads_again() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), CLIENTS_TAKE_A_READ).await;
+    let (hub, pull_requests, _github) = hub_on_github_timed(dir.path(), &CLIENTS_TAKE_A_READ).await;
     pull_requests.set(7, PullRequestState::Open);
     hub.workspace_pull_request("w".into()).await.unwrap();
     pull_requests.set(7, PullRequestState::Passed);

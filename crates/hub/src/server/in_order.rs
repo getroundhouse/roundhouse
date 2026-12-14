@@ -1,5 +1,6 @@
 //! What's pressed and new sizes go on to the terminal's worker before the next request is read, and a save of a tool
-//! server is under way before then, so a cancel sent after it finds it.
+//! server is under way before then, so a cancel sent after it finds it. Whether a client is in use is taken in turn
+//! too, so the last it said holds.
 
 use std::sync::Arc;
 
@@ -39,6 +40,10 @@ pub(super) async fn in_order(
         Ok(ClientRequest::TerminalFit(fit)) => hub.terminal_fit(fit).await.map(tagged),
         Ok(ClientRequest::ToolServerSave(save)) => {
             hub.tool_server_save(save, connection.closed.subscribe()).map(tagged)
+        }
+        Ok(ClientRequest::ClientInUse(said)) => {
+            connection.in_use.set(said.in_use);
+            Ok(tagged(async { Ok(()) }))
         }
         request => return Answering::OnATask(request),
     };

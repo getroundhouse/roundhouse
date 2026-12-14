@@ -15,7 +15,6 @@ use tracing::warn;
 use super::columns::{At, ByColumn, Column, OneValue};
 use super::follows::Judged;
 use super::{error, schema};
-use crate::browser_sessions::HubBrowser;
 use crate::clock::Clock;
 use crate::error::JsonProblem;
 
@@ -29,8 +28,6 @@ pub struct Store {
     pub(super) clock: Clock,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
     pub(super) durable: bool,
-    /// Whether the hub whose database this is can run a browser, which its settings say.
-    pub(super) browser: HubBrowser,
 }
 
 #[derive(Clone, Debug)]
@@ -215,7 +212,7 @@ pub(super) fn json_at<T: DeserializeOwned>(row: &Row<'_>, column: impl At) -> ru
 
 impl Store {
     /// Opens the database at `path`, migrating it if it's older, and saving a copy in `backups_dir` before it does.
-    pub fn open(path: &Path, backups_dir: &Path, browser: HubBrowser) -> Result<Self, StoreError> {
+    pub fn open(path: &Path, backups_dir: &Path) -> Result<Self, StoreError> {
         let mut writer = open_connection(path)?;
         migrate(&mut writer, Some(backups_dir))?;
         let reader = open_connection(path)?;
@@ -226,7 +223,6 @@ impl Store {
             finder: Mutex::new(finder),
             clock: Clock::system(),
             durable: true,
-            browser,
         })
     }
 

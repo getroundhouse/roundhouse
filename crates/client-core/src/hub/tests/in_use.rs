@@ -1,0 +1,89 @@
+use std::time::Duration;
+
+use protocol::client::admin::ClientInUse;
+use protocol::client::records::ProjectList;
+use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
+
+use super::stand_ins::{TIMEOUT, doesnt_know, listing};
+use crate::stand_in_hub::{self, Does};
+use crate::{Connection, Hub};
+
+/// Answers whether its client is in use, and refuses everything else, such as a list of projects, which a test asks for
+/// to know the hub has heard everything sent before it.
+fn hub_that_hears() -> (Connection, flume::Receiver<ClientRequest>) {
+    stand_in_hub::pipe(|request| {
+        if let ClientRequest::Subscribe(subscribe) = &request {
+            listing(subscribe)
+        } else if in_use_said(&request).is_some() {
+            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)))
+        } else {
+            doesnt_know()
+        }
+    })
+}
+
+/// What `heard` says of whether its client is in use, in the order it heard them, until it has heard `count`.
+fn said(heard: &flume::Receiver<ClientRequest>, count: usize) -> Vec<bool> {
+    let mut said = Vec::new();
+    waiting::thread::until(TIMEOUT, format!("never heard {count}, only {said:?}"), || {
+        said.extend(heard.try_iter().filter_map(|request| in_use_said(&request)));
+        said.len() >= count
+    });
+    said
+}
+
+/// Everything `heard` hears of whether its client is in use, once it has heard what `hub` asks after it, and a while
+/// after, since each is sent on a thread of its own.
+fn said_by_now(hub: &Hub, heard: &flume::Receiver<ClientRequest>) -> Vec<bool> {
+    let _ = hub.ask(ProjectList).wait();
+    waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+    heard.try_iter().filter_map(|request| in_use_said(&request)).collect()
+}
+
+/// Whether its client is in use, if that's what `request` says.
+fn in_use_said(request: &ClientRequest) -> Option<bool> {
+    if let ClientRequest::ClientInUse(ClientInUse { in_use }) = request { Some(*in_use) } else { None }
+}
+
+#[test]
+fn a_client_says_when_it_stops_and_starts_being_in_use_and_on_each_new_connection_only_that_it_isnt() {
+    let (first, first_heard) = hub_that_hears();
+    let (next, next_heard) = hub_that_hears();
+    let (last, last_heard) = hub_that_hears();
+    let hub = Hub::caught_up_on(&first);
+    let on_connecting = said_by_now(&hub, &first_heard);
+
+    hub.set_in_use(false);
+    let stopping = said(&first_heard, 1);
+    hub.set_in_use(false);
+    let again = said_by_now(&hub, &first_heard);
+    hub.set_in_use(true);
+    let starting = said(&first_heard, 1);
+    hub.set_in_use(false);
+    let _ = said(&first_heard, 1);
+    hub.carry_on_to(&next);
+    let on_the_next = said(&next_heard, 1);
+    hub.set_in_use(true);
+    let _ = said(&next_heard, 1);
+    hub.carry_on_to(&last);
+    let on_the_last = said_by_now(&hub, &last_heard);
+
+    assert_eq!(on_connecting, Vec::<bool>::new(), "said so on a new connection while in use");
+    assert_eq!(stopping, [false]);
+    assert_eq!(again, Vec::<bool>::new(), "said so again without a change");
+    assert_eq!(starting, [true]);
+    assert_eq!(on_the_next, [false], "didn't say so on a new connection while not in use");
+    assert_eq!(on_the_last, Vec::<bool>::new(), "said so on a new connection once in use again");
+}
+
+#[test]
+fn the_last_a_hub_hears_of_changes_made_quickly_is_the_newest() {
+    let (connection, heard) = hub_that_hears();
+    let hub = Hub::caught_up_on(&connection);
+
+    for in_use in [false, true, false, true, false] {
+        hub.set_in_use(in_use);
+    }
+
+    assert_eq!(said(&heard, 5).last(), Some(&false));
+}

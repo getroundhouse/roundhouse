@@ -5,7 +5,6 @@ use client_core::hints;
 use client_core::session_log::{MAX_LOADED_EVENTS, SessionLog};
 use dictation::{Hint, Hints};
 use hint_words::{HintWord, PickedFrom};
-use hub::HubBrowser;
 use hub::store::{Places, Store};
 use kept_recordings::Kept;
 use protocol::model::Place;
@@ -58,7 +57,7 @@ impl Chats {
         let dir = TempDir::new_in(beside)?;
         let copy = dir.path().join("hub.db");
         hub::store::copy(hub, &copy).with_context(|| format!("couldn't copy {}", hub.display()))?;
-        let store = Store::open(&copy, &dir.path().join("backups"), HubBrowser::CantRun)
+        let store = Store::open(&copy, &dir.path().join("backups"))
             .with_context(|| format!("couldn't read a copy of {}", hub.display()))?;
         Ok(Self { store, _copy: dir })
     }
@@ -103,7 +102,6 @@ mod tests {
     use std::path::Path;
 
     use hint_words::{PickedFrom, Places as Loaded};
-    use hub::HubBrowser;
     use hub::store::{Store, StoredSession, WorkspacePlacement};
     use protocol::event::{ContentBlock, EventBody};
     use protocol::fixtures;
@@ -118,7 +116,7 @@ mod tests {
     /// The hub's database at `path`, whose session `s` has a prompt for each word, with a subagent's reply after the
     /// first. It's still open, as a hub's is.
     fn hub_with(path: &Path, words: &[&str]) -> Store {
-        let store = Store::open(path, &path.with_extension("backups"), HubBrowser::CantRun).unwrap();
+        let store = Store::open(path, &path.with_extension("backups")).unwrap();
         store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 0).unwrap();
         store.insert_workspace(&fixtures::workspace("w"), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
         let session = fixtures::session("s");

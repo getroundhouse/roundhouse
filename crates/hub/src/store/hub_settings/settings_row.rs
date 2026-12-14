@@ -5,12 +5,11 @@ use protocol::model::{
 use rusqlite::{Connection, params};
 
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
-use crate::browser_sessions::HubBrowser;
 
 columns! {
     struct SettingsColumns {
-        keep_awake, allow_asked_in_full_access, browser_on, computer_on, rev, github_account_id, github_sent,
-        github_left_to_machine, github_set_up,clones,
+        keep_awake, allow_asked_in_full_access, browser_on, computer_on, auto_update, rev, github_account_id,
+        github_sent, github_left_to_machine, github_set_up,clones,
     }
 }
 
@@ -18,8 +17,9 @@ columns! {
     struct DefaultColumns { agent, account_id, automatic }
 }
 
-/// As a hub that `browser` says can or can't run one says them.
-pub(in super::super) fn hub_settings(conn: &Connection, browser: HubBrowser) -> rusqlite::Result<HubSettings> {
+/// As they're stored, whatever the hub can do. Which of them a client sees is the hub's to say, as
+/// [`Hub::as_clients_see`](crate::hub::Hub::as_clients_see) does.
+pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubSettings> {
     let c = SettingsColumns::at(0);
     conn.query_row(&format!("SELECT {} FROM hub_settings", SettingsColumns::LIST), [], |row| {
         // The outer SELECT remains active while the defaults are read, keeping one SQLite snapshot.
@@ -40,11 +40,9 @@ pub(in super::super) fn hub_settings(conn: &Connection, browser: HubBrowser) -> 
             account_defaults: Some(account_defaults),
             keep_awake: row.at(c.keep_awake)?,
             allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),
-            browser_on: match browser {
-                HubBrowser::CanRun => Some(row.at(c.browser_on)?),
-                HubBrowser::CantRun => None,
-            },
+            browser_on: Some(row.at(c.browser_on)?),
             computer_on: Some(row.at(c.computer_on)?),
+            auto_update: Some(row.at(c.auto_update)?),
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
                 sent: json_at(row, c.github_sent)?,
@@ -66,7 +64,7 @@ impl Store {
                 WHERE account_id != excluded.account_id OR automatic",
                 params![text_of(&agent), account.as_str()],
             )?;
-            hub_settings(tx, self.browser)
+            hub_settings(tx)
         })
     }
 
@@ -83,7 +81,7 @@ impl Store {
                     [text_of(&agent)],
                     OneValue::read,
                 )?;
-            chosen.then(|| hub_settings(tx, self.browser)).transpose()
+            chosen.then(|| hub_settings(tx)).transpose()
         })
     }
 
@@ -95,7 +93,7 @@ impl Store {
                 "UPDATE hub_settings SET github_account_id = ?1 WHERE github_account_id IS NOT ?1",
                 [account.map(GithubAccountId::as_str)],
             )?;
-            hub_settings(tx, self.browser)
+            hub_settings(tx)
         })
     }
 
@@ -106,7 +104,7 @@ impl Store {
         let sent = serde_json::to_string(sent)?;
         let conn = lock(&self.writer);
         let changed = conn.execute("UPDATE hub_settings SET github_sent = ?1 WHERE github_sent IS NOT ?1", [&sent])?;
-        Ok(if changed == 0 { None } else { Some(hub_settings(&conn, self.browser)?) })
+        Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
     }
 
     /// `left` in order of name and `set_up` in the order given. Returns the settings when that changed them.
@@ -122,7 +120,7 @@ impl Store {
         let sql = "UPDATE hub_settings SET github_left_to_machine = ?1, github_set_up = ?2
                    WHERE github_left_to_machine IS NOT ?1 OR github_set_up IS NOT ?2";
         let changed = conn.execute(sql, [&left, &set_up])?;
-        Ok(if changed == 0 { None } else { Some(hub_settings(&conn, self.browser)?) })
+        Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
     }
 
     /// This hub's ID, made when its database was.
@@ -132,7 +130,7 @@ impl Store {
     }
 
     pub fn hub_settings(&self) -> Result<HubSettings, StoreError> {
-        Ok(hub_settings(&lock(&self.reader), self.browser)?)
+        Ok(hub_settings(&lock(&self.reader))?)
     }
 
     /// Only a setting that ends up different moves the revision.
@@ -151,6 +149,9 @@ impl Store {
         if let Some(on) = change.computer_on {
             conn.execute("UPDATE hub_settings SET computer_on = ?1 WHERE computer_on != ?1", params![on])?;
         }
-        Ok(hub_settings(&conn, self.browser)?)
+        if let Some(on) = change.auto_update {
+            conn.execute("UPDATE hub_settings SET auto_update = ?1 WHERE auto_update != ?1", params![on])?;
+        }
+        Ok(hub_settings(&conn)?)
     }
 }

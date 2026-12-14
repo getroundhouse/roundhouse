@@ -3,6 +3,7 @@ mod devices;
 mod file_diffs;
 mod file_patches;
 mod github_apps;
+mod hub_settings;
 mod linked_repos;
 mod pinned;
 mod pinned_replies;

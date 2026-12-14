@@ -7,8 +7,9 @@ use std::path::Path;
 use std::process::Stdio;
 
 use anyhow::Context;
-use client_core::hub_is_missing;
-use protocol::client::HubStatus;
+use client_core::{ClientError, hub_is_missing};
+use protocol::client::{ErrorCode, HubStatus};
+use protocol::model::HubSettingsChange;
 use protocol::paths::Paths;
 
 use super::service_user::ServiceUser;
@@ -36,6 +37,12 @@ impl AsUser<'_> {
         self.run(&["hub", "stop"]).map(drop)
     }
 
+    /// Whether the hub updates itself once asked to `on`, which is `None` where it doesn't read the update feed.
+    pub(super) fn auto_update(&self, on: bool) -> anyhow::Result<Option<bool>> {
+        let printed = self.run(&["hub", "auto-update", &on.to_string()])?;
+        serde_json::from_slice(&printed).context("reading what this build printed of whether the hub updates itself")
+    }
+
     /// Returns what it printed. Where it failed, the error is its own words for why.
     fn run(&self, arguments: &[&str]) -> anyhow::Result<Vec<u8>> {
         let doing = || format!("running {} {} as {}", self.program.display(), arguments.join(" "), self.user.name);
@@ -60,6 +67,23 @@ fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
         Ok(hub) => Ok(Some(hub.status().context("reading the running hub's status")?)),
         Err(e) if hub_is_missing(&e) => Ok(None),
         Err(e) => Err(e).context("connecting to the running hub"),
+    }
+}
+
+/// `roundhouse hub auto-update`, which prints what [`AsUser::auto_update`] reads.
+pub(crate) fn print_auto_update(paths: &Paths, on: bool) -> anyhow::Result<()> {
+    let updates = auto_update(paths, on)?;
+    println!("{}", serde_json::to_string(&updates).context("writing whether the hub updates itself")?);
+    Ok(())
+}
+
+/// Says hello, since a connection that hasn't can only see the hub and stop it.
+fn auto_update(paths: &Paths, on: bool) -> anyhow::Result<Option<bool>> {
+    let hub = local_hub::connect_local(paths, "cli").context("connecting to the running hub")?;
+    match hub.hub_configure(HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() }) {
+        Ok(settings) => Ok(settings.auto_update),
+        Err(ClientError::Api(refused)) if refused.code == ErrorCode::Unavailable => Ok(None),
+        Err(e) => Err(e).context("changing whether the hub updates itself"),
     }
 }
 

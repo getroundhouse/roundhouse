@@ -15,5 +15,15 @@ pub(crate) fn store_from_before(dir: &Path, version: usize, rows: &str) -> Store
     ";
     conn.execute_batch(&format!("{repo_and_workspace}{rows}")).unwrap();
     drop(conn);
-    Store::open(&path, &backups, crate::browser_sessions::HubBrowser::of_a_test_in(dir)).unwrap()
+    Store::open(&path, &backups).unwrap()
+}
+
+/// Opened on a database that a build with only the first `version` migrations left, holding only what those make, such
+/// as the hub's settings, for a version whose build had no table [`store_from_before`] writes to.
+pub(crate) fn empty_store_from_before(dir: &Path, version: usize) -> Store {
+    let (path, backups) = (dir.join("hub.db"), dir.join("backups"));
+    let mut conn = schema::open_connection(&path).unwrap();
+    schema::migrate_to(&mut conn, Some(&backups), version).unwrap();
+    drop(conn);
+    Store::open(&path, &backups).unwrap()
 }

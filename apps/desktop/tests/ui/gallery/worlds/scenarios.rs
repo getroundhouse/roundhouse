@@ -71,6 +71,13 @@ pub(in super::super) fn conversation() -> TestHub {
     hub
 }
 
+/// A hub installed as a service, whose General page has the switch for whether it updates itself.
+pub(in super::super) fn updates_itself() -> TestHub {
+    let hub = TestHub::builder().build_info(HubBuild::as_service()).build();
+    conversation_on(&hub);
+    hub
+}
+
 pub(in super::super) fn archiving() -> TestHub {
     let hub = conversation();
     hub.update_workspace(&WorkspaceId::from("ws-1"), |ws| ws.status = WorkspaceStatus::Archiving);

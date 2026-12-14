@@ -15,18 +15,22 @@ use crate::timers::Timers;
 /// shares its answer.
 #[tokio::test]
 async fn a_read_asked_for_while_another_waits_shares_its_answer() {
-    assert_eq!(reads_of_three_asks_while_one_is_held(Timers::FOR_TESTS).await, 2, "the third shared the second's read");
+    assert_eq!(
+        reads_of_three_asks_while_one_is_held(&Timers::FOR_TESTS).await,
+        2,
+        "the third shared the second's read"
+    );
 }
 
 #[tokio::test]
 async fn asks_made_while_a_read_is_on_its_way_take_what_it_finds() {
-    assert_eq!(reads_of_three_asks_while_one_is_held(CLIENTS_TAKE_A_READ).await, 1, "the others shared the first's");
+    assert_eq!(reads_of_three_asks_while_one_is_held(&CLIENTS_TAKE_A_READ).await, 1, "the others shared the first's");
 }
 
 #[tokio::test]
 async fn an_ask_after_a_push_reads_again_rather_than_take_a_read_from_before() {
     let dir = tempfile::tempdir().unwrap();
-    let (hub, pull_requests, github) = hub_on_github_timed(dir.path(), CLIENTS_TAKE_A_READ).await;
+    let (hub, pull_requests, github) = hub_on_github_timed(dir.path(), &CLIENTS_TAKE_A_READ).await;
     pull_requests.set(7, PullRequestState::Open);
     hub.workspace_pull_request("w".into()).await.unwrap();
     let a_read = queries(&github).len();
@@ -39,7 +43,7 @@ async fn an_ask_after_a_push_reads_again_rather_than_take_a_read_from_before() {
     assert!(queries(&github).len() > a_read, "read again after the push");
 }
 
-async fn reads_of_three_asks_while_one_is_held(timers: Timers) -> usize {
+async fn reads_of_three_asks_while_one_is_held(timers: &Timers) -> usize {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, github) = hub_on_github_timed(dir.path(), timers).await;
     pull_requests.set(7, PullRequestState::Open);

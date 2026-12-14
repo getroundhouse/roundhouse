@@ -1,5 +1,6 @@
 use std::future::Future;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -27,6 +28,9 @@ pub(crate) struct Updates {
     changing: AsyncMutex<()>,
     found: Mutex<Found>,
     source: OnceLock<Source>,
+    /// Whether the hub reads the update feed, so it updates itself, which a client may turn off.
+    reads_feed: AtomicBool,
+    pub(crate) clients: super::by_itself::ClientsInUse,
 }
 
 #[derive(Clone, Debug)]
@@ -94,7 +98,13 @@ impl Found {
 
 impl Updates {
     pub(crate) fn new() -> Self {
-        Self { changing: AsyncMutex::new(()), found: Mutex::default(), source: OnceLock::new() }
+        Self {
+            changing: AsyncMutex::new(()),
+            found: Mutex::default(),
+            source: OnceLock::new(),
+            reads_feed: AtomicBool::new(false),
+            clients: super::by_itself::ClientsInUse::default(),
+        }
     }
 
     pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Option<HubUpdate>) {
@@ -104,12 +114,22 @@ impl Updates {
     }
 
     /// Only the first feed given is kept.
+    /// Before any client is served, so none is told the hub doesn't update itself.
     pub(crate) fn read_from(&self, feed: UpdateFeed, running: &'static str, service_builds: PathBuf) {
         let _ = self.source.set(Source { feed, running, service_builds });
+        self.reads_feed.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn updates_itself(&self) -> bool {
+        self.reads_feed.load(Ordering::Relaxed)
     }
 
     pub(super) fn source(&self) -> Option<&Source> {
         self.source.get()
+    }
+
+    pub(super) fn failed_to_update_to(&self, version: &str) -> bool {
+        matches!(&self.found.lock().attempt, Some(UpdateAttempt::Failed { to, .. }) if to == version)
     }
 }
 
@@ -144,6 +164,7 @@ impl Hub {
         if let Err(e) = recorded {
             warn!(name: "update.unrecorded", error = e.message, "Couldn't record what the update feed says");
         }
+        self.updates.clients.look_again();
     }
 
     /// Keeps which release the feed offers, or lets go of it if the feed couldn't be read. It's called before the
@@ -180,6 +201,12 @@ impl Hub {
             self.notify(HubNotice::HubUpdate(record));
         }
         Ok(outcome)
+    }
+
+    /// As a hub that reads the update feed does, for a test of a client, which can't give it one.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn says_it_updates_itself(&self) {
+        self.updates.reads_feed.store(true, Ordering::Relaxed);
     }
 
     #[cfg(any(test, feature = "testing"))]

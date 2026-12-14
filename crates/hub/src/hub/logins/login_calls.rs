@@ -125,8 +125,7 @@ impl Hub {
             self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, clock.now_ms())).await?;
         // A launch that names no account is handed another login now, so its lists of models no longer apply.
         self.forget_model_lists(|key| key.agent() == agent).await;
-        self.notify(HubNotice::HubSettings(settings.clone()));
-        Ok(settings)
+        Ok(self.tell_settings(settings))
     }
 
     pub(crate) async fn account_set_automatic(&self, asked: AccountSetAutomatic) -> Result<HubSettings, ApiError> {
@@ -135,8 +134,7 @@ impl Hub {
         let settings = self.on_logins(move |logins| logins.set_automatic(agent)).await?;
         // A launch that names no account may be handed another login now, so its lists of models no longer apply.
         self.forget_model_lists(|key| key.agent() == agent).await;
-        self.notify(HubNotice::HubSettings(settings.clone()));
-        Ok(settings)
+        Ok(self.tell_settings(settings))
     }
 
     pub(super) fn announce_account(&self, AccountChange { account, changed, defaults }: AccountChange) -> Account {

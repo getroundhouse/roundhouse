@@ -259,6 +259,7 @@ fn settings(keep_awake: bool, rev: u64) -> HubSettings {
         allow_asked_in_full_access: Some(false),
         browser_on: Some(false),
         computer_on: Some(false),
+        auto_update: None,
         github: None,
         rev: Rev::new(rev),
     }

@@ -153,7 +153,7 @@ impl Hub {
         machine: MachineEnvironment,
         agents: Vec<AgentDescription>,
         start: HubStart,
-        timers: Timers,
+        timers: &Timers,
     ) -> Self {
         let file = Arc::new(CacheFile::open(&dirs.cache_file, &[&github_cache::PART, &observations::PART]));
         let started_at_ms = store.clock().now_ms();
@@ -185,7 +185,7 @@ impl Hub {
             worker_logs_dir: Some(dirs.worker_logs),
             start,
             keeps_workers: true,
-            timers,
+            timers: *timers,
             started_at_ms,
             pairing_host: Arc::new(ThisMachine::new(Arc::clone(endpoints))),
             dial,
@@ -275,7 +275,17 @@ impl Hub {
         let listing = self.updates.listed_with(self.terminals.listed_with(listing));
         let ((((listed, model_lists), terminals), hub_update), observations) =
             self.observations.listed_with(&Level::Hub, listing).await;
-        Ok(Records { providers: providers.clone(), terminals, model_lists, hub_update, observations, ..listed? })
+        let listed = listed?;
+        let hub_settings = listed.hub_settings.map(|settings| self.as_clients_see(settings));
+        Ok(Records {
+            providers: providers.clone(),
+            terminals,
+            model_lists,
+            hub_update,
+            observations,
+            hub_settings,
+            ..listed
+        })
     }
 
     pub(crate) async fn workspace(&self, id: &WorkspaceId) -> Result<Workspace, ApiError> {
@@ -360,4 +370,20 @@ where
 
 pub(super) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::ApiError;
+    use tracing::Instrument as _;
+
+    #[tokio::test]
+    async fn what_runs_off_the_async_threads_is_in_the_spans_its_asked_for_in() {
+        let _logs = logging::testing::Logs::capture();
+        let named = || Ok::<_, ApiError>(tracing::Span::current().metadata().map(tracing::Metadata::name));
+
+        let within = super::off_thread(named).instrument(crate::spans::request(1, 2)).await.unwrap();
+
+        assert_eq!(within, Some("request"));
+    }
 }

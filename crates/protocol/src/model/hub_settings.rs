@@ -21,6 +21,11 @@ pub struct HubSettings {
     /// `None` from a hub from before they could, which a client shows no switch for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_on: Option<bool>,
+    /// Whether a hub installed as a service updates itself once no client of it is in use, as
+    /// [`ClientInUse`](crate::client::admin::ClientInUse) says. `None` from a hub that doesn't read the update feed, such
+    /// as one a client started, or from before it could, which a client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
     /// `None` where they're not known, which shows no row to choose them in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_defaults: Option<Vec<AccountDefault>>,
@@ -74,6 +79,8 @@ pub struct HubSettingsChange {
     pub browser_on: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
 }
 
 /// The account a chat of one agent kind on none is put on as its agent first launches.

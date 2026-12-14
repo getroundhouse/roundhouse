@@ -31,6 +31,7 @@ impl Hubs {
         cx.set_global(OpenHubs(weak));
         let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), window, cx));
         Self::watch_background(&view, cx);
+        Self::keep_saying_in_use(cx);
         let settings = crate::settings::get(cx);
         if let Some(saved) = settings.hubs.into_iter().find(|hub| Some(&hub.hub_key) == settings.selected_hub.as_ref())
         {
@@ -101,6 +102,7 @@ impl Hubs {
             view.keep_menus_current(window, cx);
             quitting::ask_first(window, cx);
         });
+        self.say_in_use(cx);
         cx.notify();
     }
 
@@ -121,8 +123,12 @@ impl Render for Hubs {
     }
 }
 
+pub(super) fn open_hubs(cx: &App) -> Option<Entity<Hubs>> {
+    cx.try_global::<OpenHubs>()?.0.upgrade()
+}
+
 pub(crate) fn select(remote: Option<PairedHub>, window: &mut Window, cx: &mut App) {
-    if let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) {
+    if let Some(host) = open_hubs(cx) {
         host.update(cx, |host, cx| {
             host.intent += 1;
             host.select(remote, window, cx);

@@ -29,9 +29,9 @@ pub struct HubChrome {
     pub(crate) source: browser::Source,
 }
 
-/// Whether a hub can run a browser, which its settings say, and without which they have no switch for one.
+/// Whether a hub can run a browser, without which what a client sees of its settings has no switch for one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HubBrowser {
+pub(crate) enum HubBrowser {
     CanRun,
     CantRun,
 }
@@ -45,16 +45,8 @@ impl HubChrome {
     }
 }
 
-#[cfg(test)]
 impl HubBrowser {
-    /// Whether a test's hub whose data is in `dir` can run a browser, as [`HubChrome::of_a_test_in`] has it.
-    pub(crate) fn of_a_test_in(dir: &Path) -> Self {
-        Self::of(HubChrome::of_a_test_in(dir).as_ref())
-    }
-}
-
-impl HubBrowser {
-    pub fn of(chrome: Option<&HubChrome>) -> Self {
+    pub(crate) fn of(chrome: Option<&HubChrome>) -> Self {
         if chrome.is_some() { Self::CanRun } else { Self::CantRun }
     }
 }

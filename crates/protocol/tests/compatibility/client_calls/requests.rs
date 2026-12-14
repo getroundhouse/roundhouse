@@ -2,7 +2,7 @@ use protocol::client::{
     ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, records, workspaces,
 };
 use protocol::frame;
-use protocol::model::{AgentKind, CommentDraft, DiffSide, GithubToken, HubSettingsChange, LoginToken, Reserve};
+use protocol::model::{AgentKind, CommentDraft, DiffSide, GithubToken, LoginToken, Reserve};
 
 use super::asked;
 
@@ -23,28 +23,10 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
     asked(ClientRequest::HubRestart, r#"{"method":"hub_restart"}"#);
     let update = admin::HubUpdateTo { version: "0.1.9".into() };
     asked(ClientRequest::HubUpdateTo(update), r#"{"method":"hub_update_to","version":"0.1.9"}"#);
-    let settings = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
     asked(
-        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
-        r#"{"method":"hub_configure","keep_awake":false}"#,
+        ClientRequest::ClientInUse(admin::ClientInUse { in_use: false }),
+        r#"{"method":"client_in_use","in_use":false}"#,
     );
-    let settings = HubSettingsChange { allow_asked_in_full_access: Some(true), ..HubSettingsChange::default() };
-    asked(
-        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
-        r#"{"method":"hub_configure","allow_asked_in_full_access":true}"#,
-    );
-    let settings = HubSettingsChange { browser_on: Some(true), ..HubSettingsChange::default() };
-    asked(
-        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
-        r#"{"method":"hub_configure","browser_on":true}"#,
-    );
-    let settings = HubSettingsChange { computer_on: Some(true), ..HubSettingsChange::default() };
-    asked(
-        ClientRequest::HubConfigure(admin::HubConfigure { settings }),
-        r#"{"method":"hub_configure","computer_on":true}"#,
-    );
-    let settings = HubSettingsChange::default();
-    asked(ClientRequest::HubConfigure(admin::HubConfigure { settings }), r#"{"method":"hub_configure"}"#);
     asked(ClientRequest::AgentList, r#"{"method":"agent_list"}"#);
     asked(
         ClientRequest::ModelsFor(admin::ModelsFor {

@@ -31,12 +31,7 @@ fn two_workspaces_can_share_an_email_and_only_access_reaches_a_worker_even_after
     assert!(logins.replace_plan(&first.account.id, &kept, session("first", "late")).is_err());
     drop(logins);
     drop(store);
-    let store = Store::open(
-        &dir.path().join("hub.db"),
-        &dir.path().join("backups"),
-        crate::browser_sessions::HubBrowser::of_a_test_in(dir.path()),
-    )
-    .unwrap();
+    let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
     let reopened = Logins::new(Arc::new(store), dir.path());
     reopened.tidy().unwrap();
     for (on, expected) in

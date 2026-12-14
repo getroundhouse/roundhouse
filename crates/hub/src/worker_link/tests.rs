@@ -43,7 +43,7 @@ fn provider_running(dir: &Path, script: &str) -> Arc<dyn Provider> {
 
 /// Its repository's address has been read, so a worker isn't asked for it between the calls these tests spell out.
 fn hub_using(dir: &Path, provider: &Arc<dyn Provider>) -> Arc<Hub> {
-    hub_timed(dir, provider, Timers::DEFAULT)
+    hub_timed(dir, provider, &Timers::DEFAULT)
 }
 
 fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub> {
@@ -65,7 +65,7 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
         crate::machine_environment::MachineEnvironment::only(&[]),
         Vec::new(),
         HubStart::ByHand,
-        timers,
+        &timers,
     ));
     hub.keep_branches_as_read(&"w".into(), pushed("head-7", "head-7", (0, 0)), 1_000);
     reading_as_ada(&hub);
@@ -73,7 +73,7 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
     hub
 }
 
-fn hub_timed(dir: &Path, provider: &Arc<dyn Provider>, timers: Timers) -> Arc<Hub> {
+fn hub_timed(dir: &Path, provider: &Arc<dyn Provider>, timers: &Timers) -> Arc<Hub> {
     let store = Arc::new(store_with_session(dir));
     store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     store.read_repo_url(&"repo-r".into(), "/repo", None).unwrap();
@@ -143,7 +143,7 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
     let instance_id: InstanceId = "w".into();
     provider.create(&instance_id, None, None).await.unwrap();
     // A time limit far longer than the test waits, so a call that waits for it rather than failing fails the test.
-    let hub = hub_timed(dir.path(), &provider, Timers { hello_within: Duration::from_mins(10), ..Timers::DEFAULT });
+    let hub = hub_timed(dir.path(), &provider, &Timers { hello_within: Duration::from_mins(10), ..Timers::DEFAULT });
 
     let log = dir.path().join("logs/i.log");
     let opening = WorkerLink::open(hub, provider, a_workspace(), instance_id, Some(&log), Opening::Started);
@@ -302,7 +302,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
     let provider = provider_running(dir, &format!("{}{next}", greeted(dir, set_answer)));
     provider.create(&"w".into(), None, None).await.unwrap();
     // Short, so a hub that waits for the hello's answer before it sets the credential fails soon.
-    let hub = hub_timed(dir, &provider, Timers { hello_within: Duration::from_secs(2), ..Timers::DEFAULT });
+    let hub = hub_timed(dir, &provider, &Timers { hello_within: Duration::from_secs(2), ..Timers::DEFAULT });
     let docs = ToolServerAdd {
         id: "t".into(),
         name: "Docs".into(),

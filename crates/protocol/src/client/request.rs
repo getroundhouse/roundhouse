@@ -35,6 +35,8 @@ pub trait Client {
     fn hub_restart(request: admin::HubRestart) -> ();
     #[call(stream = control, retry = never)]
     fn hub_update_to(request: admin::HubUpdateTo) -> ();
+    #[call(stream = control, retry = safe)]
+    fn client_in_use(request: admin::ClientInUse) -> ();
 
     #[subscription(stream = control, retry = never, ack = subscriptions::Subscribed)]
     fn subscribe(request: subscriptions::Subscribe) -> super::HubFrame;

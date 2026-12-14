@@ -46,7 +46,7 @@ impl Store {
             );
             let account = found.optional()?.map_or_else(|| connecting.account.clone(), GithubAccountId::from);
             let connecting = GithubConnecting { account: &account, installation: Some(installation), ..*connecting };
-            connect_login(tx, &connecting, self.browser)
+            connect_login(tx, &connecting)
         })
     }
 

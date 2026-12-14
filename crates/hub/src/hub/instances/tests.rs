@@ -109,7 +109,7 @@ fn hub_with(dir: &Path, fake: Fake) -> (Arc<Hub>, Arc<Fake>) {
         crate::machine_environment::MachineEnvironment::only(&[]),
         Vec::new(),
         HubStart::ByHand,
-        Timers::DEFAULT,
+        &Timers::DEFAULT,
     );
     (Arc::new(hub), fake)
 }

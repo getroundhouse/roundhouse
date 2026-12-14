@@ -104,6 +104,7 @@ pub(crate) fn leave(cx: &mut App) {
         bar.hiding.leave(cx);
     }
     cx.update_global::<MenuBar, _>(|bar, _| bar.away = true);
+    crate::app::hubs::say_in_use(cx);
 }
 
 pub(crate) fn come_back(cx: &mut App) {
@@ -113,6 +114,7 @@ pub(crate) fn come_back(cx: &mut App) {
     if cx.has_global::<MenuBar>() {
         cx.update_global::<MenuBar, _>(|bar, _| bar.away = false);
     }
+    crate::app::hubs::say_in_use(cx);
     cx.activate(true);
 }
 
@@ -160,9 +162,14 @@ pub fn keep_running_without_an_item(cx: &mut App) {
     start_with(false, protocol::Build::UNSTAMPED, PathBuf::new(), cx);
 }
 
+/// Whether the window has gone to the menu bar or the tray, where nobody works in it. Never where there's neither.
+pub(crate) fn away(cx: &App) -> bool {
+    cx.try_global::<MenuBar>().is_some_and(|bar| bar.away)
+}
+
 #[cfg(any(test, feature = "testing"))]
 pub fn in_the_menu_bar(cx: &App) -> bool {
-    cx.try_global::<MenuBar>().is_some_and(|bar| bar.away)
+    away(cx)
 }
 
 #[cfg(any(test, feature = "testing"))]
