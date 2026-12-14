@@ -439,6 +439,32 @@ These trials used Codex 0.177.4 on ARM64 Debian 12, a custom Responses provider,
 
 With the same CLI and scripted service, `environment/add` connected app-server to [codex-exec-server](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/exec-server/README.md) over loopback. The two processes ran in different directories in one container. With that executor selected in `thread/start.environments`, the model received the executor's `AGENTS.md`. A command read the executor's file and didn't inherit app-server's `ACCESS_TOKEN`. Stopping the executor before the turn left the trial waiting at 28 seconds, before any model request.
 
+### Web search with a custom provider
+
+**The same ChatGPT login could use hosted search but got HTTP 401 on standalone search.** Both trials used Codex 0.177.4, `gpt-6.3-astra` and the [credential command](../decisions/codex-credential-command.md) in a Linux ARM64 sandbox. OpenAI says [web search depends on the model and account or workspace policy](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+
+**The model catalog selects the request format.** With `use_responses_lite = true`, Codex sends client tools in an [`additional_tools` input item](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/tests/suite/responses_lite.rs#L159-L191) and [omits hosted tools](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/tools/spec_plan.rs#L872-L891). All nine selectable models in the cached catalog used Responses Lite. Both formats sent model requests to `POST /v1/responses` with `store: false` and `stream: true`.
+
+### Standalone search with Responses Lite
+
+**The model provider has to advertise standalone search.** The [built-in OpenAI provider](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/model-provider-info/src/lib.rs#L624-L632) does. [Custom providers default to `supports_standalone_web_search = false`](https://developers.openai.com/codex/config-advanced/). In a scripted trial, setting `web_search = "live"` alone left search unavailable. Adding `supports_standalone_web_search = true` to the provider exposed `web__run` in Code Mode. Setting `web_search = "disabled"` hid it again.
+
+Codex picked up the flag from the user's `config.toml` at launch when the command line defined the same provider and omitted the flag. The same setting in a trusted project's `config.toml` had no effect.
+
+With default search settings, full access requested live results and read-only access requested cached results. [Full access also promoted an explicit `cached` setting to live](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/config/mod.rs#L3420-L3434) in the absence of managed restrictions.
+
+**Search makes a separate request.** Codex sent the same synthetic bearer token to the scripted model and to [`POST /v1/alpha/search`](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/codex-api/src/endpoint/search.rs#L14-L45). The search request includes [recent messages](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/web-search/src/history.rs#L14-L27) alongside the query.
+
+In the live trial with the provider flag enabled, OpenAI refused the search request with type `rejected_by_hardened_oauth_boundary` and code `hardened_oauth_rule_missing`. The model received the error and answered.
+
+**Check the results before counting a search as successful.** A scripted result reached the model and the completed `webSearch` item. With HTTP 401, 403 or 404, Codex completed the item with `results: null` and passed the error to the model. The turn could still finish successfully.
+
+### Hosted search through the Responses API
+
+**Hosted search travels with the model request.** In a trusted checkout, a temporary `model_catalog_json` changed only `use_responses_lite` to `false` for the selected model. With the original provider settings, Codex sent the tool definitions in the top-level `tools` array, including [`web_search`](https://developers.openai.com/api/docs/guides/tools-web-search/) with `external_web_access: true`.
+
+In a fresh chat with that catalog, Codex recorded a completed `web_search_call` for the requested query. The answer cited the correct IANA page. The saved call omitted the result list.
+
 ### Which login can make images
 
 Codex 0.177.4 [chooses whether to offer image generation by provider](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/ext/image-generation/src/extension.rs#L63-L70). In code mode with image generation enabled, a scripted model listed `view_image` alone among the image tools with the custom provider and credential command. A saved ChatGPT login in the same Codex home made no difference.
