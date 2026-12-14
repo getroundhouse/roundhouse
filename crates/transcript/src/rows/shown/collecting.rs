@@ -95,6 +95,10 @@ impl Gather<'_> {
         self.opens.pop();
     }
 
+    fn blocked_goal(&mut self, key: &ItemKey, objective: &str) {
+        self.inside(key, Fold::Output, |gather| gather.plain(key, Part::GoalBlocked, objective));
+    }
+
     pub(super) fn add(&mut self, key: &ItemKey, part: Part, matches: usize) {
         if matches > 0 {
             self.found.push(Found { id: (key.clone(), part), matches, opens: self.opens.clone() });
@@ -117,6 +121,9 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
                 of_block(block, drawing, gather);
             }
         }
+        EventBody::GoalBlocked { goal, resolution: Some(_), .. } => {
+            gather.blocked_goal(&ItemKey::Event(seq, 0), &goal.objective);
+        }
         EventBody::GoalMet(goal) => gather.plain(&ItemKey::Event(seq, 0), Part::GoalMet, &goal.objective),
         EventBody::Notice { message, .. } => gather.written(&ItemKey::Event(seq, 0), Part::Notice, message),
         // One said in a later failure's card is the same failure, so only the card's words are found.
@@ -134,7 +141,9 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
                 gather.plain(&ItemKey::Event(seq, 0), Part::Exit, printed);
             }
         }
-        EventBody::UserPrompt { .. }
+        EventBody::GoalBlocked { resolution: None, .. }
+        | EventBody::GoalResolved { .. }
+        | EventBody::UserPrompt { .. }
         | EventBody::RequestFailed { .. }
         | EventBody::ApprovalRequested { .. }
         | EventBody::TurnEnded { .. }

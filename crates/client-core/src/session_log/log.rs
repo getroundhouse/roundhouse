@@ -122,6 +122,16 @@ impl SessionLog {
         {
             self.pending.retain(|prompt| prompt.client_msg_id != *id);
         }
+        // Page reads already carry the outcome. A live decision also changes the row under the original reply.
+        if let EventBody::GoalResolved { blocked, resolution } = &event.body
+            && let Some(position) = self.position_of(*blocked)
+            && let Some(index) = position.row()
+            && let Some(original) = self.events.get_mut(&position)
+            && let EventBody::GoalBlocked { resolution: outcome, .. } = &mut Arc::make_mut(original).body
+        {
+            *outcome = Some(*resolution);
+            self.touched(index..index + 1);
+        }
         let waited = self.at_the_end();
         Arc::make_mut(&mut self.tail).on_event(event.seq, event.run, &event.body);
         self.outline.saw(&event);

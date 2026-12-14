@@ -8,7 +8,7 @@ use client_core::tool_servers::ToolServerNames;
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::asking::Question;
-use protocol::capability::turns::OwnTurn;
+use protocol::capability::turns::{GoalAction, OwnTurn};
 use protocol::event::{
     AgentTask, CompactionOutcome, ContentBlock, Denied, EventBody, SessionEvent, TaskOutcome, TurnOutcome,
 };
@@ -126,6 +126,12 @@ impl Printer {
             EventBody::AgentCompacting { written_chars } => self.line(event.seq, &compacting(*written_chars)),
             EventBody::AgentCompacted { outcome, .. } => self.line(event.seq, &compacted(outcome)),
             EventBody::GoalMet(goal) => self.line(event.seq, &format!("Goal met — {}", goal.objective)),
+            EventBody::GoalBlocked { goal, .. } => self.line(event.seq, &format!("Goal blocked — {}", goal.objective)),
+            EventBody::GoalResolved { resolution, .. } => match resolution.action {
+                GoalAction::Resumed => self.line(event.seq, "Goal resumed"),
+                GoalAction::Cleared => self.line(event.seq, "Goal cleared"),
+                GoalAction::Unknown => {}
+            },
             EventBody::ModelRerouted(route) => {
                 self.line(
                     event.seq,

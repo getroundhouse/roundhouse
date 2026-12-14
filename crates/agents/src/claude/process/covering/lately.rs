@@ -64,6 +64,8 @@ impl Lately {
             | EventBody::AgentCompacting { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::GoalBlocked { .. }
+            | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }

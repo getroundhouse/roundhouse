@@ -170,6 +170,16 @@ pub enum EventBody {
     },
     /// A request went to another model. The agent might make more requests in this turn.
     ModelRerouted(ModelReroute),
+    /// Recorded beside the reply. A page read can include the later decision even if it's on another page.
+    GoalBlocked {
+        goal: Box<crate::capability::turns::Goal>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resolution: Option<crate::capability::turns::GoalResolution>,
+    },
+    GoalResolved {
+        blocked: Seq,
+        resolution: crate::capability::turns::GoalResolution,
+    },
     GoalMet(crate::capability::turns::GoalMet),
     TurnEnded {
         outcome: TurnOutcome,

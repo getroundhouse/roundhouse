@@ -162,6 +162,7 @@ pub(super) async fn finished(shared: &Shared, turn: &TurnId) {
         goal.reply = Some(reply);
         goal.clone()
     };
+    shared.run.event(EventBody::GoalBlocked { goal: Box::new(goal.clone()), resolution: None }, None).await;
     shared.run.emit(AgentOutput::Report(Report::Goal { goal: Some(goal) })).await;
 }
 
@@ -218,15 +219,23 @@ async fn change(shared: &Shared, target: Option<&GoalTarget>, params: Option<Val
         }
         (state.thread.clone().ok_or(AgentError::Exited)?, replace)
     };
+    let blocked = target.is_some_and(|goal| goal.status == GoalStatus::Blocked);
     // Setting a new objective on an existing goal edits it in place, keeping its usage.
     if replace || params.is_none() {
-        shared.rpc.ask("thread/goal/clear", json!({"threadId":thread})).await?;
+        let reply = shared.rpc.ask("thread/goal/clear", json!({"threadId":thread})).await?;
+        if blocked && reply["cleared"] != true {
+            return Err(AgentError::Refused("Codex did not clear the blocked goal.".into()));
+        }
     }
     if let Some(mut params) = params {
+        let resuming = blocked && params["status"] == "active";
         params["threadId"] = json!(thread);
         params["origin"] = json!("user");
         let reply = shared.rpc.ask("thread/goal/set", params).await?;
-        ThreadGoal::deserialize(&reply["goal"])?;
+        let goal = ThreadGoal::deserialize(&reply["goal"])?;
+        if resuming && !matches!(goal.status, Status::Active) {
+            return Err(AgentError::Refused("Codex did not resume the blocked goal.".into()));
+        }
     }
     Ok(())
 }

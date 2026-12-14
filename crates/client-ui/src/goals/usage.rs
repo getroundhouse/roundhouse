@@ -23,7 +23,7 @@ impl From<&GoalMet> for Usage {
 }
 
 impl Usage {
-    pub(super) fn text(self) -> String {
+    pub fn text(self) -> String {
         let tokens = whole(self.tokens);
         let amount = self
             .budget

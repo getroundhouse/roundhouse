@@ -1,4 +1,4 @@
-//! A blocked goal follows its reply until resumed or cleared. Completed goals are ordinary transcript events.
+//! Only the active block has controls. Past stops and completed goals are transcript events.
 
 use std::cell::Cell;
 use std::rc::Rc;

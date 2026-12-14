@@ -123,6 +123,16 @@ pub(super) const SCREENS: &[Screen] = &[
         hub: Hub::Holds(worlds::goal_to_review),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
+    Screen {
+        name: "goal-history",
+        hub: Hub::Holds(worlds::resolved_goal),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "goal-history-open",
+        hub: Hub::Holds(worlds::resolved_goal),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("call/event/4/0")],
+    },
     Screen { name: "goal-met", hub: Hub::Holds(worlds::met_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "goal", hub: Hub::Holds(worlds::working_with_goal), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {

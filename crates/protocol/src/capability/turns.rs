@@ -103,6 +103,23 @@ pub struct Goal {
     pub turns: Option<u32>,
 }
 
+/// What happened to a specific request for help. The wait is wall time, separate from the agent's working time.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoalResolution {
+    pub action: GoalAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_ms: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GoalAction {
+    Resumed,
+    Cleared,
+    #[serde(other)]
+    Unknown,
+}
+
 /// What the agent achieved and spent, kept in the transcript after the chat moves on to another goal.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GoalMet {

@@ -247,7 +247,7 @@ impl Store {
         // two can't put it past them when nothing else does.
         let tx = conn.transaction()?;
         let raw_column = if include_raw { "raw" } else { "NULL" };
-        let events = {
+        let mut events = {
             let mut statement = tx.prepare_cached(&format!(
                 "SELECT {}, {raw_column} FROM events
                  WHERE session_id = ? AND subagent IS ? AND place >= ? AND seq <= ? ORDER BY place LIMIT ?",
@@ -263,6 +263,7 @@ impl Store {
             ])?;
             events_in(session_id, rows, limit, max_bytes)?
         };
+        super::goals::show_resolutions(&tx, session_id, &mut events, through)?;
         let last = last_place(&tx, session_id, subagent)?;
         tx.commit()?;
         Ok((events, last))
