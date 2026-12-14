@@ -174,6 +174,11 @@ impl<Callback> Clone for SingleSubscriberSet<Callback> {
 }
 
 impl<Callback: 'static> SingleSubscriberSet<Callback> {
+    // Changed for Roundhouse: a window without shortcut listeners leaves touch input alone.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.borrow().subscribers.is_empty()
+    }
+
     pub fn new() -> Self {
         Self(Rc::new(RefCell::new(SingleSubscriberSetState {
             subscribers: BTreeMap::new(),

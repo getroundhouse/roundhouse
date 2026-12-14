@@ -73,6 +73,11 @@ impl Window {
         });
     }
 
+    /// Time since the most recent sample, so a quiet window stays aligned with other measurements.
+    pub fn last_frame_age(&self) -> Option<Duration> {
+        Some(Instant::now().saturating_duration_since(self.frame_history.as_ref()?.last_submit?))
+    }
+
     /// Samples in submission order, or None when measurement is off.
     pub fn frame_history(&self) -> Option<&VecDeque<FrameSample>> {
         self.frame_history.as_ref().map(|history| &history.samples)

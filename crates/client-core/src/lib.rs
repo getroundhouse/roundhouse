@@ -6,6 +6,7 @@
 pub mod add_project;
 pub mod calls;
 pub mod conversation;
+pub mod diagnostics;
 pub mod drawn;
 pub mod file_text;
 pub mod follows;

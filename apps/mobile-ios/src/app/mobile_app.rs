@@ -106,6 +106,7 @@ pub struct MobileApp {
     pub(super) error: Option<SharedString>,
     /// By the wall clock, since an `Instant` on Apple's platforms stops while the phone sleeps.
     left_at: Option<SystemTime>,
+    _performance: Subscription,
     _activation: Subscription,
     _visibility: Subscription,
     _redraw: [Subscription; 4],
@@ -149,6 +150,7 @@ impl MobileApp {
             link_input,
             error: None,
             left_at: None,
+            _performance: window.on_multi_finger_tap(4, 2, |window, _| client_ui::performance::show(window)),
             _activation: activation,
             _visibility: visibility,
             _redraw: redraw,
@@ -351,6 +353,18 @@ impl Render for MobileApp {
             Some(_) | None => self.pairing_screen(window, cx),
         };
         let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx), Self::download_sheet(window, cx)];
-        div().relative().size_full().bg(pane).text_color(text).child(screen).children(over.into_iter().flatten())
+        let location = client_ui::performance::Location::Phone {
+            insets: crate::safe_area::insets(window, cx),
+            chat: self.open.chat.is_some(),
+        };
+        let stats = client_ui::performance::panel(self.hub(cx).as_ref(), location, window, cx);
+        div()
+            .relative()
+            .size_full()
+            .bg(pane)
+            .text_color(text)
+            .child(screen)
+            .children(stats)
+            .children(over.into_iter().flatten())
     }
 }

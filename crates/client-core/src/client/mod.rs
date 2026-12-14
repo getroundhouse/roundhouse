@@ -5,6 +5,7 @@ mod api;
 mod at_level;
 mod chips;
 mod commands;
+mod exchange;
 mod feed;
 mod files;
 mod follow;

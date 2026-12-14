@@ -3,6 +3,7 @@ use std::io::{self, Read, Write};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use client_core::diagnostics::{Network, Path, Progress};
 use client_core::{Ends, Transport};
 use client_endpoint::{Closer, not_listed};
 use connection_iroh::{Connection as Dialed, RecvStream, SendStream};
@@ -88,8 +89,27 @@ impl client_core::Streams for Link {
         Ok(())
     }
 
-    fn call(&self, request: &[u8], route: protocol::rpc::Route) -> Result<Vec<u8>, client_core::ClientError> {
-        match block_on(self.calls.call(request, route))? {
+    fn call(
+        &self,
+        request: &[u8],
+        route: protocol::rpc::Route,
+        progress: Option<&mut Progress>,
+    ) -> Result<Vec<u8>, client_core::ClientError> {
+        let answer = if let Some(progress) = progress {
+            let result = block_on(self.calls.call_observed(
+                request,
+                route,
+                || progress.sending = Some(Instant::now()),
+                || progress.first_byte = Some(Instant::now()),
+            ))?;
+            if result.is_ok() {
+                progress.received = Some(Instant::now());
+            }
+            result
+        } else {
+            block_on(self.calls.call(request, route))?
+        };
+        match answer {
             Err(_) if self.connection.close_reason().is_some() => Err(client_core::ClientError::Disconnected),
             result => result.map_err(client_core::ClientError::Io),
         }
@@ -97,6 +117,29 @@ impl client_core::Streams for Link {
 }
 
 impl Ends for Link {
+    fn network(&self) -> Option<Network> {
+        use connection_iroh::TransportAddr;
+
+        let paths = self.connection.paths();
+        let selected = paths.iter().find(connection_iroh::Path::is_selected);
+        let path = selected.as_ref().and_then(|path| match path.remote_addr() {
+            TransportAddr::Relay(_) => Some(Path::Relay),
+            TransportAddr::Ip(addr) if addr.ip().is_loopback() => Some(Path::Loopback),
+            TransportAddr::Ip(addr) if addr.is_ipv4() => Some(Path::DirectV4),
+            TransportAddr::Ip(_) => Some(Path::DirectV6),
+            _ => None,
+        });
+        let stats = self.connection.stats();
+        Some(Network {
+            path,
+            rtt: selected.map(|path| path.rtt()),
+            received: stats.udp_rx.bytes,
+            sent: stats.udp_tx.bytes,
+            packets: stats.sent_packets,
+            lost: stats.lost_packets,
+        })
+    }
+
     fn hub_key(&self) -> Option<String> {
         Some(connection_iroh::remote_key(&self.connection))
     }

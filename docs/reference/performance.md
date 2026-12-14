@@ -63,18 +63,34 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 
 ## Measuring
 
-### Timing a frame
+### Performance Stats
 
-- Choose **Developer → Show Performance Stats**. The card opens at the bottom right. Drag the heading to move it. Near a corner, the card snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right.
-- The graph shows the last five seconds, starting when it opens. Each bar shows the longest gap between frames handed to the platform in about 42 ms. The lower track marks any scroll input that asked for a draw in that time.
-- The dashed lines mark one and three refresh intervals, using 60 Hz when the display gives no rate. Amber starts at 1½ intervals and red at 2½. **Missed** is the percentage of gaps that reach amber or red. Each counts once, however long it was. The display can show a frame later than the app submits it.
-- Missed, FPS, p99 and Max use all the gaps, including those hidden behind a taller bar. A pause of at least 200 ms outside a pending redraw, drawing, submission and input handling is left out unless another frame was already due. That keeps a blinking caret from looking like a stall. Shorter pauses can still count, so measure during steady scrolling or animation.
-- Pause selects the slowest frame. Click a bar to inspect its frame, even while the graph moves. The heading says whether scrolling asked for that particular draw. Resume catches up to the live graph. The graph draws only when the window does.
+- On desktop, choose **Developer → Show Performance Stats**. Drag the heading to move the card. Near a corner, it snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right.
+- On iPhone, tap the gear in the workspace list, then **Show Performance Stats** under **Developer**. Or double-tap with four fingers anywhere in the app. Tap **×** to close.
+- Choose a row in the overview to see its last five seconds in detail. Each column spans 100 ms. Select a point on a graph to hold that moment across the tabs. **Pause** selects the slowest frame on Overview and Frames, the highest round-trip time on Network or the longest request on Requests. **Resume** catches up to the latest readings.
+- Each window samples while its card is open, including while paused. Only ordinary draws refresh the display. A dash means the reading is unavailable. Switching hubs starts a new network history and releases the selection.
+
+#### Network
+
+- The route and **RTT** come from the selected path to the hub. **Variation** averages the absolute difference between consecutive RTT samples on the same route. Reading the connection sends no probes.
+- **Download** and **Upload** use the change in the connection's byte counters divided by elapsed time, including transport overhead. **TX loss** compares packets declared lost with packets sent during the sample window. Loss can be reported later than transmission. A reconnect starts new counters. **Reconnects** counts connections that caught up after the first while watching this hub.
+
+#### Requests
+
+- Each bar shows the longest request that ended in that column. **p95** includes every completed attempt in the five seconds. Retrying the same prepared operation counts as another attempt. **Pending** and **Oldest** describe attempts in flight at the sample.
+- For a request on its own stream, **Queued** runs from starting the attempt through encoding and waiting for the stream. **First byte** runs from starting the write through receiving the first response bytes. **Download** covers the rest of the reply. **Decode** ends when the client has read the result. A shared control stream gives only a total.
+- Open cards watching the same hub share a short history of request types and timings. The last one to close releases it. No request or response contents are recorded.
+
+#### Timing a frame
+
+- Each bar shows the longest gap between frames handed to the platform in its column. The lower track marks scroll input that asked for a draw in that time. The selected frame says whether scrolling asked for that particular draw.
+- Amber starts at 1½ refresh intervals and red at 2½, using 60 Hz when the display gives no rate. **Missed** is the percentage of gaps that reach amber or red. Each counts once, however long it was. The display can show a frame later than the app submits it.
+- Missed, FPS, p99 and the slowest frame use all the gaps, including those hidden behind a taller bar. A pause of at least 200 ms outside a pending redraw, drawing, submission and input handling is left out unless another frame was already due. That keeps a blinking caret from looking like a stall. Shorter pauses can still count, so measure during steady scrolling or animation.
 - **Main wait** runs from the first request to redraw or the start of the frame callback, whichever came first, until the main thread starts drawing. It includes work in that callback and can include a normal wait for the next refresh.
 - Times are in milliseconds. **Draw** includes asking for layout, prepainting and painting. **Submit** includes any wait for the renderer to get a surface. **Input** runs from the first input that asked for the draw through submission. Updates count requests to redraw.
-- **CPU** and **Memory** cover the desktop process. A background task samples them once a second. The next draw shows the sample and Pause holds it with the graph. Picking another frame leaves those readings in place.
-- One busy core is 100%. CPU needs two samples. Memory is the physical footprint on macOS, resident memory on Linux and the working set on Windows. A dash means there's no reading yet or the system didn't give one.
-- **Hide Performance Stats** drops the history and stops sampling and timing. GPUI's `profiler` feature stays off. Enabling it keeps a journal even with tracing off, and its overlay reports draw time alone. In four pairs of runs scrolling a synthetic transcript on a Mac in a debug build, the profiler with its overlay hidden added about 5 MiB to the app's footprint.
+- **CPU** and **Memory** cover the app process. A background task samples them once a second. The next draw shows the sample and Pause holds it with the graph. Picking another frame leaves those readings in place.
+- One busy core is 100%. CPU needs two samples. Memory is the physical footprint on macOS and iOS, resident memory on Linux and the working set on Windows. A dash means there's no reading yet or the system didn't give one.
+- Closing the card stops sampling and timing for its window. GPUI's `profiler` feature stays off. Enabling it keeps a journal even with tracing off, and its overlay reports draw time alone. In four pairs of runs scrolling a synthetic transcript on a Mac in a debug build, the profiler with its overlay hidden added about 5 MiB to the app's footprint.
 - In four more pairs on the same Mac, both the graph and an unchanged build held 120 frames a second. Each run scrolled a chat of 500 replies for five stretches, counting 240 frames each after 48 to warm up. Metal gave the time each reached the display. With the graph off the app averaged 0.4 MiB more memory. The difference in CPU time per frame was smaller than the variation between runs. Showing the graph alone for the middle three stretches cost 0.7 MiB and 0.18 ms a frame on average against the unchanged build.
 - Four pairs of the same run compared the graph alone with the graph showing Missed, CPU, Memory and Main wait too. Both held 120 frames a second. With the card visible the app averaged 2.98 and 2.96 ms of CPU time a frame respectively. With it hidden it averaged 2.65 and 2.73 ms. The differences were smaller than the variation between runs.
 

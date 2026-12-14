@@ -78,3 +78,26 @@ fn a_client_over_iroh_learns_at_once_that_a_killed_hub_has_gone() {
     let within = std::time::Duration::from_secs(5);
     assert!(waiting::thread::up_to(within, || client.is_disconnected()), "the client didn't find the hub gone");
 }
+
+#[test]
+fn performance_stats_measure_an_exchange_with_the_local_hub() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let hub = client_core::Hub::caught_up_on(&client);
+    let watching = hub.watch_requests();
+    let (round, before) = hub.network();
+    let before = before.unwrap();
+    assert_eq!(before.path, Some(client_core::diagnostics::Path::Loopback));
+    assert!(before.rtt.is_some());
+    client.device_list().unwrap();
+    let (same_round, after) = hub.network();
+    let after = after.unwrap();
+    assert_eq!(same_round, round);
+    assert!(after.received > before.received && after.sent > before.sent);
+    let call = watching.completed().into_iter().find(|c| c.name == "DeviceList").unwrap();
+    assert_eq!(
+        call.elapsed,
+        call.queued.unwrap() + call.first_byte.unwrap() + call.download.unwrap() + call.decode.unwrap()
+    );
+    assert!(!call.timeout && !call.retry);
+}

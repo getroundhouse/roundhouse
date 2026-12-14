@@ -74,6 +74,8 @@ pub(crate) mod a11y;
 // Changed for Roundhouse: optional timings for one window without the always-on profiler.
 mod frame_history;
 pub use frame_history::FrameSample;
+// Changed for Roundhouse: window shortcuts that use several fingers.
+mod multi_finger_tap;
 mod native_view;
 mod prompts;
 
@@ -1613,6 +1615,8 @@ pub struct Window {
     frame_history: Option<Box<frame_history::FrameHistory>>,
     last_input_modality: InputModality,
     touch_gestures: TouchGestureRecognizer,
+    // Changed for Roundhouse: track contacts only in windows with shortcuts.
+    multi_finger_taps: Option<Box<multi_finger_tap::MultiFingerTaps>>,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
@@ -2825,6 +2829,7 @@ impl Window {
                     .gestures()
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
+            multi_finger_taps: None,
             touch_prediction_enabled: true,
             long_press_timer: None,
             long_press_capture: None,
@@ -6975,6 +6980,10 @@ impl Window {
     /// dispatches whatever it resolves (scroll steps, synthesized taps)
     /// through the ordinary mouse-event path.
     fn dispatch_touch_event(&mut self, event: &TouchEvent, cx: &mut App) {
+        // Changed for Roundhouse: neither tap of a shortcut should click through.
+        if self.dispatch_multi_finger_tap(event, cx) {
+            return;
+        }
         let mut event = event.clone();
         if !self.touch_prediction_enabled {
             event.predicted_position = None;

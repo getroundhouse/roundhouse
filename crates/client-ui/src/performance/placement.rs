@@ -3,7 +3,7 @@ use gpui_kit::{
 };
 use look::Space;
 
-use super::super::TOP_STRIP;
+const TOP_STRIP: look::BarSize = look::BarSize::Regular;
 
 const MARGIN: Space = Space::Medium;
 // Close enough to catch a corner without having to drag all the way to both edges.

@@ -27,6 +27,21 @@ impl Hub {
         self.kept.records()
     }
 
+    /// Whether two views follow the same hub, even across a reconnect.
+    pub fn same_hub(&self, other: &Hub) -> bool {
+        Arc::ptr_eq(&self.kept, &other.kept)
+    }
+
+    pub fn watch_requests(&self) -> crate::diagnostics::Requests {
+        self.kept.lasting().recorder.watch()
+    }
+
+    /// A generation and its counters must come from the same connection.
+    pub fn network(&self) -> (u64, Option<crate::diagnostics::Network>) {
+        let (round, connection) = self.kept.connection_round();
+        (round, connection.and_then(|connection| connection.network()))
+    }
+
     /// Whether a connection has caught up on the hub's records, which is the only one [`Hub::ask`] sends on.
     pub fn caught_up(&self) -> bool {
         self.kept.ready().is_some()

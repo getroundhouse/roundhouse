@@ -76,6 +76,25 @@ fn pairs_from_a_pasted_link(cx: &mut TestAppContext) {
     assert!(phone.vault.load().shown().is_some());
 }
 
+// Pair over iroh so that only a sample from the paired hub's path can make the graph respond.
+#[gpui_kit::test]
+fn performance_stats_can_pause_on_the_path_to_a_paired_hub(cx: &mut TestAppContext) {
+    let daemon = TestDaemon::new();
+    let mut phone = Phone::paired(cx, &daemon);
+    phone.wait("the connection to catch up", |p| p.is_connected());
+    phone.tap("settings");
+    phone.tap("show-performance-stats");
+    phone.tap("Network");
+    assert!(phone.has_control("Pause"));
+    phone.tap("performance-chart");
+    assert!(phone.has_control("Resume"));
+    phone.tap("hide-performance-stats");
+    phone.tap("settings");
+    phone.tap("show-performance-stats");
+    assert!(!phone.has("traffic-chart"));
+    assert!(phone.has_control("Pause"));
+}
+
 #[gpui_kit::test]
 fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();

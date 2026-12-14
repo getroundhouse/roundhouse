@@ -30,7 +30,15 @@ impl MobileApp {
             .p(Space::Large)
             .pb(bottom + Space::Large.size())
             .gap(Space::Small)
-            .children(voice(window, cx));
+            .children(voice(window, cx))
+            .child(client_ui::performance::setting(
+                window,
+                cx,
+                cx.listener(|app, _, window, cx| {
+                    app.show_panel(None, cx);
+                    client_ui::performance::show(window);
+                }),
+            ));
         back.by_swiping(v_flex().size_full()).child(header).child(body).into_any_element()
     }
 

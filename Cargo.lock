@@ -2098,11 +2098,14 @@ dependencies = [
  "client-core",
  "dictation",
  "gpui-kit",
+ "libc",
  "look",
+ "mach2",
  "model-asr-nemotron",
  "parking_lot",
  "protocol",
  "tracing",
+ "windows-sys 0.61.2",
  "written-counts",
 ]
 

@@ -1,0 +1,220 @@
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use client_core::diagnostics::{Completed, Network, Path, Pending};
+
+use super::history::{COLUMNS, Plot, SPAN};
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Reading {
+    pub(crate) path: Option<Path>,
+    pub(crate) rtt: Option<Duration>,
+    pub(crate) down: Option<f32>,
+    pub(crate) up: Option<f32>,
+    pub(crate) pending: Pending,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Sample {
+    pub(super) at: Instant,
+    pub(super) round: u64,
+    pub(super) network: Option<Network>,
+    pub(super) pending: Pending,
+}
+
+#[derive(Default)]
+pub(super) struct History {
+    samples: VecDeque<Sample>,
+    first_round: Option<u64>,
+}
+
+pub(crate) struct Snapshot {
+    pub(crate) frames: Plot,
+    pub(crate) readings: Vec<Option<Reading>>,
+    pub(crate) reconnects: u64,
+    pub(crate) variation: Option<Duration>,
+    pub(crate) loss: Option<f64>,
+    pub(crate) requests: Vec<Option<Completed>>,
+    pub(crate) p95: Option<Duration>,
+    pub(crate) slowest: Option<Completed>,
+    pub(crate) count: usize,
+    pub(crate) retries: usize,
+    pub(crate) timeouts: usize,
+}
+
+fn column(now: Instant, at: Instant) -> Option<usize> {
+    let ago = now.duration_since(at).as_nanos() * u128::from(COLUMNS) / SPAN.as_nanos();
+    let age = usize::try_from(ago).ok()?;
+    (usize::from(COLUMNS) - 1).checked_sub(age)
+}
+
+impl History {
+    pub(super) fn push(&mut self, sample: Sample) {
+        self.first_round.get_or_insert(sample.round.max(1));
+        // Keep the preceding counter reading for the first visible interval.
+        while self.samples.get(1).is_some_and(|s| sample.at.duration_since(s.at) >= SPAN) {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(sample);
+    }
+
+    pub(super) fn snapshot(&self, frames: Plot, calls: &[Completed], now: Instant) -> Snapshot {
+        let mut readings = vec![None; usize::from(COLUMNS)];
+        let mut changes = Duration::ZERO;
+        let mut pairs = 0_u32;
+        let (mut lost, mut sent) = (0_u64, 0_u64);
+        let mut previous: Option<&Sample> = None;
+        for sample in &self.samples {
+            let before = previous.replace(sample);
+            let Some(i) = column(now, sample.at) else { continue };
+            let mut reading = Reading { pending: sample.pending, ..Reading::default() };
+            if let Some(net) = sample.network {
+                reading.path = net.path;
+                reading.rtt = net.rtt;
+                // A reconnect starts new counters. A path switch keeps counters but starts a new RTT series.
+                if let Some(last) = before.filter(|s| s.round == sample.round)
+                    && let Some(old) = last.network
+                    && let Some(elapsed) =
+                        sample.at.checked_duration_since(last.at).filter(|d| !d.is_zero() && *d <= SPAN)
+                {
+                    #[expect(
+                        clippy::cast_precision_loss,
+                        reason = "The graph shows three significant digits of a counter delta."
+                    )]
+                    let rate = |n: u64| n as f32 / elapsed.as_secs_f32();
+                    reading.down = net.received.checked_sub(old.received).map(rate);
+                    reading.up = net.sent.checked_sub(old.sent).map(rate);
+                    lost += net.lost.saturating_sub(old.lost);
+                    sent += net.packets.saturating_sub(old.packets);
+                    if old.path == net.path
+                        && let Some((a, b)) = net.rtt.zip(old.rtt)
+                    {
+                        changes += a.abs_diff(b);
+                        pairs += 1;
+                    }
+                }
+            }
+            readings[i] = Some(reading);
+        }
+        let reconnects = self.samples.back().map_or(0, |s| s.round.saturating_sub(self.first_round.unwrap_or(0)));
+        #[expect(clippy::cast_precision_loss, reason = "Only tenths of a percent are displayed.")]
+        let percent = if sent > 0 { Some(100.0 * lost as f64 / sent as f64) } else { None };
+        let mut result = Snapshot {
+            frames,
+            readings,
+            reconnects,
+            variation: changes.checked_div(pairs),
+            loss: percent,
+            requests: vec![None; usize::from(COLUMNS)],
+            p95: None,
+            slowest: None,
+            count: 0,
+            retries: 0,
+            timeouts: 0,
+        };
+        result.add_calls(calls, now);
+        result
+    }
+}
+
+impl Snapshot {
+    fn add_calls(&mut self, calls: &[Completed], now: Instant) {
+        let mut times = Vec::with_capacity(calls.len());
+        for &call in calls {
+            let Some(index) = column(now, call.end) else { continue };
+            times.push(call.elapsed);
+            self.retries += usize::from(call.retry);
+            self.timeouts += usize::from(call.timeout);
+            if self.requests[index].is_none_or(|s| s.elapsed < call.elapsed) {
+                self.requests[index] = Some(call);
+            }
+            if self.slowest.is_none_or(|s| s.elapsed < call.elapsed) {
+                self.slowest = Some(call);
+            }
+        }
+        self.count = times.len();
+        if !times.is_empty() {
+            let rank = (times.len() * 95).div_ceil(100) - 1;
+            self.p95 = Some(*times.select_nth_unstable(rank).1);
+        }
+    }
+
+    pub(super) fn reading(&self, selected: Option<usize>) -> Reading {
+        let end = selected.unwrap_or(self.readings.len() - 1);
+        self.readings[..=end].iter().rev().flatten().next().copied().unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::performance::usage::Usage;
+
+    fn frames() -> Plot {
+        Plot::new(&VecDeque::new(), None, Usage::default(), Duration::ZERO)
+    }
+
+    #[test]
+    fn rates_use_the_time_between_reads_and_never_bridge_a_reconnect() {
+        let mut history = History::default();
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        let mut net =
+            Network { path: Some(Path::DirectV4), rtt: Some(ms(25)), received: 600, sent: 200, packets: 50, lost: 3 };
+        let mut sample = Sample { at: start, round: 2, network: Some(net), pending: Pending::default() };
+        history.push(sample);
+        net.received += 1200;
+        net.sent += 300;
+        net.packets += 100;
+        net.lost += 2;
+        net.rtt = Some(ms(31));
+        sample.network = Some(net);
+        sample.at += ms(250);
+        history.push(sample);
+        let plot = history.snapshot(frames(), &[], sample.at);
+        let reading = plot.reading(None);
+        assert_eq!((reading.down, reading.up), (Some(4800.0), Some(1200.0)));
+        assert_eq!(plot.loss, Some(2.0));
+        assert_eq!(plot.variation, Some(ms(6)));
+        assert_eq!(plot.reconnects, 0);
+
+        sample.at += ms(100);
+        sample.network = None;
+        history.push(sample);
+        sample.at += ms(100);
+        sample.round += 1;
+        sample.network = Some(Network { path: Some(Path::Relay), rtt: Some(ms(90)), ..Network::default() });
+        history.push(sample);
+        let plot = history.snapshot(frames(), &[], sample.at);
+        assert_eq!(plot.reconnects, 1);
+        assert_eq!(plot.reading(None).down, None);
+        assert_eq!(plot.reading(Some(48)).path, None);
+        assert_eq!(plot.reading(Some(47)).rtt, Some(ms(31)));
+        assert_eq!(plot.variation, Some(ms(6)));
+        assert_eq!(history.snapshot(frames(), &[], sample.at + SPAN).reading(None).path, None);
+    }
+
+    #[test]
+    fn request_percentiles_use_every_completion_even_when_one_bar_covers_them_all() {
+        let start = Instant::now();
+        let now = start + SPAN;
+        let calls: Vec<_> = (1..=21)
+            .map(|n| Completed {
+                name: "List",
+                elapsed: Duration::from_millis(n),
+                end: if n == 21 { start } else { now },
+                queued: None,
+                first_byte: None,
+                download: None,
+                decode: None,
+                retry: n == 2,
+                timeout: n == 1,
+            })
+            .collect();
+        let plot = History::default().snapshot(frames(), &calls, now);
+        assert_eq!(plot.p95, Some(Duration::from_millis(19)));
+        assert_eq!((plot.count, plot.retries, plot.timeouts), (20, 1, 1));
+        assert_eq!(plot.requests.iter().flatten().count(), 1);
+        assert_eq!(plot.requests[49].unwrap().elapsed, Duration::from_millis(20));
+    }
+}
