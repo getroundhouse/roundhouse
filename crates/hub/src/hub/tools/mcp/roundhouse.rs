@@ -12,6 +12,7 @@ pub(super) fn listed(reading: Value) -> Vec<Value> {
     tools.push(diff_comments::definition());
     tools.extend(proposals::definitions());
     tools.push(project::definition());
+    tools.push(project::change());
     tools.extend(reads::definitions());
     tools.push(workspaces::definition());
     tools.push(workspaces::chat::definition());
@@ -30,6 +31,7 @@ pub(super) enum Tool {
     Withdraw,
     GetProposal,
     GetProject,
+    UpdateProject,
     StartWorkspace,
     StartChat,
     Read(&'static reads::Read),
@@ -47,6 +49,7 @@ impl Tool {
             proposals::REVISE => Some(Tool::Revise),
             proposals::WITHDRAW => Some(Tool::Withdraw),
             proposals::GET => Some(Tool::GetProposal),
+            project::UPDATE => Some(Tool::UpdateProject),
             project::NAME => Some(Tool::GetProject),
             workspaces::chat::NAME => Some(Tool::StartChat),
             workspaces::START => Some(Tool::StartWorkspace),
@@ -66,6 +69,7 @@ impl Tool {
             Tool::Withdraw => proposals::withdraw(caller, params).await,
             Tool::GetProposal => proposals::get(caller, params).await,
             Tool::Read(read) => read.call(caller, params).await,
+            Tool::UpdateProject => project::update(caller, params).await,
             Tool::GetProject => project::call(caller).await,
             Tool::StartChat => workspaces::chat::start(caller, params).await,
             Tool::StartWorkspace => workspaces::start(caller, params).await,

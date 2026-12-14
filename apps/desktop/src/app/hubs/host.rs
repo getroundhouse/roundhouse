@@ -67,6 +67,7 @@ impl Hubs {
         if key == self.selected {
             return;
         }
+        let settings = self.active().read(cx).settings_open();
         look::close_every_dialog(window, cx);
         self.active().update(cx, |view, cx| {
             view.visible = false;
@@ -90,6 +91,9 @@ impl Hubs {
         crate::settings::change(cx, |settings| settings.selected_hub = key);
         view.update(cx, |view, cx| {
             view.visible = true;
+            if settings {
+                view.open_settings(window, cx);
+            }
             view.read_on_screen(window.is_window_active(), cx);
             view.present_pending(window, cx);
             view.focus_what_shows(window, cx);

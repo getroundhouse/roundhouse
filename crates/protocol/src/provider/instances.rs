@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::WorkerBuilds;
+use super::{ProviderResponse, Reply, WorkerBuilds};
 use crate::dialing::WorkerTicket;
 use crate::model::InstanceId;
 
@@ -84,6 +84,28 @@ pub enum WorkerLiveness {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct MakeBaseImage {
     pub instance_id: InstanceId,
+    /// An older hub expects only Ok, even if this provider can measure the saved image.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub report_storage: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct BaseImageMade {
+    pub allocated_bytes: Option<u64>,
+}
+
+impl Reply for BaseImageMade {
+    fn tagged(self) -> ProviderResponse {
+        if self.allocated_bytes.is_some() { ProviderResponse::ImageStorage(self) } else { ProviderResponse::Ok }
+    }
+
+    fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
+        if let ProviderResponse::ImageStorage(made) = response {
+            return Ok(made);
+        }
+        <()>::read(response)?;
+        Ok(Self { allocated_bytes: None })
+    }
 }
 
 /// What an instance is given. A provider takes the nearest it offers.

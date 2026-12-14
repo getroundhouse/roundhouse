@@ -88,7 +88,7 @@ impl Provider for Fake {
         Ok(Vec::new())
     }
 
-    async fn make_base_image(&self, _: &InstanceId) -> Result<(), ProviderError> {
+    async fn make_base_image(&self, _: &InstanceId) -> Result<Option<u64>, ProviderError> {
         Err(ProviderError::Unsupported("make base images"))
     }
 }

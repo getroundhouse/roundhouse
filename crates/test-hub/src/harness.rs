@@ -235,6 +235,8 @@ impl TestHub {
             created_at_ms,
             rev: Rev::default(),
             tool_servers: None,
+            machines: std::collections::BTreeMap::new(),
+            images: Vec::new(),
         };
         self.add_project(&project);
         id

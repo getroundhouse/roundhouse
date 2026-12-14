@@ -24,6 +24,32 @@ impl Hub {
         made_of: NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
     ) -> Result<NewWorkspaceMade, ApiError> {
+        self.new_workspace_on(made_of, client_request_id, None).await
+    }
+
+    pub(crate) async fn start_image_setup(
+        self: &Arc<Self>,
+        asked: protocol::client::machines::StartImageSetup,
+    ) -> Result<NewWorkspaceMade, ApiError> {
+        let provider = self.provider(&asked.provider)?;
+        provider.environment().await.map_err(|e| crate::error::provider_failed(&e))?;
+        if !provider.capabilities().has(protocol::provider::Feature::BaseImages) {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "This provider has no base images."));
+        }
+        let text = format!(
+            "Help set up the base image for this project on provider {:?}. Read get_project for the current script, latest build and repository folders. Check what this project needs and test the commands in this workspace. Use update_project to propose a complete image script with a reason for my approval. It runs once in the parent folder of all the repositories. Keep secrets out of it.",
+            asked.provider.as_str()
+        );
+        let draft = NewWorkspaceDraftToKeep { project_id: Some(asked.project), text, ..Default::default() };
+        self.new_workspace_on(draft, asked.client_request_id, Some(&asked.provider)).await
+    }
+
+    async fn new_workspace_on(
+        self: &Arc<Self>,
+        made_of: NewWorkspaceDraftToKeep,
+        client_request_id: ClientRequestId,
+        chosen: Option<&protocol::model::ProviderName>,
+    ) -> Result<NewWorkspaceMade, ApiError> {
         let Some(project_id) = made_of.project_id.clone() else {
             let message = "a workspace is made in a repository, and none was named";
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
@@ -57,20 +83,18 @@ impl Hub {
         let files = self.dialog_files(&made_of, again).await?;
         // Its first chat is the one chosen, even if a client showing the workspace asks for it first.
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
-        let workspace = self
-            .make_workspace(
-                project_id,
-                made_of.repository_id.clone(),
-                None,
-                None,
-                Some(client_request_id.clone()),
-                first_chat,
-            )
-            .await?;
+        let request = protocol::client::workspaces::WorkspaceCreate {
+            project_id,
+            repository_id: made_of.repository_id.clone(),
+            name: None,
+            base_ref: None,
+            client_request_id: Some(client_request_id.clone()),
+        };
+        let workspace = self.make_workspace_on(request, first_chat, chosen).await?;
         let (session, unchosen) = self.first_chat(&workspace.id, &made_of).await?;
         let first = self.first_prompt(session, unchosen.clone(), &made_of, &files, &client_request_id);
         let (session, unsent, taken) = first.await;
-        if taken {
+        if taken && chosen.is_none() {
             self.done_with_dialog(&made_of).await;
         }
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent })

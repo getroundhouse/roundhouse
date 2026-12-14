@@ -88,6 +88,8 @@ impl Hub {
         tokio::spawn(async move {
             let built = hub.build_another_base_image(&project, &provider_name).await;
             *building = built.is_err().then(|| hub.now_ms());
+            drop(building);
+            hub.publish_finished_build(&project).await;
         });
     }
 
@@ -98,13 +100,13 @@ impl Hub {
         provider_name: &ProviderName,
     ) -> Result<InstanceId, ApiError> {
         let provider = self.provider(provider_name)?;
-        let id = self.build_base_image(project, provider_name, &provider).await?;
+        let id = self.build_base_image(project, provider_name, &provider, "Automatic rebuild").await?;
         self.destroy_base_images_past_keeping(project, provider_name, provider.as_ref()).await;
         Ok(id)
     }
 
     /// One its provider can't destroy is left for the next hub to, as any instance is.
-    async fn destroy_base_images_past_keeping(
+    pub(super) async fn destroy_base_images_past_keeping(
         &self,
         project: &ProjectId,
         provider_name: &ProviderName,

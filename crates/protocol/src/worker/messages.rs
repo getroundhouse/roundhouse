@@ -144,6 +144,8 @@ pub trait Worker {
     fn archive_script(request: ArchiveScript) -> ();
     #[call(stream = independent, retry = never)]
     fn prepare_base_image(request: PrepareBaseImage) -> BaseImagePrepared;
+    #[call(stream = independent, retry = never)]
+    fn run_image_script(request: super::RunImageScript) -> SetupDone;
     #[call(stream = independent, retry = safe)]
     fn list_files(request: ListFiles) -> WorktreeFiles;
     #[call(stream = independent, retry = safe)]

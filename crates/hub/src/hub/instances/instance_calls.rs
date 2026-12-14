@@ -72,6 +72,15 @@ impl Hub {
     pub(crate) async fn destroy_instance(&self, provider: &dyn Provider, id: &InstanceId) -> Result<(), ApiError> {
         let owned = id.clone();
         self.blocking(move |store| store.instance_destroying(&owned)).await?;
+        self.finish_destroying_instance(provider, id).await
+    }
+
+    /// The store already marked this instance so a restart can complete the same removal.
+    pub(crate) async fn finish_destroying_instance(
+        &self,
+        provider: &dyn Provider,
+        id: &InstanceId,
+    ) -> Result<(), ApiError> {
         provider.destroy(id).await.map_err(|e| provider_failed(&e))?;
         let owned = id.clone();
         self.blocking(move |store| store.instance_destroyed(&owned)).await

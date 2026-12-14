@@ -121,3 +121,16 @@ impl ProviderName {
         self.as_str() == Self::LOCAL
     }
 }
+
+impl ApprovalId {
+    const PROJECT_CHANGE: &'static str = "project-change-";
+
+    /// The hub alone issues these requests and holds the change until the person answers.
+    pub fn for_project_change(id: &str) -> Self {
+        Self(format!("{}{id}", Self::PROJECT_CHANGE))
+    }
+
+    pub fn is_project_change(&self) -> bool {
+        self.0.starts_with(Self::PROJECT_CHANGE)
+    }
+}

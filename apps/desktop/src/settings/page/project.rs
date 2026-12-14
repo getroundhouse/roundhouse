@@ -24,7 +24,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
     hub.records
         .projects()
         .iter()
-        .map(|project| {
+        .flat_map(|project| {
             let page = ProjectPage {
                 project: project.clone(),
                 manage: hub.manage.clone(),
@@ -32,12 +32,13 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                 records: hub.records.clone(),
             };
             let draw = Box::new(move |_: &super::Within| page.clone().into_any_element());
-            Page {
+            let repositories = Page {
                 id: PageId::Project(project.id.clone()),
                 name: project.name.clone().into(),
                 icon: Lucide::Folder,
                 body: Body::Own { about: "Name Repositories Manage repositories", draw },
-            }
+            };
+            [repositories, super::machines::page(project, hub)]
         })
         .collect()
 }

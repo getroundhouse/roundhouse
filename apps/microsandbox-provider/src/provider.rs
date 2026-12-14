@@ -19,7 +19,7 @@ use crate::naming::{HUB_LABEL, Names};
 use crate::sandbox::{forwarded_port, free_udp_port, run, run_given, run_worker, running, status};
 use crate::{base_image, guest};
 
-/// What a sandbox is given when the hub names no size, which it never does yet, as the owner chose on #3217. CPUs are
+/// What a sandbox is given when the hub names no size, as the owner chose on #3217. CPUs are
 /// generous, since sandboxes share the host's cores and building this repository with 16 took under 5 minutes. Memory
 /// is tight, since a sandbox holds about twice what it's given of the host's, as #3216 found. That build used at most
 /// 11 GiB with 16 CPUs, so whether 10 is enough for a clean one isn't known yet.
@@ -297,15 +297,19 @@ impl Provider for Microsandbox {
 
     /// Asked again after it was cut short, it carries on from what was done: a snapshot there already is kept as it
     /// is, and the sandbox is removed once its disk is kept, so an image takes the room of one disk.
-    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {
         let name = self.names.sandbox(instance_id);
-        let kept = base_image::kept(&name).await?.is_some();
-        match self.sandbox(instance_id).await? {
-            Some(sandbox) if !kept => base_image::keep(&sandbox, &name).await?,
-            None if !kept => return Err(ProviderError::NotFound(instance_id.clone())),
-            _ => {}
-        }
-        self.remove(instance_id).await
+        let checkpoint = if let Some(image) = base_image::kept(&name).await? {
+            image.head().await.ok().flatten()
+        } else {
+            let sandbox =
+                self.sandbox(instance_id).await?.ok_or_else(|| ProviderError::NotFound(instance_id.clone()))?;
+            Some(base_image::keep(&sandbox, &name).await?)
+        };
+        self.remove(instance_id).await?;
+        // Roundhouse creates a single checkpoint. Its size_bytes is the capacity of its sparse virtual disk.
+        let Some(checkpoint) = checkpoint else { return Ok(None) };
+        Ok(checkpoint.storage_usage().await.ok().and_then(|usage| usage.allocated_bytes))
     }
 }
 

@@ -13,6 +13,8 @@ mod mode;
 mod notices;
 mod own_turn;
 mod plan_card;
+mod project_change;
+pub(crate) use project_change::image_request;
 mod prompt;
 mod reroute;
 mod shown;

@@ -52,8 +52,16 @@ fn every_request(source: &RepoSource) -> Vec<(WorkerRequest, &'static str, &'sta
             "add_child_worktree",
             "",
         ),
-        (SetupWorkspace { source: source(), path: "/w".into(), env: vec![] }.into_request(), "setup_workspace", ""),
-        (ArchiveScript { source: source(), path: "/w".into(), env: vec![] }.into_request(), "archive_script", ""),
+        (
+            SetupWorkspace { script: None, source: source(), path: "/w".into(), env: vec![] }.into_request(),
+            "setup_workspace",
+            "",
+        ),
+        (
+            ArchiveScript { script: None, source: source(), path: "/w".into(), env: vec![] }.into_request(),
+            "archive_script",
+            "",
+        ),
     ]
 }
 

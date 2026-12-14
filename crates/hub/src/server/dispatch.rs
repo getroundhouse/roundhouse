@@ -132,6 +132,11 @@ async fn perform<T: protocol::client::Respond>(
         R::CheckProjectFolder(asked, reply) => reply(hub.check_project_folder(asked.path).await?),
         R::ProjectAdd(plan, reply) => reply(hub.add_project(plan).await?),
         R::ProjectProgress(asked, reply) => reply(hub.project_progress(&asked)),
+        R::StartImageSetup(asked, reply) => reply(hub.start_image_setup(asked).await?),
+        R::ChangeMachine(asked, reply) => reply(hub.change_machine(asked).await?),
+        R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
+            text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,
+        }),
         R::ProjectRename(asked, reply) => reply(hub.rename_project(asked).await?),
         R::RepoAdd(records::RepoAdd { path }, reply) => reply(hub.repo_add(path).await?),
         R::RepoAddLinked(records::RepoAddLinked { repository }, reply) => reply(hub.repo_add_linked(repository).await?),

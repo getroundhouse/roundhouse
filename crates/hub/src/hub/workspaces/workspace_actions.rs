@@ -39,6 +39,29 @@ impl Hub {
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
+        let request = protocol::client::workspaces::WorkspaceCreate {
+            project_id,
+            repository_id,
+            name,
+            base_ref,
+            client_request_id,
+        };
+        self.make_workspace_on(request, first_chat, None).await
+    }
+
+    pub(crate) async fn make_workspace_on(
+        self: &Arc<Self>,
+        request: protocol::client::workspaces::WorkspaceCreate,
+        first_chat: Option<AgentKind>,
+        chosen: Option<&ProviderName>,
+    ) -> Result<Workspace, ApiError> {
+        let protocol::client::workspaces::WorkspaceCreate {
+            project_id,
+            repository_id,
+            name,
+            base_ref,
+            client_request_id,
+        } = request;
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
             return Ok(made);
         }
@@ -48,7 +71,10 @@ impl Hub {
         {
             return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{name} isn't a valid workspace name")));
         }
-        let (provider_name, provider) = self.providers.for_new_workspace()?;
+        let (provider_name, provider) = match chosen {
+            Some(name) => (name, self.provider(name)?),
+            None => self.providers.for_new_workspace()?,
+        };
         // Resolve the placement (and refuse an unknown environment or missing remote address) before recording a
         // workspace or asking the provider for an instance.
         let (repository, placement) = self.workspace_on(&project.id, repository_id.as_ref(), provider.as_ref()).await?;

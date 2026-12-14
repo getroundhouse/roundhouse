@@ -19,8 +19,6 @@ tempfile.workspace = true
 test-worker = { workspace = true, features = ["terminals"] }
 tokio.workspace = true
 tool-sign-in = { workspace = true, features = ["testing"] }
-
-[dev-dependencies]
 waiting.workspace = true
 
 [lints]

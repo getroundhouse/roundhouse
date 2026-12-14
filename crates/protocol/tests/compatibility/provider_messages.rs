@@ -83,7 +83,7 @@ fn every_request_keeps_its_form() {
         r#"{"id":7,"request":{"method":"open_preflight","project":{"kind":"checkout","path":"/repo"},"agent":"codex"}}"#,
     );
     keeps_its_form(
-        &call(ProviderRequest::MakeBaseImage(MakeBaseImage { instance_id: "i".into() })),
+        &call(ProviderRequest::MakeBaseImage(MakeBaseImage { instance_id: "i".into(), report_storage: false })),
         r#"{"id":7,"request":{"method":"make_base_image","instance_id":"i"}}"#,
     );
     keeps_its_form(

@@ -138,7 +138,7 @@ impl Provider for Recording {
         self.local.open_preflight(launch).await
     }
 
-    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {
         self.local.make_base_image(instance_id).await
     }
 }

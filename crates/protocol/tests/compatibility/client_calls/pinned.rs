@@ -25,7 +25,7 @@ macro_rules! pinned {
 pinned! {
     "client_calls/account_sign_ins.rs" => [AccountSignInStart(_), AccountSignInFinish(_), AccountSignInCancel(_)],
     "client_calls/devices.rs" => [PairingStart, PairingWait(_), DeviceList, DeviceRevoke(_)],
-    "client_calls/projects.rs" => [ProjectAdd(_), ProjectRename(_), CheckProjectFolder(_), ProjectProgress(_)],
+    "client_calls/projects.rs" => [ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ProjectAdd(_), ProjectRename(_), CheckProjectFolder(_), ProjectProgress(_)],
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, HubShutdownIfIdle, HubRestart, HubUpdateTo(_), HubConfigure(_), RepoAdd(_),
         RepoList, AgentList, ModelsFor(_), AccountConnect(_),

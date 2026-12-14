@@ -70,8 +70,12 @@ impl Provider for Fake {
         Err(ProviderError::Unsupported("say whether a worker runs"))
     }
 
-    async fn make_base_image(&self, _: &InstanceId) -> Result<(), ProviderError> {
-        Err(ProviderError::Unsupported("make one in a test"))
+    async fn make_base_image(&self, instance: &InstanceId) -> Result<Option<u64>, ProviderError> {
+        match instance.as_str() {
+            "measured" => Ok(Some(2048)),
+            "unmeasured" => Ok(None),
+            _ => Err(ProviderError::Unsupported("make one in a test")),
+        }
     }
 }
 
@@ -245,4 +249,21 @@ async fn a_request_the_provider_never_finishes_is_given_up_on_before_the_hub_wou
     let waited = asked.elapsed();
     let before_the_hub = protocol::provider::ANSWERED_WITHIN.saturating_sub(Duration::from_mins(1));
     assert!(waited >= before_the_hub && waited < protocol::provider::ANSWERED_WITHIN, "{waited:?}");
+}
+
+#[tokio::test]
+async fn only_a_hub_asking_for_storage_gets_it_and_only_if_measured() {
+    let mut hub = serving(Arc::default());
+    hub.hello("h").await;
+    let mut call = json!({"id": 1, "request": {"method":"make_base_image", "instance_id":"measured"}});
+    hub.send(call.clone()).await;
+    assert_eq!(hub.reply().await["response"], json!({"result":"ok"}));
+    call["id"] = json!(2);
+    call["request"]["report_storage"] = json!(true);
+    hub.send(call.clone()).await;
+    assert_eq!(hub.reply().await["response"], json!({"result":"image_storage", "allocated_bytes":2048}));
+    call["id"] = json!(3);
+    call["request"]["instance_id"] = json!("unmeasured");
+    hub.send(call).await;
+    assert_eq!(hub.reply().await["response"], json!({"result":"ok"}));
 }

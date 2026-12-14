@@ -38,6 +38,8 @@ pub(crate) enum Step {
     /// such as an image.
     WheelDown(&'static str, Pixels),
     OpenSetupLog,
+    /// Opens the menu beside the most recent image available for rollback.
+    OpenBuildActions,
     Click(&'static str),
     /// Changes the live hub. Use `WaitFor` to wait for the change to reach the window.
     ChangeHub(fn(&TestHub)),

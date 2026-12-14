@@ -29,7 +29,8 @@ impl Hub {
     ) -> Result<Option<InstanceId>, ApiError> {
         let mut from = self.base_image_for(&workspace.project_id, &workspace.provider).await?;
         let id = &workspace.instance_id;
-        let create = async |source: Option<&InstanceId>| provider.create(id, source, None).await;
+        let settings = self.machine_settings(&workspace.project_id, &workspace.provider).await?;
+        let create = async |source: Option<&InstanceId>| provider.create(id, source, settings.size).await;
         if let Err(error) = create(from.as_ref()).await {
             let Some(image) = &from else { return Err(provider_failed(&error)) };
             if !missing_source(&error, image) {
@@ -75,6 +76,8 @@ impl Hub {
         warn!(name: "base_image.missing", %project, provider = %name, image = %lost, "Base image missing from provider");
         let built = self.build_another_base_image(project, name).await;
         *building = built.is_err().then(|| self.now_ms());
+        drop(building);
+        self.publish_finished_build(project).await;
         built
     }
 

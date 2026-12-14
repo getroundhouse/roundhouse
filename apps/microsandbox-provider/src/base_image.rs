@@ -3,7 +3,7 @@
 //! image can be removed while sandboxes made from it run.
 
 use microsandbox::sandbox::SandboxStatus;
-use microsandbox::{Sandbox, Snapshot};
+use microsandbox::{Checkpoint, Sandbox, Snapshot};
 use providers::ProviderError;
 use tracing::info;
 
@@ -23,14 +23,14 @@ pub(crate) async fn all() -> Result<Vec<Snapshot>, ProviderError> {
 
 /// Keeps the disk of `sandbox` as the snapshot `name`d. One that's running is stopped first, once its worker has ended
 /// and what that worker kept is gone, so its disk is whole and holds nothing of the run that built it.
-pub(crate) async fn keep(sandbox: &Sandbox, name: &str) -> Result<(), ProviderError> {
+pub(crate) async fn keep(sandbox: &Sandbox, name: &str) -> Result<Checkpoint, ProviderError> {
     if status(sandbox).await? == SandboxStatus::Running {
         run(sandbox, "clearing what the worker kept", &guest::forget_worker_script(), None).await?;
         sandbox.stop().await.map_err(|e| failed("stopping the sandbox", &e))?;
     }
-    sandbox.snapshot(name).await.map_err(|e| failed("keeping the sandbox's disk", &e))?;
+    let snapshot = sandbox.snapshot(name).await.map_err(|e| failed("keeping the sandbox's disk", &e))?;
     info!(name: "base_image.kept", snapshot = %name, "Kept a sandbox's disk as a base image");
-    Ok(())
+    Ok(snapshot.checkpoint)
 }
 
 /// Refused by microsandbox while a sandbox is being made from it, so the hub asks again.

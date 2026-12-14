@@ -19,7 +19,14 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
     let named =
         listed["result"]["tools"].as_array().unwrap().iter().map(|tool| tool["name"].clone()).collect::<Vec<_>>();
     let mut tools = vec![pull_request::NAME, follows::FOLLOW, follows::STOP, diff_comments::NAME];
-    tools.extend([proposals::PROPOSE, proposals::REVISE, proposals::WITHDRAW, proposals::GET, project::NAME]);
+    tools.extend([
+        proposals::PROPOSE,
+        proposals::REVISE,
+        proposals::WITHDRAW,
+        proposals::GET,
+        project::NAME,
+        project::UPDATE,
+    ]);
     tools.extend([
         "list_workspaces",
         "get_workspace",

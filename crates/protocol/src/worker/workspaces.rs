@@ -108,6 +108,9 @@ pub struct WorktreeThereReply {
 /// Resolves when the setup script has finished, however long that is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SetupWorkspace {
+    /// The project setting on this provider, if overriding the repository's script.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
     pub source: RepoSource,
     pub path: String,
     pub env: Vec<(String, String)>,
@@ -137,6 +140,9 @@ pub struct SetupLogReply {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ArchiveScript {
+    /// The project setting on this provider, if overriding the repository's script.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
     pub source: RepoSource,
     pub path: String,
     pub env: Vec<(String, String)>,

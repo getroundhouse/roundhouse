@@ -5,6 +5,7 @@ mod field;
 mod general;
 mod git;
 mod lists;
+mod machines;
 mod notifications;
 mod panel;
 mod permission_row;

@@ -78,9 +78,17 @@ pub struct TestHubBuilder {
     github_script: Option<GithubScript>,
     scripted_agent: bool,
     no_browser: bool,
+    image_provider: bool,
 }
 
 impl TestHubBuilder {
+    /// A second provider with its own image store, for exercising the project settings with a stand-in worker.
+    #[must_use]
+    pub fn with_image_provider(mut self) -> Self {
+        self.image_provider = true;
+        self
+    }
+
     #[must_use]
     pub fn build_info(mut self, build: HubBuild) -> Self {
         self.build = build;
@@ -147,8 +155,15 @@ impl TestHubBuilder {
         let browser_dir = (!self.no_browser).then(|| tempfile::tempdir().unwrap());
         // Its listing is where nothing listens, so a hub whose browser is turned on asks nobody for a build.
         let browser = browser_dir.as_ref().and_then(|dir| BrowserBuilds::from_env(|_| None).kept_in(dir.path().into()));
-        let config =
-            build_hub_config(self.build, clock.clone(), agents, github_config, registry.clone(), &stand_ins, browser);
+        let config = build_hub_config(
+            self.build,
+            clock.clone(),
+            agents,
+            github_config,
+            (registry.clone(), self.image_provider),
+            &stand_ins,
+            browser,
+        );
         let files = config.files.clone();
         let hub = runtime::block_on(Hub::in_memory(config)).unwrap();
         let credential_notices = {
@@ -182,7 +197,7 @@ fn build_hub_config(
     clock: Clock,
     agents: Vec<AgentDescription>,
     github: Option<GithubConfig>,
-    registry: WorkerRegistry,
+    (registry, image_provider): (WorkerRegistry, bool),
     stand_ins: &StandIns,
     browser: Option<HubChrome>,
 ) -> InMemoryHub {
@@ -196,7 +211,8 @@ fn build_hub_config(
         Arc::clone(&connect),
         registry.clone(),
     ));
-    let remote = Arc::new(InMemoryProvider::new("remote", WorkerReach::Relayed, connect, registry));
+    let remote = InMemoryProvider::new("remote", WorkerReach::Relayed, connect, registry);
+    let remote = Arc::new(if image_provider { remote.keeping_base_images() } else { remote });
     InMemoryHub {
         build,
         clock,

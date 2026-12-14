@@ -7,6 +7,9 @@ use crate::provider::{Capabilities, WorkerEnvironment};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ConfiguredProvider {
     pub name: ProviderName,
+    /// The published provider or the program name, independent of the configured name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     pub is_default: bool,
     pub status: ProviderStatus,
     pub rev: Rev,

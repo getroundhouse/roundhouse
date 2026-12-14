@@ -88,7 +88,8 @@ impl Provider for ProgramProvider {
         Ok(self.call(WorkerState { instance_id: instance_id.clone() }).await?.state)
     }
 
-    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<(), ProviderError> {
-        self.call(MakeBaseImage { instance_id: instance_id.clone() }).await
+    async fn make_base_image(&self, instance_id: &InstanceId) -> Result<Option<u64>, ProviderError> {
+        let made = self.call(MakeBaseImage { instance_id: instance_id.clone(), report_storage: true }).await?;
+        Ok(made.allocated_bytes)
     }
 }

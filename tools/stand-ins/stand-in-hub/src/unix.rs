@@ -100,6 +100,8 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
         };
         said = running;
         let repo = Project {
+            images: Vec::new(),
+            machines: std::collections::BTreeMap::new(),
             id: ProjectId::from("stand-in"),
             name: "stand-in".to_string(),
             origin: RepoOrigin::Checkout { path: "/stand-in".to_string() },

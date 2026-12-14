@@ -7,9 +7,9 @@ use protocol::frame;
 use protocol::frame::Call;
 use protocol::model::HubId;
 use protocol::provider::{
-    ANSWERED_WITHIN, Create, Destroy, EndWorker, Hello, HelloReply, Instances, KillWorker, MakeBaseImage,
-    PROVIDER_PROTOCOL_VERSION, ProviderFrame, ProviderOutcome, ProviderRequest, ProviderResponse, Start, WorkerState,
-    WorkerStateReply,
+    ANSWERED_WITHIN, BaseImageMade, Create, Destroy, EndWorker, Hello, HelloReply, Instances, KillWorker,
+    MakeBaseImage, PROVIDER_PROTOCOL_VERSION, ProviderFrame, ProviderOutcome, ProviderRequest, ProviderResponse, Start,
+    WorkerState, WorkerStateReply,
 };
 use protocol::versions::Versions;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
@@ -179,8 +179,9 @@ async fn answer(provider: &dyn Provider, request: ProviderRequest) -> Result<Pro
         R::EndWorker(EndWorker { instance_id }, reply) => provider.end_worker(&instance_id).await.map(reply),
         R::KillWorker(KillWorker { instance_id }, reply) => provider.kill_worker(&instance_id).await.map(reply),
         R::Destroy(Destroy { instance_id }, reply) => provider.destroy(&instance_id).await.map(reply),
-        R::MakeBaseImage(MakeBaseImage { instance_id }, reply) => {
-            provider.make_base_image(&instance_id).await.map(reply)
+        R::MakeBaseImage(MakeBaseImage { instance_id, report_storage }, reply) => {
+            let allocated = provider.make_base_image(&instance_id).await?;
+            Ok(reply(BaseImageMade { allocated_bytes: allocated.filter(|_| report_storage) }))
         }
         R::List(reply) => Ok(reply(Instances { instances: provider.list().await? })),
         R::WorkerState(WorkerState { instance_id }, reply) => {

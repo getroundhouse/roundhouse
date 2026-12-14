@@ -58,6 +58,7 @@ async fn ingest_event(
         hub.keep_from_agent(&session.id, attachments).await;
     }
     let current = session.state.lock().agent.is_some_and(|agent| agent.run == run);
+    let body = from_worker(body);
     follow(session, run, current, &body).await;
     let body = session.with_waits(body).await;
     let origin = Origin::Run { run, current, numbered };
@@ -78,6 +79,20 @@ async fn ingest_event(
     if let Some(approval_id) = stale_approval {
         session.record_or_log(Origin::Hub, cancelled_approval(approval_id)).await;
     }
+}
+
+/// Keep the worker's event number in the log, but never let it open or resolve a hub approval.
+pub(super) fn from_worker(body: EventBody) -> EventBody {
+    if let EventBody::ApprovalRequested { approval_id, .. } | EventBody::ApprovalResolved { approval_id, .. } = &body
+        && approval_id.is_project_change()
+    {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker event that used a reserved approval ID.".into(),
+            subagent: None,
+        };
+    }
+    body
 }
 
 fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<ApprovalId> {

@@ -32,10 +32,10 @@ fn type_after(ui: &mut Ui<'_>, typed: &str) {
 fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_settings(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx);
     open_settings(&mut ui);
-    assert_eq!(left(&mut ui), (true, true), "with nothing typed, everything is left");
+    assert_eq!(left(&mut ui), (true, false), "App settings opens on the device’s General page");
     let general = ui.labelled("General");
-    assert_eq!(general.len(), 1, "the page's row");
-    assert_eq!(general[0].selected(), Some(true), "it's the page showing");
+    assert_eq!(general.len(), 2, "the app and the hub each have a General page");
+    assert_eq!(general.iter().filter(|row| row.selected() == Some(true)).count(), 1);
 
     ui.press("tab");
     type_after(&mut ui, "awake");
@@ -48,7 +48,7 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
     assert!(!settings_showing(&mut ui), "a press on the page: Escape still goes back");
 
     open_settings(&mut ui);
-    assert_eq!(left(&mut ui), (true, true), "after Escape: Settings opens again with nothing in the search");
+    assert_eq!(left(&mut ui), (true, false), "after Escape: Settings opens again with nothing in the search");
     search_for(&mut ui, "awake");
     assert_eq!(left(&mut ui), (false, true), "Cmd-F puts the cursor in the search");
     search_for(&mut ui, "thinking");
@@ -66,13 +66,13 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
     ui.press("secondary-f");
     ui.press("backspace");
     assert!(!ui.has("settings-nothing-found"), "with the search emptied, nothing-found goes");
-    assert_eq!(left(&mut ui), (true, true), "with the search emptied, the page shows again");
+    assert_eq!(left(&mut ui), (true, false), "with the search emptied, the page shows again");
 
     search_for(&mut ui, "awake");
     ui.click("settings-back");
     assert!(!settings_showing(&mut ui), "the button goes back from the search");
     open_settings(&mut ui);
-    assert_eq!(left(&mut ui), (true, true), "after the button: Settings opens again with nothing in the search");
+    assert_eq!(left(&mut ui), (true, false), "after the button: Settings opens again with nothing in the search");
 
     for key in ["escape", "secondary-w"] {
         search_for(&mut ui, "awake");

@@ -19,6 +19,10 @@ pub struct Project {
     /// projects listed theirs, where every project's agents have every server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_servers: Option<BTreeSet<ToolServerId>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub machines: std::collections::BTreeMap<super::ProviderName, super::MachineSettings>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<super::ImageBuild>,
     pub rev: Rev,
 }
 

@@ -193,6 +193,7 @@ impl Asks {
     pub(super) fn patience_for(&self, ask: &WorkerAsk) -> Duration {
         match ask {
             WorkerAsk::CreateWorktree(_) | WorkerAsk::RemoveWorktree(_) | WorkerAsk::Browser(_) => self.patience * SLOW,
+            WorkerAsk::ForwardMcp(call) if call.waits_for_review() => self.patience + protocol::worker::PROJECT_REVIEW,
             WorkerAsk::ForwardMcp(_)
             | WorkerAsk::PullRequest
             | WorkerAsk::StartPullRequestWait(_)

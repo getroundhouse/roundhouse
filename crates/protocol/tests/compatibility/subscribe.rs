@@ -141,6 +141,7 @@ fn a_provider_and_its_declaration_keep_their_form_on_the_hub_feed() {
     use protocol::provider::{Capabilities, WorkerEnvironment};
 
     let provider = ConfiguredProvider {
+        kind: None,
         name: "cloud".into(),
         is_default: true,
         status: ProviderStatus::Connected,

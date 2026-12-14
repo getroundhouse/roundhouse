@@ -165,7 +165,7 @@ fn sync_dispatch(
             }
             Ok(W::Ok)
         }
-        R::SetupWorkspace(_) => Ok(W::SetupDone(SetupDone { code: Some(0) })),
+        R::RunImageScript(_) | R::SetupWorkspace(_) => Ok(W::SetupDone(SetupDone { code: Some(0) })),
         R::SetupLog(_) => Ok(W::SetupLog(SetupLogReply { text: worker.files.setup_log.clone() })),
         R::AttachmentWrite(write) => Ok(W::AttachmentWritten(AttachmentWritten {
             path: format!("{}/.context/attachments/{}", write.path, write.name),

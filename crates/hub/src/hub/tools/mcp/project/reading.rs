@@ -7,7 +7,7 @@ use crate::hub::tools::mcp::values::optional;
 
 pub(in super::super) const NAME: &str = "get_project";
 
-const DESCRIPTION: &str = "Reads this project: its name, and its repositories, with the one this workspace is in.";
+const DESCRIPTION: &str = "Reads this project's repositories, the one this workspace is in and the image script, workspace size, revision and latest build on each provider with base images. Scripts run once from the folder containing all repository worktrees. Use update_project with the current revision to request a change.";
 
 pub(in super::super) fn definition() -> Value {
     json!({
@@ -15,6 +15,10 @@ pub(in super::super) fn definition() -> Value {
         "title": "Get the project",
         "outputSchema":object(&["name","current_repository","repositories"],json!({
             "name":text(), "current_repository":{"type":["string","null"]},
+            "images":{"type":"array","items":object(&["provider","revision","script","size","latest"], json!({
+                "provider":text(), "revision":{"type":"integer"}, "script":text(),
+                "size":{"type":["object","null"]}, "latest":{"type":["object","null"]}
+            }))},
             "repositories":{"type":"array","items":object(&["name"],json!({"name":text(),"github":text()}))}
         })),
         "description": DESCRIPTION,
@@ -34,5 +38,9 @@ pub(super) fn describe(project: &ProjectRead) -> Value {
     let current = project.repositories.iter().find(|r| r.asking).map(|r| &r.name);
     let repositories: Vec<_> =
         project.repositories.iter().map(|r| optional(json!({"name":r.name, "github":r.github}))).collect();
-    json!({"name":project.name,"current_repository":current,"repositories":repositories})
+    let mut value = json!({"name":project.name,"current_repository":current,"repositories":repositories});
+    if !project.images.is_empty() {
+        value["images"] = json!(project.images);
+    }
+    value
 }

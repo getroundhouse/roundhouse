@@ -89,7 +89,12 @@ fn every_request_about_the_workspace_keeps_its_form() {
     );
     let env = vec![("PORT".to_string(), "55000".to_string())];
     asked(
-        WorkerRequest::SetupWorkspace(worker::SetupWorkspace { source: checkout(), path: "/w".into(), env }),
+        WorkerRequest::SetupWorkspace(worker::SetupWorkspace {
+            script: None,
+            source: checkout(),
+            path: "/w".into(),
+            env,
+        }),
         r#"{"method":"setup_workspace","source":{"kind":"checkout","path":"/r"},"path":"/w","env":[["PORT","55000"]]}"#,
     );
     asked(WorkerRequest::CancelSetup, r#"{"method":"cancel_setup"}"#);
@@ -98,7 +103,12 @@ fn every_request_about_the_workspace_keeps_its_form() {
     let pathless = serde_json::from_str::<WorkerRequest>(r#"{"method":"setup_log"}"#).unwrap();
     assert_eq!(pathless, WorkerRequest::SetupLog(worker::SetupLog { path: String::new() }));
     asked(
-        WorkerRequest::ArchiveScript(worker::ArchiveScript { source: checkout(), path: "/w".into(), env: vec![] }),
+        WorkerRequest::ArchiveScript(worker::ArchiveScript {
+            script: None,
+            source: checkout(),
+            path: "/w".into(),
+            env: vec![],
+        }),
         r#"{"method":"archive_script","source":{"kind":"checkout","path":"/r"},"path":"/w","env":[]}"#,
     );
 }

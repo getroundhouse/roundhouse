@@ -4,7 +4,7 @@ use std::sync::Arc;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CommitId, InstanceId, ProjectId, ProviderName, RepositoryId};
 use protocol::provider::Feature;
-use protocol::worker::{BaseImagePrepared, PrepareBaseImage};
+use protocol::worker::{BaseImagePrepared, PrepareBaseImage, RunImageScript, SetupLog};
 use providers::Provider;
 use tracing::{info, warn};
 
@@ -32,14 +32,17 @@ impl Hub {
         }
         // Held from a second look to the end of the build, so workspaces made together wait for the one image.
         let gate = self.base_image_gates.of(project, provider_name);
-        let _building = gate.lock().await;
+        let building = gate.lock().await;
         if let Some(current) = self.current_base_image(project, provider_name).await? {
             return Ok(Some(current.id));
         }
-        self.build_base_image(project, provider_name, &provider).await.map(Some)
+        let result = self.build_base_image(project, provider_name, &provider, "First build").await;
+        drop(building);
+        self.publish_finished_build(project).await;
+        result.map(Some)
     }
 
-    pub(super) async fn current_base_image(
+    pub(in super::super) async fn current_base_image(
         &self,
         project: &ProjectId,
         provider_name: &ProviderName,
@@ -54,10 +57,12 @@ impl Hub {
         project: &ProjectId,
         provider_name: &ProviderName,
         provider: &Arc<dyn Provider>,
+        reason: &'static str,
     ) -> Result<InstanceId, ApiError> {
         let id = InstanceId::from(new_id());
         let (instance_id, project_id, name) = (id.clone(), project.clone(), provider_name.clone());
-        self.blocking(move |store| store.base_image_building(&instance_id, &project_id, &name)).await?;
+        self.blocking(move |store| store.begin_image(&instance_id, &project_id, &name, reason)).await?;
+        self.publish_images(project).await?;
         info!(
             name: "base_image.building",
             instance_id = %id,
@@ -66,7 +71,7 @@ impl Hub {
             "Building a base image"
         );
         match self.build_on(&id, project, provider).await {
-            Ok(commits) => {
+            Ok((commits, allocated_bytes)) => {
                 info!(
                     name: "base_image.built",
                     instance_id = %id,
@@ -75,7 +80,7 @@ impl Hub {
                     "Built a base image"
                 );
                 let instance_id = id.clone();
-                self.blocking(move |store| store.base_image_built(&instance_id, &commits)).await?;
+                self.blocking(move |store| store.base_image_built(&instance_id, &commits, allocated_bytes)).await?;
                 Ok(id)
             }
             Err(failed) => {
@@ -86,6 +91,8 @@ impl Hub {
                     error = failed.message,
                     "Couldn't build a base image"
                 );
+                let (image, why) = (id.clone(), failed.message.clone());
+                self.blocking(move |store| store.fail_image(&image, &why)).await?;
                 if let Err(left) = self.destroy_instance(provider.as_ref(), &id).await {
                     warn!(
                         name: "base_image.left",
@@ -100,13 +107,13 @@ impl Hub {
     }
 
     /// Resolve every source before starting the machine. One worker prepares the worktrees, then the
-    /// provider takes a single snapshot. The hub has no project image script to send yet.
+    /// script runs once from their parent folder before the provider takes a single snapshot.
     async fn build_on(
         self: &Arc<Self>,
         id: &InstanceId,
         project: &ProjectId,
         provider: &Arc<dyn Provider>,
-    ) -> Result<BTreeMap<RepositoryId, CommitId>, ApiError> {
+    ) -> Result<(BTreeMap<RepositoryId, CommitId>, Option<u64>), ApiError> {
         let environment = provider.environment().await.map_err(|e| provider_failed(&e))?;
         let name = ProviderName::from(provider.name());
         let mut repositories = Vec::new();
@@ -116,7 +123,8 @@ impl Hub {
                 PrepareBaseImage { repo_name: repo.name, source: placement.source, script: None, env: Vec::new() };
             repositories.push((repo.id, prepare));
         }
-        provider.create(id, None, None).await.map_err(|e| provider_failed(&e))?;
+        let settings = self.machine_settings(project, &name).await?;
+        provider.create(id, None, settings.size).await.map_err(|e| provider_failed(&e))?;
         let log = self.worker_log(id);
         let link = WorkerLink::open(
             Arc::clone(self),
@@ -127,11 +135,65 @@ impl Hub {
             Opening::Started,
         )
         .await?;
-        let prepared = prepare_repositories(&link, repositories).await;
+        let prepared = async {
+            let names = repositories.iter().map(|(_, repo)| repo.repo_name.as_str()).collect::<Vec<_>>().join(", ");
+            let commits = prepare_repositories(&link, repositories).await?;
+            let prepared = format!("Prepared {names}.\n");
+            let instance = id.clone();
+            let status = prepared.clone();
+            self.blocking(move |store| store.record_image_output(&instance, &status)).await?;
+            self.publish_images(project).await?;
+            if !settings.image.trim().is_empty() {
+                self.run_image_script(&link, id, project, settings.image, &prepared).await?;
+            }
+            Ok::<_, ApiError>(commits)
+        }
+        .await;
         link.stop(STOP_GRACE).await;
         let commits = prepared?;
-        provider.make_base_image(id).await.map_err(|e| provider_failed(&e))?;
-        Ok(commits)
+        let allocated = provider.make_base_image(id).await.map_err(|e| provider_failed(&e))?;
+        Ok((commits, allocated))
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A running image script sends the last of its output to the settings page once a second"
+    )]
+    async fn run_image_script(
+        &self,
+        link: &WorkerLink,
+        id: &InstanceId,
+        project: &ProjectId,
+        script: String,
+        prepared: &str,
+    ) -> Result<(), ApiError> {
+        let run = link.call(RunImageScript { script });
+        tokio::pin!(run);
+        let mut previous = String::new();
+        loop {
+            let done = tokio::select! {
+                status=&mut run=>Some(status?),
+                ()=tokio::time::sleep(std::time::Duration::from_secs(1))=>None,
+            };
+            if let Ok(log) = link.call(SetupLog { path: String::new() }).await
+                && log.text != previous
+            {
+                previous = log.text.clone();
+                let id = id.clone();
+                let output = format!("{prepared}{}", log.text);
+                self.blocking(move |store| store.record_image_output(&id, &output)).await?;
+                self.publish_images(project).await?;
+            }
+            if let Some(result) = done {
+                return match result.code {
+                    Some(0) => Ok(()),
+                    Some(code) => {
+                        Err(ApiError::new(ErrorCode::Worker, format!("The image script exited with {code}.")))
+                    }
+                    None => Err(ApiError::new(ErrorCode::Worker, "The image script was stopped.")),
+                };
+            }
+        }
     }
 }
 

@@ -11,6 +11,13 @@ fn subagent(rev: u64) -> Subagent {
 
 /// Each with the key and revision it's of.
 fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
+    let provider = ConfiguredProvider {
+        kind: None,
+        name: "cloud".into(),
+        is_default: true,
+        status: ProviderStatus::Connecting,
+        rev: Rev::new(1),
+    };
     let project = Project { rev: Rev::new(2), ..crate::fixtures::project("r") };
     let comment = DiffComment {
         id: "c".into(),
@@ -26,16 +33,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
     let terminal = Terminal { id: "t".into(), workspace_id: "w".into(), opened_at_ms: 0, rev: Rev::new(8) };
     let gone = RecordKey::Session { id: "s".into() };
     vec![
-        (
-            HubNotice::Provider(ConfiguredProvider {
-                name: "cloud".into(),
-                is_default: true,
-                status: ProviderStatus::Connecting,
-                rev: Rev::new(1),
-            }),
-            RecordKey::Provider { name: "cloud".into() },
-            Rev::new(1),
-        ),
+        (HubNotice::Provider(provider), RecordKey::Provider { name: "cloud".into() }, Rev::new(1)),
         (HubNotice::Project(project), RecordKey::Project { id: "r".into() }, Rev::new(2)),
         (HubNotice::Comment(comment), RecordKey::Comment { id: "c".into() }, Rev::new(3)),
         (

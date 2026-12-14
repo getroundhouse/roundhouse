@@ -20,6 +20,7 @@ gpui_kit::assets::icon_assets!(
         CircleFadingArrowUp,
         CircleMinus,
         CircleSlash,
+        Cloud,
         CornerDownRight,
         Download,
         FilePen,

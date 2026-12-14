@@ -8,10 +8,10 @@ use parking_lot::Mutex;
 use progress::Progress;
 use protocol::client::ApiError;
 use protocol::model::{
-    AgentKind, AgentSessionId, RunId, Seq, Session, SessionId, SessionStatus, SubagentId, WorkspaceId,
+    AgentKind, AgentSessionId, ApprovalId, RunId, Seq, Session, SessionId, SessionStatus, SubagentId, WorkspaceId,
 };
 use protocol::tail::{StreamDelta, Tail};
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::{Instrument as _, warn};
 
 use super::had_servers::HadServers;
@@ -127,11 +127,10 @@ pub(super) struct LiveState {
     pub(super) handed_through: Option<Seq>,
     /// The first thing the agent is told once the worker can be reached. A stop is a cancel and more, so it stays one.
     pub(super) pending_stop: Option<Stopping>,
-    /// Given once the worker can be reached, so a worker that says the agent still waits on one isn't given it a
-    /// second time.
-    pub(super) kept_answers: std::collections::BTreeSet<protocol::model::ApprovalId>,
-    /// Only exists while someone is subscribed. It's a large buffer, and most sessions a long-running
-    /// hub has touched have nobody watching.
+    pub(super) project_changes: std::collections::HashMap<ApprovalId, oneshot::Sender<bool>>,
+    /// Send once on reconnect, even if the worker still reports the request as pending.
+    pub(super) kept_answers: std::collections::BTreeSet<ApprovalId>,
+    /// Keep the large buffer only while someone is subscribed.
     pub(super) live: Option<broadcast::Sender<Live>>,
 }
 
@@ -265,6 +264,7 @@ impl LiveSession {
                 after_the_turn: Vec::new(),
                 handed_through: Some(stored.session.last_seq),
                 pending_stop: None,
+                project_changes: std::collections::HashMap::new(),
                 kept_answers: std::collections::BTreeSet::new(),
                 live: None,
             }),

@@ -37,6 +37,7 @@ pub(crate) async fn run_setup(
     source: &RepoSource,
     path: &str,
     env: &[(String, String)],
+    script: Option<String>,
 ) -> Result<SetupDone, ApiError> {
     let (checkout, worktree) = (source.checkout().map(Path::new), Path::new(path));
     let log = setup::setup_log_path(&state.config.state_dir);
@@ -51,7 +52,7 @@ pub(crate) async fn run_setup(
     for warning in &warnings {
         setup::append_log(&log, &format!("Warning: {warning}"));
     }
-    let Some(script) = settings.setup else {
+    let Some(script) = script.or(settings.setup) else {
         *state.setup.lock() = Setup::Idle;
         return Ok(SetupDone { code: Some(0) });
     };
@@ -84,13 +85,14 @@ pub(crate) async fn run_archive_script(
     source: &RepoSource,
     path: &str,
     env: &[(String, String)],
+    script: Option<String>,
 ) -> Result<(), ApiError> {
     let (checkout, worktree) = (source.checkout().map(Path::new), Path::new(path));
     if !worktree.exists() {
         return Ok(());
     }
     let settings = setup::load_settings(checkout, worktree, state.config.home.as_deref(), &mut Vec::new());
-    let Some(script) = settings.archive else { return Ok(()) };
+    let Some(script) = script.or(settings.archive) else { return Ok(()) };
     let log = setup::setup_log_path(&state.config.state_dir);
     setup::append_log(&log, "Running the archive script");
     let status = setup::run_script(&state.git_environment.current(), &script, worktree, env, &log, |_| {}).await?;
@@ -133,4 +135,18 @@ pub(crate) async fn prepare_base_image(
         Some(0)
     };
     Ok(BaseImagePrepared { code, base_ref: base, commit })
+}
+
+pub(crate) async fn run_image(state: &Arc<State>, script: &str) -> Result<SetupDone, ApiError> {
+    let given = state.git_environment.current();
+    let log = setup::setup_log_path(&state.config.state_dir);
+    let root = &state.config.workspaces_root;
+    let _ = std::fs::remove_file(&log);
+    setup::append_log(&log, "Running the image script");
+    let code = setup::run_script(&given, script, root, &[], &log, |_| {}).await?.code();
+    // The hub adds the failure to the build log from the status we return.
+    if code == Some(0) {
+        setup::append_log(&log, "The image script exited with 0");
+    }
+    Ok(SetupDone { code })
 }

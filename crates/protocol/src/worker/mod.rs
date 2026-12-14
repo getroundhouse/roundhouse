@@ -24,14 +24,14 @@ pub use archived::{ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, 
 pub use ask::{
     Answer, AnswerWith, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserElement,
     BrowserTabId, BrowserTool, BrowserToolName, CancelWait, ComputerAllowed, CreateWorktree, DiffComments,
-    FollowAnswer, FormField, IncomingAsk, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree, PageImage,
-    PageImageBytes, ProjectRead, ProposalRecord, Propose, PullRequestAnswer, PullRequestWaitUntil, ReadDiffComments,
-    ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree, RenewAgentLogin,
-    RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow, StartPullRequestWait, StartWorkspace,
-    StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk, WorkspaceStarted,
-    WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+    FollowAnswer, FormField, ImageSetup, IncomingAsk, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree,
+    PageImage, PageImageBytes, ProjectRead, ProposalRecord, Propose, PullRequestAnswer, PullRequestWaitUntil,
+    ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree,
+    RenewAgentLogin, RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow, StartPullRequestWait,
+    StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk,
+    WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
 };
-pub use base_images::{BaseImagePrepared, PrepareBaseImage};
+pub use base_images::{BaseImagePrepared, PrepareBaseImage, RunImageScript};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};
 pub use connection::{Hello, HelloReply, Received, RunningAgent, RunningAgents, RunningAgentsReply, Stop};
 pub use frames::WorkerFrame;
@@ -45,8 +45,8 @@ pub use terminals::{
 };
 pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSignIn, TokenNumber, ToolServersSet};
 pub use tools::{
-    BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, ReadToolFiles, ServeTools, TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile,
-    ToolFileKind, ToolFiles, ToolsServing, ToolsToken, WAIT_TOOL, WAITS_TOOL,
+    BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, PROJECT_REVIEW, ReadToolFiles, ServeTools, TOOL_FILE_TRANSFER,
+    TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles, ToolsServing, ToolsToken, UPDATE_PROJECT, WAIT_TOOL, WAITS_TOOL,
 };
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,

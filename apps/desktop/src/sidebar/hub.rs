@@ -15,7 +15,7 @@ use crate::app::{AppView, Linking, hubs, pairing, saved_hubs, share_hub};
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;
 
-pub(super) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+pub(crate) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     let selected = app.hub.remote.as_ref().map(|hub| hub.hub_key.clone());
     let name = app.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
     let icon = if selected.is_none() { Lucide::Laptop } else { Lucide::Server };

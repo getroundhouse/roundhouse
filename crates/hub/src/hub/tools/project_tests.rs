@@ -51,7 +51,8 @@ async fn an_agent_reads_its_projects_repositories_in_order_with_the_one_its_work
     hub.store.seed_update_workspace(&Workspace { repository_id: Some("api".into()), ..workspace }).unwrap();
     let in_api = ask().await.unwrap();
 
-    let project = |repositories| AskReply::ProjectRead(ProjectRead { name: "repo".into(), repositories });
+    let project =
+        |repositories| AskReply::ProjectRead(ProjectRead { images: Vec::new(), name: "repo".into(), repositories });
     let web = Some("getroundhouse/web");
     assert_eq!(in_api, project(vec![repository("repo", web, false), repository("api", None, true)]));
     assert_eq!(
@@ -71,5 +72,8 @@ async fn an_agent_reads_only_the_project_its_workspace_is_in() {
 
     let read = hub.project_for_agent(&"v".into()).await.unwrap();
 
-    assert_eq!(read, ProjectRead { name: "site".into(), repositories: vec![repository("site", None, true)] });
+    assert_eq!(
+        read,
+        ProjectRead { images: Vec::new(), name: "site".into(), repositories: vec![repository("site", None, true)] }
+    );
 }
