@@ -51,7 +51,7 @@ pub(super) async fn queue(
     let session = hub.live_session(chat).await?;
     let paths = std::mem::take(&mut prompt.files);
     let files = caller.files(ToolFileKind::Required, paths).await?;
-    // An existing chat has files of its own. No name supplied by the sender can overwrite one.
+    // Fresh IDs keep incoming files from overwriting attachments already in the receiving chat.
     let files: Vec<_> = files
         .into_iter()
         .map(|mut file| {
