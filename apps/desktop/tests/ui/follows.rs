@@ -2,10 +2,12 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{SharedString, TestAppContext};
+use gpui_kit::{SharedString, TestAppContext, px, size};
 use look::Region;
 use parking_lot::Mutex;
-use protocol::model::{Level, PullRequestNumber, PullRequestSelection, SessionStatus};
+use protocol::model::{
+    ChecksRollup, Level, PullRequestNumber, PullRequestSelection, Reference, ReferenceLabel, SessionStatus,
+};
 use protocol::worker::{PullRequestWaitUntil, StartFollow};
 use spec_screens::{chats, follow_chats};
 use test_hub::TestHub;
@@ -89,6 +91,7 @@ fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it
     let chat = hub.chat(&workspace, SessionStatus::Idle, follow_chats::following());
     hub.add_wait(&follow_chats::follow(chat.clone(), workspace));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1200.0), px(640.0)));
     let url = format!("https://github.com/{repository}/pull/{}", follow_chats::PULL_REQUEST);
     let id = follow_chats::ID;
     let line = SharedString::from(format!("reference/#182/follow/{id}"));
@@ -100,17 +103,31 @@ fn a_pull_request_chip_on_a_follows_line_or_its_news_shows_its_card_and_opens_it
     assert!(!ui.has(line.clone()), "the chip is still plain");
     let unread = ui.bounds(words.clone());
 
-    hub.add_reference(follow_chats::on_github(&repository, false));
+    // A card with a long title, checks, a label and a description only fits above the follow.
+    let Reference::PullRequest(mut pull) = follow_chats::on_github(&repository, false) else { unreachable!() };
+    pull.summary.said.rollup = Some(ChecksRollup::Running);
+    let about = &mut pull.summary.said.about;
+    about.title = "Show the latest checks for each workspace’s pull request in the sidebar".into();
+    about.labels.push(ReferenceLabel { name: "sidebar".into(), color: "0e8a16".into() });
+    about.body = "Each row shows how many checks passed, how many failed and how many are still running. \
+                  Open the pull request to see which checks failed."
+        .into();
+    hub.add_reference(Reference::PullRequest(pull));
     ui.wait("the line's chip, once the hub has said what #182 is", |ui| ui.has(line.clone()));
     assert!(ui.shows_label(&words, progress));
     assert_eq!(ui.bounds(words.clone()), unread, "nothing on the line moves as it's read");
 
-    for chip in [line, news] {
+    for chip in [line.clone(), news] {
         ui.wait("the chip", |ui| ui.has(chip.clone()));
         ui.hover(chip.clone());
         ui.wait_out_a_tooltip();
         assert!(ui.visible(Region::ReferenceCard.id()), "{chip}: resting on it shows its card");
         assert!(!ui.has("tooltip-words"), "{chip}: and nothing else over it");
+        if chip == line {
+            let card = ui.bounds(Region::ReferenceCard.id());
+            let trigger = ui.bounds(chip.clone());
+            assert!(card.bottom() < trigger.top(), "{card:?} should open above {trigger:?}");
+        }
 
         ui.click(chip.clone());
         assert_eq!(ui.cx.opened_url(), Some(url.clone()), "{chip}: a click opens it");

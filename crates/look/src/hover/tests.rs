@@ -3,12 +3,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{
-    AppContext as _, Context, DismissEvent, Entity, EventEmitter, InteractiveElement as _, IntoElement, Modifiers,
-    ParentElement as _, Render, Role, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
+    Anchor, AppContext as _, Context, DismissEvent, Entity, EventEmitter, InteractiveElement as _, IntoElement,
+    Modifiers, ParentElement as _, Render, Role, Styled as _, TestAppContext, VisualTestContext, Window, div, point,
+    px, size,
 };
 
 use super::{HoldOpen, HoverCard};
-use crate::{Combination, Input, Reach};
+use crate::{Combination, Input, Reach, Space};
 
 pub(super) const OPENS: Duration = Duration::from_millis(100);
 pub(super) const CLOSES: Duration = Duration::from_millis(50);
@@ -25,7 +26,7 @@ impl Render for Harness {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let (kept, changes) = (self.hold.clone(), self.changes.clone());
         let card = HoverCard::new("card", OPENS, CLOSES)
-            .anchor(gpui_kit::Anchor::TopLeft)
+            .anchor(Anchor::TopLeft)
             .on_open_change(move |open, _, _| changes.borrow_mut().push(*open))
             .trigger(div().debug_selector(|| "trigger".into()).size(px(20.0)))
             .content(move |hold, _, _| {
@@ -259,40 +260,50 @@ fn a_card_whose_trigger_a_click_focused_shows_and_goes_by_the_pointer(cx: &mut T
 }
 
 struct Placed {
-    low: bool,
+    anchor: Anchor,
+    top: f32,
+    height: f32,
 }
 
 impl Render for Placed {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let height = self.height;
         let card = HoverCard::new("card", OPENS, CLOSES)
-            .anchor(gpui_kit::Anchor::TopLeft)
-            .flips_to_fit()
+            .anchor(self.anchor)
             .trigger(div().debug_selector(|| "trigger".into()).size(px(20.0)))
-            .content(|_, _, _| div().debug_selector(|| "card".into()).size(px(10.0)));
-        let window = div().size_full().flex().flex_col().p(px(100.0));
-        if self.low { window.justify_end() } else { window.justify_start() }.child(card)
+            .content(move |_, _, _| div().debug_selector(|| "card".into()).w(px(160.0)).h(px(height)));
+        div().size_full().flex().flex_col().items_start().pt(px(self.top)).pl(px(200.0)).child(card)
     }
 }
 
-fn opens_under(cx: &mut TestAppContext, low: bool) -> bool {
-    let (_, cx) = cx.add_window_view(move |window, _| {
-        Combination::COMPUTER.give_to(window);
-        Placed { low }
-    });
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let square = cx.debug_bounds("trigger").unwrap();
-    move_to(cx, square.center().x.as_f32(), square.center().y.as_f32(), OPENS);
-    let card = cx.debug_bounds("card").expect("the card shows");
-    assert!(card.top() >= square.bottom() || card.bottom() <= square.top(), "{card:?} covers {square:?}");
-    card.top() >= square.bottom()
-}
-
 #[gpui_kit::test]
-fn a_card_that_flips_to_fit_opens_over_what_its_for_near_the_windows_bottom_and_under_it_otherwise(
-    cx: &mut TestAppContext,
-) {
-    assert!(opens_under(cx, false));
-    assert!(!opens_under(cx, true));
+fn a_card_keeps_its_side_until_the_card_and_gap_no_longer_fit(cx: &mut TestAppContext) {
+    for (anchor, top, height, below) in [
+        (Anchor::TopLeft, 270.0, 98.0, true),
+        (Anchor::TopLeft, 270.0, 99.0, false),
+        (Anchor::TopLeft, 270.0, 200.0, false),
+        (Anchor::BottomRight, 60.0, 40.0, false),
+        (Anchor::BottomRight, 60.0, 100.0, true),
+    ] {
+        let (_, cx) = cx.add_window_view(move |window, _| {
+            Combination::COMPUTER.give_to(window);
+            Placed { anchor, top, height }
+        });
+        cx.simulate_resize(size(px(500.0), px(400.0)));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let trigger = cx.debug_bounds("trigger").unwrap();
+
+        move_to(cx, trigger.center().x.as_f32(), trigger.center().y.as_f32(), OPENS);
+
+        let card = cx.debug_bounds("card").expect("the card shows");
+        let gap = if below { card.top() - trigger.bottom() } else { trigger.top() - card.bottom() };
+        assert_eq!(gap, Space::XSmall.size(), "{anchor:?} at {trigger:?} placed {card:?}");
+        if anchor == Anchor::TopLeft {
+            assert_eq!(card.left(), trigger.left());
+        } else {
+            assert_eq!(card.right(), trigger.right());
+        }
+    }
 }
 
 #[gpui_kit::test]

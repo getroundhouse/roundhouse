@@ -82,8 +82,8 @@ fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, window: 
     let ended_at_ms = ended.ts_ms;
     let when = look::day_and_time(ended.ts_ms, cx);
     let said = took.clone().into_iter().chain(when).collect::<Vec<_>>().join(" · ");
-    // It only shows something while the pointer rests on it, so it keeps the arrow. The card opens centred above it,
-    // where it covers neither the line nor the composer, and moves only to stay in the window.
+    // It only shows something while the pointer rests on it, so it keeps the arrow. The card prefers to open above
+    // the time to leave the composer clear.
     // The mark is part of what the card opens from, since the card says what it means.
     let said = h_flex()
         .id(ItemKey::Event(ended.seq, 0).element("turn-end"))

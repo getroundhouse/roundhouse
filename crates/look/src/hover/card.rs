@@ -1,17 +1,15 @@
 //! Under touch, a tap on what a card is for shows it, and a tap anywhere but the card puts it away. Unlike the kit's
 //! card, something opened from it, such as a menu, can hold it open, and one can show on the keyboard's focus too.
 
-use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::motion::{Presence, PresenceSample, Transition};
 use gpui_kit::base::{Popup, StyledExt as _, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, Bounds, ClickEvent, Div, ElementId, Entity, FocusHandle, Half as _,
-    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _, TestSupportExt as _, Window, canvas,
-    div,
+    Anchor, AnyElement, App, ClickEvent, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled as _, TestSupportExt as _, Window, div,
 };
 
 use super::keys::{KEY_CONTEXT, TabBack, TabOn};
@@ -22,7 +20,7 @@ const CLOSES_AFTER: Duration = Duration::ZERO;
 /// How long a card with a button waits to close, so the pointer can cross the gap to the button.
 const CROSSING: Duration = Duration::from_millis(300);
 
-/// It draws no card, so what it shows draws one, such as `look::over`. The caller decides where it opens.
+/// The content draws the card. Its anchor says where it opens if it fits.
 pub fn hover_card(id: impl Into<ElementId>) -> HoverCard {
     HoverCard::new(id, motion::REST, CLOSES_AFTER)
 }
@@ -45,7 +43,6 @@ pub struct HoverCard {
     close_delay: Duration,
     on_open_change: Option<OpenChange>,
     on_focus: Option<Focusable>,
-    flips: bool,
     fades: bool,
     dismissible: bool,
 }
@@ -69,7 +66,6 @@ impl HoverCard {
             close_delay,
             on_open_change: None,
             on_focus: None,
-            flips: false,
             fades: false,
             dismissible: false,
         }
@@ -78,14 +74,6 @@ impl HoverCard {
     #[must_use]
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
-        self
-    }
-
-    /// Opens the card on the other side of what it's for while that's in the half of the window the card's side faces.
-    /// A card is moved only to stay in the window, so one near the window's edge would otherwise cover what it's for.
-    #[must_use]
-    pub fn flips_to_fit(mut self) -> Self {
-        self.flips = true;
         self
     }
 
@@ -151,7 +139,6 @@ impl RenderOnce for HoverCard {
             (shown.open, shown.opening, focuses.then(|| shown.focus(window, cx)), shown.trigger_at.clone())
         });
         let in_card = focus.as_ref().map(|focus| focus.card.clone());
-        let anchor = if self.flips { fitting(self.anchor, trigger_at.get(), window) } else { self.anchor };
         let touch = Input::of(window) == Input::Touch;
         // As big as the box `trigger_style` lays out, so what it's for can fill that, as a tab fills its bar's height.
         let trigger = div().id("trigger").size_full().children(self.trigger);
@@ -160,12 +147,6 @@ impl RenderOnce for HoverCard {
         } else {
             trigger
                 .on_hover(window.listener_for(&shown, |shown, on: &bool, window, cx| shown.on_trigger(*on, window, cx)))
-        };
-        // A press on the trigger is not a press outside a dismissible card.
-        let trigger = if self.flips || self.dismissible || touch {
-            trigger.relative().child(measuring(trigger_at))
-        } else {
-            trigger
         };
         let trigger = if self.dismissible && open {
             trigger.capture_key_down(window.listener_for(&shown, Shown::escape))
@@ -188,40 +169,25 @@ impl RenderOnce for HoverCard {
             let duration = if open { motion::OPENS } else { motion::CLOSES };
             Presence::new(self.id.clone(), open).transition(Transition::new(duration)).sample(window, cx)
         });
-        let popup = Popup::new(self.id, trigger).refine_style(&self.trigger_style).anchor(anchor);
+        let popup = Popup::new(self.id, trigger)
+            .refine_style(&self.trigger_style)
+            .anchor(self.anchor)
+            .offset(Space::XSmall.size())
+            .flip();
         let showing = presence.map_or(open, PresenceSample::should_render);
         let Some(content) = self.content.filter(|_| showing) else { return popup };
         let hold = HoldOpen { shown: shown.downgrade(), opening };
-        let around = around_content(anchor, &shown, in_card, self.dismissible && open, window)
-            .opacity(presence.map_or(1.0, |frame| frame.progress));
+        let dismissible = self.dismissible && open;
+        let popup =
+            if dismissible || touch { popup.on_position(move |_, bounds| trigger_at.set(Some(bounds))) } else { popup };
+        let around =
+            around_content(&shown, in_card, dismissible, window).opacity(presence.map_or(1.0, |frame| frame.progress));
         popup.content(around.child(content(&hold, window, cx)))
     }
 }
 
-/// The anchor on the other side, at the same corner or the middle, while what it's for, last drawn `at`, is in the half
-/// of the window `anchor` opens towards.
-fn fitting(anchor: Anchor, at: Option<Bounds<Pixels>>, window: &Window) -> Anchor {
-    let Some(at) = at else { return anchor };
-    let lower = at.center().y > window.viewport_size().height.half();
-    match (anchor, lower) {
-        (Anchor::TopLeft, true) => Anchor::BottomLeft,
-        (Anchor::TopCenter, true) => Anchor::BottomCenter,
-        (Anchor::TopRight, true) => Anchor::BottomRight,
-        (Anchor::BottomLeft, false) => Anchor::TopLeft,
-        (Anchor::BottomCenter, false) => Anchor::TopCenter,
-        (Anchor::BottomRight, false) => Anchor::TopRight,
-        (anchor, _) => anchor,
-    }
-}
-
-/// Laid over it, so it takes no room.
-fn measuring(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
-    canvas(move |bounds, _, _| at.set(Some(bounds)), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
-}
-
 /// What holds a card's content, in front of what's under it, so the pointer on the card isn't on that too.
 fn around_content(
-    anchor: Anchor,
     shown: &Entity<Shown>,
     in_card: Option<FocusHandle>,
     dismissible: bool,
@@ -246,10 +212,5 @@ fn around_content(
             .on_action(window.listener_for(shown, |shown, _: &TabOn, window, cx| shown.tab_on(window, cx)))
             .on_action(window.listener_for(shown, |shown, _: &TabBack, window, cx| shown.tab_back(window, cx)));
     }
-    match anchor {
-        Anchor::BottomLeft | Anchor::BottomCenter | Anchor::BottomRight => around.bottom(Space::XSmall),
-        Anchor::TopLeft | Anchor::TopCenter | Anchor::TopRight | Anchor::LeftCenter | Anchor::RightCenter => {
-            around.top(Space::XSmall)
-        }
-    }
+    around
 }

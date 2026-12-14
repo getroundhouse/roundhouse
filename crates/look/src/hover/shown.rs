@@ -51,7 +51,7 @@ pub(super) struct Shown {
     pub(super) timer: Option<Task<()>>,
     on: On,
     pub(super) focus: Option<(Focus, [Subscription; 4])>,
-    /// For a card that flips to fit.
+    /// A press on the trigger stays with it, even when a press elsewhere dismisses the card.
     pub(super) trigger_at: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// It only closes once nothing does.
     pub(super) holders: Vec<EntityId>,

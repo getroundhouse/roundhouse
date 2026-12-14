@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Shared popup positioning.
 //!
 //! Every anchored surface in Base resolves its position here so that flipping,
@@ -74,12 +75,18 @@ pub struct ResolvedPosition {
 /// children.
 pub struct Positioner {
     strategy: Strategy,
-    corner_position: Option<Rc<Cell<Point<Pixels>>>>,
+    tracked: Option<Tracked>,
     on_position: Option<Box<dyn Fn(ResolvedPosition)>>,
     margin: Pixels,
     boundary: Option<Bounds<Pixels>>,
     occlude: bool,
     children: Vec<AnyElement>,
+}
+
+// Read after trigger prepaint so an open popup follows a moving trigger.
+enum Tracked {
+    Corner(Rc<Cell<Point<Pixels>>>),
+    Side(Rc<Cell<Bounds<Pixels>>>),
 }
 
 #[doc(hidden)]
@@ -97,7 +104,7 @@ impl Positioner {
                 align: Align::Center,
                 offset: px(0.),
             },
-            corner_position: None,
+            tracked: None,
             on_position: None,
             margin: px(4.),
             boundary: None,
@@ -114,7 +121,7 @@ impl Positioner {
     pub fn corner(anchor: Anchor, position: Point<Pixels>) -> Self {
         Self {
             strategy: Strategy::Corner { anchor, position },
-            corner_position: None,
+            tracked: None,
             on_position: None,
             margin: px(4.),
             boundary: None,
@@ -166,10 +173,15 @@ impl Positioner {
         self
     }
 
-    // Read after trigger prepaint so an open popup follows a moving trigger.
     pub(crate) fn tracked_corner_position(mut self, position: Rc<Cell<Point<Pixels>>>) -> Self {
-        self.corner_position = Some(position);
+        self.tracked = Some(Tracked::Corner(position));
         self
+    }
+
+    pub(crate) fn tracked_side(trigger: Rc<Cell<Bounds<Pixels>>>) -> Self {
+        let mut positioner = Self::side(trigger.get());
+        positioner.tracked = Some(Tracked::Side(trigger));
+        positioner
     }
 
     /// Observe resolved geometry before children prepaint.
@@ -302,8 +314,10 @@ fn resolve_in(
             align,
             offset,
         } => {
+            // The gap takes room on whichever axis the popup opens along.
+            let required = popup_size.map(|extent| extent + offset);
             let placement =
-                resolve_placement(trigger_bounds, popup_size, viewport_size, margin, placement);
+                resolve_placement(trigger_bounds, required, viewport_size, margin, placement);
             let origin = side_origin(
                 trigger_bounds,
                 popup_size,
@@ -471,10 +485,14 @@ impl Element for Positioner {
 
         let popup_size = (child_max - child_min).into();
         let mut strategy = self.strategy;
-        if let (Strategy::Corner { position, .. }, Some(tracked)) =
-            (&mut strategy, &self.corner_position)
-        {
-            *position = tracked.get();
+        match (&mut strategy, &self.tracked) {
+            (Strategy::Corner { position, .. }, Some(Tracked::Corner(point))) => {
+                *position = point.get();
+            }
+            (Strategy::Side { trigger_bounds, .. }, Some(Tracked::Side(bounds))) => {
+                *trigger_bounds = bounds.get();
+            }
+            _ => {}
         }
         // A layer shown beyond the window fits the area around it instead,
         // where the window's frame takes no room.

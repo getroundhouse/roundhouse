@@ -67,4 +67,5 @@ patches = [
     "candlestick-test-ignored",
     "clipboard-icon-size",
     "switch-disabled-cursor",
+    "popup-flip",
 ]

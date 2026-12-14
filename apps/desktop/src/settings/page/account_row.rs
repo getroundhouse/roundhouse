@@ -118,7 +118,6 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
 fn with_card(id: &SharedString, said: Div, label: String, card: Card) -> AnyElement {
     look::hover_card(SharedString::from(format!("{id}-card")))
         .anchor(Anchor::TopLeft)
-        .flips_to_fit()
         .trigger_style(StyleRefinement::default().flex_1().min_w_0())
         .on_focus(Role::Group, label, card.said)
         .trigger(said)
