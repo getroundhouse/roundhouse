@@ -141,14 +141,22 @@ impl TurnError {
     }
 }
 
-/// For an HTTP 400 Codex can put the provider's whole JSON response in the message.
+/// Codex can put the whole response in the message. Some providers give only the HTTP status and no error type.
 fn refusal(message: &str) -> Option<String> {
     let body: Value = serde_json::from_str(message).ok()?;
     let error = &body["error"];
-    if error["type"] != "invalid_request_error" {
+    let bad_request = body["status"] == 400;
+    if !error.is_object() || (!bad_request && error["type"] != "invalid_request_error") {
         return None;
     }
-    error["message"].as_str().filter(|text| !text.trim().is_empty()).map(str::to_owned)
+    let reason = error["message"].as_str().unwrap_or_default().trim();
+    if bad_request && (reason.is_empty() || reason.eq_ignore_ascii_case("Bad Request")) {
+        return Some(
+            "Bad Request (HTTP 400). If it happens again, right-click the chat tab, choose Restart agent and try again."
+                .into(),
+        );
+    }
+    (!reason.is_empty()).then(|| reason.to_owned())
 }
 
 /// Only errors of a request to the model get a Retry card. A sandbox or thread error belongs to the turn.

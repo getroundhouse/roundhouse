@@ -1,6 +1,6 @@
 use protocol::capability::turns::{GoalStatus, OwnTurn};
 use protocol::capability::{Control, Report};
-use protocol::event::{AgentRunState, EventBody};
+use protocol::event::EventBody;
 use serde_json::{Value, json};
 
 use super::harness::Harness;
@@ -220,11 +220,22 @@ async fn a_refused_first_goal_leaves_the_chat_idle() {
     let agent = h.started().await;
     let start = Control::SetGoal { objective: "Fix the build".into(), budget_tokens: None };
     assert!(agent.control(&start).await.is_err());
-    while !matches!(
-        h.next().await,
-        AgentOutput::Event { body: EventBody::AgentState { state: AgentRunState::Idle }, .. }
-    ) {}
+    opened_without_a_turn(&mut h);
     agent.stop().await;
+}
+
+fn opened_without_a_turn(h: &mut Harness) {
+    let mut opened = false;
+    while let Ok(output) = h.rx.try_recv() {
+        if let AgentOutput::Event { body, .. } = output {
+            if let EventBody::AgentInit { launch_only, .. } = body {
+                assert!(launch_only);
+                opened = true;
+            }
+            assert!(!matches!(body, EventBody::AgentState { .. } | EventBody::TurnEnded { .. }), "{body:?}");
+        }
+    }
+    assert!(opened);
 }
 
 #[tokio::test]
@@ -308,10 +319,7 @@ async fn a_cold_launch_pauses_an_interrupted_goal_before_loading_its_thread() {
     assert_eq!(target.status, GoalStatus::Paused);
     let start = Control::SetGoal { objective: "Replacement".into(), budget_tokens: None };
     assert!(matches!(agent.control(&start).await, Err(crate::AgentError::Refused(_))));
-    while !matches!(
-        h.next().await,
-        AgentOutput::Event { body: EventBody::AgentState { state: AgentRunState::Idle }, .. }
-    ) {}
+    opened_without_a_turn(&mut h);
     agent.control(&Control::ClearGoal { target }).await.unwrap();
     h.request("thread/goal/clear").await;
     agent.stop().await;

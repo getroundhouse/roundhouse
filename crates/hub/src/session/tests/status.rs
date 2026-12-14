@@ -47,7 +47,7 @@ fn stopped() -> EventBody {
 
 /// What starts every turn, including one the agent starts by itself.
 fn init() -> EventBody {
-    EventBody::AgentInit { agent_session_id: None, model: None, cwd: None, mode: None, agent_version: None }
+    protocol::fixtures::turn_init(None)
 }
 
 fn notified() -> EventBody {

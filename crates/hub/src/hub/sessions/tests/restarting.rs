@@ -3,6 +3,7 @@ use std::sync::Arc;
 use protocol::capability::conversation::Start;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{AgentTask, EventBody, ExitReason, TaskKind};
+use protocol::fixtures::conversation_opened;
 use protocol::model::{AgentSessionId, RunId, Seq, Session, SessionId, SessionStatus, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::WorkerRequest;
@@ -61,6 +62,10 @@ impl Chat {
             Doing::InTheBackground => chat.lists(TaskKind::Command).await,
             Doing::Working => {
                 let (seq, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("work"), None).await.unwrap();
+                waiting::task::until(TIMEOUT, "the prompt to reach the agent", || {
+                    chat.asked.prompts_given(&chat.id).contains(&seq)
+                })
+                .await;
                 chat.says([EventBody::PromptTaken { prompt: seq }]).await;
             }
         }
@@ -144,6 +149,8 @@ async fn a_restart_stops_the_run_and_starts_another_on_the_same_conversation_and
 
         let restarted = chat.restarted(run, doing).await;
         let after_its_exit = chat.record();
+        chat.says([conversation_opened(chat.opened())]).await;
+        let reopened = chat.record();
         let again = tokio::time::timeout(TIMEOUT, chat.restart(run, true)).await.unwrap().unwrap();
         let went_on = a_turn(&chat.hub, &chat.asked, &chat.id, Prompt::new("carry on"), None).await;
 
@@ -158,9 +165,39 @@ async fn a_restart_stops_the_run_and_starts_another_on_the_same_conversation_and
         let (run, status_now, held_now, _) = state(&restarted);
         assert_eq!((run, status_now, held_now), (Some(*second), status, held), "{doing:?}: as a stop leaves it");
         assert_eq!(state(&after_its_exit), state(&restarted), "{doing:?}: the stopped run's exit changed nothing");
+        assert_eq!(state(&reopened), state(&restarted), "{doing:?}: opening the conversation started no turn");
         assert_eq!(state(&again.unwrap()), state(&restarted), "{doing:?}: sent again, it did nothing");
         assert_eq!(went_on.run, *second, "{doing:?}: the next prompt went to the new run");
     }
+}
+
+#[tokio::test]
+async fn reopening_after_a_failed_request_leaves_the_chat_idle_with_the_same_failure() {
+    use protocol::event::TurnOutcome;
+    use protocol::fixtures::{request_failed, turn_ended};
+
+    let chat = Chat::doing(Doing::Working).await;
+    let mut failed = turn_ended(TurnOutcome::Error);
+    let EventBody::TurnEnded { request_failed: on_request, .. } = &mut failed else { unreachable!() };
+    *on_request = true;
+    chat.says([request_failed("Limit reached", None), failed]).await;
+    let before = chat.record();
+    assert!(before.turn_failed());
+
+    let prompts = chat.asked.prompts_given(&chat.id);
+    chat.restarted(chat.run(), Doing::Nothing).await;
+    chat.says([conversation_opened(chat.opened())]).await;
+
+    let after = chat.record();
+    assert_eq!(after.status, SessionStatus::Idle);
+    assert!(after.turn_failed());
+    assert_eq!(after.reply_seq, before.reply_seq);
+    assert!(after.queue_held);
+    assert_eq!(chat.asked.prompts_given(&chat.id), prompts, "restarting sent nothing");
+
+    let next = a_turn(&chat.hub, &chat.asked, &chat.id, Prompt::new("Continue"), None).await;
+    assert_eq!(Some(next.run), after.agent_capabilities.map(|agent| agent.run));
+    assert!(!chat.record().turn_failed());
 }
 
 #[tokio::test]

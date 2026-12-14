@@ -362,6 +362,9 @@ fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent()
     at_work.failed = true;
 
     assert_eq!(retry_at(&twice, &at_work), Some(Seq::new(7)), "not the older turn's");
+    let reopened = event(Seq::new(9), protocol::fixtures::conversation_opened("thread".into()));
+    let restarted = log(turns.iter().cloned().chain([reopened]));
+    assert_eq!(retry_at(&restarted, &at_work), Some(Seq::new(7)), "restarting sent nothing");
     let sent = log(turns.iter().cloned().chain([event(Seq::new(9), prompt("Try Sonnet"))]));
     assert_eq!(retry_at(&sent, &at_work), None, "something has been sent since");
     let taken_since = [event(Seq::new(9), prompt("Continue")), event(Seq::new(10), taken(Seq::new(9)))];

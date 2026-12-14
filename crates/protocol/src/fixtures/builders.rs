@@ -1,11 +1,11 @@
 use crate::capability::Capabilities;
-use crate::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
+use crate::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
 use crate::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
 use crate::capability::settings::Effort;
 use crate::event::{EventBody, FailureKind, RequestFailure, SessionEvent, TurnOutcome};
 use crate::model::{
-    Account, AccountDefault, AccountId, AgentKind, ApprovalId, BranchName, ChildStatus, ChildWorktree, Draft,
-    GithubAccount, GithubApp, GithubAppId, GithubLoginKind, GithubSignIn, GithubSignInStatus, GithubUserId,
+    Account, AccountDefault, AccountId, AgentKind, AgentSessionId, ApprovalId, BranchName, ChildStatus, ChildWorktree,
+    Draft, GithubAccount, GithubApp, GithubAppId, GithubLoginKind, GithubSignIn, GithubSignInStatus, GithubUserId,
     GithubUserNumber, HeldGithubLogin, Interaction, InteractionMode, MadeBy, ModelName, Place, Rev, Seq, Session,
     SessionStatus, SetupStatus, StartedBy, Subagent, SubagentId, SubagentStatus, TitleSource, ToolUseId, Workspace,
     WorkspaceStatus,
@@ -157,6 +157,28 @@ pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
         interaction: InteractionMode::Typing,
         body,
         raw: None,
+    }
+}
+
+pub fn conversation_opened(id: AgentSessionId) -> EventBody {
+    EventBody::AgentInit {
+        launch_only: true,
+        agent_session_id: Some(id),
+        model: None,
+        cwd: None,
+        mode: None,
+        agent_version: None,
+    }
+}
+
+pub fn turn_init(mode: Option<ApprovalMode>) -> EventBody {
+    EventBody::AgentInit {
+        launch_only: false,
+        agent_session_id: None,
+        model: None,
+        cwd: None,
+        mode,
+        agent_version: None,
     }
 }
 

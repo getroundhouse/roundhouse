@@ -48,9 +48,7 @@ pub(crate) struct Known {
 
 /// A prompt sent mid-turn folds into that turn, so `AgentState` is what says when the agent is really idle, and
 /// `TurnEnded` goes to idle too, in case a CLI stops sending it. Work in the background keeps the agent at work after
-/// its turn ends, as [`after_background`] says. `AgentInit` is the only sign of a turn the agent starts by itself. A
-/// prompt taken after the turn ended says it's running again, and a stale `idle` changes nothing. Only an open request
-/// waits on the person.
+/// its turn ends, as [`after_background`] says. Opening a conversation alone leaves the last reply in place.
 pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, known: Known) -> SessionStatus {
     let between = if open.tasks > 0 { SessionStatus::Background } else { SessionStatus::Idle };
     match body {
@@ -59,7 +57,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         // Either starts a turn, whose end says the agent is done.
         EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. } => SessionStatus::Running,
         EventBody::PromptTaken { .. } if current.between_turns() => SessionStatus::Running,
-        EventBody::AgentState { state: AgentRunState::Running } | EventBody::AgentInit { .. } => {
+        EventBody::AgentState { state: AgentRunState::Running } | EventBody::AgentInit { launch_only: false, .. } => {
             if open.approvals > 0 {
                 SessionStatus::WaitingApproval
             } else {
@@ -89,6 +87,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         | EventBody::PromptDropped { .. }
         | EventBody::ToolCallDropped { .. }
         | EventBody::AgentStarted { .. }
+        | EventBody::AgentInit { launch_only: true, .. }
         | EventBody::AgentTasks { .. }
         | EventBody::OwnTurn(_)
         | EventBody::AgentLimits { .. }
@@ -125,7 +124,13 @@ pub(crate) fn never_started(known: Known, open: Open) -> bool {
 /// and its limits are, or of before the turn, as a stale `idle` is.
 pub(crate) fn of_the_turn(body: &EventBody, known: Known) -> bool {
     let stale = known.idle_is_stale && matches!(body, EventBody::AgentState { state: AgentRunState::Idle });
-    !stale && !matches!(body, EventBody::AgentStarted { .. } | EventBody::AgentLimits { .. })
+    !stale
+        && !matches!(
+            body,
+            EventBody::AgentStarted { .. }
+                | EventBody::AgentInit { launch_only: true, .. }
+                | EventBody::AgentLimits { .. }
+        )
 }
 
 /// However that work ended, the CLI next says it's running again, in a turn that takes in how the work ended, or that

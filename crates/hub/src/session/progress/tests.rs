@@ -187,6 +187,8 @@ fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_star
     let started =
         EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None };
     assert_eq!(after(idle, &prompt, said(current(1), started), true), never_started, "its start isn't of the turn");
+    let opened = protocol::fixtures::conversation_opened("thread".into());
+    assert_eq!(after(idle, &prompt, said(current(1), opened), true), never_started, "opening hasn't taken the prompt");
     let stale = EventBody::AgentState { state: AgentRunState::Idle };
     assert_eq!(after(idle, &prompt, said(current(1), stale), true), never_started, "an idle from before it isn't");
     let warned = EventBody::Notice { level: NoticeLevel::Warning, message: "x".into(), subagent: None };

@@ -15,13 +15,7 @@ use super::super::{CarriedOver, Item, LiveSession, Starting};
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, taking_worker};
 
 async fn initialized(live: &Arc<LiveSession>, run: RunId, conversation: &str, claims: Capabilities) {
-    let init = EventBody::AgentInit {
-        agent_session_id: Some(conversation.into()),
-        model: None,
-        cwd: None,
-        mode: None,
-        agent_version: None,
-    };
+    let init = protocol::fixtures::conversation_opened(conversation.into());
     for body in [started_claiming(claims), init] {
         live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
     }

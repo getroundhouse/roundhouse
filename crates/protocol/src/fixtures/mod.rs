@@ -23,8 +23,9 @@ pub use typed::{
 mod builders;
 pub use builders::{
     ApprovalRequest, account, allow_once, approval_request, approve_plan, asking, cancelled, child_worktree,
-    claude_default, decided, deny, event, github_account, github_app, github_sign_in, github_user, plan, question,
-    request_failed, session, started_claiming, subagent, subagent_started, to_run, turn_ended, workspace,
+    claude_default, conversation_opened, decided, deny, event, github_account, github_app, github_sign_in, github_user,
+    plan, question, request_failed, session, started_claiming, subagent, subagent_started, to_run, turn_ended,
+    turn_init, workspace,
 };
 
 mod tool_server;

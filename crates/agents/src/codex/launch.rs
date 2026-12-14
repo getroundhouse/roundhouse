@@ -118,6 +118,7 @@ pub(super) async fn conversation(
         .run
         .event(
             EventBody::AgentInit {
+                launch_only: true,
                 agent_session_id: Some(id.into()),
                 model: response["model"].as_str().map(str::to_owned),
                 cwd: Some(spec.cwd.clone()),

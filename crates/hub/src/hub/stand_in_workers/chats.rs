@@ -114,13 +114,7 @@ pub(in super::super) fn opened(start: &Start) -> EventBody {
             AgentSessionId::from("a-new-conversation")
         }
     };
-    EventBody::AgentInit {
-        agent_session_id: Some(conversation),
-        model: None,
-        cwd: None,
-        mode: None,
-        agent_version: None,
-    }
+    protocol::fixtures::conversation_opened(conversation)
 }
 
 /// Updates the workspace's stand-in worker hook so subsequent requests hit `first` before built-in defaults.

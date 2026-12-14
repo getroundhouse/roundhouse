@@ -78,13 +78,7 @@ async fn a_launch_names_the_chats_settings_by_its_kinds_claims_and_holds_the_run
     let run = current_run(&live);
     assert_eq!(live.run_claims(), Some(claimed()));
     assert_eq!(on_record(&hub).await, Some(RunCapabilities { run, claims: Box::new(claimed()) }));
-    let init = EventBody::AgentInit {
-        agent_session_id: Some("c".into()),
-        model: None,
-        cwd: None,
-        mode: None,
-        agent_version: None,
-    };
+    let init = protocol::fixtures::conversation_opened("c".into());
     live.send_item(Item::Event { run, body: Box::new(init), raw: None, attachments: Vec::new(), seq: None }).await;
     flushed(&live).await;
     assert_eq!(live.run_claims(), Some(claimed()), "its initialization, which doesn't say them, leaves them");
