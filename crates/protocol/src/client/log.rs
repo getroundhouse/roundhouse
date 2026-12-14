@@ -103,47 +103,6 @@ pub struct SessionFind {
     pub query: String,
 }
 
-#[cfg(test)]
-mod tests {
-    use std::convert::Infallible;
-
-    use super::ReadLimit;
-
-    fn sent(limit: ReadLimit, sizes: &[u64]) -> Vec<usize> {
-        let Ok(sent) = limit.cut(sizes.iter().copied().enumerate().map(Ok::<_, Infallible>));
-        sent
-    }
-
-    #[test]
-    fn a_read_is_sent_at_least_one_event_and_at_most_as_many_as_the_hub_sends() {
-        assert_eq!(ReadLimit::asked(0, None), ReadLimit { events: 1, bytes: ReadLimit::BYTES });
-        assert_eq!(ReadLimit::asked(u32::MAX, Some(7)), ReadLimit { events: ReadLimit::MOST_EVENTS, bytes: 7 });
-        assert_eq!(ReadLimit::asked(30, Some(0)).events, 30);
-    }
-
-    #[test]
-    fn a_read_stops_after_the_event_that_brings_it_to_its_bytes_or_at_its_count() {
-        let limit = |events, bytes| ReadLimit { events, bytes };
-
-        assert_eq!(sent(limit(10, 10), &[4, 5, 1, 1]), [0, 1, 2], "the third brings it to 10");
-        assert_eq!(sent(limit(10, 10), &[4, 5]), [0, 1], "it never got there");
-        assert_eq!(sent(limit(10, 0), &[40, 1]), [0], "one, however large");
-        assert_eq!(sent(limit(2, u64::MAX), &[1, 1, 1]), [0, 1]);
-        assert_eq!(sent(limit(10, 10), &[]), [] as [usize; 0]);
-    }
-
-    #[test]
-    fn a_read_fails_at_an_event_it_cant_read_and_reads_none_after_what_it_sends() {
-        let mut read = 0;
-        let sized = [Ok((0, 5)), Ok((1, 5)), Err("unread")].into_iter().inspect(|_| read += 1);
-
-        assert_eq!(ReadLimit { events: 10, bytes: 10 }.cut(sized), Ok(vec![0, 1]));
-        assert_eq!(read, 2, "the third was never read");
-        let failing = [Ok((0, 1)), Err("broken")];
-        assert_eq!(ReadLimit { events: 10, bytes: 10 }.cut(failing), Err("broken"));
-    }
-}
-
 /// One count per workspace on this hub. The desktop filters these against its project and archive records.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptSearch {
@@ -189,4 +148,45 @@ pub struct Exchange {
     pub from_agent: bool,
     pub reply: Option<String>,
     pub matched_reply: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::convert::Infallible;
+
+    use super::ReadLimit;
+
+    fn sent(limit: ReadLimit, sizes: &[u64]) -> Vec<usize> {
+        let Ok(sent) = limit.cut(sizes.iter().copied().enumerate().map(Ok::<_, Infallible>));
+        sent
+    }
+
+    #[test]
+    fn a_read_is_sent_at_least_one_event_and_at_most_as_many_as_the_hub_sends() {
+        assert_eq!(ReadLimit::asked(0, None), ReadLimit { events: 1, bytes: ReadLimit::BYTES });
+        assert_eq!(ReadLimit::asked(u32::MAX, Some(7)), ReadLimit { events: ReadLimit::MOST_EVENTS, bytes: 7 });
+        assert_eq!(ReadLimit::asked(30, Some(0)).events, 30);
+    }
+
+    #[test]
+    fn a_read_stops_after_the_event_that_brings_it_to_its_bytes_or_at_its_count() {
+        let limit = |events, bytes| ReadLimit { events, bytes };
+
+        assert_eq!(sent(limit(10, 10), &[4, 5, 1, 1]), [0, 1, 2], "the third brings it to 10");
+        assert_eq!(sent(limit(10, 10), &[4, 5]), [0, 1], "it never got there");
+        assert_eq!(sent(limit(10, 0), &[40, 1]), [0], "one, however large");
+        assert_eq!(sent(limit(2, u64::MAX), &[1, 1, 1]), [0, 1]);
+        assert_eq!(sent(limit(10, 10), &[]), [] as [usize; 0]);
+    }
+
+    #[test]
+    fn a_read_fails_at_an_event_it_cant_read_and_reads_none_after_what_it_sends() {
+        let mut read = 0;
+        let sized = [Ok((0, 5)), Ok((1, 5)), Err("unread")].into_iter().inspect(|_| read += 1);
+
+        assert_eq!(ReadLimit { events: 10, bytes: 10 }.cut(sized), Ok(vec![0, 1]));
+        assert_eq!(read, 2, "the third was never read");
+        let failing = [Ok((0, 1)), Err("broken")];
+        assert_eq!(ReadLimit { events: 10, bytes: 10 }.cut(failing), Err("broken"));
+    }
 }
