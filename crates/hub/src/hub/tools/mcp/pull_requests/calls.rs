@@ -19,7 +19,7 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
         "name": READ,
         "title": "Get pull requests",
         "outputSchema": super::schemas::snapshot(),
-        "description": "Reads explicit pull requests and their open lower GitHub stack dependencies, in this workspace's repository on github.com, which Roundhouse reads as its default GitHub login. Returns current revisions, checks and effective requirements, mergeability, queue and review state, and the time read. Uses the same scope as follow_pull_requests. Does not switch branches. A PR in the queue has not yet merged. Follow them with follow_pull_requests instead of reading them again and again.",
+        "description": "Reads explicit pull requests and their open lower GitHub stack dependencies, in this workspace's repository on github.com, using the project’s GitHub account. Returns current revisions, checks and effective requirements, mergeability, queue and review state, and the time read. Uses the same scope as follow_pull_requests. Does not switch branches. A PR in the queue has not yet merged. Follow them with follow_pull_requests instead of reading them again and again.",
         "inputSchema": {
             "type": "object", "properties": { "pull_requests": numbers_schema() }, "required": ["pull_requests"],
             "additionalProperties": false,

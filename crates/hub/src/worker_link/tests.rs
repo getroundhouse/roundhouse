@@ -275,7 +275,7 @@ async fn an_ask_this_hub_cant_read_is_refused() {
 /// The worker answers the hello only once it has read both sets, so a hub that waited for the hello's answer before
 /// it queued them would fail.
 #[tokio::test]
-async fn a_worker_is_set_the_hubs_git_credential_and_tool_servers_right_behind_its_hello_before_anything_else() {
+async fn a_local_worker_is_set_the_machine_login_and_tool_servers_right_behind_its_hello_before_anything_else() {
     let dir = tempfile::tempdir().unwrap();
 
     let (link, credential) = greeted_link(dir.path(), WorkerOutcome::Response(WorkerResponse::Ok)).await;
@@ -310,7 +310,7 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
         auth: ToolServerAuthGiven::Neither,
     };
     hub.tool_server_add(docs).await.unwrap();
-    let credential = hub.git_credential().borrow().for_workers();
+    let credential = GithubCredential::MachineLogin;
     let log = dir.join("logs/i.log");
     let opening = WorkerLink::open(hub, provider, a_workspace(), "w".into(), Some(&log), Opening::Started);
     let opened = tokio::time::timeout(Duration::from_secs(5), opening).await.expect("the link to open");

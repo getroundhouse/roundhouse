@@ -12,8 +12,7 @@ use crate::tool_sign_in::SignInTo;
 pub(super) const ABOUT: &str =
     "The tools every agent has from servers you add, signed in to, with a key or with neither.";
 
-pub(super) const ADDED_SAYS: &str = "Every agent has these, whichever machine it's on, beside the ones its own CLI has. \
-                                     This hub keeps their sign-ins.";
+pub(super) const ADDED_SAYS: &str = "All agents on this hub get these tools. The hub keeps the sign-ins.";
 
 pub(super) const NONE_ADDED: &str = "None yet. Add one, and sign in to it once for every agent.";
 
@@ -137,10 +136,9 @@ pub(super) fn known_by(auth: &ToolServerAuth) -> Option<(&'static str, Tone)> {
         ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsMoreAccess } => {
             Some(("Sign in for more access", Tone::Problem))
         }
-        // `Unknown` is a way, or a state of one, only a newer hub has, which this app has no word for.
-        ToolServerAuth::SignIn { status: ToolSignInStatus::Works | ToolSignInStatus::Unknown }
-        | ToolServerAuth::Neither
-        | ToolServerAuth::Unknown => None,
+        ToolServerAuth::Neither => Some(("None", Tone::Plain)),
+        ToolServerAuth::SignIn { status: ToolSignInStatus::Works } => Some(("Signed in", Tone::Plain)),
+        ToolServerAuth::SignIn { status: ToolSignInStatus::Unknown } | ToolServerAuth::Unknown => None,
     }
 }
 

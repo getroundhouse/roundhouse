@@ -20,6 +20,14 @@ impl Hub {
         self.blocking(move |store| store.machine_settings(&project, &name)).await
     }
 
+    pub(super) fn resolved_size(
+        &self,
+        name: &ProviderName,
+        settings: &MachineSettings,
+    ) -> Option<protocol::provider::Size> {
+        settings.size.or_else(|| self.providers().settings(name).size(settings.preset.as_deref()))
+    }
+
     pub(super) async fn publish_images(&self, project: &ProjectId) -> Result<Project, ApiError> {
         let id = project.clone();
         let record = self.blocking(move |store| store.get_project(&id)).await?;
@@ -35,9 +43,23 @@ impl Hub {
         }
     }
 
+    async fn apply_machine_change(&self, request: ChangeMachine) -> Result<(), ApiError> {
+        if !self.blocking(move |store| store.change_machine(&request)).await? {
+            return Err(ApiError::new(
+                ErrorCode::Conflict,
+                "The project changed or the image is unavailable. Review the current settings and try again.",
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) async fn change_machine(self: &Arc<Self>, request: ChangeMachine) -> Result<Project, ApiError> {
         let (project, name) = (request.project.clone(), request.provider.clone());
-        let provider = self.provider(&name)?;
+        let provider = self.project_provider(&project, &name)?;
+        if matches!(request.change, MachineChange::Prefer { .. }) {
+            self.apply_machine_change(request).await?;
+            return self.publish_images(&project).await;
+        }
         let mut gate = self
             .base_image_gates
             .of(&project, &name)
@@ -45,7 +67,8 @@ impl Hub {
             .map_err(|_| ApiError::new(ErrorCode::Conflict, "An image is already building on this provider."))?;
         provider.environment().await.map_err(|error| provider_failed(&error))?;
         let old = self.machine_settings(&project, &name).await?;
-        let reason = validate(&request.change, &provider.capabilities(), &old)?;
+        let mut request = request;
+        let reason = validate(&mut request.change, &provider.capabilities(), &old, &self.providers().settings(&name))?;
         let deletion = match &request.change {
             MachineChange::DeleteImage { image } => Some(image.clone()),
             MachineChange::RollBack { image } => {
@@ -58,15 +81,12 @@ impl Hub {
                 }
                 None
             }
-            MachineChange::Save { .. } | MachineChange::Rebuild | MachineChange::Unknown => None,
+            MachineChange::Prefer { .. }
+            | MachineChange::Save { .. }
+            | MachineChange::Rebuild
+            | MachineChange::Unknown => None,
         };
-        let changed = self.blocking(move |store| store.change_machine(&request)).await?;
-        if !changed {
-            return Err(ApiError::new(
-                ErrorCode::Conflict,
-                "The project changed or the image is unavailable. Review the current settings and try again.",
-            ));
-        }
+        self.apply_machine_change(request).await?;
         if let Some(image) = deletion {
             let result = self.finish_destroying_instance(provider.as_ref(), &image).await;
             self.refresh_provider_images(&name, provider.as_ref()).await;
@@ -92,14 +112,21 @@ impl Hub {
 }
 
 fn validate(
-    change: &MachineChange,
+    change: &mut MachineChange,
     offered: &Capabilities,
     old: &MachineSettings,
+    profile: &protocol::model::ProviderSettings,
 ) -> Result<Option<&'static str>, ApiError> {
     let invalid = |why: &str| ApiError::new(ErrorCode::InvalidRequest, why);
     let images = offered.has(Feature::BaseImages);
     match change {
         MachineChange::Save { settings } => {
+            settings.preferred = old.preferred;
+            if let Some(preset) = &settings.preset
+                && (settings.size.is_some() || !profile.sizes.contains_key(preset) || !offered.has(Feature::Sizes))
+            {
+                return Err(invalid("Choose an available size on this provider."));
+            }
             if !images && !settings.image.is_empty() {
                 return Err(invalid("This provider has no base images."));
             }
@@ -116,12 +143,10 @@ fn validate(
                     return Err(invalid("Use a script of at most 64 KiB without null characters."));
                 }
             }
-            if settings.image != old.image {
-                Ok(Some(if old.image.is_empty() { "Image script added" } else { "Image script changed" }))
-            } else if images && old.size != settings.size {
-                Ok(Some("Machine size changed"))
-            } else {
+            if settings.image == old.image {
                 Ok(None)
+            } else {
+                Ok(Some(if old.image.is_empty() { "Image script added" } else { "Image script changed" }))
             }
         }
         MachineChange::Rebuild if images => Ok(Some("Manual rebuild")),
@@ -129,6 +154,7 @@ fn validate(
         MachineChange::Rebuild | MachineChange::RollBack { .. } | MachineChange::DeleteImage { .. } => {
             Err(invalid("This provider has no base images."))
         }
+        MachineChange::Prefer { .. } => Ok(None),
         MachineChange::Unknown => Err(invalid("Unknown project change.")),
     }
 }

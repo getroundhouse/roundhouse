@@ -1,11 +1,13 @@
-//! Worked out from the default GitHub account in one place, under the logins' lock.
+//! The hub default and the accounts projects select are resolved together, under the logins' lock.
 //! `docs/decisions/git-credential-set-by-hub.md` says why the hub sets it, and `docs/principles/outside-systems.md`
 //! why a default that can't be used blocks.
+
+use std::collections::HashMap;
 
 use protocol::client::ApiError;
 use protocol::model::{
     GithubAccount, GithubAccountId, GithubInstallation, GithubLoginKind, GithubToken, GithubUser, HubSettings,
-    InstalledApp, SentCredential, UnusableLogin,
+    InstalledApp, ProjectId, SentCredential, UnusableLogin,
 };
 use protocol::worker::{GitCredential, GitIdentity};
 use tokio::sync::watch;
@@ -20,7 +22,27 @@ use crate::store::StoreError;
 /// The username git gives with an installation's token, as GitHub's docs say.
 const INSTALLATION_USERNAME: &str = "x-access-token";
 
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct ProjectCredentials {
+    default: DefaultCredential,
+    overrides: HashMap<ProjectId, DefaultCredential>,
+}
+
+impl ProjectCredentials {
+    pub(crate) fn new(default: DefaultCredential) -> Self {
+        Self { default, overrides: HashMap::new() }
+    }
+
+    pub(crate) fn for_project(&self, project: &ProjectId) -> &DefaultCredential {
+        self.overrides.get(project).unwrap_or(&self.default)
+    }
+}
+
 impl GithubLogins {
+    pub(crate) fn project_credentials(&self) -> watch::Receiver<ProjectCredentials> {
+        self.projects.subscribe()
+    }
+
     /// It changes under the logins' lock, in the order the changes were made. Each worker's link follows it on its
     /// own task, so no change to the logins waits on a worker. *Unconfirmed:* a `watch`.
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
@@ -112,6 +134,34 @@ impl GithubLogins {
         if let Some(sent) = credential.recorded() {
             self.record_sent(&sent);
         }
+        let projects = match self.store.project_accounts() {
+            Ok(accounts) => {
+                let mut resolved = HashMap::new();
+                let overrides = accounts
+                    .into_iter()
+                    .map(|(project, id)| {
+                        let login = resolved.entry(id).or_insert_with_key(|id| self.credential_of(files, now_ms, id));
+                        (project, login.clone())
+                    })
+                    .collect();
+                ProjectCredentials { default: credential.clone(), overrides }
+            }
+            Err(e) => {
+                error!(name: "github.projects_unread", error = %e, "Couldn’t read project GitHub accounts");
+                ProjectCredentials::new(DefaultCredential::Blocked {
+                    account: None,
+                    why: UnusableLogin::Unreadable,
+                    reason: "Roundhouse couldn’t read project GitHub accounts. It will try again.".into(),
+                })
+            }
+        };
+        self.projects.send_if_modified(|current| {
+            if *current == projects {
+                return false;
+            }
+            *current = projects;
+            true
+        });
         self.credential.send_if_modified(|current| {
             if *current == credential {
                 return false;
@@ -120,11 +170,12 @@ impl GithubLogins {
             info!(
                 name: "github.credential.changed",
                 sent = ?credential.recorded(),
-                "What workers give their processes for github.com changed"
+                "The hub’s default GitHub credential changed"
             );
             *current = credential;
             true
         });
+        self.publish_workers(files, now_ms);
     }
 
     /// One that can't be recorded leaves the last record until the next change or check. Workers are sent it all the
@@ -171,12 +222,31 @@ impl GithubLogins {
             let has_accounts = self.store.has_github_accounts().unwrap_or(false);
             return DefaultCredential::NoAccount { reason: no_account(has_accounts) };
         };
+        self.credential_of(files, now_ms, &id)
+    }
+
+    pub(super) fn credential_of(
+        &self,
+        files: &Locked<'_, GithubLogin>,
+        now_ms: i64,
+        id: &GithubAccountId,
+    ) -> DefaultCredential {
+        let unread = |e: &dyn std::fmt::Display| {
+            reason(
+                &format!("Roundhouse couldn't read the GitHub account ({e})"),
+                "it can",
+                "It tries again within a minute.",
+            )
+        };
         let blocked = |why, reason| DefaultCredential::Blocked { reason, account: Some(id.clone()), why };
-        let account = match self.store.github_account(&id) {
+        let account = match self.store.github_account(id) {
             Ok(Some(account)) => account,
             Ok(None) => {
-                let why = "Roundhouse's default GitHub account is one it has no record of";
-                return blocked(UnusableLogin::Unreadable, reason(why, "another is chosen", "Choose another default."));
+                let why = "Roundhouse no longer has this GitHub account";
+                return blocked(
+                    UnusableLogin::Unreadable,
+                    reason(why, "another is chosen", "Choose another account in Settings."),
+                );
             }
             Err(e) => return blocked(UnusableLogin::Unreadable, unread(&e)),
         };
@@ -200,7 +270,7 @@ impl GithubLogins {
                 // back has one whose login can be used without the app.
                 Ok(None) => {
                     let why = format!(
-                        "Roundhouse has no record of the app its default GitHub account, {}, is an installation of",
+                        "Roundhouse has no record of the app the GitHub account, {}, is an installation of",
                         user.name,
                     );
                     blocked(UnusableLogin::Unreadable, reason(&why, "another is chosen", "Choose another default."))

@@ -29,6 +29,40 @@ pub(super) fn prepared(request: &WorkerRequest) -> Option<PrepareBaseImage> {
 }
 
 #[tokio::test]
+async fn the_image_and_its_first_workspace_receive_the_project_account() {
+    use protocol::worker::GithubCredential;
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    let remote = asked.offer_second(&hub);
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    crate::hub::tests::reading_as_ada(&hub);
+    let grace = crate::hub::tests::connect_github(&hub, 8, "grace", "g-token");
+    let project = hub.store.get_project(&"r".into()).unwrap();
+    hub.project_github_set(protocol::client::github_accounts::ProjectGithubSet {
+        project: project.id,
+        expected: project.rev,
+        account: Some(grace),
+        apply_to: vec![],
+    })
+    .await
+    .unwrap();
+    let request = protocol::client::workspaces::WorkspaceCreate {
+        project_id: "r".into(),
+        repository_id: None,
+        name: Some("birch".into()),
+        base_ref: None,
+        client_request_id: None,
+    };
+    let workspace = hub.make_workspace_on(request, None, Some(&"second".into())).await.unwrap();
+    let images = remote.base_images_made();
+    assert_eq!(images.len(), 1);
+    for id in [&images[0], &workspace.instance_id] {
+        assert!(matches!(asked.credentials(id).as_slice(), [GithubCredential::Account(login)]
+            if login.token == protocol::model::GithubToken::new("g-token")));
+    }
+}
+
+#[tokio::test]
 async fn a_project_s_first_workspace_waits_for_its_image_and_each_one_is_a_copy_of_it() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);

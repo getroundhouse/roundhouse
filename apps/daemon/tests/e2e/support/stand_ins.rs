@@ -21,7 +21,7 @@ fn recording_provider() -> &'static Path {
 }
 
 impl TestDaemon {
-    /// Starts the hub again, since it reads its providers as it starts.
+    /// Start the prepared hub with a file to import on its first launch.
     pub(crate) fn make_through_a_provider(&mut self) {
         self.write_provider("workspaces", "home/clones", &[], &serde_json::json!([]));
     }
@@ -43,7 +43,6 @@ impl TestDaemon {
     }
 
     fn write_provider(&mut self, workspaces: &str, clones: &str, extra: &[&str], workers: &serde_json::Value) {
-        self.kill_hub();
         let path = |name: &str| self.path(name).to_str().unwrap().to_string();
         let mut args = vec![
             "--worker".into(),

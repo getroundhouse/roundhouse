@@ -22,6 +22,7 @@ fn linked(origin: RepoOrigin, link: Linking) -> HubNotice {
         link,
         created_at_ms: 1,
         rev: Rev::new(2),
+        github_account: None,
         tool_servers: None,
         machines: std::collections::BTreeMap::new(),
         images: Vec::new(),
@@ -169,6 +170,7 @@ fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
         rev: Rev::new(3),
     };
     let provider = ConfiguredProvider {
+        settings: None,
         kind: None,
         name: "local".into(),
         is_default: true,

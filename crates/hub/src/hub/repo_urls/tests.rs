@@ -90,6 +90,7 @@ async fn only_a_worker_whose_recorded_environment_shares_the_hubs_filesystem_is_
 
     // Named `recording` (not `local`), yet placed on the hub's filesystem: is asked.
     let on_hub = Workspace { provider: "recording".into(), ..protocol::fixtures::workspace("rec") };
+    hub.store.register_providers(&["local", on_hub.provider.as_str()]).unwrap();
     hub.store.insert_workspace(&on_hub, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     let (local_provider, asked_provider) = worker_reading(Some(roundhouse()));
 
@@ -160,6 +161,7 @@ async fn adding_a_checkout_with_no_worker_on_this_machine_leaves_its_address_to_
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let workspace = Workspace { provider: "incus".into(), ..protocol::fixtures::workspace("x") };
+    hub.store.register_providers(&["local", workspace.provider.as_str()]).unwrap();
     let separate = WorkspacePlacement {
         source: RepoSource::Clone { url: roundhouse().to_string() },
         environment: WorkerEnvironment::default(),

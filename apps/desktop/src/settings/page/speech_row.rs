@@ -15,8 +15,8 @@ const SPEED: &str = "settings-speech-speed";
 pub(super) fn setting() -> Setting {
     Setting {
         name: "Speech",
-        does: "Hear the agent's replies read out in conversation mode. It needs a voice of 65 MB, downloaded once, \
-               which speaks on this Mac. Ask first lets conversation mode offer to turn it on.",
+        does: "Read replies aloud in conversation mode using a 65 MB voice downloaded once to this Mac. \
+               Ask first prompts you before enabling speech.",
         control: Control::ask_first(CHOICE, |settings| settings.speech, |settings, choice| settings.speech = choice),
         status_box: Some(Box::new(crate::conversing::status_box)),
     }
@@ -25,8 +25,7 @@ pub(super) fn setting() -> Setting {
 pub(super) fn speed() -> Setting {
     Setting {
         name: "Speech speed",
-        does: "How fast replies are read out. Faster is about 1.2 times as fast as Normal, and Fastest about 1.4 times, \
-               the fastest this voice speaks well.",
+        does: "Faster reads at about 1.2× normal speed and Fastest at 1.4×.",
         control: Control::Choice {
             id: SPEED,
             chosen: Box::new(|cx| get(cx).speech_speed.name().into()),

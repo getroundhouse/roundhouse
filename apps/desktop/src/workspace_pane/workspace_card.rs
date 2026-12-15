@@ -34,8 +34,13 @@ pub(super) struct Said {
 }
 
 impl Said {
-    /// `hub_version` is empty when the app hasn't heard it.
-    pub(super) fn of(records: &Snapshot, workspace: &Workspace, hub_version: &str, warnings: &[Warning]) -> Self {
+    pub(super) fn of(
+        records: &Snapshot,
+        workspace: &Workspace,
+        hub_version: &str,
+        here: bool,
+        warnings: &[Warning],
+    ) -> Self {
         let hub = (!hub_version.is_empty()).then(|| SharedString::from(hub_version.to_string()));
         let (version, moving_to) = match records.worker_build(workspace) {
             WorkerBuild::NotKnown => (None, None),
@@ -57,7 +62,7 @@ impl Said {
                 path: workspace.path.clone().map(SharedString::from),
                 version,
                 moving_to,
-                runs_on: crate::names::runs_on(workspace),
+                runs_on: crate::names::runs_on(records, workspace, here),
                 ports,
             },
         }
@@ -89,7 +94,15 @@ mod tests {
             ..Records::default()
         };
         held.apply_list(listed);
-        Said::of(&held.snapshot(), workspace, hub_version, &[]).details
+        Said::of(&held.snapshot(), workspace, hub_version, true, &[]).details
+    }
+
+    #[test]
+    fn local_on_a_remote_hub_does_not_name_the_computer_running_the_app() {
+        let records = HubRecords::default().snapshot();
+        let workspace = aspen();
+        assert_eq!(Said::of(&records, &workspace, "", false, &[]).details.runs_on.as_ref(), "This hub");
+        assert_eq!(Said::of(&records, &workspace, "", true, &[]).details.runs_on.as_ref(), crate::names::THIS_MACHINE);
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.

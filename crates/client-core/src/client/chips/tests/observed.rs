@@ -104,6 +104,7 @@ fn listed_for(subject: &Subject, records: &Records, elm: &WorkspaceId, oak: &Wor
 
 fn unseen() -> RepositoryUnseen {
     RepositoryUnseen {
+        account: None,
         repository: GithubRepositoryName::named("example/project"),
         username: "ada".into(),
         login: GithubLoginKind::Token,

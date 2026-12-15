@@ -178,10 +178,8 @@ fn load_providers(
         workers: &Arc::new(PublishedWorkers::of_build(released_hubs, build)),
         providers: &Arc::new(fetched),
     };
-    let providers = ProviderSet::load(local, &paths.providers, &making);
+    let providers = ProviderSet::load(local, &paths.providers, &making, store).map_err(HubError::OpenDatabase)?;
     // Before any client reads the settings, so none is told of the providers an earlier run had.
-    let (left, set_up) = (providers.left_to_machine(), providers.set_up_github());
-    store.record_github_providers(&left, &set_up).map_err(HubError::OpenDatabase)?;
     Ok(providers)
 }
 

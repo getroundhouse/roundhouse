@@ -1,11 +1,9 @@
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::v_flex;
-use gpui_kit::{
-    App, Context, Entity, IntoElement, ParentElement as _, RenderOnce, ScrollHandle, Styled as _, Window, px,
-};
+use gpui_kit::{App, Context, Entity, IntoElement, RenderOnce, ScrollHandle, Window, px};
 
-use super::super::account_row::{COLUMN_WIDTH, Columns};
+use super::super::account_row::Columns;
+use super::super::layout::Collection;
 use super::super::panel::OpenPanel;
 use super::kept::Kept;
 use super::{Asking, Body, OfHub, Page, PageId, Within, added, words};
@@ -33,6 +31,7 @@ struct ServersPage {
 }
 
 pub(super) struct Drawing<'a> {
+    pub(super) layout: Collection,
     pub(super) kept: &'a Entity<Kept>,
     pub(super) records: &'a Snapshot,
     /// The page's scroll, to bring a panel into sight as it opens.
@@ -68,7 +67,8 @@ impl RenderOnce for ServersPage {
         let focus = self.within.focus.clone();
         kept.update(cx, |kept, _| kept.drawn(self.asking, focus));
         let (scroll, open_panel) = (&self.within.scroll, &self.within.open_panel);
-        let drawing = Drawing { kept: &kept, records: &self.records, scroll, open_panel };
-        v_flex().w_full().max_w(COLUMN_WIDTH).pb(look::Space::Large).child(added::list(&drawing, window, cx))
+        let layout = Collection::new(self.within.width, kept.read(cx).panel.is_some());
+        let drawing = Drawing { layout, kept: &kept, records: &self.records, scroll, open_panel };
+        added::list(&drawing, window, cx)
     }
 }

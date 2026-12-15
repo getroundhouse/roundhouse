@@ -49,6 +49,7 @@ gpui_kit::assets::icon_assets!(
         Pencil,
         PencilSparkles,
         Plug,
+        Server,
         Split,
         Terminal,
         TrainFront,

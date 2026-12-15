@@ -24,7 +24,9 @@ How microsandbox behaves under the provider on a Mac Studio with Apple silicon o
 
 ## Setting the provider up on a hub's machine
 
-Until the hub's settings name providers, its `providers.json` does, as `crates/hub/src/provider_set/mod.rs` says. Nothing of microsandbox's has to be installed first:
+In **Settings**, open **Machine providers** on the hub and choose **Add provider**. The hub fetches Microsandbox for you.
+
+The hub keeps connections in `hub.db`. On first use it imports `providers.json` if present, including launch arguments and worker paths. It leaves the file untouched and ignores later edits. A hub can start with this file to use Microsandbox by default.
 
 ```json
 {
@@ -43,7 +45,7 @@ The provider fetches `msb` and `libkrunfw` itself, from microsandbox's release o
 
 An entry can name a program in place of the published provider, with the same `args`, such as one built from a checkout: `"program": "/path/to/roundhouse-microsandbox"`. Nothing updates a program an entry names. One built before its hub can lack what the hub would ask of it, such as keeping base images, and the hub then goes without. So after the hub updates, build the program again from the hub's commit, and restart the hub.
 
-A hub from a release needs no more: each sandbox fetches the Linux worker its hub's release published. A hub built from a checkout has none published, so its file also names the Linux worker of the same build, for the hub's processor, which the provider writes into each sandbox: `"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]`.
+Each sandbox fetches the Linux worker its hub's release published. For a hub built from a checkout, include a matching worker for the hub's processor in the file before import. For example, on Apple silicon, add `"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]`.
 
 A worker of another build than the hub's fails the workspace's start, saying which build each is. In the sandbox, the worker's log is `/home/roundhouse/.roundhouse/worker.log`.
 

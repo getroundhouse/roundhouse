@@ -4,7 +4,8 @@ use github::{Leaving, PullRequestsAsk, PullRequestsRead, SummaryRead};
 use protocol::model::{GithubRepositoryName, GithubToken, IssueNumber, Reference};
 
 use super::super::Hub;
-use crate::github_cache::{Facet, Item};
+use crate::github_cache::Item;
+use crate::hub::pull_requests::ReadsAs;
 use crate::jobs;
 
 /// How long a branch's rules for required checks, which change seldom, are taken as they were read, rather than read
@@ -12,10 +13,16 @@ use crate::jobs;
 pub(in crate::hub) const RULES_FRESH_FOR: Duration = Duration::from_mins(10);
 
 impl Hub {
-    /// Waits for those another ask is reading, so each is read once however many ask for it.
-    pub(super) async fn read_summaries(&self, asks: &[(GithubRepositoryName, IssueNumber)], fresh_for: Duration) {
+    /// Only requests using the same login can share an answer about access.
+    pub(super) async fn read_summaries(
+        &self,
+        project: Option<&protocol::model::ProjectId>,
+        asks: &[(GithubRepositoryName, IssueNumber)],
+        fresh_for: Duration,
+    ) -> Result<ReadsAs, protocol::client::ApiError> {
+        let (reads_as, token) = self.reading_as(project)?;
         let items: Vec<Item> = asks.iter().map(|(repository, number)| Item::new(repository, *number)).collect();
-        let (mine, theirs) = self.github_cache.claim(&items, Facet::Summary, fresh_for);
+        let (mine, theirs) = self.github_cache.claim(&items, &reads_as.0, fresh_for);
         if let Some(mine) = mine {
             let mut reading: Vec<(GithubRepositoryName, IssueNumber)> = Vec::new();
             for (ask, item) in asks.iter().zip(&items) {
@@ -24,8 +31,8 @@ impl Hub {
                 }
             }
             let began_ms = self.now_ms();
-            let read = self.summaries_from_github(&reading).await;
-            self.keep_summaries(read, began_ms).await;
+            let read = self.summaries_from_github(&reads_as, &token, &reading).await;
+            self.keep_summaries(&reads_as, read, began_ms).await;
             // Only now, so an ask that waited on these finds what was kept.
             drop(mine);
         }
@@ -36,11 +43,13 @@ impl Hub {
                 let _ = read.changed().await;
             }
         }
+        Ok(reads_as)
     }
 
     /// Skips the rules of branches the cache has read within [`RULES_FRESH_FOR`], which it gives each ask as known.
     pub(in crate::hub) async fn read_pull_requests(
         &self,
+        reads_as: &ReadsAs,
         token: &GithubToken,
         mut asks: Vec<PullRequestsAsk>,
         leaving: Leaving,
@@ -50,7 +59,7 @@ impl Hub {
         }
         let began_ms = self.now_ms();
         let mut read = self.github.read_pull_requests(token, asks, leaving).await;
-        self.keep_read_summaries(std::mem::take(&mut read.summaries), began_ms).await;
+        self.keep_read_summaries(reads_as, std::mem::take(&mut read.summaries), began_ms).await;
         let rules: Vec<_> = std::mem::take(&mut read.rules)
             .into_iter()
             .map(|read| (read.repository, read.branch, read.rules))
@@ -72,7 +81,7 @@ impl Hub {
     }
 
     /// Keeps in the cache what was read of each summary, so a chip of one says what the bar's read, or a wait's, found.
-    async fn keep_read_summaries(&self, summaries: Vec<SummaryRead>, began_ms: i64) {
+    async fn keep_read_summaries(&self, reads_as: &ReadsAs, summaries: Vec<SummaryRead>, began_ms: i64) {
         let read = summaries
             .into_iter()
             .filter_map(|SummaryRead { repository, number, summary }| {
@@ -80,40 +89,40 @@ impl Hub {
                 Some((Item::new(&repository, number), summary.map(Some).map_err(|error| error.message)))
             })
             .collect();
-        self.keep_summaries(read, began_ms).await;
+        self.keep_summaries(reads_as, read, began_ms).await;
     }
 
-    async fn keep_summaries(&self, read: Vec<(Item, Result<Option<Reference>, String>)>, began_ms: i64) {
+    async fn keep_summaries(
+        &self,
+        reads_as: &ReadsAs,
+        read: Vec<(Item, Result<Option<Reference>, String>)>,
+        began_ms: i64,
+    ) {
         if read.is_empty() {
             return;
         }
         let cache = self.github_cache.clone();
-        if let Err(error) = tokio::task::spawn_blocking(move || cache.keep(read, began_ms)).await {
+        let account = reads_as.0.clone();
+        if let Err(error) = tokio::task::spawn_blocking(move || cache.keep_for(Some(&account), read, began_ms)).await {
             tracing::warn!(name: "github.reads_unkept", %error, "Couldn't keep what was read from GitHub");
         }
     }
 
     async fn summaries_from_github(
         &self,
+        reads_as: &ReadsAs,
+        token: &GithubToken,
         asks: &[(GithubRepositoryName, IssueNumber)],
     ) -> Vec<(Item, Result<Option<Reference>, String>)> {
         let all_failed = |why: &str| {
             asks.iter().map(|(repository, number)| (Item::new(repository, *number), Err(why.to_string()))).collect()
         };
-        let reads_as = match self.reads_as() {
-            Ok(reads_as) => reads_as,
-            Err(error) => return all_failed(&error.message),
-        };
-        let token = match self.token_of(&reads_as) {
-            Ok(token) => token,
-            Err(error) => return all_failed(&error.message),
-        };
-        if let Err(error) = self.may_read_unasked(&reads_as) {
+        if let Err(error) = self.may_read_unasked(reads_as) {
             return all_failed(&error.message);
         }
         jobs::step("waiting for GitHub to answer for issues and pull requests");
-        let read = self.github.read_references(&token, asks, Leaving::ForOthers).await;
-        self.github_said(&reads_as, read.rate_limit);
+        let read = self.github.read_references(token, asks, Leaving::ForOthers).await;
+        self.github_said(reads_as, read.rate_limit);
         (asks.iter().zip(read.answers))
             .map(|((repository, number), answer)| {
                 (Item::new(repository, *number), answer.map_err(|error| error.message))

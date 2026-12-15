@@ -152,7 +152,7 @@ fn a_person_adds_a_size_and_can_switch_back_to_it_after_using_the_provider_defau
     ui.click("project-providers");
     ui.click("provider-remote");
     ui.click("size");
-    ui.click_menu_item("Add size…");
+    ui.click_menu_item("Custom size…");
     assert!(ui.off("size-add"));
     ui.click("size-cpus");
     ui.input("3");
@@ -164,21 +164,19 @@ fn a_person_adds_a_size_and_can_switch_back_to_it_after_using_the_provider_defau
     ui.wait("a valid size", |ui| ui.on("size-add"));
     ui.click("size-add");
     let custom = Size { cpus: 3, memory_mib: 5632 };
-    // The menu uses the window's project. The hub can finish the build before that record arrives.
-    let ready = |ui: &Ui<'_>, count, chosen| {
+    // Wait for the window's project, since that record supplies the size menu.
+    let ready = |ui: &Ui<'_>, chosen| {
         let view = ui.view();
         let record = &view.records().projects()[0];
-        record.images.len() == count
-            && record.images[0].state == ImageState::Current
-            && record.machines[&"remote".into()].size == chosen
+        record.images.is_empty() && record.machines.get(&"remote".into()).is_some_and(|m| m.size == chosen)
     };
-    ui.wait("new size", |ui| ready(ui, 1, Some(custom)) && ui.on("size"));
+    ui.wait("new size", |ui| ready(ui, Some(custom)) && ui.on("size"));
     ui.click("size");
-    ui.click_menu_item("Provider default");
-    ui.wait("provider default", |ui| ready(ui, 2, None) && ui.on("size"));
+    ui.click_menu_item("Use provider default");
+    ui.wait("provider default", |ui| ready(ui, None) && ui.on("size"));
     ui.click("size");
     ui.click_menu_item("3 CPUs  ·  5.5 GiB");
-    ui.wait("using the saved size again", |ui| ready(ui, 3, Some(custom)));
+    ui.wait("using the saved size again", |ui| ready(ui, Some(custom)));
     assert_eq!(hub.projects()[0].machines[&"remote".into()].sizes, [custom]);
 }
 
@@ -247,4 +245,145 @@ fn narrowing_history_keeps_the_menu_on_the_right_and_the_log_on_the_same_build(c
     ui.pick_item(&older, "Roll back…");
     ui.click("cancel");
     assert_eq!(hub.projects()[0].images[0].state, ImageState::Current);
+}
+
+#[gpui_kit::test]
+fn a_hub_size_is_available_to_a_project_and_its_preference_can_follow_the_hub_again(cx: &mut TestAppContext) {
+    use protocol::provider::Size;
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    let remote = protocol::model::ProviderName::from("remote");
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.click("provider-remote");
+    ui.click("Machine sizes");
+    ui.click("add-size");
+    ui.click("size-name");
+    ui.input("Build");
+    ui.click("size-cpus");
+    ui.input("6");
+    ui.click("size-memory");
+    ui.input("12");
+    ui.click("size-add");
+    ui.wait("a saved size", |ui| ui.on("size-Build"));
+    ui.pick_item("default-size", "Build, 6 CPUs  ·  12 GiB");
+    ui.wait("the provider default", |ui| {
+        ui.view().records().providers().iter().any(|p| {
+            p.name == remote
+                && p.settings.as_ref().and_then(|s| s.size(None)) == Some(Size { cpus: 6, memory_mib: 12288 })
+        })
+    });
+    ui.click(format!("settings-page-project-{project}"));
+    ui.click("project-providers");
+    ui.pick_item("project-default", "remote, Build Studio");
+    ui.wait("the project default", |ui| {
+        ui.view().records().projects()[0].preferred_provider() == Some(&remote) && ui.on("project-default")
+    });
+    ui.pick_item("project-default", "Use hub default, Local");
+    ui.wait("following the hub", |ui| {
+        ui.view().records().projects()[0].preferred_provider().is_none() && ui.on("project-default")
+    });
+    ui.click("provider-remote");
+    ui.pick_item("size", "Build, 6 CPUs  ·  12 GiB");
+    ui.wait("using the named size", |_| hub.projects()[0].machines[&remote].preset.as_deref() == Some("Build"));
+    assert!(hub.projects()[0].images.is_empty());
+    ui.click("provider-settings");
+    ui.wait("the shared provider", |ui| ui.has("test-provider"));
+}
+
+#[gpui_kit::test]
+fn adding_a_dedicated_provider_limits_the_list_and_removing_it_reaches_clients(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    let other = hub.project("timetable");
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.click("add-provider");
+    ui.pick_item("new-access", "roundhouse");
+    ui.click("confirm-add-provider");
+    ui.wait("a new connection", |ui| ui.view().records().providers().iter().any(|p| p.label() == "Microsandbox"));
+    let id = ui.view().records().providers().iter().find(|p| p.label() == "Microsandbox").unwrap().name.clone();
+    let row = || format!("provider-{id}");
+    ui.click(format!("settings-page-project-{other}"));
+    ui.click("project-providers");
+    assert!(!ui.has(row()));
+    ui.click(format!("settings-page-project-{project}"));
+    ui.click("project-providers");
+    ui.wait("only the chosen project sees it", |ui| ui.has(row()));
+    ui.click("manage-providers");
+    ui.click(row());
+    ui.click("provider-name");
+    ui.press("secondary-a");
+    ui.input("Build farm");
+    ui.click("save-provider-name");
+    ui.wait("renamed connection", |ui| {
+        ui.view().records().providers().iter().any(|p| p.name == id && p.label() == "Build farm")
+            && ui.on("remove-provider")
+    });
+    ui.click("remove-provider");
+    ui.click("confirm-remove-provider");
+    ui.wait("the provider disappears", |ui| ui.has("add-provider") && !ui.has(row()));
+}
+
+#[gpui_kit::test]
+fn a_connection_test_replaces_the_live_status_without_moving_the_form(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use protocol::client::ClientRequest;
+
+    let hub = TestHub::builder().with_image_provider().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.click("provider-remote");
+    let top = ui.bounds("provider-name").top();
+    assert!(ui.has("provider-status"));
+    let hold = hub.wire().hold(|r| matches!(r, ClientRequest::ChangeProvider(_)));
+    ui.click("test-provider");
+    ui.wait("the inline connection test", |ui| hold.held() == 1 && ui.has("provider-testing"));
+    assert!(!ui.has("provider-status"));
+    assert!(!ui.on("test-provider"));
+    assert_eq!(ui.bounds("provider-name").top(), top);
+    hold.let_go();
+    ui.wait("the result beside Test connection", |ui| ui.has("provider-test-passed"));
+    assert!(!ui.has("provider-status"));
+    assert_eq!(ui.bounds("provider-name").top(), top);
+    ui.cx.executor().advance_clock(Duration::from_secs(3));
+    ui.wait("the live status again", |ui| ui.has("provider-status"));
+    assert!(!ui.has("provider-test-passed"));
+    assert!(!ui.labelled("Connected").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_failed_connection_test_keeps_its_details_on_the_provider_that_was_tested(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use protocol::client::{ApiError, ClientRequest, ErrorCode};
+    let hub = TestHub::builder().with_image_provider().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.click("provider-remote");
+    let top = ui.bounds("provider-name").top();
+    ui.click("test-provider");
+    ui.wait("the first test passes", |ui| ui.has("provider-test-passed"));
+    hub.wire().refuse(
+        |r| matches!(r, ClientRequest::ChangeProvider(_)),
+        ApiError::new(ErrorCode::Unavailable, "The provider could not list its machines."),
+    );
+    ui.click("test-provider");
+    ui.wait("the failed test", |ui| ui.has("provider-test-failed"));
+    ui.cx.executor().advance_clock(Duration::from_secs(3));
+    assert!(ui.has("provider-test-failed"), "the previous test's timer must not clear this error");
+    assert!(!ui.has("provider-status"));
+    assert!(ui.on("test-provider"));
+    assert_eq!(ui.bounds("provider-name").top(), top);
+    ui.click("provider-test-failed");
+    ui.wait("connection error details", |ui| ui.has("close-test-error"));
+    ui.click("close-test-error");
+    ui.click("provider-local");
+    assert!(ui.has("provider-status"));
+    assert!(!ui.has("provider-test-failed"));
 }

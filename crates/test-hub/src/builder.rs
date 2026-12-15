@@ -218,7 +218,7 @@ fn build_hub_config(
         Arc::clone(&connect),
         registry.clone(),
     ));
-    let remote = InMemoryProvider::new("remote", WorkerReach::Relayed, connect, registry);
+    let remote = InMemoryProvider::new("remote", WorkerReach::Relayed, connect.clone(), registry.clone());
     let remote = Arc::new(if image_provider { remote.keeping_base_images() } else { remote });
     InMemoryHub {
         build,
@@ -229,7 +229,13 @@ fn build_hub_config(
         keeps_workers: hub_build.keeps_workers,
         timers: Timers::FOR_TESTS,
         provider: local,
-        extra_providers: vec![remote],
+        extra_providers: vec![(remote, image_provider.then_some("microsandbox"))],
+        create_provider: Some(Arc::new(move |name| {
+            Arc::new(
+                InMemoryProvider::new(name, WorkerReach::Relayed, connect.clone(), registry.clone())
+                    .keeping_base_images(),
+            )
+        })),
         github: github.unwrap_or_else(|| GithubConfig::at(NO_GITHUB.to_string())),
         gh: stand_ins.gh.clone(),
         ssh: stand_ins.ssh.clone(),

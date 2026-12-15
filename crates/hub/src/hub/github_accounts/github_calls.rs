@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountSetDefault};
+use protocol::client::github_accounts::{
+    GithubAccountConnect, GithubAccountSetDefault, GithubLoginPreview, GithubLoginTargets,
+};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{GithubAccount, GithubAccountId, HubSettings, RecordKey};
 use tracing::error;
@@ -42,12 +44,30 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn github_login_preview(&self, asked: GithubLoginPreview) -> Result<GithubLoginTargets, ApiError> {
+        let mut workspaces = self.blocking(move |store| store.login_changes(&asked)).await?;
+        let workers = self.workers.lock();
+        workspaces.retain(|id| workers.get(id).is_some_and(|link| link.is_open()));
+        Ok(GithubLoginTargets { workspaces })
+    }
+
+    pub(crate) async fn project_github_set(
+        &self,
+        asked: protocol::client::github_accounts::ProjectGithubSet,
+    ) -> Result<protocol::model::Project, ApiError> {
+        let (logins, clock) = (Arc::clone(&self.github_logins), self.clock().clone());
+        let project = off_thread(move || logins.choose_project(&asked, clock.now_ms())).await?;
+        self.notify(HubNotice::Project(project.clone()));
+        Ok(project)
+    }
+
     pub(crate) async fn github_account_set_default(
         &self,
         asked: GithubAccountSetDefault,
     ) -> Result<HubSettings, ApiError> {
         let (logins, chosen, clock) = (Arc::clone(&self.github_logins), asked.account, self.clock().clone());
-        let settings = off_thread(move || logins.set_default(chosen.as_ref(), clock.now_ms())).await?;
+        let settings =
+            off_thread(move || logins.choose_default(chosen.as_ref(), &asked.apply_to, clock.now_ms())).await?;
         Ok(self.tell_settings(settings))
     }
 

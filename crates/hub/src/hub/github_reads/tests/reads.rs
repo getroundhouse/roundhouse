@@ -81,6 +81,30 @@ async fn what_a_chat_names_is_read_from_github_once_while_what_was_found_is_fres
 }
 
 #[tokio::test]
+async fn one_accounts_miss_cannot_hide_a_private_pull_request_from_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let references = References::default();
+    let github = on_github(&references).await;
+    let hub = hub_reading_github(dir.path(), github.api());
+    let (ada, _) = hub.reading_as(None).unwrap();
+    let workspace = "w".into();
+    let read = || hub.references_read(&workspace, vec![own(7)]);
+    assert_eq!(read().await.unwrap(), [ReferenceRead::Missing]);
+    let pull = Reference::PullRequest(protocol::fixtures::pull_request(7));
+    references.set(pull);
+    crate::hub::pull_requests::tests::project_reads_as_grace(&hub).await;
+    assert!(matches!(read().await.unwrap().as_slice(), [ReferenceRead::Found { .. }]));
+    hub.github_cache.age(FRESH_FOR + Duration::from_secs(1));
+    references.remove(&own(7).repository, number(7));
+    // The hub refreshes a followed reference as its default account.
+    let key = Item::new(&own(7).repository, number(7));
+    hub.read_summaries(None, &[(own(7).repository, number(7))], FRESH_FOR).await.unwrap();
+    assert_eq!(hub.github_cache.summary_for(&key, &ada.0), Some(ReferenceRead::Missing));
+    assert!(hub.github_cache.pull_request(&key).is_some());
+    assert_eq!(references.queries(), 3);
+}
+
+#[tokio::test]
 async fn a_reference_is_read_in_the_repository_it_names_whatever_its_case() {
     let dir = tempfile::tempdir().unwrap();
     let references = References::default();

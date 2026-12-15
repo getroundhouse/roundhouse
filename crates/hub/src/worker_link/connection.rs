@@ -81,7 +81,7 @@ impl WorkerLink {
     ) -> Result<Arc<WorkerLink>, ApiError> {
         let Reached { carrier, reader, writer } = reach(&hub, provider.as_ref(), &instance_id, log, opening).await?;
         let link = Self::reached(carrier, writer, opening);
-        let followings = Followings::of(&link, &hub, provider.as_ref(), &serves);
+
         let span = serves.span(&instance_id);
         tokio::spawn(acks::acknowledge(hub.clone(), link.clone()).instrument(span.clone()));
         tokio::spawn(
@@ -97,7 +97,12 @@ impl WorkerLink {
         );
 
         let ungreeted = Ungreeted(Some(&link));
-        let failure = match link.greet(hub.timers.hello_within, followings).await {
+        let greeting = async {
+            let followings =
+                Followings::of(&link, &hub, provider.as_ref(), &serves, opening == Opening::LeftRunning).await?;
+            link.greet(hub.timers.hello_within, followings).await
+        };
+        let failure = match greeting.await {
             Ok(followings) => {
                 ungreeted.greeted();
                 if serves.workspace().is_some() {

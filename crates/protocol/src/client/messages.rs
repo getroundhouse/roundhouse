@@ -129,6 +129,7 @@ crate::rpc::shared_responses! {
     GithubSignIn(GithubSignIn) => |value| vec![Record::GithubSignIn(value.clone())],
     GhLogin(GhLogin),
     MachineLogins(MachineLogins),
+    GithubLoginTargets(super::github_accounts::GithubLoginTargets),
     GithubApp(GithubApp) => |value| vec![Record::GithubApp(value.clone())],
     GithubAppManifest(github_apps::GithubAppManifest),
     ToolServer(crate::model::ToolServer) => |value| vec![Record::ToolServer(value.clone())],

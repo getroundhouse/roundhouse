@@ -8,9 +8,6 @@ use look::{IconSizing as _, Lined as _, Shaped as _, Typeset as _};
 
 use super::lists::default_badge;
 
-/// The widest the rows grow, so a row has no more room than what it says needs.
-pub(super) const COLUMN_WIDTH: Pixels = px(720.0);
-
 /// About as tall as the name's line.
 const PICTURE: Pixels = px(24.0);
 
@@ -74,7 +71,30 @@ pub(super) enum Tone {
     Problem,
 }
 
+pub(super) fn headings(labels: [&'static str; 3], columns: Columns, window: &Window, cx: &App) -> Div {
+    let text =
+        |s: &'static str| div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child(s);
+    h_flex()
+        .gap(look::Space::Medium)
+        .pb(look::Space::Medium)
+        .pr(look::Space::Large.size() + look::ControlSize::Small.height(window))
+        .child(text(labels[0]).flex_1())
+        .child(text(labels[1]).w(columns.how))
+        .child(text(labels[2]).w(columns.detail))
+}
+
 pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyElement {
+    record(row, columns, false, false, window, cx)
+}
+
+pub(super) fn record(
+    row: Row,
+    columns: Columns,
+    compact: bool,
+    selected: bool,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     // What the line is, to assistive apps, when it has a card, which they're told of as it takes the focus.
     let label =
@@ -91,18 +111,25 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
         Detail::Said(said, tone) => said_as(&row.id, said, tone, window, cx).into_any_element(),
         Detail::Drawn(drawn) => drawn,
     });
-    // As tall as a table's row with the line under it, which is under all of the row, panel and all, so the pointer
-    // anywhere on it is on what its card is for.
-    let said = h_flex()
-        .flex_1()
-        .min_w_0()
-        .h(look::RowSize::Large.height(window) - look::EDGE)
-        .items_center()
-        .gap(look::Space::Medium)
-        .child(picture(row.picture, window, cx))
-        .child(name)
-        .child(column(columns.how, window, cx).children(row.how))
-        .child(column(columns.detail, window, cx).children(detail));
+    let cells = h_flex().flex_1().min_w_0().gap(look::Space::Medium).child(picture(row.picture, window, cx));
+    let said = if compact {
+        let notes = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(look::Space::XSmall)
+            .typeset(look::Type::Detail, window)
+            .text_color(colors.text_muted)
+            .child(name.typeset(look::Type::Body, window))
+            .children(row.how.map(|how| div().truncate().child(how)))
+            .children(detail);
+        cells.py(look::Space::Medium).child(notes)
+    } else {
+        cells
+            .h(look::RowSize::Large.height(window) - look::EDGE)
+            .child(name)
+            .child(column(columns.how, window, cx).children(row.how))
+            .child(column(columns.detail, window, cx).children(detail))
+    };
     let said = match row.card {
         Some(card) => with_card(&row.id, said, label, card),
         None => said.into_any_element(),
@@ -112,6 +139,7 @@ pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyE
         .gap(look::Space::Large)
         .child(said)
         .child(h_flex().flex_none().w(look::ControlSize::Small.height(window)).justify_end().children(row.menu));
+    let line = if selected { line.bg(colors.inset) } else { line };
     v_flex().id(row.id).line_under(cx).child(line).children(row.under).test_support().into_any_element()
 }
 

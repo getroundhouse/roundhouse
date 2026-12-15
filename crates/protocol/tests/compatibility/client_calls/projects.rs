@@ -115,3 +115,26 @@ fn a_project_provider_change_setup_and_log_keep_their_form() {
     );
     answered(ClientResponse::BuildLog(BuildLog { text: "ok".into() }), r#"{"result":"build_log","text":"ok"}"#);
 }
+
+#[test]
+fn a_hub_provider_edit_and_a_project_preference_are_separate_requests() {
+    use protocol::client::machines::{ChangeMachine, ChangeProvider, MachineChange, ProviderChange};
+    use protocol::model::Rev;
+    asked(
+        ClientRequest::ChangeProvider(ChangeProvider {
+            name: "sandbox".into(),
+            expected: Some(Rev::new(7)),
+            change: ProviderChange::MakeDefault,
+        }),
+        r#"{"method":"change_provider","name":"sandbox","expected":7,"change":{"action":"make_default"}}"#,
+    );
+    asked(
+        ClientRequest::ChangeMachine(ChangeMachine {
+            project: "p".into(),
+            provider: "sandbox".into(),
+            expected: Rev::new(8),
+            change: MachineChange::Prefer { enabled: true },
+        }),
+        r#"{"method":"change_machine","project":"p","provider":"sandbox","expected":8,"change":{"action":"prefer","enabled":true}}"#,
+    );
+}

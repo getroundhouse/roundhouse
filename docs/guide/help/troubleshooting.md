@@ -20,9 +20,9 @@ The chat ends on a card saying `Usage limit reached`, and when the limit resets.
 
 ## The pull request's bar only offers Create PR
 
-Roundhouse reads pull requests from GitHub as the default account in [Settings](../reference/settings.md#git), or without one, as `gh` on the machine running the workspace. Check that:
+Roundhouse reads pull requests using [the project’s GitHub account](../concepts/who-agents-are-on-github.md). Check the following.
 
-- A GitHub account is the default, or `gh auth status` says you're logged in on the machine running the workspace.
+- The project’s account is connected in **Git** and can see the repository.
 - The repository is on github.com.
 - The branch is pushed with its upstream set, to a branch of the same name, as `git push -u origin HEAD` does, and as a plain `git push` does in a workspace's agents and terminal. One pushed to an address rather than a remote, one pushed with `git push origin HEAD`, which sets no upstream, and one still tracking the branch it was made from, such as `origin/main`, count as not pushed. `git push -u origin HEAD` in the workspace's terminal sets it.
 - The pull request is from the branch it's pushed to. One opened from a branch of the same name somewhere else isn't.
@@ -31,10 +31,10 @@ Everything else works without `gh`.
 
 ## The pull request's bar says it can't see the pull request
 
-GitHub shows the default account no repository where the branch's pull requests are, so Roundhouse can't tell whether there's one. It's the same when no account you've connected can see the repository the project's `origin` names, so Roundhouse hasn't linked the project to it. The workspace's name has a warning's sign after it. Rest the pointer on the name, or on the bar's words, for what GitHub said and what to do:
+GitHub shows the project’s account no repository where the branch's pull requests are, so Roundhouse can't tell whether there's one. It's the same when no account you've connected can see the repository the project's `origin` names, so Roundhouse hasn't linked the project to it. The workspace's name has a warning's sign after it. Rest the pointer on the name, or on the bar's words, for what GitHub said and what to do:
 
 - **If you signed in with GitHub,** and the repository's organization limits which apps can reach it, it has to approve Roundhouse. **Approve on GitHub** opens Roundhouse's page on GitHub, where you grant the organization access, or ask its owners to.
-- **If the default is a token,** give the token the repository, or use one that has it.
+- **If the account uses a token,** give the token the repository, or use one that has it.
 - **Otherwise,** ask the repository's owner to give the account access, or connect an account that can see it in [Settings](../reference/settings.md#git), which **Open Settings** opens.
 
 The bar shows the pull request once Roundhouse reads it again, as it does each time the workspace is shown. For a project it hasn't linked, it links it first, which it tries again as you connect an account.
@@ -44,9 +44,9 @@ The bar shows the pull request once Roundhouse reads it again, as it does each t
 The agent's call says why. Roundhouse reads the pull requests agents ask for and wait on from GitHub itself, so check that:
 
 - The repository's `origin` is on github.com, and a connected GitHub account can see the repository, so Roundhouse can link the project to it. Roundhouse doesn't read pull requests on GitHub Enterprise Server or on a `ghe.com` host.
-- Either a GitHub account is the default in [Settings](../reference/settings.md#git), or `gh auth status` says you're logged in on the machine running the workspace.
+- The account in the project’s **General** settings can see the repository. Check **Git** if the project follows the hub default.
 
-A wait that can't be read for want of a login goes on waiting, and Roundhouse reads it again once `gh` is logged in or an account is the default.
+If the project needs a login, Roundhouse keeps waiting. It tries again when the account becomes available.
 
 A call that says the pull requests kept changing as they were read, as while a branch is pushed or the queue merges, works once they settle: ask again.
 
@@ -54,10 +54,10 @@ A call that says the pull requests kept changing as they were read, as while a b
 
 Open the Git page in [Settings](../reference/settings.md#git):
 
-- **If the workspace says `Agents can't push to` its repository,** above the composer, GitHub refused the default, has no such repository it can see, or doesn't take its token, and the line says GitHub's words and what to do: make another account the default, add one that can push there, or ask the repository's owner for access, or to approve Roundhouse. **Open Settings** at its end opens the Git page. For a GitHub App, it names the app's bot, and says to install the app on the repository's owner with access to the repository, which **Install on GitHub** opens GitHub's page for, or, for a repository of an owner the app isn't installed on, to make another the default.
-- **If Git says `Roundhouse can't use its GitHub account.`,** the default GitHub account can't be used, so Roundhouse can't read pull requests and agents on the providers it sets up can't push, and it says why and what to do: renew its token, sign in again, or make another account the default. Agents don't fall back on the machine's own login.
-- **If the workspace is on your own machine,** agents push with your own `git` and `gh`, SSH key and all, whoever the default is, so it says nothing of the default. Check that you can push there from your own terminal.
-- **If you've added no account,** agents on the machines Roundhouse sets up GitHub on can't push, and Roundhouse can't read pull requests. Connect one in Git. On your own machine, **Providers** in Settings says who `gh` is to agents, the owner of a `GH_TOKEN` your profile exports or else who `gh` is logged in as, and whose SSH key GitHub takes.
+- **If you see a push warning above the composer,** check which account it names. Ask the repository owner for access or approval for Roundhouse. For a GitHub App, use **Install on GitHub** to give the app access to the repository.
+- **If the project’s GitHub account can’t push,** renew it or select another account under **General** in the project’s settings. A project following the hub default uses the account in **Git**. A running workspace may still use its previous login.
+- **If the workspace uses Local,** check **Machine providers** → **Local** on the selected hub. The page shows who `gh` is logged in as and whose SSH key GitHub accepts on that computer. Try pushing from its terminal.
+- **If you’ve added no account,** connect one in **Git**. Restart workspaces using **Hub default** that started without an account.
 
 See [Who agents are on GitHub](../concepts/who-agents-are-on-github.md).
 

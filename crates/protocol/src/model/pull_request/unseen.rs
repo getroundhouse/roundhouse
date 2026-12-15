@@ -1,13 +1,16 @@
 use serde::{Deserialize, Serialize};
 
-use super::super::{GithubLoginKind, GithubRepositoryName, GithubUsername, InstalledApp};
+use super::super::{GithubAccountId, GithubLoginKind, GithubRepositoryName, GithubUsername, InstalledApp};
 
-/// GitHub showed the default account no `repository`, as when its organization keeps out the OAuth App a sign-in is
+/// GitHub showed the project’s account no `repository`, as when its organization keeps out the OAuth App a sign-in is
 /// through. So the hub can't say whether the branch has a pull request, and says this rather than that it has none.
 /// *Unconfirmed:* the shape.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RepositoryUnseen {
     pub repository: GithubRepositoryName,
+    /// Two logins for the same user can have different access. Older observations lack the account ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<GithubAccountId>,
     pub username: GithubUsername,
     pub login: GithubLoginKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]

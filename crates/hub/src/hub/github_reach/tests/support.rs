@@ -37,7 +37,10 @@ pub(super) fn account(username: &str, token: &str) -> DefaultCredential {
 }
 
 /// Run as the hub runs them, but following `credential` rather than its logins.
-pub(super) fn checking(hub: &Arc<Hub>, credential: watch::Receiver<DefaultCredential>) -> JoinHandle<()> {
+pub(super) fn checking(
+    hub: &Arc<Hub>,
+    credential: watch::Receiver<crate::github_logins::ProjectCredentials>,
+) -> JoinHandle<()> {
     tokio::spawn(Checks::new(Arc::clone(hub), credential).run())
 }
 

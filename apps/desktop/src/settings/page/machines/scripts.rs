@@ -107,6 +107,7 @@ impl Machine {
         let stale = original.setup != self.saved.setup || original.archive != self.saved.archive;
         v_flex()
             .gap(Space::XLarge)
+            .children((setup || archive).then(|| self.actions(settings, stale, false, window, cx)))
             .child(field(
                 "Setup script",
                 None,
@@ -130,7 +131,6 @@ impl Machine {
                     .text_color(look::colors(cx).text_muted)
                     .child("Leave a script empty to use the existing workspace configuration."),
             )
-            .children((setup || archive).then(|| self.actions(settings, stale, false, window, cx)))
     }
 
     fn actions(&self, settings: MachineSettings, stale: bool, image: bool, window: &Window, cx: &App) -> Div {

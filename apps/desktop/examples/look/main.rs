@@ -38,7 +38,7 @@ fn main() {
         // In its usual place, so one picture is the same size as the next.
         desktop::why_quit::say(checkout.as_ref(), cx);
         let hub = HubSource::paths().map(|paths| HubSource::local(paths, daemon(), BUILD)).expect("find the hub");
-        let (hub, project) = providers::connect(hub, &args, cx);
+        let (hub, preview_providers) = providers::connect(hub, &args, cx);
         let opening = desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx);
         let args = args.clone();
         cx.spawn(async move |cx| {
@@ -63,8 +63,8 @@ fn main() {
                     break;
                 }
             }
-            if let Some(id) = project {
-                providers::open(handle, &id, cx).await;
+            if preview_providers {
+                providers::open(handle, cx).await;
                 return;
             }
             if let Some(probe) = args.get(1).and_then(|arg| probes::Probe::parse(arg)) {

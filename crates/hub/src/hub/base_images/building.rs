@@ -23,7 +23,7 @@ impl Hub {
         project: &ProjectId,
         provider_name: &ProviderName,
     ) -> Result<Option<InstanceId>, ApiError> {
-        let provider = self.provider(provider_name)?;
+        let provider = self.project_provider(project, provider_name)?;
         if !provider.capabilities().has(Feature::BaseImages) {
             return Ok(None);
         }
@@ -124,12 +124,12 @@ impl Hub {
             repositories.push((repo.id, prepare));
         }
         let settings = self.machine_settings(project, &name).await?;
-        provider.create(id, None, settings.size).await.map_err(|e| provider_failed(&e))?;
+        provider.create(id, None, self.resolved_size(&name, &settings)).await.map_err(|e| provider_failed(&e))?;
         let log = self.worker_log(id);
         let link = WorkerLink::open(
             Arc::clone(self),
             Arc::clone(provider),
-            Serves::BaseImage,
+            Serves::BaseImage { project: project.clone() },
             id.clone(),
             log.as_deref(),
             Opening::Started,

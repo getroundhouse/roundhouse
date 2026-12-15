@@ -98,6 +98,34 @@ fn version_of(path: &Path) -> i64 {
     conn.pragma_query_value(None, "user_version", OneValue::read).unwrap()
 }
 
+#[test]
+fn a_failure_only_delays_reads_by_the_account_that_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = open(&dir.path().join("github-cache.db"));
+    let (ada, grace) = ("ada".into(), "grace".into());
+    let fresh = Duration::from_secs(60);
+    let read = |id| cache.claim(&[item(7)], id, fresh);
+    let (first, _) = read(&ada);
+    let (same, joining) = read(&ada);
+    assert!(same.is_none());
+    assert_eq!(joining.len(), 1);
+    let (second, waiting) = read(&grace);
+    assert!(second.is_some() && waiting.is_empty());
+    let now = now_ms();
+    cache.keep_for(Some(&ada), vec![(item(7), Err("access denied".into()))], now);
+    drop(first);
+    assert!(read(&ada).0.is_none());
+    cache.keep_for(Some(&grace), vec![(item(7), Ok(Some(issue(7))))], now - 1);
+    drop(second);
+    assert_eq!(cache.summary_for(&item(7), &grace), Some(found(7)));
+    assert!(matches!(cache.summary_for(&item(7), &ada), Some(ReferenceRead::Unread { .. })));
+    let mut changes = cache.changes();
+    cache.keep_for(Some(&ada), vec![(item(7), Ok(None))], now + 1);
+    assert_eq!(cache.summary_for(&item(7), &ada), Some(ReferenceRead::Missing));
+    assert!(!cache.summary_kept(&item(7)).unwrap().failed_since);
+    assert!(matches!(changes.try_recv(), Err(tokio::sync::broadcast::error::TryRecvError::Empty)));
+}
+
 /// A read that failed isn't kept, since why it failed says nothing of what's on GitHub.
 #[test]
 fn what_was_read_is_kept_across_a_restart() {

@@ -50,7 +50,8 @@ pub struct InMemoryHub {
     pub keeps_workers: bool,
     pub timers: Timers,
     pub provider: Arc<dyn Provider>,
-    pub extra_providers: Vec<Arc<dyn Provider>>,
+    pub create_provider: Option<crate::provider_set::StandIn>,
+    pub extra_providers: Vec<(Arc<dyn Provider>, Option<&'static str>)>,
     pub github: GithubConfig,
     pub gh: Arc<dyn Gh>,
     pub ssh: Arc<dyn Ssh>,
@@ -94,6 +95,9 @@ impl Hub {
             github_secrets,
         ));
         let dial = Arc::new(WorkerDial::in_memory(Arc::clone(&store), config.dial));
+        let mut names = vec![config.provider.name()];
+        names.extend(config.extra_providers.iter().map(|(provider, _)| provider.name()));
+        store.register_providers(&names)?;
         let hub = Arc::new(Self::from_parts(HubParts {
             build: config.build,
             logins: Arc::new(Logins::in_memory(Arc::clone(&store), account_secrets)),
@@ -105,7 +109,11 @@ impl Hub {
             gh: config.gh,
             ssh: config.ssh,
             machine: MachineEnvironment::only(&[]),
-            providers: ProviderSet::from_providers(config.provider, config.extra_providers),
+            providers: {
+                let mut providers = ProviderSet::from_providers(config.provider, config.extra_providers);
+                providers.enable_edits(config.create_provider);
+                providers
+            },
             agents: config.agents,
             model_preflight: config.model_preflight,
             updates: Updates::new(),

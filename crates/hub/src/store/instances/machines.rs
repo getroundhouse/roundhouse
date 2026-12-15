@@ -27,7 +27,8 @@ impl Store {
         self.lasting(|tx| {
             let valid = "SELECT EXISTS(SELECT 1 FROM projects WHERE id=? AND rev=?)";
             let matches: bool = tx.query_row(valid, params![project, change.expected.get()], OneValue::read)?;
-            if !matches {
+            let preset = if let MachineChange::Save {settings} = &change.change {settings.preset.as_deref()} else {None};
+            if !matches || !super::super::providers::accepts(tx,provider,project,preset)? {
                 return Ok(false);
             }
             match &change.change {
@@ -52,6 +53,14 @@ impl Store {
                     let choose = "UPDATE base_images SET selected=(instance_id=?) WHERE project_id=?
                         AND instance_id IN (SELECT id FROM instances WHERE provider=?)";
                     tx.execute(choose, params![image.as_str(), project, provider])?;
+                }
+                MachineChange::Prefer { enabled } => {
+                    tx.execute("UPDATE project_machines SET settings=json_remove(settings,'$.preferred')
+                        WHERE project_id=? AND json_extract(settings,'$.preferred')=1",[project])?;
+                    if *enabled {
+                        tx.execute("INSERT INTO project_machines(project_id,provider,settings) VALUES (?,?,json_object('preferred',json('true')))
+                            ON CONFLICT(project_id,provider) DO UPDATE SET settings=json_set(settings,'$.preferred',json('true'))",params![project,provider])?;
+                    }
                 }
                 MachineChange::Save { settings } => {
                     let save = "INSERT INTO project_machines(project_id,provider,settings) VALUES (?,?,?)

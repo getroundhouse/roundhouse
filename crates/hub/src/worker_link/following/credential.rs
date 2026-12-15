@@ -5,11 +5,13 @@ use tracing::warn;
 
 use super::super::WorkerLink;
 use super::Followed;
-use crate::github_logins::DefaultCredential;
+use crate::github_logins::ProjectCredentials;
 
-/// `None` for a worker on a provider whose machines Roundhouse leaves GitHub to, which is sent the machine's login as
-/// its link opens, and nothing after.
-pub(in super::super) struct Credential(pub(in super::super) Option<watch::Receiver<DefaultCredential>>);
+pub(in super::super) enum Credential {
+    Workspace(watch::Receiver<GithubCredential>),
+    Project(protocol::model::ProjectId, watch::Receiver<ProjectCredentials>),
+    Machine,
+}
 
 impl Followed for Credential {
     type Set = GitCredentialSet;
@@ -17,9 +19,10 @@ impl Followed for Credential {
     const CALLED: &'static str = "git credential";
 
     fn set(&mut self) -> GitCredentialSet {
-        let credential = match &mut self.0 {
-            Some(credential) => credential.borrow_and_update().for_workers(),
-            None => GithubCredential::MachineLogin,
+        let credential = match self {
+            Self::Project(id, credentials) => credentials.borrow_and_update().for_project(id).for_workers(),
+            Self::Workspace(worker) => worker.borrow_and_update().clone(),
+            Self::Machine => GithubCredential::MachineLogin,
         };
         GitCredentialSet { credential }
     }
@@ -27,9 +30,10 @@ impl Followed for Credential {
     fn applied(&mut self, _: &WorkerLink) {}
 
     async fn changed(&mut self) -> bool {
-        match &mut self.0 {
-            Some(credential) => credential.changed().await.is_ok(),
-            None => false,
+        match self {
+            Self::Project(_, credentials) => credentials.changed().await.is_ok(),
+            Self::Workspace(worker) => worker.changed().await.is_ok(),
+            Self::Machine => false,
         }
     }
 

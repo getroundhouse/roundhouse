@@ -39,8 +39,9 @@ impl Hub {
             })
             .collect();
         let mut images = Vec::new();
-        for (name, _, provider) in self.providers.configured() {
-            if !provider.capabilities().has(Feature::BaseImages) {
+        let providers = self.providers();
+        for (name, _, provider) in providers.configured() {
+            if !providers.available(name, &project.id) || !provider.capabilities().has(Feature::BaseImages) {
                 continue;
             }
             let settings = project.machines.get(name).cloned().unwrap_or_default();
@@ -48,7 +49,7 @@ impl Hub {
                 provider: name.clone(),
                 revision: project.rev,
                 script: settings.image,
-                size: settings.size,
+                size: settings.size.or_else(|| providers.settings(name).size(settings.preset.as_deref())),
                 latest: project.images.iter().find(|i| i.provider == *name).cloned(),
             });
         }
@@ -91,8 +92,10 @@ impl Hub {
             .await
             .map_err(|e| crate::error::internal(e.to_string()))?;
         let current = self.current_base_image(&id, &provider).await?.is_some();
+        let profile = self.providers().settings(&provider);
+        let label = profile.label.as_deref().unwrap_or(provider.as_str());
         let input = serde_json::json!({
-            "hub": hub, "current": current, "project": project.name, "provider": provider,
+            "hub": hub, "current": current, "project": project.name, "provider": label, "provider_id": provider,
             "before": setup.script, "after": change.script
         });
         let call = Call::Mcp { server: "roundhouse".into(), tool: protocol::worker::UPDATE_PROJECT.into(), input };

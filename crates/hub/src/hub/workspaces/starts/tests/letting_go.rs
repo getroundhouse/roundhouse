@@ -48,7 +48,7 @@ async fn a_start_whose_workspace_couldnt_be_made_lets_go_of_its_files() {
     let (_, chat) = a_chat(&hub).await;
     let follow = left_ready_carrying(&hub, &chat, shot_and_log()).await;
     let workspace = hub.workspace(&followed(&follow)).await.unwrap();
-    let (_, provider) = hub.providers.for_new_workspace().unwrap();
+    let (_, provider) = hub.providers().for_new_workspace().unwrap();
 
     hub.discard_workspace(&workspace, provider.as_ref(), "couldn't find origin/nope").await;
 

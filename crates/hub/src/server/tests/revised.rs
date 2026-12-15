@@ -165,6 +165,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::Attachment(_)
         | C::AttachmentData(_)
         | C::GhLogin(_)
+        | C::GithubLoginTargets(_)
         | C::MachineLogins(_)
         | C::GithubAppManifest(_)
         | C::WorktreeFiles(_)

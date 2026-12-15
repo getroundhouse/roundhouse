@@ -53,8 +53,8 @@ impl Kept {
         self.failed.as_ref().filter(|(server, _)| server == id).map(|(_, said)| said.as_str())
     }
 
-    /// The one it edits, by a sign-in too. `None` for a panel under Added's heading.
-    pub(super) fn panel_under<'a>(&'a self, cx: &'a App) -> Option<&'a ToolServerId> {
+    /// The server being edited, including while signing in to save a change.
+    pub(super) fn editing<'a>(&'a self, cx: &'a App) -> Option<&'a ToolServerId> {
         match &self.panel.as_ref()?.shows {
             Shows::Form(form) => match &form.of {
                 Of::Had(was) => Some(&was.id),

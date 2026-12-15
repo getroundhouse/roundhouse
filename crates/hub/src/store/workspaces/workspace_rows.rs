@@ -179,6 +179,9 @@ pub(in super::super) fn insert_workspace_on(
     placement: &super::WorkspacePlacement,
     client_request_id: Option<&ClientRequestId>,
 ) -> Result<bool, StoreError> {
+    if !super::super::providers::accepts(conn, workspace.provider.as_str(), workspace.project_id.as_str(), None)? {
+        return Err(StoreError::ProviderUnavailable);
+    }
     let added = with_workspace_values(conn, workspace, Some(placement), client_request_id, |values| {
         let insert =
             format!("INSERT INTO workspaces {} ON CONFLICT (project_id, name) DO NOTHING", WorkspaceValues::INSERT);

@@ -14,7 +14,7 @@ use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 use providers::local::{LocalConfig, LocalProvider};
 use providers::{
-    Capabilities, ClonePersistence, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
+    Capabilities, ClonePersistence, Feature, Instance, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
     WorkerFilesystem, WorkerMachines,
 };
 
@@ -67,7 +67,9 @@ impl Provider for Recording {
     }
 
     fn capabilities(&self) -> Capabilities {
-        self.local.capabilities()
+        let mut capabilities = self.local.capabilities();
+        capabilities.features.push(Feature::ProjectGithub);
+        capabilities
     }
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {

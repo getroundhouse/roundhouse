@@ -40,7 +40,7 @@ fn read_with(asked: &[String]) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
+async fn an_agents_read_uses_the_project_account_and_fails_without_a_login() {
     let dir = tempfile::tempdir().unwrap();
     let script = Script {
         users: vec![("an-accounts", Answer::user(7, "ada", None))],
@@ -54,6 +54,7 @@ async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
     let as_nobody = hub.read_remote_for_agent(&"w".into(), selection.clone()).await.map(|read| read.0);
     let connect = GithubAccountConnect { token: GithubToken::new("an-accounts"), id: None };
     hub.github_account_connect(connect).await.unwrap();
+    crate::hub::pull_requests::tests::project_reads_as_grace(&hub).await;
     let as_account = hub.read_remote_for_agent(&"w".into(), selection).await.map(|read| read.0);
 
     // As a read that may work later, once an account is connected, saying so.
@@ -61,7 +62,7 @@ async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
     assert_eq!(refused.code, ErrorCode::Worker);
     assert!(refused.message.contains("Connect one"), "{}", refused.message);
     assert_eq!(as_account.unwrap().pull_requests[0].number.get(), 7);
-    assert_eq!(read_with(&github.asked()), ["an-accounts", "an-accounts"]);
+    assert_eq!(read_with(&github.asked()), ["g-token", "g-token"]);
 }
 
 #[tokio::test]

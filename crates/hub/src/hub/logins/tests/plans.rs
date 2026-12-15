@@ -244,9 +244,9 @@ async fn a_plan_has_one_catalog_across_projects_even_without_a_default_provider(
     let service = Arc::new(Service::default());
     let offer = protocol::fixtures::offer("orchard", "Orchard", &[Effort::Low], Effort::Low);
     service.replies.lock().push_back(Ok(ModelCatalog { offered: vec![offer], default_model: None }));
-    let mut hub = given(dir.path(), &service);
-    Arc::get_mut(&mut hub).unwrap().providers = crate::provider_set::tests::loaded(dir.path(), Some("{".into()));
-    assert!(hub.providers.for_new_workspace().is_err());
+    let hub = given(dir.path(), &service);
+    *hub.providers.write() = Arc::new(crate::provider_set::tests::loaded(dir.path(), Some("{".into())));
+    assert!(hub.providers().for_new_workspace().is_err());
     store_of(&hub).add_project(&"other".into(), &"repo-other".into(), "example", "/other", hub.now_ms()).unwrap();
     let (_, finish) = opening(&hub, asking()).await;
     let AccountSignInEnded::Connected { account } = hub.account_sign_in_finish(finish).await.unwrap() else {

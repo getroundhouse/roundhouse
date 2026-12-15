@@ -29,7 +29,7 @@ pinned! {
         Agents(_), Workspace(_), Workspaces(_), GitStatus(_), GitDiff(_), SetupLog(_), PullRequest(_),
         Comment(_), Comments(_), Session(_), Sessions(_), Events(_), PlacedEvents(_),
         Prompts(_), Compactions(_), Found(_), PromptRecorded(_), Attachment(_), AttachmentData(_),
-        Account(_), GithubAccount(_), GithubSignIn(_), GhLogin(_), MachineLogins(_), WorktreeFiles(_), FileContents(_),
+        Account(_), GithubAccount(_), GithubSignIn(_), GhLogin(_), MachineLogins(_), GithubLoginTargets(_), WorktreeFiles(_), FileContents(_),
         FileOpened(_), FilePages(_), FileRange(_),
     ],
     "client_calls/sending.rs" => [PromptSent(_)],

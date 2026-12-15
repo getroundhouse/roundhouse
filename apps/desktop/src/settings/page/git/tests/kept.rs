@@ -11,7 +11,7 @@ fn with_no_hub_to_ask_making_a_default_or_disconnecting_says_so_where_it_was_ask
     let kept = cx.new(|_| Kept::default());
     let (ada, bea) = (GithubAccountId::from("g1"), GithubAccountId::from("g2"));
 
-    kept.update(cx, |kept, cx| kept.make_default(ada.clone(), cx));
+    kept.update(cx, |kept, cx| kept.make_default(ada.clone(), Vec::new(), cx));
     kept.read_with(cx, |kept, _| assert_eq!(kept.failed(&Asked::Account(ada.clone())), Some(words::NO_HUB)));
     kept.update(cx, |kept, cx| kept.disconnect(bea.clone(), cx));
     kept.read_with(cx, |kept, _| {

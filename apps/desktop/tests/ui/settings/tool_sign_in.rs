@@ -134,7 +134,7 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     assert!(answered.body.contains("Go back to Roundhouse"), "{}", answered.body);
     ui.wait("the server", |ui| auth_of(ui, "Linear") == Some(WORKS) && !ui.has("mcp-panel"));
     let linear = named(&ui, "Linear").unwrap();
-    assert!(!ui.has(format!("{}-says", row(&linear.id))), "one that works says nothing more");
+    assert!(ui.shows_label(&row(&linear.id), "Signed in"));
     assert_eq!(serving.asked_for("POST /token").len(), 1);
     until_stopped(&page);
     let code = back.query.split('&').find_map(|said| said.strip_prefix("code=")).unwrap();
@@ -299,5 +299,5 @@ fn a_server_that_needs_it_is_signed_in_to_again_from_its_menu_and_a_failure_is_t
     sent_back_to(&serving, &again).follow();
     ui.wait("its sign-in to work", |ui| auth_of(ui, "Linear") == Some(WORKS) && !ui.has("mcp-panel"));
     assert_eq!(named(&ui, "Linear").unwrap().id, linear, "the same server");
-    assert!(!ui.has(format!("{}-says", row(&linear))));
+    assert!(ui.shows_label(&row(&linear), "Signed in"));
 }

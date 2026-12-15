@@ -15,6 +15,7 @@ mod made_up;
 /// Only a Mac has a Permissions page.
 #[cfg(target_os = "macos")]
 mod permissions;
+mod providers;
 mod search;
 mod tool_server_check;
 mod tool_server_edit;

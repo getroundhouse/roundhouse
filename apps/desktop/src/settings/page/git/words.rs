@@ -5,16 +5,8 @@ use protocol::model::{GithubLoginKind, GithubUsername, HeldGithubLogin, SentCred
 pub(super) const ABOUT: &str = "Who Roundhouse is on GitHub: signing in with GitHub, tokens, GitHub Apps, gh's \
                                 login on this computer, and the default account.";
 
-/// What Added says of itself under its heading. *Unconfirmed.*
-pub(super) fn added_says() -> String {
-    format!(
-        "Who Roundhouse is on GitHub. It reads pull requests as the default, and agents on the providers it sets up \
-         push and open pull requests as it. Providers says who agents are on this {}.",
-        crate::names::MACHINE,
-    )
-}
+pub(super) const DEFAULT_SAYS: &str = "Projects use this account unless you choose another in their settings.";
 
-/// What Added says while the hub holds no GitHub account. *Unconfirmed.*
 pub(super) fn none_added() -> String {
     format!(
         "None yet. Without one, Roundhouse can't read pull requests, and agents on the providers it sets up can't push \
@@ -160,12 +152,9 @@ pub(super) fn disconnect_asks(name: &str) -> String {
 
 pub(super) fn disconnect_says(default: bool) -> &'static str {
     if default {
-        "Roundhouse forgets the account and its login, so using it again takes connecting it again. The login isn't \
-         revoked on GitHub, so it still works wherever else it's kept. Then there's no default, so Roundhouse can't read \
-         pull requests, and agents on the providers it sets up can't push, until you make another account the default."
+        "Workspaces using this account lose GitHub access immediately. Choose a new default for projects that follow it. Disconnecting here leaves the login valid on GitHub."
     } else {
-        "Roundhouse forgets the account and its login, so using it again takes connecting it again. The login isn't \
-         revoked on GitHub, so it still works wherever else it's kept."
+        "Workspaces using this account lose GitHub access immediately. Disconnecting here leaves the login valid on GitHub."
     }
 }
 

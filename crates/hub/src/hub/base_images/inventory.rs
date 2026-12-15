@@ -30,7 +30,8 @@ impl Hub {
         let mut from = self.base_image_for(&workspace.project_id, &workspace.provider).await?;
         let id = &workspace.instance_id;
         let settings = self.machine_settings(&workspace.project_id, &workspace.provider).await?;
-        let create = async |source: Option<&InstanceId>| provider.create(id, source, settings.size).await;
+        let size = self.resolved_size(&workspace.provider, &settings);
+        let create = async |source: Option<&InstanceId>| provider.create(id, source, size).await;
         if let Err(error) = create(from.as_ref()).await {
             let Some(image) = &from else { return Err(provider_failed(&error)) };
             if !missing_source(&error, image) {
@@ -114,7 +115,10 @@ impl Hub {
         let started = self.now_ms();
         let listed = provider.list().await.map_err(|e| provider_failed(&e))?;
         let images: BTreeSet<_> = listed.into_iter().filter(|i| i.base_image).map(|i| i.instance_id).collect();
-        self.observation_read::<ProviderImages>(name.clone(), images.clone(), started).await;
+        self.observation_read_while::<ProviderImages>(name.clone(), images.clone(), started, || {
+            self.providers().get(name).is_some()
+        })
+        .await;
         Ok(images)
     }
 }

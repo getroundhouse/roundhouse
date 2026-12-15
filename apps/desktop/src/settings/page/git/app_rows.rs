@@ -24,7 +24,7 @@ pub(super) fn installation_parts(
             Detail::Said(app_words::installed_on(&on), Tone::Plain)
         }
     };
-    (Picture::Mark(Lucide::Bot), Some(detail), installation_menu(drawing, account, installed, standing.works(), cx))
+    (Picture::Mark(Lucide::Bot), Some(detail), installation_menu(drawing, account, installed, cx))
 }
 
 pub(super) fn not_installed(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Vec<AnyElement> {
@@ -56,5 +56,5 @@ fn app_row(drawing: &Drawing<'_>, app: &GithubApp, window: &Window, cx: &App) ->
         card: None,
         under: failed.into_iter().collect(),
     };
-    account_row::row(shown, COLUMNS, window, cx)
+    account_row::record(shown, COLUMNS, drawing.layout.compact, false, window, cx)
 }

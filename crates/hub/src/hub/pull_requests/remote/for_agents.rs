@@ -1,4 +1,4 @@
-//! Read by the hub itself, so a read needs no worker, and every agent reads as the default does.
+//! Read by the hub itself, so a read needs no worker, and each agent reads as its project.
 
 use github::PullRequestsAsk;
 
@@ -22,7 +22,7 @@ impl Hub {
         self.pull_requests.remote_read_at.lock().insert(id.clone(), Instant::now());
         let workspace = self.workspace(id).await?;
         let repository = self.on_github(&workspace).await?;
-        let (reads_as, token) = self.reading_as()?;
+        let (reads_as, token) = self.reading_as(Some(&workspace.project_id))?;
         self.pull_requests.limits.allows(&reads_as, Asked::Agent, self.now_ms()).map_err(|_| {
             ApiError::new(
                 ErrorCode::Worker,
@@ -31,7 +31,7 @@ impl Hub {
         })?;
         jobs::step("waiting for GitHub to answer for the pull requests");
         let ask = PullRequestsAsk { repository, selection, known_rules: Vec::new() };
-        let read = self.read_pull_requests(&token, vec![ask], Asked::Agent.leaving()).await;
+        let read = self.read_pull_requests(&reads_as, &token, vec![ask], Asked::Agent.leaving()).await;
         self.github_said(&reads_as, read.rate_limit);
         let answer = read.answers.into_iter().next().ok_or_else(|| ApiError::new(ErrorCode::Worker, "no answer"))?;
         let snapshot = answer.map_err(|unread| unread.error)?;

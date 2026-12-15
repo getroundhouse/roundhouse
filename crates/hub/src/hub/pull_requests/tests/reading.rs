@@ -37,6 +37,36 @@ fn counts(own: &OwnPullRequest) -> CheckCounts {
     own.pull_request.checks_said().expect("its checks were read").counts()
 }
 
+pub(in crate::hub) async fn project_reads_as_grace(hub: &Hub) -> protocol::model::GithubAccountId {
+    let project = hub.store.get_project(&"r".into()).unwrap();
+    let account = crate::hub::tests::connect_github(hub, 8, "grace", "g-token");
+    hub.project_github_set(protocol::client::github_accounts::ProjectGithubSet {
+        project: project.id,
+        expected: project.rev,
+        account: Some(account.clone()),
+        apply_to: vec![],
+    })
+    .await
+    .unwrap();
+    account
+}
+
+#[tokio::test]
+async fn an_agent_reads_as_the_project_even_when_the_hub_has_no_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, github) = hub_on_github(dir.path()).await;
+    pull_requests.set(7, PullRequestState::Open);
+    let account = project_reads_as_grace(&hub).await;
+    hub.github_logins.set_default(None, hub.now_ms()).unwrap();
+    hub.pull_request_for_agent(&"w".into()).await.unwrap().unwrap();
+    let reads = queries(&github);
+    assert!(!reads.is_empty());
+    assert!(reads.iter().all(|read| read.contains("bearer g-token")));
+    hub.github_account_disconnect(account).await.unwrap();
+    assert!(hub.pull_request_for_agent(&"w".into()).await.is_err());
+    assert_eq!(queries(&github).len(), reads.len());
+}
+
 #[tokio::test]
 async fn an_agent_asking_again_soon_after_a_read_waits_for_its_own_read() {
     let dir = tempfile::tempdir().unwrap();

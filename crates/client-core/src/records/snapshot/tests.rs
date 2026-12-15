@@ -3,9 +3,9 @@ use protocol::client::listed::SessionRecords;
 use protocol::fixtures::{github_account, github_app, github_sign_in, github_user, tool_server};
 use protocol::model::{
     AddressForm, AgentKind, DiffComment, DiffSide, GithubAccount, GithubAppId, GithubAppSaid, GithubRepositoryName,
-    GithubSettings, GithubUser, GithubUserId, HubSettings, Linking, ModelList, ModelListKey, ModelLookup, Observation,
-    Observed, Project, Proposal, Reach, Record, RecordKey, Records, RepoLink, Rev, Session, Subagent, Terminal, Title,
-    ToolServer, ToolServerName, ToolServerUrl, Unlinked, Workspace,
+    GithubUser, GithubUserId, Linking, ModelList, ModelListKey, ModelLookup, Observation, Observed, Project, Proposal,
+    Reach, Record, RecordKey, Records, RepoLink, Rev, Session, Subagent, Terminal, Title, ToolServer, ToolServerName,
+    ToolServerUrl, Unlinked, Workspace,
 };
 
 use crate::records::HubRecords;
@@ -268,7 +268,14 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
     let reason = "Permission denied to ada.".into();
     let refused = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
     let mut held = HubRecords::default();
-    held.apply_list(Records { observations: vec![reach_of("repo-r", refused.clone(), 6)], ..listed() });
+    held.apply_list(Records {
+        workspaces: vec![Workspace { provider: "vms".into(), ..workspace("w", 10, 2) }],
+        observations: vec![
+            reach_of("repo-r", refused.clone(), 6),
+            protocol::fixtures::observed::managed_provider("vms"),
+        ],
+        ..listed()
+    });
 
     let shown = held.snapshot();
     assert_eq!(shown.github_reach(&"repo-r".into()), Some(&refused));
@@ -313,28 +320,11 @@ fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_is
 fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys_reach() {
     let repository = GithubRepositoryName::named("example/project");
     let refused = Reach::Refused { repository, username: "ada".into(), reason: "No.".into(), installation: None };
-    let observations = vec![reach_of("repo-r", refused.clone(), 2)];
+    let observations =
+        vec![reach_of("repo-r", refused.clone(), 2), protocol::fixtures::observed::managed_provider("vms")];
     let on_vms = Workspace { provider: "vms".into(), ..workspace("w2", 20, 3) };
-    let github =
-        GithubSettings { account: None, sent: None, left_to_machine: vec!["local".into()], set_up: Vec::new() };
-    let hub_settings = HubSettings {
-        clones: None,
-        keep_awake: false,
-        allow_asked_in_full_access: None,
-        browser_on: None,
-        computer_on: None,
-        auto_update: None,
-        account_defaults: None,
-        github: Some(github),
-        rev: Rev::new(1),
-    };
     let mut held = HubRecords::default();
-    held.apply_list(Records {
-        workspaces: vec![on_vms, workspace("w", 10, 2)],
-        observations,
-        hub_settings: Some(hub_settings),
-        ..listed()
-    });
+    held.apply_list(Records { workspaces: vec![on_vms, workspace("w", 10, 2)], observations, ..listed() });
 
     let shown = held.snapshot();
     assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(), None, "on the local provider");

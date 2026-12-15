@@ -110,9 +110,12 @@ impl Hub {
             return Ok(ModelListKey::Direct { agent, service: *service, account: account.clone() });
         }
 
-        let provider = match provider {
-            Some(provider) => provider,
-            None => self.providers.for_new_workspace()?.0.clone(),
+        let provider = if let Some(provider) = provider {
+            provider
+        } else {
+            let id = project.clone();
+            let record = self.blocking(move |store| store.get_project(&id)).await?;
+            self.providers().for_project(&record, None)?.0.clone()
         };
         let id = project.clone();
         let repository = self.blocking(move |store| store.repository_in(&id, chosen.as_ref())).await?;
@@ -137,7 +140,11 @@ impl Hub {
             }
             ModelListKey::Preflight { agent, project, repository, provider, account, .. } => {
                 let unavailable = || ApiError::new(ErrorCode::Unavailable, format!("provider {provider} isn't set up"));
-                let provider = self.providers.get(provider).ok_or_else(unavailable)?;
+                let providers = self.providers();
+                if !providers.available(provider, project) {
+                    return Err(unavailable());
+                }
+                let provider = providers.get(provider).ok_or_else(unavailable)?;
                 let (project, repository) = (project.clone(), repository.clone());
                 let repo = self.blocking(move |store| store.repository_in(&project, repository.as_ref())).await?;
                 let on = account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);

@@ -103,7 +103,8 @@ pub(super) async fn left_ready(
     pending: impl FnOnce(PendingStart) -> PendingStart,
 ) -> Follow {
     let project = hub.store.get_project(&"r".into()).unwrap();
-    let (provider_name, provider) = hub.providers.for_new_workspace().unwrap();
+    let providers = hub.providers();
+    let (provider_name, provider) = providers.for_new_workspace().unwrap();
     let (repository, placement) = hub.workspace_on(&project.id, None, provider.as_ref()).await.unwrap();
     let started_by = StartedBy::Session { session_id: asking.id.clone(), call: None };
     let workspace = hub.unmade_workspace(&repository, provider_name, started_by).await.unwrap();

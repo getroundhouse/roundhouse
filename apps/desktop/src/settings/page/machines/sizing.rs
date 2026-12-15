@@ -1,44 +1,78 @@
-//! A project's sizes belong to its named provider. Choosing the provider default keeps the sizes for later.
+//! A project follows the provider, picks one of its named sizes, or keeps a private custom size.
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Anchor, App, AppContext as _, Div, Entity, ParentElement as _, Styled as _, Window, div};
 use look::{ButtonKind, ControlSize, FieldKind, Space, Type, Typeset as _};
 use protocol::client::machines::MachineChange;
-use protocol::provider::{Feature, Size};
+use protocol::model::ConfiguredProvider;
+use protocol::provider::Size;
 
+use super::super::provider_rows;
 use super::Machine;
 
 impl Machine {
-    pub(super) fn size(&self, cx: &App) -> Div {
+    pub(super) fn size(&self, provider: &ConfiguredProvider, window: &Window, cx: &App) -> Div {
         let machine = self.clone();
-        let button = look::button("size", ButtonKind::Outlined, ControlSize::Regular, label(self.saved.size))
-            .off(self.busy(cx) || self.image_changed(cx))
-            .menu(Anchor::TopRight, move |mut menu, _, _| {
-                let mut sizes = machine.saved.sizes.clone();
-                if let Some(active) = machine.saved.size
-                    && !sizes.contains(&active)
-                {
-                    sizes.push(active);
+        let profile = provider.settings.clone().unwrap_or_default();
+        let current = self.saved.preset.as_ref().or(profile.default_size.as_ref());
+        let resolved = profile.size(self.saved.preset.as_deref());
+        let choice = if let Some(size) = self.saved.size {
+            format!("Custom  ·  {}", label(Some(size)))
+        } else {
+            self.saved.preset.clone().unwrap_or_else(|| "Use provider default".to_owned())
+        };
+        let note = match (current, resolved) {
+            (Some(name), Some(size)) if self.saved.size.is_none() => format!("{name}  ·  {}", label(Some(size))),
+            _ => format!("Applies to new {} workspaces on {}.", self.host.project.name, provider.label()),
+        };
+        let button = provider_rows::select("size", choice).off(self.busy(cx) || self.image_changed(cx)).menu(
+            Anchor::TopRight,
+            move |mut menu, _, _| {
+                let saved = &machine.saved;
+                let mut follow =
+                    look::menu_row("Use provider default").chosen(saved.size.is_none() && saved.preset.is_none());
+                if let Some(name) = &profile.default_size {
+                    follow = follow.note(name.clone(), look::NoteKind::Detail);
                 }
-                for size in std::iter::once(None).chain(sizes.into_iter().map(Some)) {
-                    let item = look::menu_row(label(size)).chosen(size == machine.saved.size);
-                    let machine = machine.clone();
-                    menu = menu.row(item.on_choose(move |_, cx| machine.choose_size(size, cx)));
+                let m = machine.clone();
+                menu = menu.row(follow.on_choose(move |_, cx| m.choose_size(None, None, cx)));
+                let mut presets = profile.sizes.iter().collect::<Vec<_>>();
+                presets.sort_by_key(|(_, size)| (size.cpus, size.memory_mib));
+                if !presets.is_empty() {
+                    menu = menu.separator();
+                }
+                for (name, size) in presets {
+                    let m = machine.clone();
+                    let choice = name.clone();
+                    menu = menu.row(
+                        look::menu_row(name.clone())
+                            .note(label(Some(*size)), look::NoteKind::Detail)
+                            .chosen(saved.preset.as_ref() == Some(name))
+                            .on_choose(move |_, cx| m.choose_size(None, Some(choice.clone()), cx)),
+                    );
+                }
+                if !saved.sizes.is_empty() {
+                    menu = menu.separator().label("This project");
+                }
+                for size in saved.sizes.iter().copied() {
+                    let m = machine.clone();
+                    menu = menu.row(
+                        look::menu_row(label(Some(size)))
+                            .chosen(saved.size == Some(size))
+                            .on_choose(move |_, cx| m.choose_size(Some(size), None, cx)),
+                    );
                 }
                 let machine = machine.clone();
-                menu.separator().row(look::menu_row("Add size…").on_choose(move |window, cx| {
-                    machine.add_size(window, cx);
-                }))
-            });
-        h_flex()
-            .gap(Space::Medium)
-            .child(div().text_color(look::colors(cx).text_muted).child("Workspace size"))
-            .child(button)
+                menu.separator()
+                    .row(look::menu_row("Custom size…").on_choose(move |window, cx| machine.add_size(window, cx)))
+            },
+        );
+        provider_rows::setting("Workspace size", note, button, window, cx)
     }
 
-    fn choose_size(&self, size: Option<Size>, cx: &mut App) {
+    fn choose_size(&self, size: Option<Size>, preset: Option<String>, cx: &mut App) {
         let mut settings = self.saved.clone();
-        if size == settings.size {
+        if size == settings.size && preset == settings.preset {
             return;
         }
         for requested in [settings.size, size].into_iter().flatten() {
@@ -47,6 +81,7 @@ impl Machine {
             }
         }
         settings.size = size;
+        settings.preset = preset;
         self.change(MachineChange::Save { settings }, cx);
     }
 
@@ -55,10 +90,17 @@ impl Machine {
         let memory = cx.new(|cx| InputState::new(window, cx));
         let focus = cpus.clone();
         let machine = self.clone();
-        let images = self.host.offers(&self.name, Feature::BaseImages);
-        let effect =
-            if images { "This starts a new base image build." } else { "Existing workspaces keep their size." };
-        let lead = format!("Set the default for new {} workspaces on {}. {effect}", self.host.project.name, self.name);
+        let name = self
+            .host
+            .records
+            .providers()
+            .iter()
+            .find(|p| p.name == self.name)
+            .map_or(self.name.as_str(), ConfiguredProvider::label);
+        let lead = format!(
+            "Only new {} workspaces on {name} will use this size. Existing workspaces keep their size.",
+            self.host.project.name
+        );
         look::open_dialog(window, cx, move |window, cx| {
             let machine = machine.clone();
             let count = cpus.read(cx).value();
@@ -75,23 +117,16 @@ impl Machine {
                 .gap(Space::Large)
                 .child(field("size-cpus", "CPUs", &cpus, window))
                 .child(field("size-memory", "Memory (GiB)", &memory, window));
-            let action = if !images {
-                "Add size"
-            } else if machine.builds().next().is_none() {
-                "Add and build"
-            } else {
-                "Add and rebuild"
-            };
             let valid = size.is_some() && error.is_none() && !machine.busy(cx);
-            look::dialog("Add workspace size")
+            look::dialog("Custom size")
                 .lead(lead.clone())
                 .child(fields)
                 .children(error.map(|message| div().text_color(look::colors(cx).warning).child(message)))
                 .closes(look::button("size-cancel", ButtonKind::Edged, ControlSize::Large, "Cancel"))
-                .confirms(look::button("size-add", ButtonKind::Main, ControlSize::Large, action).off(!valid))
+                .confirms(look::button("size-add", ButtonKind::Main, ControlSize::Large, "Use size").off(!valid))
                 .on_confirm(move |_, cx| {
                     if valid {
-                        machine.choose_size(size, cx);
+                        machine.choose_size(size, None, cx);
                     }
                     valid
                 })
@@ -100,7 +135,12 @@ impl Machine {
     }
 }
 
-fn field(id: &'static str, title: &'static str, input: &Entity<InputState>, window: &Window) -> Div {
+pub(in super::super) fn field(
+    id: &'static str,
+    title: &'static str,
+    input: &Entity<InputState>,
+    window: &Window,
+) -> Div {
     v_flex()
         .flex_1()
         .min_w_0()
@@ -109,15 +149,19 @@ fn field(id: &'static str, title: &'static str, input: &Entity<InputState>, wind
         .child(look::field(id, input, FieldKind::Boxed, ControlSize::Large).accessibility_label(title))
 }
 
-fn label(size: Option<Size>) -> String {
+pub(in super::super) fn label(size: Option<Size>) -> String {
     let Some(size) = size else { return "Provider default".into() };
     let unit = if size.cpus == 1 { "CPU" } else { "CPUs" };
-    let gib = format!("{:.3}", f64::from(size.memory_mib) / 1024.0);
-    let gib = gib.trim_end_matches('0').trim_end_matches('.');
-    format!("{} {unit}  ·  {gib} GiB", size.cpus)
+    format!("{} {unit}  ·  {}", size.cpus, memory(size))
 }
 
-fn requested(cpus: &str, memory: &str) -> Option<Size> {
+pub(in super::super) fn memory(size: Size) -> String {
+    let gib = format!("{:.3}", f64::from(size.memory_mib) / 1024.0);
+    let gib = gib.trim_end_matches('0').trim_end_matches('.');
+    format!("{gib} GiB")
+}
+
+pub(in super::super) fn requested(cpus: &str, memory: &str) -> Option<Size> {
     let cpus = cpus.trim().parse::<u32>().ok()?;
     let memory = memory.trim();
     if cpus == 0 || !memory.bytes().all(|b| b.is_ascii_digit() || b == b'.') {

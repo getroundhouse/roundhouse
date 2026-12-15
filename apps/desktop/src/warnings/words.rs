@@ -21,7 +21,7 @@ pub(crate) enum Answer {
 impl Warning {
     /// `approve_at` names the page where a sign-in's organization approves Roundhouse.
     pub(crate) fn unseen(unseen: &RepositoryUnseen) -> Self {
-        let RepositoryUnseen { repository, username, login, installation, said, approve_at } = unseen;
+        let RepositoryUnseen { repository, username, login, installation, said, approve_at, .. } = unseen;
         let owner = unseen.owner();
         let wrong = format!("Roundhouse can't see {repository} on GitHub as {username}.");
         let ask = format!("ask {owner} to give {username} access");

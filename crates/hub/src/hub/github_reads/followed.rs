@@ -17,7 +17,7 @@ impl Hub {
             tokio::time::sleep(pace).await;
             let followed = self.followers.references();
             if !followed.is_empty() {
-                self.read_summaries(&followed, FRESH_FOR).await;
+                let _ = self.read_summaries(None, &followed, FRESH_FOR).await;
             }
             if looked_for_forgotten.elapsed() >= self.timers.read_forgotten_again {
                 looked_for_forgotten = Instant::now();
@@ -32,7 +32,7 @@ impl Hub {
             tokio::spawn(async move {
                 let asks: Vec<(GithubRepositoryName, IssueNumber)> =
                     references.into_iter().map(|ask| (ask.repository, ask.number)).collect();
-                hub.read_summaries(&asks, FRESH_FOR).await;
+                let _ = hub.read_summaries(None, &asks, FRESH_FOR).await;
             });
         }
         for workspace in workspaces {

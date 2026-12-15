@@ -115,13 +115,12 @@ pub(super) fn framed(
 ) -> AnyElement {
     open.drawn(&framed.closes);
     let refused = framed.refused.map(|refused| refusal(page, refused, window, cx));
-    let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
-        .roomy()
-        .heading(look::card_heading(framed.title))
-        .under_heading(said_under_the_title(page, framed.lead, cx))
-        .children(framed.body)
-        .children(refused)
-        .child(framed.buttons);
+    let heading = v_flex()
+        .gap(look::Space::Small)
+        .child(div().typeset(look::Type::Heading, window).child(framed.title))
+        .child(said_under_the_title(page, framed.lead, window, cx));
+    let card =
+        v_flex().gap(look::Space::Large).child(heading).children(framed.body).children(refused).child(framed.buttons);
     div()
         .id(SharedString::from(format!("{page}-panel")))
         .track_focus(&place.focus)
@@ -139,10 +138,15 @@ pub(super) fn refusal(page: &'static str, refused: String, window: &Window, cx: 
     said.typeset(look::Type::Body, window).text_color(look::colors(cx).error).child(refused).test_support()
 }
 
-fn said_under_the_title(page: &'static str, said: SharedString, cx: &App) -> impl IntoElement + use<> {
+fn said_under_the_title(page: &'static str, said: SharedString, window: &Window, cx: &App) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("{page}-panel-says"));
     let said_as = div().id(id).role(Role::Label).aria_label(said.clone());
-    said_as.text_color(look::colors(cx).text_muted).child(said).test_support()
+    said_as
+        .max_w(super::layout::HELP)
+        .typeset(look::Type::Detail, window)
+        .text_color(look::colors(cx).text_muted)
+        .child(said)
+        .test_support()
 }
 
 pub(super) fn buttons() -> Div {

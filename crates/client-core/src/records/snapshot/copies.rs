@@ -364,12 +364,17 @@ impl InWorkspace {
         self.all.session(id).filter(|session| session.workspace_id == self.workspace().id)
     }
 
-    /// `None` where the hub's settings leave GitHub to the workspace's machines, whose pushes go as the machine sends
-    /// them.
+    /// The project's permissions only predict pushes on workers that use its login.
     pub fn github_reach(&self) -> Option<&Reach> {
+        use protocol::model::Observed;
         let workspace = self.workspace();
-        let github = self.all.hub_settings().and_then(|settings| settings.github.as_ref());
-        if github.is_some_and(|github| !github.sets_up(&workspace.provider)) {
+        let managed = match self.all.provider_declaration(&workspace.provider) {
+            Observed::Current { value } | Observed::AsOf { value, .. } => {
+                value.capabilities.has(protocol::provider::Feature::ProjectGithub)
+            }
+            Observed::Unknown | Observed::NotKnown => false,
+        };
+        if !managed {
             return None;
         }
         self.all.github_reach(workspace.repository_id.as_ref()?)

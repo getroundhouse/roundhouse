@@ -24,16 +24,18 @@ impl Hub {
             let message = format!("{} issues and pull requests asked for at once, over {MOST_ASKED}", asks.len());
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
         }
-        // Only to refuse a workspace the hub has no record of.
-        self.workspace(id).await?;
+        let workspace = self.workspace(id).await?;
         let wanted: Vec<(GithubRepositoryName, IssueNumber)> =
             asks.into_iter().map(|ask| (ask.repository, ask.number)).collect();
-        self.read_summaries(&wanted, FRESH_FOR).await;
+        let reads_as = match self.read_summaries(Some(&workspace.project_id), &wanted, FRESH_FOR).await {
+            Ok(reads_as) => reads_as,
+            Err(error) => return Ok(vec![ReferenceRead::Unread { message: error.message }; wanted.len()]),
+        };
         Ok(wanted
             .iter()
             .map(|(repository, number)| {
                 self.github_cache
-                    .summary(&Item::new(repository, *number))
+                    .summary_for(&Item::new(repository, *number), &reads_as.0)
                     .unwrap_or_else(|| ReferenceRead::Unread { message: "GitHub didn't say".to_string() })
             })
             .collect())

@@ -10,7 +10,7 @@ use tracing::warn;
 
 use super::super::Hub;
 use super::reaching::PushesTo;
-use crate::github_logins::DefaultCredential;
+use crate::github_logins::{DefaultCredential, ProjectCredentials};
 use crate::hub::{RepositoryReach, RepositoryUnlinked};
 use crate::store::Store;
 
@@ -23,7 +23,7 @@ impl Hub {
     /// each repository's checks side by side, never under the logins' lock. A `pushurl` of the checkout's can send its
     /// pushes elsewhere, which this doesn't see. *Unconfirmed.*
     pub(crate) async fn watch_github_reach(self: Arc<Self>) {
-        let credential = self.git_credential();
+        let credential = self.project_credentials();
         Checks::new(self, credential).run().await;
     }
 }
@@ -31,8 +31,8 @@ impl Hub {
 /// Only one task runs and records the checks, so no answer can be recorded after a newer one.
 pub(super) struct Checks {
     hub: Arc<Hub>,
-    credential: watch::Receiver<DefaultCredential>,
-    pushes_to: HashMap<RepositoryId, PushesTo>,
+    credential: watch::Receiver<ProjectCredentials>,
+    pushes_to: HashMap<RepositoryId, (protocol::model::ProjectId, PushesTo)>,
     under_way: JoinSet<Checked>,
     /// The number of each repository's newest check. Only its answer is recorded.
     newest: HashMap<RepositoryId, u64>,
@@ -48,7 +48,7 @@ struct Checked {
 }
 
 impl Checks {
-    pub(super) fn new(hub: Arc<Hub>, credential: watch::Receiver<DefaultCredential>) -> Self {
+    pub(super) fn new(hub: Arc<Hub>, credential: watch::Receiver<ProjectCredentials>) -> Self {
         Self {
             hub,
             credential,
@@ -93,7 +93,7 @@ impl Checks {
                             warn!(
                                 name: "github.reach_unchecked",
                                 error = %e,
-                                "Couldn't check whether the default can push to a repository"
+                                "Couldn't check whether the project account can push to a repository"
                             );
                         }
                     },
@@ -105,7 +105,7 @@ impl Checks {
     /// One whose address a worker is still to read is checked for the one its last check was of, so it isn't left
     /// unchecked until a worker on the hub's machine links. *Unconfirmed.* One whose last check the hub doesn't hold
     /// isn't checked, since which repository it is can't be told. `None` if the store can't say.
-    async fn recorded(&self) -> Option<HashMap<RepositoryId, PushesTo>> {
+    async fn recorded(&self) -> Option<HashMap<RepositoryId, (protocol::model::ProjectId, PushesTo)>> {
         let read = |store: &Store| Ok((store.list_repositories()?, store.repos_to_read()?));
         let (repos, to_read) = match self.hub.blocking(read).await {
             Ok(recorded) => recorded,
@@ -113,7 +113,7 @@ impl Checks {
                 warn!(
                     name: "github.reach_repositories_unread",
                     error = e.message,
-                    "Couldn't read which repositories to check the default can push to"
+                    "Couldn't read which repositories to check the project account can push to"
                 );
                 return None;
             }
@@ -137,7 +137,7 @@ impl Checks {
                 (None, _) if to_read.contains(&repo.id) => PushesTo::Linked(checked.remove(&repo.id)?),
                 (None, Linking::Linked { .. } | Linking::NoAddress | Linking::Unknown) => PushesTo::Nowhere,
             };
-            Some((repo.id, pushes_to))
+            Some((repo.id, (repo.project_id, pushes_to)))
         });
         Some(named.collect())
     }
@@ -171,12 +171,13 @@ impl Checks {
 
     /// Each on its own task, so a GitHub that doesn't answer for one holds up none of the others. None while the
     /// hub doesn't know the default's username, which each answer names.
-    fn check(&mut self, credential: &DefaultCredential, repos: Vec<RepositoryId>) {
-        if matches!(credential, DefaultCredential::Unnamed { .. }) {
-            return;
-        }
+    fn check(&mut self, credentials: &ProjectCredentials, repos: Vec<RepositoryId>) {
         for repo in repos {
-            let Some(pushes_to) = self.pushes_to.get(&repo).cloned() else { continue };
+            let Some((project, pushes_to)) = self.pushes_to.get(&repo).cloned() else { continue };
+            let credential = credentials.for_project(&project);
+            if matches!(credential, DefaultCredential::Unnamed { .. }) {
+                continue;
+            }
             self.started += 1;
             let number = self.started;
             self.newest.insert(repo.clone(), number);

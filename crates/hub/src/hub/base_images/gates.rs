@@ -17,6 +17,10 @@ pub(super) type Gate = Arc<AsyncMutex<Option<i64>>>;
 pub(in super::super) struct Gates(Mutex<HashMap<Key, Gate>>);
 
 impl Gates {
+    pub(in crate::hub) fn busy(&self, provider: &ProviderName) -> bool {
+        self.0.lock().iter().any(|((_, name), gate)| name == provider && gate.try_lock().is_err())
+    }
+
     pub(super) fn of(&self, project: &ProjectId, provider: &ProviderName) -> Gate {
         self.0.lock().entry((project.clone(), provider.clone())).or_default().clone()
     }

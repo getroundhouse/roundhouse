@@ -52,12 +52,11 @@ impl TestDaemon {
         daemon
     }
 
-    #[cfg(unix)]
     pub(crate) fn prepared() -> TestDaemon {
         TestDaemon::prepared_with(Vec::new())
     }
 
-    fn prepared_with(env: Vec<(&'static str, String)>) -> TestDaemon {
+    pub(crate) fn prepared_with(env: Vec<(&'static str, String)>) -> TestDaemon {
         let daemon = TestDaemon::unstarted(env);
         // So its first hub opens a migrated store rather than running every migration on nothing.
         hub::store::give_a_migrated_database(&daemon.paths());

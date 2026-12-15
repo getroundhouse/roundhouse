@@ -47,6 +47,17 @@ pub fn app_bot(app: u64, bot: GithubUser) -> Observation {
     Observation::GithubAppBot { app: GithubAppId::new(app), bot: current(bot), rev: REV }
 }
 
+pub fn managed_provider(name: &str) -> Observation {
+    let mut capabilities = crate::provider::Capabilities::default();
+    capabilities.features.push(crate::provider::Feature::ProjectGithub);
+    let declaration = crate::model::ProviderDeclaration {
+        info: None,
+        capabilities,
+        environment: crate::provider::WorkerEnvironment::default(),
+    };
+    Observation::ProviderDeclared { name: name.into(), declaration: current(declaration), rev: REV }
+}
+
 pub fn reach(repo: impl Into<RepositoryId>, reach: Reach) -> Observation {
     Observation::RepositoryReach { repo: repo.into(), reach: current(reach), rev: REV }
 }

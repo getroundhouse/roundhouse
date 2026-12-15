@@ -76,6 +76,8 @@ pub trait Client {
     #[call(stream = independent, retry = keyed(client_request_id))]
     fn start_image_setup(request: super::machines::StartImageSetup) -> new_workspace::NewWorkspaceMade;
     #[call(stream = independent, retry = never)]
+    fn change_provider(request: super::machines::ChangeProvider) -> ();
+    #[call(stream = independent, retry = never)]
     fn change_machine(request: super::machines::ChangeMachine) -> Project;
     #[call(stream = independent, retry = safe)]
     fn read_build_log(request: super::machines::ReadBuildLog) -> super::machines::BuildLog;
@@ -193,6 +195,10 @@ pub trait Client {
     fn github_account_connect(request: github_accounts::GithubAccountConnect) -> GithubAccount;
     #[call(stream = independent, retry = never)]
     fn github_account_disconnect(request: github_accounts::GithubAccountDisconnect) -> GithubAccount;
+    #[call(stream = independent, retry = never)]
+    fn github_login_preview(request: github_accounts::GithubLoginPreview) -> github_accounts::GithubLoginTargets;
+    #[call(stream = independent, retry = never)]
+    fn project_github_set(request: github_accounts::ProjectGithubSet) -> Project;
     #[call(stream = independent, retry = never)]
     fn github_account_set_default(request: github_accounts::GithubAccountSetDefault) -> HubSettings;
     #[call(stream = independent, retry = never)]

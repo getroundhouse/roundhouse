@@ -9,9 +9,16 @@ pub(crate) const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" 
 /// This machine, as a sentence names it after its first word, such as "The model is on this Mac."
 pub(crate) const HERE: &str = if cfg!(target_os = "macos") { "this Mac" } else { "this computer" };
 
-/// Every hub the app reaches is on this machine, so the local provider's workers are too.
-pub(crate) fn runs_on(workspace: &Workspace) -> SharedString {
-    if workspace.provider.is_local() { THIS_MACHINE.into() } else { workspace.provider.to_string().into() }
+pub(crate) fn runs_on(records: &Snapshot, workspace: &Workspace, here: bool) -> SharedString {
+    if workspace.provider.is_local() {
+        return if here { THIS_MACHINE } else { "This hub" }.into();
+    }
+    records
+        .providers()
+        .iter()
+        .find(|p| p.name == workspace.provider)
+        .map_or_else(|| workspace.provider.to_string(), |p| p.label().to_owned())
+        .into()
 }
 
 /// The name the person gave it, for one whose login they gave the hub, since a token doesn't say whose it is, and

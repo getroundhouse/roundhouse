@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{ConfiguredProvider, ProviderDeclaration, ProviderName, ProviderStatus};
+use protocol::model::{ConfiguredProvider, ProviderDeclaration, ProviderName, ProviderStatus, Rev};
 use tracing::warn;
 
 use super::Hub;
@@ -13,37 +13,59 @@ impl Hub {
     /// Before serving clients. The local provider already knows its environment. Providers report independently
     /// as their connections open and close, so a slow hello holds up neither startup nor a subscription.
     pub(crate) async fn publish_providers(self: &Arc<Self>) {
-        for (name, is_default, provider) in self.providers.configured() {
-            let Some(program) = self.providers.program(name) else {
-                let state = match provider.environment().await {
-                    Ok(environment) => ProgramState {
-                        status: ProviderStatus::Connected,
-                        declared: Some(ProviderDeclaration { capabilities: provider.capabilities(), environment }),
-                    },
-                    Err(error) => {
-                        warn!(name: "provider.environment_failed", provider = %name, %error, "Couldn't read the provider's environment");
-                        ProgramState { status: ProviderStatus::Failed, declared: None }
-                    }
-                };
-                self.report_provider(name, is_default, state).await;
-                continue;
-            };
-            let mut changes = program.state();
-            let initial = changes.borrow_and_update().clone();
-            self.report_provider(name, is_default, initial).await;
-            let (hub, name) = (Arc::downgrade(self), name.clone());
-            tokio::spawn(async move {
-                while changes.changed().await.is_ok() {
-                    let Some(hub) = hub.upgrade() else { return };
-                    let state = changes.borrow_and_update().clone();
-                    hub.report_provider(&name, is_default, state).await;
-                }
-            });
+        let providers = self.providers();
+        for (name, _, provider) in providers.configured() {
+            if let Some(program) = providers.program(name) {
+                self.watch_provider(name, program).await;
+            } else {
+                self.publish_builtin(name, provider).await;
+            }
         }
     }
 
-    async fn report_provider(&self, name: &ProviderName, is_default: bool, state: ProgramState) {
-        if let Err(error) = self.record_provider(name, is_default, state).await {
+    pub(super) async fn publish_builtin(&self, name: &ProviderName, provider: &dyn providers::Provider) {
+        let state = match provider.environment().await {
+            Ok(environment) => ProgramState {
+                status: ProviderStatus::Connected,
+                declared: Some(ProviderDeclaration {
+                    info: provider.info().await,
+                    capabilities: provider.capabilities(),
+                    environment,
+                }),
+            },
+            Err(error) => {
+                warn!(name: "provider.environment_failed", provider = %name, %error, "Couldn't read the provider's environment");
+                ProgramState { status: ProviderStatus::Failed, declared: None }
+            }
+        };
+        self.report_provider(name, None, state).await;
+    }
+
+    pub(super) async fn watch_provider(
+        self: &Arc<Self>,
+        name: &ProviderName,
+        program: &Arc<crate::provider_link::ProgramProvider>,
+    ) {
+        let mut changes = program.state();
+        let initial = changes.borrow_and_update().clone();
+        self.report_provider(name, Some(program), initial).await;
+        let (hub, name, program) = (Arc::downgrade(self), name.clone(), Arc::downgrade(program));
+        tokio::spawn(async move {
+            while changes.changed().await.is_ok() {
+                let (Some(hub), Some(program)) = (hub.upgrade(), program.upgrade()) else { return };
+                let state = changes.borrow_and_update().clone();
+                hub.report_provider(&name, Some(&program), state).await;
+            }
+        });
+    }
+
+    async fn report_provider(
+        &self,
+        name: &ProviderName,
+        program: Option<&Arc<crate::provider_link::ProgramProvider>>,
+        state: ProgramState,
+    ) {
+        if let Err(error) = self.record_provider(name, program, state).await {
             warn!(name: "provider.unrecorded", provider = %name, error = error.message, "Couldn't record the provider's state");
         }
     }
@@ -51,11 +73,17 @@ impl Hub {
     async fn record_provider(
         &self,
         name: &ProviderName,
-        is_default: bool,
+        program: Option<&Arc<crate::provider_link::ProgramProvider>>,
         state: ProgramState,
     ) -> Result<(), ApiError> {
         // Listing takes this lock first too, so a reconnect gets the matching declaration and status.
         let mut records = self.provider_records.lock().await;
+        let providers = self.providers();
+        if providers.get(name).is_none()
+            || program.is_some_and(|source| !providers.program(name).is_some_and(|p| Arc::ptr_eq(p, source)))
+        {
+            return Ok(());
+        }
         let now = self.now_ms();
         if state.status == ProviderStatus::Connected {
             self.observation_kept_by::<ProviderDeclared>(name.clone(), Keeper::Hub).await.result()?;
@@ -70,16 +98,30 @@ impl Hub {
         {
             self.observation_read::<ProviderDeclared>(name.clone(), declaration, now).await.result()?;
         }
-        let previous = records.iter_mut().find(|r| r.name == *name);
-        if previous.as_ref().is_some_and(|r| r.status == state.status && r.is_default == is_default) {
-            return Ok(());
+        if !records.iter().any(|r| r.name == *name && r.status == state.status) {
+            let rev = self.blocking(Store::next_rev).await?;
+            self.publish_connection(&mut records, name, state.status, rev);
         }
-        let rev = self.blocking(Store::next_rev).await?;
+        Ok(())
+    }
+
+    pub(super) fn publish_connection(
+        &self,
+        records: &mut Vec<ConfiguredProvider>,
+        name: &ProviderName,
+        status: ProviderStatus,
+        rev: Rev,
+    ) {
+        let providers = self.providers();
+        let is_default = providers.for_new_workspace().is_ok_and(|(n, _)| n == name);
+        let settings = providers.editable().then(|| providers.settings(name));
+        let previous = records.iter_mut().find(|r| r.name == *name);
         let record = ConfiguredProvider {
-            kind: self.providers.kinds.get(name).cloned(),
+            kind: providers.kinds.get(name).cloned(),
+            settings,
             name: name.clone(),
             is_default,
-            status: state.status,
+            status,
             rev,
         };
         if let Some(previous) = previous {
@@ -88,6 +130,5 @@ impl Hub {
             records.push(record.clone());
         }
         self.notify(HubNotice::Provider(record));
-        Ok(())
     }
 }

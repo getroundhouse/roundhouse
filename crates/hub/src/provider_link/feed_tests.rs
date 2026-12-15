@@ -37,6 +37,9 @@ async fn reconnect(provider: &ProgramProvider, answer: &Notify, feed: &mut Notic
     };
     assert_eq!(name.as_str(), "elsewhere");
     assert_eq!(value.capabilities.targets, [target.into()]);
+    let info = value.info.as_ref().unwrap();
+    assert_eq!(info.first.value, target);
+    assert_eq!(info.second.as_ref().unwrap().value, "west");
     assert!(value.capabilities.has(Feature::Snapshots));
     assert_eq!(value.environment, protocol::provider::WorkerEnvironment::default());
 
@@ -49,6 +52,8 @@ async fn reconnect(provider: &ProgramProvider, answer: &Notify, feed: &mut Notic
 
 #[tokio::test]
 async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provider_declares() {
+    use protocol::provider::{ProviderDetail, ProviderInfo, ProviderOutcome, ProviderResponse};
+
     let dir = tempfile::tempdir().unwrap();
     let disconnect = Arc::new(Notify::new());
     let answer = Arc::new(Notify::new());
@@ -61,7 +66,12 @@ async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provi
             }
             reply.notified().await;
             let target = if attempt == 1 { "one" } else { "two" };
-            let hello = hello_of_machines(vec![target.into()]);
+            let mut hello = hello_of_machines(vec![target.into()]);
+            let ProviderOutcome::Response(ProviderResponse::Hello(reply)) = &mut hello else { unreachable!() };
+            reply.info = Some(Box::new(ProviderInfo {
+                first: ProviderDetail { label: "Host".into(), value: target.into() },
+                second: Some(ProviderDetail { label: "Region".into(), value: "west".into() }),
+            }));
             tokio::select! {
                 () = scripted(stream, vec![Some(hello)], Arc::default()) => (),
                 () = drop_link.notified() => (),
@@ -90,7 +100,7 @@ async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provi
     let stale = next(&mut feed).await;
     assert!(matches!(stale.as_ref(), HubNotice::Observation(Observation::ProviderDeclared {
         declaration: Observed::AsOf {value, ..}, ..
-    }) if value.capabilities.targets == [protocol::model::WorkerTarget::from("one")]));
+    }) if value.info.as_ref().unwrap().first.value=="one" && value.capabilities.targets == [protocol::model::WorkerTarget::from("one")]));
     status(&mut feed, ProviderStatus::Disconnected).await;
 
     reconnect(&provider, &answer, &mut feed, &hub, "two").await;

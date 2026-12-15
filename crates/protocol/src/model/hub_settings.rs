@@ -37,22 +37,16 @@ pub struct HubSettings {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GithubSettings {
-    /// The account the hub reads GitHub as, and agents push as, wherever Roundhouse sets up GitHub. `None` means the
-    /// hub reads nothing of GitHub. Only connecting the first account and
-    /// [`GithubAccountSetDefault`](crate::client::github_accounts::GithubAccountSetDefault) change it, so a default
-    /// whose login is disconnected or has ended stays the default.
+    /// Projects without their own choice follow this account.
     #[serde(default)]
     pub account: Option<GithubAccountId>,
     /// It moves the settings' revision only when what's sent changes. `None` until the hub first records what it
     /// sends, and a client works nothing out in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<SentCredential>,
-    /// The providers whose workers are given none of the default: the local provider, and any other whose entry in the
-    /// hub's providers file says so. *Unconfirmed.*
+    /// Legacy provider lists from older hubs. Current clients use the provider declaration.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_to_machine: Vec<ProviderName>,
-    /// In the order the hub has them. Empty when it sets GitHub up on no provider, as with only the local one.
-    /// *Unconfirmed.*
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub set_up: Vec<ProviderName>,
 }
@@ -61,10 +55,6 @@ impl GithubSettings {
     /// `None` unless it was worked out for the current default, which says nothing of whether agents can push.
     pub fn sent_for_default(&self) -> Option<&SentCredential> {
         self.sent.as_ref().filter(|sent| sent.is_for(self.account.as_ref()))
-    }
-
-    pub fn sets_up(&self, provider: &ProviderName) -> bool {
-        !self.left_to_machine.contains(provider)
     }
 }
 

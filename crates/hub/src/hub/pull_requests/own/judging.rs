@@ -15,7 +15,7 @@ pub(in crate::hub) enum Wanted {
     Heads { on: BranchName, ask: HeadsAsk },
     /// Nothing that can be read, and why: the repository isn't on github.com, or `on` pushes somewhere that isn't.
     Unreadable { on: BranchName, error: ApiError },
-    /// GitHub showed the default no repository `repository`, saying `said`.
+    /// GitHub showed the project account no repository `repository`, saying `said`.
     Unseen { on: BranchName, repository: GithubRepositoryName, said: String },
 }
 
