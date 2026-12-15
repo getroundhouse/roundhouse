@@ -49,12 +49,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         name: "tool-commands",
         hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::commands())),
         frame: CHAT,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::Click("calls/event/8/0"),
-            Step::Open(tool_chats::FORMAT_LINE),
-            Step::Open(tool_chats::SEARCH_LINE),
-        ],
+        steps: &[Step::Select(FOCUS), Step::Open(tool_chats::FORMAT_LINE), Step::Open(tool_chats::SEARCH_LINE)],
     },
     Screen {
         name: "tool-commands-ended",

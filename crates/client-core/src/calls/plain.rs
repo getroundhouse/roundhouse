@@ -40,9 +40,12 @@ pub(super) fn how_long(sleep: Sleep) -> String {
     }
 }
 
+pub(super) fn monitor_description(monitor: &Monitor) -> Option<&str> {
+    monitor.description.as_deref().map(str::trim).filter(|said| !said.is_empty())
+}
+
 pub(super) fn watching(monitor: &Monitor) -> String {
-    let said = monitor.description.as_deref().map(str::trim).filter(|said| !said.is_empty());
-    first_line(said.unwrap_or(&monitor.command)).to_string()
+    first_line(monitor_description(monitor).unwrap_or(&monitor.command)).to_string()
 }
 
 fn usize_of(n: u64) -> usize {

@@ -1,9 +1,11 @@
 use client_core::session_log::SessionLog;
 use protocol::capability::calls::Call;
-use protocol::capability::calls::call::{Command, CommandPart};
+use protocol::capability::calls::call::{Command, CommandPart, Runs};
 use protocol::capability::calls::output::Ended;
 use protocol::event::EventBody;
-use protocol::fixtures::events::{denied, failed, mcp, read, text, typed_call, typed_result};
+use protocol::fixtures::events::{
+    command, denied, failed, mcp, monitor, read, subagent, text, typed_call, typed_result,
+};
 use protocol::fixtures::{command_output, typed_command};
 use protocol::model::Seq;
 use serde_json::json;
@@ -57,6 +59,47 @@ fn a_late_failure_or_denial_splits_the_run_and_keeps_the_call_visible() {
 }
 
 #[test]
+fn a_described_command_breaks_the_group_as_calls_arrive() {
+    let mut log = chat([calls(&["a", "b", "c"])]);
+    let mut groups = Groups::read(&log, |_| false);
+    log.apply_event(event(Seq::new(2), command("d", "d", "git status", Some("Check the worktree"))));
+    log.apply_event(event(Seq::new(3), command("e", "e", "git log", Some("  "))));
+    log.apply_event(event(Seq::new(4), calls(&["f", "g"])));
+
+    groups.update(&log, 1, |_| false, |_| {});
+
+    assert_eq!(heads(&groups, &log), [(1, 0, 3), (3, 0, 3)]);
+}
+
+#[test]
+fn identical_descriptions_stay_visible_on_each_call() {
+    let ids = ["a", "b", "c"];
+    let input = json!({"description": "Check the timetable"});
+    for events in [
+        ids.map(|i| subagent(i, i, "Explore", "Find the timetable", "Look in docs", Runs::Waits)),
+        ids.map(|i| monitor(i, i, "tail -f depot.log", "Watch for arrivals", None)),
+        ids.map(|i| mcp(i, i, "rail", "lookup", input.clone())),
+        ids.map(|i| typed_call(i, i, Call::Other { tool: "lookup".into(), input: input.clone() })),
+    ] {
+        assert!(grouped(&chat(events)).is_empty());
+    }
+}
+
+#[test]
+fn only_a_nonblank_description_on_the_call_breaks_a_group_of_tool_server_calls() {
+    let lookup = |i: &str, input| mcp(i, i, "rail", "lookup", input);
+    let log = chat([
+        lookup("a", json!({"title":"Departures", "query":"York"})),
+        lookup("b", json!({"description":"  \n "})),
+        lookup("c", json!({"description":42, "event":{"description":"Arriving"}})),
+        lookup("d", json!({"description":"Find the next train"})),
+        lookup("e", json!({"prompt":"Next train"})),
+    ]);
+
+    assert_eq!(grouped(&log), [(1, 0, 3)]);
+}
+
+#[test]
 fn matching_uses_the_tool_and_server_even_when_the_titles_look_alike() {
     let get = |i: &str, server: &str, tool: &str| mcp(i, i, server, tool, json!({"key":i}));
     let log = chat([
@@ -81,18 +124,30 @@ fn a_gap_in_history_keeps_the_loaded_runs_apart() {
 
 #[test]
 fn a_command_drawn_as_a_read_joins_reads_until_it_goes_into_the_background() {
-    let parts = vec![CommandPart::Read { path: "depot.log".into() }];
-    let tail = Call::Command(Command { parts, ..typed_command("tail -f depot.log") });
+    assert_eq!(groups_after_backgrounding(None), [(3, 0, 3)]);
+    assert!(groups_after_backgrounding(Some("Watch for arrivals")).is_empty());
+}
+
+fn groups_after_backgrounding(description: Option<&str>) -> Vec<(u64, usize, usize)> {
+    let tail = Call::Command(Command {
+        parts: vec![CommandPart::Read { path: "depot.log".into() }],
+        description: description.map(str::to_owned),
+        ..typed_command("tail -f depot.log")
+    });
     let mut log = chat([
         read("a", "a", "notes.md"),
         read("b", "b", "signals.rs"),
         typed_call("c", "c", tail),
         calls(&["d", "e"]),
     ]);
-    assert_eq!(grouped(&log), [(1, 0, 3)]);
+    let mut groups = Groups::read(&log, |_| false);
+    assert_eq!(heads(&groups, &log), [(1, 0, 3)]);
+
     let output = command_output("started", None, Ended::Backgrounded { task: "tail".into() });
     log.apply_event(event(Seq::new(5), typed_result("c", output, false)));
-    assert_eq!(grouped(&log), [(3, 0, 3)]);
+    groups.update(&log, 4, |_| false, |_| {});
+
+    heads(&groups, &log)
 }
 
 #[test]

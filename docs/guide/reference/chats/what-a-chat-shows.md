@@ -52,7 +52,7 @@ Codex reports only the first reroute in each of its turns, so a different model 
 
 ## Tool calls
 
-A tool call shows what the agent did and what it worked on. Click the line to open it. Three or more calls to the same tool in a row share one line with a count. Open the group to [inspect the calls](../../guides/inspect-repeated-calls.md). Failed and denied calls stay separate.
+A tool call shows what the agent did and what it worked on. Click the line to open it. Three or more calls to the same tool in a row can share one line with a count. Open the group to [inspect the calls](../../guides/inspect-repeated-calls.md). Calls with individual descriptions, failed calls and denied calls stay separate.
 
 | Call | Its line says | Opened, it shows |
 |---|---|---|

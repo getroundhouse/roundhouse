@@ -119,8 +119,6 @@ fn in_a_subagent_s_tab_the_button_rests_above_the_tab_s_bottom_edge(cx: &mut Tes
     ui.wait("the button that opens the subagent tab", |ui| !ui.shown("open-subagent/").is_empty());
     let open = ui.shown("open-subagent/").remove(0);
     ui.click(open);
-    ui.wait("the group of subagent calls", |ui| !ui.labelled("Run, 60 calls").is_empty());
-    ui.click_label("Run, 60 calls");
     ui.wait("the subagent's work", |ui| ui.labelled(SUBAGENT_CALL).len() > 10);
     ui.settle(A_FRAME);
 

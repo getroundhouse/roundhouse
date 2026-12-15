@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use client_core::calls::{Only, Recorded, ToolCall, in_the_background};
+use client_core::calls::{in_the_background, typed};
 use client_core::session_log::{Changes, Position, SessionLog};
 use protocol::capability::calls::{Call, CallKind};
 use protocol::capability::setup::ServerName;
@@ -57,24 +57,16 @@ struct Tool {
 }
 
 impl Tool {
-    fn of(call: &Call, background: bool) -> Self {
-        let mut tool = Self { kind: call.kind(), server: None, name: None };
+    fn of(call: &Call, background: bool) -> Option<Self> {
+        let kind = typed::group_kind(call, background)?;
+        let mut tool = Self { kind, server: None, name: None };
         if let Call::Mcp { server, tool: name, .. } = call {
             tool.server = Some(server.clone());
             tool.name = Some(name.clone());
         } else if let Call::Other { tool: name, .. } = call {
             tool.name = Some(name.clone());
-        } else if !background
-            && let Call::Command(_) = call
-            && let ToolCall::Command(command) = ToolCall::read(Recorded::Typed(call))
-        {
-            tool.kind = match command.only {
-                Some(Only::Reads(_)) => CallKind::Read,
-                Some(Only::Searches(_)) => CallKind::Search,
-                None => CallKind::Command,
-            };
         }
-        tool
+        Some(tool)
     }
 }
 
@@ -139,13 +131,15 @@ impl Groups {
                     ContentBlock::Call { .. } if visible_call(content).is_none() => {}
                     ContentBlock::Call { id, call } => {
                         let revision = changes.get(id);
-                        if proposal(id) || matches!(call, Call::Unknown) || matches!(revision, Some(Revision::Separate))
+                        if !proposal(id)
+                            && !matches!(call, Call::Unknown)
+                            && !matches!(revision, Some(Revision::Separate))
+                            && let Some(tool) = Tool::of(call, matches!(revision, Some(Revision::Background)))
                         {
+                            self.push_call(block_key(event.seq, &event.body, block), row, tool);
+                        } else {
                             self.last = None;
-                            continue;
                         }
-                        let tool = Tool::of(call, matches!(revision, Some(Revision::Background)));
-                        self.push_call(block_key(event.seq, &event.body, block), row, tool);
                     }
                     ContentBlock::CallResult { tool_use_id, .. }
                         if drawn_with_its_call(log, event.seq, tool_use_id).is_some() => {}

@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use protocol::capability::calls::call::{CellEdit, CommandPart, FilePatch, NotebookEdit, Patch, PatchChange};
 use protocol::capability::calls::output::{FileOutcome, Found, McpContent};
-use protocol::capability::calls::{Call, CallOutput};
+use protocol::capability::calls::{Call, CallKind, CallOutput};
 
 use super::agent::Agent;
 use super::browser::Browser;
@@ -59,6 +59,28 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
         | Call::Plan
         | Call::Unknown => ToolCall::Typed(call),
     }
+}
+
+/// `None` when grouping would hide a description. A read or search shows the file or pattern
+/// instead of the command's description until it moves to the background.
+pub fn group_kind(call: &Call, background: bool) -> Option<CallKind> {
+    if let Call::Command(command) = call {
+        return match only(command).filter(|_| !background) {
+            Some(Only::Reads(_)) => Some(CallKind::Read),
+            Some(Only::Searches(_)) => Some(CallKind::Search),
+            None => command.described().is_none().then_some(CallKind::Command),
+        };
+    }
+    let description = if let Call::Subagent(start) = call {
+        Agent::typed(start).described()
+    } else if let Call::Monitor(monitor) = call {
+        plain::monitor_description(monitor)
+    } else if let Call::Mcp { input, .. } | Call::Other { input, .. } = call {
+        super::description(input).filter(|_| Browser::of(call).is_none())
+    } else {
+        None
+    };
+    description.is_none().then(|| call.kind())
 }
 
 /// `None` unless every part of the command, as its agent read it, reads the same file or makes the same search.
