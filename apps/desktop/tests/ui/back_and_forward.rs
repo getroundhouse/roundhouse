@@ -7,7 +7,7 @@ use gpui_kit::{Action, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
 use test_hub::{NOW_MS, TestHub};
 
-use crate::support::{Ui, archive_elsewhere, sidebar_row, with_a_chat};
+use crate::support::{Ui, archive_elsewhere, sidebar_row, three_workspaces_on_a_hub, with_a_chat};
 
 /// Whether `action` is offered, which is whether anything where focus is takes it.
 fn offered(ui: &mut Ui<'_>, action: &dyn Action) -> bool {
@@ -60,4 +60,18 @@ fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &
         ui.view().records().workspaces().iter().any(|w| w.id == second && w.status == WorkspaceStatus::Archived)
     });
     assert!(!offered(&mut ui, &desktop::GoBack), "past the second, archived, is the first, which shows");
+}
+
+#[gpui_kit::test]
+fn the_palette_reopens_the_workspace_just_archived_even_when_back_has_nowhere_to_go(cx: &mut TestAppContext) {
+    let (_hub, mut ui, [_, next, showing]) = three_workspaces_on_a_hub(cx);
+    assert_eq!(ui.view().selected(), Some(&showing));
+
+    ui.press("secondary-shift-a");
+    ui.wait("the next workspace", |ui| ui.view().selected() == Some(&next));
+    assert!(!offered(&mut ui, &desktop::GoBack));
+
+    ui.press("secondary-k");
+    press_to(&mut ui, "enter", &showing);
+    assert!(ui.has("restore-workspace"));
 }
