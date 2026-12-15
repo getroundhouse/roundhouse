@@ -10,6 +10,10 @@ static LANGUAGES: LazyLock<&'static LanguageRegistry> = LazyLock::new(|| {
     for grammar in GRAMMARS {
         registry.register(grammar.name, &grammar.config());
     }
+    if let Some(mut diff) = registry.language("diff") {
+        diff.highlights = include_str!("../../queries/diff.scm").into();
+        registry.register("diff", &diff);
+    }
     for (name, aliases) in ALIASES {
         if let Some(config) = registry.language(name) {
             for alias in *aliases {

@@ -25,6 +25,8 @@ pub(super) fn palette() -> &'static Palette {
 /// `conditional`, so both are here.
 fn capture_color(name: &str, c: &Colors) -> Option<Hsla> {
     match name {
+        "diff.plus" => Some(c.added),
+        "diff.minus" => Some(c.removed),
         "keyword" | "conditional" | "repeat" | "include" | "exception" => Some(c.code_keyword),
         "boolean"
         | "variable.special"

@@ -111,6 +111,22 @@ mod tests {
     }
 
     #[test]
+    fn a_diff_block_colours_whole_changed_lines_even_without_file_headers() {
+        let code = " fn greet(\n-    name: String,\n+    name: &str,\n )";
+        let colors = crate::Colors::dark();
+        for language in ["diff", "patch"] {
+            let spans = code_block(&CodeBlock::from_code(code, Some(language)));
+
+            let coloured: Vec<_> = spans.into_iter().map(|(range, style)| (&code[range], style.color)).collect();
+            assert_eq!(
+                coloured,
+                [("-    name: String,", Some(colors.removed)), ("+    name: &str,", Some(colors.added))],
+                "{language}"
+            );
+        }
+    }
+
+    #[test]
     fn a_language_it_doesn_t_know_is_left_plain() {
         assert!(highlight("no-such-language", "anything").is_empty());
     }
