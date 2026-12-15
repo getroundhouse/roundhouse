@@ -229,14 +229,17 @@ fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut 
     let prompt = &queued(&ui)[0];
     ui.hover(id("queued", prompt));
     ui.click(id("edit-queued", prompt));
-    ui.press("secondary-right");
+    assert!(ui.has(("prompt-link", "Check ".len())), "the restored link is a chip");
+    ui.press("end");
     ui.press("backspace");
     ui.input("this ");
     ui.paste_text(&link);
     ui.press("backspace");
     ui.input("workspace ");
     ui.paste_text(&link);
+    assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
     ui.press("enter");
-    ui.wait("the edited addresses", |ui| queued(ui)[0].prompt.text == format!("Check this workspace {link}"));
+    ui.wait("the saved edit", |ui| queued(ui)[0].prompt.text != prompt.prompt.text);
+    assert_eq!(queued(&ui)[0].prompt.text, format!("Check this workspace {link}"));
     done.open();
 }
