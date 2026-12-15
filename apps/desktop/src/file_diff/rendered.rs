@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use client_ui::diff::Shown;
 #[cfg(any(test, feature = "testing"))]
 use gpui_kit::App;
 use gpui_kit::{AnyElement, Context, IntoElement as _};
 
 use super::FileDiff;
-use super::shown::Shown;
 #[cfg(any(test, feature = "testing"))]
 use super::view::DiffView;
 
@@ -16,9 +16,9 @@ impl FileDiff {
     }
 
     pub(super) fn rendered_file(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let versions = self.shown.as_ref().and_then(|shown| shown.versions.clone());
+        let versions = self.comparison.shown.as_ref().and_then(|shown| shown.versions.clone());
         let Some(versions) = versions else {
-            return if self.shown.as_ref().is_some_and(Shown::old_opened) {
+            return if self.comparison.shown.as_ref().is_some_and(Shown::old_opened) {
                 look::nothing_to_show("This file can't be read whole, so it can't show rendered").into_any_element()
             } else {
                 look::nothing_to_show("Loading…").into_any_element()

@@ -21,7 +21,7 @@ pub(super) fn key_of_line(old: Option<u32>, new: Option<u32>) -> u64 {
 }
 
 /// Where a comment on a line goes: the side and the line's number there. A row standing in for no line has none.
-pub(in super::super) type CommentAt = Option<(DiffSide, u32)>;
+pub type CommentAt = Option<(DiffSide, u32)>;
 
 /// A line of the diff, as one editor shows it.
 pub(super) struct Shown<'a> {
@@ -149,7 +149,7 @@ impl Column {
                         self.put(at, Rows::Filler(count - 1));
                     }
                 }
-                rows => self.put(at, rows),
+                Rows::Filler(_) | Rows::Drawn { .. } => self.put(at, rows),
             }
         }
     }

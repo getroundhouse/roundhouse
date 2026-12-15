@@ -112,6 +112,9 @@ fn a_view_is_told_which_parts_changed_since_it_last_looked() {
     held.apply_notice(HubNotice::Session(session("s2", "w", 30, 8)));
     held.apply_notice(HubNotice::Removed { record: RecordKey::Comment { id: "c".into() }, rev: Rev::new(9) });
     held.apply_notice(HubNotice::Terminal(terminal("t3", "w2", 40, 10)));
+    let branches =
+        protocol::model::Branches { head: protocol::model::Head::Branch { name: "another".into() }, had: vec![] };
+    held.apply_notice(HubNotice::Observation(protocol::fixtures::observed::branches("w", branches)));
     let now = held.snapshot();
     let changes = now.changes_since(&before);
 
@@ -120,6 +123,8 @@ fn a_view_is_told_which_parts_changed_since_it_last_looked() {
     assert!(changes.comments(&"w".into()), "one went");
     assert!(changes.terminals(&"w2".into()) && !changes.terminals(&"w".into()), "one opened, in the second");
     assert!(!changes.workspace(&"w".into()) && !changes.workspace(&"w2".into()), "no workspace's own record");
+    assert!(changes.workspace_branches(&"w".into()) && !changes.workspace_branches(&"w2".into()));
+    assert!(!changes.workspace_changes(&"w".into()), "the branch moved without a new diff");
     assert!(!changes.model_lists(), "no list of models");
     assert!(!now.changes_since(&now).any());
     let key = ModelListKey::Preflight {

@@ -85,7 +85,11 @@ impl Review {
         }
     }
 
-    pub(crate) fn source(&self) -> (Hub, WorkspaceId) {
+    pub fn worktree_readable(&self) -> bool {
+        self.worktree_readable
+    }
+
+    pub fn source(&self) -> (Hub, WorkspaceId) {
         (self.hub.clone(), self.workspace_id.clone())
     }
 

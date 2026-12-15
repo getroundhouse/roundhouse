@@ -65,6 +65,10 @@ impl Snapshot {
 }
 
 impl Changes<'_> {
+    pub fn workspace_branches(&self, workspace: &WorkspaceId) -> bool {
+        self.observation(&ObservationKey::WorkspaceBranches { workspace_id: workspace.clone() })
+    }
+
     /// Whether `workspace`'s changes changed, or whether the hub lists its level changed.
     pub fn workspace_changes(&self, workspace: &WorkspaceId) -> bool {
         let listed = |snapshot: &Snapshot| snapshot.observations.workspaces_listed.contains(workspace);

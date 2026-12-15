@@ -25,7 +25,7 @@ impl ChangedEntry {
         self.path.as_ref() == path && (!shared || self.untracked == untracked)
     }
 
-    pub(super) fn in_summary<'a>(&self, summary: &'a ChangeSummary) -> Option<&'a ChangedFile> {
+    pub fn in_summary<'a>(&self, summary: &'a ChangeSummary) -> Option<&'a ChangedFile> {
         let shared = listed_at(summary, &self.path).count() > 1;
         listed_at(summary, &self.path).find(|file| self.is(&file.path, file.at().untracked, shared))
     }

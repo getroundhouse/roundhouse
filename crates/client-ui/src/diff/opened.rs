@@ -6,7 +6,7 @@ use std::ops::Range;
 use protocol::model::CommitId;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Opened {
+pub struct Opened {
     commit: Option<CommitId>,
     /// In order, and apart from each other.
     lines: Vec<Range<u32>>,
@@ -14,7 +14,7 @@ pub(super) struct Opened {
 
 impl Opened {
     /// Forgetting what was opened on another commit.
-    pub(super) fn open(&mut self, commit: Option<&CommitId>, lines: Range<u32>) {
+    pub fn open(&mut self, commit: Option<&CommitId>, lines: Range<u32>) {
         if self.commit.as_ref() != commit {
             *self = Self { commit: commit.cloned(), lines: Vec::new() };
         }

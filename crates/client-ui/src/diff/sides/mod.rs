@@ -16,4 +16,5 @@ mod tests;
 mod coloured;
 mod lines;
 pub(super) use coloured::Line;
-pub(super) use lines::{Extent, Run, Side, Sides, Versions};
+pub use lines::Versions;
+pub(super) use lines::{Extent, Run, Side, Sides};

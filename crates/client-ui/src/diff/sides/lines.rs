@@ -15,9 +15,9 @@ pub(in super::super) struct Sides {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(in super::super) struct Versions {
-    pub(in super::super) was: SharedString,
-    pub(in super::super) is: SharedString,
+pub struct Versions {
+    pub was: SharedString,
+    pub is: SharedString,
 }
 
 impl Versions {

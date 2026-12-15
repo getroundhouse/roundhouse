@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+use client_ui::diff::{Comparison, Host, Opened, Versions};
 use code_view::CodeView;
 use draft::Draft;
 use gpui_kit::component::v_flex;
@@ -11,15 +12,12 @@ use gpui_kit::{
     ParentElement, Render, SharedString, Styled, Subscription, Task, Window, div,
 };
 use layout::{Band, Row};
-use opened::Opened;
 use protocol::model::CommentDraft;
-use shown::{Making, Shown};
-use sides::Versions;
 use transcript::Document;
 use view::DiffView;
 
 use super::viewer::Shared;
-use super::{draft, layout, opened, shown, sides, view};
+use super::{draft, layout, view};
 use crate::file_header::file_header;
 use crate::file_view::FilePreview;
 use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
@@ -46,7 +44,7 @@ pub struct FileDiff {
     pub(super) review: Entity<Review>,
     pub(crate) links: client_ui::references::Links<()>,
     pub path: Option<SharedString>,
-    pub(super) shown: Option<Shown>,
+    pub(super) comparison: Comparison,
     /// Kept while another file shows, and shows again with its file.
     pub draft: Option<Draft>,
     pub(super) in_sight: bool,
@@ -56,8 +54,6 @@ pub struct FileDiff {
     /// The lines opened in each file, by path, kept while other files show, until the file tab closes.
     pub(super) opened: HashMap<SharedString, Opened>,
     pub(super) rows: Arc<[Row]>,
-    pub(super) stale: bool,
-    pub(super) making: Making,
     /// The lines, once they've been fed to it.
     pub(super) viewer: Option<Entity<CodeView>>,
     pub(super) between: Shared,
@@ -83,7 +79,27 @@ impl Focusable for FileDiff {
     }
 }
 
+impl Host for FileDiff {
+    fn comparison(&mut self) -> &mut Comparison {
+        &mut self.comparison
+    }
+}
+
 impl FileDiff {
+    fn show_file(&mut self, cx: &mut Context<Self>) {
+        self.set_in_sight(self.in_sight, cx);
+        self.comparison.show_file(&self.review, self.path.is_some(), cx);
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.comparison.is_ready() && self.feeding.is_none()
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn has_read_the_base(&self) -> bool {
+        self.comparison.has_read_the_base()
+    }
+
     pub fn new(review: Entity<Review>, links: transcript::FileLinks, cx: &mut Context<Self>) -> Self {
         // Comments show as they come and go, and the file again once the diff has loaded again.
         let observing = cx.observe(&review, |t, _, cx| {
@@ -111,7 +127,7 @@ impl FileDiff {
             review,
             links: client_ui::references::Links::for_editor(cx),
             path: None,
-            shown: None,
+            comparison: Comparison::default(),
             draft: None,
             in_sight: false,
             image,
@@ -119,8 +135,6 @@ impl FileDiff {
             rendered: None,
             opened: HashMap::new(),
             rows: Arc::from([]),
-            stale: true,
-            making: Making::default(),
             viewer: None,
             between: Shared::default(),
             feeding: None,
@@ -135,7 +149,7 @@ impl FileDiff {
             self.path = path;
             self.rows = Arc::from([]);
             self.fresh = true;
-            self.stale = true;
+            self.comparison.invalidate();
             self.image.update(cx, |image, cx| image.show(self.path.clone(), cx));
             self.show_file(cx);
         }
@@ -160,8 +174,7 @@ impl FileDiff {
             .rows
             .iter()
             .any(|row| matches!(row, Row::Line { new: Some(n), .. } | Row::Pair { new: Some(n), .. } if *n == new));
-        let line = self.shown.as_ref()?.sides.new.line(new).filter(|_| shows)?;
-        Some(line.text.clone())
+        self.comparison.shown.as_ref()?.new_line(new).filter(|_| shows)
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -171,12 +184,11 @@ impl FileDiff {
 
     fn drawn(&self, cx: &App) -> Result<FilePatch, &'static str> {
         let diffed = self.path.as_ref().map_or(Diffed::Loading, |_| self.review.read(cx).diffed());
-        match diffed {
-            Diffed::Patch(file) if shows_pictures(file, cx) || self.shown.is_some() => Ok(file.clone()),
-            Diffed::Patch(_) | Diffed::Loading => Err("Loading…"),
-            Diffed::Unchanged => Err("This file has no changes now"),
-            Diffed::Failed => Err("Couldn't read this file's changes"),
-            Diffed::NameNotUtf8 => Err("This file's name isn't valid UTF-8, so its changes can't be shown"),
+        let file = diffed.patch()?;
+        if shows_pictures(file, cx) || self.comparison.shown.is_some() {
+            Ok(file.clone())
+        } else {
+            Err(Diffed::LOADING)
         }
     }
 
@@ -204,7 +216,7 @@ impl FileDiff {
     }
 
     pub(super) fn lay_out_again(&mut self, cx: &mut Context<Self>) {
-        self.stale = true;
+        self.comparison.invalidate();
         cx.notify();
     }
 }
@@ -219,7 +231,8 @@ impl Render for FileDiff {
         // including the Space release that ends a held dictation key, so the visible file takes focus instead.
         let draft_gone = self.draft.as_ref().is_some_and(|draft| {
             draft.editor.input.focus_handle(cx).is_focused(window)
-                && (pictured || self.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path))
+                && (pictured
+                    || self.comparison.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path))
         });
         let lines_gone = !self.shows_lines(cx)
             && self.viewer.as_ref().is_some_and(|viewer| viewer.read(cx).has_the_keyboard(window, cx));

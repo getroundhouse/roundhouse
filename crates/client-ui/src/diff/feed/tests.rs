@@ -1,10 +1,10 @@
-use code_view::{At, Between, Change, Height, Numbers, Rows, Tint};
+use code_view::{At, Between, Change, Gutter, Height, Numbers, Rows, Tint};
 use gpui_kit::px;
 use protocol::model::{CommentId, DiffSide};
 
 use super::super::layout::{Band, Fold, Row};
 use super::super::sides::Sides;
-use super::{feed, highest};
+use super::{Format, feed, highest};
 use crate::patch::{FilePatch, LineKind, parse};
 
 fn file(patch: &str) -> FilePatch {
@@ -31,7 +31,7 @@ fn one_column_has_each_line_once_with_both_numbers_its_tint_and_where_a_comment_
         Row::Band(Band::Fold(Fold { old: 4..10, new_start: 4, top: false, end: true, opens: true })),
     ];
 
-    let fed = feed(&rows, &changing_line_2(), false, Some((DiffSide::New, 1)), (3, px(40.0)));
+    let fed = feed(&rows, &changing_line_2(), Format::Unified, Some((DiffSide::New, 1)), (3, px(40.0)));
 
     let (lines, at) = &fed.columns[0];
     assert_eq!(lines.text(), "a\n\tb = 1;\n\tb = 2;\nc", "one line each, with its tab, and no ending after the last");
@@ -52,6 +52,29 @@ fn one_column_has_each_line_once_with_both_numbers_its_tint_and_where_a_comment_
 }
 
 #[test]
+fn compact_shows_one_number_per_line_and_keeps_edit_positions_as_folds_open() {
+    let file = file("--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+A\n@@ -4 +4 @@\n-d\n+D\n");
+    let sides = Sides::with_base(&file, "a\nb\nc\nd\n", None);
+    let rows = [
+        line(LineKind::Removed, Some(1), None),
+        line(LineKind::Added, None, Some(1)),
+        Row::Band(Band::Fold(Fold { old: 2..4, new_start: 2, top: false, end: false, opens: true })),
+        line(LineKind::Removed, Some(4), None),
+        line(LineKind::Added, None, Some(4)),
+    ];
+    let fed = feed(&rows, &sides, Format::Compact, None, (4, px(0.0)));
+    let beside = fed.columns[0].0.feed();
+    let signs = [Some(Change::Removed), Some(Change::Added)];
+    let numbers = vec![vec![Some(1), Some(1), Some(4), Some(4)]];
+    assert_eq!(beside.numbers, Numbers::Given(Gutter::new(numbers, signs.repeat(2), 4, px(0.0))));
+    assert!(matches!(beside.between[0].rows, Rows::Drawn { height: Height::Lines(2), .. }));
+    assert_eq!(fed.edit_rows(&file), [0, 2]);
+    let mut opened = rows.to_vec();
+    opened.splice(2..3, [line(LineKind::Same, Some(2), Some(2)), line(LineKind::Same, Some(3), Some(3))]);
+    assert_eq!(feed(&opened, &sides, Format::Compact, None, (4, px(0.0))).edit_rows(&file), [0, 4]);
+}
+
+#[test]
 fn side_by_side_a_side_with_no_line_beside_the_other_s_has_filler_rows_and_shares_the_rows_between() {
     let rows = [
         Row::Pair { old: Some(1), new: Some(1), same: true },
@@ -61,7 +84,7 @@ fn side_by_side_a_side_with_no_line_beside_the_other_s_has_filler_rows_and_share
     ];
     let sides = Sides::from_patch(&file("--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n a\n-b\n+B\n+C\n"), None);
 
-    let fed = feed(&rows, &sides, true, None, (3, px(40.0)));
+    let fed = feed(&rows, &sides, Format::Split, None, (3, px(40.0)));
 
     let [(old, old_at), (new, _)] = &fed.columns[..] else { panic!("two columns") };
     assert_eq!((old.text().as_ref(), new.text().as_ref()), ("a\nb", "a\nB\nC"));
@@ -80,7 +103,7 @@ fn a_side_with_no_lines_stands_its_one_empty_line_in_for_the_first_filler_row() 
     ];
     let sides = Sides::from_patch(&file("--- /dev/null\n+++ b/f\n@@ -0,0 +1,3 @@\n+a\n+b\n+c\n"), None);
 
-    let fed = feed(&rows, &sides, true, None, (3, px(40.0)));
+    let fed = feed(&rows, &sides, Format::Split, None, (3, px(40.0)));
 
     let (old, at) = &fed.columns[0];
     assert_eq!(old.text(), "");
@@ -103,7 +126,7 @@ fn both_sides_numbers_are_as_wide_as_the_file_s_highest_line() {
     let rows =
         [Row::Pair { old: Some(1), new: Some(1), same: true }, Row::Pair { old: Some(2), new: Some(2), same: false }];
 
-    let fed = feed(&rows, &changing_line_2(), true, None, (1_200, px(40.0)));
+    let fed = feed(&rows, &changing_line_2(), Format::Split, None, (1_200, px(40.0)));
 
     let widths: Vec<usize> = fed.columns.iter().map(|(lines, _)| digits(&lines.feed().numbers)).collect();
     assert_eq!(widths, [4, 4]);
@@ -121,8 +144,8 @@ fn a_line_is_keyed_by_its_old_number_where_it_has_one() {
     let pairs =
         [Row::Pair { old: Some(1), new: Some(1), same: true }, Row::Pair { old: Some(2), new: Some(2), same: false }];
 
-    let column = feed(&one, &changing_line_2(), false, None, (3, px(40.0)));
-    let sides = feed(&pairs, &changing_line_2(), true, None, (3, px(40.0)));
+    let column = feed(&one, &changing_line_2(), Format::Unified, None, (3, px(40.0)));
+    let sides = feed(&pairs, &changing_line_2(), Format::Split, None, (3, px(40.0)));
 
     let keys = |fed: &super::Fed, ix: usize| fed.columns[ix].0.feed().keys.clone();
     let (same, removed, added) = (keys(&column, 0)[0], keys(&column, 0)[1], keys(&column, 0)[2]);

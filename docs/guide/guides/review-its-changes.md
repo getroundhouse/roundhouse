@@ -2,6 +2,19 @@
 
 Everything a workspace changes is listed beside its chat. Read the diff, comment on the lines you'd change, and send the comments back to the agent.
 
+## On an iPhone or iPad
+
+Tap **Changes** above the composer to see what the whole workspace changed against its base. That includes work you haven't committed and work from other chats. The row appears when there are changes.
+
+- Tap a file to read its diff. To narrow the list, type part of a path in the filter. Tap a folder to fold it away. If only one file changed, it opens straight away.
+- Read down one column. A minus sign marks a line that went away, and a plus sign marks a line that was added. A stronger tint marks the words that changed. Long lines wrap.
+- Tap a count of unchanged lines for more context. The up and down arrows jump between edits in this file. The left and right arrows move between files.
+- Tap **Changes** to go back to the list, or **Chat** to pick up the conversation. Open **Changes** again from the chat to return to your place.
+
+![Reading a file's changes on an iPhone](../../spec/screens/phone/diff.png)
+
+To comment on a line or browse **All files**, use the desktop app.
+
 ## See what changed
 
 The sidebar on the right lists every file the workspace changes against its base, with the lines each adds and removes. It switches to its Changes tab by itself the first time there's something to review.

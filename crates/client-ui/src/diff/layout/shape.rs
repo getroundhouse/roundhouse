@@ -7,10 +7,10 @@ use super::super::opened::Opened;
 use crate::patch::{FilePatch, Hunk, LineKind, Unchanged};
 
 /// How many lines a fold's arrow opens at a time.
-pub(in super::super) const STEP: u32 = 20;
+pub const STEP: u32 = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in super::super) enum Row {
+pub enum Row {
     /// A line in one column: one both sides have, or one only the old or the new side has.
     Line { kind: LineKind, old: Option<u32>, new: Option<u32> },
     /// The old side's line beside the new side's, either of which can be missing, or one line both sides have.
@@ -21,7 +21,7 @@ pub(in super::super) enum Row {
 
 /// What the diff draws between its lines, across the code: a fold, a comment, or the comment being written.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in super::super) enum Band {
+pub enum Band {
     Fold(Fold),
     Comment(CommentId),
     /// The comment being written.
@@ -29,33 +29,33 @@ pub(in super::super) enum Band {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in super::super) struct Fold {
+pub struct Fold {
     /// By their numbers on the old side.
-    pub(in super::super) old: Range<u32>,
-    pub(in super::super) new_start: u32,
+    pub old: Range<u32>,
+    pub new_start: u32,
     /// Whether they're the file's first lines, so there's no change above them to open them down from.
-    pub(in super::super) top: bool,
-    pub(in super::super) end: bool,
+    pub top: bool,
+    pub end: bool,
     /// Whether they can be opened, which they can once the file as it was has been read.
-    pub(in super::super) opens: bool,
+    pub opens: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(in super::super) struct Note {
-    pub(in super::super) side: DiffSide,
-    pub(in super::super) line: u32,
-    pub(in super::super) row: Band,
+pub struct Note {
+    pub side: DiffSide,
+    pub line: u32,
+    pub row: Band,
 }
 
 pub(in super::super) struct Shape<'a> {
-    pub(in super::super) file: &'a FilePatch,
-    pub(in super::super) old: Old<'a>,
-    pub(in super::super) opened: &'a Opened,
+    pub file: &'a FilePatch,
+    pub old: Old<'a>,
+    pub opened: &'a Opened,
     /// The commit the diff is taken from, which what's opened is numbered on.
-    pub(in super::super) commit: Option<&'a CommitId>,
-    pub(in super::super) split: bool,
-    pub(in super::super) everything: bool,
-    pub(in super::super) notes: &'a [Note],
+    pub commit: Option<&'a CommitId>,
+    pub split: bool,
+    pub everything: bool,
+    pub notes: &'a [Note],
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -78,8 +78,8 @@ impl Old<'_> {
 }
 
 pub(in super::super) struct Laid {
-    pub(in super::super) rows: Vec<Row>,
-    pub(in super::super) missing: Vec<Range<u32>>,
+    pub rows: Vec<Row>,
+    pub missing: Vec<Range<u32>>,
 }
 
 pub(in super::super) fn rows(shape: &Shape<'_>) -> Laid {
@@ -184,6 +184,9 @@ impl<'a> Rows<'a> {
             (old.start == 1, length.is_some_and(|length| old.end == length.saturating_add(1)), length.is_some());
         let new_start = gap.to_new(old.start);
         self.laid_out.push(Row::Band(Band::Fold(Fold { old: old.clone(), new_start, top, end, opens })));
+        if self.notes.is_empty() {
+            return;
+        }
         for line in old {
             self.notes_on(true, line);
             self.notes_on(false, gap.to_new(line));

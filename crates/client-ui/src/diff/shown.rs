@@ -9,20 +9,23 @@ use std::sync::Arc;
 use client_core::file_text::FileText;
 use client_core::{OpenFile, Opening};
 use code_view::COLOURED_UP_TO;
-use gpui_kit::{AppContext as _, Context, SharedString, Task};
+use gpui_kit::{AppContext as _, Context, Pixels, SharedString, Task};
 use protocol::model::{CommitId, PageLine};
 
-use super::FileDiff;
+use super::Opened;
+use super::feed::{self, CommentAt, Fed, Format};
+use super::layout::{self, Note, Old, Row, Shape};
 use super::sides::{Extent, Run, Sides, Versions};
 use crate::patch::{FilePatch, Hunk};
+use crate::review::Review;
 
 type Base = (CommitId, SharedString);
 
-pub(super) struct Shown {
-    pub(super) file: FilePatch,
+pub struct Shown {
+    pub file: FilePatch,
     pub(super) sides: Arc<Sides>,
     /// `None` until enough is known to make it, without waiting for its lines to be highlighted.
-    pub(super) versions: Option<Arc<Versions>>,
+    pub versions: Option<Arc<Versions>>,
     /// `None` for a file the change adds, which wasn't there.
     base: Option<Base>,
     old: Option<(OpenFile, Task<()>)>,
@@ -36,17 +39,41 @@ pub(super) struct Shown {
 /// The sides being made, so only the newest are shown, and a diff loaded again with what they're being made from
 /// doesn't make them again.
 #[derive(Default)]
-pub(super) struct Making {
+struct Making {
     count: u64,
     from: Option<(FilePatch, Option<Base>)>,
     settled: bool,
 }
 
-impl FileDiff {
-    pub(super) fn show_file(&mut self, cx: &mut Context<Self>) {
-        self.set_in_sight(self.in_sight, cx);
-        let review = self.review.read(cx);
-        let found = self.path.as_ref().and(review.file()).filter(|file| !file.is_binary()).cloned();
+/// The view that owns the comparison and redraws when its lines arrive.
+pub trait Host: Sized + 'static {
+    fn comparison(&mut self) -> &mut Comparison;
+}
+
+#[derive(Default)]
+pub struct Comparison {
+    pub shown: Option<Shown>,
+    making: Making,
+    stale: bool,
+}
+
+impl Comparison {
+    pub fn invalidate(&mut self) {
+        self.stale = true;
+    }
+
+    pub fn needs_layout(&mut self) -> bool {
+        std::mem::take(&mut self.stale)
+    }
+
+    fn lay_out_again<T: Host>(&mut self, cx: &mut Context<T>) {
+        self.invalidate();
+        cx.notify();
+    }
+
+    pub fn show_file<T: Host>(&mut self, review: &gpui_kit::Entity<Review>, showing: bool, cx: &mut Context<T>) {
+        let review = review.read(cx);
+        let found = review.file().filter(|file| showing && !file.is_binary()).cloned();
         let Some(file) = found else {
             self.making = Making { count: self.making.count + 1, from: None, settled: false };
             self.shown = None;
@@ -81,7 +108,7 @@ impl FileDiff {
         self.make_sides(file, cx);
     }
 
-    fn make_sides(&mut self, file: FilePatch, cx: &mut Context<Self>) {
+    fn make_sides<T: Host>(&mut self, file: FilePatch, cx: &mut Context<T>) {
         let Some(shown) = self.shown.as_ref() else { return };
         let old = shown.old.as_ref().map(|(old, _)| old.read(Opening::clone));
         let settled = !matches!(old, Some(Opening::Opening));
@@ -102,6 +129,7 @@ impl FileDiff {
             });
             let (file, sides) = making.await;
             let _ = this.update(cx, |t, cx| {
+                let t = t.comparison();
                 if make == t.making.count {
                     t.making.from = None;
                     t.making.settled = false;
@@ -112,7 +140,7 @@ impl FileDiff {
         .detach();
     }
 
-    fn made(&mut self, file: FilePatch, mut sides: Sides, settled: bool, cx: &mut Context<Self>) {
+    fn made<T: Host>(&mut self, file: FilePatch, mut sides: Sides, settled: bool, cx: &mut Context<T>) {
         let Some(shown) = self.shown.as_mut() else { return };
         if matches!(sides.extent, Extent::InPart(_)) {
             for run in shown.runs.values() {
@@ -124,7 +152,7 @@ impl FileDiff {
         self.old_changed(cx);
     }
 
-    fn old_changed(&mut self, cx: &mut Context<Self>) {
+    fn old_changed<T: Host>(&mut self, cx: &mut Context<T>) {
         let Some(shown) = self.shown.as_mut() else { return };
         let Some(opening) = shown.old.as_ref().map(|(old, _)| old.read(Opening::clone)) else { return };
         let text = match opening {
@@ -170,7 +198,7 @@ impl FileDiff {
         }
     }
 
-    fn colour_pages(&mut self, text: &FileText, cx: &mut Context<Self>) {
+    fn colour_pages<T: Host>(&mut self, text: &FileText, cx: &mut Context<T>) {
         let Some(shown) = self.shown.as_mut() else { return };
         let new: Vec<(u32, Range<u32>, Vec<PageLine>)> = text
             .pages()
@@ -191,12 +219,12 @@ impl FileDiff {
                 new.into_iter().map(coloured).collect::<Vec<_>>()
             });
             let runs = colouring.await;
-            let _ = this.update(cx, |t, cx| t.coloured(base.as_ref(), runs, cx));
+            let _ = this.update(cx, |t, cx| t.comparison().coloured(base.as_ref(), runs, cx));
         })
         .detach();
     }
 
-    fn coloured(&mut self, base: Option<&Base>, runs: Vec<(u32, Run)>, cx: &mut Context<Self>) {
+    fn coloured<T: Host>(&mut self, base: Option<&Base>, runs: Vec<(u32, Run)>, cx: &mut Context<T>) {
         let Some(shown) = self.shown.as_mut().filter(|shown| shown.base.as_ref() == base) else { return };
         let in_part = matches!(shown.sides.extent, Extent::InPart(_));
         for (index, run) in runs {
@@ -209,23 +237,10 @@ impl FileDiff {
         self.lay_out_again(cx);
     }
 
-    /// They show once their pages have come and been coloured.
-    pub(super) fn read_lines(&mut self, missing: &[Range<u32>]) {
-        let Some(shown) = self.shown.as_ref().filter(|shown| matches!(shown.sides.extent, Extent::InPart(_))) else {
-            return;
-        };
-        if let Some((old, _)) = &shown.old
-            && !missing.is_empty()
-        {
-            old.want(missing);
-        }
-    }
-
-    /// Whether the file shows as it will: in colour, with the file as it was if that could be opened, and with no
-    /// lines still being made for the rows laid out last.
+    /// The sides are in colour, with the file as it was if that could be opened.
     pub fn is_ready(&self) -> bool {
         let settled = self.shown.as_ref().is_some_and(|shown| shown.settled);
-        self.making.from.is_none() && settled && self.feeding.is_none()
+        self.making.from.is_none() && settled
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -236,12 +251,48 @@ impl FileDiff {
 }
 
 impl Shown {
-    fn plain(file: FilePatch, base: Option<Base>, old: Option<OpenFile>, cx: &mut Context<FileDiff>) -> Self {
+    /// Lay out one file in the chosen format. The host can use the rows right away and build
+    /// their code and line numbers off the main thread.
+    pub fn layout(
+        &self,
+        opened: &Opened,
+        format: Format,
+        everything: bool,
+        notes: &[Note],
+        marked: CommentAt,
+        gutter: Pixels,
+    ) -> (Arc<[Row]>, impl Future<Output = Fed> + Send + use<>) {
+        let sides = self.sides.clone();
+        let known = sides.known().unwrap_or_default();
+        let old = match sides.extent {
+            Extent::Hunks => Old::Hunks,
+            Extent::Whole(lines) => Old::Whole(lines),
+            Extent::InPart(lines) => Old::InPart { lines, known: &known },
+        };
+        let commit = self.base.as_ref().map(|(commit, _)| commit);
+        let split = format == Format::Split;
+        let laid = layout::rows(&Shape { file: &self.file, old, opened, commit, split, everything, notes });
+        if let Some((old, _)) = &self.old
+            && !laid.missing.is_empty()
+        {
+            old.want(&laid.missing);
+        }
+        let rows: Arc<[Row]> = laid.rows.into();
+        let highest = feed::highest(&self.file, sides.extent.lines());
+        (rows.clone(), async move { feed::feed(&rows, &sides, format, marked, (highest, gutter)) })
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn new_line(&self, number: u32) -> Option<SharedString> {
+        Some(self.sides.new.line(number)?.text.clone())
+    }
+
+    fn plain<T: Host>(file: FilePatch, base: Option<Base>, old: Option<OpenFile>, cx: &mut Context<T>) -> Self {
         let old = old.map(|old| {
             let changed = old.changed().clone();
             let hearing = cx.spawn(async move |this, cx| {
                 while changed.recv_async().await.is_ok() {
-                    if this.update(cx, FileDiff::old_changed).is_err() {
+                    if this.update(cx, |t, cx| t.comparison().old_changed(cx)).is_err() {
                         return;
                     }
                 }
@@ -274,7 +325,7 @@ impl Shown {
         true
     }
 
-    pub(super) fn old_opened(&self) -> bool {
+    pub fn old_opened(&self) -> bool {
         self.old.as_ref().is_none_or(|(old, _)| old.read(|opening| !matches!(opening, Opening::Opening)))
     }
 }

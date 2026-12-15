@@ -27,6 +27,21 @@ pub enum Diffed<'a> {
     NameNotUtf8,
 }
 
+impl<'a> Diffed<'a> {
+    pub const LOADING: &str = "Loading…";
+
+    /// The patch or what to show in its place.
+    pub fn patch(self) -> Result<&'a FilePatch, &'static str> {
+        match self {
+            Self::Patch(file) => Ok(file),
+            Self::Loading => Err(Self::LOADING),
+            Self::Unchanged => Err("This file has no changes now"),
+            Self::Failed => Err("Couldn't read this file's changes"),
+            Self::NameNotUtf8 => Err("This file's name isn't valid UTF-8, so its changes can't be shown"),
+        }
+    }
+}
+
 impl Review {
     /// One that hasn't been read couldn't be while the worktree can't be read, since nothing is.
     pub fn diffed(&self) -> Diffed<'_> {
@@ -48,10 +63,7 @@ impl Review {
 
     /// `None` once it no longer changes anything, and until it's read.
     pub fn file(&self) -> Option<&FilePatch> {
-        match self.diffed() {
-            Diffed::Patch(found) => Some(found),
-            Diffed::Loading | Diffed::Unchanged | Diffed::Failed | Diffed::NameNotUtf8 => None,
-        }
+        self.diffed().patch().ok()
     }
 
     pub fn file_against(&self) -> Option<(&FilePatch, &CommitId)> {

@@ -8,13 +8,9 @@ pub use view::DiffView;
 mod annotations;
 mod draft;
 mod draw;
-mod feed;
+use client_ui::diff::{feed, layout};
 mod feeding;
-mod layout;
-mod opened;
 mod rendered;
-mod shown;
-mod sides;
 mod view;
 mod viewer;
 
