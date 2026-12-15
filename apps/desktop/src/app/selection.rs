@@ -1,8 +1,8 @@
-//! One type holds the workspace showing and the history, so nothing can show a workspace without the history knowing.
+//! The palette remembers every workspace the window leaves. Only navigation changes Back and Forward.
 
 use protocol::model::WorkspaceId;
 
-/// The most workspaces back and forward each keep, so a long day's history doesn't grow without end.
+/// Limit each list so a long day's history doesn't grow without end.
 const KEPT: usize = 100;
 
 #[derive(Debug, Default)]
@@ -24,13 +24,16 @@ impl Selection {
         self.showing.as_ref()
     }
 
+    /// Each workspace once, most recently left last.
     pub(super) fn recent(&self) -> &[WorkspaceId] {
         &self.recent
     }
 
-    fn left(recent: &mut Vec<WorkspaceId>, from: &WorkspaceId) {
-        recent.retain(|id| id != from);
-        push(recent, from.clone());
+    fn show(&mut self, to: Option<WorkspaceId>) {
+        if let Some(left) = std::mem::replace(&mut self.showing, to) {
+            self.recent.retain(|id| id != &left);
+            push(&mut self.recent, left);
+        }
     }
 
     /// What Back had come back from is forgotten, as a browser forgets it once a link is followed.
@@ -38,16 +41,18 @@ impl Selection {
         if self.showing.as_ref() == Some(&to) {
             return;
         }
-        if let Some(from) = self.showing.replace(to) {
-            Self::left(&mut self.recent, &from);
-            push(&mut self.back, from);
+        if let Some(from) = &self.showing {
+            push(&mut self.back, from.clone());
         }
         self.forward.clear();
+        self.show(Some(to));
     }
 
-    /// Nobody chose it, so Back doesn't come back from it.
+    /// An automatic switch leaves Back and Forward where they were.
     pub(crate) fn fall_back(&mut self, to: Option<WorkspaceId>) {
-        self.showing = to;
+        if self.showing != to {
+            self.show(to);
+        }
     }
 
     /// Those passed over are forgotten, as they can't be shown, such as one archived since.
@@ -58,10 +63,10 @@ impl Selection {
         };
         while let Some(id) = from.pop() {
             if can_go_to(&id, self.showing.as_ref(), &can_show) {
-                if let Some(left) = self.showing.replace(id) {
-                    Self::left(&mut self.recent, &left);
-                    push(to, left);
+                if let Some(left) = &self.showing {
+                    push(to, left.clone());
                 }
+                self.show(Some(id));
                 return true;
             }
         }
@@ -144,18 +149,34 @@ mod tests {
     fn choosing_the_workspace_selected_isnt_a_step() {
         let mut selection = chosen(&["a", "b", "b"]);
 
+        assert_eq!(selection.recent(), [id("a")]);
         assert_eq!(went(&mut selection, Way::Back), Some(id("a")));
         assert_eq!(went(&mut selection, Way::Back), None);
     }
 
     #[test]
-    fn falling_back_isnt_a_step() {
-        let mut selection = chosen(&["a", "b"]);
+    fn falling_back_remembers_the_workspace_left_without_changing_back_or_forward() {
+        let mut selection = chosen(&["a", "b", "c"]);
+        went(&mut selection, Way::Back);
 
-        selection.fall_back(Some(id("c")));
+        selection.fall_back(Some(id("d")));
 
-        assert_eq!(went(&mut selection, Way::Back), Some(id("a")), "to a, as c wasn't chosen");
-        assert!(selection.can_go(Way::Forward, |_| true), "and forward to c");
+        assert_eq!(selection.recent(), [id("a"), id("c"), id("b")]);
+        assert_eq!(went(&mut selection, Way::Back), Some(id("a")));
+        assert_eq!(went(&mut selection, Way::Forward), Some(id("d")));
+        assert_eq!(went(&mut selection, Way::Forward), Some(id("c")));
+    }
+
+    #[test]
+    fn leaving_the_last_workspace_remembers_it_even_with_nothing_to_show() {
+        let mut selection = Selection::default();
+        selection.fall_back(Some(id("a")));
+        selection.fall_back(Some(id("a")));
+        assert!(selection.recent().is_empty());
+
+        selection.fall_back(None);
+
+        assert_eq!(selection.recent(), [id("a")]);
     }
 
     #[test]

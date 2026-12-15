@@ -46,7 +46,9 @@ Archiving either finishes or leaves the worktree as it was. If it can't move the
 
 ## Find an archived workspace
 
-Press `Cmd-K` and [search for the workspace](search.md) to read its chats while it stays archived. Choose **Only archived** to narrow the results.
+If you just archived the workspace you were in, press `Cmd-K` and then Enter to read its chats. It stays archived.
+
+To find another archived workspace, press `Cmd-K` and [search for it](search.md). Choose **Only archived** to narrow the results.
 
 Home includes archived workspaces by default. Click an archived workspace’s row to read its chats. The workspace stays archived. Choose **Only archived** to see just those workspaces, or **Showing all** at the top of the menu to see them alongside active ones.
 
