@@ -59,10 +59,13 @@ fn show_card(ui: &mut Ui<'_>) {
 }
 
 #[gpui_kit::test]
-fn the_two_copy_buttons_copy_the_numbered_name_and_the_whole_path_even_with_a_title(cx: &mut TestAppContext) {
+fn the_card_copies_the_numbered_name_the_whole_path_and_the_workspace_link_even_with_a_title(cx: &mut TestAppContext) {
     let (hub, chat) = station_hub();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     show_card(&mut ui);
+    let link = protocol::link::Link::Workspace(ui.view().selected().unwrap().clone());
+    ui.click("copy-workspace-link");
+    assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()), Some(link.to_string()));
     ui.hover("workspace-name-row");
     ui.click("copy-workspace-name");
     assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("sants-4"));

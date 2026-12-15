@@ -123,7 +123,8 @@ impl Chip {
         self
     }
 
-    pub(super) fn name(&self) -> SharedString {
+    /// The name shown on the chip, also used when a containing control reads it out.
+    pub fn name(&self) -> SharedString {
         if let Some(label) = &self.label {
             return label.clone();
         }

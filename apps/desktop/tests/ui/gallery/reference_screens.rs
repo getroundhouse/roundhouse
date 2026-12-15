@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use gpui_kit::px;
 use look::Region;
 use protocol::model::{
     About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, PrState, ProposalId,
@@ -9,7 +10,7 @@ use protocol::model::{
 use spec_screens::chats;
 use test_hub::{NOW_MS, TestHub};
 
-use super::frame::{Frame, PROPOSAL, Part};
+use super::frame::{COMPOSER, Frame, PROPOSAL, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::chat_world;
@@ -191,6 +192,18 @@ const CARD_AND_MENU: Frame = Frame::Transcript(&[Part::Region(Region::ReferenceC
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "roundhouse-links", hub: Some(links), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "roundhouse-links-composer",
+        hub: Some(links),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type(
+                "In roundhouse://project/repo-1, compare roundhouse://workspace/ws-2 and roundhouse://chat/chat-6 with roundhouse://proposal/signals.",
+            ),
+        ],
+    },
     Screen { name: "reply-file-chip", hub: Some(file_link), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen { name: "references", hub: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {

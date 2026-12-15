@@ -27,6 +27,7 @@ impl WorkspaceMenu {
     /// Archiving goes apart and last, as a row that removes something does. A new title needs one to replace, which the
     /// first prompt gives.
     pub fn of(self, workspace: &Workspace) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
+        let id = workspace.id.clone();
         let WorkspaceMenu { marking, rename, retitle, archive, retitling, archiving } = self;
         let going = doing(workspace.status).is_some();
         let cant_retitle = going || retitling || workspace.title.is_none();
@@ -36,6 +37,14 @@ impl WorkspaceMenu {
             let (retitle, archive) = (retitle.clone(), archive.clone());
             let regenerate = look::menu_row("Regenerate title").icon(IconName::PencilSparkles).off(cant_retitle);
             let menu = shared(menu, window, cx).row(regenerate.on_choose(move |window, cx| retitle(window, cx)));
+            let menu = match look::Reach::of(window) {
+                look::Reach::Desk => {
+                    let id = id.clone();
+                    let copy = look::menu_row("Copy link").icon(IconName::Link).copies();
+                    menu.row(copy.on_choose(move |_, cx| crate::references::prompt_links::copy_workspace(&id, cx)))
+                }
+                look::Reach::Handheld => menu,
+            };
             let row = look::menu_row("Archive").icon(IconName::Archive).removes().off(cant_archive);
             menu.separator().row(row.on_choose(move |window, cx| archive(window, cx)))
         }

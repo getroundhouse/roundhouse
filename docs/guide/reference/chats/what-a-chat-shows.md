@@ -241,7 +241,7 @@ A link to a folder opens it in All files, at the top of the list, and leaves the
 
 Click a project name to show it in the sidebar. Roundhouse expands the project and leaves your chat open. On iPhone, tap the name to go to the project in the workspace list.
 
-Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works.
+Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works. On desktop, paste a Roundhouse link to a project, [workspace](../../guides/link-to-a-workspace.md), chat or proposal into the composer to see its name there too. If you type the address, a space after it finishes the link. The agent gets the full address.
 
 Click a proposal’s title to open it in its chat. The icon is blue while the proposal waits for you and gray once you’ve answered. A line through the title means the agent withdrew it.
 

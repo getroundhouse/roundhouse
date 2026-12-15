@@ -195,11 +195,7 @@ impl WorkspacePane {
                 if t.active.as_ref() != Some(&chat) || *t.composer.read(cx).text() == text {
                     return;
                 }
-                let end = text.len();
-                t.composer.update(cx, |c, cx| {
-                    c.set_value(text, window, cx);
-                    c.set_selected_range(end..end, cx);
-                });
+                t.set_composer(text.len(), text, window, cx);
             });
         } else {
             // One whose files are still coming back stays, so the chat still shows it has something.

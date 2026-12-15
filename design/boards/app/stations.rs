@@ -9,7 +9,7 @@ pub fn stations() -> Board {
             says("The train appears only for a matching station. A numbered name such as sants-4 still matches Barcelona Sants."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("Train at the far right").of([frame("train", client_ui::on_boards::workspace_popover(WorkspaceView::Station))]),
-                part("Hover over the train").of([screen("workspace-card-station-name").id("revealed").cut(16, 35, 380, 146)]),
+                part("Hover over the train").of([screen("workspace-card-station-name").id("revealed").cut(16, 35, 380, 195)]),
                 part("No matching station").of([frame("custom", client_ui::on_boards::workspace_popover(WorkspaceView::Custom))]),
             ]),
             part("Motion").width(1204).of([says(

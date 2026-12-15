@@ -1,8 +1,12 @@
-use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, RenderOnce, Styled as _, Window, div, px};
+use gpui_kit::component::v_flex;
+use gpui_kit::{AnyElement, AnyView, App, Div, IntoElement, ParentElement, RenderOnce, Styled as _, Window, div, px};
+use look::Space;
 use look::on_boards::Undecided;
 
 use crate::stations::train;
 use crate::{Station, WorkspaceDetails};
+
+const ID: &str = "0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00";
 
 #[derive(Clone, Copy)]
 pub enum WorkspaceView {
@@ -12,9 +16,10 @@ pub enum WorkspaceView {
     Missing,
 }
 
-pub fn workspace_popover(view: WorkspaceView) -> Undecided {
-    Undecided::new(move |window, cx| {
+impl WorkspaceView {
+    fn details(self) -> WorkspaceDetails {
         let mut details = WorkspaceDetails {
+            id: ID.into(),
             name: "sants-4".into(),
             path: Some("/Users/developer/roundhouse/workspaces/roundhouse/sants-4".into()),
             version: None,
@@ -22,7 +27,7 @@ pub fn workspace_popover(view: WorkspaceView) -> Undecided {
             runs_on: "This Mac".into(),
             ports: Some("4030–4039".into()),
         };
-        match view {
+        match self {
             WorkspaceView::Station => {}
             WorkspaceView::Custom => {
                 details.name = "login".into();
@@ -37,8 +42,27 @@ pub fn workspace_popover(view: WorkspaceView) -> Undecided {
                 details.ports = None;
             }
         }
+        details
+    }
+}
+
+pub fn workspace_popover(view: WorkspaceView) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let details = view.details();
         let station = Station::for_workspace(&details.name).map(|station| train(station, 0.0, window));
         details.card([], station, window, cx).into_any_element()
+    })
+}
+
+type ShowTip = fn(&'static str, Option<&'static str>, &mut Window, &mut App) -> AnyView;
+
+pub fn workspace_link_hover(show: ShowTip) -> Undecided {
+    Undecided::new(move |window, cx| {
+        v_flex()
+            .items_end()
+            .child(workspace_popover(WorkspaceView::Station))
+            .child(div().pr(Space::Medium).child(show(ID, None, window, cx)))
+            .into_any_element()
     })
 }
 

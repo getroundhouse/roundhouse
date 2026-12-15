@@ -84,10 +84,14 @@ impl<W: Waiter> References<W> {
     }
 
     pub fn inline(&self, link: &Link, words: &str, id: ElementId, drawer: W, cx: &mut App) -> Option<look::Chip> {
+        self.local(link, drawer, cx).map(|chip| chip.draw(link, words, Some(id)))
+    }
+
+    pub(super) fn local(&self, link: &Link, drawer: W, cx: &mut App) -> Option<Resolved> {
         let resolved = self.snapshot().and_then(|records| Resolved::read(&records, link));
         let chip = self.0.known.lock().local.drawn(link, drawer, resolved);
         self.drawing(cx);
-        chip.map(|chip| chip.draw(id, words))
+        chip
     }
 
     pub fn open(&self, link: &Link, cx: &mut App) {

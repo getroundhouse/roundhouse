@@ -5,9 +5,7 @@ use protocol::model::WorkspaceId;
 
 use crate::workspace_pane::{PaneEvent, WorkspacePane};
 
-/// What's known of the pull requests the chat's queue names, as its transcript knows those it names, which draws the
-/// pane again when the hub's word on one changes. Each is in sight while it's drawn, since the queue is drawn only
-/// while the chat is shown.
+/// The composer and its queue redraw together when the hub answers about a proposal or a pull request.
 pub(in crate::workspace_pane) fn references(
     workspace: WorkspaceId,
     records: &RecordsFeed,

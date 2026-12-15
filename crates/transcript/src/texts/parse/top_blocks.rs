@@ -47,10 +47,10 @@ pub(crate) fn top_blocks_and_items(source: &str) -> Vec<TopBlock> {
 fn leaves_of(block: &BlockNode, from: usize) -> (Vec<super::Leaf>, Option<TopTable>) {
     let mut leaves = Vec::new();
     let BlockNode::Table(table) = block else {
-        keyed(block.clone(), &mut leaves);
+        keyed(block.clone(), &mut leaves, None);
         return (leaves, None);
     };
-    let rows = TableCell::of(table, keyed_table(table, &mut leaves).1, from);
+    let rows = TableCell::of(table, keyed_table(table, &mut leaves, None).1, from);
     (leaves, Some(TopTable { rows, aligns: table.column_aligns().to_vec() }))
 }
 

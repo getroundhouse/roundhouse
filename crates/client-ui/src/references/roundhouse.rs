@@ -1,5 +1,5 @@
 use client_core::records::Snapshot;
-use gpui_kit::ElementId;
+use gpui_kit::{ElementId, SharedString};
 use protocol::client::listed::ProposalStanding;
 use protocol::link::Link;
 use protocol::model::{ProjectId, SessionId, WorkspaceId};
@@ -47,15 +47,29 @@ impl Resolved {
         Some(chip.map_or(Self::Missing("This link leads nowhere on this hub"), Self::ChatOrWorkspace))
     }
 
-    pub(super) fn draw(self, id: ElementId, words: &str) -> look::Chip {
+    /// The transcript can explain a missing destination on hover. The composer owns its tokens’ interactions.
+    pub(super) fn draw(self, link: &Link, words: &str, id: Option<ElementId>) -> look::Chip {
         match self {
             Self::Project { name, .. } => {
-                let name = gpui_kit::SharedString::from(name);
+                let name = SharedString::from(name);
                 look::chip(look::ChipKind::Folder, look::ChipSize::Small, name.clone()).label(name)
             }
             Self::ChatOrWorkspace(chip) => chip.inline(),
             Self::Proposal { proposal, standing, .. } => look::proposal_chip(standing, proposal.title),
-            Self::Missing(why) => look::unresolved_chip(look::ChipSize::Small, words.to_owned()).unresolved(id, why),
+            Self::Missing(why) => {
+                let label = if Link::uses_scheme(words) {
+                    match link {
+                        Link::Project(_) => "Project not found",
+                        Link::Workspace(_) => "Workspace not found",
+                        Link::Session(_) => "Chat not found",
+                        Link::Proposal(_) => "Proposal not found",
+                    }
+                } else {
+                    words
+                };
+                let chip = look::unresolved_chip(look::ChipSize::Small, label.to_owned());
+                if let Some(id) = id { chip.unresolved(id, why) } else { chip }
+            }
         }
     }
 

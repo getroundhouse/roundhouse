@@ -245,11 +245,7 @@ impl WorkspacePane {
         self.with_window(cx, move |t, window, cx| {
             let typed = t.composer.read(cx).text().to_string();
             let joined = if typed.trim().is_empty() { text } else { format!("{}\n{text}", typed.trim_end()) };
-            let end = joined.len();
-            t.composer.update(cx, |c, cx| {
-                c.set_value(joined, window, cx);
-                c.set_selected_range(end..end, cx);
-            });
+            t.set_composer(joined.len(), joined, window, cx);
             t.keep_typed(true, cx);
         });
     }

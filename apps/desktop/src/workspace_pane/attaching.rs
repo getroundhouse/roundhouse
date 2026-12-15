@@ -121,7 +121,7 @@ impl WorkspacePane {
             // Setting the composer needs the window.
             self.with_window(cx, move |t, window, cx| {
                 let text = joined(text, &t.composer.read(cx).text().to_string());
-                t.composer.update(cx, |c, cx| c.set_value(text, window, cx));
+                t.set_composer(0, text, window, cx);
                 t.keep_typed(true, cx);
             });
         } else {
