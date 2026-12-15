@@ -288,7 +288,7 @@ jobs:
           cache-name: test-linux-arm64-runs-on-arm64-16
       # The tests make commits.
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
       # Main builds over the previous warm tree and prunes unused build units before saving, so target/ stays bounded
