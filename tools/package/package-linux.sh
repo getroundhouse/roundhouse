@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Packages the binaries `tools/build.sh --package` built on Linux as Roundhouse's AppImage and update package, with
 # Velopack's `vpk`, and the hub's archive. The AppImage holds ONNX Runtime beside the app, from
-# `tools/onnxruntime-fetch.sh`. Runs on Linux, and needs `curl`, `jq`, `unzip`, `readelf`, the .NET SDK 8, 9 or 10,
-# which runs `vpk`, and Ubuntu's `squashfs-tools`. It also makes an archive of each provider
+# `tools/onnxruntime-fetch.sh`. Runs on Linux, and needs `curl`, `jq`, `unzip`, `readelf`, the .NET SDK for `vpk`
+# and Ubuntu's `squashfs-tools`. It also makes an archive of each provider
 # `tools/build.sh --providers` built, which needs only `jq` and `readelf`.
 #
 #   tools/package/package-linux.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
@@ -99,8 +99,7 @@ check() {
 
 package() {
   local out=$1 prebuilt=$2
-  refuse_vpk_variables
-  dotnet_tools
+  prepare_vpk
   command -v mksquashfs > /dev/null \
     || die "vpk makes the AppImage with mksquashfs, such as from \`apt install squashfs-tools\`"
   VERSION="$(version)"

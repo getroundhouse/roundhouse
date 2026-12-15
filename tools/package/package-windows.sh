@@ -3,7 +3,7 @@
 # Velopack's `vpk`, unsigned. They hold ONNX Runtime beside the app, from `tools/onnxruntime-fetch.sh`, and Setup
 # installs Microsoft's Visual C++ runtime first wherever it's missing, as
 # `docs/decisions/windows-installs-visual-cpp-runtime.md` says. Runs on a Mac or on Linux, and needs `curl`, `jq`,
-# `unzip`, Python 3 and the .NET SDK 8, 9 or 10, which runs `vpk`.
+# `unzip`, Python 3 and the .NET SDK for `vpk`.
 #
 #   tools/package/package-windows.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
 #   tools/package/package-windows.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
@@ -69,8 +69,7 @@ check() {
 
 package() {
   local out=$1 prebuilt=$2
-  refuse_vpk_variables
-  dotnet_tools
+  prepare_vpk
   VERSION="$(version)"
   stamp no package
   mkdir -p "$out/releases"

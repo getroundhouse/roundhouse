@@ -324,27 +324,6 @@
       dependencyDashboardApproval: true,
     },
     {
-      description: 'The .NET SDK the jobs that package install names only its major and minor, so it takes their patches itself.',
-      matchDepNames: [
-        'dotnet-sdk',
-      ],
-      matchUpdateTypes: [
-        'minor',
-        'patch',
-      ],
-      enabled: false,
-    },
-    {
-      description: 'vpk has to run on the .NET SDK, and a new major has stopped it before, so one waits for approval.',
-      matchDepNames: [
-        'dotnet-sdk',
-      ],
-      matchUpdateTypes: [
-        'major',
-      ],
-      dependencyDashboardApproval: true,
-    },
-    {
       description: "The relay's image in infra/relay/iroh-relay.container, which reaches the relay only when someone applies infra/.",
       matchPackageNames: [
         'docker.io/n0computer/iroh-relay',

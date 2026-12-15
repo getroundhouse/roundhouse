@@ -13,22 +13,13 @@ dotnet_here() {
   (cd "$HERE" && DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_NUGET_SIGNATURE_VERIFICATION=true dotnet "$@")
 }
 
-dotnet_tools() {
-  local sdk
-  command -v dotnet > /dev/null || die "vpk needs the .NET SDK 8, 9 or 10, such as from \`brew install dotnet\`"
-  sdk="$(dotnet_here --version)"
-  case "${sdk%%.*}" in
-    8 | 9 | 10) ;;
-    *) die "vpk needs the .NET SDK 8, 9 or 10, and dotnet runs $sdk" ;;
-  esac
-  dotnet_here tool restore > /dev/null
-}
-
-# vpk also reads each option from a VPK_ variable, which would override the script that runs it.
-refuse_vpk_variables() {
+prepare_vpk() {
+  # vpk also reads each option from a VPK_ variable, which would override the script that runs it.
   local vpk_vars
   vpk_vars="$(compgen -e | grep '^VPK_' || true)"
   [ -z "$vpk_vars" ] || die "unset $(echo "$vpk_vars" | tr '\n' ' ')first, since vpk would take them over this script"
+  command -v dotnet > /dev/null || die "vpk needs the .NET SDK"
+  dotnet_here tool restore >&2
 }
 
 # vpk refuses a version that isn't newer than every one in the feed, but only after a build, so this stops before it.

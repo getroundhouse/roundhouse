@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packages this checkout as Roundhouse.app with Velopack's `vpk`: the portable zip, the update package and feed, and
 # the hub's archive. Unsigned unless it's given an identity. macOS on Apple silicon only, and needs `jq` and the .NET
-# SDK 8, 9 or 10, which runs `vpk`. It also makes an archive of each provider `tools/build.sh --providers` built, which
+# SDK for `vpk`. It also makes an archive of each provider `tools/build.sh --providers` built, which
 # needs only `jq`.
 #
 #   tools/package/package.sh                  Package this commit, unsigned
@@ -189,8 +189,7 @@ check_hub() {
 
 package() {
   local allow_dirty=$1 out=$2 prebuilt=$3 sign=$4 keychain=$5 notary=$6 signing=() signed notarized hub
-  refuse_vpk_variables
-  dotnet_tools
+  prepare_vpk
   VERSION="$(version)"
   stamp "$allow_dirty" package
   mkdir -p "$out/releases"
