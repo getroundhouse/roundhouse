@@ -78,7 +78,8 @@ Each call is a line: what it is, and what it's about. Click it to open it.
 ![Browser calls, each saying what it did, and one that failed saying why](../../../spec/screens/tool-browser.png)
 
 - **Hovering an edit shows its diff,** without opening it.
-- **An opened call's text is selected with the rest of the chat,** such as a command and what it printed, what went wrong, and a question and its answer. So a drag from one reply into the next takes in a call opened between them, and `Cmd-A` takes in every opened call. A tool's input, a file's numbered lines, a diff, a search's matching lines, a web search's pages, what a fetch asked, what you told the agent when you denied a call, and output over 16 KB aren't selected.
+- **You can select text in an opened call,** such as a URL in a tool's JSON input, a command and what it printed, what went wrong, or a question and its answer. Dragging from one reply into the next includes the calls open between them. `Cmd-A` includes every open call.
+  Selection skips a file's numbered lines, a diff, a search's matching lines, a web search's pages, what a fetch asked, what you told the agent when you denied a call, and output over 16 KB.
 - **A command has a button that copies all of it,** to run elsewhere.
 - **An image a call sent back, such as one it read, opens with a click,** as big as it is, up to what fits in the window, and [zooms and moves](#an-opened-image) there. Escape or a click closes it.
 
