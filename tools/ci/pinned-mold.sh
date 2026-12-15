@@ -18,11 +18,7 @@ case "$(uname -s)-$arch" in
 esac
 
 bin="${1:-$HOME/.local/bin}"
-if [[ -n "${GITHUB_PATH:-}" ]]; then
-  echo "$bin" >> "$GITHUB_PATH"
-  # Cargo doesn't know to relink a cached executable when only ld.mold changes.
-  echo "MOLD_VERSION=$tag" >> "$GITHUB_ENV"
-fi
+if [[ -n "${GITHUB_PATH:-}" ]]; then echo "$bin" >> "$GITHUB_PATH"; fi
 if [[ "$("$bin/ld.mold" --version 2>/dev/null)" == "mold ${tag#v} "* ]]; then exit 0; fi
 
 mkdir -p "$bin"

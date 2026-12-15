@@ -26,6 +26,7 @@ on:
       - tools/package/**
       - tools/publish/**
       - tools/build.sh
+      - tools/ci/linux-toolchain.sh
       - tools/ci/pinned-mold.sh
       - tools/ci/pinned-zig.sh
       - tools/onnxruntime-fetch.sh
@@ -558,6 +559,8 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/zig
+      - id: toolchain
+        run: tools/ci/linux-toolchain.sh --zig
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -566,8 +569,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ env.MOLD_VERSION }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ env.MOLD_VERSION }}-
+          key: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0
