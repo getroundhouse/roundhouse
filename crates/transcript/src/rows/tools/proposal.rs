@@ -10,7 +10,8 @@ use client_core::session_log::PromptState;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement as _, Window};
 use protocol::model::{
-    Proposal, ProposalId, ResponseSummary, RevisionNumber, RevisionStanding, RevisionSummary, Seq, chosen_in_words,
+    NamedAnswer, Proposal, ProposalId, ResponseSummary, RevisionNumber, RevisionStanding, RevisionSummary, Seq,
+    chosen_in_words,
 };
 
 use super::super::Shared;
@@ -86,7 +87,7 @@ fn standing(proposal: &Proposal, revision: RevisionNumber) -> String {
     let withdrawn = newest && matches!(proposal.standing(), RevisionStanding::Withdrawn(_));
     let said = match responded(proposal, revision) {
         _ if withdrawn => format!("{} · withdrawn", asks(proposal)),
-        Some(said) => said,
+        Some((_, said)) => said,
         None if newest => format!("{} · waiting for you", asks(proposal)),
         None => format!("replaced by revision {}", revision.next()),
     };
@@ -108,24 +109,30 @@ pub fn response_line(proposal: Option<&Proposal>, revision: RevisionNumber) -> R
     let Some(proposal) = proposal else {
         return ResponseLine { verb: "Answered", title: None, said: "a proposal".to_string() };
     };
-    let summary = summary(proposal, revision);
-    let replied = matches!(summary.and_then(|summary| summary.response), Some(ResponseSummary::AnotherRound { .. }));
-    let said = responded(proposal, revision).unwrap_or_default();
+    let (verb, said) = responded(proposal, revision).unwrap_or_else(|| ("Answered", String::new()));
     let said = if proposal.revised() { format!("{said}, in revision {revision}") } else { said };
-    let verb = if replied { "Replied" } else { "Answered" };
     ResponseLine { verb, title: Some(proposal.current.proposed.title.trim().to_string()), said }
 }
 
-/// What was chosen, and whether a note went with it, or that they asked for another round.
-fn responded(proposal: &Proposal, revision: RevisionNumber) -> Option<String> {
-    Some(match summary(proposal, revision)?.response? {
-        ResponseSummary::Chose { chosen, note, .. } => {
-            let chosen = format!("Chose {}", chosen_in_words(&chosen));
-            if note.is_empty() { chosen } else { format!("{chosen} · with a note") }
+/// The call and its reply in the chat use the same description.
+fn responded(proposal: &Proposal, revision: RevisionNumber) -> Option<(&'static str, String)> {
+    let (said, note) = match summary(proposal, revision)?.response? {
+        ResponseSummary::Chose { chosen, note, .. } => (format!("Chose {}", chosen_in_words(&chosen)), note),
+        ResponseSummary::Replied { answers, note, .. } => {
+            let count = answers.iter().filter(|answer| answer.answered()).count();
+            let said = match answers.as_slice() {
+                [NamedAnswer::Chosen(choice)] => format!("Chose {}, {}", choice.letter, choice.label),
+                [NamedAnswer::Written { .. }] => "Written answer".to_string(),
+                _ if count == 0 => return Some(("Replied", "Note only".to_string())),
+                _ => format!("{count} of {} questions", answers.len()),
+            };
+            (said, note)
         }
-        ResponseSummary::AnotherRound { .. } => "Another round, with a note".to_string(),
-        ResponseSummary::Unknown => "Responded".to_string(),
-    })
+        ResponseSummary::AnotherRound { .. } => return Some(("Replied", "Another round, with a note".to_string())),
+        ResponseSummary::Unknown => return Some(("Answered", "Responded".to_string())),
+    };
+    let said = if note.is_empty() { said } else { format!("{said} · with a note") };
+    Some(("Answered", said))
 }
 
 /// The newest from the record in full, and an earlier one from its summary.

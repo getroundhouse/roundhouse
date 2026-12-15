@@ -124,3 +124,71 @@ fn an_answer_kept_before_the_agent_revised_isnt_carried_on(cx: &mut TestAppConte
     assert_eq!(view.read_with(cx, |view, _| view.proposal().current.number), RevisionNumber(2));
     assert!(!view.read_with(cx, ProposalView::has_unsent));
 }
+
+#[test]
+fn the_same_heading_cant_move_a_choice_to_another_question() {
+    let mut from = protocol::fixtures::proposal("p").current.proposed;
+    let questions = &mut from.questions;
+    let mut other = questions[0].clone();
+    other.text = "When does it update?".into();
+    questions.push(other);
+    let chosen = [Some(OptionPlace(1)), None];
+    assert_eq!(carried(&chosen, &from, &from), chosen);
+
+    let mut to = from.clone();
+    to.questions.reverse();
+    assert_eq!(carried(&chosen, &from, &to), [None, None]);
+}
+
+#[gpui_kit::test]
+fn a_written_answer_follows_its_question_but_never_guesses_between_two_copies(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    use protocol::model::ProposalPart;
+
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        look::apply(look::Combination::COMPUTER, cx);
+    });
+    let (hub, _heard) = super::support::stand_in(Hub::Waits, cx);
+    let first = protocol::fixtures::proposal("p");
+    let mut second = first.clone();
+    second.current.number = RevisionNumber(2);
+    let questions = &mut second.current.proposed.questions;
+    let mut other = questions[0].clone();
+    other.text = "When should we rebuild it?".to_string();
+    questions.insert(0, other);
+    let mut third = second.clone();
+    third.current.number = RevisionNumber(3);
+    let questions = &mut third.current.proposed.questions;
+    questions[0] = questions[1].clone();
+
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        look::Combination::give_the_apps_to(window, cx);
+        ProposalView::new(Arc::new(first), hub, cx)
+    });
+    cx.run_until_parked();
+    let input = view.read_with(cx, |view, _| view.answering.written[0].as_ref().unwrap().input.clone());
+    let type_answer = |text: &'static str, cx: &mut gpui_kit::VisualTestContext| {
+        cx.update(|window, cx| input.update(cx, |field, cx| field.focus(window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.input(text, cx));
+        cx.run_until_parked();
+    };
+    type_answer("In a shared", cx);
+    view.update(cx, |view, cx| {
+        assert!(view.has_unsent(cx));
+        view.set_proposal(Arc::new(second), cx);
+        assert!(!view.open());
+        view.show_newest(cx);
+    });
+    type_answer(" file", cx);
+    view.update(cx, |view, cx| {
+        assert_eq!(
+            view.answers(cx),
+            [ProposalPart::Undecided, ProposalPart::Written { text: "In a shared file".into() }]
+        );
+        view.set_proposal(Arc::new(third), cx);
+        view.show_newest(cx);
+        assert_eq!(view.answers(cx), [ProposalPart::Undecided, ProposalPart::Undecided]);
+    });
+}

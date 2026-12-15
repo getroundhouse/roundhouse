@@ -58,7 +58,7 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 - **The arrow steers the agent with the prompt,** as `Enter` would, rather than leaving it to wait.
 - **The hub owns the queue,** so it's sent with the app closed, and every client shows the same one.
 - **A compaction waits here too,** typed as `/compact` or from `Compact` on the context's card, as `Compact` and what to keep, and the agent compacts when its turn comes. It can be changed or taken out like a prompt. Its arrow can't steer the agent, since the agent compacts only between turns.
-- **Your answer to a proposal waits here too** while the queue is held, as `Answered` and what you chose, or as `Replied` when you asked for another round. Otherwise it's sent at once. It can be sent now, but not changed. Taking it out takes your answer back, so the proposal waits for you again, with what you chose still chosen, to send again or change first.
+- **Your reply to a proposal waits here too** while the queue is held. It says `Answered` if you chose an option or wrote an answer, or `Replied` if you sent just a note. You can send it now. To change it, take it out of the queue. That takes your reply back and lets you answer the proposal again.
 
 An agent can steer or queue a prompt in another chat in the same project. Open the receiving chat from `Message`, or go back to the sender from `From`. The prompt waits if the receiving agent needs approval.
 

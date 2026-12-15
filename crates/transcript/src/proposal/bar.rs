@@ -1,11 +1,11 @@
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    TestSupportExt as _, Window, div, px,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Shaped as _, Typeset as _};
-use protocol::model::{Choice, RevisionStanding, Round};
+use protocol::model::{NamedAnswer, RevisionStanding, Round};
 
 use super::answering::Sending;
 use super::view::{COLUMN, ProposalView};
@@ -16,27 +16,24 @@ impl ProposalView {
     pub(super) fn foot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (inside, dictation) = match self.proposal.standing() {
             RevisionStanding::Waiting => {
-                let (input, dictation) = self.note(window, cx);
-                let live = dictation.read(cx).live_line(window, cx).map(|line| {
-                    div()
-                        .w_full()
-                        .pt(look::Space::XSmall)
-                        .child(line.px(gpui_kit::component::Size::default().input_px()))
-                });
-                let field = div()
-                    .id("proposal-note")
-                    .w_full()
-                    .child(Textarea::new(&input).appearance(false))
-                    .children(live)
-                    .test_support();
-                let row = match dictation_ui::Field::controls(&dictation, look::ControlSize::Regular, window, cx) {
-                    Some(controls) => controls.into_any_element(),
-                    None => self.chosen_row(cx),
-                };
-                let inside = v_flex().w_full().gap(look::Space::Small).child(field).child(row).into_any_element();
+                let (inside, dictation) = self.editor(window, cx);
                 (inside, Some(dictation))
             }
-            RevisionStanding::Chose(choice) => (self.chose_bar(choice, cx), None),
+            RevisionStanding::Chose(choice) => {
+                let chosen = self
+                    .proposal
+                    .current
+                    .chosen()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(NamedAnswer::Chosen)
+                    .collect::<Vec<_>>();
+                (receipt(&chosen, &choice.note, window, cx).into_any_element(), None)
+            }
+            RevisionStanding::Replied(reply) => (
+                receipt(&reply.named(&self.proposal.current.proposed), &reply.note, window, cx).into_any_element(),
+                None,
+            ),
             RevisionStanding::AnotherRound(round) => (round_bar(round, window, cx), None),
             RevisionStanding::Responded => {
                 let inside =
@@ -45,7 +42,52 @@ impl ProposalView {
             }
             RevisionStanding::Withdrawn(_) => return None,
         };
+        Some(Self::bar(inside, dictation.as_ref(), window, cx))
+    }
+
+    fn editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, Entity<dictation_ui::Field>) {
+        let (input, dictation) = self.note(window, cx);
+        let live = dictation.read(cx).live_line(window, cx).map(|line| {
+            div().w_full().pt(look::Space::XSmall).child(line.px(gpui_kit::component::Size::default().input_px()))
+        });
+        let field = div()
+            .id("proposal-note")
+            .w_full()
+            .child(Textarea::new(&input).appearance(false).readonly(self.answering.going()))
+            .children(live)
+            .test_support();
+        let row = match dictation_ui::Field::controls(&dictation, look::ControlSize::Regular, window, cx) {
+            Some(controls) => controls.into_any_element(),
+            None => self.actions(window, cx),
+        };
+        let inside = v_flex()
+            .w_full()
+            .gap(look::Space::Small)
+            .children((!self.noted(cx).is_empty()).then(|| note_label(window, cx)))
+            .child(field)
+            .child(row)
+            .into_any_element();
+        (inside, dictation)
+    }
+
+    fn bar(
+        inside: AnyElement,
+        dictation: Option<&Entity<dictation_ui::Field>>,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
         let colors = look::colors(cx);
+        let inside = if dictation.is_none() {
+            // A long note must leave room to read the questions, especially on the phone.
+            div()
+                .id("proposal-receipt")
+                .max_h(window.viewport_size().height * 0.4)
+                .overflow_y_scroll()
+                .child(inside)
+                .into_any_element()
+        } else {
+            inside
+        };
         let bar = div()
             .id("proposal-answer")
             .relative()
@@ -58,9 +100,9 @@ impl ProposalView {
             .bg(colors.raised)
             .typeset(look::Type::Body, window)
             .child(inside)
-            .children(dictation.as_ref().map(|field| field.read(cx).edge()))
+            .children(dictation.map(|field| field.read(cx).edge()))
             .test_support();
-        let bar = match &dictation {
+        let bar = match dictation {
             Some(field) => dictation_ui::Field::keys(bar, field).into_any_element(),
             None => bar.into_any_element(),
         };
@@ -73,33 +115,19 @@ impl ProposalView {
             .justify_center()
             .child(bar)
             .into_any_element()
-            .into()
     }
 
-    fn chosen_row(&self, cx: &mut Context<Self>) -> AnyElement {
-        let another =
-            look::button("another-round", look::ButtonKind::Edged, look::ControlSize::Regular, "Another round")
-                .icon(gpui_kit::assets::IconName::RotateCw)
-                .tooltip("Ask for another revision without choosing. Say in the note what to change")
-                .off(self.round_ready(cx).is_none())
-                .on_click(cx.listener(|this, _, _, cx| this.another_round(cx)));
-        let send = Self::send_button(self.ready().is_none(), cx);
+    fn actions(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let answers = self.answers(cx);
+        let count = answers.iter().filter(|answer| answer.answered()).count();
+        let send = Self::send_button(!self.ready(count, cx), cx);
         let colors = look::colors(cx);
-        let proposed = &self.proposal.current.proposed;
-        let several = proposed.questions.len() > 1;
-        let picks = proposed.questions.iter().enumerate().map(|(at, question)| {
-            let chosen = self.answering.chosen.get(at).copied().flatten();
-            let said = match chosen.and_then(|place| question.named(place)) {
-                Some((letter, option)) => format!("{letter} · {}", option.label.trim()),
-                None => "Not chosen".to_string(),
-            };
-            let said = if several { format!("{}: {said}", question.header.trim()) } else { said };
-            div()
-                .min_w_0()
-                .truncate()
-                .text_color(if chosen.is_some() { colors.text } else { colors.text_faint })
-                .child(said)
-        });
+        let progress = div()
+            .flex_1()
+            .min_w_0()
+            .typeset(look::Type::Detail, window)
+            .text_color(colors.text_muted)
+            .child(format!("{count} of {} answered", answers.len()));
         let failed = match &self.answering.sending {
             Sending::Failed(why) => Some(why.clone()),
             Sending::Idle | Sending::Going => None,
@@ -107,28 +135,7 @@ impl ProposalView {
         let failed = failed.map(|why| {
             div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(colors.error).child(why)
         });
-        // What's chosen gives way to the buttons, shortened, where the bar's as narrow as a phone's.
-        let picks = h_flex().flex_1().min_w_0().gap(look::Space::Small).children(picks);
-        h_flex()
-            .w_full()
-            .gap(look::Space::Small)
-            .child(picks)
-            .children(failed)
-            .child(another)
-            .child(send)
-            .into_any_element()
-    }
-
-    fn chose_bar(&self, choice: &Choice, cx: &mut Context<Self>) -> AnyElement {
-        let colors = look::colors(cx);
-        let chosen = self.proposal.current.chosen_in_words().unwrap_or_default();
-        let note = Some(choice.note.clone()).filter(|note| !note.is_empty());
-        v_flex()
-            .w_full()
-            .gap(look::Space::XSmall)
-            .child(div().child(format!("Chose {chosen}")))
-            .children(note.map(|note| div().text_color(colors.text_muted).child(note)))
-            .into_any_element()
+        h_flex().w_full().gap(look::Space::Small).child(progress).children(failed).child(send).into_any_element()
     }
 
     /// While another round is asked for, it says the next revision shows here once the agent writes it, which says
@@ -154,7 +161,10 @@ impl ProposalView {
             RevisionStanding::Withdrawn(withdrawal) => {
                 ("proposal-withdrawn", format!("Withdrawn by the agent: {}", withdrawal.why.trim()))
             }
-            RevisionStanding::Waiting | RevisionStanding::Chose(_) | RevisionStanding::Responded => return None,
+            RevisionStanding::Waiting
+            | RevisionStanding::Chose(_)
+            | RevisionStanding::Replied(_)
+            | RevisionStanding::Responded => return None,
         };
         Some(look::banner(look::BannerKind::Note).id(id).child(said))
     }
@@ -183,4 +193,24 @@ fn round_bar(round: &Round, window: &Window, cx: &App) -> AnyElement {
         .child(asked)
         .child(div().text_color(colors.text_muted).child(round.note.clone()))
         .into_any_element()
+}
+
+fn note_label(window: &Window, cx: &App) -> Div {
+    div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child("Note on the proposal")
+}
+
+fn receipt(answers: &[NamedAnswer], note: &str, window: &Window, cx: &App) -> Div {
+    let count = answers.iter().filter(|answer| answer.answered()).count();
+    let sent = v_flex().w_full().gap(look::Space::Small);
+    let title = div().typeset(look::Type::Heading, window);
+    if count == 0 {
+        return sent.child(title.child("Sent · Note only")).child(note.to_owned());
+    }
+    let lines = answers.iter().filter_map(|answer| match answer {
+        NamedAnswer::Chosen(option) => Some(format!("{} · {}, {}", option.header, option.letter, option.label)),
+        NamedAnswer::Written { header, .. } => Some(format!("{header} · Written answer")),
+        NamedAnswer::Undecided { .. } | NamedAnswer::Unknown => None,
+    });
+    let sent = sent.child(title.child(format!("Sent · {count} of {} answered", answers.len()))).children(lines);
+    if note.is_empty() { sent } else { sent.child(note_label(window, cx)).child(note.to_owned()) }
 }

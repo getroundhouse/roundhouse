@@ -17,30 +17,63 @@ use crate::subagents::showing;
 use crate::support::{Ui, scripted_workspace};
 
 #[gpui_kit::test]
-fn another_round_is_asked_for_with_a_note_and_drawn_in_the_chat_as_a_reply(cx: &mut TestAppContext) {
+fn a_note_alone_is_a_reply_and_doesnt_request_a_revision(cx: &mut TestAppContext) {
     let (hub, mut ui) = scripted_workspace(cx);
     let open = a_proposal(&hub, &mut ui);
     let chat = ui.active_chat();
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
-    assert!(ui.off("another-round"), "nothing's written yet");
+    assert!(ui.off("send-proposal-answer"), "nothing's written yet");
 
     ui.click("proposal-note");
     ui.input("Could the board own it?");
-    ui.wait("Another round, once the note says something", |ui| !ui.off("another-round"));
-    ui.click("another-round");
+    ui.wait("Send, once the note says something", |ui| !ui.off("send-proposal-answer"));
+    ui.click("send-proposal-answer");
 
     let asked = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat)[0].current.response.clone();
     ui.wait("the request's record", |ui| asked(ui).is_some());
-    let Some(Response::AnotherRound(round)) = asked(&mut ui) else { panic!("{:?}", asked(&mut ui)) };
-    assert_eq!(round.note, "Could the board own it?");
-    ui.wait("the banner that says the next revision comes there", |ui| ui.has("proposal-another-round"));
-    assert!(!ui.has("choose-0-0"), "nothing to choose once another round is asked for");
+    let Some(Response::Replied(reply)) = asked(&mut ui) else { panic!("{:?}", asked(&mut ui)) };
+    assert_eq!(reply.note, "Could the board own it?");
+    assert_eq!(reply.answers, [protocol::model::ProposalPart::Undecided]);
+    ui.wait("the receipt", |ui| !ui.has("send-proposal-answer"));
+    assert!(!ui.has("proposal-another-round"));
+    assert!(!ui.has("choose-0-0"), "nothing to choose after sending");
     ui.click("proposal-band-chat");
     ui.wait("the chat", |ui| showing(ui) == Showing::Chat);
-    let replied = "Replied Holding a train: Another round, with a note";
+    let replied = "Replied Holding a train: Note only";
     ui.wait("the reply's line", |ui| !ui.labelled(replied).is_empty());
     ui.wait("its mark in the outline", |ui| !ui.labelled("Replied Holding a train").is_empty());
+}
+
+#[gpui_kit::test]
+fn switching_back_to_a_written_answer_keeps_the_words_and_sends_them_apart_from_the_note(cx: &mut TestAppContext) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let open = a_proposal(&hub, &mut ui);
+    let chat = ui.active_chat();
+    ui.click(open);
+    let field = "proposal-written-0";
+    ui.wait("the answer field", |ui| ui.has(field));
+    ui.click(outline(4));
+    ui.click(field);
+    ui.input("Keep it in dispatch.");
+    ui.wait("Send after writing", |ui| !ui.off("send-proposal-answer"));
+    ui.click(outline(1));
+    ui.click("choose-0-0");
+    ui.click("choose-0-0");
+    assert!(ui.off("send-proposal-answer"), "the draft stays out of the reply until selected again");
+    ui.click(outline(4));
+    ui.click(field);
+    ui.click("proposal-note");
+    ui.input("I can try it tomorrow.");
+    ui.click("send-proposal-answer");
+
+    let asked = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat)[0].current.response.clone();
+    ui.wait("the answer's record", |ui| asked(ui).is_some());
+    let Some(Response::Replied(reply)) = asked(&mut ui) else { panic!("{:?}", asked(&mut ui)) };
+    assert_eq!(reply.answers, [protocol::model::ProposalPart::Written { text: "Keep it in dispatch.".into() }]);
+    assert_eq!(reply.note, "I can try it tomorrow.");
+    ui.wait("the receipt", |ui| !ui.has("send-proposal-answer"));
+    assert!(!ui.has("choose-0-0"));
 }
 
 /// Revises the proposal `id`: A kept, B dropped, and C added and recommended.

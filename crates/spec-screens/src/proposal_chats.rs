@@ -38,6 +38,44 @@ pub fn first(response: Option<Response>) -> ProposalRevision {
     }
 }
 
+/// A written answer and an undecided question, or a note without any answers.
+pub fn replied_proposal(note_only: bool) -> ProposalRevision {
+    use protocol::model::{ProposalPart, ProposalResponse};
+    let answer = if note_only {
+        ProposalPart::Undecided
+    } else {
+        ProposalPart::Written { text: "Keep the wait on the dispatcher’s board.".into() }
+    };
+    let note =
+        if note_only { "Can we talk through what happens after a restart?" } else { "I’ll check the timetable." };
+    let response = ProposalResponse { answers: vec![answer, ProposalPart::Undecided], note: note.into(), at_ms: 0 };
+    ProposalRevision { response: Some(Response::Replied(response)), ..short_proposal() }
+}
+
+/// Two short questions leave room for the written answer even on a phone.
+pub fn short_proposal() -> ProposalRevision {
+    let mut revision = first(None);
+    revision.proposed.context = "A train can wait at a signal.".into();
+    let holding = &mut revision.proposed.questions[0];
+    holding.details.clear();
+    holding.recommended = None;
+    holding.options.truncate(2);
+    for option in &mut holding.options {
+        option.body.clear();
+    }
+    let mut warning = holding.clone();
+    warning.header = "Warning".into();
+    warning.text = "When should the dispatcher get a warning?".into();
+    for (option, (label, description)) in
+        warning.options.iter_mut().zip([("Right away", "Show every hold."), ("After a minute", "Ignore short holds.")])
+    {
+        option.label = label.into();
+        option.description = description.into();
+    }
+    revision.proposed.questions.push(warning);
+    revision
+}
+
 pub fn linked_proposals(session: &Session) -> [Proposal; 3] {
     use protocol::model::{Choice, Withdrawal};
 

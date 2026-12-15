@@ -159,10 +159,22 @@ pub(super) fn subagents() -> TestHub {
 }
 
 pub(super) fn proposing() -> TestHub {
+    with_proposal(proposal_chats::first(None))
+}
+
+pub(super) fn writing() -> TestHub {
+    with_proposal(proposal_chats::short_proposal())
+}
+
+pub(super) fn replied(note_only: bool) -> TestHub {
+    with_proposal(proposal_chats::replied_proposal(note_only))
+}
+
+fn with_proposal(revision: protocol::model::ProposalRevision) -> TestHub {
     let (hub, focus) = workspaces();
     let chat = hub.chat(&focus, SessionStatus::Idle, proposal_chats::events());
     let session = hub.session(&chat).unwrap();
-    let revisions = vec![proposal_chats::first(None)];
+    let revisions = vec![revision];
     let proposal = proposal_chats::proposal(&session, revisions.clone());
     hub.add_proposal_revisions(&proposal, &revisions);
     hub

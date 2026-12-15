@@ -253,7 +253,9 @@ impl Store {
         match earlier.standing() {
             RevisionStanding::Waiting | RevisionStanding::AnotherRound(_) => {}
             RevisionStanding::Withdrawn(_) => return Ok(Withdrawing::Already(earlier)),
-            RevisionStanding::Chose(_) | RevisionStanding::Responded => return Ok(Withdrawing::Settled(earlier)),
+            RevisionStanding::Chose(_) | RevisionStanding::Replied(_) | RevisionStanding::Responded => {
+                return Ok(Withdrawing::Settled(earlier));
+            }
         }
         tx.execute(
             "UPDATE proposals SET withdrawn = ? WHERE id = ?",

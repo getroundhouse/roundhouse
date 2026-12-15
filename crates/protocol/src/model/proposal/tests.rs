@@ -164,3 +164,24 @@ fn a_revision_in_short_has_what_was_chosen_and_the_start_of_the_note() {
         (RevisionNumber(2), Some("toolu_2"))
     );
 }
+
+#[test]
+fn a_note_or_an_answer_is_enough_and_every_slot_names_its_question() {
+    let proposed = proposed(2);
+    let check = |answers, note: &str| {
+        proposed.check_response(&Response::Replied(ProposalResponse { answers, note: note.into(), at_ms: 0 }))
+    };
+    let blank = vec![ProposalPart::Undecided; 2];
+    assert_eq!(check(blank.clone(), " "), Err(AnswerProblem::Empty));
+    assert_eq!(check(blank, "Can we discuss?"), Ok(()));
+    let written = |text: &str| vec![ProposalPart::Undecided, ProposalPart::Written { text: text.into() }];
+    assert_eq!(check(written("Another idea"), ""), Ok(()));
+    assert_eq!(check(written(" "), "A note"), Err(AnswerProblem::Blank { question: 2 }));
+    assert_eq!(check(written(&"x".repeat(MAX_NOTE_BYTES + 1)), ""), Err(AnswerProblem::LongAnswer));
+    assert_eq!(check(vec![], "A note"), Err(AnswerProblem::WrongCount { questions: 2 }));
+    assert_eq!(
+        check(vec![ProposalPart::Undecided, ProposalPart::Chosen { place: OptionPlace(99) }], ""),
+        Err(AnswerProblem::NoSuchOption { question: 2 })
+    );
+    assert_eq!(check(vec![ProposalPart::Undecided, ProposalPart::Unknown], "wrong"), Err(AnswerProblem::Unknown));
+}

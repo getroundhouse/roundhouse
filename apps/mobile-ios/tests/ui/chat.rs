@@ -206,6 +206,28 @@ fn a_proposal_chip_in_a_reply_opens_the_other_chats_proposal(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn a_written_proposal_answer_on_the_phone_leaves_the_other_question_undecided(cx: &mut TestAppContext) {
+    use protocol::model::{ProposalPart, Response};
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let chat = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
+    let session = hub.session(&chat).unwrap();
+    let proposal = proposal_chats::proposal(&session, vec![proposal_chats::short_proposal()]);
+    hub.add_proposal(&proposal);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.tap_starting("open-proposal/");
+    phone.wait("the proposal", |phone| phone.has("proposal-written-0"));
+    phone.type_into("proposal-written-0", "Ask dispatch.");
+    phone.tap("send-proposal-answer");
+    phone.wait("the reply", |phone| !phone.has("send-proposal-answer"));
+    let response = hub.proposal(&proposal.id).unwrap().current.response;
+    let Some(Response::Replied(reply)) = response else { panic!("{response:?}") };
+    assert_eq!(reply.answers, [ProposalPart::Written { text: "Ask dispatch.".into() }, ProposalPart::Undecided]);
+    assert!(reply.note.is_empty());
+}
+
+#[gpui_kit::test]
 fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_chat(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);

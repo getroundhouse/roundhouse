@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
+use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer, ProposalReply};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
-    AnswerProblem, Choice, ClientMessageId, ClientRequestId, Proposal, ProposalId, ProposalRevision, Response,
-    RevisionNumber, Round,
+    AnswerProblem, Choice, ClientMessageId, ClientRequestId, NamedAnswer, Proposal, ProposalId, ProposalResponse,
+    ProposalRevision, Response, RevisionNumber, Round,
 };
 use protocol::prompt::Prompt;
 
@@ -19,6 +19,12 @@ impl Hub {
         let ProposalAnswer { id, revision, chosen, note, client_request_id } = answer;
         let choice = Choice { chosen, note: note.trim().to_string(), at_ms: self.now_ms() };
         self.respond(id, revision, Response::Chose(choice), client_request_id).await
+    }
+
+    pub(crate) async fn reply_to_proposal(self: &Arc<Self>, reply: ProposalReply) -> Result<Proposal, ApiError> {
+        let ProposalReply { id, revision, answers, note, client_request_id } = reply;
+        let response = ProposalResponse { answers, note: note.trim().to_string(), at_ms: self.now_ms() };
+        self.respond(id, revision, Response::Replied(response), client_request_id).await
     }
 
     pub(crate) async fn ask_another_round(self: &Arc<Self>, round: ProposalAnotherRound) -> Result<Proposal, ApiError> {
@@ -86,6 +92,27 @@ pub(super) fn told(proposal: &Proposal, response: &Response) -> String {
     };
     let choice = match response {
         Response::Chose(choice) => choice,
+        Response::Replied(reply) => {
+            let revision = proposal.current.number;
+            let answers = reply.named(&proposal.current.proposed);
+            let summary = if answers.iter().any(NamedAnswer::answered) {
+                let parts = answers
+                    .iter()
+                    .map(|answer| match answer {
+                        NamedAnswer::Chosen(c) => format!("I chose {}, {}, for {}.", c.letter, c.label, c.header),
+                        NamedAnswer::Written { header, .. } => format!("I wrote my own answer for {header}."),
+                        NamedAnswer::Undecided { header } => format!("I left {header} undecided."),
+                        NamedAnswer::Unknown => "This version can’t describe one answer.".into(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let note = if reply.note.is_empty() { "" } else { " I also left a note on the proposal." };
+                format!("{parts}{note}")
+            } else {
+                "I left a note without answering any questions.".to_string()
+            };
+            return format!("I replied to {which}. {summary} Read my reply with get_proposal for revision {revision}.");
+        }
         Response::AnotherRound(_) => {
             return format!(
                 "I'd like another round of {which}, without choosing yet. My note says what to change, which {reads}. \

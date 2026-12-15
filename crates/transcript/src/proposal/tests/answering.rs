@@ -143,3 +143,30 @@ fn a_response_other_than_a_choice_leaves_nothing_to_choose(cx: &mut TestAppConte
 
     assert_eq!(buttons, [true, false, false], "Choose while it waits, and nothing once it's responded to");
 }
+
+#[test]
+fn a_partial_answer_and_a_note_alone_have_different_lines_even_after_a_revision() {
+    use protocol::model::{ProposalPart, ProposalResponse};
+    let mut proposal = protocol::fixtures::proposal("p");
+    let mut first = proposal.current.clone();
+    let questions = &mut first.proposed.questions;
+    questions.push(questions[0].clone());
+    let mut second = first.clone();
+    second.number = RevisionNumber(2);
+    let reply = |answer| {
+        Some(Response::Replied(ProposalResponse {
+            answers: vec![answer, ProposalPart::Undecided],
+            note: "For discussion.".to_owned(),
+            at_ms: 0,
+        }))
+    };
+    first.response = reply(ProposalPart::Written { text: "Shared file".to_owned() });
+    second.response = reply(ProposalPart::Undecided);
+    proposal.revisions = vec![first.summary(), second.summary()];
+    proposal.current = second;
+
+    let partial = crate::proposal_response_line(Some(&proposal), RevisionNumber::FIRST);
+    let note = crate::proposal_response_line(Some(&proposal), RevisionNumber(2));
+    assert_eq!((partial.verb, partial.said.as_str()), ("Answered", "1 of 2 questions · with a note, in revision 1"));
+    assert_eq!((note.verb, note.said.as_str()), ("Replied", "Note only, in revision 2"));
+}
