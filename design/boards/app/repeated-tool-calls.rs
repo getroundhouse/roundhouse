@@ -47,7 +47,7 @@ pub fn repeated_tool_calls() -> Board {
         says("Keep the conversation in sight when the agent calls the same tool over and over."),
         section("Three in a row").id("closed").of([
             says("Group three or more consecutive calls to the same tool, even with different inputs. A different server or any other line ends the group."),
-            says("Leave failed and denied calls on their own lines. Each breaks the group so you can see what happened and when."),
+            says("Keep a call that shows an individual description on a separate line. It breaks the group, as do failed and denied calls."),
             says("The count comes last as “×3” in smaller, muted text, leaving room for the tool and server names."),
             sizes(closed),
         ]),
