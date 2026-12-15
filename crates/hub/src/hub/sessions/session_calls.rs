@@ -387,9 +387,6 @@ impl Hub {
 
     pub(crate) async fn session_cancel(self: &Arc<Self>, id: SessionId) -> Result<(), ApiError> {
         let session = self.live_session(&id).await?;
-        // Withdraw pending goals before cancelling setup can release them.
-        session.stops.send_replace(());
-        self.cancel_setup(&session.workspace_id);
         let (reply, done) = oneshot::channel();
         session.command(Command::Cancel { reply }).await?;
         done.await.map_err(|_| internal("the session has stopped"))?
