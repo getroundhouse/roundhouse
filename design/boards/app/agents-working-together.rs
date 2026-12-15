@@ -331,7 +331,7 @@ fn answering_a_proposal(width: u16) -> Part {
             proposal_reply(width, "answer-proposal-noted", "Answered", "Splitting the errors", "Chose A, Split in two · with a note"),
         ),
         labelled(
-            "Writing an answer of its own",
+            "Writing an answer",
             proposal_reply(width, "answer-proposal-written", "Answered", "Splitting the errors", "Written answer"),
         ),
         labelled(
