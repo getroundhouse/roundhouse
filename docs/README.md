@@ -1,6 +1,6 @@
 # Docs
 
-Every doc in the repo, what each is for, and who decides it. `docs/standards/documentation.md` says what goes in a doc at all, and `docs/standards/who-decides.md` what it means to decide one.
+Every doc in the repo, what each is for, and who decides it.
 
 A folder holds one kind of doc:
 
@@ -48,6 +48,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/principles/parts.md` | Which process does which job: hubs, workers, providers and clients |
 | `docs/principles/layers.md` | Which crate can depend on which, how code is layered, and how an error crosses the layers |
 | `docs/principles/state.md` | Who owns a piece of state, what an app keeps on its device, and how what the hub stores changes form |
+| `docs/principles/shortcuts.md` | Where people learn shortcuts and how to decide which ones to show |
 | `docs/principles/serving.md` | The four kinds of thing a hub serves, how a client gets them, and what the hub keeps current |
 | `docs/principles/events.md` | What an event is, how the hub records one, and how a client reads a session's log |
 | `docs/principles/records.md` | What a record is, how one changes, and how a client keeps its copy |

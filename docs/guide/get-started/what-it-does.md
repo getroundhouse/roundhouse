@@ -20,6 +20,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Agents outlive the app.** A hub, a process outside the app, runs them. Quit the app and they keep working, and queued prompts still send. See [The hub](../concepts/the-hub.md).
 - **Your Mac stays awake while there's work,** and can sleep once agents are only waiting on you.
 - **[The palette](../guides/search.md)** finds workspaces and commands. Search transcripts to find a message, even in archived work.
+- **[Keyboard shortcuts](../reference/keys.md)** in Help lets you search by action or key and see where each shortcut works.
 - **Home lists every workspace,** to find one, and to see where they all stand.
 
 ## Steer the work

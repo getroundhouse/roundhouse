@@ -4,7 +4,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, ScrollStrategy, UniformListScrollHandle, Window, px};
 use protocol::model::{ProjectId, WorkspaceId};
 
-use super::{Choice, Command, Search, choices};
+use super::{Choice, Command, Search, commands};
 use crate::app::AppView;
 use crate::app::archived::Jump;
 use crate::home::ArchiveFilter;
@@ -44,7 +44,7 @@ impl AppView {
         if look::dialog_open(window, cx) || !self.is_connected() {
             return;
         }
-        let commands = choices::commands(self, window, cx);
+        let commands = commands::commands(self, window, cx);
         let field = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder(expanded)));
         let palette = cx.new(|cx| {
             cx.subscribe_in(&field, window, |p: &mut Palette, _, event, window, cx| match event {

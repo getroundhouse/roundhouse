@@ -271,3 +271,40 @@ fn while_a_search_waits_only_the_latest_typing_gets_another_lookup_and_preview(c
     assert_eq!(hub.asked().count("transcript_preview"), 1);
     assert_eq!(hub.asked().last("transcript_preview").unwrap()["query"], "sidebar");
 }
+
+#[gpui_kit::test]
+fn shortcut_lookup_from_help_and_the_palette_searches_without_running_the_action(cx: &mut TestAppContext) {
+    let (hub, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.click("help");
+    ui.click_menu_item("Keyboard shortcuts…");
+    ui.wait("shortcut reference", |ui| ui.has("keyboard-shortcuts"));
+    let first = ui.labels_in("keyboard-shortcuts");
+    ui.press("pagedown");
+    assert_ne!(first, ui.labels_in("keyboard-shortcuts"));
+    ui.press("pageup");
+    assert_eq!(first, ui.labels_in("keyboard-shortcuts"));
+    ui.press("pagedown");
+    ui.input("prompt");
+    let labels = ui.labels_in("keyboard-shortcuts");
+    for action in ["Queue a prompt", "Previous prompt", "Next prompt"] {
+        assert!(labels.iter().any(|label| label.starts_with(action)), "{labels:?}");
+    }
+    ui.press("enter");
+    assert!(ui.has("keyboard-shortcuts"));
+    ui.press("escape");
+    ui.wait_out_the_dialog_going();
+    ui.press("secondary-k");
+    ui.input("> shortcuts");
+    ui.press("enter");
+    ui.wait("shortcut reference", |ui| ui.has("keyboard-shortcuts"));
+    ui.input(if cfg!(target_os = "macos") { "Cmd-F" } else { "Ctrl+F" });
+    let labels = ui.labels_in("keyboard-shortcuts");
+    for action in ["Find in this chat", "Find in a file or diff", "Search settings"] {
+        assert!(labels.iter().any(|label| label.starts_with(action)), "{labels:?}");
+    }
+    assert!(!labels.iter().any(|label| label.starts_with("Search transcripts")), "{labels:?}");
+    ui.press("escape");
+    ui.wait_out_the_dialog_going();
+    assert!(!ui.has("find-bar"));
+}

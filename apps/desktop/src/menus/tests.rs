@@ -102,7 +102,11 @@ fn off_the_mac_the_menus_are_arranged_as_windows_arranges_them() {
             ],
             "with nothing for macOS to add"
         );
-        assert_eq!(menus[4].1, ["Check for Updates…", "-", "About Roundhouse"], "{system:?}");
+        assert_eq!(
+            menus[4].1,
+            ["Keyboard Shortcuts…", "-", "Check for Updates…", "-", "About Roundhouse"],
+            "{system:?}"
+        );
     }
 }
 
@@ -111,7 +115,8 @@ fn a_mac_has_its_app_menu_and_its_window_menu() {
     let menus = arranged(System::Mac);
 
     let names: Vec<&str> = menus.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Roundhouse", "File", "Edit", "View", "Developer", "Window"]);
+    assert_eq!(names, ["Roundhouse", "File", "Edit", "View", "Developer", "Window", "Help"]);
+    assert_eq!(menus[6].1, ["Keyboard Shortcuts…"]);
     let app_menu = [
         "About Roundhouse",
         "Check for Updates…",

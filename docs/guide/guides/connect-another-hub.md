@@ -4,6 +4,8 @@ Use the hub switcher above Home in the sidebar to choose this device or a saved 
 
 Press `Ctrl-Backtick` to cycle through hubs in the switcher's order, or hold `Ctrl` and press a number to [jump to a hub](../reference/keys.md#hubs). On Windows and Linux, use `Alt` instead of `Ctrl`.
 
+The first ten hubs have numbered shortcuts. The switcher shows a checkmark in place of the current hub's shortcut. You can also type `> hub` in the [palette](search.md) to see the cycling shortcuts or switch by name.
+
 To add a [project](../concepts/projects.md) to the other machine's hub, click **Add project** and choose one or more repositories its GitHub accounts can see. The hub manages its clones. A folder on the other machine can be added only in the app there, since this machine can't see its folders. A background hub's dialogs wait until you switch back to it.
 
 ## Pair once

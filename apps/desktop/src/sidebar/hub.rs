@@ -138,7 +138,7 @@ fn hub_menu(
     local_connected: bool,
     cx: &App,
 ) -> look::Menu {
-    let local = hub_row(Lucide::Laptop, THIS_MACHINE, selected.is_none(), note_for(None, selected.is_none(), cx));
+    let local = hub_row(0, THIS_MACHINE, selected.is_none(), note_for(None, selected.is_none(), cx));
     let menu = menu.row(local.on_choose(|window, cx| hubs::select(None, window, cx)));
     let menu = match stopped_local(cx) {
         Some(local) => menu.row(
@@ -148,12 +148,12 @@ fn hub_menu(
         ),
         None => menu,
     };
-    let menu = saved.iter().fold(menu, |menu, hub| {
+    let menu = saved.iter().enumerate().fold(menu, |menu, (i, hub)| {
         let is_selected = selected == Some(&hub.hub_key);
         let note = note_for(Some(&hub.hub_key), is_selected, cx);
         let chosen = hub.clone();
         menu.row(
-            hub_row(Lucide::Server, hub.hub_name.clone(), is_selected, note)
+            hub_row(i + 1, hub.hub_name.clone(), is_selected, note)
                 .on_choose(move |window, cx| saved_hubs::open(&chosen, window, cx)),
         )
     });
@@ -164,12 +164,14 @@ fn hub_menu(
 }
 
 fn hub_row(
-    icon: Lucide,
+    index: usize,
     name: impl Into<SharedString>,
     chosen: bool,
     note: Option<(SharedString, look::NoteKind)>,
 ) -> look::MenuRow {
-    let row = look::menu_row(name).icon(icon).chosen(chosen);
+    let icon = if index == 0 { Lucide::Laptop } else { Lucide::Server };
+    let row = look::menu_row(name).icon(icon);
+    let row = if chosen { row.chosen(true) } else { row.key(Box::new(hubs::SwitchHub::At(index))) };
     match note {
         Some((note, kind)) => row.note(note, kind),
         None => row,

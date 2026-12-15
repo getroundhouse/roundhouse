@@ -5,7 +5,7 @@ use gpui_kit::base::A11yDisabledExt as _;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
+    Action, AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, MouseUpEvent, ParentElement, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
@@ -71,7 +71,7 @@ pub struct ListRow {
     end: End,
     role: Option<(Role, SharedString)>,
     focus: Option<FocusHandle>,
-    tooltip: Option<SharedString>,
+    tooltip: Option<(SharedString, Option<Box<dyn Action>>)>,
     on_click: Option<OnClick>,
     on_hover: Option<OnHover>,
     on_press: Option<OnPress>,
@@ -137,7 +137,12 @@ impl ListRow {
 
     /// Where its words are cut short.
     pub fn tooltip(mut self, words: impl Into<SharedString>) -> Self {
-        self.tooltip = Some(words.into());
+        self.tooltip = Some((words.into(), None));
+        self
+    }
+
+    pub fn tooltip_with_action(mut self, words: impl Into<SharedString>, action: &dyn Action) -> Self {
+        self.tooltip = Some((words.into(), Some(action.boxed_clone())));
         self
     }
 
@@ -223,7 +228,10 @@ impl RenderOnce for ListRow {
                 let row = row.role(role).aria_label(label);
                 if role == Role::ListBoxOption { row.aria_selected(self.chosen) } else { row }
             })
-            .when_some(self.tooltip, |row, words| row.says(words, window))
+            .when_some(self.tooltip, |row, (words, action)| match action {
+                Some(action) if on => row.says_with_action(words, action, window),
+                _ => row.says(words, window),
+            })
             .when_some(self.on_click.filter(|_| on), |row, on_click| {
                 row.on_click(move |event, window, cx| on_click(event, window, cx))
             })

@@ -35,7 +35,7 @@ pub(super) fn menus_and_their_items() -> Vec<(&'static str, Vec<&'static str>)> 
             ("Edit", edit),
             ("View", view),
             ("Developer", vec!["Show Performance Stats"]),
-            ("Help", vec!["Check for Updates…", "-", "About Roundhouse"]),
+            ("Help", vec!["Keyboard Shortcuts…", "-", "Check for Updates…", "-", "About Roundhouse"]),
         ];
     }
     view.push("-");
@@ -59,6 +59,7 @@ pub(super) fn menus_and_their_items() -> Vec<(&'static str, Vec<&'static str>)> 
         ("View", view),
         ("Developer", vec!["Show Performance Stats"]),
         ("Window", vec!["-", "Minimize", "Zoom"]),
+        ("Help", vec!["Keyboard Shortcuts…"]),
     ]
 }
 
@@ -67,6 +68,7 @@ pub(super) fn items_with_their_actions_and_keys()
 -> Vec<(&'static str, &'static str, &'static dyn Action, Option<&'static str>)> {
     let mut rows: Vec<(&str, &str, &dyn Action, Option<&str>)> = vec![
         ("Developer", "Show Performance Stats", &desktop::TogglePerformanceStats, None),
+        ("Help", "Keyboard Shortcuts…", &desktop::KeyboardShortcuts, None),
         ("File", "New Workspace", &desktop::NewWorkspace, Some("secondary-n")),
         ("File", "New Chat", &desktop::NewChat, Some("secondary-t")),
         ("File", "New Terminal", &desktop::NewTerminal, Some("secondary-shift-t")),

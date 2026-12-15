@@ -280,7 +280,7 @@ impl WorkspacePane {
             look::icon_button("send", look::ButtonKind::Main, look::ControlSize::Small, IconName::ArrowUp)
                 // What's typed waits for the hub, as `hub_went_away` says.
                 .off(self.hub == Hub::Away)
-                .tooltip("Send")
+                .tooltip_with_action("Send", &crate::keys::SEND, Some("Input"))
                 .on_click(cx.listener(|t, _, window, cx| t.submit(window, cx)))
                 .into_any_element()
         }

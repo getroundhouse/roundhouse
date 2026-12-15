@@ -3,7 +3,7 @@ use gpui_kit::component::Icon;
 use gpui_kit::{App, Div, HighlightStyle, Styled as _, StyledText, Window, div};
 use look::{IconSize, IconSizing as _, KeyKind, Type, Typeset as _};
 
-pub(super) fn key(binding: &'static str) -> look::Key {
+pub(super) fn key(binding: impl Into<gpui_kit::SharedString>) -> look::Key {
     look::key(KeyKind::Capped, binding)
 }
 

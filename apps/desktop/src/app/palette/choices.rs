@@ -1,12 +1,9 @@
 use std::cmp::Reverse;
 
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::{Action, App, Window};
 use protocol::model::{Workspace, WorkspaceId, WorkspaceStatus};
 
 use super::Palette;
-use crate::app::AppView;
-use crate::sides::{Side, Sidebar};
+use super::commands::Group;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Choice {
@@ -15,41 +12,6 @@ pub(super) enum Choice {
     Run(usize),
     Search,
     Commands,
-}
-
-pub(super) struct Command {
-    pub name: &'static str,
-    pub icon: Lucide,
-    pub binding: &'static str,
-    pub action: Box<dyn Action>,
-}
-
-pub(super) fn commands(app: &AppView, window: &Window, cx: &App) -> Vec<Command> {
-    let mut commands = Vec::new();
-    let mut add = |name, icon, binding, action: Box<dyn Action>| {
-        if window.is_action_available(&*action, cx) {
-            commands.push(Command { name, icon, binding, action });
-        }
-    };
-    add("New workspace…", Lucide::Plus, "secondary-n", Box::new(crate::NewWorkspace));
-    add("New chat", Lucide::MessageSquare, "secondary-t", Box::new(crate::NewChat));
-    add("New terminal", Lucide::SquareTerminal, "secondary-shift-t", Box::new(crate::NewTerminal));
-    let left = Side::Left.chosen(cx).sidebar == Sidebar::Open;
-    let right = app.selected_pane().is_some_and(|pane| pane.read(cx).changes_open(cx));
-    add(
-        if left { "Hide sidebar" } else { "Show sidebar" },
-        Lucide::PanelLeftClose,
-        "secondary-b",
-        Box::new(crate::ToggleSidebar),
-    );
-    add(
-        if right { "Hide sidebar of changes" } else { "Show sidebar of changes" },
-        Lucide::PanelRightClose,
-        "secondary-shift-b",
-        Box::new(crate::ToggleDiff),
-    );
-    add("Settings…", Lucide::Settings, "secondary-,", Box::new(crate::OpenSettings));
-    commands
 }
 
 pub(super) fn archived(w: &Workspace) -> bool {
@@ -115,19 +77,20 @@ impl Palette {
     }
 
     fn command_groups(&self, rows: &mut Vec<Choice>, found: &[Choice], query: &str) {
-        let (local, mut app): (Vec<_>, Vec<_>) = found.iter().cloned().partition(|choice| {
-            let Choice::Run(i) = choice else { return false };
-            let action = self.commands[*i].action.as_any();
-            action.is::<crate::NewChat>() || action.is::<crate::NewTerminal>() || action.is::<crate::ToggleDiff>()
-        });
+        let group = |group| {
+            found
+                .iter()
+                .filter(move |choice| matches!(choice, Choice::Run(i) if self.commands[*i].group == group))
+                .cloned()
+        };
         if let Some(w) = self.current.as_ref().and_then(|id| self.records.workspace(id)) {
             let project = self.records.project(&w.project_id).map_or("", |p| p.name.as_str());
-            section(rows, &format!("In {}   ·   {project}", w.name), local.into_iter());
+            section(rows, &format!("In {}   ·   {project}", w.name), group(Group::Workspace));
         }
-        if "search transcripts".contains(query) {
-            app.push(Choice::Search);
-        }
-        section(rows, "Roundhouse", app.into_iter());
+        let search = "search transcripts".contains(query).then_some(Choice::Search);
+        section(rows, "Roundhouse", group(Group::App).chain(search));
+        section(rows, "Switch hubs", group(Group::Cycle));
+        section(rows, "Go to hub", group(Group::Destination));
     }
 
     pub(super) fn quick(&self) -> Vec<Choice> {
@@ -149,9 +112,9 @@ impl Palette {
         }
         let mut commands = Vec::new();
         for (i, command) in self.commands.iter().enumerate() {
-            let key = command.name.trim_end_matches('…').to_lowercase();
-            if key.contains(&query) {
-                commands.push((key != query, Choice::Run(i)));
+            let name = command.name.trim_end_matches('…').to_lowercase();
+            if name.contains(&query) || command.matches_group(&query) {
+                commands.push((name != query, Choice::Run(i)));
             }
         }
         commands.sort_by_key(|(partial, _)| *partial);

@@ -199,14 +199,19 @@ fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView
         look::ButtonKind::Quiet,
         look::ControlSize::Small,
         Lucide::Archive,
-    )
-    .tooltip("Archive")
-    // So it can't be pressed twice. A disabled button still takes the click, so the row doesn't open instead.
-    .off(!app.busy.is_free())
-    // A left press stops here, so the row under it isn't pressed, which would open the workspace that's going. A right
-    // press goes on to the row's menu.
-    .keeps_its_press()
-    .on_click(cx.listener(move |t, _, _, cx| t.archive(id.clone(), false, cx)));
+    );
+    let button = if app.selected() == Some(&id) && !app.home_showing() && app.is_connected() {
+        button.tooltip_with_action("Archive", &crate::ArchiveWorkspace, None)
+    } else {
+        button.tooltip("Archive")
+    };
+    let button = button
+        // So it can't be pressed twice. A disabled button still takes the click, so the row doesn't open instead.
+        .off(!app.busy.is_free())
+        // A left press stops here, so the row under it isn't pressed, which would open the workspace that's going. A
+        // right press goes on to the row's menu.
+        .keeps_its_press()
+        .on_click(cx.listener(move |t, _, _, cx| t.archive(id.clone(), false, cx)));
     div().flex_none().child(button)
 }
 

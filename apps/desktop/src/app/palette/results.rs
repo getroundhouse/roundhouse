@@ -21,26 +21,30 @@ impl Palette {
         let row = look::list_row(("palette-choice", at), RowSize::Regular)
             .chosen(at == self.at)
             .on_click(cx.listener(move |p, _, window, cx| p.click(at, window, cx)));
-        let command = |row: ListRow, name: &str, symbol, binding| {
+        let command = |row: ListRow, name: &str, symbol, binding: Option<String>| {
             row.listed(name.to_owned())
                 .child(icon(symbol, window, cx))
                 .child(div().flex_1().min_w_0().truncate().child(matched(name, query, cx)))
-                .child(key(binding))
+                .children(binding.map(key))
         };
         match choice {
             Choice::Heading(title) => Self::heading(title, window, cx).into_any_element(),
             Choice::Run(i) => {
                 let c = &self.commands[*i];
-                command(row, c.name, c.icon, c.binding).into_any_element()
+                command(row, &c.name, c.icon, c.binding.clone()).into_any_element()
             }
-            Choice::Commands => command(row, "All commands…", Lucide::Menu, ">").into_any_element(),
+            Choice::Commands => command(row, "All commands…", Lucide::Menu, Some(">".into())).into_any_element(),
             Choice::Search if query.is_empty() || self.text.trim_start().starts_with('>') => {
-                command(row, "Search transcripts…", Lucide::Search, "secondary-shift-f").into_any_element()
-            }
-            Choice::Search => {
-                command(row, &format!("Search transcripts for “{query}”"), Lucide::Search, "secondary-enter")
+                command(row, "Search transcripts…", Lucide::Search, crate::keys::primary(&crate::SearchTranscripts, cx))
                     .into_any_element()
             }
+            Choice::Search => command(
+                row,
+                &format!("Search transcripts for “{query}”"),
+                Lucide::Search,
+                crate::keys::primary(&crate::ExpandPalette, cx),
+            )
+            .into_any_element(),
             Choice::Workspace(id) => self.workspace_row(id, row, at, window, cx),
         }
     }

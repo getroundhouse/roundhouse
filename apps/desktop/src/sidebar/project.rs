@@ -78,18 +78,23 @@ pub(super) fn row(
 fn new_workspace(app: &AppView, project: &Project, cx: &mut Context<AppView>) -> look::Button {
     let new_in = project.id.clone();
     let creating = app.busy.creating_in() == Some(&project.id);
-    look::icon_button(
+    let button = look::icon_button(
         ElementId::Name(format!("new-in-{}", project.id).into()),
         look::ButtonKind::Quiet,
         look::ControlSize::Small,
         IconName::Plus,
-    )
-    .tooltip("New workspace")
-    .waiting(creating)
-    // A left press stops here, so the row under it isn't pressed too, which would collapse the project, or
-    // start dragging it.
-    .keeps_its_press()
-    .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
+    );
+    let button = if app.is_connected() && app.current_project().as_ref() == Some(&project.id) {
+        button.tooltip_with_action("New workspace", &crate::NewWorkspace, None)
+    } else {
+        button.tooltip("New workspace")
+    };
+    button
+        .waiting(creating)
+        // A left press stops here, so the row under it isn't pressed too, which would collapse the project, or
+        // start dragging it.
+        .keeps_its_press()
+        .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
 }
 
 fn needing_a_look(project: &ProjectId, count: usize) -> look::Count {

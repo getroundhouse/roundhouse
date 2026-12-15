@@ -106,10 +106,16 @@ impl Palette {
             Some(Choice::Workspace(_)) => Some("Open workspace"),
             Some(Choice::Search) => Some("Search transcripts"),
             Some(Choice::Commands) => Some("All commands"),
-            Some(Choice::Run(i)) => Some(self.commands[*i].name),
+            Some(Choice::Run(i)) => Some(self.commands[*i].name.as_str()),
             Some(Choice::Heading(_)) | None => None,
         };
-        let hint = |binding, label: &'static str| h_flex().gap(Space::Small).child(key(binding)).child(label);
+        let hint = |binding: &str, label: &str| {
+            h_flex()
+                .min_w_0()
+                .gap(Space::Small)
+                .child(key(binding.to_owned()))
+                .child(div().truncate().child(label.to_owned()))
+        };
         let mut row = h_flex()
             .h(BarSize::Regular.height(window))
             .px(Space::Large)
@@ -123,13 +129,15 @@ impl Palette {
         }
         if self.search.is_some() {
             if self.group(self.at).is_some_and(|g| g.count > 1) {
-                row = row.child(hint("secondary-g", "Next match"));
+                row = row.children(crate::keys::primary(&crate::FindNext, cx).map(|key| hint(&key, "Next match")));
             }
-            row = row.child(if self.back.is_some() {
-                hint("escape", "Back")
+            if self.back.is_some() {
+                row = row.child(hint("escape", "Back"));
             } else {
-                hint("secondary-k", "Workspaces and commands")
-            });
+                row = row.children(
+                    crate::keys::primary(&crate::OpenPalette, cx).map(|key| hint(&key, "Workspaces and commands")),
+                );
+            }
         } else if self.text.trim_start().starts_with('>') {
             row = row.child(hint("escape", "Close"));
         } else {

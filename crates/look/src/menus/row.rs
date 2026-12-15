@@ -113,7 +113,10 @@ impl MenuRow {
     pub(super) fn kit(self, reach: Reach) -> PopupMenuItem {
         let MenuRow { words, icon, key, note, chosen, off, does, tooltip, choose } = self;
         let item = if note.is_some() || tooltip.is_some() {
-            PopupMenuItem::element(move |window, cx| drawn(&words, note.as_ref(), tooltip.as_ref(), window, cx))
+            let hint = key.as_ref().map(|k| k.boxed_clone());
+            PopupMenuItem::element(move |window, cx| {
+                drawn(&words, note.as_ref(), tooltip.as_ref(), hint.as_deref(), window, cx)
+            })
         } else {
             PopupMenuItem::new(words)
         };
@@ -130,6 +133,7 @@ fn drawn(
     words: &SharedString,
     note: Option<&(SharedString, NoteKind)>,
     tooltip: Option<&SharedString>,
+    action: Option<&dyn Action>,
     window: &Window,
     cx: &App,
 ) -> gpui_kit::AnyElement {
@@ -159,6 +163,8 @@ fn drawn(
                     .child(note),
             )
         })
+        // The kit draws the key on a standard row. On a row with a note we draw the entire label ourselves.
+        .children(action.and_then(|action| crate::keys::menu_key(action, window)))
         // So a test finds it by what it tells assistive apps, as it does a row the kit draws.
         .test_support()
         .into_any_element()
