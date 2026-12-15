@@ -128,9 +128,9 @@ async fn the_agent_reads_an_earlier_revision_in_full() {
         revision: Some(RevisionNumber(revision)),
     };
 
-    let first = hub.read_proposal_revision(&"s".into(), read(1)).await.unwrap();
-    let newest = hub.read_proposal_revision(&"s".into(), read(2)).await.unwrap();
-    let missing = hub.read_proposal_revision(&"s".into(), read(3)).await.unwrap_err();
+    let first = hub.read_proposal_revision(read(1)).await.unwrap();
+    let newest = hub.read_proposal_revision(read(2)).await.unwrap();
+    let missing = hub.read_proposal_revision(read(3)).await.unwrap_err();
 
     assert_eq!(first.revision.as_deref(), Some(&made.current), "the first revision, as it was written");
     assert_eq!(
@@ -142,7 +142,7 @@ async fn the_agent_reads_an_earlier_revision_in_full() {
 }
 
 #[tokio::test]
-async fn a_sibling_may_read_an_earlier_revision_but_neither_revise_nor_withdraw() {
+async fn any_chat_can_read_an_earlier_revision_but_only_the_author_can_revise_or_withdraw() {
     use protocol::worker::{ReadProposal, Withdraw};
 
     use crate::store::WorkspacePlacement;
@@ -156,23 +156,21 @@ async fn a_sibling_may_read_an_earlier_revision_but_neither_revise_nor_withdraw(
     let mut foreign = protocol::fixtures::workspace("foreign");
     foreign.project_id = "site".into();
     hub.store.insert_workspace(&foreign, &WorkspacePlacement::local_checkout("/site"), None).unwrap();
+    let read = ReadProposal { id: made.id.clone(), revision: Some(RevisionNumber::FIRST) };
+    let earlier = hub.read_proposal_revision(read.clone()).await.unwrap();
+    assert_eq!(earlier.revision.as_deref(), Some(&made.current));
+    let unknown = ReadProposal { id: "unknown".into(), ..read };
+    assert_eq!(hub.read_proposal_revision(unknown).await.unwrap_err().code, ErrorCode::NotFound);
     for name in ["sibling", "foreign"] {
         let mut row = idle_session(now_ms());
         row.session.id = name.into();
         row.session.workspace_id = name.into();
         hub.store.insert_session(&row, None).unwrap();
-    }
-    let read = ReadProposal { id: made.id.clone(), revision: Some(RevisionNumber::FIRST) };
-    let chat = "sibling".into();
-    let earlier = hub.read_proposal_revision(&chat, read.clone()).await.unwrap();
-    assert_eq!(earlier.revision.as_deref(), Some(&made.current));
-    let change = hub.revise(&chat, revising(&made.id, "forbidden")).await;
-    assert_eq!(change.unwrap_err().code, ErrorCode::NotFound);
-    let withdraw = Withdraw { id: made.id.clone(), why: "Done".into(), call: None };
-    assert_eq!(hub.withdraw(&chat, withdraw).await.unwrap_err().code, ErrorCode::NotFound);
-    let unknown = ReadProposal { id: "unknown".into(), ..read.clone() };
-    for target in [read, unknown] {
-        let err = hub.read_proposal_revision(&"foreign".into(), target).await.unwrap_err();
-        assert_eq!(err.code, ErrorCode::NotFound);
+
+        let chat = &row.session.id;
+        let change = hub.revise(chat, revising(&made.id, "forbidden")).await;
+        assert_eq!(change.unwrap_err().code, ErrorCode::NotFound);
+        let withdraw = Withdraw { id: made.id.clone(), why: "Done".into(), call: None };
+        assert_eq!(hub.withdraw(chat, withdraw).await.unwrap_err().code, ErrorCode::NotFound);
     }
 }

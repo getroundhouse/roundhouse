@@ -139,7 +139,7 @@ fn links() -> TestHub {
     }
     hub.update_workspace(&birch, |w| w.title = protocol::model::Title::tidied("Timetables"));
     hub.update_workspace(&focus, |w| w.title = protocol::model::Title::tidied("Train delays"));
-    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session));
+    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session, hub.project("archive")));
     hub
 }
 

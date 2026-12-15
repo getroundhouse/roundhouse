@@ -1,4 +1,4 @@
-//! The caller is authenticated by the worker link. Authorize each target against that caller's project.
+//! Workspace and chat links identify their targets across this hub.
 mod chats;
 pub(super) use chats::status;
 #[cfg(test)]

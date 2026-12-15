@@ -153,6 +153,7 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
 #[test]
 fn list_continuation_includes_both_hub_and_worker_overflow_and_keeps_nested_chats() {
     let mut w = WorkspaceRead {
+        project: Some(ProjectSummary { id: "p".into(), name: "site".into() }),
         workspace: "a".into(),
         name: "name".into(),
         title: None,
@@ -321,6 +322,7 @@ fn a_search_page_continues_from_the_last_hit_that_fit_even_when_the_hub_sent_eve
     let hits: Vec<_> = (1..=20)
         .rev()
         .map(|seq| TranscriptHit {
+            project: Some(ProjectSummary { id: "p".into(), name: "site".into() }),
             position: SearchPosition { at_ms: 123, chat: "c".into(), seq: Seq::new(seq) },
             workspace: "w".into(),
             kind: MessageKind::Reply,
@@ -339,7 +341,7 @@ fn a_search_page_continues_from_the_last_hit_that_fit_even_when_the_hub_sent_eve
                                      "since":"1970-01-01T01:00:00.000001+01:00","until":"1970-01-01T00:00:01Z"}});
     let schema = super::schemas::search();
     let request =
-        super::input::Input::read(params.as_object().unwrap(), &schema["inputSchema"]).unwrap().search().unwrap();
+        super::input::Input::read(params.as_object().unwrap(), &schema["inputSchema"]).unwrap().search(None).unwrap();
     assert_eq!(request.before.as_ref(), Some(&page.hits[n - 1].position));
     assert_eq!((request.since_ms, request.until_ms), (Some(1), Some(1000)));
     assert_eq!(request.chat, None);

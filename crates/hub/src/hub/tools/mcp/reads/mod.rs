@@ -1,9 +1,10 @@
-//! Project reads share a single set of inputs and results between the MCP versions.
+//! Reads share a single set of inputs and results between the MCP versions.
 mod calls;
 mod chats;
 mod files;
 mod input;
 mod pages;
+mod projects;
 mod schemas;
 mod search;
 mod transcript;

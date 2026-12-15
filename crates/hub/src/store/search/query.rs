@@ -4,7 +4,7 @@ use std::ops::Range;
 use protocol::find::Needle;
 use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId};
 use protocol::worker::reads::{
-    MOST_HITS, MessageKind, SearchPosition, SearchTranscript, TranscriptHit, TranscriptMatches,
+    MOST_HITS, MessageKind, ProjectSummary, SearchPosition, SearchTranscript, TranscriptHit, TranscriptMatches,
 };
 use rusqlite::{Connection, params};
 
@@ -15,18 +15,16 @@ use crate::store::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock
 impl Store {
     pub(crate) fn search_transcript(
         &self,
-        project: &ProjectId,
         ask: &SearchTranscript,
         needle: &Needle,
     ) -> Result<TranscriptMatches, StoreError> {
-        let search = Search { project, ask, needle };
+        let search = Search { ask, needle };
         let terms = if ask.chat.is_none() { terms(needle.query()) } else { None };
         Ok(search.read(&mut lock(&self.finder), terms.as_deref())?)
     }
 }
 
 struct Search<'a> {
-    project: &'a ProjectId,
     ask: &'a SearchTranscript,
     needle: &'a Needle,
 }
@@ -64,7 +62,7 @@ impl Search<'_> {
         let mut hits = Hits::new();
         messages(
             &tx,
-            Some(self.project),
+            self.ask.project_id.as_ref(),
             self.ask.workspace.as_ref(),
             self.ask.chat.as_ref(),
             terms,
@@ -73,7 +71,9 @@ impl Search<'_> {
         let earlier = hits.len() > MOST_HITS;
         let mut hits: Vec<_> = hits.into_values().rev().take(MOST_HITS).collect();
         for hit in &mut hits {
-            hit.context_before = context(&tx, &hit.position)?;
+            let (before, project) = context(&tx, &hit.position)?;
+            hit.context_before = before;
+            hit.project = Some(project);
         }
         Ok(TranscriptMatches { hits, earlier })
     }
@@ -107,6 +107,7 @@ impl Search<'_> {
         hits.insert(
             position.clone(),
             TranscriptHit {
+                project: None,
                 position,
                 workspace: workspace.clone(),
                 from: message.from,
@@ -156,13 +157,23 @@ pub(super) fn dropped(conn: &Connection, p: &SearchPosition) -> rusqlite::Result
     .query_row(params![p.chat.as_str(), seq_column(p.seq)], OneValue::read)
 }
 
-fn context(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<Seq> {
-    conn.prepare_cached(
-        "SELECT coalesce((SELECT seq FROM events WHERE session_id=?1 AND kind='turn_ended'
-         AND seq>=?2 AND subagent IS NULL AND NOT coalesce(json_extract(body,'$.only_compacted'),0)
-         ORDER BY seq LIMIT 1),last_seq) FROM sessions WHERE id=?1",
-    )?
-    .query_row(params![p.chat.as_str(), seq_column(p.seq)], |row| Ok(seq_of(row, OneValue)?.next()))
+fn context(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<(Seq, ProjectSummary)> {
+    columns! { struct Context {
+        last = "coalesce((SELECT seq FROM events WHERE session_id=?1 AND kind='turn_ended'
+            AND seq>=?2 AND subagent IS NULL AND NOT coalesce(json_extract(body,'$.only_compacted'),0)
+            ORDER BY seq LIMIT 1),s.last_seq)",
+        id = "p.id", name = "p.name"
+    } }
+    let c = Context::at(0);
+    conn.prepare_cached(&format!(
+        "SELECT {} FROM sessions s JOIN workspaces w ON s.workspace_id=w.id
+         JOIN projects p ON w.project_id=p.id WHERE s.id=?1",
+        Context::LIST
+    ))?
+    .query_row(params![p.chat.as_str(), seq_column(p.seq)], |row| {
+        let project = ProjectSummary { id: row.at::<String>(c.id)?.into(), name: row.at(c.name)? };
+        Ok((seq_of(row, c.last)?.next(), project))
+    })
 }
 
 pub(super) fn snippet(text: &str, range: Range<usize>) -> String {

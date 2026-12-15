@@ -33,31 +33,29 @@ pub(super) struct Making {
 }
 
 impl Hub {
-    /// Starts a workspace in the project of `asking`, as its chat `session`'s agent asked. It answers once the
-    /// workspace is recorded, being made, with the chat's follow of its start, and makes it on a separate task. Asked
-    /// again with the same key, it answers with what the first ask started, whatever it would refuse now, and drops the
-    /// files it carries unread.
+    /// Record the workspace and the caller's follow together before starting the worker.
+    /// A retry gets the same workspace even if the hub would refuse a new start.
     pub(crate) async fn start_workspace(
         self: &Arc<Self>,
         asking: &WorkspaceId,
         session: SessionId,
         mut asked: StartWorkspace,
     ) -> Result<WorkspaceStarted, ApiError> {
-        let project = self.workspace(asking).await?.project_id;
         if let Some(earlier) = self.previous_start(&session, &asked.key).await? {
             return Ok(earlier);
         }
-        let (repository, agent) = self.checked(&project, &asked).await?;
+        let project_id = match asked.project_id.take() {
+            Some(id) => id,
+            None => self.workspace(asking).await?.project_id,
+        };
+        let project = self.blocking(move |store| store.get_project(&project_id)).await?;
+        let (repository, agent) = self.checked(&project.id, &asked).await?;
         let (provider_name, provider) = self.providers.for_new_workspace()?;
         // Refused here, before anything is recorded, as the app's New workspace is.
-        let (repository, placement) = self.workspace_on(&project, Some(&repository.id), provider.as_ref()).await?;
+        let (repository, placement) = self.workspace_on(&project.id, Some(&repository.id), provider.as_ref()).await?;
         let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };
         let workspace = self.unmade_workspace(&repository, provider_name, started_by).await?;
         let follow = follow_of_start(asking, session, &asked, &workspace);
-        let project_record = {
-            let project = project.clone();
-            self.blocking(move |store| store.get_project(&project)).await?
-        };
         let id = workspace.id.clone();
         let keeping = FileFor::Start(id.clone());
         let files = match self.keep_prompt_files(&keeping, std::mem::take(&mut asked.attachments)).await {
@@ -71,7 +69,7 @@ impl Hub {
         let recording =
             move |store: &Store, record: &Workspace| store.record_start(record, &kept, &start, &follow, &key);
         let mut names = Names::new(None);
-        let recorded = self.insert_under_a_name(&project_record, &mut names, workspace, recording).await;
+        let recorded = self.insert_under_a_name(&project, &mut names, workspace, recording).await;
         let (workspace, follow) = match recorded {
             Ok(StartRecorded::Started { workspace, follow }) => (*workspace, follow),
             // Asked again while the first ask was being answered. The first's start keeps the files it wrote, so these

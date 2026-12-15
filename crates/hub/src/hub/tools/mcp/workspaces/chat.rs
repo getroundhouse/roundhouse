@@ -17,7 +17,7 @@ use crate::store::operations::{Operation, Saved};
 
 pub(in crate::hub::tools::mcp) const NAME: &str = "start_chat";
 
-const DESCRIPTION: &str = "Starts a chat in an existing workspace in this project. Chats in a workspace share its \
+const DESCRIPTION: &str = "Starts a chat in an existing workspace on this hub. Chats in a workspace share its \
     files and branch. Write a self-contained prompt. The answer confirms the prompt is queued. Set follow to true \
     to hear about the new chat.";
 
@@ -102,7 +102,7 @@ async fn create(
     operation: Operation,
 ) -> Result<(Session, Saved), ApiError> {
     let hub = caller.hub;
-    let target = hub.project_target(&caller.session.workspace_id, &workspace).await?;
+    let target = hub.target_workspace(&workspace).await?;
     ReadyWorkspace::new(target)?;
     let agent = brief.agent.unwrap_or_else(|| hub.new_chat_kind());
     let target = ModelTarget::Workspace(workspace.clone());

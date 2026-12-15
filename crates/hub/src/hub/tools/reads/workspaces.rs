@@ -2,8 +2,7 @@ use std::collections::HashMap;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    CheckState, FollowOf, ProjectId, Session, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId,
-    WorkspaceStatus,
+    CheckState, FollowOf, Session, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::reads::{
     CachedPullRequest, ChatStatus, ChecksRead, ListWorkspaces, ListedStatus, MOST_LISTED, ProposalAt, PullRequestRead,
@@ -15,37 +14,16 @@ use crate::hub::Hub;
 use crate::store::{Store, StoreError};
 
 fn absent(what: &str) -> ApiError {
-    ApiError::new(ErrorCode::NotFound, format!("This project has no such {what}."))
+    ApiError::new(ErrorCode::NotFound, format!("This hub has no such {what}."))
 }
 
 impl Hub {
-    /// A worker that guesses an ID must learn nothing about another project, even from the RPC error.
-    pub(in crate::hub) fn read_target_error(what: &'static str) -> impl FnOnce(ApiError) -> ApiError + Copy {
-        move |e| if e.code == ErrorCode::NotFound { absent(what) } else { e }
+    pub(in crate::hub::tools) async fn target_workspace(&self, target: &WorkspaceId) -> Result<Workspace, ApiError> {
+        self.workspace(target).await.map_err(|e| if e.code == ErrorCode::NotFound { absent("workspace") } else { e })
     }
 
-    pub(in crate::hub) async fn project_target(
-        &self,
-        caller: &WorkspaceId,
-        target: &WorkspaceId,
-    ) -> Result<Workspace, ApiError> {
-        let project = self.workspace(caller).await?.project_id;
-        let workspace = self.workspace(target).await.map_err(Self::read_target_error("workspace"))?;
-        if workspace.project_id != project {
-            return Err(absent("workspace"));
-        }
-        Ok(workspace)
-    }
-
-    pub(in crate::hub::tools) async fn target_chat(
-        &self,
-        caller: &Session,
-        id: SessionId,
-    ) -> Result<Session, ApiError> {
-        let missing = Self::read_target_error("chat");
-        let session = self.session_get(id).await.map_err(missing)?;
-        self.project_target(&caller.workspace_id, &session.workspace_id).await.map_err(missing)?;
-        Ok(session)
+    pub(in crate::hub::tools) async fn target_chat(&self, id: SessionId) -> Result<Session, ApiError> {
+        self.session_get(id).await.map_err(|e| if e.code == ErrorCode::NotFound { absent("chat") } else { e })
     }
 
     pub(in crate::hub::tools) async fn agent_workspaces(
@@ -56,9 +34,8 @@ impl Hub {
         if ask.status.contains(&ListedStatus::Unknown) {
             return Err(ApiError::new(ErrorCode::Unsupported, "Unknown workspace filter."));
         }
-        let project = self.workspace(&caller.workspace_id).await?.project_id;
         let chat = caller.id.clone();
-        let mut page = self.blocking(move |store| list(store, &project, &chat, &ask)).await??;
+        let mut page = self.blocking(move |store| list(store, &chat, &ask)).await??;
         self.enrich(caller, &mut page.workspaces).await?;
         Ok(page.into())
     }
@@ -68,10 +45,10 @@ impl Hub {
         caller: &Session,
         ask: ReadWorkspace,
     ) -> Result<WorkspaceRead, ApiError> {
-        let workspace = self.project_target(&caller.workspace_id, &ask.workspace).await?;
+        let workspace = self.target_workspace(&ask.workspace).await?;
         let mut pair = self
             .blocking(move |store| {
-                let mut pending = store.pending_in_project(&workspace.project_id)?;
+                let mut pending = store.pending_proposals(Some(&workspace.project_id))?;
                 let mut sessions = store.list_sessions(&workspace.id)?;
                 sessions.sort_by_key(|s| s.closed_at_ms.is_some());
                 read(store, workspace, &mut pending, &sessions)
@@ -82,15 +59,20 @@ impl Hub {
     }
 
     async fn enrich(&self, caller: &Session, rows: &mut [(Workspace, WorkspaceRead)]) -> Result<(), ApiError> {
-        let Some((first, _)) = rows.first() else { return Ok(()) };
-        let repos = self.project_repositories(&first.project_id).await?;
+        if rows.is_empty() {
+            return Ok(());
+        }
         let home = self.workspace(&caller.workspace_id).await?;
-        let repository =
-            |w: &Workspace| repos.iter().find(|r| Some(&r.id) == w.repository_id.as_ref()).or_else(|| repos.first());
-        let home_repo = repository(&home).map(|r| &r.id);
+        let names = self.blocking(Store::project_names).await?;
+        let projects: HashMap<_, _> = names.iter().map(|entry| (&entry.project.id, entry)).collect();
         for (workspace, r) in rows {
-            if repos.len() > 1 {
-                r.repository = repository(workspace).map(|repo| repo.name.clone());
+            if let Some(entry) = projects.get(&workspace.project_id) {
+                r.project = Some(entry.project.clone());
+                r.repository = entry
+                    .repositories
+                    .iter()
+                    .find(|(id, _)| workspace.repository_id.as_ref().is_none_or(|chosen| chosen == id))
+                    .map(|(_, name)| name.clone());
             }
             if let Some(branches) = self.branches_of(&workspace.id)
                 && let Some(branch) = branches.checked_out()
@@ -103,7 +85,7 @@ impl Hub {
                     FollowOf::Start { workspace: id } => id == &workspace.id,
                     FollowOf::PullRequests(pr) => {
                         let CachedPullRequest::Found { summary } = &r.pull_request else { continue };
-                        let same_repo = repository(workspace).is_some_and(|r| Some(&r.id) == home_repo);
+                        let same_repo = home.repository_id.is_some() && workspace.repository_id == home.repository_id;
                         same_repo
                             && pr.watch.as_ref().map_or(pr.number == summary.number, |watch| {
                                 watch.numbers().iter().any(|n| n.get() == summary.number)
@@ -177,20 +159,15 @@ impl From<Page> for WorkspacesListed {
     }
 }
 
-fn list(
-    store: &Store,
-    project: &ProjectId,
-    caller: &SessionId,
-    ask: &ListWorkspaces,
-) -> Result<Result<Page, ApiError>, StoreError> {
-    let rows = store.project_workspaces(project)?;
+fn list(store: &Store, caller: &SessionId, ask: &ListWorkspaces) -> Result<Result<Page, ApiError>, StoreError> {
+    let rows = store.newest_workspaces(ask.project_id.as_ref())?;
     let first = if let Some(id) = &ask.before {
         let Some(i) = rows.iter().position(|w| w.id == *id) else { return Ok(Err(absent("workspace"))) };
         i + 1
     } else {
         0
     };
-    let mut pending = store.pending_in_project(project)?;
+    let mut pending = store.pending_proposals(ask.project_id.as_ref())?;
     let mut page = Page { total: 0, matched: 0, remaining: 0, workspaces: Vec::new() };
     for (i, w) in rows.into_iter().enumerate() {
         if !ask.archived && w.status == WorkspaceStatus::Archived {
@@ -245,6 +222,7 @@ fn read(
         .map(|s| summary(store, s, pending.remove(&s.id).unwrap_or_default()))
         .collect::<Result<_, _>>()?;
     let r = WorkspaceRead {
+        project: None,
         workspace: w.id.clone(),
         name: w.name.clone(),
         title: w.title.clone(),

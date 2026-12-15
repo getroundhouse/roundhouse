@@ -1,17 +1,18 @@
 use std::sync::Arc;
 
+use protocol::capability::settings::Settings;
 use protocol::event::EventBody;
 use protocol::fixtures::mcp::{body, said};
 use protocol::link::Link;
 use protocol::mcp::{Answer, Headers, Reply};
-use protocol::model::{Session, SessionId};
+use protocol::model::{AgentKind, Session, SessionId};
 use protocol::prompt::Prompt;
 use protocol::worker::{AskReply, ForwardMcp, WorkerAsk};
 use serde_json::{Value, json};
 
 use super::super::{Caller, wire};
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{Asked, TIMEOUT, hub_with_stand_in_workers, the_agent_says};
 use crate::hub::tests::hub_in;
 use crate::worker_link::WorkerLink;
 
@@ -29,7 +30,7 @@ impl Server {
 
     pub(super) fn foreign_chat(&self) -> Session {
         let hub = &self.hub;
-        hub.store.add_project(&"other".into(), &"repo-other".into(), "other", "/other", 0).unwrap();
+        hub.store.add_project(&"other".into(), &"repo-other".into(), "Site", "/other", 0).unwrap();
         let mut workspace = protocol::fixtures::workspace("elsewhere");
         workspace.project_id = "other".into();
         workspace.path = Some("/other".into());
@@ -80,7 +81,9 @@ impl Working {
     pub(super) async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
-        let (_, chat) = a_chat(&hub).await;
+        hub.store.add_project(&"second".into(), &"repo-second".into(), "second", "/second", 0).unwrap();
+        let workspace = hub.workspace_create("second".into(), None, None, None).await.unwrap();
+        let chat = hub.session_create(workspace.id, AgentKind::Claude, Settings::default(), None).await.unwrap();
         let id = chat.id;
         let (seq, _) = hub.session_prompt(id.clone(), None, Prompt::new("work"), None).await.unwrap();
         waiting::task::until(TIMEOUT, "working", || !asked.prompts_given(&id).is_empty()).await;

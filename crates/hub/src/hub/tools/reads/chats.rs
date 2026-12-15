@@ -12,12 +12,8 @@ use crate::hub::Hub;
 use crate::store::{AgentLog, Store, StoreError};
 
 impl Hub {
-    pub(in crate::hub::tools) async fn agent_chat(
-        &self,
-        caller: &Session,
-        ask: ReadChat,
-    ) -> Result<ChatRead, ApiError> {
-        let session = self.target_chat(caller, ask.chat).await?;
+    pub(in crate::hub::tools) async fn agent_chat(&self, ask: ReadChat) -> Result<ChatRead, ApiError> {
+        let session = self.target_chat(ask.chat).await?;
         self.blocking(move |store| chat(store, session)).await
     }
 }

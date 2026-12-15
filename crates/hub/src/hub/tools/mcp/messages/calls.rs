@@ -112,7 +112,7 @@ pub(in crate::hub::tools::mcp) async fn other_chat(
     if *chat == caller.session.id {
         return Err(ApiError::new(ErrorCode::Conflict, "choose another chat"));
     }
-    let session = caller.hub.target_chat(caller.session, chat.clone()).await?;
+    let session = caller.hub.target_chat(chat.clone()).await?;
     caller.hub.ready_workspace(&session.workspace_id).await?;
     Ok(session)
 }

@@ -21,6 +21,7 @@ fn starting_a_workspace_keeps_its_form() {
         follow_chat: false,
         prompt: "Fix it".into(),
         attachments: Vec::new(),
+        project_id: None,
         repository: None,
         agent: None,
         model: None,
@@ -33,6 +34,7 @@ fn starting_a_workspace_keeps_its_form() {
     let log = Attachment { id: "a1".into(), name: "parser.log".into(), media_type: MediaType::Text, size_bytes: 5 };
     let most = StartWorkspace {
         attachments: vec![NewAttachment { attachment: log, data: AttachmentBytes::new(b"hello".to_vec()) }],
+        project_id: Some("p-1".into()),
         repository: Some("api".into()),
         agent: Some(AgentKind::Codex),
         model: Some(ModelName::named("gpt-5.5")),
@@ -49,7 +51,7 @@ fn starting_a_workspace_keeps_its_form() {
         concat!(
             r#"{"method":"start_workspace","prompt":"Fix it","#,
             r#""attachments":[{"attachment":{"id":"a1","name":"parser.log","media_type":"text/plain","size_bytes":5},"#,
-            r#""data":"aGVsbG8="}],"repository":"api","agent":"codex","model":"gpt-5.5","#,
+            r#""data":"aGVsbG8="}],"project_id":"p-1","repository":"api","agent":"codex","model":"gpt-5.5","#,
             r#""effort":"high","mode":"plan","base_ref":"origin/main","call":"toolu_01AbC","key":"k"}"#,
         ),
     );

@@ -60,7 +60,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "change_workspace",
             "Rename a workspace",
-            "Change the title of another workspace in this project. Its directory and branch stay the same.",
+            "Change the title of another workspace on this hub. Its directory and branch stay the same.",
             &rename,
             &workspace,
             false,
@@ -68,7 +68,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "change_chat",
             "Change a chat",
-            "Change the title, model, effort or mode of another open chat in this project. Give at least one. Choose a model and effort the agent offers.",
+            "Change the title, model, effort or mode of another open chat on this hub. Give at least one. Choose a model and effort the agent offers.",
             &change,
             &chat,
             false,
@@ -76,7 +76,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "stop_chat",
             "Stop a chat",
-            "Stop the current turn in another chat in this project and hold its queue. This can also cancel workspace setup.",
+            "Stop the current turn in another chat on this hub and hold its queue. This can also cancel workspace setup.",
             &chat,
             &chat,
             true,
@@ -84,7 +84,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "close_chat",
             "Close a chat",
-            "Close another chat in this project. This stops its agent and clears its draft. Chats with history can be reopened. An unused chat is deleted.",
+            "Close another chat on this hub. This stops its agent and clears its draft. Chats with history can be reopened. An unused chat is deleted.",
             &chat,
             &chat,
             true,
@@ -92,7 +92,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "reopen_chat",
             "Reopen a chat",
-            "Reopen a closed chat in this project without starting a turn.",
+            "Reopen a closed chat on this hub without starting a turn.",
             &chat,
             &chat,
             false,
@@ -100,7 +100,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "archive_workspace",
             "Archive a workspace",
-            "Archive another workspace in this project, keeping its branch and chats. If work would be lost, the refusal says what. Only use force if the person explicitly agreed to that loss.",
+            "Archive another workspace on this hub, keeping its branch and chats. If work would be lost, the refusal says what. Only use force if the person explicitly agreed to that loss.",
             &archive,
             &workspace,
             true,
@@ -108,7 +108,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "restore_workspace",
             "Restore a workspace",
-            "Restore another archived workspace in this project and start setup again.",
+            "Restore another archived workspace on this hub and start setup again.",
             &workspace,
             &workspace,
             false,

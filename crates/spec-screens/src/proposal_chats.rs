@@ -1,8 +1,8 @@
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use protocol::model::{
-    OptionPlace, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Recommendation, Response,
-    RevisionNumber, Session,
+    OptionPlace, ProjectId, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Recommendation,
+    Response, RevisionNumber, Session,
 };
 use serde_json::json;
 
@@ -95,15 +95,16 @@ pub fn linked_proposals(session: &Session) -> [Proposal; 3] {
 }
 
 /// A reply linking to each place the person can open.
-pub fn linked(other: &Session) -> Vec<EventBody> {
+pub fn linked(other: &Session, archive: ProjectId) -> Vec<EventBody> {
     use protocol::link::Link;
 
+    let project = Link::Project(archive);
     let workspace = Link::Workspace(other.workspace_id.clone());
     let chat = Link::Session(other.id.clone());
     let proposal = Link::Proposal(ID.into());
     let reply = format!(
         "I asked [the other chat]({chat}) in [the workspace]({workspace}) to check what happens when a train arrives late.\n\n\
-         I couldn’t find [the old timetable](roundhouse://workspace/old).\n\n\
+         I couldn’t find [the old timetable](roundhouse://workspace/old) in [the archive]({project}).\n\n\
          [A decision]({proposal}) is waiting for you. You answered [the first one](roundhouse://proposal/signals) and I withdrew [another](roundhouse://proposal/bypass)."
     );
     crate::chats::answered("Where did we leave things?", &reply)

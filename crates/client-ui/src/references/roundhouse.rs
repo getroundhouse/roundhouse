@@ -2,12 +2,13 @@ use client_core::records::Snapshot;
 use gpui_kit::ElementId;
 use protocol::client::listed::ProposalStanding;
 use protocol::link::Link;
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{ProjectId, SessionId, WorkspaceId};
 
 use crate::{Destination, LinkedProposal, LiveChip};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Resolved {
+    Project { id: ProjectId, name: String },
     ChatOrWorkspace(LiveChip),
     Proposal { workspace: WorkspaceId, chat: SessionId, proposal: LinkedProposal, standing: look::ProposalStands },
     Missing(&'static str),
@@ -17,6 +18,12 @@ impl Resolved {
     /// None while the hub hasn't answered. A closed chat and an archived workspace still have records.
     pub(super) fn read(records: &Snapshot, link: &Link) -> Option<Self> {
         let chip = match link {
+            Link::Project(id) => {
+                return Some(match records.project(id) {
+                    Some(project) => Self::Project { id: id.clone(), name: project.name.clone() },
+                    None => Self::Missing("This project isn’t on this hub"),
+                });
+            }
             Link::Workspace(id) => LiveChip::of_workspace(records, id),
             Link::Session(id) => LiveChip::of_chat(records, id),
             Link::Proposal(id) => {
@@ -42,6 +49,10 @@ impl Resolved {
 
     pub(super) fn draw(self, id: ElementId, words: &str) -> look::Chip {
         match self {
+            Self::Project { name, .. } => {
+                let name = gpui_kit::SharedString::from(name);
+                look::chip(look::ChipKind::Folder, look::ChipSize::Small, name.clone()).label(name)
+            }
             Self::ChatOrWorkspace(chip) => chip.inline(),
             Self::Proposal { proposal, standing, .. } => look::proposal_chip(standing, proposal.title),
             Self::Missing(why) => look::unresolved_chip(look::ChipSize::Small, words.to_owned()).unresolved(id, why),
@@ -51,6 +62,7 @@ impl Resolved {
     pub(super) fn destination(self) -> Option<Destination> {
         match self {
             Self::Missing(_) => None,
+            Self::Project { id, .. } => Some(Destination::Project(id)),
             Self::Proposal { workspace, chat, proposal, .. } => Some(Destination::Proposal(workspace, chat, proposal)),
             Self::ChatOrWorkspace(chip) => chip.destination().cloned(),
         }

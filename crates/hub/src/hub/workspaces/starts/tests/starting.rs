@@ -19,6 +19,7 @@ pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
         follow_chat: false,
         prompt: prompt.into(),
         attachments: Vec::new(),
+        project_id: None,
         repository: None,
         agent: None,
         model: None,

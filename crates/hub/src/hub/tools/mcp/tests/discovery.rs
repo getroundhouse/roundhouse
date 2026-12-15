@@ -37,6 +37,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         proposals::GET,
         project::NAME,
         project::UPDATE,
+        "list_projects",
         "list_workspaces",
         "get_workspace",
         "get_workspace_diff",

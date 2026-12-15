@@ -1,6 +1,8 @@
 # Projects
 
-A project is something you work on with agents, such as an app, a website, a set of scripts, or designs for a 3D printer. It keeps that work together, and apart from your other projects.
+A project is something you work on with agents, such as an app, a website, a set of scripts, or designs for a 3D printer. It groups related repositories and workspaces.
+
+Agents can read chats and changes, send prompts and manage workspaces across projects on the same hub. Each chat uses the tool servers available to its project.
 
 ## What's in a project
 
@@ -16,7 +18,7 @@ Click **Add project**, give the project a name, and choose its repositories:
 - **From GitHub,** any repository your [GitHub accounts](who-agents-are-on-github.md) have access to.
 - **A new repository.** Choose its owner on GitHub and who can see it, and Roundhouse makes it there when the project is added. Choose **Not on GitHub** to make it on this computer only.
 
-Keep unrelated work in separate projects. A project is how Roundhouse keeps work apart: its workspaces are grouped together, and what you set for a project applies to everything in it.
+The sidebar groups workspaces by project.
 
 ### Where repositories are kept
 

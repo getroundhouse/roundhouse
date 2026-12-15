@@ -1,6 +1,9 @@
 //! What's open is kept apart from how it's laid out, so a change of width opens nothing again.
 
-use gpui_kit::{Entity, Subscription};
+use std::cell::OnceCell;
+
+use gpui_kit::{Entity, ScrollHandle, Subscription};
+use protocol::model::ProjectId;
 
 use crate::chat::ChatView;
 
@@ -22,6 +25,22 @@ pub(super) struct OpenChat {
 pub(super) struct Open {
     pub(super) chat: Option<OpenChat>,
     pub(super) panel: Option<Panel>,
+    pub(super) project: Option<ProjectInList>,
+}
+
+pub(super) struct ProjectInList {
+    pub(super) id: ProjectId,
+    scroll: OnceCell<ScrollHandle>,
+}
+
+impl ProjectInList {
+    pub(super) fn reveal(&self, index: usize) -> &ScrollHandle {
+        self.scroll.get_or_init(|| {
+            let scroll = ScrollHandle::new();
+            scroll.scroll_to_top_of_item(index);
+            scroll
+        })
+    }
 }
 
 pub(super) enum OneAtATime<'a> {
@@ -31,6 +50,10 @@ pub(super) enum OneAtATime<'a> {
 }
 
 impl Open {
+    pub(super) fn project(id: ProjectId) -> Self {
+        Self { project: Some(ProjectInList { id, scroll: OnceCell::new() }), ..Self::default() }
+    }
+
     pub(super) fn one_at_a_time(&self) -> OneAtATime<'_> {
         match (self.panel, &self.chat) {
             (Some(panel), _) => OneAtATime::Panel(panel),

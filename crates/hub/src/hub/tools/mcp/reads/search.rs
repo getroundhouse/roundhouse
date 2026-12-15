@@ -1,13 +1,16 @@
 use protocol::link::Link;
-use protocol::worker::reads::{InvalidSearch, MessageKind, SearchPosition, Speaker, TranscriptMatches};
+use protocol::worker::reads::{
+    InvalidSearch, MessageKind, SearchPosition, SearchTranscript, Speaker, TranscriptMatches,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::values::time;
 
-pub(super) fn invalid(error: &InvalidSearch) -> Value {
+pub(super) fn invalid(search: &SearchTranscript, error: &InvalidSearch) -> Value {
     let field = match error {
         InvalidSearch::Query => "query",
+        InvalidSearch::Scope if search.project_id.is_some() => "project",
         InvalidSearch::Scope => "workspace",
         InvalidSearch::Kind => "kind",
         InvalidSearch::From => "from",
@@ -48,11 +51,15 @@ pub(super) fn results(page: &TranscriptMatches) -> Option<Value> {
         let pos = &hit.position;
         let chat = Link::Session(pos.chat.clone()).to_string();
         let at = time(pos.at_ms);
-        let item = json!({
+        let mut item = json!({
             "workspace":Link::Workspace(hit.workspace.clone()).to_string(),
             "chat":chat, "at":at, "kind":hit.kind, "from":hit.from, "snippet":hit.snippet,
             "get_transcript_before":hit.context_before
         });
+        if let Some(project) = &hit.project {
+            item["project_name"] = json!(project.name);
+            item["project"] = json!(Link::Project(project.id.clone()).to_string());
+        }
         let next =
             (page.earlier || i + 1 < page.hits.len()).then(|| json!({"before":{"chat":chat,"at":at,"seq":pos.seq}}));
         ([item], next)

@@ -28,14 +28,17 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
     assert_eq!(tool["name"], START);
     assert_eq!(
         tool["description"],
-        "Starts a workspace in this project, with its own branch and a chat whose agent gets your prompt once setup \
+        "Starts a workspace on this hub, with its own branch and a chat whose agent gets your prompt once setup \
          is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in this chat \
          when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with follow_id to stop waiting."
     );
     let input = &tool["inputSchema"];
     assert_eq!(input["required"], json!(["prompt"]));
     let inputs: Vec<&str> = input["properties"].as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(inputs, ["prompt", "files", "follow", "repository", "agent", "model", "effort", "mode", "base"]);
+    assert_eq!(
+        inputs,
+        ["prompt", "files", "follow", "repository", "agent", "model", "effort", "mode", "project", "base"]
+    );
     assert_eq!(
         (&input["properties"]["files"]["items"], &input["properties"]["files"]["maxItems"]),
         (&json!({ "type": "string" }), &json!(10))
@@ -50,12 +53,12 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
             "What the new chat's agent is sent first.",
             "Files in your worktree that the prompt carries, by path.",
             "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone.",
-            "One of this project's repositories, by name, as get_project lists them. Needed only when it has more \
-             than one.",
+            "Repository name from list_projects. Needed only when the selected project has more than one.",
             "The agent the new chat runs.",
-            "A model the agent offers in this project.",
+            "A model the agent offers in the destination project.",
             "An effort the model takes.",
             "The new chat's mode.",
+            "Use a project link from list_projects. Defaults to this workspace’s project.",
             "The branch or commit to start from, if not the repository's default branch.",
         ]
     );
@@ -69,7 +72,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     let key = "post".into();
     let arguments = |params: &Map<String, Value>| super::calls::arguments(params, &key);
     let named = json!({
-        "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "repository": "api",
+        "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "project": "roundhouse://project/p-1", "repository": "api",
             "agent": "codex", "model": "gpt-5.5", "effort": "high", "mode": "plan", "base": "origin/main" },
         "_meta": { "claudecode/toolUseId": "toolu_1" },
     });
@@ -80,6 +83,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         follow_chat: false,
         prompt: "Fix it".into(),
         attachments: Vec::new(),
+        project_id: Some("p-1".into()),
         repository: Some("api".into()),
         agent: Some(AgentKind::Codex),
         model: Some(ModelName::named("gpt-5.5")),
@@ -96,6 +100,11 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     for wrong in [
         json!({}),
         json!({ "prompt": 1 }),
+        json!({ "prompt": "Fix it", "project": "p-1" }),
+        json!({ "prompt": "Fix it", "project_id": "p-1" }),
+        json!({ "prompt": "Fix it", "project": "roundhouse://workspace/p-1" }),
+        json!({ "prompt": "Fix it", "project": null }),
+        json!({ "prompt": "Fix it", "project": 1 }),
         json!({ "prompt": "Fix it", "agent": 2 }),
         json!({ "prompt": "Fix it", "brief": "x" }),
     ] {

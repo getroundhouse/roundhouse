@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, CommitId, Session, WorkspaceStatus,
+    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, ChangedFilesPage, CommitId, WorkspaceStatus,
 };
 use protocol::worker::reads::{
     DiffPage, DiffRead, FileRead, Machine, PatchRead, ReadWorkspaceDiff, TARGET_ANSWER_BYTES, WorkspaceDiffRead,
@@ -22,11 +22,10 @@ const DEADLINE: Duration = Duration::from_secs(40);
 impl Hub {
     pub(in crate::hub::tools) async fn agent_diff(
         self: &Arc<Self>,
-        caller: &Session,
         ask: ReadWorkspaceDiff,
     ) -> Result<WorkspaceDiffRead, ApiError> {
         let until = Instant::now() + DEADLINE;
-        let w = self.project_target(&caller.workspace_id, &ask.workspace).await?;
+        let w = self.target_workspace(&ask.workspace).await?;
         match w.status {
             WorkspaceStatus::Ready => {}
             WorkspaceStatus::Archived => return Ok(WorkspaceDiffRead::Archived { branch: w.branch }),

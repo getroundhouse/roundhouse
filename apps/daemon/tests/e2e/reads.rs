@@ -1,9 +1,10 @@
 //! A second worktree has its own worker. Its agent is still waiting while the caller reads it.
 use std::path::Path;
 
+use client_core::Connection;
 use protocol::capability::settings::Settings;
 use protocol::link::Link;
-use protocol::model::AgentKind;
+use protocol::model::{AgentKind, Workspace};
 use serde_json::{Value, json};
 
 use crate::support::{TestDaemon, calls, wait_for_approval, wait_for_turn_end};
@@ -22,12 +23,18 @@ fn answers(results: Vec<(String, bool)>) -> Vec<Value> {
         .collect()
 }
 
+fn another_project(daemon: &TestDaemon, client: &Connection) -> Workspace {
+    process::testing::repository_with_a_commit(&daemon.path("site"));
+    let site = client.repo_add(daemon.path("site").to_str().unwrap()).unwrap();
+    client.workspace_create(&site.id, None, None, None).unwrap()
+}
+
 #[test]
-fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_worktree() {
+fn an_agent_can_read_and_prompt_a_waiting_chat_in_another_project() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (home, caller) = daemon.workspace(&client);
-    let other = client.workspace_create(&home.project_id, None, None, None).unwrap();
+    let other = another_project(&daemon, &client);
     let sibling = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap();
     let workspace = Link::Workspace(other.id.clone()).to_string();
     let chat = Link::Session(sibling.id.clone()).to_string();
@@ -37,26 +44,18 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     client.session_prompt(&sibling.id, "say:so far;ask:Which?=Red/Blue", None).unwrap();
     let group = wait_for_approval(&client, &sibling.id);
 
-    let script = [
-        call("list_workspaces", &json!({"status":["waiting"]})),
-        call("get_workspace", &json!({"workspace":workspace})),
-        call("get_chat", &json!({"chat":chat})),
-        call("get_transcript", &json!({"chat":chat,"turns":2})),
-        call("get_transcript", &json!({"chat":chat,"view":"prompts","turns":2})),
-        call("search_transcript", &json!({"query":"FIRST rep","kind":"prompt","workspace":workspace})),
-        call("get_workspace_diff", &json!({"workspace":workspace})),
-        call("list_workspaces", &json!({"status":["working"]})),
-        call("list_workspaces", &json!({"status":["idle","failed","setting_up"]})),
-        call("list_workspaces", &json!({"started_by_me":true,"archived":true})),
-    ]
-    .join(";");
+    let script = prompt_and_read(&chat, &workspace);
     let records = answers(calls::run(&client, &caller.id, &script, 1));
-    let [list, one, status, log, prompts, search, diff, working, others, started] = records.as_slice() else {
+    let [list, one, sent, status, log, prompts, search, diff, working, others, started] = records.as_slice() else {
         panic!("{records:?}")
     };
     assert_eq!(list["matched"], 1, "{list}");
     assert_eq!(list["workspaces"][0]["workspace"], workspace);
+    assert_eq!(one["project"], Link::Project(other.project_id.clone()).to_string());
     assert_eq!(one["chats"][0]["chat"], chat);
+    assert_eq!(sent["delivery"], "queued");
+    assert_eq!(status["queued"][0]["from"], Link::Session(caller.id.clone()).to_string());
+    assert_eq!(status["queued"][0]["text"], "Try the new API");
     assert_eq!(status["status"], "waiting");
     let wait = &status["waiting_on"][0];
     assert_eq!(wait["question_id"], group.as_str(), "{status}");
@@ -74,6 +73,7 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(started["matched"], 0);
 
     let hit = only_hit(search, &chat, &workspace);
+    assert_eq!(hit["project"], one["project"]);
     let before = hit["get_transcript_before"].as_u64().unwrap();
     assert_eq!(before, prompts["turns"][0]["get_transcript_before"]);
     let context = |view| call("get_transcript", &json!({"chat":chat,"before":before,"view":view}));
@@ -83,6 +83,23 @@ fn an_agent_can_find_a_waiting_sibling_and_read_its_question_conversation_and_wo
     assert_eq!(exchange["turns"], json!([log["turns"][0]]));
     assert_eq!(expanded["turns"][0]["parts"][1]["kind"], "passage");
     assert_eq!(expanded["turns"][0]["parts"][1]["text"], "first reply");
+}
+
+fn prompt_and_read(chat: &str, workspace: &str) -> String {
+    [
+        call("list_workspaces", &json!({"status":["waiting"]})),
+        call("get_workspace", &json!({"workspace":workspace})),
+        call("prompt_chat", &json!({"chat":chat, "text":"Try the new API"})),
+        call("get_chat", &json!({"chat":chat})),
+        call("get_transcript", &json!({"chat":chat,"turns":2})),
+        call("get_transcript", &json!({"chat":chat,"view":"prompts","turns":2})),
+        call("search_transcript", &json!({"query":"FIRST rep","kind":"prompt","workspace":workspace})),
+        call("get_workspace_diff", &json!({"workspace":workspace})),
+        call("list_workspaces", &json!({"status":["working"]})),
+        call("list_workspaces", &json!({"status":["idle","failed","setting_up"]})),
+        call("list_workspaces", &json!({"started_by_me":true,"archived":true})),
+    ]
+    .join(";")
 }
 
 fn only_hit<'a>(search: &'a Value, chat: &str, workspace: &str) -> &'a Value {
@@ -97,8 +114,8 @@ fn only_hit<'a>(search: &'a Value, chat: &str, workspace: &str) -> &'a Value {
 fn an_unanswered_proposal_in_an_idle_chat_matches_both_filters_and_opens_by_link() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (home, author) = daemon.workspace(&client);
-    let other = client.workspace_create(&home.project_id, None, None, None).unwrap();
+    let (_, author) = daemon.workspace(&client);
+    let other = another_project(&daemon, &client);
     let caller = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap();
     let proposed = calls::run(&client, &author.id, super::proposals::PROPOSE, 1);
     let [(text, false)] = proposed.as_slice() else { panic!("{proposed:?}") };

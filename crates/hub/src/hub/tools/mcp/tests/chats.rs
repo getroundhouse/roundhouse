@@ -40,7 +40,8 @@ pub(super) fn with_log() -> std::sync::Arc<WorkerLink> {
 async fn two_requests_naming_the_same_call_start_one_chat_with_its_settings_and_files() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
-    let target = hub.workspace_create("r".into(), None, None, None).await.unwrap();
+    hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
+    let target = hub.workspace_create("site".into(), None, None, None).await.unwrap();
     let server = Server { hub, dir, link: with_log() };
     let args = json!({
         "prompt": "Review the parser",

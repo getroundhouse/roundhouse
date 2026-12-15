@@ -214,7 +214,7 @@ pub(super) fn links() -> TestHub {
         w.title = Title::tidied("Train delays");
         w.branch = "train-delays".into();
     });
-    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session));
+    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session, hub.project("archive")));
     hub
 }
 

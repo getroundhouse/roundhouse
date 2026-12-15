@@ -319,9 +319,9 @@ pub(in crate::store) fn proposals_of(conn: &Connection, session_id: &SessionId) 
 
 impl Store {
     /// Read only the keys. Lists need neither the Markdown nor the previous responses.
-    pub(crate) fn pending_in_project(
+    pub(crate) fn pending_proposals(
         &self,
-        project: &protocol::model::ProjectId,
+        project: Option<&protocol::model::ProjectId>,
     ) -> Result<std::collections::HashMap<SessionId, Vec<protocol::worker::reads::ProposalAt>>, StoreError> {
         use protocol::worker::reads::ProposalAt;
 
@@ -331,11 +331,11 @@ impl Store {
         let mut stmt = conn.prepare_cached(&format!(
             "SELECT {} FROM {PROPOSAL_WITH_NEWEST}
              JOIN workspaces w ON p.workspace_id=w.id
-             WHERE w.project_id=? AND p.withdrawn IS NULL AND r.response IS NULL
+             WHERE (?1 IS NULL OR w.project_id=?1) AND p.withdrawn IS NULL AND r.response IS NULL
              ORDER BY p.created_at_ms, p.rowid",
             Keys::LIST
         ))?;
-        let mut rows = stmt.query([project.as_str()])?;
+        let mut rows = stmt.query([project.map(protocol::model::ProjectId::as_str)])?;
         let c = Keys::at(0);
         let mut pending = std::collections::HashMap::new();
         while let Some(row) = rows.next()? {

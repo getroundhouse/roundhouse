@@ -162,6 +162,7 @@ async fn a_starts_prompt_dropped_once_the_hub_serves_is_told_to_the_asking_chat_
         follow_chat: false,
         prompt: "Make the build faster".into(),
         attachments: Vec::new(),
+        project_id: None,
         repository: None,
         agent: None,
         model: None,

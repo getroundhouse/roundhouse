@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use protocol::model::{
     Linking, Project, ProjectId, RepoLink, RepoOrigin, RepoUrl, Repository, RepositoryId, ToolServerId,
 };
+use protocol::worker::reads::ProjectSummary;
 use rusqlite::types::Type;
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -107,6 +108,11 @@ pub(super) fn project_repositories(conn: &rusqlite::Connection, id: &ProjectId) 
     Ok(stmt.query_map([id.as_str()], repository_from_row)?.collect::<rusqlite::Result<_>>()?)
 }
 
+pub(crate) struct ProjectNames {
+    pub project: ProjectSummary,
+    pub repositories: Vec<(RepositoryId, String)>,
+}
+
 impl Store {
     /// Adding one whose checkout is there already returns the first record, whose address is then to be read again.
     pub fn add_project(
@@ -148,6 +154,31 @@ impl Store {
         Ok(project)
     }
 
+    pub(crate) fn project_names(&self) -> Result<Vec<ProjectNames>, StoreError> {
+        columns! { struct Names { project = "p.id", name = "p.name", repository = "r.id", folder = "r.name" } }
+        let conn = lock(&self.reader);
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {} FROM projects p JOIN repositories r ON p.id = r.project_id ORDER BY p.name, p.id, r.position",
+            Names::LIST
+        ))?;
+        let c = Names::at(0);
+        let mut projects: Vec<ProjectNames> = Vec::new();
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id = ProjectId::from(row.at::<String>(c.project)?);
+            let repository = (RepositoryId::from(row.at::<String>(c.repository)?), row.at(c.folder)?);
+            if let Some(last) = projects.last_mut()
+                && last.project.id == id
+            {
+                last.repositories.push(repository);
+            } else {
+                let project = ProjectSummary { id, name: row.at(c.name)? };
+                projects.push(ProjectNames { project, repositories: vec![repository] });
+            }
+        }
+        Ok(projects)
+    }
+
     /// The projects, in the order [`Project::by_name`] gives them.
     pub fn list_projects(&self) -> Result<Vec<Project>, StoreError> {
         let conn = lock(&self.reader);
@@ -155,6 +186,10 @@ impl Store {
             conn.prepare_cached(&format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST))?;
         let rows = statement.query_map([], project_from_row)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
+    }
+
+    pub(crate) fn has_project(&self, id: &ProjectId) -> Result<bool, StoreError> {
+        Ok(lock(&self.reader).prepare_cached("SELECT 1 FROM projects WHERE id = ?")?.exists([id.as_str()])?)
     }
 
     pub fn get_project(&self, id: &ProjectId) -> Result<Project, StoreError> {

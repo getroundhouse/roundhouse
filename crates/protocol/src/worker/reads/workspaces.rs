@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::ChatSummary;
 use crate::model::{
-    BranchName, CommitId, FollowId, MergeState, PrState, Review, SetupStatus, StartedBy, Title, WorkspaceId,
+    BranchName, CommitId, FollowId, MergeState, PrState, ProjectId, Review, SetupStatus, StartedBy, Title, WorkspaceId,
     WorkspaceStatus,
 };
 
@@ -12,6 +12,8 @@ pub const TARGET_ANSWER_BYTES: usize = 10_000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ListWorkspaces {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<ProjectId>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub status: Vec<ListedStatus>,
     pub started_by_me: bool,
@@ -47,7 +49,15 @@ pub struct WorkspacesListed {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ProjectSummary {
+    pub id: ProjectId,
+    pub name: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRead {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectSummary>,
     pub workspace: WorkspaceId,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
