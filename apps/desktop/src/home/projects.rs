@@ -57,7 +57,7 @@ impl Home {
         Self {
             search,
             project: None,
-            archived: ArchiveFilter::Hide,
+            archived: ArchiveFilter::Show,
             sort: Sort::LastActive,
             scroll: ScrollHandle::new(),
             places: Places::default(),
@@ -82,7 +82,7 @@ pub(crate) enum ArchiveFilter {
 }
 
 impl ArchiveFilter {
-    pub(crate) const ALL: [ArchiveFilter; 3] = [ArchiveFilter::Hide, ArchiveFilter::Show, ArchiveFilter::Only];
+    pub(crate) const ALL: [ArchiveFilter; 3] = [ArchiveFilter::Show, ArchiveFilter::Hide, ArchiveFilter::Only];
 
     pub(crate) fn label(self) -> &'static str {
         match self {

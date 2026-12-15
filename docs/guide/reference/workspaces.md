@@ -100,10 +100,11 @@ Choose an archived workspace in the [palette](../guides/search.md) to read its c
 
 ## Home
 
-Home, at the top of the sidebar, shows every workspace in one list, in place of the workspace.
+Home, at the top of the sidebar, starts with **Showing all**, so the list includes archived workspaces across all projects. When you return to Home, it keeps your search, filters and sort order.
 
 - **A row is a workspace:** its mark, its title, how many lines it has added and removed, its project, and a button to archive it or bring it back.
 - **The search matches a workspace's title or its branch.**
-- **The list can show one project or all,** hide archived workspaces, show them too or show only them, and sort by last active, by when each was made, or by title, which the menu calls `Name`.
+- **Filter the list** by project or choose **Hiding archived** or **Only archived**.
+- **Sort** by last active, by when each workspace was made, or by title, which the menu calls `Name`.
 
 ![Every workspace, on Home](../../spec/screens/home.png)

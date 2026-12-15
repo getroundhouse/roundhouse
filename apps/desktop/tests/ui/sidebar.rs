@@ -327,8 +327,6 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     assert!(ui.off(archive_button(&other)), "another row's can't be pressed either");
     ui.press("secondary-shift-a");
     ui.click("home");
-    ui.click("home-archived");
-    ui.click_menu_item("Showing all");
     ui.click(home_row(&earlier));
     held.release();
 

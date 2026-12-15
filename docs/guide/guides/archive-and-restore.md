@@ -36,7 +36,7 @@ Archiving either finishes or leaves the worktree as it was. If it can't move the
 
 Press `Cmd-K` and [search for the workspace](search.md) to read its chats while it stays archived. Choose **Only archived** to narrow the results.
 
-Home also lists archived workspaces. Its bar can hide them, show them too, or show only them.
+Home includes archived workspaces by default. Choose **Only archived** to see just those workspaces, or **Showing all** at the top of the menu to see them alongside active ones.
 
 ![Every workspace, on Home](../../spec/screens/home.png)
 

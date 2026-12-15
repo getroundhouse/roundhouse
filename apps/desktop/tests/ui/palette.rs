@@ -87,7 +87,10 @@ fn direct_search_steps_to_a_prompt_outside_the_loaded_pages(cx: &mut TestAppCont
         ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row() == Some(1) && t.event_at(1).is_some())
     });
     crate::finding::settle_with_the_match_in_view(&mut ui);
-    ui.press("secondary-shift-f");
+    ui.press("secondary-g");
+    assert!(ui.has("find-bar"), "after the jump, Find Next opens Find in this chat");
+    ui.press("escape");
+    ui.press("secondary-shift-k");
     assert!(ui.has_dialog());
     ui.press("escape");
     assert!(!ui.has_dialog());
@@ -108,7 +111,7 @@ fn previewing_a_closed_chat_does_not_reopen_it_until_enter(cx: &mut TestAppConte
     hub.close(&closed, 4);
     let open = hub.chat(&workspace, SessionStatus::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &open);
-    ui.press("secondary-shift-f");
+    ui.press("secondary-shift-k");
     ui.input("keep this row");
     ui.wait("the final answer", |ui| ui.has("go-to-message"));
     assert!(!hub.session(&closed).unwrap().is_open());
@@ -142,7 +145,7 @@ fn a_response_drawn_as_an_answer_lands_on_the_answer_even_without_the_words(cx: 
     turn(&mut events, user_prompt("Last step."), [text("aside", "The left sidebar")]);
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.press("secondary-shift-f");
+    ui.press("secondary-shift-k");
     ui.input("left sidebar");
     ui.wait("the response preview", |ui| ui.has("go-to-message"));
     ui.press("enter");
@@ -162,13 +165,13 @@ fn a_queued_prompt_moves_from_the_end_to_where_the_agent_took_it(cx: &mut TestAp
     let prompt = last.seq;
     let following = hub.following();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.press("secondary-shift-f");
+    ui.press("secondary-shift-k");
     ui.input("left sidebar");
     ui.wait("the waiting prompt", |ui| ui.has("go-to-message"));
     ui.press("enter");
     crate::finding::settle_with_the_match_in_view(&mut ui);
 
-    ui.press("secondary-shift-f");
+    ui.press("secondary-shift-k");
     ui.input("left sidebar");
     ui.wait("the same preview", |ui| ui.has("go-to-message"));
     following.send_after(&mut last, text("b", "Finishing up"));
@@ -199,7 +202,7 @@ fn a_prompt_taken_pages_after_it_was_sent_still_shows_its_text(cx: &mut TestAppC
     events.push(test_hub::events::finished_turn(3, 0.01));
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.press("secondary-shift-f");
+    ui.press("secondary-shift-k");
     ui.input("left sidebar");
     ui.wait("the queued prompt preview", |ui| ui.has("go-to-message"));
     ui.press("enter");

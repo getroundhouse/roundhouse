@@ -44,7 +44,7 @@ fn it_sorts_by_when_each_was_made_or_by_name_in_any_case() {
 }
 
 #[test]
-fn it_shows_archived_workspaces_only_when_asked_and_never_one_being_made() {
+fn the_archive_filter_keeps_workspaces_in_place_until_archiving_or_restoring_finishes() {
     use WorkspaceStatus::{Archived as Gone, Archiving, Creating, Ready, Restoring, Unknown};
     let workspaces = [
         workspace("ready", "r", Ready, 6),

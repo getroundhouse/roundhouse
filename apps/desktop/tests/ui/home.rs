@@ -72,9 +72,6 @@ fn workspaces_being_archived_or_restored_elsewhere_say_so_where_their_buttons_we
     ui.wait("a workspace", |ui| ui.view().selected().is_some());
     to_home(&mut ui);
 
-    ui.click("home-archived");
-    ui.click_menu_item("Showing all");
-
     let button = |what: &str, id: &WorkspaceId| SharedString::from(format!("home-{what}-{id}"));
     assert!(ui.shows_label(&format!("home-doing-{going}"), "Archiving…"));
     assert!(!ui.has(button("archive", &going)), "in place of its button");
@@ -120,7 +117,7 @@ fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext
         ui.shows_label(&format!("home-doing-{second}"), "Archiving…")
     });
     held.release();
-    ui.wait("it to be archived", |ui| has(ui, &second, WorkspaceStatus::Archived) && !ui.has(home_row(&second)));
+    ui.wait("its row to offer Restore", |ui| ui.has(SharedString::from(format!("home-restore-{second}"))));
     assert!(ui.has("home-page"), "the button doesn't also show the workspace, as its row would");
     ui.input("a name no workspace has");
     ui.wait("the search to still have the keys", |ui| ui.has("home-nothing"));
@@ -133,9 +130,6 @@ fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) 
     ui.wait("it to be archived", |ui| has(ui, &first, WorkspaceStatus::Archived) && ui.view().busy.is_free());
     let held =
         hub.hold_worker(|req| matches!(req, WorkerRequest::PrepareWorkspace(_) | WorkerRequest::RestoreWorkspace(_)));
-    ui.click("home-archived");
-    ui.click_menu_item("Showing all");
-
     ui.click(SharedString::from(format!("home-restore-{first}")));
 
     ui.wait("it to start restoring", |_| held.runs() == 1);
@@ -177,11 +171,13 @@ fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestA
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
     to_home(&mut ui);
+    assert!(ui.has(home_row(&fir)), "Home includes archived workspaces by default");
     ui.input("r");
     ui.click("home-repos");
     ui.click_menu_item("signals");
     ui.click("home-archived");
-    ui.click_menu_item("Showing all");
+    assert_eq!(ui.labels_in(crate::support::MENU), ["Showing all", "Hiding archived", "Only archived"]);
+    ui.click_menu_item("Hiding archived");
     ui.click("home-sort");
     ui.click_menu_item("Name");
     ui.click(home_row(&birch));
@@ -189,8 +185,8 @@ fn home_shows_the_search_and_choices_it_had_when_it_was_last_open(cx: &mut TestA
 
     to_home(&mut ui);
 
-    assert_eq!(order(&mut ui, home_row, &[fir.clone(), birch.clone(), alder.clone()]), [alder, birch, fir]);
-    assert!(!ui.has(home_row(&elm)) && !ui.has(home_row(&cedar)));
+    assert_eq!(order(&mut ui, home_row, &[birch.clone(), alder.clone()]), [alder, birch]);
+    assert!(!ui.has(home_row(&fir)) && !ui.has(home_row(&elm)) && !ui.has(home_row(&cedar)));
 }
 
 fn opened_for(ui: &mut Ui, open: impl FnOnce(&mut Ui)) -> ProjectId {
