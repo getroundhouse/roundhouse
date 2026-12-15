@@ -179,10 +179,13 @@ impl LiveSession {
         let (event, duplicate, prompt) = {
             let _in_order = self.recording.lock().await;
             // Decided in order with what's recorded, which is all that turns the mode on or off.
-            let admitted = sending.admit(&self.state.lock(), prompt);
-            let (prompt, interaction) = match admitted {
+            let admitted = hub.prompt_guard().await.and_then(|guard| {
+                let (prompt, interaction) = sending.admit(&self.state.lock(), prompt)?;
+                Ok((guard, prompt, interaction))
+            });
+            let (_guard, prompt, interaction) = match admitted {
                 Ok(admitted) => admitted,
-                Err(refusal) => return self.sent_before(hub, client_msg_id, refusal).await,
+                Err(e) => return self.sent_before(hub, client_msg_id).await?.map(|seq| (seq, None)).ok_or(e),
             };
             let body = EventBody::UserPrompt { client_msg_id, prompt: prompt.clone(), from };
             let admitted = Admitted { interaction, ..Admitted::default() };
@@ -198,18 +201,15 @@ impl LiveSession {
         Ok((event.seq, Some(prompt)))
     }
 
-    /// Returns where a request with `client_msg_id` was recorded before, or `refusal` if none was, so a request sent
-    /// again gets what the first one got whatever has changed since, and nothing is delivered again.
-    async fn sent_before(
+    /// A retry of a recorded prompt gets its original reply even if the hub would refuse it now.
+    pub(super) async fn sent_before(
         &self,
         hub: &Hub,
         client_msg_id: Option<ClientMessageId>,
-        refusal: ApiError,
-    ) -> Result<(Seq, Option<Prompt<Attachment>>), ApiError> {
-        let Some(client_msg_id) = client_msg_id else { return Err(refusal) };
+    ) -> Result<Option<Seq>, ApiError> {
+        let Some(client_msg_id) = client_msg_id else { return Ok(None) };
         let id = self.id.clone();
-        let sent = hub.blocking(move |store| store.sent_at(&id, &client_msg_id)).await?;
-        sent.map(|seq| (seq, None)).ok_or(refusal)
+        hub.blocking(move |store| store.sent_at(&id, &client_msg_id)).await
     }
 
     /// What never reaches an agent goes in the log, since no agent will say so, but for what its worker is left to say.

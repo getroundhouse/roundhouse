@@ -164,6 +164,8 @@ impl LiveSession {
     /// The turn may look to have started again by now, from a prompt recorded since, which is kept to follow these, so
     /// that isn't asked. Once the run refuses one again, the rest follow it.
     pub(super) async fn after_the_turn(&self) {
+        let Ok(hub) = self.hub() else { return };
+        let Ok(_prompt) = hub.prompt_guard().await else { return };
         let (kept, dropping) = {
             let mut state = self.state.lock();
             let kept = std::mem::take(&mut state.after_the_turn);
@@ -184,7 +186,7 @@ impl LiveSession {
             match self.send_or_keep(prompt).await {
                 // Its worker says whether the agent has it, as `Handed::LeftForItsWorker` says. The rest aren't kept
                 // on, since no turn's end would send them: they stay in the line, and follow it as it's taken up.
-                Err(_) if self.hub().is_ok_and(|hub| self.left_for_its_worker(&hub)) => return,
+                Err(_) if self.left_for_its_worker(&hub) => return,
                 Err(e) => self.not_delivered(seq, e).await,
                 Ok(()) if self.state.lock().keeps_any() => {
                     self.state.lock().after_the_turn.extend(kept);

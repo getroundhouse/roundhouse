@@ -14,7 +14,7 @@ use protocol::model::{ApprovalId, RunId, Seq};
 use tokio::sync::{mpsc, oneshot};
 use tracing::{error, warn};
 
-use super::super::{LiveSession, Origin, Stopping};
+use super::super::{LiveSession, LiveState, Origin, Stopping};
 use super::requests::Asking;
 use crate::hub::Hub;
 use crate::store::Store;
@@ -93,7 +93,17 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
     }
 }
 
+impl LiveState {
+    fn waiting_to_deliver(&self) -> impl Iterator<Item = Seq> + '_ {
+        self.progress.queue.untaken().iter().copied().filter(|seq| self.handed_through.is_none_or(|h| *seq > h))
+    }
+}
+
 impl LiveSession {
+    pub(crate) fn has_prompt_to_deliver(&self) -> bool {
+        self.state.lock().waiting_to_deliver().next().is_some()
+    }
+
     /// Hands the prompts through `seq` over to the agent, unless the worker can't be reached and is one that doesn't
     /// say what it holds of its agents' lines: a hub that restarted before it was back couldn't tell what it was
     /// handed, so the prompt is recorded as dropped. A worker the hub hasn't heard from is waited for.
@@ -137,6 +147,7 @@ impl LiveSession {
         hub.wait_for_setup(&self.workspace_id).await;
         // A worker whose connection dropped is waited for, and the prompt, recorded, reaches its agent once it's back.
         hub.wait_until_connected(&self.workspace_id).await;
+        let Ok(_prompt) = hub.prompt_guard().await else { return };
         // A stop asked meanwhile comes first, so what it stops isn't what's handed over now.
         self.carry_out_pending_stop().await;
         // Before it, as a tool server the person has signed in to may not have reached the run, which then has it. It
@@ -168,9 +179,7 @@ impl LiveSession {
     }
 
     fn next_to_hand_over(&self, through: Seq) -> Option<Seq> {
-        let state = self.state.lock();
-        let handed = state.handed_through;
-        state.progress.queue.untaken().iter().copied().find(|seq| *seq <= through && handed.is_none_or(|h| *seq > h))
+        self.state.lock().waiting_to_deliver().next().filter(|seq| *seq <= through)
     }
 
     async fn wait_for_the_worker(&self) {
@@ -183,11 +192,7 @@ impl LiveSession {
     /// now is waited for, and is the agent's to drop.
     pub(in super::super) async fn take_back_what_wasnt_handed_over(&self) {
         let _handing = self.handing.lock().await;
-        let waiting: Vec<Seq> = {
-            let state = self.state.lock();
-            let through = state.handed_through;
-            state.progress.queue.untaken().iter().copied().filter(|seq| through.is_none_or(|t| *seq > t)).collect()
-        };
+        let waiting: Vec<Seq> = self.state.lock().waiting_to_deliver().collect();
         for prompt in waiting {
             self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
         }
