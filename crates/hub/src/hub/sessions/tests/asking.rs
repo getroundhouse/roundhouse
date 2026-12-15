@@ -85,6 +85,35 @@ async fn stopping_a_chat_with_nothing_running_is_harmless() {
     assert_eq!(hub.session_get(chat.id.clone()).await.unwrap().status, SessionStatus::Idle);
 }
 
+/// Setup ends as soon as it's told to stop, which is when the agent would be given a prompt still waiting for it.
+#[tokio::test]
+async fn stopping_takes_back_a_prompt_waiting_for_setup_before_it_stops_setup() {
+    use crate::hub::setup::SetupGate;
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
+    let (gate, mut stopped) = SetupGate::stoppable();
+    hub.setup_gates.lock().insert(workspace.id.clone(), gate);
+    let (waiting, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("once it's set up"), None).await.unwrap();
+    let setup = tokio::spawn({
+        let (hub, workspace) = (hub.clone(), workspace.id.clone());
+        async move {
+            stopped.wait_for(|stop| *stop).await.unwrap();
+            hub.setup_gates.lock().remove(&workspace);
+        }
+    });
+
+    hub.session_cancel(chat.id.clone()).await.unwrap();
+    setup.await.unwrap();
+    hub.live_session(&chat.id).await.unwrap().delivered().await;
+
+    let dropped =
+        |e: &protocol::event::SessionEvent| matches!(e.body, EventBody::PromptDropped { prompt } if prompt == waiting);
+    assert!(log(&hub, &chat.id).iter().any(dropped));
+    assert!(asked.prompts_given(&chat.id).is_empty());
+}
+
 /// The app asks the hub to stop if idle as it replaces an older hub: the prompt's reply is back, and its agent hasn't
 /// said anything yet. The agent is at work from when the hub records the prompt.
 #[tokio::test]

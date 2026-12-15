@@ -32,6 +32,12 @@ impl SetupGate {
         Self { done: watch::channel(false).0, stop: watch::channel(false).0, phase: SetupPhase::Running }
     }
 
+    /// With what turns true once it's told to stop, for a test to end it then, as the script would.
+    pub(super) fn stoppable() -> (Self, watch::Receiver<bool>) {
+        let (stop, stopped) = watch::channel(false);
+        (Self { done: watch::channel(false).0, stop, phase: SetupPhase::Running }, stopped)
+    }
+
     pub(super) fn finishing() -> (Self, watch::Sender<bool>) {
         let (done, _) = watch::channel(false);
         let gate = Self { done: done.clone(), stop: watch::channel(false).0, phase: SetupPhase::Finishing };

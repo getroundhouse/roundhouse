@@ -339,8 +339,10 @@ impl LiveSession {
     }
 
     /// Tells the agent to cancel at once if its worker can be reached, and otherwise first thing once it can be. Either
-    /// way what the agent hasn't been handed is taken back, so it's never sent.
+    /// way what the agent hasn't been handed is taken back, so it's never sent. A running setup is stopped only after
+    /// that, since its end hands the agent whatever still waits for it.
     pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
+        self.stops.send_replace(());
         {
             let mut state = self.state.lock();
             if state.progress.status.in_turn() {
@@ -349,6 +351,9 @@ impl LiveSession {
         }
         self.hold_the_queue().await;
         self.take_back_what_wasnt_handed_over().await;
+        if let Ok(hub) = self.hub() {
+            hub.cancel_setup(&self.workspace_id);
+        }
         if self.worker_unreachable() {
             self.stop_when_reached(Stopping::Cancel);
             return Ok(());
