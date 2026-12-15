@@ -107,10 +107,7 @@ impl Driver {
             Step::FailVoiceDownload => self.fail_voice_download(),
             Step::PasteImage(image) => self.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, image()))),
             Step::PasteFile(name, text) => self.paste_file(name, text),
-            Step::AskToFinish => {
-                self.step(&Step::Click("finish-update"));
-                self.wait("the question", |view, _| view.update_question.is_some());
-            }
+            Step::AskToFinish => self.ask_to_finish(),
             Step::RightClick(id) => self.right_click(id),
             Step::ClickItem(label) => self.click_item(label),
             Step::PointItem(label) => self.point_item(label),
@@ -134,6 +131,11 @@ impl Driver {
             Step::OpenProvider(label) => self.open_provider(label),
             Step::SavedHubs(_) => {}
         }
+    }
+
+    fn ask_to_finish(&mut self) {
+        self.click("finish-update");
+        self.wait("the question", |view, _| view.update_question.is_some());
     }
 
     fn file_read_only(&self, path: &str) {
