@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
@@ -39,9 +39,14 @@ impl Store for Dropping<'_> {
         self.bucket.size(key)
     }
 
-    fn put(&self, key: &str, from: &Path, content_type: &str) -> anyhow::Result<()> {
+    fn put(&self, key: &str, data: Vec<u8>, content_type: &'static str) -> anyhow::Result<()> {
         anyhow::ensure!(key != self.at, "dropped while uploading {key}");
-        self.bucket.put(key, from, content_type)
+        self.bucket.put(key, data, content_type)
+    }
+
+    fn copy(&self, from: &str, to: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(to != self.at, "dropped while copying {from} to {to}");
+        self.bucket.copy(from, to)
     }
 
     fn delete(&self, key: &str) -> anyhow::Result<()> {

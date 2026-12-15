@@ -1,14 +1,12 @@
-//! A run's folder, which the release job's steps share, and the pairs of a file and its signature they pass through
-//! it and the bucket.
+//! The release job's shared folder and the signed feed each run starts from.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use anyhow::Context as _;
 use update_feed::UpdateFeedKey;
 
 use super::feed::{assets_of, newest_of};
 use crate::channel::Channel;
+use crate::signed::Signed;
 use crate::store::Store;
 
 pub(crate) struct Run {
@@ -16,13 +14,6 @@ pub(crate) struct Run {
     pub(crate) channel: Channel,
     /// The app's public key, which every feed it takes is signed with.
     pub(crate) key: UpdateFeedKey,
-}
-
-/// A feed, or the record of a hub's archive, and its signature, as they're published.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Signed {
-    pub(crate) file: Vec<u8>,
-    pub(crate) signature: Vec<u8>,
 }
 
 impl Run {
@@ -52,53 +43,13 @@ impl Run {
     }
 }
 
-pub(crate) fn write(path: &Path, held: &[u8]) -> anyhow::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder).with_context(|| format!("making {}", folder.display()))?;
-    }
-    fs::write(path, held).with_context(|| format!("writing {}", path.display()))
-}
-
-pub(crate) fn write_pair(folder: &Path, name: &str, pair: &Signed) -> anyhow::Result<()> {
-    write(&folder.join(name), &pair.file)?;
-    write(&folder.join(format!("{name}.sig")), &pair.signature)
-}
-
-/// `None` where the folder has no file called `name`. One with no signature beside it has an empty one, which matches
-/// nothing.
-pub(crate) fn read_pair(folder: &Path, name: &str) -> anyhow::Result<Option<Signed>> {
-    let path = folder.join(name);
-    if !path.exists() {
-        return Ok(None);
-    }
-    let file = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-    let signature = fs::read(folder.join(format!("{name}.sig"))).unwrap_or_default();
-    Ok(Some(Signed { file, signature }))
-}
-
-/// Uploads the file called `name` in `folder`, and its signature, to be published as `at`.
-pub(crate) fn put_pair(store: &dyn Store, at: &str, folder: &Path, name: &str) -> anyhow::Result<()> {
-    store.put(at, &folder.join(name), "application/json")?;
-    store.put(&format!("{at}.sig"), &folder.join(format!("{name}.sig")), "application/octet-stream")
-}
-
-/// Whether the bucket holds exactly `pair` as `name`.
-pub(crate) fn reads_back(store: &dyn Store, name: &str, pair: &Signed) -> anyhow::Result<bool> {
-    let (file, signature) = (store.get(name)?, store.get(&format!("{name}.sig"))?);
-    Ok(file.as_ref() == Some(&pair.file) && signature.as_ref() == Some(&pair.signature))
-}
-
 /// The feed published as `name`, and its signature, once they match: the newer of the one apps read and the one
 /// under `staging/`. `None` only when nothing has been published.
 pub(crate) fn published(store: &dyn Store, run: &Run, name: &str) -> anyhow::Result<Option<Signed>> {
     let (mut found, mut newest) = (false, None);
-    for at in [name.to_owned(), format!("staging/{name}")] {
-        let (file, signature) = (store.get(&at)?, store.get(&format!("{at}.sig"))?);
-        if file.is_none() && signature.is_none() {
-            continue;
-        }
+    for (at, pair) in Signed::candidates(store, name)? {
+        let Some(pair) = pair else { continue };
         found = true;
-        let pair = Signed { file: file.unwrap_or_default(), signature: signature.unwrap_or_default() };
         if !run.matches(&pair) {
             eprintln!("{at} and its signature don't match, or one is missing");
             continue;

@@ -7,11 +7,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use protocol::checksum::Sha256;
+use rayon::prelude::*;
 use update_feed::{Archive, Providers, PublishedProvider};
 
 use crate::built::Built;
+use crate::signed::Signed;
 use crate::store::Store;
-use crate::work::{Pair, Work};
+use crate::work::Work;
 
 /// Keeps the published list in the run's folder, and returns how many providers it lists. The list is the newer of the
 /// one hubs read and the one under `staging/`, of those that match their signatures, so a list is only ever built on
@@ -19,15 +21,11 @@ use crate::work::{Pair, Work};
 pub(crate) fn read(store: &dyn Store, work: &Work) -> anyhow::Result<usize> {
     anyhow::ensure!(work.is_new(), "the run's folder has a list from an earlier run, so start from an empty one");
     let name = work.list_name();
-    let (mut found, mut newest): (bool, Option<(Pair, Providers)>) = (false, None);
-    for at in [name.clone(), format!("staging/{name}")] {
-        let (list, signature) = (store.get(&at)?, store.get(&format!("{at}.sig"))?);
-        if list.is_none() && signature.is_none() {
-            continue;
-        }
+    let (mut found, mut newest): (bool, Option<(Signed, Providers)>) = (false, None);
+    for (at, pair) in Signed::candidates(store, &name)? {
+        let Some(pair) = pair else { continue };
         found = true;
-        let pair = Pair { list: list.unwrap_or_default(), signature: signature.unwrap_or_default() };
-        let Ok(providers) = Providers::read(&pair.list, &pair.signature, &work.key) else {
+        let Ok(providers) = Providers::read(&pair.file, &pair.signature, &work.key) else {
             eprintln!("{at} and its signature don't match, or one is missing");
             continue;
         };
@@ -96,28 +94,20 @@ pub(crate) fn upload(store: &dyn Store, work: &Work, version: &str) -> anyhow::R
         "the list of providers to publish should put {version}'s in the place of those listed that speak the same, \
          and change nothing else"
     );
-    for provider in &added {
-        let path = work.archive(&provider.archive.file_name);
-        let found = describe(&path).ok();
-        anyhow::ensure!(found.as_ref() == Some(&provider.archive), "{} doesn't match the signed list", path.display());
-        store.put(&provider.archive.file_name, &path, "application/gzip")?;
-    }
-    let (name, list) = (work.list_name(), work.to_publish());
-    let signature = list.with_file_name(format!("{name}.sig"));
-    for at in [format!("staging/{name}"), name.clone()] {
-        store.put(&at, &list, "application/json")?;
-        store.put(&format!("{at}.sig"), &signature, "application/octet-stream")?;
-    }
-    let back = (store.get(&name)?, store.get(&format!("{name}.sig"))?);
-    anyhow::ensure!(
-        back == (Some(pair.list), Some(pair.signature)),
-        "the published list of providers doesn't read back as what was signed"
-    );
+    added.par_iter().try_for_each(|provider| {
+        let name = &provider.archive.file_name;
+        let path = work.archive(name);
+        let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+        anyhow::ensure!(
+            described(name, &data)? == provider.archive,
+            "{} doesn't match the signed list",
+            path.display()
+        );
+        store.put(name, data, "application/gzip")
+    })?;
+    pair.publish(store, &work.list_name())?;
     // A hub that read the list before keeps the provider it has, and takes the new one the next time it looks.
-    for gone in left {
-        store.delete(&gone.archive.file_name)?;
-    }
-    Ok(())
+    left.par_iter().try_for_each(|gone| store.delete(&gone.archive.file_name))
 }
 
 /// Whether what a list adds is one of each of `version`'s providers, under the names packaging gives their archives,

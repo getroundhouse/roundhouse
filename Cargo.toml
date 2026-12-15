@@ -349,6 +349,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "hidsystem"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIDevice"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
+object_store = { version = "0.14.3", default-features = false, features = ["aws"] }
 # Without its timeouts, which the hub's own limit on each call covers, or its tracing, which would turn on tracing's
 # `log` wherever the hub is built.
 octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "rustls", "rustls-aws-lc-rs"] }
@@ -365,6 +366,7 @@ ptts = { version = "0.7.1", default-features = false, features = ["hf"] }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 raw-window-handle = "0.6.2"
+rayon = "1.12.0"
 realfft = "3.5.1"
 ring = "0.17.14"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }

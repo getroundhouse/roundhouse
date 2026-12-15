@@ -146,6 +146,8 @@ impl Run {
 }
 
 pub(crate) fn run() -> anyhow::Result<()> {
+    // A release has up to four large uploads. Bound the buffers even on runners with many cores.
+    rayon::ThreadPoolBuilder::new().num_threads(4).build_global()?;
     match Cli::parse().publishes {
         Publishes::Release { step } => run_release(step),
         Publishes::Providers { step } => run_providers(step),

@@ -1,13 +1,17 @@
 //! The step after the workflow signs: uploads what the run made, and the feed last, so apps only read a feed whose
 //! packages are there.
 
+use std::fs;
+
 use anyhow::Context as _;
+use rayon::prelude::*;
 use serde_json::Value;
 
 use super::bridge::bridged;
-use super::feed::{HUB, assets_of, file_matches, file_name, files_of, is_full, version_of};
+use super::feed::{HUB, assets_of, file_name, is_full, matches_bytes, version_of};
 use super::record::signed_record;
-use super::run::{Run, put_pair, read_pair, reads_back};
+use super::run::Run;
+use crate::signed::read_pair;
 use crate::store::Store;
 
 /// Uploads the new packages, the hub's archive with its signed record, and what people download, then the signed
@@ -26,26 +30,30 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
     let older = bridged(run, version, &pair.file)?;
     let hub_record = signed_record(run, version, &pair.file)?;
     put_files(store, run, &added)?;
-    if let Some((name, _)) = &hub_record {
-        put_pair(store, name, &run.feed(), name)?;
+    if let Some((name, record)) = hub_record {
+        // The download inherits the uploaded archive's content type and cache policy.
+        let (download, signed) = rayon::join(
+            || store.copy(&run.channel.hub_archive(version), &run.channel.hub_download()),
+            || record.put(store, &name),
+        );
+        download?;
+        signed?;
     }
-    put_pair(store, &format!("staging/{feed}"), &run.feed(), &feed)?;
-    put_pair(store, &feed, &run.feed(), &feed)?;
-    anyhow::ensure!(reads_back(store, &feed, &pair)?, "the published feed doesn't read back as what was signed");
+    pair.publish(store, &feed)?;
     // After this channel's feed, which apps on it read for the release before. A run that stops before this leaves the
     // older channel on the release before, until the next one.
     if let Some((name, older)) = &older {
-        put_pair(store, name, &run.bridge(), name)?;
-        anyhow::ensure!(reads_back(store, name, older)?, "{name} doesn't read back as what was signed");
+        older.put(store, name)?;
+        anyhow::ensure!(older.reads_back(store, name)?, "{name} doesn't read back as what was signed");
     }
     // Only packages. A hub's archive and its record stay, for as long as a hub of that release may start a machine.
-    for asset in &before {
+    before.par_iter().try_for_each(|asset| {
         let name = file_name(asset)?;
         if !lists(&after, name)? {
             store.delete(name)?;
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Whether `assets` has a package called `name`.
@@ -88,20 +96,24 @@ fn added<'a>(before: &[Value], after: &'a [Value], version: &str) -> anyhow::Res
     Ok(added)
 }
 
-/// Uploads each added package and hub archive, once it matches the signed feed, and then what people download.
+/// Each file goes up once. For a file the feed lists, send the very bytes checked against it.
 fn put_files(store: &dyn Store, run: &Run, added: &[&Value]) -> anyhow::Result<()> {
     let releases = run.releases();
-    for file in added.iter().copied().flat_map(files_of) {
-        let name = file_name(file)?;
+    let mut uploads = Vec::new();
+    for asset in added {
+        uploads.push((file_name(asset)?, "application/octet-stream", Some(*asset)));
+        if let Some(hub) = asset.get(HUB) {
+            uploads.push((file_name(hub)?, "application/gzip", Some(hub)));
+        }
+    }
+    let downloads = run.channel.downloads();
+    uploads.extend(downloads.iter().map(|(name, kind)| (name.as_str(), *kind, None)));
+    uploads.into_par_iter().try_for_each(|(name, kind, listed)| {
         let path = releases.join(name);
-        anyhow::ensure!(file_matches(&path, file)?, "{} doesn't match the signed feed", path.display());
-        store.put(name, &path, "application/octet-stream")?;
-    }
-    for (name, content_type) in run.channel.downloads() {
-        store.put(&name, &releases.join(&name), content_type)?;
-    }
-    for hub in added.iter().filter_map(|asset| asset.get(HUB)) {
-        store.put(&run.channel.hub_download(), &releases.join(file_name(hub)?), "application/gzip")?;
-    }
-    Ok(())
+        let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+        if let Some(file) = listed {
+            anyhow::ensure!(matches_bytes(&data, file)?, "{} doesn't match the signed feed", path.display());
+        }
+        store.put(name, data, kind)
+    })
 }

@@ -24,20 +24,20 @@ const ANSWERED_WITHIN: Duration = Duration::from_secs(30);
 pub(crate) struct Host<'a> {
     /// With no slash at its end.
     pub(crate) url: &'a str,
+    small: Fetcher,
     tries: u32,
     between: Duration,
 }
 
 impl<'a> Host<'a> {
     pub(crate) fn new(url: &'a str, tries: u32, between: Duration) -> Self {
-        Self { url: url.trim_end_matches('/'), tries, between }
+        Self { url: url.trim_end_matches('/'), small: Fetcher::new(ANSWERED_WITHIN), tries, between }
     }
 
     /// Waits until the host serves `file` as `name`, with `signature` beside it, and refuses once its tries are up.
     /// `what` says what it is, such as `feed`.
     pub(crate) fn serves(&self, name: &str, file: &[u8], signature: &[u8], what: &str) -> anyhow::Result<()> {
-        let small = Fetcher::new(ANSWERED_WITHIN);
-        let served = |name: &str| small.bytes(&format!("{}/{name}", self.url), LIST_LIMIT_BYTES).ok();
+        let served = |name: &str| self.small.bytes(&format!("{}/{name}", self.url), LIST_LIMIT_BYTES).ok();
         let mut attempt = 1;
         while served(name).as_deref() != Some(file) || served(&format!("{name}.sig")).as_deref() != Some(signature) {
             anyhow::ensure!(attempt < self.tries, "{} doesn't serve the {what} this run published", self.url);
@@ -50,7 +50,7 @@ impl<'a> Host<'a> {
     /// How long the host says the file called `name` is, without sending it. `None` where it doesn't serve one, or
     /// says no length.
     pub(crate) fn size(&self, name: &str) -> Option<u64> {
-        Fetcher::new(ANSWERED_WITHIN).size(&format!("{}/{name}", self.url)).ok().flatten()
+        self.small.size(&format!("{}/{name}", self.url)).ok().flatten()
     }
 }
 
@@ -65,7 +65,7 @@ pub(crate) fn check(
 ) -> anyhow::Result<Vec<String>> {
     let (pair, providers) = work.signed()?;
     let host = Host::new(url, tries, between);
-    host.serves(&work.list_name(), &pair.list, &pair.signature, "list of providers")?;
+    host.serves(&work.list_name(), &pair.file, &pair.signature, "list of providers")?;
     let url = host.url;
     let big = Fetcher::for_big_files(ANSWERED_WITHIN);
     for provider in providers.listed.iter().filter(|provider| provider.version == version) {

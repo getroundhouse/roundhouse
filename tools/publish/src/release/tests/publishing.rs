@@ -88,6 +88,37 @@ fn a_version_already_published_is_left_as_it_is() {
 }
 
 #[test]
+fn a_failed_upload_or_copy_leaves_both_feeds_on_the_previous_release_and_a_retry_finishes() {
+    for channel in Channel::all() {
+        for copy in [false, true] {
+            if copy && !channel.hub {
+                continue;
+            }
+            let bench = Bench::new(channel);
+            bench.release("0.1.1");
+            let feed = bench.feed();
+            let before = fs::read(bench.in_bucket(&feed)).unwrap();
+            let (at, why) = if copy {
+                (channel.hub_download(), "dropped while copying")
+            } else {
+                (bench.package_name("0.1.2", "Full"), "dropped while uploading")
+            };
+            let dropping = Dropping { bucket: bench.bucket(), at: &at };
+
+            refused(bench.release_on(&dropping, "0.1.2", 1, &floors(SPEAKS, None)), why);
+
+            for name in [format!("staging/{feed}"), feed] {
+                assert_eq!(fs::read(bench.in_bucket(&name)).unwrap(), before);
+            }
+            bench.assert_packages_match();
+            bench.release_keeping("0.1.2", 1);
+            assert_eq!(bench.published(), these(&[("0.1.2", "Delta"), ("0.1.2", "Full")]));
+            bench.assert_packages_match();
+        }
+    }
+}
+
+#[test]
 fn running_again_after_only_the_packages_went_up_publishes_the_new_ones() {
     each(|bench| {
         bench.release("0.1.1");

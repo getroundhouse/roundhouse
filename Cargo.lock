@@ -223,7 +223,7 @@ dependencies = [
  "logging",
  "login-standin",
  "native-standin",
- "parking_lot",
+ "parking_lot 0.12.5",
  "private-files",
  "process",
  "protocol",
@@ -1539,7 +1539,7 @@ dependencies = [
  "chrome-standin",
  "fetching",
  "logging",
- "parking_lot",
+ "parking_lot 0.12.5",
  "process",
  "serde",
  "serde_json",
@@ -2049,7 +2049,7 @@ dependencies = [
  "flume",
  "hint-words",
  "libc",
- "parking_lot",
+ "parking_lot 0.12.5",
  "patching",
  "proptest",
  "protocol",
@@ -2104,7 +2104,7 @@ dependencies = [
  "look",
  "mach2",
  "model-asr-nemotron",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "tracing",
  "windows-sys 0.61.2",
@@ -2291,7 +2291,7 @@ dependencies = [
  "computer",
  "cua-driver-contract",
  "cua-driver-sdk",
- "parking_lot",
+ "parking_lot 0.12.5",
  "process",
  "serde_json",
  "thiserror 2.0.21",
@@ -2413,7 +2413,7 @@ dependencies = [
  "fetching",
  "flume",
  "models",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phonon",
  "protocol",
  "speaking",
@@ -2713,6 +2713,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
 
 [[package]]
+name = "crc-fast"
+version = "1.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e75b2483e97a5a7da73ac68a05b629f9c53cff58d8ed1c77866079e18b00dba5"
+dependencies = [
+ "digest 0.10.7",
+ "spin 0.10.1",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2816,7 +2826,7 @@ dependencies = [
  "derive_more",
  "document-features",
  "mio",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rustix",
  "signal-hook",
  "signal-hook-mio",
@@ -3165,9 +3175,9 @@ dependencies = [
  "cfg-if",
  "crossbeam-utils",
  "hashbrown 0.14.5",
- "lock_api",
+ "lock_api 0.4.14",
  "once_cell",
- "parking_lot_core",
+ "parking_lot_core 0.9.12",
 ]
 
 [[package]]
@@ -3370,7 +3380,7 @@ dependencies = [
  "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-user-notifications",
- "parking_lot",
+ "parking_lot 0.12.5",
  "private-files",
  "process",
  "proptest",
@@ -3418,7 +3428,7 @@ dependencies = [
  "logging",
  "model-asr-nemotron",
  "models",
- "parking_lot",
+ "parking_lot 0.12.5",
  "proptest",
  "sound",
  "tempfile",
@@ -4021,7 +4031,7 @@ version = "0.1.0"
 dependencies = [
  "jsonschema",
  "libc",
- "parking_lot",
+ "parking_lot 0.12.5",
  "process",
  "protocol",
  "serde_json",
@@ -4091,7 +4101,7 @@ version = "0.1.0"
 dependencies = [
  "fetching",
  "flate2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "ring",
  "tempfile",
  "thiserror 2.0.21",
@@ -4521,8 +4531,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d930c203dd0b6ff06e0201a4a2fe9149b43c684fd4420555b26d21b1a02956f"
 dependencies = [
  "futures-core",
- "lock_api",
- "parking_lot",
+ "lock_api 0.4.14",
+ "parking_lot 0.12.5",
 ]
 
 [[package]]
@@ -4703,7 +4713,7 @@ dependencies = [
  "hyper-util",
  "jiff 1.1.0",
  "octocrab",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "ring",
  "serde",
@@ -4861,7 +4871,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-video",
  "parking",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project",
  "pollster 0.4.0",
  "postage",
@@ -5065,7 +5075,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-video",
  "parking",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project",
  "pollster 0.4.0",
  "postage",
@@ -5129,7 +5139,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-security",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pathfinder_geometry",
  "smallvec",
  "thiserror 2.0.21",
@@ -5150,7 +5160,7 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]
@@ -5180,7 +5190,7 @@ dependencies = [
  "notify-rust",
  "oo7 0.6.0",
  "open",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "smallvec",
  "smol",
@@ -5230,7 +5240,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "semver",
  "serde_json",
@@ -5278,7 +5288,7 @@ dependencies = [
  "backtrace",
  "flume",
  "futures",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rand 0.9.5",
  "wasm_thread",
  "web-time",
@@ -5301,7 +5311,7 @@ dependencies = [
  "gpui-pre-util",
  "js-sys",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "smallvec",
  "unicode-properties",
@@ -5331,7 +5341,7 @@ dependencies = [
  "itertools 0.14.0",
  "js-sys",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "profiling",
  "raw-window-handle",
  "skrifa 0.40.0",
@@ -5364,7 +5374,7 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rand 0.9.5",
  "raw-window-handle",
  "smallvec",
@@ -5452,7 +5462,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-video",
  "parking",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project",
  "pollster 0.4.0",
  "profiling",
@@ -5512,7 +5522,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-security",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pathfinder_geometry",
  "smallvec",
  "thiserror 2.0.21",
@@ -5554,7 +5564,7 @@ dependencies = [
  "http",
  "http-body",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -5578,7 +5588,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "uuid",
 ]
@@ -5615,7 +5625,7 @@ dependencies = [
  "backtrace",
  "flume",
  "futures",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rand 0.9.5",
  "web-time",
 ]
@@ -5688,7 +5698,7 @@ dependencies = [
  "http",
  "http-body",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -5742,7 +5752,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-security",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pathfinder_geometry",
  "serde_json",
  "smallvec",
@@ -5765,7 +5775,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "uuid",
 ]
@@ -5795,7 +5805,7 @@ dependencies = [
  "notify-rust",
  "oo7 0.7.3",
  "open",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "smallvec",
  "smol",
@@ -5845,7 +5855,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "semver",
  "serde_json",
@@ -5871,7 +5881,7 @@ dependencies = [
  "gpui_util",
  "js-sys",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "raw-window-handle",
  "smallvec",
  "unicode-properties",
@@ -5903,7 +5913,7 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rand 0.9.5",
  "raw-window-handle",
  "smallvec",
@@ -5937,7 +5947,7 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "windows 0.62.2",
 ]
 
@@ -5957,7 +5967,7 @@ dependencies = [
  "itertools 0.14.0",
  "js-sys",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "profiling",
  "raw-window-handle",
  "smallvec",
@@ -5980,7 +5990,7 @@ dependencies = [
  "backtrace",
  "flume",
  "futures",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rand 0.9.5",
  "wasm_thread",
  "web-time",
@@ -6419,7 +6429,7 @@ dependencies = [
  "libc",
  "local-hub",
  "logging",
- "parking_lot",
+ "parking_lot 0.12.5",
  "private-files",
  "process",
  "proptest",
@@ -6564,7 +6574,7 @@ dependencies = [
  "i18n-embed-impl",
  "intl-memoizer",
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "rust-embed",
  "thiserror 1.0.69",
  "unic-langid",
@@ -7316,6 +7326,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7893,7 +7912,7 @@ dependencies = [
  "hub-endpoint",
  "libc",
  "logging",
- "parking_lot",
+ "parking_lot 0.12.5",
  "plist",
  "private-files",
  "process",
@@ -7915,6 +7934,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7928,7 +7956,7 @@ name = "logging"
 version = "0.1.0"
 dependencies = [
  "log",
- "parking_lot",
+ "parking_lot 0.12.5",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -7951,7 +7979,7 @@ dependencies = [
  "http",
  "jiff 1.1.0",
  "objc2-foundation 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "proptest",
  "serde_json",
  "similar",
@@ -8890,7 +8918,7 @@ dependencies = [
  "models",
  "objc2 0.6.5",
  "objc2-ui-kit",
- "parking_lot",
+ "parking_lot 0.12.5",
  "process",
  "protocol",
  "security-framework",
@@ -8916,7 +8944,7 @@ dependencies = [
  "objc2-core-ml",
  "objc2-foundation 0.3.2",
  "ort",
- "parking_lot",
+ "parking_lot 0.12.5",
  "proptest",
  "realfft",
  "safetensors 0.8.0",
@@ -10454,6 +10482,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "object_store"
+version = "0.14.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "051c2a7c924939feca727590c50b06d1dbe6cd3842f017c5229980cfabbf9c89"
+dependencies = [
+ "async-trait",
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bytes",
+ "chrono",
+ "crc-fast",
+ "form_urlencoded",
+ "futures-channel",
+ "futures-core",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "hyper",
+ "itertools 0.15.0",
+ "md-5 0.11.0",
+ "parking_lot 0.13.0",
+ "percent-encoding",
+ "quick-xml 0.42.0",
+ "rand 0.10.4",
+ "reqwest 0.13.5",
+ "rustls-pki-types",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "url",
+ "wasm-bindgen-futures",
+ "web-time",
+]
+
+[[package]]
 name = "oci-client"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10848,8 +10914,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
- "parking_lot_core",
+ "lock_api 0.4.14",
+ "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -10860,7 +10936,19 @@ checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
- "redox_syscall",
+ "redox_syscall 0.5.18",
+ "smallvec",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.5",
  "smallvec",
  "windows-link 0.2.1",
 ]
@@ -11492,7 +11580,7 @@ checksum = "af3fb618632874fb76937c2361a7f22afd393c982a2165595407edc75b06d3c1"
 dependencies = [
  "atomic",
  "crossbeam-queue",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project",
  "pollster 0.2.5",
  "static_assertions",
@@ -11782,13 +11870,16 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "fetching",
+ "object_store",
  "process",
  "protocol",
+ "rayon",
  "ring",
  "serde",
  "serde_json",
  "session-starter",
  "tempfile",
+ "tokio",
  "update-feed",
  "waiting",
 ]
@@ -11876,6 +11967,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
+ "serde",
 ]
 
 [[package]]
@@ -12260,6 +12352,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "redox_syscall"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
+dependencies = [
+ "bitflags 2.13.2",
+]
+
+[[package]]
 name = "redox_users"
 version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12312,7 +12413,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "itoa",
  "micromap",
- "parking_lot",
+ "parking_lot 0.12.5",
  "percent-encoding",
  "serde_json",
 ]
@@ -13851,7 +13952,7 @@ dependencies = [
  "objc2-avf-audio",
  "objc2-core-audio",
  "objc2-foundation 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "proptest",
  "thiserror 2.0.21",
  "windows 0.62.2",
@@ -13862,7 +13963,7 @@ name = "speaking"
 version = "0.1.0"
 dependencies = [
  "flume",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phonon",
  "sound",
  "thiserror 2.0.21",
@@ -13897,7 +13998,7 @@ dependencies = [
  "libc",
  "model-asr-nemotron",
  "models",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "serde",
  "serde_json",
@@ -13925,7 +14026,7 @@ version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -13934,7 +14035,7 @@ version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -14167,7 +14268,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "local-hub",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
 ]
 
@@ -14211,7 +14312,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf776ba3fa74f83bf4b63c3dcbbf82173db2632ed8452cb2d891d33f459de70f"
 dependencies = [
  "new_debug_unreachable",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phf_shared 0.11.3",
  "precomputed-hash",
  "serde",
@@ -14224,7 +14325,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
 dependencies = [
  "new_debug_unreachable",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phf_shared 0.14.0",
  "precomputed-hash",
 ]
@@ -14599,7 +14700,7 @@ dependencies = [
  "client-core",
  "flume",
  "hub",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "providers",
  "serde_json",
@@ -14615,7 +14716,7 @@ name = "test-worker"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "parking_lot",
+ "parking_lot 0.12.5",
  "patching",
  "protocol",
  "providers",
@@ -14869,7 +14970,7 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
@@ -15115,7 +15216,7 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "rustls",
  "serde_json",
@@ -15133,7 +15234,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "rcgen",
  "ring",
@@ -15272,7 +15373,7 @@ dependencies = [
  "look",
  "markdown",
  "merman",
- "parking_lot",
+ "parking_lot 0.12.5",
  "proptest",
  "protocol",
  "rustybuzz",
@@ -16818,7 +16919,7 @@ dependencies = [
  "js-sys",
  "log",
  "naga 30.0.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "profiling",
  "raw-window-handle",
@@ -16881,7 +16982,7 @@ dependencies = [
  "naga 30.0.2",
  "naga-types 30.0.2",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "profiling",
  "raw-window-handle",
@@ -17049,7 +17150,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "once_cell",
  "ordered-float 5.5.1",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "portable-atomic-util",
  "profiling",
@@ -17151,9 +17252,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8"
 dependencies = [
  "cfg-if",
- "lock_api",
+ "lock_api 0.4.14",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "portable-atomic-util",
 ]
@@ -17290,7 +17391,7 @@ version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a4df73e95feddb9ec1a7e9c2ca6323b8c97d5eeeff78d28f1eccdf19c882b24"
 dependencies = [
- "parking_lot",
+ "parking_lot 0.12.5",
  "rayon",
  "thiserror 2.0.21",
  "windows 0.61.3",
@@ -17949,7 +18050,7 @@ dependencies = [
  "memchr",
  "native-standin",
  "notify 8.2.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "patching",
  "percent-encoding",
  "portable-pty",
@@ -17981,7 +18082,7 @@ dependencies = [
  "hub-endpoint",
  "iroh",
  "iroh-relay",
- "parking_lot",
+ "parking_lot 0.12.5",
  "protocol",
  "tempfile",
  "thiserror 2.0.21",

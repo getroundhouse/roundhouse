@@ -9,7 +9,8 @@ use anyhow::Context as _;
 use serde_json::{Map, Value};
 
 use super::feed::{HUB, assets_of, compact, file_name, full_of};
-use super::run::{Run, Signed, read_pair, write};
+use super::run::Run;
+use crate::signed::{Signed, read_pair, write};
 
 /// Where the record of a hub's archive is published, beside the archive.
 pub(crate) fn record_name(archive: &str) -> String {
