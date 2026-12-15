@@ -1,37 +1,35 @@
-//! What every agent and its subagents are told in their system prompts. The text isn't Markdown, since the checks pass
-//! over a change that touches only Markdown.
+//! What every agent and its subagents are told in their system prompts. The file uses `.txt` since the checks skip
+//! changes to Markdown files alone.
 
 use protocol::model::GithubRepositoryName;
 
-const FOR_EVERY_AGENT: &str = include_str!("instructions.txt");
-
-const LINKS_DRAWN: &str = "rather than writing its number alone, and the app draws it as a chip that says what it is \
-                           and where it stands, in place of the link's words.";
-
-/// Worded to hold whether or not the agent has the tools, since a chat keeps its first system prompt until it's
-/// compacted. Which pull requests they cover differs by MCP version, so it's left to the server's instructions.
-const OF_THE_TOOLS: &str = include_str!("instructions_tools.txt");
-
+/// A chat can keep its first prompt until compaction even as tools change. Keep the guidance conditional and
+/// leave which pull requests the tools cover to the server, since that varies by MCP version.
 pub(crate) fn instructions(repository: Option<&GithubRepositoryName>) -> String {
-    format!("{FOR_EVERY_AGENT}\n{}\n\n{OF_THE_TOOLS}", links(repository))
+    format!(include_str!("instructions.txt"), github_links = github_links(repository))
 }
 
-/// Names the repository's real owner and name, which an agent left to work them out guesses, as from whoever commented
-/// on an issue.
-fn links(repository: Option<&GithubRepositoryName>) -> String {
-    match repository {
-        Some(repository) => format!(
-            "This workspace's repository is `{repository}` on GitHub. To mention an issue or a pull request on GitHub, \
-             link to it there, such as `[#1021](https://github.com/{repository}/pull/1021)` for one of this \
-             repository's, {LINKS_DRAWN} Link to one in another repository by that repository's own owner and name."
+/// Without a repository name, an agent may guess the owner from whoever commented on an issue.
+fn github_links(repository: Option<&GithubRepositoryName>) -> String {
+    let (name, source) = match repository {
+        Some(repository) => (
+            repository.as_str(),
+            format!(
+                "This workspace's repository is `{repository}` on GitHub. For another repository, take the owner and \
+                 name from its URL."
+            ),
         ),
-        None => format!(
-            "To mention an issue or a pull request on GitHub, link to it there, such as \
-             `[#1021](https://github.com/owner/name/pull/1021)`, {LINKS_DRAWN} Take the owner and name from the \
-             address of the repository it's in, such as `git remote -v` shows for this one, rather than from anyone's \
-             login."
+        None => (
+            "owner/name",
+            "Get the owner and name from the repository URL (`git remote -v` for this worktree). Never infer them \
+             from a login."
+                .to_owned(),
         ),
-    }
+    };
+    format!(
+        "Link to each GitHub issue or pull request, even when you mention only the number, as in \
+         `[#1021](https://github.com/{name}/pull/1021)`. {source}"
+    )
 }
 
 #[cfg(test)]
@@ -52,9 +50,38 @@ mod tests {
     fn every_agent_is_sent_to_the_tools_and_told_to_follow_with_them() {
         let told = instructions(None);
 
-        assert!(told.starts_with(FOR_EVERY_AGENT) && told.contains(".\n\nWhen Roundhouse serves you tools"), "{told}");
-        assert!(told.contains(".\n\nWhen your next step waits on a pull request"), "{told}");
-        assert!(told.ends_with("the agent that started it follows it.\n"), "{told}");
+        assert!(told.contains("Use the `roundhouse` tools when available"), "{told}");
+        assert!(told.contains("Start the follow and end your turn"), "{told}");
+        assert!(told.contains("Leave the follow to the main agent"), "{told}");
+    }
+
+    #[test]
+    fn agents_are_told_when_to_use_a_question_tool_a_proposal_or_chat() {
+        let told = instructions(None);
+        let (_, section) = told.split_once("**Asking for input**\n\n").unwrap();
+        let (input, _) = section.split_once("\n\n**").unwrap();
+
+        assert!(input.contains("**Use your question tool** for clarifications"), "{input}");
+        assert!(input.contains("**Use a Roundhouse proposal** if any option takes more than a sentence"), "{input}");
+        assert!(input.contains("If the appropriate tool isn't available, ask in chat."), "{input}");
+        assert!(input.contains("Withdraw pending proposals"), "{input}");
+    }
+
+    #[test]
+    fn the_rules_for_link_text_and_the_github_example_appear_together() {
+        let repository = GithubRepositoryName::named("cli/cli");
+        for told in [instructions(Some(&repository)), instructions(None)] {
+            let (_, section) = told.split_once("**Links in replies**\n\n").unwrap();
+            let (rule, rest) = section.split_once("\n\n").unwrap();
+            let (links, _) = rest.split_once("\n\n").unwrap();
+
+            assert!(rule.contains("projects, workspaces, chats, proposals, GitHub issues and pull requests"), "{rule}");
+            assert!(rule.contains("keep descriptive wording outside them"), "{rule}");
+            assert!(links.contains("use the links Roundhouse's tools return"), "{links}");
+            assert!(links.contains("even when you mention only the number"), "{links}");
+            assert!(links.contains("[the file guide](docs/guide/files.md:113)"), "{links}");
+            assert_eq!(told.matches("[#1021](").count(), 1, "{told}");
+        }
     }
 
     #[test]
@@ -64,7 +91,7 @@ mod tests {
         assert!(told.contains("This workspace's repository is `cli/cli` on GitHub."), "{told}");
         assert!(told.contains("`[#1021](https://github.com/cli/cli/pull/1021)`"), "{told}");
         assert!(!told.contains("owner/name"), "nothing's left to guess: {told}");
-        assert!(told.contains("link's words. Link to one in another repository"), "{told}");
+        assert!(told.contains("For another repository, take the owner and name from its URL."), "{told}");
     }
 
     #[test]
@@ -73,9 +100,7 @@ mod tests {
 
         assert!(!told.contains("This workspace's repository is"), "{told}");
         assert!(told.contains("`[#1021](https://github.com/owner/name/pull/1021)`"), "{told}");
-        assert!(
-            told.contains("such as `git remote -v` shows for this one, rather than from anyone's login."),
-            "{told}"
-        );
+        assert!(told.contains("repository URL") && told.contains("`git remote -v`"), "{told}");
+        assert!(told.contains("Never infer them from a login."), "{told}");
     }
 }
