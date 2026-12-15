@@ -266,6 +266,7 @@ impl Transcript {
         self.list.set_rows(rows, loaded);
         self.follow_retry();
         self.texts.let_go(&self.log, self.selection.held().as_ref());
+        self.model.borrow_mut().outputs.let_go(&self.log);
         if let Some(changed) = changes.rows {
             // The agent's own failure, unlike a subagent's, changes how rows around it are drawn.
             let redrawn = crate::rows::redrawn_with(&self.log, changed);

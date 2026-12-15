@@ -1,11 +1,16 @@
-use client_core::calls::{self, Failure, ResultForm, Returned};
+use std::rc::Rc;
+
+use client_core::calls::{self, Failure, McpOutput, ResultForm, Returned};
 use client_core::session_log::SessionLog;
 use protocol::capability::calls::CallOutput;
 use protocol::event::{ContentBlock, Denied, EventBody, FileChange, Hunk, SessionEvent};
 use protocol::model::{Seq, ToolUseId};
 
+use super::outputs::Prepared;
 use super::{NEAR, blocks_of, nearby};
 use crate::attachments::{self, Carried};
+use crate::folds::Fold;
+use crate::item_key::ItemKey;
 use crate::transcript::Model;
 
 pub(in crate::rows) enum Reply {
@@ -18,19 +23,19 @@ pub(in crate::rows) enum Reply {
 
 impl Reply {
     /// A result stands even after the log says the call was dropped, since what said so only saw what came next.
-    pub(super) fn to(log: &SessionLog, m: &Model, seq: Seq, id: &ToolUseId) -> Self {
+    pub(super) fn to(log: &SessionLog, m: &Model, seq: Seq, id: &ToolUseId, key: &ItemKey) -> Self {
         let mut dropped = false;
         for event in nearby::events_after(log, seq, NEAR) {
-            if let Some(answer) = answer_in(event, id, m) {
-                return Reply::Result(answer);
+            if let Some(block) = answer_in(event, id) {
+                return Reply::of(block, m, event.seq, key);
             }
             dropped |= matches!(&event.body, EventBody::ToolCallDropped { tool_use_id } if tool_use_id == id);
         }
         if dropped { Reply::Dropped } else { Reply::Nothing }
     }
 
-    pub(super) fn of(block: &ContentBlock, m: &Model) -> Self {
-        Answer::of(block, m).map_or(Reply::Nothing, Reply::Result)
+    pub(super) fn of(block: &ContentBlock, m: &Model, seq: Seq, key: &ItemKey) -> Self {
+        Answer::of(block, m, seq, key).map_or(Reply::Nothing, Reply::Result)
     }
 
     pub(in crate::rows) fn result(&self) -> Option<&Answer> {
@@ -40,9 +45,8 @@ impl Reply {
 
 pub(in crate::rows) struct Answer {
     pub(in crate::rows) is_error: bool,
-    text: String,
-    /// Boxed, since it's larger than the rest, and every [`Reply`] takes the room of one with an answer.
-    pub(in crate::rows) output: Box<CallOutput>,
+    pub(in crate::rows) structured_open: bool,
+    prepared: Rc<Prepared>,
     /// When its agent said.
     pub(in crate::rows) change: Option<FileChange>,
     pub(in crate::rows) images: Vec<Carried>,
@@ -62,11 +66,19 @@ pub(in crate::rows) enum Outcome<'a> {
 }
 
 impl Answer {
+    pub(in crate::rows) fn output(&self) -> &CallOutput {
+        &self.prepared.source
+    }
+
+    pub(in crate::rows) fn mcp(&self) -> Option<&McpOutput> {
+        self.prepared.mcp()
+    }
+
     pub(in crate::rows) fn outcome(&self) -> Outcome<'_> {
         match (&self.denied, self.is_error) {
             (Some(denied), _) => Outcome::Denied(denied),
-            (None, true) => Outcome::Failed(Failure::read(&self.text, self.form)),
-            (None, false) => Outcome::Ran(&self.text),
+            (None, true) => Outcome::Failed(Failure::read(self.prepared.text(), self.form)),
+            (None, false) => Outcome::Ran(self.prepared.text()),
         }
     }
 
@@ -77,7 +89,7 @@ impl Answer {
     /// The text it shows, which for one that failed is without what says how, which the line under its call says, so a
     /// result reads the same whichever form it was recorded in.
     pub(in crate::rows) fn shown(&self) -> &str {
-        self.failure().map_or(self.text.as_str(), |failure| failure.output)
+        self.failure().map_or(self.prepared.text(), |failure| failure.output)
     }
 
     pub(in crate::rows) fn success(&self) -> Option<&str> {
@@ -97,7 +109,7 @@ impl Answer {
     /// Whether the call goes on in the background, so what it sent back is only what it had by then, as
     /// [`calls::in_the_background`] says.
     pub(in crate::rows) fn in_the_background(&self) -> bool {
-        calls::in_the_background(&self.output)
+        calls::in_the_background(self.output())
     }
 
     /// When its agent said which they were.
@@ -106,26 +118,25 @@ impl Answer {
         (!hunks.is_empty()).then_some(hunks.as_slice())
     }
 
-    fn of(block: &ContentBlock, m: &Model) -> Option<Answer> {
+    fn of(block: &ContentBlock, m: &Model, seq: Seq, key: &ItemKey) -> Option<Answer> {
         let returned = Returned::of(block)?;
         Some(Answer {
             is_error: returned.is_error,
+            structured_open: m.folds.is_open(key, Fold::Structured),
             change: returned.change.cloned(),
             images: attachments::carried(m, returned.images.iter().copied()),
             encrypted: returned.encrypted,
-            output: Box::new(returned.output.clone()),
+            prepared: m.outputs.of(seq, &returned),
             form: returned.form(),
             denied: returned.denied.cloned(),
-            text: returned.text,
         })
     }
 }
 
 /// A tool's result comes on the user's side, except one the API ran itself, such as the advisor, whose comes from the
 /// agent.
-fn answer_in(event: &SessionEvent, id: &ToolUseId, m: &Model) -> Option<Answer> {
-    let result = blocks_of(&event.body)
+fn answer_in<'a>(event: &'a SessionEvent, id: &ToolUseId) -> Option<&'a ContentBlock> {
+    blocks_of(&event.body)
         .iter()
-        .find(|block| matches!(block, ContentBlock::CallResult { tool_use_id, .. } if tool_use_id == id))?;
-    Answer::of(result, m)
+        .find(|block| matches!(block, ContentBlock::CallResult { tool_use_id, .. } if tool_use_id == id))
 }

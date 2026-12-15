@@ -4,7 +4,7 @@ use std::sync::Arc;
 use gpui_kit::PlatformTextSystem;
 use protocol::event::{EventBody, ExitReason, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
 use protocol::model::SessionStatus;
-use spec_screens::subagent_chats;
+use spec_screens::{mcp_output, subagent_chats};
 use test_hub::TestHub;
 
 use super::worlds::{codex_images, sidebar};
@@ -54,6 +54,8 @@ fn every_kind_of_call() -> TestHub {
         typed_chats::one_file_patches(),
         typed_chats::searched(),
         typed_chats::mcp_tools(),
+        mcp_output::workspace(),
+        mcp_output::stations(),
         typed_chats::later(),
         typed_chats::images(looked_at.clone(), made.clone()),
         what_went_wrong(),

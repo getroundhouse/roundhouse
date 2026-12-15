@@ -7,6 +7,7 @@ use protocol::capability::calls::call::{Fetch, FindInPage, Search, Shows};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
 use protocol::model::ToolUseId;
+use spec_screens::mcp_output;
 use test_hub::events::{self, said, text, typed_call};
 
 use super::super::{turns, wait_for_the_list_to_settle};
@@ -113,6 +114,48 @@ fn a_copy_of_opened_calls_has_only_what_came_back_and_what_was_run(cx: &mut Test
     let copied = everything_at_the_end(&mut ui, LAST);
 
     assert_eq!(copied, [prompt, before, "true", wrong, answer, LAST].join("\n\n"));
+}
+
+fn mcp_chat(mut events: Vec<EventBody>) -> Vec<EventBody> {
+    events.extend([text("last", LAST), events::replied(LAST, 3, 0.01)]);
+    events
+}
+
+#[gpui_kit::test]
+fn matching_mcp_output_copies_only_the_view_in_sight(cx: &mut TestAppContext) {
+    let (_hub, mut ui, ..) = open_on_chats_of(cx, vec![mcp_chat(mcp_output::workspace())]);
+    ui.click(mcp_output::CALL);
+
+    let formatted = everything_at_the_end(&mut ui, LAST);
+    assert_eq!(formatted.matches("Fix the station clock").count(), 1);
+    assert!(formatted.contains(r#""title": "Fix the station clock""#), "{formatted:?}");
+
+    ui.click_labelled("Show original", 0);
+    let original = everything_at_the_end(&mut ui, LAST);
+    assert_eq!(original.matches("Fix the station clock").count(), 1);
+    assert!(original.contains(r#""title":"Fix the station clock""#), "{original:?}");
+
+    ui.click(mcp_output::CALL);
+    ui.click(mcp_output::CALL);
+    ui.click_labelled("Show formatted", 0);
+    assert_eq!(everything_at_the_end(&mut ui, LAST), formatted);
+}
+
+#[gpui_kit::test]
+fn different_mcp_output_keeps_the_text_when_folded_and_find_reopens_the_data(cx: &mut TestAppContext) {
+    let (_hub, mut ui, ..) = open_on_chats_of(cx, vec![mcp_chat(mcp_output::stations())]);
+    ui.click(mcp_output::CALL);
+    let both = everything_at_the_end(&mut ui, LAST);
+    assert!(both.contains("Showing 2 of 8") && both.contains("North Point"), "{both:?}");
+
+    ui.click_labelled("Structured data", 0);
+    let text = everything_at_the_end(&mut ui, LAST);
+    assert!(text.contains("Showing 2 of 8") && !text.contains("North Point"), "{text:?}");
+
+    ui.click(mcp_output::CALL);
+    crate::finding::find(&mut ui, "North Point");
+    ui.wait("the matching structured data", |ui| ui.visible("structured/event/3/0"));
+    crate::finding::settle_with_the_match_in_view(&mut ui);
 }
 
 #[gpui_kit::test]

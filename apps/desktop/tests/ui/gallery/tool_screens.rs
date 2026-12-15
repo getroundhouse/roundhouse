@@ -2,7 +2,7 @@
 
 use look::Region;
 use protocol::model::SessionStatus;
-use spec_screens::{chats, question_chats, repeated_calls};
+use spec_screens::{chats, mcp_output, question_chats, repeated_calls};
 
 use super::browser_chats::{SCREENSHOT, browser_calls};
 use super::frame::{CHAT, Frame, Part};
@@ -80,6 +80,40 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::commands())),
         frame: Frame::Transcript(&[Part::Region(Region::FindBar)]),
         steps: &[Step::Select(FOCUS), Step::Find("fmt")],
+    },
+    Screen {
+        name: "tool-mcp-matching",
+        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::workspace())),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::Click(mcp_output::CALL), Step::MoveAway],
+    },
+    Screen {
+        name: "tool-mcp-original",
+        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::workspace())),
+        frame: CHAT,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click(mcp_output::CALL),
+            Step::Click("toggle-structured/event/3/0"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "tool-mcp-different",
+        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::stations())),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::Click(mcp_output::CALL), Step::MoveAway],
+    },
+    Screen {
+        name: "tool-mcp-folded",
+        hub: Some(|| chat_world(SessionStatus::Idle, mcp_output::stations())),
+        frame: CHAT,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click(mcp_output::CALL),
+            Step::Click("toggle-structured/event/3/0"),
+            Step::MoveAway,
+        ],
     },
     Screen {
         name: "tool-any",

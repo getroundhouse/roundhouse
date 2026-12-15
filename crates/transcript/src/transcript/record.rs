@@ -288,6 +288,11 @@ impl Transcript {
             drop(drawn);
             let shown = changed.iter().any(|subagent| m.alone.as_ref() == Some(&subagent.id));
             for subagent in changed {
+                if let Some(seq) = m.subagent_rows.borrow().get(&subagent.call)
+                    && let Some(previous) = m.subagents.get(&subagent.id)
+                {
+                    m.outputs.changed(*seq, previous, subagent);
+                }
                 m.subagents.insert(Arc::clone(subagent));
             }
             (rows, shown)

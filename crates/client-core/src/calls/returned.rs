@@ -1,15 +1,19 @@
+use std::cell::OnceCell;
+
 use protocol::attachment::Attachment;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::{CommandOutput, Ended, McpContent};
 use protocol::event::{ContentBlock, Denied, FileChange};
+use protocol::model::ToolUseId;
 
 use super::{Failure, ResultForm, typed};
 
 #[derive(Clone, Debug)]
 pub struct Returned<'a> {
+    pub id: &'a ToolUseId,
     pub is_error: bool,
     pub denied: Option<&'a Denied>,
-    pub text: String,
+    text: OnceCell<String>,
     pub output: &'a CallOutput,
     /// `None` unless the call changed one file and its agent said how.
     pub change: Option<&'a FileChange>,
@@ -23,11 +27,12 @@ pub struct Returned<'a> {
 impl<'a> Returned<'a> {
     pub fn of(block: &'a ContentBlock) -> Option<Self> {
         let form = ResultForm::of(block)?;
-        let ContentBlock::CallResult { output, is_error, denied, images, .. } = block else { return None };
+        let ContentBlock::CallResult { tool_use_id, output, is_error, denied, images } = block else { return None };
         Some(Self {
+            id: tool_use_id,
             is_error: *is_error,
             denied: denied.as_ref(),
-            text: typed::output(output),
+            text: OnceCell::new(),
             output,
             change: change_of(output),
             images: images_of(output).chain(images).collect(),
@@ -36,13 +41,18 @@ impl<'a> Returned<'a> {
         })
     }
 
+    /// A chat that already has the separate MCP fields never needs a second copy of the whole text.
+    pub fn text(&self) -> &str {
+        self.text.get_or_init(|| typed::output(self.output))
+    }
+
     pub fn form(&self) -> ResultForm {
         self.form
     }
 
     /// `None` for a call the person denied, which never ran, so what came back is what they said.
     pub fn failure(&self) -> Option<Failure<'_>> {
-        (self.is_error && self.denied.is_none()).then(|| Failure::read(&self.text, self.form))
+        (self.is_error && self.denied.is_none()).then(|| Failure::read(self.text(), self.form))
     }
 
     pub fn in_the_background(&self) -> bool {
@@ -143,7 +153,7 @@ mod tests {
         let failure = returned.failure().unwrap();
 
         assert_eq!((failure.label().as_str(), failure.message, failure.output), ("Error", "", ""));
-        assert_eq!(returned.text, "a.rs", "what came back is still there to show");
+        assert_eq!(returned.text(), "a.rs", "what came back is still there to show");
     }
 
     #[test]
@@ -168,7 +178,7 @@ mod tests {
 
         let ids: Vec<&str> = returned.images.iter().map(|image| image.id.as_str()).collect();
         assert_eq!(ids, ["sent", "beside"]);
-        assert_eq!(returned.text, "two");
+        assert_eq!(returned.text(), "two");
     }
 
     #[test]

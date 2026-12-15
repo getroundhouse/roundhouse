@@ -16,6 +16,7 @@ mod marks;
 mod notebook;
 mod numbered;
 mod other;
+mod output;
 mod patch;
 mod preview;
 pub(super) mod proposal;

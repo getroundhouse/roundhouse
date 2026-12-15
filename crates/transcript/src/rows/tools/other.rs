@@ -5,6 +5,7 @@ use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, SharedString, W
 use serde_json::Value;
 
 use super::line::{CallLine, call_line};
+use super::output::Output;
 use super::{Answer, Outcome, Toggle, block, line};
 use crate::find::Part as Text;
 use crate::folds::Fold;
@@ -102,8 +103,8 @@ pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: 
 pub(super) fn shown_opened(input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.inside(key, Fold::Output, |gather| {
         gather.plain(key, Text::Input, &json(input));
-        if let Some(text) = came_back(answer).and_then(Answer::text_beside_images) {
-            gather.plain(key, Text::Output, &block::output_text(text));
+        if let Some(answer) = came_back(answer) {
+            Output::of(answer).shown(key, gather);
         }
     });
 }
@@ -126,11 +127,10 @@ pub(super) fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, wi
         .when_some(came_back(answer), |d, answer| {
             let color = if answer.failure().is_some() { colors.error } else { colors.text };
             let images = answer.images();
-            d.child(block::separator())
-                .child(block::label("Output", window, cx))
-                .when_some(answer.text_beside_images(), |d, text| {
-                    d.child(block::output(toggle, Text::Output, text, color, window, cx))
-                })
+            let output = Output::of(answer);
+            let frame = d.child(block::separator()).child(output.heading(toggle, window, cx));
+            output
+                .draw(frame, toggle, color, window, cx)
                 .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)))
         })
 }

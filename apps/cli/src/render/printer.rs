@@ -312,10 +312,8 @@ pub(super) fn came_back(returned: &Returned<'_>) -> Vec<String> {
     }
     let failure = returned.failure();
     let (label, text) = match &failure {
-        None if returned.in_the_background() => {
-            ("tool result, went on in the background".to_string(), returned.text.as_ref())
-        }
-        None => ("tool result".to_string(), returned.text.as_ref()),
+        None if returned.in_the_background() => ("tool result, went on in the background".to_string(), returned.text()),
+        None => ("tool result".to_string(), returned.text()),
         Some(failure) if failure.ended.is_none() => ("tool error".to_string(), failure.output),
         Some(failure) => (format!("tool error, {}", failure.label().to_lowercase()), failure.output),
     };

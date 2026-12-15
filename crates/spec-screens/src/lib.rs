@@ -5,6 +5,7 @@
 pub mod chats;
 pub mod directed_chats;
 pub mod follow_chats;
+pub mod mcp_output;
 pub mod model_chats;
 pub mod proposal_chats;
 pub mod question_chats;

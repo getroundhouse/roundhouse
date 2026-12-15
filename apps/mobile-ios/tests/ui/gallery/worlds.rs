@@ -297,6 +297,18 @@ pub(super) fn goal_to_review() -> TestHub {
     idle_with_goal(chats::goal_to_review())
 }
 
+pub(super) fn mcp_workspace() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, spec_screens::mcp_output::workspace());
+    hub
+}
+
+pub(super) fn mcp_stations() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, spec_screens::mcp_output::stations());
+    hub
+}
+
 pub(super) fn repeated_calls() -> TestHub {
     let (hub, focus) = workspaces();
     hub.chat(&focus, SessionStatus::Idle, spec_screens::repeated_calls::workspaces());

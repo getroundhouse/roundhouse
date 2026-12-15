@@ -116,7 +116,7 @@ fn names(files: &[Patched]) -> String {
 }
 
 fn patched<'a>(patch: &'a Patch, answer: Option<&'a Answer>) -> Vec<Patched<'a>> {
-    let output = answer.map(|answer| &*answer.output);
+    let output = answer.map(Answer::output);
     patch.files.iter().map(|file| one(file, typed::outcome(file, output))).collect()
 }
 

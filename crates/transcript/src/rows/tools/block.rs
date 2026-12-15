@@ -8,7 +8,7 @@ use gpui_kit::{
 use look::{Shaped as _, Typeset as _};
 
 use super::Toggle;
-use super::highlight::spans;
+use super::highlight::{Spans, spans};
 use crate::attachments::{self, Carried};
 use crate::find::{self, Part, marked};
 use crate::log_block::{self, LogBlock, LogText};
@@ -69,6 +69,17 @@ pub(in crate::rows) fn output_text(text: &str) -> Cow<'_, str> {
     if text.len() > LOG_BLOCK_ABOVE { log_block::shown(text) } else { Cow::Borrowed(text.trim_end()) }
 }
 
+/// Show original keeps even the whitespace after the JSON.
+pub(super) fn shown(part: Part, text: &str) -> Cow<'_, str> {
+    if matches!(part, Part::Original | Part::Structured) {
+        Cow::Borrowed(text)
+    } else if matches!(part, Part::McpText(_)) {
+        Cow::Borrowed(text.trim_end())
+    } else {
+        output_text(text)
+    }
+}
+
 pub(in crate::rows) fn output(
     toggle: &Toggle,
     part: Part,
@@ -77,18 +88,32 @@ pub(in crate::rows) fn output(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
+    styled_output(toggle, part, text, false, color, window, cx)
+}
+
+pub(super) fn styled_output(
+    toggle: &Toggle,
+    part: Part,
+    text: &str,
+    json: bool,
+    color: Hsla,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let id = part.element(toggle.key);
     let area = scroll_id(&id);
-    let shown = output_text(text);
+    let shown = shown(part, text);
     let marks = toggle.marks(part, &shown);
     let drags = &toggle.shared.selection;
     if text.len() > LOG_BLOCK_ABOVE {
         let font = look::Type::Code.family(cx);
-        let log = LogBlock { log: LogText::new(&shown), color, font, marks, area: Some(area) };
+        let wrap = matches!(part, Part::McpText(_) | Part::Original | Part::Structured);
+        let log = LogBlock { wrap, log: LogText::new(&shown), color, font, marks, area: Some(area) };
         return scrolling(drags, &id, printed(&id, log.into_any_element(), color, window, cx)).into_any_element();
     }
     let said: SharedString = shown.into_owned().into();
-    let (drawn, layout) = find::marked_with_layout(said.clone(), &marks, &[], Some(area));
+    let syntax = if json { spans("json", &said) } else { Spans::default() };
+    let (drawn, layout) = find::marked_with_layout(said.clone(), &marks, &syntax, Some(area));
     let selectable = selectable(toggle, part, &id, printed(&id, drawn, color, window, cx), said, Pieces::whole(layout));
     scrolling(drags, &id, selectable).into_any_element()
 }

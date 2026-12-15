@@ -63,7 +63,7 @@ pub(super) fn shown(search: &Search, answer: Option<&Answer>, key: &ItemKey, gat
 
 fn found(answer: Option<&Answer>) -> Option<Found<'_>> {
     let answer = answer?;
-    Some(Found::of(answer.success()?, &answer.output))
+    Some(Found::of(answer.success()?, answer.output()))
 }
 
 fn opened(found: &Found, toggle: &Toggle, window: &Window, cx: &App) -> Option<AnyElement> {

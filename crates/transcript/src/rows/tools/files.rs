@@ -79,7 +79,7 @@ impl<'a> Read<'a> {
         let success = answer.and_then(Answer::success);
         // What has no numbers, such as what a command that only reads printed, shows as it came.
         let lines =
-            answer.filter(|answer| answer.success().is_some()).map_or_default(|answer| files::lines(&answer.output));
+            answer.filter(|answer| answer.success().is_some()).map_or_default(|answer| files::lines(answer.output()));
         let images = answer.map_or_default(Answer::images);
         let text = success.filter(|text| lines.is_empty() && !text.trim().is_empty());
         Self { lines, images, text }

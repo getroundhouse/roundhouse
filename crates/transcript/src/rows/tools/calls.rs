@@ -8,6 +8,7 @@ use super::super::around::{Answer, BlockAround};
 use super::super::line::call_line;
 use super::super::shown::Gather;
 use super::super::{InRow, Shared, line};
+use super::output::Output;
 use super::{
     advisor, agent, block, browser, command, files, image, notebook, other, patch, proposal, search, to_subagents, web,
 };
@@ -145,14 +146,14 @@ pub(in super::super) fn amount(lines: usize, images: usize) -> Option<String> {
 
 /// Draws a call's result in its own row, because its call isn't near it.
 pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, window: &Window, cx: &App) -> AnyElement {
-    let (text, images) = (answer.text_beside_images(), answer.images());
-    let lines = text.map_or(0, |text| text.lines().count());
-    let size = amount(lines, images.len()).unwrap_or_else(|| count(0, "line", "lines"));
+    let (output, images) = (Output::of(answer), answer.images());
+    let size = amount(output.lines(), images.len()).unwrap_or_else(|| count(0, "line", "lines"));
     let line = call_line(toggle.line_id(), IconName::CornerDownRight, "Output").note(size).shows_output(true);
     let opened = || {
         let color = look::colors(cx).text_muted;
-        let shown = block::frame(cx)
-            .when_some(text, |d, text| d.child(block::output(toggle, Text::Output, text, color, window, cx)))
+        let frame = output.standalone(toggle, window, cx);
+        let shown = output
+            .draw(frame, toggle, color, window, cx)
             .when(!images.is_empty(), |d| d.child(block::images(images, window, cx)));
         Some(shown.into_any_element())
     };
@@ -160,9 +161,7 @@ pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, window: &Window
 }
 
 pub(in super::super) fn shown_result(key: &ItemKey, answer: &Answer, gather: &mut Gather) {
-    if let Some(text) = answer.text_beside_images() {
-        gather.inside(key, Fold::Output, |gather| gather.plain(key, Text::Output, &block::output_text(text)));
-    }
+    gather.inside(key, Fold::Output, |gather| Output::of(answer).shown(key, gather));
     line::shown_denial(Some(answer), key, gather);
 }
 

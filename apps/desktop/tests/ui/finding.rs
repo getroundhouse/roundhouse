@@ -302,3 +302,26 @@ fn the_wheel_over_the_bar_scrolls_the_chat(cx: &mut TestAppContext) {
 
     assert_ne!(top(&ui), before, "it scrolled");
 }
+
+#[gpui_kit::test]
+fn find_reaches_the_end_of_a_long_single_line_of_original_mcp_json(cx: &mut TestAppContext) {
+    use protocol::capability::calls::CallOutput;
+    use protocol::capability::calls::output::McpContent;
+    use test_hub::events::{first_turn, mcp, typed_result};
+
+    let data = serde_json::json!({"route": "Oslo–Bergen ".repeat(1800), "terminus": "Siding"});
+    let content = vec![McpContent::Text { text: data.to_string() }];
+    let output = CallOutput::Mcp { content, summary: None, structured: Some(data) };
+    let call = mcp("msg", "route", "timetable", "get_route", serde_json::json!({}));
+    let events = first_turn(user_prompt("Where does the route end?"), [call, typed_result("route", output, false)]);
+    let (hub, chat, _) = chat_of(events, 0);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.click_labelled("Get route", 0);
+    ui.click_labelled("Show original", 0);
+
+    find(&mut ui, "Siding");
+
+    ui.wait("the match at the end of the line", |ui| says(ui).as_deref() == Some("1 of 1"));
+    settle_with_the_match_in_view(&mut ui);
+    assert!(ui.visible("original/event/3/0"));
+}
