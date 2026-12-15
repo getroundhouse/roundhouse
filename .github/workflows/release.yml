@@ -52,10 +52,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # vpk runs on .NET 8, 9 or 10. Each job installs it apart from the runner image's SDKs, since beside them dotnet
-  # runs the newest SDK.
-  # renovate: datasource=dotnet-version depName=dotnet-sdk
-  DOTNET_SDK: 10.0.x
 
 jobs:
   # Compiles every dependency, so it runs where no key is.
@@ -83,7 +79,8 @@ jobs:
       - name: Resolve the .NET SDK for vpk
         id: sdk
         run: |
-          channel="${DOTNET_SDK%.x}"
+          # renovate: datasource=dotnet-version depName=dotnet-sdk versioning=npm
+          channel=10.0
           version="$(curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/Sdk/$channel/latest.version")"
           [[ "$version" == "$channel".* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -226,12 +223,6 @@ jobs:
           api-key: ${{ secrets.APPLE_API_KEY_P8 }}
           api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
           api-issuer: ${{ secrets.APPLE_API_ISSUER_ID }}
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-        with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
       # vpk deltas from the newest full package, which prepare fetched.
       - name: Package, sign and notarize
         if: steps.feed.outputs.state == 'new'
@@ -390,11 +381,6 @@ jobs:
         with:
           name: publisher-linux-amd64
           path: ${{ runner.temp }}/publisher
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-        with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
       # Then the feed, as release-windows writes it before it signs, against an empty folder for the bucket, so the
       # tool has read what this vpk made.
       - env:
@@ -483,12 +469,6 @@ jobs:
             --work "$PACKAGE")"
           echo "$VERSION is $state"
           echo "state=$state" >> "$GITHUB_OUTPUT"
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-        with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
       - name: Package
         if: steps.feed.outputs.state == 'new'
         run: tools/package/package-windows.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"
@@ -657,11 +637,6 @@ jobs:
           name: publisher-linux-amd64
           path: ${{ runner.temp }}/publisher
       - run: .github/install-linux-packages.sh
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-        with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
       # Then the feed, as release-linux writes it before it signs, against an empty folder for the bucket, so the tool
       # has read what this vpk made.
       - env:
@@ -752,12 +727,6 @@ jobs:
             --work "$PACKAGE")"
           echo "$VERSION is $state"
           echo "state=$state" >> "$GITHUB_OUTPUT"
-      - if: steps.feed.outputs.state == 'new'
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
-        with:
-          dotnet-version: ${{ env.DOTNET_SDK }}
       - name: Package
         if: steps.feed.outputs.state == 'new'
         run: tools/package/package-linux.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"
