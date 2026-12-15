@@ -271,6 +271,7 @@ async fn interrupt(shared: &Shared) -> Result<(), AgentError> {
 pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::SubagentId>) {
     let (prompts, requests, calls, tasks_changed) = {
         let mut state = shared.state.lock();
+        state.work(parent).writing.clear();
         let untaken_compaction =
             parent.is_none().then(|| state.compaction.take_if(|asked| asked.turn.is_none())).flatten();
         // A subagent can send late results after its turn ends.

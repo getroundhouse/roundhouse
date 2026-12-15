@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
-use protocol::tail::{DeltaChange, StreamDelta};
+use protocol::tail::DeltaChange;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
 use super::notices::TurnError;
 use super::running::Shared;
 use super::state::{Ended, ThreadId, TurnId};
-use super::{approvals, control, items, notices, subagents, tasks, tool_servers, turn_reports, usage};
-use crate::{AgentError, AgentOutput};
+use super::{approvals, control, items, notices, streaming, subagents, tasks, tool_servers, turn_reports, usage};
+use crate::AgentError;
 
 pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, String)>) {
     while let Some((value, raw)) = input.recv().await {
@@ -186,23 +186,12 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
 async fn delta(shared: &Shared, method: &str, params: &Value, scope: &subagents::Scope) {
     let Some(id) = params["itemId"].as_str() else { return };
     let Some(text) = params["delta"].as_str() else { return };
-    if scope.parent.is_none() {
-        shared.state.lock().retries = 0;
-    }
     let change = if method.starts_with("item/reasoning/") {
         DeltaChange::Thinking { index: 0, text: text.into() }
     } else {
         DeltaChange::Text { index: 0, text: text.into() }
     };
-    shared
-        .run
-        .emit(AgentOutput::Delta(StreamDelta {
-            run: None,
-            message_id: id.into(),
-            subagent: scope.parent.clone(),
-            change,
-        }))
-        .await;
+    streaming::write(shared, scope, id.into(), change).await;
 }
 
 async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), AgentError> {

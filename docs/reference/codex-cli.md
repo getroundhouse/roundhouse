@@ -107,6 +107,10 @@ The adapter names each child's subagent by its thread, which is one subagent how
 
 ## Steering and interruption
 
+**A steer or retry can leave a message unfinished.** With a scripted model on Codex 0.177.4, a `turn/steer` after the first `item/agentMessage/delta` brought a completed `userMessage` and a new `agentMessage`. The first message never got `item/completed`, even though the turn succeeded.
+
+Closing the response stream after the same delta with one retry enabled produced `error` with `willRetry: true`. Again, only the second message completed. The adapter ends unfinished live messages on the affected thread when Codex echoes the new prompt or announces the retry.
+
 | What | Observed behavior | What an adapter needs to account for |
 |---|---|---|
 | Steering | While a scripted command waited, `turn/steer` with the active `expectedTurnId` accepted more input and returned that turn ID. The added user message reached the model after the command. A wrong ID returned JSON-RPC error `-32600`, and that rejected text never reached the model | An acknowledgement means the input was accepted, not that a new turn started. Keep its association with the prompt Roundhouse recorded |

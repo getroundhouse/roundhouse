@@ -27,6 +27,7 @@ pub(super) struct Waiting {
 #[derive(Default)]
 pub(super) struct Work {
     pub(super) pending_error: Option<TurnError>,
+    pub(super) writing: Vec<MessageId>,
     /// Cancelling the turn stops these, including any already on the background list.
     pub(super) terminals: HashMap<ToolUseId, Terminal>,
     pub(super) calls: HashMap<ToolUseId, Call>,
@@ -192,6 +193,14 @@ impl Conversation {
 
     pub(super) fn work(&mut self, parent: Option<&SubagentId>) -> &mut Work {
         self.work.entry(parent.cloned()).or_default()
+    }
+
+    pub(super) fn is_current_turn(&self, parent: Option<&SubagentId>, params: &Value) -> bool {
+        let turn = match parent {
+            None => self.turn.as_ref(),
+            Some(id) => self.subagents.runs.get(id).filter(|run| !run.ended).and_then(|run| run.turn.as_ref()),
+        };
+        turn.is_some_and(|id| Some(id.0.as_str()) == params["turnId"].as_str())
     }
 
     pub(super) fn take_plan(&mut self) -> Option<String> {

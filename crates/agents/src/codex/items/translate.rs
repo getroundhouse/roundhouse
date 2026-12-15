@@ -4,14 +4,14 @@ use protocol::capability::calls::output::{CommandOutput, Ended, McpContent};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, Denied, EventBody};
 use protocol::model::{Seq, ToolUseId};
-use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
+use protocol::tail::{BlockKind, DeltaChange};
 use serde_json::Value;
 
 use super::native::{Item, Status};
 use super::{images, patches};
 use crate::codex::running::Shared;
 use crate::codex::state::Terminal;
-use crate::codex::tasks;
+use crate::codex::{streaming, tasks};
 use crate::sent_images::{self, Taken};
 use crate::{AgentError, AgentOutput, browser_summary};
 
@@ -31,7 +31,7 @@ impl Reader<'_> {
             }
         }
         match item {
-            Item::UserMessage {} => self.user_message(completed, raw).await,
+            Item::UserMessage {} => self.user_message(completed, params, raw).await,
             Item::AgentMessage { id, text } | Item::Plan { id, text } => {
                 if completed {
                     self.note_reply(&text, &id, params);
@@ -83,8 +83,14 @@ impl Reader<'_> {
         Ok(())
     }
 
-    async fn user_message(&self, completed: bool, raw: String) {
-        if !completed || self.scope.parent.is_some() {
+    async fn user_message(&self, completed: bool, params: &Value, raw: String) {
+        if !completed {
+            return;
+        }
+        if self.shared.state.lock().is_current_turn(self.scope.parent.as_ref(), params) {
+            streaming::discard(self.shared, self.scope).await;
+        }
+        if self.scope.parent.is_some() {
             return;
         }
         let pending = self.shared.state.lock().untaken.pop_front();
@@ -131,7 +137,7 @@ impl Reader<'_> {
                 state.reply = Some(text.to_owned());
                 state.reply_id = (params["item"]["phase"] != "commentary"
                     && !text.trim().is_empty()
-                    && state.turn.as_ref().is_some_and(|turn| Some(turn.0.as_str()) == params["turnId"].as_str()))
+                    && state.is_current_turn(None, params))
                 .then(|| id.into());
             }
         }
@@ -171,6 +177,7 @@ impl Reader<'_> {
 
     async fn message(&self, id: String, text: String, thinking: bool, completed: bool, raw: String) {
         if completed {
+            self.shared.state.lock().work(self.scope.parent.as_ref()).writing.retain(|open| open.as_str() != id);
             let block = if thinking {
                 ContentBlock::Thinking { text }
             } else {
@@ -190,19 +197,9 @@ impl Reader<'_> {
                 )
                 .await;
         } else {
-            self.shared
-                .run
-                .emit(AgentOutput::Delta(StreamDelta {
-                    run: None,
-                    message_id: id.into(),
-                    subagent: self.scope.parent.clone(),
-                    change: DeltaChange::BlockStart {
-                        index: 0,
-                        kind: if thinking { BlockKind::Thinking } else { BlockKind::Text },
-                        tool_name: None,
-                    },
-                }))
-                .await;
+            let kind = if thinking { BlockKind::Thinking } else { BlockKind::Text };
+            let start = DeltaChange::BlockStart { index: 0, kind, tool_name: None };
+            streaming::write(self.shared, self.scope, id.into(), start).await;
         }
     }
 

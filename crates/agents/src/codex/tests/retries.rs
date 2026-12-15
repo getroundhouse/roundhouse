@@ -25,6 +25,8 @@ fn failed(problem: &Value) -> Value {
 async fn reconnecting_lasts_only_until_codex_writes_again_and_leaves_no_error() {
     let output = play(vec![
         turn("thread", "root-turn", "inProgress"),
+        json!({"method":"item/reasoning/summaryTextDelta","params":{"threadId":"thread","turnId":"root-turn",
+            "itemId":"thought","delta":"Looking at"}}),
         reconnecting("Reconnecting... 1/3"),
         reconnecting("Reconnecting... 2/3"),
         message("thread", "root-turn", "Back online"),
@@ -38,7 +40,11 @@ async fn reconnecting_lasts_only_until_codex_writes_again_and_leaves_no_error() 
     let run = RunId::new(1);
     let mut tries = Vec::new();
     for out in &output {
+        if let AgentOutput::Delta(delta) = out {
+            tail.apply(delta);
+        }
         if let AgentOutput::Retrying(retry) = out {
+            assert!(tail.messages.is_empty(), "{tail:?}");
             tail.retrying(run, *retry);
             tries.push(*retry);
         }

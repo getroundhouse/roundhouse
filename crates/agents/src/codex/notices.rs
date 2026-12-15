@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::running::Shared;
 use super::state::Work;
+use super::streaming;
 use super::subagents::Scope;
 use crate::AgentOutput;
 
@@ -40,31 +41,26 @@ pub(super) async fn warning(shared: &Shared, params: &Value, scope: &Scope, raw:
 pub(super) async fn error(shared: &Shared, params: &Value, scope: &Scope, raw: String) {
     let error = &params["error"];
     let message = error["message"].as_str().unwrap_or("Codex's request failed");
-    let retry = {
-        let mut state = shared.state.lock();
-        let turn = match &scope.parent {
-            None => state.turn.as_ref(),
-            Some(id) => state.subagents.runs.get(id).filter(|run| !run.ended).and_then(|run| run.turn.as_ref()),
-        };
-        let current = turn.is_some_and(|id| Some(id.0.as_str()) == params["turnId"].as_str());
-        if params["willRetry"] == true {
-            // The live retry line belongs to the active root turn. A child's reconnect can't speak for it.
-            if !current || scope.parent.is_some() {
-                return;
-            }
+    let current = shared.state.lock().is_current_turn(scope.parent.as_ref(), params);
+    if params["willRetry"] == true {
+        if !current {
+            return;
+        }
+        streaming::discard(shared, scope).await;
+        // The live retry line belongs to the active root turn. A child's reconnect can't speak for it.
+        if scope.parent.is_some() {
+            return;
+        }
+        let retry = {
+            let mut state = shared.state.lock();
             let retry = retrying(message, &error["codexErrorInfo"], state.retries);
             state.retries = retry.attempt;
-            Some(retry)
-        } else if current && params["willRetry"] == false {
-            // Codex repeats this error in turn/completed. Keep it in case only the notification says why.
-            state.work(scope.parent.as_ref()).pending_error = TurnError::read(error);
-            return;
-        } else {
-            None
-        }
-    };
-    if let Some(retry) = retry {
+            retry
+        };
         shared.run.emit(AgentOutput::Retrying(retry)).await;
+    } else if current && params["willRetry"] == false {
+        // Codex repeats this error in turn/completed. Keep it in case only the notification says why.
+        shared.state.lock().work(scope.parent.as_ref()).pending_error = TurnError::read(error);
     } else {
         shared.run.event(notice(NoticeLevel::Error, message.into(), scope), Some(raw)).await;
     }

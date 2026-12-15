@@ -163,7 +163,7 @@ impl Hub {
                 Err(ApiError::new(ErrorCode::Unavailable, "the worker's connection dropped as it was being taken up"))
             }
             Err(e) => {
-                link.release(self).await;
+                link.release(self, &[]).await;
                 self.end_left_running(workspace.id, Some(link));
                 Err(e)
             }

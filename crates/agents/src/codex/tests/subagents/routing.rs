@@ -1,5 +1,6 @@
 use protocol::event::{ContentBlock, EventBody, TaskOutcome, TurnOutcome};
 use protocol::model::{Seq, SubagentId};
+use protocol::tail::{DeltaChange, Tail};
 use serde_json::json;
 
 use super::fixtures::activity;
@@ -53,6 +54,40 @@ async fn child_output_and_completion_do_not_take_the_roots_prompt_calls_or_reply
     assert!(taken > ended, "the child must not consume the user's pending prompt");
     assert!(output.iter().any(|output| matches!(output,AgentOutput::Delta(delta) if delta.subagent.as_ref().is_some_and(|id|id.as_str()=="child"))));
     assert!(events.iter().any(|body| matches!(body,EventBody::Assistant {subagent:Some(parent),model:Some(model),..} if parent.as_str()=="child" && model=="gpt-6-luna")));
+}
+
+#[tokio::test]
+async fn a_subagent_retrying_and_a_steer_each_clear_only_that_threads_unfinished_text() {
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        item("thread", "root-turn", json!({"type":"userMessage"}), true),
+        activity("thread", "root-turn", "child", "spawn", "started", true),
+        turn("child", "child-turn", "inProgress"),
+        json!({"method":"item/agentMessage/delta","params":{"threadId":"thread","turnId":"root-turn",
+            "itemId":"answer","delta":"The answer is"}}),
+        json!({"method":"item/plan/delta","params":{"threadId":"child","turnId":"child-turn",
+            "itemId":"plan","delta":"First step"}}),
+        json!({"method":"error","params":{"threadId":"thread","turnId":"earlier","willRetry":true}}),
+        json!({"method":"error","params":{"threadId":"child","turnId":"child-turn","willRetry":true}}),
+        json!({"method":"item/plan/delta","params":{"threadId":"child","turnId":"child-turn",
+            "itemId":"second-plan","delta":"A different step"}}),
+        item("thread", "root-turn", json!({"type":"userMessage"}), true),
+    ])
+    .await;
+
+    let mut tail = Tail::default();
+    let mut stopped = Vec::new();
+    for out in &output {
+        if let AgentOutput::Delta(delta) = out {
+            tail.apply(delta);
+            if delta.change == DeltaChange::MessageStop {
+                stopped.push((delta.subagent.as_ref().map(SubagentId::as_str), delta.message_id.as_str()));
+            }
+        }
+    }
+    assert_eq!(stopped, [(Some("child"), "plan"), (None, "answer")]);
+    assert_eq!(tail.messages.len(), 1);
+    assert_eq!(tail.messages[0].blocks[0].text, "A different step");
 }
 
 #[tokio::test]

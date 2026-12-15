@@ -341,13 +341,6 @@ impl WorkerLink {
         reading::newest_runs(self.held.lock().await.iter().flatten())
     }
 
-    pub(crate) async fn release(&self, hub: &Arc<Hub>) {
-        let mut held = self.held.lock().await;
-        for frame in held.take().unwrap_or_default() {
-            reading::route(hub, self, frame).await;
-        }
-    }
-
     pub(crate) async fn wait_closed(&self) {
         let mut closed = self.closed.subscribe();
         let _ = closed.wait_for(|done| *done).await;
