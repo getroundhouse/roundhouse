@@ -14,7 +14,7 @@ use crate::worker_link::WorkerLink;
 
 mod schedule;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod token_limits;
 
 mod reading;

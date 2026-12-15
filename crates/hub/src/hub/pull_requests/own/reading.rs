@@ -14,10 +14,10 @@ use super::asking::{Asking, Plan, WorkspaceRead};
 use super::judging::{Wanted, chosen, local};
 use super::scopes::{Scope, WaitsRead, scopes};
 use crate::hub::Hub;
-use crate::hub::pull_requests::Asked;
 use crate::hub::pull_requests::reading::couldnt_read;
 use crate::hub::pull_requests::recording::Found;
 use crate::hub::pull_requests::unseen::OwnUnread;
+use crate::hub::pull_requests::{Asked, ReadsAs};
 use crate::jobs;
 
 const STATUS_WITHIN: Duration = Duration::from_secs(10);
@@ -43,6 +43,7 @@ impl Hub {
     /// asked how many files are uncommitted, so a read never starts or keeps a worker.
     pub(in crate::hub::pull_requests) async fn read_own(
         self: &Arc<Self>,
+        reads_as: &ReadsAs,
         token: &GithubToken,
         asking: Asking,
         asked: Asked,
@@ -72,7 +73,7 @@ impl Hub {
             asks.iter().map(|_| Err(Unread::whole(error.clone()))).collect()
         } else {
             jobs::step(format!("waiting for GitHub to answer for {} pull requests", asks.len()));
-            let read = self.read_pull_requests(token, asks, asked.leaving()).await;
+            let read = self.read_pull_requests(reads_as, token, asks, asked.leaving()).await;
             rate_limit = read.rate_limit.or(rate_limit);
             read.answers
         };

@@ -45,10 +45,6 @@ pub(super) fn no_default(store: &Store) -> Said {
     Said::record(&store.set_github_default(None).unwrap())
 }
 
-pub(super) fn providers(store: &Store) -> Said {
-    Said::Changed(store.record_github_providers(&["local".into()], &["vms".into()]).unwrap().is_some())
-}
-
 pub(super) fn ada(store: &Store) {
     store.account_made(&"ada".into()).unwrap();
 }

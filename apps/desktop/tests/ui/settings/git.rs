@@ -126,8 +126,7 @@ fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one
     assert_eq!((the_hubs_default(&hub), default(&ui)), (None, None), "a disconnected default leaves none");
     assert_eq!(hub.github().secrets_holding(TOKEN), 0, "the hub forgot the token");
 
-    ui.click(more(&grace));
-    ui.click_menu_item("Make default");
+    ui.pick_item("git-default", "grace, Token");
     ui.wait("grace the default", |ui| default(ui) == Some(grace.clone()) && !ui.has("git-blocked"));
 }
 
@@ -157,7 +156,7 @@ fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_old_one(c
 }
 
 #[gpui_kit::test]
-fn the_default_is_chosen_from_an_accounts_menu(cx: &mut TestAppContext) {
+fn the_default_is_chosen_from_the_account_picker(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let asked = hub.asked();
     let ada = protocol::fixtures::github_account("gh-ada");
@@ -174,12 +173,47 @@ fn the_default_is_chosen_from_an_accounts_menu(cx: &mut TestAppContext) {
     ui.wait("their rows", |ui| ui.has(more(&grace.id)));
     assert_eq!(default(&ui), Some(ada.id));
 
-    ui.click(more(&grace.id));
-    ui.click_menu_item("Make default");
+    ui.pick_item("git-default", "grace, Token");
 
     ui.wait("the hub to be told grace is the default", |_| {
         asked.last("github_account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
             == Some(grace.id.to_string())
     });
     ui.wait("grace the default", |ui| default(ui) == Some(grace.id.clone()));
+}
+
+#[gpui_kit::test]
+fn changing_the_default_keeps_running_workspaces_on_their_accounts_until_apply_now(cx: &mut TestAppContext) {
+    use protocol::client::github_accounts::GithubLoginPreview;
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    hub.prepare_preview_providers(&project);
+    let ada = protocol::fixtures::github_account("gh-ada");
+    let mut grace = protocol::fixtures::github_account("gh-grace");
+    grace.user = protocol::fixtures::github_user(8);
+    hub.github().add_account(&ada);
+    hub.github().add_account(&grace);
+    hub.observe(protocol::fixtures::observed::username(ada.id.clone(), "ada"));
+    hub.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
+    hub.github().set_default(&ada.id);
+    let client = hub.connect("test").unwrap();
+    let workspace = client.workspace_create(&project, Some("birch".into()), None, None).unwrap();
+    let mut ui = in_git(cx, &hub);
+    ui.pick_item("git-default", "grace, Token");
+    ui.wait("grace the default", |ui| default(ui) == Some(grace.id.clone()));
+    ui.wait("the inline action", |ui| ui.on("apply-github-now"));
+    assert!(ui.on("git-default"));
+    let preview = || client.call(GithubLoginPreview::Account { account: grace.id.clone() }).unwrap().workspaces;
+    assert_eq!(preview(), std::slice::from_ref(&workspace.id));
+    hub.github().set_default(&ada.id);
+    ui.wait("a different default to retire the action", |ui| {
+        default(ui) == Some(ada.id.clone()) && !ui.has("apply-github-now")
+    });
+    assert_eq!(preview(), [workspace.id]);
+    ui.pick_item("git-default", "grace, Token");
+    ui.wait("the new inline action", |ui| ui.on("apply-github-now"));
+    ui.click("apply-github-now");
+    ui.wait("the action to go away", |ui| !ui.has("apply-github-now"));
+    assert!(preview().is_empty());
+    assert_eq!(default(&ui), Some(grace.id));
 }

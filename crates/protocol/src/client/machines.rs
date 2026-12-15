@@ -1,6 +1,30 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{InstanceId, MachineSettings, ProjectId, ProviderName, Rev};
+use crate::model::{InstanceId, MachineSettings, ProjectId, ProviderName, ProviderSettings, Rev};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChangeProvider {
+    pub name: ProviderName,
+    pub expected: Option<Rev>,
+    pub change: ProviderChange,
+}
+
+/// Only a published provider can be added remotely. A program path and its arguments stay private to the hub.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ProviderChange {
+    AddMicrosandbox {
+        settings: ProviderSettings,
+    },
+    Save {
+        settings: ProviderSettings,
+    },
+    MakeDefault,
+    Test,
+    Remove,
+    #[serde(other)]
+    Unknown,
+}
 
 /// A revision can be acted on once. A retry after a lost reply must first read the resulting project.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -16,6 +40,9 @@ pub struct ChangeMachine {
 pub enum MachineChange {
     Save {
         settings: MachineSettings,
+    },
+    Prefer {
+        enabled: bool,
     },
     Rebuild,
     DeleteImage {

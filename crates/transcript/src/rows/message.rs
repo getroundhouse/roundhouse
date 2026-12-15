@@ -19,21 +19,32 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let rendered: Vec<AnyElement> = blocks
-        .iter()
-        .enumerate()
-        .zip(&around.blocks)
-        .filter_map(|((ix, block), drawing)| {
-            let toggle = Toggle::of(drawing, seq, InRow::Own(ix), shared, find);
-            render_block(&toggle, block, drawing, window, cx)
-        })
-        .collect();
-    if rendered.is_empty() {
-        return empty();
+    let mut rendered = Vec::new();
+    for (ix, (block, drawing)) in blocks.iter().zip(&around.blocks).enumerate() {
+        let toggle = Toggle::of(drawing, seq, InRow::Own(ix), shared, find);
+        if let (Some((member, open)), ContentBlock::Call { call, .. }) = (&drawing.group, block) {
+            if let Some(header) = member.header(call, drawing.server.clone(), *open, &toggle, window, cx) {
+                rendered.push((header, true));
+            }
+            if !open {
+                continue;
+            }
+            if let Some(line) = render_block(&toggle, block, drawing, window, cx) {
+                rendered.push((member.child(line, window, cx).into_any_element(), member.last()));
+            }
+        } else if let Some(line) = render_block(&toggle, block, drawing, window, cx) {
+            rendered.push((line, true));
+        }
     }
-    // Calls and thinking in a row read as one list, so they sit closer together than paragraphs do.
+    let Some(&(_, gap_after)) = rendered.last() else { return empty() };
+    // Between calls in a group the bracket supplies the gap, even across log rows.
     let only_lines = blocks.iter().all(is_a_line);
-    row().when(only_lines, |d| d.pb(look::Space::Small).gap(look::Space::Small)).children(rendered).into_any_element()
+    let mut message = row().gap_0().when(only_lines, |d| d.pb(look::Space::Small)).when(!gap_after, Styled::pb_0);
+    let last = rendered.len() - 1;
+    for (i, (line, gap)) in rendered.into_iter().enumerate() {
+        message = message.child(line).when(gap && i != last, |d| d.child(div().h(look::Space::Small)));
+    }
+    message.into_any_element()
 }
 
 fn is_a_line(block: &ContentBlock) -> bool {
@@ -57,6 +68,11 @@ impl InRow {
     }
 }
 
+/// Questions are drawn from approvals and todo updates show in the steps tray.
+pub(super) fn visible_call(block: &ContentBlock) -> Option<Recorded<'_>> {
+    Recorded::of(block).filter(|call| !call.asks_the_person() && !call.updates_todos())
+}
+
 /// `toggle` is the one for `drawing`.
 pub(super) fn render_block(
     toggle: &Toggle,
@@ -69,11 +85,7 @@ pub(super) fn render_block(
         ContentBlock::Text { text, images } => reply(toggle, text, images, drawing.unheard_from),
         ContentBlock::Thinking { text } if text.is_empty() => return None,
         ContentBlock::Thinking { text } => thinking::draw(text, toggle, window, cx),
-        ContentBlock::Call { .. } => {
-            // One that asks the person something is drawn from its approval, and todo updates show in the steps tray.
-            let recorded = Recorded::of(block).filter(|call| !call.asks_the_person() && !call.updates_todos())?;
-            tools::call(toggle, recorded, drawing, window, cx)
-        }
+        ContentBlock::Call { .. } => tools::call(toggle, visible_call(block)?, drawing, window, cx),
         ContentBlock::CallResult { .. } if drawing.with_call => return None,
         ContentBlock::CallResult { .. } => tools::result(toggle, drawing.reply.result()?, window, cx),
         ContentBlock::Image { .. } => div()

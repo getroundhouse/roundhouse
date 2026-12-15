@@ -1,17 +1,20 @@
 # Settings
 
-The app's own settings. A repository's are in [Repository settings](repository-settings.md).
+Settings brings together this app, the selected hub and its projects. For a repository’s own settings, see [Repository settings](repository-settings.md).
 
 `Cmd-,`, the gear at the bottom of the sidebar, or Settings… in the app menu, or in File on Windows and Linux, shows Settings in place of the sidebar and the workspace. `Back`, Escape or `Cmd-W` goes back to where you were. Escape first closes a panel that's open, such as the one for adding an MCP server, as its **Cancel** does.
 
 ![General, the first page of Settings](../../spec/screens/settings.png)
 
-- **A setting takes effect at once, and lasts.** There's no Save button.
+- **Switches and menus take effect immediately.** To rename a project or provider, edit the name and click **Save** or press Return. Clicking away leaves the saved name alone.
+- **Switching hubs keeps Settings open.** Each hub remembers its page until you go Back. After that, switching hubs shows workspaces again.
 - **A search at the top finds a setting** by what it's called or what it does. `Cmd-F` puts the cursor in it.
 
 ## Projects
 
-Choose a [project](../concepts/projects.md) to rename it or see its repositories. **Manage repositories** lets you add more.
+Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name and choose its **GitHub account**.
+
+Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add more. Open **Machines** to choose how new workspaces start.
 
 ## General
 
@@ -98,7 +101,7 @@ Agents shows the logins found on the machines where your agents run and the Clau
 ![Agents, with Claude Code's own login and four you've added](../../spec/screens/settings-agents.png)
 
 - **Found** has the agent’s own login on a machine, such as this Mac's, once an agent has run under it. Roundhouse reads who it is, and never copies it, so there's nothing to do with it here.
-- **Default accounts** chooses the account new chats of each supported agent use across this hub. Choose Work or Personal for Claude Code. A chat is put on the default when its agent first starts, and stays on that account when you choose another default, until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account). For a chat that isn't on an account yet, an added default takes priority over machine credentials. With no added default, the agent uses its machine's own login, and its chat stays on it once you add one, until you move it. A chat that started with nobody signed in on the machine, or with an API key, goes on the default once you add one. So does a chat from before you updated that wasn't on an account, such as one that ran under the machine's own login, when its agent next starts.
+- **Each agent’s default** sets the account for new chats across this hub. For example, choose Work or Personal under **Claude Code default**. A chat is put on the default when its agent first starts, and stays on that account when you choose another default, until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account). For a chat that isn't on an account yet, an added default takes priority over machine credentials. With no added default, the agent uses its machine's own login, and its chat stays on it once you add one, until you move it. A chat that started with nobody signed in on the machine, or with an API key, goes on the default once you add one. So does a chat from before you updated that wasn't on an account, such as one that ran under the machine's own login, when its agent next starts.
 - **Automatic,** in the Claude Code menu, has the hub choose for each new chat instead, as [below](#put-chats-on-accounts-automatically).
 - **Added** has the logins you've given the hub. The chosen account has the `Default` badge. Adding or renewing another account does not change your choice. Logins you've disconnected are listed last.
 - **Each row** says how its login was made: for one found, its plan and how it's logged in, such as `Max · Claude account`, and for one you've added, its agent, such as `Claude Code`. Then it says only what else needs saying: that its login ends soon, has ended or was disconnected, or else what's left of each of its limits, as the chat's limits' card does.
@@ -107,6 +110,8 @@ Agents shows the logins found on the machines where your agents run and the Clau
 ![An account's card, with the pointer resting on its row](../../spec/screens/settings-agents-card.png)
 
 The first account you connect becomes its agent's default. When updating a hub that already has accounts, the most recently connected or renewed usable account is selected once. If all have expired, the most recent stays selected until you renew it or choose another.
+
+To use a different identity for one project, choose **GitHub account** in its **General** settings. The choice applies to all its repositories, including when building a base image. Choose **Hub default** to follow the default again.
 
 ### Connect an account
 
@@ -136,28 +141,28 @@ Click **Connect account**, then **Create an app**. Agents act as the app's bot, 
 
 If the hub couldn't take the app's key, as when GitHub didn't answer, **Try again** gives it the same code, which GitHub takes for an hour. After that, the app GitHub made has no key here: delete it on GitHub, or choose another name, and **Start again**.
 
-The installation is a row in **Added**, by its bot's name, which you make the default from its **…** menu, as you would an account. An app installed nowhere yet has its own row, saying `Not installed`, with **Install on GitHub** in its menu. **Remove app**, in either menu, has the hub forget the app's key and its installation's login, and asks first. It deletes nothing on GitHub, so delete the app there to be rid of it.
+The installation appears in **Git** under its bot’s name. Choose the bot as the hub default or select it in the project’s **General** settings. An app installed nowhere yet has its own row, saying `Not installed`, with **Install on GitHub** in its menu. **Remove app**, in either menu, has the hub forget the app's key and its installation's login, and asks first. It deletes nothing on GitHub, so delete the app there to be rid of it.
 
 ### Put chats on accounts automatically
 
-For Claude Code, choose **Automatic** in **Default accounts** to spread new chats across the accounts you've added. As each new chat's agent starts, the hub puts it on the account with the most of its week to spare: what's left beyond what you [reserve](#reserve-part-of-an-accounts-week), for each hour until the week starts again, shared among the chats working on it. So an account whose week starts again tomorrow is used before one with more left that lasts days. An account that's used all of a limit, such as its five hours, isn't chosen, and neither is a login found on a machine. The menu says how much of each account's week is left beside it.
+For Claude Code, choose **Automatic** in **Claude Code default** to spread new chats across the accounts you've added. As each new chat's agent starts, the hub puts it on the account with the most of its week to spare: what's left beyond what you [reserve](#reserve-part-of-an-accounts-week), for each hour until the week starts again, shared among the chats working on it. So an account whose week starts again tomorrow is used before one with more left that lasts days. An account that's used all of a limit, such as its five hours, isn't chosen, and neither is a login found on a machine. The menu says how much of each account's week is left beside it.
 
 A chat stays on the account it's put on until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account), and its limits' card says `Chosen automatically`. If no account has usage to spare, a new chat doesn't start, and your message isn't sent. A card at the chat's end lists the accounts, with **Start on** for those with usage left, which spends what they reserve. Choose one, then send your message again. With every account out of a limit, the card says which is back first, and when. Choose an account in the same menu to stop choosing automatically.
 
-![Default accounts with Automatic chosen for Claude Code](../../spec/screens/settings-agents-automatic.png)
+![Automatic chosen as the Claude Code default](../../spec/screens/settings-agents-automatic.png)
 
 ![A new chat that couldn't start, with the accounts it could start on](../../spec/screens/chat-needs-an-account.png)
 
 ### Reserve part of an account's week
 
-**Reserve usage…**, in an added Claude account's **…** menu, sets how much of its week you keep for yourself: none, 10%, 25%, 50% or all of its 7d limit. Choose one in the panel that opens under the row, and **Save**. [Automatic](#put-chats-on-accounts-automatically) puts no new chat on an account that's down to what it reserves, and none at all on one that reserves all of it. What's reserved is split off the start of the week's bar, which turns amber once the account is down to it. It doesn't stop a chat already on the account, and use outside Roundhouse can spend it too, so a chat says when it's [using the reserve](../guides/watch-context-and-limits.md#when-an-account-uses-its-reserve).
+**Reserve usage…**, in an added Claude account's **…** menu, sets how much of its week you keep for yourself: none, 10%, 25%, 50% or all of its 7d limit. Choose an amount in the account editor and click **Save**. [Automatic](#put-chats-on-accounts-automatically) puts no new chat on an account that's down to what it reserves, and none at all on one that reserves all of it. What's reserved is split off the start of the week's bar, which turns amber once the account is down to it. It doesn't stop a chat already on the account, and use outside Roundhouse can spend it too, so a chat says when it's [using the reserve](../guides/watch-context-and-limits.md#when-an-account-uses-its-reserve).
 
-![Reserving a quarter of an account's week, in a panel under its row](../../spec/screens/settings-agents-reserving.png)
+![Reserving a quarter of an account's week, in the account editor](../../spec/screens/settings-agents-reserving.png)
 
 ### Renew and disconnect
 
 - **Codex** renews access through the hub. Choose **Renew** to sign in again to the same ChatGPT account and workspace. **Disconnect** removes the login and asks ChatGPT to revoke it. A running chat may keep working until its access expires. Choose **Connect again** to restore it.
-- **A Claude login warns a month before it ends,** in amber, and in red once it has. Choose **Renew** in the row's **…** menu, run `claude setup-token` again for the same account, and paste the new token in the panel that opens under it. The account keeps its name, its limits and its chats.
+- **A Claude login warns a month before it ends,** in amber, and in red once it has. Choose **Renew** in the row's **…** menu, run `claude setup-token` again for the same account, and paste the new token in the account editor. The account keeps its name, its limits and its chats.
 - **Disconnect** for Claude Code has the hub forget the token, and asks first. The account stays, with **Connect again** in its menu, which takes pasting a token again. It doesn't revoke the token, which still works wherever else you've kept it.
 
 ![An account's menu, with Reserve usage…, Renew and Disconnect](../../spec/screens/settings-agents-menu.png)
@@ -172,11 +177,11 @@ The GitHub accounts Roundhouse reads GitHub as, and agents push and open pull re
 
 ![Git, with three accounts added](../../spec/screens/settings-git.png)
 
-- **Added** has the accounts you've given the hub, the default first. On every machine Roundhouse sets up GitHub on, `git` and `gh` use the default for github.com, so agents push and open pull requests as it, and Roundhouse reads pull requests with it, wherever they run. On your own machine, agents use your `git` and `gh` as they are, as [Who agents are on GitHub](../concepts/who-agents-are-on-github.md) says.
-- **With none added,** Roundhouse reads nothing of GitHub, so it can't say a workspace's pull request, and agents on the machines it sets up GitHub on can't push or use `gh` until you connect one. Agents on your own machine work as they always do.
+- **Git** lists the hub’s accounts with the default first. The hub reads pull requests as the account chosen for each project. **Local** uses the hub computer’s login for Git and `gh`.
+- **With none added,** Roundhouse can’t read pull requests. Connect an account for managed workspaces and restart any that began without one.
 - **Each row** says how the account was connected, `Signed in`, `Token` or `App`, and only what else needs saying, such as when a token ends, or where an app is installed.
 
-The first account you connect becomes the default. To use another, choose **Make default** in its row's **…** menu.
+The first account you connect becomes the default. To switch, choose another connected account in **Default account** above the list. The picker shows how each account connected. Only projects following the hub default switch accounts. Their running workspaces switch on the next start. To [switch them immediately](../concepts/who-agents-are-on-github.md#changing-a-login), click **Apply now** below the setting.
 
 ### Connect an account
 
@@ -193,20 +198,32 @@ Whichever way but `gh`'s, the hub keeps the login in its own data, as [Where dat
 
 ### Renew and disconnect
 
-- **A token says when it ends,** and in red once it has. Choose **Renew** in its row's **…** menu, and paste a new one in the panel that opens under it.
+- **A token says when it ends,** and in red once it has. Choose **Renew** in its row's **…** menu, and paste a new one in the form that opens.
 - **A sign-in says `Renewing`** while the hub renews a token that has ended, and `Needs signing in again` once GitHub won't renew it. Choose **Sign in again** in its menu, and approve it as the same GitHub user.
-- **Disconnect,** in the same menu, has the hub forget the account and its login, and asks first. Its row goes, so using it again means connecting it again from **Connect account**. It doesn't revoke the token on GitHub. If it was the default, there's no default until you make another account the default, and until then Roundhouse can't read pull requests, and agents on the providers it sets up can't push. An app's installation is the exception: it stays, with **Connect again**.
+- **Disconnect** asks first. Workspaces using that account lose GitHub access immediately. The hub forgets the login without revoking it on GitHub. To use it again, choose **Connect account**, or **Connect again** for an app installation. If you disconnected the default, choose another so the hub can read pull requests again.
 
-If the default can't be used, because its token ended, it needs signing in again, it's `gh`'s login and `gh` on this Mac is logged out or logged in as someone else, or it's an app's installation that was uninstalled on GitHub, or whose token ended before the hub could make the next, it stays the default, and agents can't push until you put it right or make another the default. They don't fall back on the machine's own login. On your own machine, agents push as they always do, as [Who agents are on GitHub](../concepts/who-agents-are-on-github.md) says. Git says so at the top of **Added**, with why and what to do, in the words a workspace's line says and git gives as it refuses a push.
+When a login stops working, **Git** says why and how to fix it. You might need to renew a token, sign in again or reinstall an app. Workspaces using that login can’t push until you restore it or switch them to another account. They never fall back to the machine’s own login. [Who agents are on GitHub](../concepts/who-agents-are-on-github.md) explains how to switch running workspaces.
 
 ![Git saying Roundhouse can't use its GitHub account, since the default's token ended](../../spec/screens/settings-git-default-ended.png)
 
-## Providers
+## Machine providers
 
-Where agents run, and who they are on GitHub there.
+Choose where workspaces run on the selected hub. **Local** runs them on the hub's computer. **Add provider** sets up Microsandbox to run each workspace in its own Linux virtual machine.
 
-- **This Mac** is yours, so Roundhouse hands agents nothing for GitHub there: their `git` and `gh` are yours, as in your terminal. Its rows say who `gh` is to agents and whose SSH key GitHub takes, which the hub reads each time you open the page, and that a key isn't `gh`'s account when it isn't. Who `gh` is to agents is the owner of a `GH_TOKEN` your profile exports, since `gh` uses it over its own login, or else who `gh` is logged in as. **Use gh's login** in Git connects `gh`'s own login, the one `gh auth login` sets, whatever token your profile exports. Under them, it says who Roundhouse itself reads pull requests as, the default in Git. While `gh` is logged out or not there, it says agents there can't use `gh`, and what to run.
-- **A provider Roundhouse sets up GitHub on** says its agents are the default in Git, or that there's none to connect.
+If you have one provider, its settings open directly. With several providers, select one to see its settings beside the list. In a narrow window, use **← Machine providers** to return to the list. Selecting a provider leaves the **Hub default** unchanged.
+
+Choose **Test connection** to check the selected provider. The result appears in place of the connection status. After **Test passed**, the live status returns. Choose **Test failed** to see the error.
+
+From a project’s **Machines** page, **Manage providers on hub** opens the hub list. Inside a provider, **Edit provider on hub** opens its shared settings. Changes there can affect other projects.
+
+Set **Available to** to **All projects** to share it with current and future projects, or choose one project. Only a shared provider can be the hub default. Where the provider supports **Machine sizes**, you can save CPU and memory settings for projects to reuse.
+
+**Remove provider** deletes the connection and its scripts and size settings for every project. Projects that used it as their default return to the hub default. You can’t remove Local or the current hub default. Wait for builds to finish first. A workspace, machine or base image that still needs the provider blocks removal. This includes archived workspaces you can restore.
+
+In a project’s **Machines** settings, choose a provider to override the hub default, or choose **Use hub default** to follow it again. Open a provider to change that project's workspace scripts, base image or workspace size where available. A custom size belongs to that project. Changing a size affects new workspaces and leaves the current image in place.
+
+- **Local** shows the selected hub’s name, the account its terminal uses for `gh` and the SSH key GitHub accepts. Compare those logins with the account the hub uses to read pull requests.
+- Each provider declares whether Roundhouse supplies the project’s GitHub credentials to its workers.
 
 ![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)
 
@@ -216,7 +233,7 @@ The hub's MCP servers, each signed in to, with a key or with neither. Every agen
 
 ![MCP servers, with four added](../../spec/screens/settings-mcp.png)
 
-- **Each row** has the server's name and its address, `Key` if a key is sent to it, and **Needs you to sign in**, in red, if its sign-in no longer works. See [Sign in again](#sign-in-again).
+- **Each row** shows the server’s name, host and authentication method. **None** means the server needs no credentials. **Key** means the hub sends a key. **Signed in** changes to **Needs you to sign in** if the login stops working. See [Sign in again](#sign-in-again).
 - **They're the hub's,** so every app connected to it shows the same ones, and they're still there after it restarts.
 
 ### Add a server
@@ -293,7 +310,7 @@ Its CLI decides. Claude uses the one you added here instead. Antigravity uses th
 
 ### Edit
 
-Choose **Edit** in the row's **…** menu, change what you want in the panel under the row, and click **Save**. Agents that are running have the change by their next start, and the table says when.
+Choose **Edit** in the row’s **…** menu. The form opens beside the list, or above it in a narrow window. Change the settings and click **Save**. Agents that are running have the change by their next start, and the table says when.
 
 ![Editing an MCP server with a key](../../spec/screens/settings-mcp-edit-key.png)
 

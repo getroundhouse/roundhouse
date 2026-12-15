@@ -52,7 +52,7 @@ A follow for checks counts the ones it waits for, such as `2 required checks run
 
 ![Independent waits on a stack's required checks and another PR's merge, which is in the merge queue](../../spec/screens/waiting-on-stacks.png)
 
-The hub keeps the follows, and reads their pull requests from GitHub itself, as the default GitHub account in [Settings](../reference/settings.md#git), so they go on with the app closed, and through an update. Follows on the same account are read together, so many cost little of GitHub's hourly limit, and with the workspace's own pull request, so a follow of it and the bar always agree. Only repositories on github.com can be read, so not those on GitHub Enterprise Server or on a `ghe.com` host. You can ask for a time limit.
+The hub keeps the follows, and reads their pull requests from GitHub itself, using [the project’s GitHub account](../concepts/who-agents-are-on-github.md), so they go on with the app closed, and through an update. Follows on the same account are read together, so many cost little of GitHub's hourly limit, and with the workspace's own pull request, so a follow of it and the bar always agree. Only repositories on github.com can be read, so not those on GitHub Enterprise Server or on a `ghe.com` host. You can ask for a time limit.
 
 If GitHub temporarily cannot be read, the follow keeps its last observation and says what failed.
 

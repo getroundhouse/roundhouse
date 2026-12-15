@@ -1,4 +1,4 @@
-//! The pull requests agents ask for and waits watch, read by the hub itself as whoever the default says.
+//! The pull requests agents ask for and waits watch, read by the hub itself as the project’s GitHub account.
 
 use std::sync::Arc;
 

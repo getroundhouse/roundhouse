@@ -100,6 +100,7 @@ async fn perform<T: protocol::client::Respond>(
         R::ProjectAdd(plan, reply) => reply(hub.add_project(plan).await?),
         R::ProjectProgress(asked, reply) => reply(hub.project_progress(&asked)),
         R::StartImageSetup(asked, reply) => reply(hub.start_image_setup(asked).await?),
+        R::ChangeProvider(asked, reply) => reply(hub.change_provider(asked).await?),
         R::ChangeMachine(asked, reply) => reply(hub.change_machine(asked).await?),
         R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
             text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,
@@ -265,6 +266,8 @@ async fn perform<T: protocol::client::Respond>(
         R::GithubAccountDisconnect(github_accounts::GithubAccountDisconnect { id }, reply) => {
             reply(hub.github_account_disconnect(id).await?)
         }
+        R::GithubLoginPreview(asked, reply) => reply(hub.github_login_preview(asked).await?),
+        R::ProjectGithubSet(asked, reply) => reply(hub.project_github_set(asked).await?),
         R::GithubAccountSetDefault(asked, reply) => reply(hub.github_account_set_default(asked).await?),
         R::GithubSignInStart(asked, reply) => reply(hub.github_sign_in_start(asked).await?),
         R::GithubSignInCancel(github_accounts::GithubSignInCancel { id }, reply) => {

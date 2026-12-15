@@ -153,6 +153,24 @@ async fn a_repository_github_doesnt_show_is_worked_out_until_it_does() {
 }
 
 #[tokio::test]
+async fn switching_accounts_clears_a_previous_access_warning_without_waiting_for_another_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, _github) = observing(dir.path()).await;
+    pull_requests.hide(true);
+    let mut feed = hub.subscribe_feed();
+    hub.workspace_pull_request("w".into()).await.unwrap_err();
+    let Observed::AsOf { value: Some(warning), .. } = next(&mut feed, unseen).await else { panic!() };
+    let (checked, _) = hub.reading_as(None).unwrap();
+    assert_eq!(warning.account, Some(checked.0));
+
+    crate::hub::pull_requests::tests::project_reads_as_grace(&hub).await;
+
+    let gone = next(&mut feed, removed).await;
+    assert_eq!(gone, ObservationKey::WorkspaceRepositoryUnseen { workspace_id: "w".into() });
+    assert_eq!(hub.unseen_of(&"w".into()), None);
+}
+
+#[tokio::test]
 async fn what_s_worked_out_of_a_pull_request_goes_with_its_link() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, _github) = observing(dir.path()).await;

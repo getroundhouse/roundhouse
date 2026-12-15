@@ -4,8 +4,6 @@ pub(crate) const AT_THE_FLOOR: usize = super::migration::STARTS_AT.migrations;
 
 pub(crate) const BEFORE_WORKSPACE_PLACEMENT: usize = 80;
 
-pub(crate) const BEFORE_GITHUB_LEFT_TO_MACHINE: usize = 84;
-
 pub(crate) const BEFORE_GITHUB_SET_UP: usize = 85;
 
 pub(crate) const BEFORE_GITHUB_ACCOUNT_REMOVAL: usize = 86;

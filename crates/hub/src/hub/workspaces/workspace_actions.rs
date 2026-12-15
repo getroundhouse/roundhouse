@@ -71,10 +71,8 @@ impl Hub {
         {
             return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{name} isn't a valid workspace name")));
         }
-        let (provider_name, provider) = match chosen {
-            Some(name) => (name, self.provider(name)?),
-            None => self.providers.for_new_workspace()?,
-        };
+        let providers = self.providers();
+        let (provider_name, provider) = providers.for_project(&project, chosen)?;
         // Resolve the placement (and refuse an unknown environment or missing remote address) before recording a
         // workspace or asking the provider for an instance.
         let (repository, placement) = self.workspace_on(&project.id, repository_id.as_ref(), provider.as_ref()).await?;

@@ -1,10 +1,11 @@
-use client_core::calls::Recorded;
 use client_core::session_log::{Position, Row, SessionLog};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::find::Needle;
 use protocol::model::{PromptFrom, Seq};
 
-use super::super::around::{Around, BlockAround, Opening, blocks_of, drawn_in_row, drawn_with_its_call};
+use super::super::around::{Around, BlockAround, Opening, blocks_of, drawn_with_its_call};
+use super::super::message::visible_call;
+use super::super::rendering::drawn_in_row;
 use super::super::tools;
 use crate::find;
 use crate::find::{Part, TextId};
@@ -185,12 +186,15 @@ fn of_block(block: &ContentBlock, drawing: &BlockAround, gather: &mut Gather) {
             gather.written(key, Part::Thinking, text);
         }),
         ContentBlock::Call { .. } => {
-            // One that asks the person something is drawn from its approval, todo updates show in the steps tray, and
-            // one that made a proposal is drawn as a line that doesn't open, whose proposal is read in its tab.
-            let recorded = Recorded::of(block)
-                .filter(|call| !call.asks_the_person() && !call.updates_todos() && drawing.proposal.is_none());
+            // A proposal opens in its own tab.
+            let recorded = visible_call(block).filter(|_| drawing.proposal.is_none());
             if let Some(recorded) = recorded {
-                tools::shown(key, recorded, drawing, gather);
+                let call = |gather: &mut Gather| tools::shown(key, recorded, drawing, gather);
+                if let Some((member, _)) = &drawing.group {
+                    gather.inside(member.key(), Fold::Calls, call);
+                } else {
+                    call(gather);
+                }
             }
         }
         ContentBlock::CallResult { .. } if drawing.with_call => {}

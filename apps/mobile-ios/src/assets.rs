@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use gpui_kit::{AssetSource, Result, SharedString};
 
 // Only these are embedded, rather than the whole catalog, which would add every icon to the app.
-gpui_kit::assets::icon_assets!(Own, [Server, MessageSquarePlus, Wifi]);
+gpui_kit::assets::icon_assets!(Own, [MessageSquarePlus, Wifi]);
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Assets;

@@ -40,6 +40,7 @@ use operations::Saved;
 pub(crate) mod older;
 mod prompts;
 mod proposals;
+mod providers;
 mod queue;
 mod reading;
 mod records;
@@ -69,6 +70,8 @@ pub(crate) mod tests;
 mod titles;
 mod tool_servers;
 mod tools;
+mod worker_logins;
+pub(crate) use worker_logins::WorkerLogin;
 mod workspaces;
 
 pub use accounts::Launched;

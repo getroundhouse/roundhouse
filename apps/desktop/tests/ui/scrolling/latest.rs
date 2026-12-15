@@ -9,8 +9,6 @@ use test_hub::events::{self, launched, printed, subagent_ended, subagent_started
 use super::{A_FRAME, open_on_a_chat, open_on_a_long_chat, thumb, turns};
 use crate::support::Ui;
 
-/// The fake agent's commands come with no description.
-const COMMAND_LINE: &str = "Run";
 const SUBAGENT_CALL: &str = "List what's here";
 
 /// The list finds the end in sight as it lays the rows out, which is after the button is drawn.
@@ -98,13 +96,15 @@ fn the_button_sits_on_the_composers_left_edge_just_above_it(cx: &mut TestAppCont
 /// A narrow pane has a tool call's line under it.
 #[gpui_kit::test]
 fn a_click_on_the_button_leaves_the_call_under_it_closed(cx: &mut TestAppContext) {
-    let (_fake, mut ui) = open_on_a_chat_of_commands(cx);
+    let (_fake, mut ui) = open_on_a_chat_of_calls(cx);
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     assert!(shows(&mut ui));
     let middle = ui.bounds(Region::LatestButton.id()).center();
-    let lines = ui.labelled(COMMAND_LINE);
-    let under = lines.iter().find(|line| line.bounds().contains(&middle)).expect("a call's line under the button");
-    let line = under.path().last().unwrap().clone();
+    let line = ui
+        .shown("call/")
+        .into_iter()
+        .find(|id| ui.bounds(id.clone()).contains(&middle))
+        .expect("a call's line under the button");
 
     ui.click(button(&ui));
 
@@ -119,6 +119,8 @@ fn in_a_subagent_s_tab_the_button_rests_above_the_tab_s_bottom_edge(cx: &mut Tes
     ui.wait("the button that opens the subagent tab", |ui| !ui.shown("open-subagent/").is_empty());
     let open = ui.shown("open-subagent/").remove(0);
     ui.click(open);
+    ui.wait("the group of subagent calls", |ui| !ui.labelled("Run, 60 calls").is_empty());
+    ui.click_label("Run, 60 calls");
     ui.wait("the subagent's work", |ui| ui.labelled(SUBAGENT_CALL).len() > 10);
     ui.settle(A_FRAME);
 
@@ -142,16 +144,20 @@ fn on_the_composers_edge_just_above_it(ui: &mut Ui<'_>) {
     assert!((room - px(8.0)).abs() < px(0.5), "it rests {room:?} above the composer, not 8px");
 }
 
-/// A few commands to a prompt, as a person would ask, open at its end. The hub goes with the test, so it's returned to
-/// be kept.
-fn open_on_a_chat_of_commands(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
-    let ran = |n: usize| {
-        let call = format!("toolu-{n}");
-        [events::command(&format!("msg-{n}"), &call, "echo signal", None), printed(&call, "signal\n")]
+/// Alternate reads and commands so the button sits over an individual call even in a long chat.
+fn open_on_a_chat_of_calls(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let pair = |n: usize| {
+        let read = format!("read-{n}");
+        let run = format!("run-{n}");
+        [
+            events::read(&read, &read, "signal.txt"),
+            events::read_back(&read, 1, "signal"),
+            events::command(&run, &run, "echo signal", None),
+            printed(&run, "signal\n"),
+        ]
     };
-    let prompt = ["tool:echo signal"; 20].join("; ");
-    let turn = |turn: usize| (prompt.clone(), Vec::from_iter((0..20).flat_map(|n| ran(turn * 20 + n))));
-    let (hub, ui, _) = open_on_a_chat(cx, turns(Vec::from_fn(3, turn)));
+    let calls = (0..30).flat_map(pair).collect();
+    let (hub, ui, _) = open_on_a_chat(cx, turns(vec![("Check each signal.".into(), calls)]));
     (hub, ui)
 }
 

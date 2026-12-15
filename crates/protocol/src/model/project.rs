@@ -15,6 +15,9 @@ pub struct Project {
     #[serde(default)]
     pub link: Linking,
     pub created_at_ms: i64,
+    /// None follows the hub default. A disconnected account stays selected until the person replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_account: Option<super::GithubAccountId>,
     /// The hub's tool servers its agents have, which a person manages on the project. None from a hub from before
     /// projects listed theirs, where every project's agents have every server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -27,6 +30,10 @@ pub struct Project {
 }
 
 impl Project {
+    pub fn preferred_provider(&self) -> Option<&super::ProviderName> {
+        self.machines.iter().find_map(|(name, machine)| machine.preferred.then_some(name))
+    }
+
     /// Whether its agents have the hub's tool server `id`.
     pub fn has_tool_server(&self, id: &ToolServerId) -> bool {
         self.tool_servers.as_ref().is_none_or(|theirs| theirs.contains(id))

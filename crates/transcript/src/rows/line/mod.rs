@@ -10,7 +10,7 @@ mod two_rows;
 mod under;
 
 pub use call_line::{CallLine, call_line, open_button};
-pub(super) use call_line::{Preview, START_CHARS, start_while_closed};
+pub(super) use call_line::{Preview, START_CHARS, start_while_closed, title as call_title};
 pub(super) use frame::{ICON, SIZE, lead, on_two_rows, opening, still_icon};
 pub(super) use parts::set_apart;
 pub(crate) use under::{denied_line, failed_line};

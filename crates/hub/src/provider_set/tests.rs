@@ -34,6 +34,7 @@ fn stand_in(dir: &Path, name: &str) -> PathBuf {
 /// A program that says hello with `capabilities`, and answers nothing after.
 fn stand_in_with(dir: &Path, name: &str, capabilities: Capabilities) -> PathBuf {
     let hello = ProviderResponse::Hello(HelloReply {
+        info: None,
         protocol_version: PROVIDER_PROTOCOL_VERSION,
         provider: name.into(),
         build: "test".into(),
@@ -68,7 +69,7 @@ fn load(dir: &Path, file: &Path, providers: &Arc<PublishedProviders>) -> Provide
         workers: &Arc::new(PublishedWorkers::none()),
         providers,
     };
-    ProviderSet::load(local(dir), file, &making)
+    ProviderSet::load(local(dir), file, &making, &crate::store::tests::open_in(dir)).unwrap()
 }
 
 fn default_name(set: &ProviderSet) -> Result<String, ApiError> {
@@ -87,7 +88,7 @@ async fn without_a_file_there_is_only_the_local_provider() {
 }
 
 #[tokio::test]
-async fn only_the_local_provider_and_one_whose_entry_says_so_are_left_to_their_machines() {
+async fn a_legacy_entry_cannot_grant_a_provider_credentials() {
     let dir = tempfile::tempdir().unwrap();
     let program = stand_in(dir.path(), "vm");
     let file = serde_json::json!({"providers": [
@@ -96,11 +97,9 @@ async fn only_the_local_provider_and_one_whose_entry_says_so_are_left_to_their_m
     ]});
     let set = loaded(dir.path(), Some(file.to_string()));
 
-    assert_eq!(set.left_to_machine(), ["keyed".into(), "local".into()]);
-    assert!(!set.leaves_github_to_machine(&"vms".into()));
-    assert!(!set.leaves_github_to_machine(&"gone".into()), "one the hub doesn't know");
-    let without = tempfile::tempdir().unwrap();
-    assert_eq!(loaded(without.path(), None).left_to_machine(), ["local".into()], "without a file");
+    for name in ["local", "vms", "keyed", "gone"] {
+        assert!(set.leaves_github_to_machine(&name.into()));
+    }
 }
 
 #[tokio::test]
@@ -135,7 +134,8 @@ async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches()
     use crate::published_providers::tests::{Publishing, kept_in, stand_in};
 
     let dir = tempfile::tempdir().unwrap();
-    let at = stand_in_with(dir.path(), "vm", Capabilities { targets: vec![ARM.into()], features: Vec::new() });
+    let capabilities = Capabilities { targets: vec![ARM.into()], features: vec![providers::Feature::ProjectGithub] };
+    let at = stand_in_with(dir.path(), "vm", capabilities);
     let runs = format!("exec '{}'", at.display());
     let published = Publishing::new().provider("vm", "0.1.5", PROVIDER_PROTOCOL_VERSION, &stand_in("vm", &runs));
     let (server, released) = published.serve();
@@ -144,10 +144,13 @@ async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches()
     std::fs::write(&path, file.to_string()).unwrap();
     let set = load(dir.path(), &path, &Arc::new(kept_in(released, &dir.path().join("providers"))));
     assert!(server.asked().is_empty(), "nothing is fetched until the provider starts");
+    assert!(set.leaves_github_to_machine(&"vms".into()));
 
     let targets = set.machine_targets().await;
 
     assert_eq!(targets, [ARM.into()], "as the provider the hub fetched said in its hello");
+    assert!(!set.leaves_github_to_machine(&"vms".into()));
+    assert!(set.leaves_github_to_machine(&"local".into()));
     assert!(server.asked().iter().any(|asked| asked.ends_with("-provider-vm.tar.gz")), "{:?}", server.asked());
     set.shut_down().await;
 }
@@ -216,4 +219,61 @@ async fn the_machines_its_providers_make_are_asked_of_each_and_one_that_cant_sta
     set.add("both".into(), provider_making("both", vec![ARM.into(), AMD.into()]));
 
     assert_eq!(set.machine_targets().await, [ARM.into(), AMD.into()]);
+    assert!(set.leaves_github_to_machine(&"both".into()));
+}
+
+#[tokio::test]
+async fn a_hub_edit_keeps_the_original_program_and_access_rules_across_restarts() {
+    use protocol::client::machines::{ChangeProvider, ProviderChange};
+    use protocol::model::ProviderSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let initial =
+        r#"{"providers":[{"name":"original","program":"/opt/worker","args":["--offline"],"set_up_github":false}]}"#;
+    let set = loaded(dir.path(), Some(initial.into()));
+    let settings =
+        ProviderSettings { project: Some("one".into()), label: Some("Linux sandbox".into()), ..Default::default() };
+    let add = ChangeProvider {
+        name: "linux".into(),
+        expected: None,
+        change: ProviderChange::AddMicrosandbox { settings: settings.clone() },
+    };
+    let set = set.edited(&add).unwrap();
+    let store = crate::store::tests::open_in(dir.path());
+    store.add_project(&"one".into(), &"repo-one".into(), "one", "/one", 0).unwrap();
+    store.save_provider(&add).unwrap().unwrap();
+    assert!(set.available(&add.name, &"one".into()));
+    assert!(!set.available(&add.name, &"two".into()));
+    assert!(set.edited(&add).is_err());
+    let set = loaded(dir.path(), None);
+    assert_eq!(set.settings(&add.name), settings);
+    assert!(set.leaves_github_to_machine(&"original".into()));
+    let file = dir.path().join("providers.json");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), initial);
+    let config = store.provider_configuration().unwrap().unwrap();
+    assert_eq!(config.providers[0].program.as_deref(), Some("/opt/worker"));
+    assert_eq!(config.providers[0].args, ["--offline"]);
+    assert_eq!(config.providers[1].args, ["serve"]);
+    let remove = ChangeProvider { change: ProviderChange::Remove, ..add.clone() };
+    assert!(set.edited(&remove).unwrap().get(&add.name).is_none());
+    store.save_provider(&remove).unwrap().unwrap();
+    std::fs::write(file, "{").unwrap();
+    let again = loaded(dir.path(), None);
+    assert!(again.get(&add.name).is_none());
+    assert!(again.get(&"original".into()).is_some());
+}
+
+#[tokio::test]
+async fn a_project_can_follow_the_hub_or_pin_a_provider_within_its_scope() {
+    use protocol::model::MachineSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let set=loaded(dir.path(), Some(r#"{"default":"shared","providers":[{"name":"shared","provider":"microsandbox"},{"name":"private","provider":"microsandbox"}],"settings":{"private":{"project":"one"}}}"#.to_owned()));
+    let mut project = protocol::fixtures::project("one");
+    let chosen = |p: &protocol::model::Project| set.for_project(p, None).map(|(name, _)| name.to_string());
+    assert_eq!(chosen(&project).unwrap(), "shared");
+    project.machines.insert("private".into(), MachineSettings { preferred: true, ..Default::default() });
+    assert_eq!(chosen(&project).unwrap(), "private");
+    assert_eq!(set.for_project(&project, Some(&"local".into())).unwrap().0.as_str(), "local");
+    project.id = "two".into();
+    assert!(chosen(&project).is_err());
+    assert!(set.for_project(&project, Some(&"private".into())).is_err());
 }

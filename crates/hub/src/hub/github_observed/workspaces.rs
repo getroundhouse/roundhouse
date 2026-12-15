@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use protocol::model::{
-    OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, PullRequestFound, Workspace, WorkspaceId,
+    GithubAccountId, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, PullRequestFound,
+    Workspace, WorkspaceId,
 };
 
 use super::reads::{Heard, ReadEnded, ReadWent};
 use crate::github_cache::{Item, Told};
+use crate::github_logins::DefaultCredential;
 use crate::hub::Hub;
 use crate::hub::observations::{
     Keeper, Kind, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
@@ -38,11 +40,40 @@ impl Hub {
         linked(workspace)
     }
 
+    /// A failed read or a disconnect leaves the last warning in place. A different account has its own access.
+    async fn another_account(&self, id: &WorkspaceId, checked: &GithubAccountId) -> bool {
+        let Ok(workspace) = self.workspace(id).await else { return false };
+        match self.project_credential(&workspace.project_id) {
+            DefaultCredential::Account { account, .. }
+            | DefaultCredential::Unnamed { account, .. }
+            | DefaultCredential::Blocked { account: Some(account), .. } => account != *checked,
+            DefaultCredential::NoAccount { .. } | DefaultCredential::Blocked { account: None, .. } => false,
+        }
+    }
+
+    pub(super) async fn forget_other_accounts_warnings(&self) {
+        for id in self.observations.kept_of::<WorkspaceRepositoryUnseen>() {
+            if let Some(checked) = self.unseen_of(&id).and_then(|warning| warning.account)
+                && self.another_account(&id, &checked).await
+            {
+                self.observation_gone::<WorkspaceRepositoryUnseen>(id).await;
+            }
+        }
+    }
+
     /// One it always showed, as most are, is kept of no workspace, which a client reads as showing it. A read that
     /// heard nothing of it leaves what's kept, so a hub that starts again keeps it through such a read.
     async fn keep_unseen(&self, id: &WorkspaceId, heard: Heard, read_at_ms: i64) {
         let unseen = match heard {
-            Heard::Unseen(unseen) => Some(unseen),
+            Heard::Unseen(unseen) => {
+                // The project may have switched while the finished read waited on the queue.
+                if let Some(checked) = &unseen.account
+                    && self.another_account(id, checked).await
+                {
+                    return;
+                }
+                Some(unseen)
+            }
             Heard::Seen if self.observations.keeps::<WorkspaceRepositoryUnseen>(id) => None,
             Heard::Seen | Heard::Nothing => return,
         };

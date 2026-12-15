@@ -21,6 +21,11 @@ const fn git(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -
 
 pub(crate) const SCREENS: &[Screen] = &[
     git("settings-git", github_accounts, &[Step::Select(FOCUS), Step::OpenSettings, GIT]),
+    git(
+        "settings-git-default",
+        github_accounts,
+        &[Step::Select(FOCUS), Step::OpenSettings, GIT, Step::Click("git-default")],
+    ),
     git("settings-git-none", no_github_accounts, &[Step::Select(FOCUS), Step::OpenSettings, GIT]),
     git("settings-git-unnamed", github_unnamed, &[Step::Select(FOCUS), Step::OpenSettings, GIT]),
     git("settings-git-default-ended", github_default_ended, &[Step::Select(FOCUS), Step::OpenSettings, GIT]),

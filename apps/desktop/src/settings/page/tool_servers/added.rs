@@ -1,52 +1,45 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
-use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, Window, div};
+use gpui_kit::{AnyElement, App, Div, ParentElement as _, SharedString, Styled as _, Window};
+use look::Typeset as _;
 use protocol::model::ToolServer;
 
 use super::super::account_row::{self, Detail, Picture, Row};
-use super::super::lists::{heading, list as rows_of, said_in_the_list};
-use super::kept::{Kept, Panel};
+use super::super::layout;
+use super::super::lists::{list as rows_of, said_in_the_list};
+use super::kept::Kept;
 use super::servers_page::COLUMNS;
 use super::{Drawing, panels, server_menu, words};
 
 pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     let kept = drawing.kept.read(cx);
     let opening = drawing.kept.clone();
-    let add = look::button("mcp-add", look::ButtonKind::Outlined, look::ControlSize::Regular, "Add server")
+    let add = look::button("mcp-add", look::ButtonKind::Main, look::ControlSize::Regular, "Add server")
         .icon(IconName::Plus)
         .off(!drawing.can_ask(cx) || kept.panel.is_some())
         .on_click(move |_, window, cx| opening.update(cx, |kept: &mut Kept, cx| kept.open_add(window, cx)));
     let servers = drawing.records.tool_servers();
-    // One whose server has gone meanwhile is here too, with what's typed in it.
-    let under = kept.panel_under(cx).filter(|id| servers.iter().any(|server| server.id == **id));
-    let panel = kept.panel.as_ref().filter(|_| under.is_none());
-    let panel = panel.map(|panel| div().py(look::Space::Large).child(panels::draw(drawing, panel, window, cx)));
-    let none = (drawing.arrived() && servers.is_empty() && panel.is_none())
+    let panel = kept.panel.as_ref().map(|panel| panels::draw(drawing, panel, window, cx));
+    let none = (drawing.arrived() && servers.is_empty())
         .then(|| said_in_the_list("mcp-none-added", words::NONE_ADDED.into(), window, cx));
-    let rows = servers.iter().map(|server| {
-        let panel = kept.panel.as_ref().filter(|_| under == Some(&server.id));
-        server_row(drawing, server, panel, window, cx)
-    });
-    let list = rows_of(cx).children(panel).children(none).children(rows);
-    v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(add.into_any_element()), window, cx)).child(list)
+    let rows = servers.iter().map(|server| server_row(drawing, server, window, cx));
+    let headings = (!servers.is_empty() && !drawing.layout.compact)
+        .then(|| account_row::headings(["Server", "Host", "Authentication"], COLUMNS, window, cx));
+    let list = v_flex().children(headings).child(rows_of(cx).children(none).children(rows));
+    let header = v_flex().gap(look::Space::Small).child(layout::header("MCP servers", add, window)).child(
+        gpui_kit::div()
+            .max_w(layout::HELP)
+            .typeset(look::Type::Detail, window)
+            .text_color(look::colors(cx).text_muted)
+            .child(words::ADDED_SAYS),
+    );
+    layout::page(layout::RECORDS).child(header).child(drawing.layout.show(list, panel, cx))
 }
 
-fn server_row(
-    drawing: &Drawing<'_>,
-    server: &ToolServer,
-    panel: Option<&Panel>,
-    window: &Window,
-    cx: &App,
-) -> AnyElement {
+fn server_row(drawing: &Drawing<'_>, server: &ToolServer, window: &Window, cx: &App) -> AnyElement {
     let id = SharedString::from(format!("mcp-server-{}", server.id));
     let failed = drawing.kept.read(cx).failed(&server.id).map(|said| account_row::failed_line(&id, said, window, cx));
-    let panel = panel.map(|panel| {
-        div()
-            .pt(look::Space::Small)
-            .pb(look::Space::Large)
-            .child(panels::draw(drawing, panel, window, cx))
-            .into_any_element()
-    });
+    let selected = drawing.kept.read(cx).editing(cx) == Some(&server.id);
     let shown = Row {
         id,
         picture: Picture::Mark(Lucide::Plug),
@@ -57,7 +50,7 @@ fn server_row(
         detail: words::known_by(&server.auth).map(|(said, tone)| Detail::Said(said.to_string(), tone)),
         menu: Some(server_menu::menu(drawing, server, cx)),
         card: None,
-        under: failed.into_iter().chain(panel).collect(),
+        under: failed.into_iter().collect(),
     };
-    account_row::row(shown, COLUMNS, window, cx)
+    account_row::record(shown, COLUMNS, drawing.layout.compact, selected, window, cx)
 }

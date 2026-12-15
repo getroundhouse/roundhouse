@@ -1,9 +1,9 @@
 //! Each chat is seeded on an in-memory hub, as the hub records the fake agent's scripts.
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AppContext as _, Bounds, Pixels, SharedString, TestAppContext};
+use gpui_kit::{AppContext as _, Bounds, Pixels, SharedString, TestAppContext, font, point};
 use protocol::capability::calls::Call;
-use protocol::capability::calls::call::{Fetch, Search, Shows};
+use protocol::capability::calls::call::{Fetch, FindInPage, Search, Shows};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, approve_plan, decided, plan as asking_for};
 use protocol::model::ToolUseId;
@@ -11,7 +11,7 @@ use test_hub::events::{self, said, text, typed_call};
 
 use super::super::{turns, wait_for_the_list_to_settle};
 use super::made_up::{advice, command, compacted, open_on_chats_of, show, subagent};
-use super::{COMMAND_LINE, LAST, PRINTED, everything, on_the_reply_saying};
+use super::{COMMAND_LINE, LAST, PRINTED, bounds, copy, everything, on_the_reply_saying};
 use crate::support::Ui;
 
 pub(super) const ADVISOR_LINE: &str = "Ask the advisor";
@@ -115,7 +115,35 @@ fn a_copy_of_opened_calls_has_only_what_came_back_and_what_was_run(cx: &mut Test
     assert_eq!(copied, [prompt, before, "true", wrong, answer, LAST].join("\n\n"));
 }
 
-fn kinds() -> [Kind; 5] {
+#[gpui_kit::test]
+fn dragging_over_a_url_in_a_tool_s_input_copies_just_the_url(cx: &mut TestAppContext) {
+    let url = "https://signals.example.com/aspects";
+    let find = FindInPage { url: url.into(), pattern: "stop".into() };
+    let did = vec![typed_call("msg-find", "find", Call::FindInPage(find)), said("find", "One match.")];
+    let (_hub, mut ui, ..) = open_on_chats_of(cx, vec![turns(vec![("Find stop.".to_owned(), did)])]);
+    ui.click_labelled("Find in a page", 0);
+    settled_at_its_last_row(&mut ui);
+    let input = ui.shown("input/").remove(0);
+    let input = bounds(&mut ui, input);
+    // The URL is on the middle line of the five lines of JSON.
+    let prefix = "  \"url\": \"";
+    let line = ui
+        .cx
+        .update_window(ui.handle, |_, window, cx| {
+            let text = format!("{prefix}{url}\",");
+            let mut run = window.text_style().to_run(text.len());
+            run.font = font(look::Type::Code.family(cx));
+            window.text_system().shape_line(text.into(), look::Type::Code.size(window), &[run], None)
+        })
+        .unwrap();
+    let at = |byte| point(input.left() + look::Space::Medium.size() + line.x_for_index(byte), input.center().y);
+
+    ui.drag(at(prefix.len()), at(prefix.len() + url.len()));
+
+    assert_eq!(copy(&mut ui), url);
+}
+
+fn kinds() -> [Kind; 6] {
     [
         Kind {
             name: "advice",
@@ -151,6 +179,7 @@ fn kinds() -> [Kind; 5] {
                 (between, vec![(PRINTED.to_owned(), 1)])
             },
         },
+        tool_input_and_output(),
         Kind {
             name: "a thought",
             chat: asked("ponder:1:7", "a thought", vec![events::thought("msg-thought", THOUGHT)]),
@@ -174,6 +203,19 @@ fn kinds() -> [Kind; 5] {
             copied: |_| (format!("What to keep: {KEEP}"), vec![(KEEP.to_owned(), 1)]),
         },
     ]
+}
+
+fn tool_input_and_output() -> Kind {
+    let call = events::mcp("msg-1", "toolu-1", "signals", "check_route", serde_json::json!({ "route": "Siding" }));
+    let did = vec![call, events::mcp_said("toolu-1", "Clear.", false)];
+    Kind {
+        name: "a tool's input and output",
+        chat: asked("Check the route.", "a tool's input and output", did),
+        opens: Opens::Call("Check route"),
+        copied: |_| {
+            ("\n\n{\n  \"route\": \"Siding\"\n}\n\nClear.\n\n".into(), vec![("Siding".into(), 0), ("Clear.".into(), 0)])
+        },
+    }
 }
 
 fn asked(script: &str, name: &str, mut did: Vec<EventBody>) -> Vec<EventBody> {

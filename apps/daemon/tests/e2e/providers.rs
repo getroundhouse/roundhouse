@@ -15,8 +15,7 @@ use crate::support::{TestDaemon, assistant_text, git, wait_for_turn_end, wait_un
 #[test]
 fn a_hub_serves_while_a_providers_program_has_yet_to_say_hello() {
     let patient = Timers { provider_hello_within: Duration::from_mins(10), ..Timers::FOR_TESTS };
-    let mut daemon = TestDaemon::start_with(vec![patient.env()]);
-    daemon.kill_hub();
+    let mut daemon = TestDaemon::prepared_with(vec![patient.env()]);
     // Reads what it's asked and never answers, until its stdin closes.
     let provider = daemon.path("silent-provider");
     process::testing::write_program(&provider, "#!/bin/sh\nwhile read -r line; do :; done\n").unwrap();
@@ -42,13 +41,15 @@ fn a_hub_serves_while_a_providers_program_has_yet_to_say_hello() {
 
 #[test]
 fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     std::fs::write(daemon.repo().join("tracked.txt"), "from remote\n").unwrap();
     git(&daemon.repo(), &["add", "tracked.txt"]);
     git(&daemon.repo(), &["commit", "-qm", "add tracked file"]);
     let remote = daemon.path("remote.git");
     git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), remote.to_str().unwrap()]);
     git(&daemon.repo(), &["remote", "add", "origin", &format!("file://{}", remote.display())]);
+    daemon.make_through_separate_provider();
+    choose_default(&daemon, "local");
     let client = daemon.client();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
 
@@ -59,7 +60,8 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    daemon.make_through_separate_provider();
+    choose_default(&daemon, "recording");
+    daemon.restart_hub();
     std::fs::remove_dir_all(daemon.repo()).unwrap();
 
     let client = daemon.client();
@@ -83,13 +85,15 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
     let github = runtime.block_on(GithubStandIn::with(script));
     let linking = Watchers { repo_links: true, ..Watchers::NONE };
-    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), linking.env()]);
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api()), linking.env()]);
     std::fs::write(daemon.repo().join("tracked.txt"), "from GitHub\n").unwrap();
     git(&daemon.repo(), &["add", "tracked.txt"]);
     git(&daemon.repo(), &["commit", "-qm", "add tracked file"]);
     let renamed = daemon.path("renamed.git");
     git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), renamed.to_str().unwrap()]);
     git(&daemon.repo(), &["remote", "add", "origin", "https://github.com/example/project.git"]);
+    daemon.make_through_separate_provider();
+    choose_default(&daemon, "local");
     let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
@@ -101,7 +105,8 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
 
     repositories.set("R_project", "example/renamed");
     repositories.serve_at("R_project", &format!("file://{}", renamed.display()));
-    daemon.make_through_separate_provider();
+    choose_default(&daemon, "recording");
+    daemon.restart_hub();
     std::fs::remove_dir_all(daemon.repo()).unwrap();
     let client = daemon.client();
     wait_until("the hub to read the repository's new name", || {
@@ -126,7 +131,7 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
     let users = vec![(LOGGED_IN_WITH, GithubAnswer::user(1, LOGGED_IN_AS, None))];
     let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
     let github = runtime.block_on(GithubStandIn::with(script));
-    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
     std::fs::write(daemon.repo().join("tracked.txt"), "from GitHub\n").unwrap();
     git(&daemon.repo(), &["add", "tracked.txt"]);
     git(&daemon.repo(), &["commit", "-qm", "add tracked file"]);
@@ -149,10 +154,12 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
 
 #[test]
 fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     let remote = daemon.path("remote.git");
     git(&daemon.repo(), &["clone", "--bare", daemon.repo().to_str().unwrap(), remote.to_str().unwrap()]);
     git(&daemon.repo(), &["remote", "add", "origin", &format!("file://{}", remote.display())]);
+    daemon.make_through_ephemeral_provider();
+    choose_default(&daemon, "local");
     let client = daemon.client();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
 
@@ -162,7 +169,8 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    daemon.make_through_ephemeral_provider();
+    choose_default(&daemon, "recording");
+    daemon.restart_hub();
     let client = daemon.client();
     let ws = client.workspace_create(&repo.id, Some("ephemeral-one".into()), None, None).unwrap();
     let wt = std::path::PathBuf::from(ws.path.as_deref().unwrap());
@@ -193,9 +201,7 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
 /// machine.
 #[test]
 fn a_hub_gives_a_provider_the_worker_builds_its_providers_file_names() {
-    let mut daemon = TestDaemon::start();
-    let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let mut daemon = TestDaemon::prepared();
     let worker = daemon.path("linux-roundhoused");
     std::fs::write(&worker, "a linux worker").unwrap();
 
@@ -203,6 +209,7 @@ fn a_hub_gives_a_provider_the_worker_builds_its_providers_file_names() {
         &serde_json::json!([{"target": "aarch64-unknown-linux-gnu", "path": worker.to_str().unwrap()}]),
     );
     let client = daemon.client();
+    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     client.workspace_create(&repo.id, Some("given".into()), None, None).unwrap();
 
     let given = protocol::provider::WorkerBinary {
@@ -215,7 +222,7 @@ fn a_hub_gives_a_provider_the_worker_builds_its_providers_file_names() {
 
 #[test]
 fn a_providers_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_on() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
@@ -228,7 +235,7 @@ fn a_providers_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
 
 #[test]
 fn a_ticket_a_provider_was_given_admits_no_second_worker() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
@@ -257,7 +264,7 @@ fn a_providers_worker_that_dials_is_sent_the_hubs_tool_servers() {
     use crate::tool_servers::{CALL, KEY, Took, add, stand_in};
 
     let (url, heard) = stand_in();
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
     add(&client, url);
@@ -269,4 +276,21 @@ fn a_providers_worker_that_dials_is_sent_the_hubs_tool_servers() {
     assert_eq!(answered, [("Found issue 7".to_string(), false)]);
     let took = Took { method: "tools/call".into(), key: KEY.into(), path: "/mcp".into() };
     assert_eq!(heard.try_iter().last(), Some(took), "it took the key from the worker");
+}
+
+fn choose_default(daemon: &TestDaemon, name: &str) {
+    use protocol::client::machines::{ChangeProvider, ProviderChange};
+    let client = daemon.client();
+    wait_until("the provider to connect", || {
+        client
+            .records()
+            .unwrap()
+            .providers
+            .iter()
+            .any(|p| p.name.as_str() == name && p.status == protocol::model::ProviderStatus::Connected)
+    });
+    let provider = client.records().unwrap().providers.into_iter().find(|p| p.name.as_str() == name).unwrap();
+    client
+        .call(ChangeProvider { name: provider.name, expected: Some(provider.rev), change: ProviderChange::MakeDefault })
+        .unwrap();
 }

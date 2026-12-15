@@ -188,6 +188,7 @@ fn repo() -> Project {
         link,
         created_at_ms: 1,
         rev: Rev::new(2),
+        github_account: None,
         tool_servers: None,
         machines: std::collections::BTreeMap::new(),
         images: Vec::new(),

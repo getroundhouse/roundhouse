@@ -44,6 +44,7 @@ pub(crate) use repo_links::{linked_on_github, read_and_linked};
 mod project_add;
 mod project_git;
 mod provider_feed;
+mod provider_settings;
 mod repo_source;
 mod repo_urls;
 mod repos;

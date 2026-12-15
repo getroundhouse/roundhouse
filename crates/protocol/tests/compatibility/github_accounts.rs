@@ -168,8 +168,6 @@ fn the_providers_left_to_their_machines_keep_their_form_and_settings_that_name_n
 
     assert_eq!(serde_json::to_string(&settings).unwrap(), written);
     assert_eq!(serde_json::from_str::<GithubSettings>(written).unwrap(), settings);
-    assert!(!settings.sets_up(&"local".into()) && settings.sets_up(&"vms".into()));
-    assert!(none.sets_up(&"local".into()), "{none:?}");
     assert!(none.set_up.is_empty(), "{none:?}");
 }
 

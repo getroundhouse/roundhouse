@@ -5,9 +5,9 @@ use std::time::Duration;
 use github::{Checks, FacetsRead, PullFacets, Rules};
 use parking_lot::Mutex;
 use protocol::model::{
-    BranchName, GithubRepositoryName, IssueNumber, PrState, PullRequest, Read, Reference, ReferenceRead,
+    BranchName, GithubAccountId, GithubRepositoryName, IssueNumber, PrState, PullRequest, Read, Reference,
+    ReferenceRead,
 };
-use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, watch};
 use tracing::warn;
 
@@ -15,6 +15,7 @@ use super::file::{GithubFile, Row};
 use super::keys::{BranchOf, Facet, Item, Subject};
 use super::pulls::KeptPulls;
 use super::rules::KeptRules;
+use super::summary::{Kept, KeptSummary};
 use super::told::Told;
 use crate::cache_file::CacheFile;
 use crate::clock::Clock;
@@ -27,7 +28,7 @@ pub(crate) struct GithubCache {
     items: Mutex<HashMap<Item, Kept>>,
     /// Each with what tells an ask that wants it too that the read is over, however it ended, so the ask waits for its
     /// answer rather than asking GitHub again.
-    reading: Mutex<HashMap<(Item, Facet), watch::Receiver<()>>>,
+    reading: Mutex<HashMap<(Item, GithubAccountId), watch::Receiver<()>>>,
     rules: KeptRules,
     pulls: KeptPulls,
     file: GithubFile,
@@ -35,65 +36,10 @@ pub(crate) struct GithubCache {
     pub(super) told: broadcast::Sender<Told>,
 }
 
-pub(crate) struct KeptSummary {
-    /// What GitHub said of it, or `None` where it said there's none to be seen.
-    pub(crate) found: Option<Reference>,
-    pub(crate) read_at_ms: i64,
-    /// Whether the read after that failed, so it's what was known before.
-    pub(crate) failed_since: bool,
-}
-
-struct Kept {
-    summary: LastRead,
-    asked_at_ms: i64,
-}
-
-struct LastRead {
-    /// `None` when it hasn't said anything yet.
-    said: Option<Said>,
-    /// Kept beside what GitHub said before.
-    failed: Option<String>,
-    /// When it was last read, or tried.
-    read_at_ms: i64,
-    /// When the read that found what GitHub said began.
-    said_at_ms: i64,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "found", rename_all = "snake_case")]
-enum Said {
-    Found {
-        reference: Box<Reference>,
-    },
-    /// There's no such issue or pull request that can be seen.
-    Missing,
-}
-
-impl From<Option<Reference>> for Said {
-    fn from(found: Option<Reference>) -> Self {
-        found.map_or(Self::Missing, |reference| Self::Found { reference: Box::new(reference) })
-    }
-}
-
-impl Said {
-    fn row(&self, item: &Item, read_at_ms: i64) -> Option<Row> {
-        let said = serde_json::to_string(self)
-            .inspect_err(|error| {
-                warn!(
-                    name: "github_cache.unencoded",
-                    %error,
-                    "Couldn't write what GitHub said for the cache's file"
-                );
-            })
-            .ok()?;
-        Some(Row { subject: Subject::Item(item.clone()), facet: Facet::Summary, said, read_at_ms })
-    }
-}
-
 /// Dropping it, as the ask ends, however it ends, tells those waiting for them that they're over.
 pub(crate) struct Reading<'a> {
     cache: &'a GithubCache,
-    facet: Facet,
+    account: GithubAccountId,
     items: Vec<Item>,
     _over: watch::Sender<()>,
 }
@@ -108,7 +54,7 @@ impl Drop for Reading<'_> {
     fn drop(&mut self) {
         let mut reading = self.cache.reading.lock();
         for item in self.items.drain(..) {
-            reading.remove(&(item, self.facet));
+            reading.remove(&(item, self.account.clone()));
         }
     }
 }
@@ -131,9 +77,9 @@ impl GithubCache {
             rules.load(&row);
             pulls.load(&row);
             let Row { subject: Subject::Item(item), facet: Facet::Summary, said, read_at_ms } = row else { continue };
-            let Ok(said) = serde_json::from_str::<Said>(&said) else { continue };
-            let summary = LastRead { said: Some(said), failed: None, read_at_ms, said_at_ms: read_at_ms };
-            items.insert(item, Kept { summary, asked_at_ms: read_at_ms });
+            if let Some(kept) = Kept::load(&said, read_at_ms) {
+                items.insert(item, kept);
+            }
         }
         let told = broadcast::Sender::new(super::told::KEPT_TOLD);
         Self { items: Mutex::new(items), reading: Mutex::new(HashMap::new()), rules, pulls, file, clock, told }
@@ -144,7 +90,7 @@ impl GithubCache {
     pub(crate) fn claim(
         &self,
         items: &[Item],
-        facet: Facet,
+        account: &GithubAccountId,
         fresh_for: Duration,
     ) -> (Option<Reading<'_>>, Vec<watch::Receiver<()>>) {
         let now_ms = self.clock.now_ms();
@@ -153,24 +99,34 @@ impl GithubCache {
         let (over, waiting) = watch::channel(());
         let (mut mine, mut theirs) = (Vec::new(), Vec::new());
         for item in items {
-            let fresh = kept.get(item).is_some_and(|kept| now_ms - kept.summary.read_at_ms < millis(fresh_for));
+            let fresh =
+                kept.get(item).and_then(|k| k.read_at(account)).is_some_and(|at| now_ms - at < millis(fresh_for));
             if fresh || mine.contains(item) {
                 continue;
             }
-            if let Some(read) = reading.get(&(item.clone(), facet)) {
+            if let Some(read) = reading.get(&(item.clone(), account.clone())) {
                 theirs.push(read.clone());
             } else {
-                reading.insert((item.clone(), facet), waiting.clone());
+                reading.insert((item.clone(), account.clone()), waiting.clone());
                 mine.push(item.clone());
             }
         }
-        let mine = (!mine.is_empty()).then(|| Reading { cache: self, facet, items: mine, _over: over });
+        let mine =
+            (!mine.is_empty()).then(|| Reading { cache: self, account: account.clone(), items: mine, _over: over });
         (mine, theirs)
     }
 
-    /// One that a read begun since has kept is left as that read found it, however late this one lands. Forgets what
-    /// nothing has asked for in [`KEPT_FOR`]. Blocks on the file.
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn keep(&self, read: Vec<(Item, Result<Option<Reference>, String>)>, read_at_ms: i64) {
+        self.keep_for(None, read, read_at_ms);
+    }
+
+    pub(crate) fn keep_for(
+        &self,
+        account: Option<&GithubAccountId>,
+        read: Vec<(Item, Result<Option<Reference>, String>)>,
+        read_at_ms: i64,
+    ) {
         let now_ms = self.clock.now_ms();
         let forgotten = self.forget_unasked(now_ms);
         let mut rows = Vec::new();
@@ -178,28 +134,12 @@ impl GithubCache {
         {
             let mut items = self.items.lock();
             for (item, said) in read {
-                if items.get(&item).is_some_and(|kept| kept.summary.read_at_ms > read_at_ms) {
-                    continue;
+                let kept = items.entry(item.clone()).or_default();
+                kept.asked_at_ms = now_ms;
+                rows.extend(kept.record(&item, account, said, read_at_ms));
+                if kept.read_by(account) {
+                    told.push(item);
                 }
-                told.push(item.clone());
-                let summary = match said {
-                    Ok(found) => {
-                        let said = Said::from(found);
-                        rows.extend(said.row(&item, read_at_ms));
-                        LastRead { said: Some(said), failed: None, read_at_ms, said_at_ms: read_at_ms }
-                    }
-                    Err(why) => {
-                        let before = items.remove(&item).map(|kept| kept.summary);
-                        let said_at_ms = before.as_ref().map_or(read_at_ms, |before| before.said_at_ms);
-                        LastRead {
-                            said: before.and_then(|before| before.said),
-                            failed: Some(why),
-                            read_at_ms,
-                            said_at_ms,
-                        }
-                    }
-                };
-                items.insert(item, Kept { summary, asked_at_ms: now_ms });
             }
         }
         self.write(&forgotten, &rows);
@@ -260,8 +200,7 @@ impl GithubCache {
         let mut items = self.items.lock();
         let kept = items.get_mut(item)?;
         kept.asked_at_ms = now_ms;
-        let Some(Said::Found { reference }) = &kept.summary.said else { return None };
-        let Reference::PullRequest(pull_request) = &**reference else { return None };
+        let Reference::PullRequest(pull_request) = kept.found()? else { return None };
         Some(pull_request.clone())
     }
 
@@ -312,43 +251,31 @@ impl GithubCache {
     /// Doesn't count as its being asked about, so what works out what's sent of it from this keeps nothing longer than
     /// [`KEPT_FOR`].
     pub(crate) fn summary_kept(&self, item: &Item) -> Option<KeptSummary> {
-        let items = self.items.lock();
-        let summary = &items.get(item)?.summary;
-        let found = match summary.said.as_ref()? {
-            Said::Found { reference } => Some((**reference).clone()),
-            Said::Missing => None,
-        };
-        Some(KeptSummary { found, read_at_ms: summary.said_at_ms, failed_since: summary.failed.is_some() })
+        self.items.lock().get(item)?.summary()
     }
 
-    /// Counts as its being asked about. `None` if it was never read.
+    pub(crate) fn summary_for(&self, item: &Item, account: &GithubAccountId) -> Option<ReferenceRead> {
+        let mut items = self.items.lock();
+        let kept = items.get_mut(item)?;
+        kept.asked_at_ms = self.clock.now_ms();
+        kept.answer(account)
+    }
+
+    #[cfg(test)]
     pub(crate) fn summary(&self, item: &Item) -> Option<ReferenceRead> {
         let mut items = self.items.lock();
         let kept = items.get_mut(item)?;
         kept.asked_at_ms = self.clock.now_ms();
-        Some(match (&kept.summary.said, &kept.summary.failed) {
-            (Some(Said::Found { reference }), _) => ReferenceRead::Found { reference: reference.clone() },
-            (Some(Said::Missing), _) => ReferenceRead::Missing,
-            (None, Some(why)) => ReferenceRead::Unread { message: why.clone() },
-            (None, None) => return None,
+        Some(match kept.summary()?.found {
+            Some(reference) => ReferenceRead::Found { reference: Box::new(reference) },
+            None => ReferenceRead::Missing,
         })
     }
 
     #[cfg(test)]
     pub(crate) fn age(&self, by: Duration) {
         for kept in self.items.lock().values_mut() {
-            kept.summary.read_at_ms -= millis(by);
-            kept.summary.said_at_ms -= millis(by);
-            kept.asked_at_ms -= millis(by);
-            // What GitHub said keeps when it was read too, which is what a pull request's freshness goes by.
-            match kept.summary.said.as_mut() {
-                Some(Said::Found { reference }) => match &mut **reference {
-                    Reference::Issue(issue) => issue.summary.read_at_ms -= millis(by),
-                    Reference::PullRequest(pull_request) => pull_request.summary.read_at_ms -= millis(by),
-                    Reference::Unknown => {}
-                },
-                Some(Said::Missing) | None => {}
-            }
+            kept.age(millis(by));
         }
         self.rules.age(by);
         self.pulls.age(by);

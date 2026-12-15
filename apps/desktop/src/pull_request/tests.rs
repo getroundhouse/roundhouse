@@ -36,6 +36,7 @@ fn until_the_pull_request_is_known_nothing_is_offered_and_the_mark_shows_none() 
 #[test]
 fn an_unseen_repository_hides_only_what_isn_t_known() {
     let unseen = protocol::model::RepositoryUnseen {
+        account: None,
         repository: protocol::model::GithubRepositoryName::named("o/r"),
         username: "ada".into(),
         login: protocol::model::GithubLoginKind::Token,

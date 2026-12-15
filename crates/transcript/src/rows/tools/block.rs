@@ -2,8 +2,8 @@ use std::borrow::Cow;
 
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, TestSupportExt as _, Window, div, px,
+    AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
+    TestSupportExt as _, Window, div, px,
 };
 use look::{Shaped as _, Typeset as _};
 
@@ -30,7 +30,7 @@ const SPACED_UP_TO: usize = 200;
 
 /// The frame a call's block is drawn in, on the column's left edge with the call's icon, as everything in the
 /// transcript is.
-pub(in crate::rows) fn frame(cx: &App) -> Div {
+pub(crate) fn frame(cx: &App) -> Div {
     let colors = look::colors(cx);
     div()
         .mt(look::Space::XSmall)
@@ -44,12 +44,12 @@ pub(in crate::rows) fn frame(cx: &App) -> Div {
         .overflow_hidden()
 }
 
-pub(in crate::rows) fn separator() -> look::Line {
+pub(crate) fn separator() -> look::Line {
     look::line()
 }
 
 /// A word, so a detail rather than code.
-pub(in crate::rows) fn label(text: impl Into<SharedString>, window: &Window, cx: &App) -> Div {
+pub(crate) fn label(text: impl Into<SharedString>, window: &Window, cx: &App) -> Div {
     let text: SharedString = text.into();
     faint(cx).typeset(look::Type::Detail, window).child(text)
 }
@@ -136,7 +136,7 @@ pub(super) fn selectable(
     toggle.shared.texts.draw_plain(&toggle.shared.selection, Plain { at, element, area, drawn, said, pieces })
 }
 
-fn printed(id: &ElementId, body: AnyElement, color: Hsla, window: &Window, cx: &App) -> AnyElement {
+pub(crate) fn printed(id: &ElementId, body: AnyElement, color: Hsla, window: &Window, cx: &App) -> AnyElement {
     div()
         .id(id.clone())
         .px(look::Space::Medium)
@@ -183,42 +183,22 @@ pub(in crate::rows) fn images(images: &[Carried], window: &Window, cx: &App) -> 
         .into_any_element()
 }
 
-/// Its matches are found in the code, not the prompt.
-pub(super) fn code(
-    toggle: &Toggle,
-    part: Part,
-    language: &str,
-    prompt: &str,
-    text: &str,
-    window: &Window,
-    cx: &App,
-) -> AnyElement {
-    let colors = look::colors(cx);
-    let id = part.element(toggle.key);
-    let body: SharedString = code_text(text).to_string().into();
-    let spans = spans(language, &body);
-    let marks = toggle.marks(part, &body);
-    let shown: SharedString = format!("{prompt}{body}").into();
-    let faint = HighlightStyle { color: Some(colors.text_faint), ..HighlightStyle::default() };
-    let at = prompt.len();
-    let styles: Vec<(std::ops::Range<usize>, HighlightStyle)> = (!prompt.is_empty())
-        .then_some((0..at, faint))
-        .into_iter()
-        .chain(spans.iter().map(|(range, style)| (range.start + at..range.end + at, *style)))
-        .collect();
-    let part = div()
+pub(super) fn input(toggle: &Toggle, language: &str, text: String, window: &Window, cx: &App) -> AnyElement {
+    let id = Part::Input.element(toggle.key);
+    let said: SharedString = text.into();
+    let marks = toggle.marks(Part::Input, &said);
+    let (drawn, layout) = find::marked_with_layout(said.clone(), &marks, &spans(language, &said), Some(scroll_id(&id)));
+    let body = div()
         .id(id.clone())
         .px(look::Space::Medium)
         .py(look::Space::Small)
         .typeset_code(window, cx)
-        .text_color(colors.text)
-        .child(marked(shown, &marks.moved(at), &styles, Some(scroll_id(&id))))
-        .test_support();
-    scrolling(&toggle.shared.selection, &id, part).into_any_element()
-}
-
-pub(in crate::rows) fn code_text(text: &str) -> &str {
-    text.trim_end()
+        .text_color(look::colors(cx).text)
+        .child(drawn)
+        .test_support()
+        .into_any_element();
+    let selectable = selectable(toggle, Part::Input, &id, body, said, Pieces::whole(layout));
+    scrolling(&toggle.shared.selection, &id, selectable).into_any_element()
 }
 
 pub(super) fn prose(toggle: &Toggle, part: Part, text: &str, window: &Window) -> AnyElement {

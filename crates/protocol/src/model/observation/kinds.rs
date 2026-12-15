@@ -28,7 +28,7 @@ pub enum Observation {
     WorkspacePullRequest { workspace_id: WorkspaceId, pull_request: Observed<OwnPullRequestSaid>, rev: Rev },
     /// A workspace's own pull request past its summary: its checks, history and stack.
     WorkspacePullRequestDetail { workspace_id: WorkspaceId, detail: Observed<OwnPullRequestDetail>, rev: Rev },
-    /// The repository of the branch's pull requests, where GitHub showed the default account none of it.
+    /// The repository of the branch's pull requests, where GitHub showed the project’s account none of it.
     WorkspaceRepositoryUnseen { workspace_id: WorkspaceId, unseen: Observed<Option<RepositoryUnseen>>, rev: Rev },
     /// By the ask as the client follows it, so two that name it in another case are two observations.
     Reference { reference: ReferenceAsk, said: Observed<ReferenceSaid>, rev: Rev },

@@ -1,6 +1,6 @@
 use protocol::model::{
     AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, HubSettingsChange,
-    ProviderName, SentCredential,
+    SentCredential,
 };
 use rusqlite::{Connection, params};
 
@@ -87,12 +87,22 @@ impl Store {
 
     /// Called with the GitHub logins' lock held, after checking the account and its login. Only a default that ends up
     /// different moves the revision.
+    #[cfg(test)]
     pub(crate) fn set_github_default(&self, account: Option<&GithubAccountId>) -> Result<HubSettings, StoreError> {
+        self.choose_github_default(account, &[])
+    }
+
+    pub(crate) fn choose_github_default(
+        &self,
+        account: Option<&GithubAccountId>,
+        apply_to: &[protocol::model::WorkspaceId],
+    ) -> Result<HubSettings, StoreError> {
         self.lasting(|tx| {
             tx.execute(
                 "UPDATE hub_settings SET github_account_id = ?1 WHERE github_account_id IS NOT ?1",
                 [account.map(GithubAccountId::as_str)],
             )?;
+            super::super::worker_logins::apply_account(tx, None, account, apply_to)?;
             hub_settings(tx)
         })
     }
@@ -104,22 +114,6 @@ impl Store {
         let sent = serde_json::to_string(sent)?;
         let conn = lock(&self.writer);
         let changed = conn.execute("UPDATE hub_settings SET github_sent = ?1 WHERE github_sent IS NOT ?1", [&sent])?;
-        Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
-    }
-
-    /// `left` in order of name and `set_up` in the order given. Returns the settings when that changed them.
-    pub(crate) fn record_github_providers(
-        &self,
-        left: &[ProviderName],
-        set_up: &[ProviderName],
-    ) -> Result<Option<HubSettings>, StoreError> {
-        let mut left = left.to_vec();
-        left.sort();
-        let (left, set_up) = (serde_json::to_string(&left)?, serde_json::to_string(set_up)?);
-        let conn = lock(&self.writer);
-        let sql = "UPDATE hub_settings SET github_left_to_machine = ?1, github_set_up = ?2
-                   WHERE github_left_to_machine IS NOT ?1 OR github_set_up IS NOT ?2";
-        let changed = conn.execute(sql, [&left, &set_up])?;
         Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
     }
 

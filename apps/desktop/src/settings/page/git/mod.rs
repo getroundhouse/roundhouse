@@ -17,6 +17,7 @@ mod gh_choice;
 mod git_page;
 mod kept;
 mod panel;
+mod project;
 mod sign_in;
 mod sign_in_panel;
 mod sign_in_words;
@@ -24,6 +25,6 @@ mod sign_in_words;
 mod tests;
 mod token;
 mod words;
-
 use git_page::Drawing;
 pub(super) use git_page::page;
+pub(super) use project::row as project_account;

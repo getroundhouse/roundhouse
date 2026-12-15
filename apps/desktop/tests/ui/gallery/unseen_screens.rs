@@ -21,6 +21,7 @@ pub(crate) const SCREENS: &[Screen] = &[Screen {
 
 pub(crate) fn signed_in_unseen() -> RepositoryUnseen {
     RepositoryUnseen {
+        account: None,
         repository: GithubRepositoryName::named("railworks/roundhouse"),
         username: "ada".into(),
         login: GithubLoginKind::SignIn,

@@ -7,6 +7,7 @@ pub fn project(id: &str) -> Project {
         origin: RepoOrigin::Checkout { path: format!("/{id}") },
         link: Linking::NoAddress,
         created_at_ms: 0,
+        github_account: None,
         tool_servers: None,
         machines: std::collections::BTreeMap::new(),
         images: Vec::new(),

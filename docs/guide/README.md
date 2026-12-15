@@ -37,6 +37,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Dictate a prompt](guides/dictate-a-prompt.md): say it rather than type it, heard on your computer
 - [Talk with the agent](guides/talk-with-the-agent.md): out loud, hearing it answer, while it goes on working
 - [Answer its questions](guides/answer-its-questions.md): questions, and approvals in plan mode
+- [Inspect repeated tool calls](guides/inspect-repeated-calls.md) to see what the agent sent and what came back each time
 - [Review its changes](guides/review-its-changes.md): read the diff, and comment on it for the agent
 - [Take a pull request to merge](guides/take-a-pull-request-to-merge.md): the one thing in the way, and what to do about it
 - [Watch context and limits](guides/watch-context-and-limits.md): how full a chat is, and what's left of your plan

@@ -5,12 +5,11 @@ use desktop::app::HubSource;
 use gpui_kit::test::TestWindowExt as _;
 use test_hub::TestHub;
 
-pub(super) fn connect(hub: HubSource, args: &[String], cx: &gpui_kit::App) -> (HubSource, Option<String>) {
+pub(super) fn connect(hub: HubSource, args: &[String], cx: &gpui_kit::App) -> (HubSource, bool) {
     if args.first().is_none_or(|arg| arg != "--providers") {
-        return (hub, None);
+        return (hub, false);
     }
     let preview = preview();
-    let id = preview.projects()[0].id.to_string();
     let hub = hub.with_direct(preview.connector());
     let mut keep = Some(preview);
     cx.on_app_quit(move |_| {
@@ -18,22 +17,20 @@ pub(super) fn connect(hub: HubSource, args: &[String], cx: &gpui_kit::App) -> (H
         async {}
     })
     .detach();
-    (hub, Some(id))
+    (hub, true)
 }
 
-pub(super) async fn open(handle: gpui_kit::AnyWindowHandle, id: &str, cx: &mut gpui_kit::AsyncApp) {
-    cx.update(|cx| cx.dispatch_action(&desktop::OpenSettings));
-    let targets =
-        vec![format!("settings-page-project-{id}").into(), "project-providers".into(), "provider-remote".into()];
+pub(super) async fn open(handle: gpui_kit::AnyWindowHandle, cx: &mut gpui_kit::AsyncApp) {
+    let targets = vec!["open-settings".into(), "settings-page-providers".into()];
     super::click_each(handle, targets, cx).await;
     for _ in 0..super::CLICK_WAITS {
         cx.background_executor().timer(Duration::from_millis(100)).await;
-        if handle.update(cx, |_, window, _| window.try_find("image-agent").is_some()).unwrap_or(false) {
-            eprintln!("Machine providers preview opened on Base image.");
+        if handle.update(cx, |_, window, _| window.try_find("add-provider").is_some()).unwrap_or(false) {
+            eprintln!("Machine providers preview opened on the hub.");
             return;
         }
     }
-    eprintln!("The preview did not reach Base image.");
+    eprintln!("The preview did not reach Machine providers.");
 }
 
 fn preview() -> TestHub {
@@ -42,6 +39,9 @@ fn preview() -> TestHub {
     let project = hub.project("roundhouse");
     hub.workspace(&project, "preview");
     hub.prepare_preview_images(&project);
+    hub.prepare_preview_providers(&project);
+    hub.prepare_preview_logins(&project);
+    hub.project("timetable");
     hub
 }
 

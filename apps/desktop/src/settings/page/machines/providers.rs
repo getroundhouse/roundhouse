@@ -1,17 +1,16 @@
 use client_core::Hub;
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div};
-use look::{ButtonKind, ControlSize, IconSizing as _, Space, TabWidth, Type, Typeset as _};
+use look::{ButtonKind, ControlSize, Space, TabWidth, Type, Typeset as _};
 use protocol::client::machines::{ChangeMachine, MachineChange};
 use protocol::model::{
     ConfiguredProvider, ImageBuild, ImageState, InstanceId, MachineSettings, Observed, Project, ProviderName,
 };
 use protocol::provider::Feature;
 
-use super::super::account_row::COLUMN_WIDTH;
-use super::super::{Body, OfHub, Page, PageId};
+use super::super::{Body, OfHub, Page, PageId, Within, layout, provider_rows};
 use super::{builds, scripts};
 
 pub(in super::super) fn page(project: &Project, hub: &OfHub) -> Page {
@@ -26,10 +25,10 @@ pub(in super::super) fn page(project: &Project, hub: &OfHub) -> Page {
         name: project.name.clone().into(),
         icon: Lucide::Cpu,
         body: Body::Own {
-            about: "Machine providers Base image Build history Workspace scripts Setup Archive",
+            about: "Machines Machine providers Workspace size Base image Build history Workspace scripts Setup Archive",
             draw: Box::new(move |within| {
                 let history = client_ui::build_history::Layout::for_width(within.width);
-                ProviderPage { host: host.clone(), history }.into_any_element()
+                ProviderPage { host: host.clone(), history, within: within.clone() }.into_any_element()
             }),
         },
     }
@@ -39,6 +38,7 @@ pub(crate) type Opened = std::rc::Rc<dyn Fn(protocol::client::new_workspace::New
 
 #[derive(IntoElement)]
 struct ProviderPage {
+    within: Within,
     host: Providers,
     history: client_ui::build_history::Layout,
 }
@@ -85,80 +85,6 @@ impl Providers {
             Observed::NotKnown | Observed::Unknown => false,
         }
     }
-
-    fn list(&self, selection: &Entity<Option<ProviderName>>, window: &Window, cx: &App) -> Div {
-        let colors = look::colors(cx);
-        let mut rows = v_flex().p(look::ROWS_INSET);
-        for provider in self.records.providers() {
-            let selection = selection.clone();
-            let name = provider.name.clone();
-            let status = if self.offers(&name, Feature::BaseImages) {
-                self.project
-                    .images
-                    .iter()
-                    .find(|build| {
-                        build.provider == name && !matches!(build.state, ImageState::Removed | ImageState::Available)
-                    })
-                    .map_or("No image yet", |build| builds::state(build.state))
-            } else if name.is_local() {
-                "On this hub"
-            } else {
-                "Workspace scripts"
-            };
-            let (title, kind) = identity(provider);
-            let label = h_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(Space::Medium)
-                .child(div().emphasis().truncate().child(title.clone()))
-                .children(kind.map(|kind| div().text_color(colors.text_muted).truncate().child(kind)))
-                .children(provider.is_default.then(|| {
-                    div().flex_none().typeset(Type::Detail, window).text_color(colors.text_muted).child("Default")
-                }));
-            let row = look::list_row(format!("provider-{name}"), look::RowSize::Large)
-                .link(title)
-                .on_click(move |_, _, cx| {
-                    selection.update(cx, |chosen, cx| {
-                        *chosen = Some(name.clone());
-                        cx.notify();
-                    });
-                })
-                .child(
-                    Icon::new(if provider.name.is_local() { Lucide::Laptop } else { Lucide::Server })
-                        .sized(look::IconSize::Large, window),
-                )
-                .child(label)
-                .child(div().flex_none().text_color(colors.text_muted).child(status))
-                .child(
-                    Icon::new(Lucide::ChevronRight)
-                        .sized(look::IconSize::Regular, window)
-                        .text_color(colors.text_faint),
-                );
-            rows = rows.child(row);
-        }
-        v_flex()
-            .gap(Space::Large)
-            .child(div().typeset(Type::PageTitle, window).child("Machine providers"))
-            .child(
-                div()
-                    .text_color(look::colors(cx).text_muted)
-                    .child(format!("Choose how new workspaces for {} start on each provider.", self.project.name)),
-            )
-            .child(rows)
-            .children(self.records.providers().is_empty().then(|| look::nothing_to_show("No providers available")))
-    }
-}
-
-fn identity(provider: &ConfiguredProvider) -> (String, Option<String>) {
-    let label = |name: &str| match name {
-        "aws" => "AWS".to_owned(),
-        "microsandbox" => "Microsandbox".to_owned(),
-        "local" => "Local".to_owned(),
-        other => other.to_owned(),
-    };
-    let title = label(provider.name.as_str());
-    let kind = provider.kind.as_deref().map(label).filter(|kind| !title.eq_ignore_ascii_case(kind));
-    (title, kind)
 }
 
 impl RenderOnce for ProviderPage {
@@ -166,14 +92,19 @@ impl RenderOnce for ProviderPage {
         let selected =
             window.use_keyed_state(format!("machine-{}", self.host.project.id), cx, |_, _| None::<ProviderName>);
         let chosen = selected.read(cx).clone();
-        let provider = self.host.records.providers().iter().find(|p| Some(&p.name) == chosen.as_ref());
+        let provider = self
+            .host
+            .records
+            .providers()
+            .iter()
+            .find(|p| p.available_to(&self.host.project.id) && Some(&p.name) == chosen.as_ref());
         let body = if let Some(provider) = provider {
             let name = provider.name.clone();
             let view = window
                 .use_keyed_state(format!("machine-{}-{name}", self.host.project.id), cx, |_, _| Detail::default());
             let saved = self.host.project.machines.get(&name).cloned().unwrap_or_default();
             let machine = Machine { name, view, saved, host: self.host.clone() };
-            let back = look::button("all-providers", ButtonKind::Quiet, ControlSize::Small, "All machine providers")
+            let back = look::button("all-providers", ButtonKind::Quiet, ControlSize::Regular, "Machines")
                 .icon(Lucide::ArrowLeft)
                 .on_click(move |_, _, cx| {
                     selected.update(cx, |chosen, cx| {
@@ -184,17 +115,16 @@ impl RenderOnce for ProviderPage {
             v_flex().gap(Space::Large).child(h_flex().child(back)).child(machine.detail(
                 provider,
                 self.history,
+                &self.within,
                 window,
                 cx,
             ))
         } else {
-            self.host.list(&selected, window, cx)
+            self.host.list(&selected, &self.within, window, cx)
         };
         v_flex()
             .w_full()
-            .max_w(COLUMN_WIDTH)
-            .pt(crate::app::TOP_STRIP.height(window))
-            .pb(Space::XXLarge)
+            .max_w(layout::RECORDS)
             .text_color(look::colors(cx).text)
             .typeset(Type::Body, window)
             .child(body)
@@ -249,19 +179,22 @@ impl Machine {
         &self,
         provider: &ConfiguredProvider,
         history: client_ui::build_history::Layout,
+        within: &Within,
         window: &mut Window,
         cx: &mut App,
     ) -> Div {
         let images = self.host.offers(&self.name, Feature::BaseImages);
         let sizes = self.host.offers(&self.name, Feature::Sizes);
-        let (title, kind) = identity(provider);
+        let (title, kind) = provider_rows::identity(&self.host.records, provider, true);
         let label = v_flex()
             .flex_1()
             .min_w_0()
             .gap(Space::Small)
             .child(div().typeset(Type::PageTitle, window).truncate().child(title))
             .children(kind.map(|kind| div().text_color(look::colors(cx).text_muted).child(kind)));
-        let header = h_flex().child(label).children(sizes.then(|| self.size(cx)));
+        let within = within.clone();
+        let name = self.name.clone();
+        let header = h_flex().child(label).child(within.hub_link("provider-settings", Some(name)));
         let error = self.view.read(cx).error.clone();
         let tab = if images { self.view.read(cx).tab } else { Tab::Scripts };
         let body = match tab {
@@ -279,7 +212,11 @@ impl Machine {
             }))
             .children(error.map(|why| look::banner(look::BannerKind::Error).child(why)))
             .child(body);
-        v_flex().gap(Space::XLarge).child(header).child(content)
+        v_flex()
+            .gap(Space::XLarge)
+            .child(header)
+            .children(sizes.then(|| self.size(provider, window, cx)))
+            .child(content)
     }
 
     fn tabs(&self, selected: Tab) -> look::Bar {

@@ -234,6 +234,7 @@ impl TestHub {
             link: Linking::NoAddress,
             created_at_ms,
             rev: Rev::default(),
+            github_account: None,
             tool_servers: None,
             machines: std::collections::BTreeMap::new(),
             images: Vec::new(),

@@ -108,6 +108,7 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
             link: Linking::NoAddress,
             created_at_ms: 0,
             rev: Rev::new(rev),
+            github_account: None,
             tool_servers: None,
         };
         if !send(writer, &HubFrame::Notice { subscription_id, notice: HubNotice::Project(repo) }) {

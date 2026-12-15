@@ -105,8 +105,36 @@ fn every_request_about_a_github_account_keeps_its_form() {
         ClientRequest::GithubAccountDisconnect(github_accounts::GithubAccountDisconnect { id: "g".into() }),
         r#"{"method":"github_account_disconnect","id":"g"}"#,
     );
+    asked(
+        ClientRequest::GithubLoginPreview(github_accounts::GithubLoginPreview::Project {
+            project: "p".into(),
+            account: None,
+        }),
+        r#"{"method":"github_login_preview","change":"project","project":"p","account":null}"#,
+    );
+    asked(
+        ClientRequest::ProjectGithubSet(github_accounts::ProjectGithubSet {
+            project: "p".into(),
+            expected: protocol::model::Rev::new(8),
+            account: Some("g".into()),
+            apply_to: vec![],
+        }),
+        r#"{"method":"project_github_set","project":"p","expected":8,"account":"g"}"#,
+    );
+    asked(
+        ClientRequest::GithubLoginPreview(github_accounts::GithubLoginPreview::Account { account: "g".into() }),
+        r#"{"method":"github_login_preview","change":"account","account":"g"}"#,
+    );
+    asked(
+        ClientRequest::GithubAccountSetDefault(github_accounts::GithubAccountSetDefault {
+            account: Some("g".into()),
+            apply_to: vec!["w".into()],
+        }),
+        r#"{"method":"github_account_set_default","account":"g","apply_to":["w"]}"#,
+    );
     let default = |account: Option<&str>| {
         ClientRequest::GithubAccountSetDefault(github_accounts::GithubAccountSetDefault {
+            apply_to: Vec::new(),
             account: account.map(Into::into),
         })
     };

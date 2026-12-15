@@ -37,8 +37,9 @@ pub(super) use github_gh::{
 };
 pub(super) use lines::with_lines;
 pub(super) use providers::{
-    providers_gh_logged_out, providers_hub_is_a_bot, providers_key_differs, providers_managed, providers_no_gh,
-    providers_no_key, providers_ssh,
+    failed_test, for_images, matching_names, providers_gh_logged_out, providers_hub_is_a_bot, providers_key_differs,
+    providers_managed, providers_no_gh, providers_no_key, providers_ssh, running_with_accounts, shared, testing,
+    with_history,
 };
 pub(super) use restarts::{agent_in_the_background, agent_running, agent_working};
 pub(super) use summarized::summarized;
@@ -48,9 +49,10 @@ pub(super) use tool_servers::{
     tool_sign_in_waiting,
 };
 pub(super) use working::{
-    chat_start, directed, followed_pull_request, following_pull_request, news_queued_during_an_approval, queue_held,
-    queued, queued_compaction, several_follows, start_queued, steered, steered_thinking, streaming, thinking_streaming,
-    waiting_on_checks, waiting_on_stacks, working_background, workspace_start,
+    calls_and_follows, chat_start, directed, followed_pull_request, following_pull_request,
+    news_queued_during_an_approval, queue_held, queued, queued_compaction, several_follows, start_queued, steered,
+    steered_thinking, streaming, thinking_streaming, waiting_on_checks, waiting_on_stacks, working_background,
+    workspace_start,
 };
 
 mod scenarios;

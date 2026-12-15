@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px, size};
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::model::{ToolServerAuth, ToolServerAuthGiven, ToolServerId};
 use test_hub::{TestHub, ToolServerAsks, ToolServerPerson, ToolServerScript};
@@ -37,7 +37,23 @@ fn kept(hub: &TestHub, secret: &str) -> usize {
 }
 
 #[gpui_kit::test]
-fn a_server_is_edited_under_its_row_and_its_new_name_is_for_agents_next_start(cx: &mut TestAppContext) {
+fn the_editor_keeps_a_draft_when_it_moves_above_the_list(cx: &mut TestAppContext) {
+    let (hub, serving) = (TestHub::new(), open_to_anyone());
+    let mut ui = in_servers(cx, &hub);
+    let server = added_elsewhere(&hub, "docs", "Docs", serving.server().as_str(), ToolServerAuthGiven::Neither);
+    ui.wait("the server", |ui| ui.has(more(&server)));
+    assert!(ui.shows_label(&row(&server), "None"));
+    edit(&mut ui, &server);
+    type_in(&mut ui, "mcp-name", "Manuals");
+    ui.cx.simulate_window_resize(ui.handle, size(px(960.0), px(760.0)));
+    ui.wait("editor above the list", |ui| ui.bounds("mcp-panel").bottom() <= ui.bounds(more(&server)).top());
+    assert!(ui.visible("mcp-panel-go"));
+    save(&mut ui);
+    ui.wait("the draft saved after resizing", |ui| named(ui, "Manuals").is_some());
+}
+
+#[gpui_kit::test]
+fn a_server_is_edited_beside_the_list_and_its_new_name_is_for_agents_next_start(cx: &mut TestAppContext) {
     let (hub, serving, elsewhere) = (TestHub::new(), open_to_anyone(), open_to_anyone());
     let (url, elsewhere_url) = (serving.server().as_str().to_owned(), elsewhere.server().as_str().to_owned());
     let mut ui = in_servers(cx, &hub);
@@ -57,7 +73,7 @@ fn a_server_is_edited_under_its_row_and_its_new_name_is_for_agents_next_start(cx
     edit(&mut ui, &server);
 
     assert_eq!(says(&mut ui), EDIT_SAYS);
-    assert!(ui.bounds("mcp-panel").origin.y > ui.bounds(more(&server)).origin.y, "under its row");
+    assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&server)).right(), "beside the server list");
     assert!(ui.off("mcp-add"), "while a panel is open");
     assert_eq!(label_of(&mut ui, "mcp-way"), "Authentication: None");
     assert_eq!(label_of(&mut ui, "mcp-url-says"), "You've already added this one, as Docs.");
@@ -97,7 +113,7 @@ fn a_server_is_edited_under_its_row_and_its_new_name_is_for_agents_next_start(cx
     type_in(&mut ui, "mcp-name", "Northwind runbooks");
     hub.connect("elsewhere").unwrap().tool_server_remove(&server).unwrap();
     ui.wait("its row gone", |ui| !ui.has(row(&server)));
-    assert!(ui.bounds("mcp-panel").origin.y < ui.bounds(more(&docs)).origin.y, "under Added's heading");
+    assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&docs)).right(), "the form stays beside the list");
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), "The hub no longer has this MCP server.");
 }
@@ -213,13 +229,13 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
     let typed = |ui: &mut Ui<'_>| {
         assert_eq!(label_of(ui, "mcp-way-says"), ANOTHER_SIGN_IN);
         assert_eq!(label_of(ui, "mcp-panel-go"), "Sign in");
-        assert!(ui.bounds("mcp-panel").origin.y > ui.bounds(more(&linear)).origin.y, "under its row");
+        assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&linear)).right(), "beside the list");
     };
     typed(&mut ui);
 
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
-    assert!(ui.bounds("mcp-panel").origin.y > ui.bounds(more(&linear)).origin.y, "its sign-in is there too");
+    assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&linear)).right(), "its sign-in is there too");
     sent_back_to(&moved, &page).follow();
 
     assert_eq!(refused(&mut ui), "Couldn't sign in: the sign-in was refused");

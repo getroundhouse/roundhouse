@@ -12,8 +12,24 @@ pub struct Hello {
     pub build: String,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ProviderDetail {
+    pub label: String,
+    pub value: String,
+}
+
+/// Public details for distinguishing connections. Neither field is an identifier.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ProviderInfo {
+    pub first: ProviderDetail,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<ProviderDetail>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct HelloReply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub info: Option<Box<ProviderInfo>>,
     pub protocol_version: u32,
     /// What the provider calls itself. One built before the hub that runs it says it as `adapter`.
     #[serde(alias = "adapter")]
@@ -119,6 +135,8 @@ pub enum Feature {
     Sizes,
     /// It answers `MakeBaseImage`, and makes instances `from` a base image.
     BaseImages,
+    /// Its workers accept the project's GitHub credentials from the hub.
+    ProjectGithub,
     /// It saves an instance's files and rolls them back, which an instance whose files don't survive a stop needs
     /// before it can sleep. *Not built:* the requests that ask for either.
     Snapshots,

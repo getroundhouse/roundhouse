@@ -260,6 +260,8 @@ fn reaching(reach: Reach) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.observe(protocol::fixtures::observed::managed_provider("remote"));
+    hub.update_workspace(&focus, |w| w.provider = "remote".into());
     let repo = hub.workspace_record(&focus).repository_id.unwrap();
     hub.observe(protocol::fixtures::observed::reach(repo.as_str(), reach));
     hub

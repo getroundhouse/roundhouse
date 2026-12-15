@@ -42,7 +42,7 @@ Rest the pointer on a workspace's name in its header for a card that says where 
 
 ![The card a workspace's name opens](../../spec/screens/workspace-card.png)
 
-A workspace warns when GitHub shows the default account no repository where the workspace's pull requests are, as [Troubleshooting](../help/troubleshooting.md#the-pull-requests-bar-says-it-cant-see-the-pull-request) says.
+A workspace warns when GitHub shows the project’s account no repository where the workspace's pull requests are, as [Troubleshooting](../help/troubleshooting.md#the-pull-requests-bar-says-it-cant-see-the-pull-request) says.
 
 ![The card a workspace's name opens, with a warning that Roundhouse can't see the repository](../../spec/screens/workspace-card-warning.png)
 

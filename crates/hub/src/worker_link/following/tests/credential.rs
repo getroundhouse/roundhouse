@@ -12,12 +12,12 @@ use tokio::sync::watch;
 
 use super::super::{Credential, Following, SET_WITHIN};
 use super::support::{until, until_set};
-use crate::github_logins::{Connect, DefaultCredential, GithubLogins};
+use crate::github_logins::{Connect, DefaultCredential, GithubLogins, ProjectCredentials};
 use crate::store::tests::store_with_session;
 use crate::worker_link::WorkerLink;
 
 fn following(
-    credential: Option<watch::Receiver<DefaultCredential>>,
+    credential: watch::Receiver<ProjectCredentials>,
     answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
 ) -> (Arc<WorkerLink>, watch::Receiver<Vec<GithubCredential>>) {
     let (kept, sets) = watch::channel(Vec::new());
@@ -26,7 +26,7 @@ fn following(
         kept.send_modify(|sets| sets.push(credential));
         answer()
     });
-    tokio::spawn(Following::new(Arc::clone(&link), Credential(credential)).follow());
+    tokio::spawn(Following::new(Arc::clone(&link), Credential::Project("r".into(), credential)).follow());
     (link, sets)
 }
 
@@ -35,8 +35,16 @@ fn logins_in(dir: &Path) -> GithubLogins {
 }
 
 fn connect(logins: &GithubLogins, token: &str, renewing: Option<&GithubAccountId>) -> GithubAccountId {
+    connect_as(logins, token, renewing, GithubUser { id: GithubUserId::new(7), name: "ada".into() })
+}
+
+fn connect_as(
+    logins: &GithubLogins,
+    token: &str,
+    renewing: Option<&GithubAccountId>,
+    user: GithubUser,
+) -> GithubAccountId {
     let asked = GithubAccountConnect { token: GithubToken::new(token), id: renewing.cloned() };
-    let user = GithubUser { id: GithubUserId::new(7), name: "ada".into() };
     let owner = TokenOwner { user, profile: GithubProfile::default(), ends_at_ms: None };
     let account = logins.connect(&Connect::new(asked, 0).unwrap(), &owner).unwrap().account.id;
     crate::github_logins::tests::heard(logins, &account, &owner, 0);
@@ -65,12 +73,13 @@ async fn every_link_is_sent_each_change_in_the_order_made_ending_with_the_newest
     let blocked =
         DefaultCredential::Blocked { reason: "R".into(), account: Some("g".into()), why: UnusableLogin::Ended };
     let made = [ada("first"), blocked, ada("second")];
-    let credential = watch::Sender::new(DefaultCredential::NoAccount { reason: "Connect one".into() });
+    let credential =
+        watch::Sender::new(ProjectCredentials::new(DefaultCredential::NoAccount { reason: "Connect one".into() }));
     let mut links: Vec<_> =
-        (0..3).map(|_| following(Some(credential.subscribe()), || Some(Ok(WorkerResponse::Ok)))).collect();
+        (0..3).map(|_| following(credential.subscribe(), || Some(Ok(WorkerResponse::Ok)))).collect();
 
     for (at, set) in made.iter().enumerate() {
-        credential.send_replace(set.clone());
+        credential.send_replace(ProjectCredentials::new(set.clone()));
         for _ in 0..at {
             tokio::task::yield_now().await;
         }
@@ -94,7 +103,7 @@ async fn a_worker_left_to_its_machine_is_set_the_machines_login_once_and_follows
         Some(Ok(WorkerResponse::Ok))
     });
 
-    let mut following = Following::new(Arc::clone(&link), Credential(None));
+    let mut following = Following::new(Arc::clone(&link), Credential::Machine);
     // As the link's greeting sets it.
     following.queue().await.unwrap().await.unwrap();
     let followed = tokio::time::timeout(SET_WITHIN, following.follow()).await;
@@ -108,8 +117,8 @@ async fn a_worker_left_to_its_machine_is_set_the_machines_login_once_and_follows
 async fn a_worker_that_never_answers_holds_up_no_other_link_nor_a_change_and_is_ended_at_the_limit() {
     let dir = tempfile::tempdir().unwrap();
     let logins = logins_in(dir.path());
-    let (answering, mut answered) = following(Some(logins.git_credential()), || Some(Ok(WorkerResponse::Ok)));
-    let (stuck, mut stuck_sets) = following(Some(logins.git_credential()), || None);
+    let (answering, mut answered) = following(logins.project_credentials(), || Some(Ok(WorkerResponse::Ok)));
+    let (stuck, mut stuck_sets) = following(logins.project_credentials(), || None);
     let started = tokio::time::Instant::now();
 
     let id = connect(&logins, "a-token", None);
@@ -135,7 +144,7 @@ async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_lo
     let dir = tempfile::tempdir().unwrap();
     let logins = logins_in(dir.path());
     let old_git = || Some(Err(ApiError::new(ErrorCode::Unavailable, "its git is older than 2.31")));
-    let (cant, mut cant_sets) = following(Some(logins.git_credential()), old_git);
+    let (cant, mut cant_sets) = following(logins.project_credentials(), old_git);
 
     let id = connect(&logins, "github_pat_a_secret", None);
     until_set(&mut cant_sets, 1).await;
@@ -155,4 +164,37 @@ async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_lo
         assert!(!logged.contains(who), "an account is logged only by its ID: {logged}");
     }
     assert!(!logged.contains("secret"), "{logged}");
+}
+
+#[test]
+fn a_deferred_change_survives_reconnection_but_renewal_and_revocation_reach_the_running_worker() {
+    let dir = tempfile::tempdir().unwrap();
+    let logins = logins_in(dir.path());
+    let ada = connect(&logins, "first", None);
+    let grace = connect_as(&logins, "second", None, GithubUser { id: GithubUserId::new(8), name: "grace".into() });
+    let start = || logins.follow_worker("w".into(), true, false, 0).unwrap();
+    let worker = start();
+    assert_eq!(*worker.borrow(), account("first"));
+    logins.choose_default(Some(&grace), &[], 0).unwrap();
+    assert_eq!(*worker.borrow(), account("first"));
+    drop(worker);
+    // The worker can dial before the provider has declared its capabilities to the new hub.
+    let worker = logins.follow_worker("w".into(), false, true, 0).unwrap();
+    assert_eq!(*worker.borrow(), account("first"));
+    connect(&logins, "renewed", Some(&ada));
+    assert_eq!(*worker.borrow(), account("renewed"));
+    logins.disconnect(&ada, 0).unwrap();
+    assert!(matches!(*worker.borrow(), GithubCredential::Blocked { .. }));
+    drop(worker);
+    let worker = start();
+    let next = worker.borrow().clone();
+    assert!(matches!(next, GithubCredential::Account(_)));
+    assert_ne!(next, account("renewed"));
+    let another = connect(&logins, "another", None);
+    logins.set_default(Some(&another), 0).unwrap();
+    let stale = logins.choose_default(Some(&grace), &["w".into()], 0).unwrap_err();
+    assert_eq!(stale.code, ErrorCode::Conflict);
+    assert_eq!(*worker.borrow(), next);
+    logins.choose_default(Some(&another), &["w".into()], 0).unwrap();
+    assert_eq!(*worker.borrow(), account("another"));
 }

@@ -16,7 +16,7 @@ impl Hub {
     /// Run once the hub is serving, so a slow provider can't keep clients waiting. An instance it can't destroy stays
     /// recorded for the next start.
     pub(crate) async fn settle_providers(self: Arc<Self>, unfinished: Vec<RecordedInstance>) {
-        self.providers.say_hello().await;
+        self.providers().say_hello().await;
         for instance in unfinished {
             let destroyed = match self.provider(&instance.provider) {
                 Ok(provider) => self.destroy_instance(provider.as_ref(), &instance.id).await,

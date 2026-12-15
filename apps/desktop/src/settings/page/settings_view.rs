@@ -7,16 +7,15 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{IconName, v_flex};
+use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, ClickEvent, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
     div,
 };
-use look::Typeset as _;
 
 use super::panel::OpenPanel;
-use super::{agents, general, git, notifications, permissions, providers, rows, sidebar, tool_servers, voice};
+use super::{agents, general, git, layout, notifications, permissions, providers, rows, sidebar, tool_servers, voice};
 use crate::app::TOP_STRIP;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::{CloseSettingsPanel, FindSetting};
@@ -99,7 +98,19 @@ impl RenderOnce for SettingsView {
         if second.is_some() {
             width -= sidebar::SECONDARY_WIDTH;
         }
-        let within = Within { width, focus: self.focus.clone(), scroll, open_panel: OpenPanel::default() };
+        let browsing = shown.is_some_and(|page| matches!(page.id, PageId::Providers | PageId::Machines(_)));
+        let key = format!("hub-provider-{}-{browsing}", chosen.entity_id());
+        let provider = window.use_keyed_state(key, cx, |_, _| None);
+        let within = Within {
+            hub_name: self.hub_name.clone(),
+            chosen: chosen.clone(),
+            provider,
+            search: search.clone(),
+            width,
+            focus: self.focus.clone(),
+            scroll,
+            open_panel: OpenPanel::default(),
+        };
         let shown_page = match shown {
             Some(page) => settings_page(page, &within, window, cx).into_any_element(),
             None => nothing_found().into_any_element(),
@@ -202,7 +213,6 @@ fn matches(search: &str, said: &[&str]) -> bool {
 pub(crate) enum PageId {
     General,
     HubGeneral,
-    Machines(protocol::model::ProjectId),
     Voice,
     Notifications,
     Permissions,
@@ -210,14 +220,17 @@ pub(crate) enum PageId {
     Git,
     Providers,
     ToolServers,
-    Project(protocol::model::ProjectId),
+    ProjectGeneral(protocol::model::ProjectId),
+    Repositories(protocol::model::ProjectId),
+    Machines(protocol::model::ProjectId),
 }
 
 impl PageId {
     pub(super) fn row_id(&self) -> SharedString {
         match self {
-            PageId::Project(id) => return format!("settings-page-project-{id}").into(),
-            PageId::Machines(id) => return format!("settings-page-machines-{id}").into(),
+            PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) => {
+                return format!("settings-page-project-{id}").into();
+            }
             PageId::HubGeneral => "settings-page-hub-general",
             PageId::General => "settings-page-general",
             PageId::Voice => "settings-page-voice",
@@ -252,10 +265,36 @@ const PAGE_INSET: look::Space = look::Space::XXLarge;
 
 #[derive(Clone)]
 pub(super) struct Within {
+    pub(super) hub_name: String,
+    pub(super) chosen: Entity<Option<PageId>>,
+    pub(super) provider: Entity<Option<protocol::model::ProviderName>>,
+    pub(super) search: Entity<InputState>,
     pub(super) width: Pixels,
     pub(super) focus: FocusHandle,
     pub(super) scroll: ScrollHandle,
     pub(super) open_panel: OpenPanel,
+}
+
+impl Within {
+    pub(super) fn hub_link(&self, id: &'static str, name: Option<protocol::model::ProviderName>) -> look::Button {
+        let within = self.clone();
+        let label = if name.is_some() { "Edit provider on hub" } else { "Manage providers on hub" };
+        look::button(id, look::ButtonKind::Quiet, look::ControlSize::Regular, label)
+            .icon(Lucide::Server)
+            .on_click(move |_, window, cx| within.open_provider(name.clone(), window, cx))
+    }
+
+    fn open_provider(&self, name: Option<protocol::model::ProviderName>, window: &mut Window, cx: &mut App) {
+        self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        self.provider.update(cx, |target, cx| {
+            *target = name;
+            cx.notify();
+        });
+        self.chosen.update(cx, |target, cx| {
+            *target = Some(PageId::Providers);
+            cx.notify();
+        });
+    }
 }
 
 impl Page {
@@ -329,19 +368,19 @@ fn way_back(width: Pixels, back: Back, window: &Window) -> impl IntoElement {
 /// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
 /// draws itself brings something into sight by `within`'s handle.
 fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> impl IntoElement {
-    let title = div()
+    let on_it = v_flex()
         .flex_none()
+        .w_full()
         .px(PAGE_INSET)
-        .pt(TOP_STRIP.height(window) + look::Space::XLarge.size())
-        .pb(look::Space::Small)
-        .typeset(look::Type::PageTitle, window)
-        .text_color(look::colors(cx).text)
-        .child(if matches!(page.id, PageId::Project(_)) { "Repositories".into() } else { page.name.clone() });
-    let on_it = v_flex().flex_none().w_full().px(PAGE_INSET).py(look::Space::Large);
+        .pt(TOP_STRIP.height(window) + look::Space::Large.size())
+        .pb(look::Space::XXLarge);
     let on_it = match &page.body {
-        Body::Settings(settings) => {
-            on_it.gap(look::Space::Large).children(settings.iter().map(|setting| rows::row(setting, window, cx)))
-        }
+        Body::Settings(settings) => on_it.child(
+            layout::page(layout::FORM)
+                .gap(look::Space::Small)
+                .child(h_flex().child(layout::title(page.name.clone(), window)))
+                .child(v_flex().children(settings.iter().map(|setting| rows::row(setting, window, cx)))),
+        ),
         Body::Own { draw, .. } => on_it.child(draw(within)),
     };
     let scrolled = div()
@@ -352,8 +391,7 @@ fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> imp
         .child(on_it)
         .test_support();
     let bounce = ScrollBounce::new("settings-bounce", &within.scroll, scrolled);
-    let body = div().relative().flex_1().min_h_0().overflow_hidden().child(bounce).vertical_scrollbar(&within.scroll);
-    v_flex().size_full().children((!matches!(page.id, PageId::Machines(_))).then_some(title)).child(body)
+    div().relative().size_full().overflow_hidden().child(bounce).vertical_scrollbar(&within.scroll)
 }
 
 fn nothing_found() -> impl IntoElement {

@@ -57,6 +57,7 @@ fn ended(hub: &Hub, wait: &FollowId) -> Option<FollowEnd> {
 async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, github) = hub_on_github(dir.path()).await;
+    crate::hub::pull_requests::tests::project_reads_as_grace(&hub).await;
     pull_requests.set(7, PullRequestState::Open);
     hub.store
         .insert_workspace(&workspace("v"), &crate::store::WorkspacePlacement::local_checkout("/repo"), None)
@@ -76,6 +77,7 @@ async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
     let queries: Vec<_> = github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect();
     assert!(queries[0].contains("r0: repository(") && queries[0].contains("r1: repository("), "{queries:?}");
     assert_eq!(queries.len(), 3, "which branches have which, then the pull request's two rounds: {queries:?}");
+    assert!(queries.iter().all(|query| query.contains("authorization: bearer g-token")));
     assert!(hub.workers.lock().is_empty(), "no worker was started to read them");
 }
 

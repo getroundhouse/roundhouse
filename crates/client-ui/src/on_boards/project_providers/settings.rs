@@ -3,7 +3,7 @@ use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement, RenderOnce, Styled as _, Window, div, px};
 use look::{BarSize, ButtonKind, ControlSize, IconSize, IconSizing as _, Lined as _, Space, Type, Typeset as _};
 
-use super::{Build, ProviderPage, project, provider, provider_list, sidebar};
+use super::{Build, ProviderPage, management, project, provider, provider_list, sidebar};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SettingsPage {
@@ -36,10 +36,11 @@ pub struct SettingsWindow {
     chrome: Vec<AnyElement>,
     pub(super) page: SettingsPage,
     pub(super) studio: bool,
+    pub(super) management: Option<management::View>,
 }
 
 pub fn settings_window(page: SettingsPage) -> SettingsWindow {
-    SettingsWindow { chrome: Vec::new(), page, studio: false }
+    SettingsWindow { chrome: Vec::new(), page, studio: false, management: None }
 }
 
 impl SettingsWindow {
@@ -66,6 +67,9 @@ impl RenderOnce for SettingsWindow {
         let height = if page == SettingsPage::SwitchingHubs { 231.0 } else { 80.0 };
         let chrome = div().w(px(289.0)).h(px(height)).overflow_hidden().children(std::mem::take(&mut self.chrome));
         let navigation = sidebar::navigation(&self, chrome, window, cx);
+        if let Some(view) = self.management {
+            return view.window(navigation, &self, window, cx);
+        }
         let colors = look::colors(cx);
         let settings = h_flex()
             .w(px(1280.0))
@@ -74,7 +78,7 @@ impl RenderOnce for SettingsWindow {
             .text_color(colors.text)
             .typeset(Type::Body, window)
             .child(navigation)
-            .children(sidebar::secondary(page, window, cx));
+            .children(sidebar::secondary(&self, window, cx));
         let content = match page {
             SettingsPage::App => project::app(window, cx),
             SettingsPage::StudioProjects => project::studio_projects(window, cx),

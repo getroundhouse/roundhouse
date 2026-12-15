@@ -40,6 +40,10 @@ pub use error::ProviderError;
 pub trait Provider: Send + Sync {
     fn name(&self) -> &str;
     fn capabilities(&self) -> Capabilities;
+    /// Public, non-secret details for people choosing a connection. Read at hello.
+    async fn info(&self) -> Option<protocol::provider::ProviderInfo> {
+        None
+    }
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError>;
     /// The longest it takes to start one of its instances, up to running its worker there, or to stop one, with what
     /// runs there.

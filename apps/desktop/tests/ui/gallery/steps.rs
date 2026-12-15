@@ -41,6 +41,7 @@ pub(crate) enum Step {
     OpenSetupLog,
     /// Opens the menu beside the most recent image available for rollback.
     OpenBuildActions,
+    OpenProvider(&'static str),
     Click(&'static str),
     /// Changes the live hub. Use `WaitFor` to wait for the change to reach the window.
     ChangeHub(fn(&TestHub)),

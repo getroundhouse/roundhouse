@@ -6,7 +6,8 @@ mod hello;
 mod instances;
 mod preflight;
 pub use hello::{
-    Capabilities, ClonePersistence, Feature, Hello, HelloReply, WorkerEnvironment, WorkerFilesystem, WorkerMachines,
+    Capabilities, ClonePersistence, Feature, Hello, HelloReply, ProviderDetail, ProviderInfo, WorkerEnvironment,
+    WorkerFilesystem, WorkerMachines,
 };
 pub use instances::{
     BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker, List,

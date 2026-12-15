@@ -91,13 +91,16 @@ fn a_forgotten_pull_request_is_tried_again_only_once_its_due_and_less_often_each
     };
     let forgotten = Forgotten::default();
     let (again, start) = (Duration::from_secs(60), std::time::Instant::now());
+    let ada = crate::hub::pull_requests::ReadsAs("ada".into());
+    let grace = crate::hub::pull_requests::ReadsAs("grace".into());
     let due = |after: u64, numbers: &[u64]| {
         let links = numbers.iter().map(|n| link(*n)).collect();
-        let due = forgotten.due(links, again, start + Duration::from_secs(after));
+        let due = forgotten.due(&ada, links, again, start + Duration::from_secs(after));
         due.iter().map(|link| link.number.get()).collect::<Vec<_>>()
     };
 
     assert_eq!(due(0, &[7, 7]), [7], "once, however many ask");
+    assert_eq!(forgotten.due(&grace, vec![link(7)], again, start), [link(7)]);
     assert_eq!(due(59, &[7, 8]), [8], "not 7 again yet");
     assert_eq!(due(60, &[7, 8]), [7], "7 is due, and 8 isn't yet");
     assert_eq!(due(60 + 119, &[7]), Vec::<u64>::new(), "twice as long after the second try");

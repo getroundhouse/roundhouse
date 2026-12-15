@@ -104,22 +104,59 @@ fn stand_ins(
     let dial = in_memory_dial();
     let dial_for_provider = dial.clone();
     let connect: ConnectWorker = Arc::new(move |instance_id, stream| dial_for_provider.arrive(instance_id, stream));
-    let provider = set_up(InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, registry.clone()));
-    let asked = Arc::new(Asked { provider: provider.asked(), registry, requests });
+    let provider =
+        set_up(InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect.clone(), registry.clone()));
+    let asked = Arc::new(Asked { provider: provider.asked(), registry, requests, connect });
     let hub = Arc::new(made(Arc::new(provider), dial));
     (hub, asked)
 }
 
 pub(in super::super) struct Asked {
     provider: Arc<ProviderAsked>,
+    connect: ConnectWorker,
     pub(super) registry: WorkerRegistry,
     pub(super) requests: Arc<Mutex<Vec<WorkerRequest>>>,
 }
 
 impl Asked {
+    /// A second provider on the same worker dial, with separate machines and requests.
+    pub(in super::super) fn offer_second(&self, hub: &Hub) -> Arc<ProviderAsked> {
+        let remote = Arc::new(
+            InMemoryProvider::new("second", WorkerReach::Loopback, self.connect.clone(), self.registry.clone())
+                .keeping_base_images(),
+        );
+        let mut providers = crate::provider_set::ProviderSet::from_providers(
+            hub.providers().get(&"local".into()).unwrap(),
+            vec![(remote.clone(), Some("microsandbox"))],
+        );
+        let (connect, registry) = (self.connect.clone(), self.registry.clone());
+        providers.enable_edits(Some(Arc::new(move |name| {
+            Arc::new(
+                InMemoryProvider::new(name, WorkerReach::Loopback, connect.clone(), registry.clone())
+                    .keeping_base_images(),
+            )
+        })));
+        *hub.providers.write() = Arc::new(providers);
+        hub.store.register_providers(&["local", "second"]).unwrap();
+        remote.asked()
+    }
+
     /// A request the hub doesn't wait for, such as an agent's launch, is taken some time after, so a test waits for it.
     pub(in super::super) fn requests<T>(&self, picked: impl Fn(&WorkerRequest) -> Option<T>) -> Vec<T> {
         self.requests.lock().iter().filter_map(picked).collect()
+    }
+
+    pub(in super::super) fn credentials(&self, id: &InstanceId) -> Vec<protocol::worker::GithubCredential> {
+        self.registry
+            .worker(id)
+            .asked()
+            .into_iter()
+            .filter_map(
+                |request| {
+                    if let WorkerRequest::GitCredentialSet(set) = request { Some(set.credential) } else { None }
+                },
+            )
+            .collect()
     }
 
     pub(in super::super) fn workers_started(&self) -> usize {
@@ -132,6 +169,10 @@ impl Asked {
 
     pub(in super::super) fn instances_destroyed(&self) -> usize {
         self.provider.instances_destroyed()
+    }
+
+    pub(in super::super) fn sizes(&self) -> Vec<Option<protocol::provider::Size>> {
+        self.provider.sizes()
     }
 
     pub(in super::super) fn instances_made(&self) -> Vec<(InstanceId, Option<InstanceId>)> {

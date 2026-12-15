@@ -194,29 +194,25 @@ impl Hub {
         let read_at = Instant::now();
         // One whose branch needs nothing of GitHub, such as one pushed nowhere yet, needs no token.
         let asking = self.asking(vec![workspace.clone()]).await;
-        let read = match self.reads_as() {
+        let login = self.reading_as(Some(&workspace.project_id));
+        let read = match &login {
             _ if !asking.needs_github() => asking.settled(),
-            Err(e) => asking.failed(&super::polling::no_login(&e)),
-            Ok(reads_as) => {
-                if self.pull_requests.limits.allows(&reads_as, asked, self.now_ms()).is_err() {
+            Err(e) => asking.failed(&super::polling::no_login(e)),
+            Ok((reads_as, token)) => {
+                if self.pull_requests.limits.allows(reads_as, asked, self.now_ms()).is_err() {
                     self.github_read_ended(id, ReadWent::HeldBack, Heard::Nothing);
                     return Ok(Answer::Known(known, limit_used_up()));
                 }
-                match self.token_of(&reads_as) {
-                    Err(e) => asking.failed(&e),
-                    Ok(token) => {
-                        self.pull_requests.schedules.lock().insert(id.clone(), Schedule::starting(read_at));
-                        let read = self.read_own(&token, asking, asked).await;
-                        self.github_said(&reads_as, read.rate_limit);
-                        read.found
-                    }
-                }
+                let read = self.read_own(reads_as, token, asking, asked).await;
+                self.github_said(reads_as, read.rate_limit);
+                read.found
             }
         };
         let read = read.into_iter().next().map_or_else(|| WorkspaceRead::unread(couldnt_read()), |(_, read)| read);
         // However the job this is in goes on, so what's recorded and what's said of it agree.
         let hub = self.clone();
-        let taking = Taking { workspace, known, last, read_at, asked, _held: held };
+        let reads_as = login.ok().map(|(account, _)| account);
+        let taking = Taking { workspace, known, last, read_at, asked, reads_as, _held: held };
         jobs::uncut(async move { hub.take_answer(taking, read).await }).await
     }
 
@@ -224,7 +220,7 @@ impl Hub {
     /// something new is judged against what was known before it began, since the read keeps what it found in the cache.
     pub(super) async fn take_answer(
         self: Arc<Self>,
-        Taking { workspace, known, last, read_at, asked, _held }: Taking,
+        Taking { workspace, known, last, read_at, asked, reads_as, _held }: Taking,
         WorkspaceRead { own: read, waits }: WorkspaceRead,
     ) -> Result<Answer, ApiError> {
         let id = &workspace.id;
@@ -262,7 +258,7 @@ impl Hub {
             self.notify(HubNotice::Workspace(workspace));
         }
         // After the workspace, so whoever's told has it as it's recorded now.
-        let heard = self.heard_of_repository(&read).await;
+        let heard = self.heard_of_repository(&workspace.project_id, reads_as.as_ref(), &read).await;
         let ended = match &read {
             Ok(_) => ReadWent::Read,
             Err(OwnUnread::NotKnown) => ReadWent::HeldBack,
@@ -317,6 +313,7 @@ pub(super) struct Taking {
     pub(super) last: Option<Schedule>,
     pub(super) read_at: Instant,
     pub(super) asked: Asked,
+    pub(super) reads_as: Option<super::ReadsAs>,
     pub(super) _held: ReadsHeld,
 }
 

@@ -69,8 +69,9 @@ A folder's repository can be on another host, such as GitLab. It works as a proj
 
 For now, many of Roundhouse's features depend on GitHub, and they aren't available when a repository is on another git host.
 
+Each project can [choose a GitHub account](who-agents-are-on-github.md) for all its repositories. New projects follow the hub default.
+
 ## Limitations
 
 - **A repository that isn't on GitHub is used only on the computer it's on.** Workspaces that run directly on that computer can use it. Workspaces that run anywhere else, such as in a sandbox, can't, since they have no way to get it.
 - **A workspace of several repositories doesn't load what each one keeps for an agent's own CLI,** such as Claude's `.claude/settings.json` and `.mcp.json`. Its agents start in the folder above the repositories, where those files aren't read. Roundhouse tells each agent which folders are there, and to read each one's instructions.
-- **Every project uses the same GitHub account.** Roundhouse reads pull requests as the default account, whichever project a repository is in. See [Who agents are on GitHub](who-agents-are-on-github.md).

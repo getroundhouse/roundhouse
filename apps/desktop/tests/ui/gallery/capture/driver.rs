@@ -130,6 +130,7 @@ impl Driver {
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
             Step::OpenSetupLog => self.open_setup_log(),
             Step::OpenBuildActions => self.open_build_actions(),
+            Step::OpenProvider(label) => self.open_provider(label),
             Step::SavedHubs(_) => {}
         }
     }
@@ -148,17 +149,6 @@ impl Driver {
     pub(super) fn enter_text(&mut self, text: &str) {
         self.frame();
         self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
-    }
-
-    fn open_build_actions(&mut self) {
-        let hub = self.live_hub.as_ref().expect("a screen on a hub");
-        let projects = hub.projects();
-        let image = projects[0]
-            .images
-            .iter()
-            .find(|b| b.state == protocol::model::ImageState::Available)
-            .expect("a previous image");
-        self.click(format!("build-actions-{}", image.id));
     }
 
     fn open_setup_log(&mut self) {

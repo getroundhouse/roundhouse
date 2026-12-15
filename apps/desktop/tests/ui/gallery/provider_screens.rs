@@ -6,8 +6,9 @@ use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{
-    providers_gh_logged_out, providers_hub_is_a_bot, providers_key_differs, providers_managed, providers_no_gh,
-    providers_no_key, providers_ssh,
+    failed_test, for_images, matching_names, providers_gh_logged_out, providers_hub_is_a_bot, providers_key_differs,
+    providers_managed, providers_no_gh, providers_no_key, providers_ssh, running_with_accounts, shared, testing,
+    with_history,
 };
 
 const PROVIDERS: Step = Step::Click("settings-page-providers");
@@ -15,27 +16,223 @@ const PROVIDERS: Step = Step::Click("settings-page-providers");
 const MACHINE_READ: Step = Step::WaitFor("providers-this-mac-gh");
 
 const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
-    let steps = &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, MACHINE_READ];
+    let steps = &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::Click("provider-local"), MACHINE_READ];
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
-}
-
-fn for_images() -> TestHub {
-    let hub = TestHub::builder().with_image_provider().build();
-    let project = hub.project("roundhouse");
-    hub.workspace(&project, FOCUS);
-    hub
-}
-
-fn with_history() -> TestHub {
-    let hub = for_images();
-    hub.prepare_preview_images(&hub.projects()[0].id);
-    hub
 }
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
+        name: "settings-provider-matching-names",
+        hub: Some(matching_names),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("hub-default"),
+        ],
+    },
+    Screen {
+        name: "settings-git-account-timing",
+        hub: Some(running_with_accounts),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-git"),
+            Step::Click("git-default"),
+            Step::ClickItem("grace, Token"),
+            Step::WaitFor("apply-github-now"),
+        ],
+    },
+    Screen {
+        name: "settings-project-github",
+        hub: Some(running_with_accounts),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-github"),
+        ],
+    },
+    Screen {
+        name: "settings-project-github-timing",
+        hub: Some(running_with_accounts),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-github"),
+            Step::ClickItem("grace, Token"),
+            Step::WaitFor("apply-github-now"),
+        ],
+    },
+    Screen {
+        name: "settings-hub-providers",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::Point("provider-remote")],
+    },
+    Screen {
+        name: "settings-hub-default",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::Click("hub-default")],
+    },
+    Screen {
+        name: "settings-provider-access",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::OpenProvider("Release builds"),
+            Step::Click("provider-access"),
+        ],
+    },
+    Screen {
+        name: "settings-remove-provider",
+        hub: Some(shared),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::OpenProvider("Release builds"),
+            Step::Click("remove-provider"),
+        ],
+    },
+    Screen {
+        name: "settings-provider-connection-rename",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::OpenProvider("Release builds"),
+            Step::Click("provider-name"),
+            Step::Press("secondary-a"),
+            Step::Type("Nightly builds"),
+        ],
+    },
+    Screen {
+        name: "settings-provider-connection",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::OpenProvider("Release builds")],
+    },
+    Screen {
+        name: "settings-local-alone",
+        hub: Some(providers_ssh),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("remove-provider"),
+            Step::Click("confirm-remove-provider"),
+            MACHINE_READ,
+        ],
+    },
+    Screen {
+        name: "settings-provider-testing",
+        hub: Some(testing),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("test-provider"),
+            Step::WaitFor("provider-testing"),
+        ],
+    },
+    Screen {
+        name: "settings-provider-test-passed",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("test-provider"),
+            Step::WaitFor("provider-test-passed"),
+        ],
+    },
+    Screen {
+        name: "settings-provider-test-failed",
+        hub: Some(failed_test),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("test-provider"),
+            Step::WaitFor("provider-test-failed"),
+        ],
+    },
+    Screen {
+        name: "settings-provider-test-error",
+        hub: Some(failed_test),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("test-provider"),
+            Step::WaitFor("provider-test-failed"),
+            Step::Click("provider-test-failed"),
+        ],
+    },
+    Screen {
+        name: "settings-provider-sizes",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("Machine sizes"),
+        ],
+    },
+    Screen {
+        name: "settings-add-provider",
+        hub: Some(shared),
+        frame: Frame::Dialog,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::Click("add-provider")],
+    },
+    Screen {
+        name: "settings-provider-size-dialog",
+        hub: Some(shared),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            Step::Click("provider-remote"),
+            Step::Click("Machine sizes"),
+            Step::Click("add-size"),
+            Step::Click("size-name"),
+            Step::Type("Build"),
+            Step::Click("size-cpus"),
+            Step::Type("6"),
+            Step::Click("size-memory"),
+            Step::Type("12"),
+        ],
+    },
+    Screen {
         name: "settings-machine-providers",
-        hub: Some(for_images),
+        hub: Some(shared),
         frame: Frame::Layout,
         steps: &[
             Step::Select(FOCUS),
@@ -43,6 +240,31 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("settings-page-project-repo-1"),
             Step::Click("project-providers"),
             Step::Point("provider-local"),
+        ],
+    },
+    Screen {
+        name: "settings-project-default",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("project-default"),
+        ],
+    },
+    Screen {
+        name: "settings-workspace-size",
+        hub: Some(shared),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-providers"),
+            Step::Click("provider-remote"),
+            Step::Click("size"),
         ],
     },
     Screen {
@@ -69,7 +291,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("project-providers"),
             Step::Click("provider-remote"),
             Step::Click("size"),
-            Step::ClickItem("Add size…"),
+            Step::ClickItem("Custom size…"),
             Step::Click("size-cpus"),
             Step::Type("3"),
             Step::Click("size-memory"),
@@ -138,5 +360,10 @@ pub(crate) const SCREENS: &[Screen] = &[
     providers("settings-providers-gh-logged-out", providers_gh_logged_out),
     providers("settings-providers-no-gh", providers_no_gh),
     providers("settings-providers-hub-is-a-bot", providers_hub_is_a_bot),
-    providers("settings-providers-managed", providers_managed),
+    Screen {
+        name: "settings-providers-managed",
+        hub: Some(providers_managed),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::Click("provider-remote")],
+    },
 ];

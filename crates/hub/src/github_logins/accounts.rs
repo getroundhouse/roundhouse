@@ -13,11 +13,9 @@ use protocol::model::{
 };
 use tokio::sync::watch;
 
-use super::blocks::Unusable;
 use super::gh_login::GhKept;
 use super::nobody::NobodyAsks;
 use super::{DefaultCredential, GithubLogin};
-use crate::error::internal;
 use crate::hub::{GithubAppSaid as AppSaid, GithubUsername as Username, InstalledOn, Observations};
 use crate::login_files::{Locked, LoginFiles, SecretsInMemory};
 use crate::pasted_token::pasted_token;
@@ -32,7 +30,9 @@ pub(crate) struct GithubLogins {
     pub(super) observations: Arc<Observations>,
     pub(super) files: LoginFiles<GithubLogin>,
     /// The default's credential as of the last change, which is made under the lock.
+    pub(super) projects: watch::Sender<super::ProjectCredentials>,
     pub(super) credential: watch::Sender<DefaultCredential>,
+    pub(super) workers: Mutex<super::workers::Workers>,
     /// The settings as of the last time what workers are sent was recorded on them, under the lock.
     pub(super) recorded: watch::Sender<Option<HubSettings>>,
     /// Only in memory, as `GithubLogins::gh_read` says.
@@ -147,7 +147,9 @@ impl GithubLogins {
             store,
             observations,
             files,
+            projects: watch::Sender::new(super::ProjectCredentials::new(unread.clone())),
             credential: watch::Sender::new(unread),
+            workers: Mutex::default(),
             recorded: watch::Sender::new(None),
             gh: Mutex::new(None),
             refused: Mutex::new(HashMap::new()),
@@ -230,20 +232,6 @@ impl GithubLogins {
         }
     }
 
-    /// Sets the default GitHub account, under the same lock that connects and disconnects, so the login it checks is
-    /// still there as it's chosen. Answers with the settings as they are once what workers are sent for it is recorded
-    /// too.
-    pub(crate) fn set_default(&self, account: Option<&GithubAccountId>, now_ms: i64) -> Result<HubSettings, ApiError> {
-        self.changing(now_ms, |files| {
-            if let Some(id) = account {
-                self.usable(files, id, now_ms)?;
-            }
-            self.store.set_github_default(account)?;
-            Ok(())
-        })?;
-        Ok(self.store.hub_settings()?)
-    }
-
     /// Tidies the accounts' and apps' files as the hub starts, as [`Locked::tidy`] says.
     pub(crate) fn tidy(&self, now_ms: i64) -> Result<(), ApiError> {
         self.changing(now_ms, |files| {
@@ -296,46 +284,6 @@ impl GithubLogins {
                 Err(ApiError::new(ErrorCode::Conflict, message))
             }
             _ => Ok(Plan::Keep(id.clone())),
-        }
-    }
-
-    /// Refused with `Conflict`: disconnected, ended, needing signing in again, being renewed, in a form only a newer
-    /// build reads, or with no file that holds a token.
-    fn usable(&self, files: &Locked<'_, GithubLogin>, id: &GithubAccountId, now_ms: i64) -> Result<(), ApiError> {
-        let account = self.record(id)?;
-        let name = self.named(&account);
-        match self.token_of(files, &account, now_ms)? {
-            Ok(_) => Ok(()),
-            Err(Unusable::Unreadable(Some(e))) => Err(internal(format!("couldn't read {name}'s login: {e}"))),
-            Err(Unusable::Disconnected | Unusable::Ended | Unusable::Unreadable(None)) => {
-                let message = format!("{name} needs a login; renew or reconnect it first");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
-            Err(Unusable::SignInAgain) => {
-                let message = format!("{name} needs signing in with GitHub again first");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
-            Err(Unusable::Renewing) => {
-                let renewing = if account.installation.is_some() { "token" } else { "sign-in with GitHub" };
-                let message = format!("{name}'s {renewing} is being renewed; try again in a minute");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
-            Err(Unusable::Newer) => {
-                let message = format!("{name}'s login is one only a newer Roundhouse can read");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
-            Err(Unusable::GhLoggedOut(why)) => {
-                let message = format!("gh on the hub's machine has no login that works for {name} ({why})");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
-            Err(Unusable::GhOtherUser(now)) => {
-                let message = format!("gh on the hub's machine is logged in as {now} now, not {name}");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
-            Err(Unusable::GhUnread(_)) => {
-                let message = format!("the hub couldn't read gh's login for {name} lately; try again in a minute");
-                Err(ApiError::new(ErrorCode::Conflict, message))
-            }
         }
     }
 

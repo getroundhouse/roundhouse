@@ -1,4 +1,6 @@
 use protocol::attachment::{Attachment, MediaType};
+use protocol::event::EventBody;
+use protocol::fixtures::events::{first_turn, mcp, mcp_said, user_prompt};
 use protocol::fixtures::{observed, pull_requests_of_mut};
 use protocol::model::{
     CheckState, Follow, FollowUntil, OwnPullRequest, PullRequest, PullRequestNumber, PullRequestSelection, QueueState,
@@ -120,21 +122,34 @@ fn sidebar_pr_state(passed: usize, running: usize) -> OwnPullRequest {
 }
 
 pub(in crate::gallery) fn several_follows() -> TestHub {
+    let events =
+        chats::answered("Keep an eye on the nine parser PRs.", "I’ll follow each PR until its required checks pass.");
+    following(9, SessionStatus::Idle, events)
+}
+
+pub(in crate::gallery) fn calls_and_follows() -> TestHub {
+    let mut events = first_turn(user_prompt("Follow the five parser PRs until their required checks pass."), []);
+    for number in 1241..=1245 {
+        let id = format!("follow-{number}");
+        let input = serde_json::json!({ "pull_requests": [number], "until": "required_checks" });
+        events.push(mcp(&id, &id, "roundhouse", "follow_pull_requests", input));
+        events.push(mcp_said(&id, &format!("Following #{number} until its required checks pass."), false));
+    }
+    following(5, SessionStatus::Running, events)
+}
+
+fn following(count: u64, status: SessionStatus, events: Vec<EventBody>) -> TestHub {
     let prs = GithubPullRequests::default();
-    for number in 1241..=1249 {
+    for number in 1241..=1240 + count {
         prs.set(number, GithubPullRequestState::Open);
         prs.set_checks(number, 1, 0, 1);
     }
     let hub = reading_github(prs);
     let focus = sidebar(&hub);
-    let chat = hub.chat(
-        &focus,
-        SessionStatus::Idle,
-        chats::answered("Keep an eye on the nine parser PRs.", "I’ll follow each PR until its required checks pass."),
-    );
+    let chat = hub.chat(&focus, status, events);
     let project = hub.workspaces().into_iter().find(|w| w.id == focus).unwrap().project_id;
     let repo = hub.link_to_github(&project);
-    for (follow, read, reference) in follow_chats::several(&chat, &focus, &repo, 9, None) {
+    for (follow, read, reference) in follow_chats::several(&chat, &focus, &repo, count, None) {
         hub.add_wait(&follow);
         hub.observe(observed::wait_read(chat.clone(), follow.id, read));
         hub.add_reference(reference);

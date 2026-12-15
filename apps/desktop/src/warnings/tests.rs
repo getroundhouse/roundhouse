@@ -6,6 +6,7 @@ const APPROVE_AT: &str = "https://github.com/settings/connections/applications/a
 
 fn unseen(login: GithubLoginKind) -> RepositoryUnseen {
     RepositoryUnseen {
+        account: None,
         repository: GithubRepositoryName::named("railworks/roundhouse"),
         username: "ada".into(),
         login,

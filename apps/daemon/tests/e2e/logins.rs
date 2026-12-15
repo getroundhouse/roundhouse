@@ -63,7 +63,7 @@ fn asked_under_a_token(daemon: &TestDaemon) -> bool {
 /// The workspace is made through a provider, as on another provider's machine, which has no login.
 #[test]
 fn an_agent_on_another_machine_runs_under_the_login_the_hub_holds_and_its_chat_names_that_account() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     log_out(&daemon);
     let client = daemon.client();
@@ -86,7 +86,7 @@ fn an_agent_on_another_machine_runs_under_the_login_the_hub_holds_and_its_chat_n
 /// its token is but that record.
 #[test]
 fn an_agent_left_running_under_a_held_login_is_still_filed_under_it_once_the_hub_has_restarted() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     log_out(&daemon);
     let client = daemon.client();
@@ -121,7 +121,7 @@ const FILLS_GIT: &str =
 fn a_token_connected_to_the_hub_is_in_its_file_for_it_alone_once_its_used_and_the_hub_has_stopped() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(GITHUB_TOKEN, GithubAnswer::user(7, "ada", None))]));
-    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
     daemon.make_through_a_provider();
     log_out(&daemon);
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{FILLS_GIT}\n'''\n"));

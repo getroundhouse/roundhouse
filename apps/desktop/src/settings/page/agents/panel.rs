@@ -64,7 +64,7 @@ fn paste(drawing: &Drawing<'_>, panel: &Panel, closes: &Closes, window: &Window,
         let said = div().id("accounts-refused").role(Role::Alert).aria_label(refused.clone());
         said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
     });
-    look::card(look::CardKind::InPlace, look::CardWidth::Fills)
+    look::card(look::CardKind::Inset, look::CardWidth::Fills)
         .roomy()
         .heading(look::card_heading(said.title))
         .under_heading(div().text_color(colors.text_muted).child(said.lead))

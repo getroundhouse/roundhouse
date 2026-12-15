@@ -48,10 +48,7 @@ impl Unusable {
 /// terminal or an agent's output on any provider, and Git's box on any device, so it names Roundhouse and never says
 /// where. *Unconfirmed:* the words.
 pub(super) fn reason(what: &str, until: &str, to_do: &str) -> String {
-    format!(
-        "{what}. Until {until}, Roundhouse can't read pull requests, and agents on the providers it sets up can't push. \
-         {to_do}"
-    )
+    format!("{what}. Until {until}, this login can’t read pull requests or push commits. {to_do}")
 }
 
 /// That Roundhouse has no GitHub account, or, while it has accounts, that none is the default. *Unconfirmed:* the
@@ -73,11 +70,7 @@ pub(super) fn no_account(has_accounts: bool) -> String {
 
 /// The reason for a default whose username the hub doesn't know yet. *Unconfirmed:* the words.
 pub(super) fn unnamed() -> String {
-    reason(
-        "Roundhouse is asking GitHub who its default GitHub account is",
-        "GitHub has said",
-        "It asks again within a minute.",
-    )
+    reason("Roundhouse is checking the GitHub username", "GitHub has said", "It asks again within a minute.")
 }
 
 /// An app's installation is named with where it's installed, `on`, and is connected again, and renewed, with the app.
@@ -85,20 +78,18 @@ pub(super) fn lost(name: &GithubUsername, on: Option<&GithubUsername>, unusable:
     let Some(on) = on else { return lost_login(name, unusable) };
     match unusable {
         Unusable::Disconnected => reason(
-            &format!(
-                "{name}, the default account, installed on {on}, was disconnected, or the app uninstalled from {on}"
-            ),
+            &format!("{name}, installed on {on}, was disconnected, or the app uninstalled from {on}"),
             "it's connected again",
-            &format!("Install the app on {on} again and connect its installation, or choose another default."),
+            &format!("Install the app on {on} again and connect its installation, or choose another account."),
         ),
         Unusable::Renewing => reason(
             &format!(
-                "The token of {name}, the default account, installed on {on}, has ended, and Roundhouse is making \
+                "The token of {name}, installed on {on}, has ended, and Roundhouse is making \
                  another"
             ),
             "it has",
             "It tries every minute until GitHub answers. If this goes on, check the app is still on GitHub, or choose \
-             another default.",
+             another account.",
         ),
         Unusable::Ended
         | Unusable::SignInAgain
@@ -111,57 +102,49 @@ pub(super) fn lost(name: &GithubUsername, on: Option<&GithubUsername>, unusable:
 }
 
 fn lost_login(name: &GithubUsername, unusable: &Unusable) -> String {
-    let connect_again = "Connect it again, or choose another default.";
+    let connect_again = "Connect it again, or choose another account.";
     match unusable {
-        Unusable::Disconnected => {
-            reason(&format!("{name}, the default account, was disconnected"), "it's connected again", connect_again)
+        Unusable::Disconnected => reason(&format!("{name} was disconnected"), "it's connected again", connect_again),
+        Unusable::Ended => {
+            reason(&format!("The token of {name} has ended"), "it's renewed", "Renew it, or choose another account.")
         }
-        Unusable::Ended => reason(
-            &format!("The token of {name}, the default account, has ended"),
-            "it's renewed",
-            "Renew it, or choose another default.",
-        ),
         Unusable::SignInAgain => reason(
-            &format!("The sign-in of {name}, the default account, has ended"),
+            &format!("The sign-in of {name} has ended"),
             "it's signed in again",
-            "Sign in with GitHub again, or choose another default.",
+            "Sign in with GitHub again, or choose another account.",
         ),
         Unusable::Renewing => reason(
-            &format!("The token of {name}, the default account, has ended, and Roundhouse is renewing it"),
+            &format!("The token of {name} has ended, and Roundhouse is renewing it"),
             "it has",
             "It tries every minute until GitHub answers. If this goes on, sign in with GitHub again.",
         ),
         Unusable::Newer => reason(
-            &format!("The login of {name}, the default account, is one only a newer Roundhouse can read"),
+            &format!("The login of {name} is one only a newer Roundhouse can read"),
             "Roundhouse is updated or it's connected again",
-            "Update Roundhouse, connect the account again, or choose another default.",
+            "Update Roundhouse, connect the account again, or choose another account.",
         ),
-        Unusable::Unreadable(None) => reason(
-            &format!("Roundhouse can't find the token of {name}, the default account"),
-            "it's connected again",
-            connect_again,
-        ),
-        Unusable::Unreadable(Some(e)) => reason(
-            &format!("Roundhouse can't read the token of {name}, the default account ({e})"),
-            "it's connected again",
-            connect_again,
-        ),
+        Unusable::Unreadable(None) => {
+            reason(&format!("Roundhouse can't find the token of {name}"), "it's connected again", connect_again)
+        }
+        Unusable::Unreadable(Some(e)) => {
+            reason(&format!("Roundhouse can't read the token of {name} ({e})"), "it's connected again", connect_again)
+        }
         Unusable::GhLoggedOut(why) => reason(
-            &format!("{name}, the default account, is gh's login, and {why}"),
+            &format!("{name} is gh's login, and {why}"),
             &format!("gh is logged in as {name} again"),
-            "Run gh auth login, or choose another default.",
+            "Run gh auth login, or choose another account.",
         ),
         Unusable::GhOtherUser(now) => reason(
-            &format!("{name}, the default account, is gh's login on {HUB_MACHINE}, which is {now} now"),
+            &format!("{name} is gh's login on {HUB_MACHINE}, which is {now} now"),
             &format!("it's {name} again"),
-            &format!("Run gh auth switch --user {name}, connect {now}, or choose another default."),
+            &format!("Run gh auth switch --user {name}, connect {now}, or choose another account."),
         ),
         Unusable::GhUnread(why) => reason(&gh_unread(name, why.as_deref()), "it can", "It asks gh again every minute."),
     }
 }
 
 fn gh_unread(name: &GithubUsername, why: Option<&str>) -> String {
-    let unread = format!("{name}, the default account, is gh's login on {HUB_MACHINE}");
+    let unread = format!("{name} is gh's login on {HUB_MACHINE}");
     match why {
         Some(why) => format!("{unread}, which Roundhouse couldn't read lately ({why})"),
         None => format!("{unread}, which Roundhouse hasn't read yet"),

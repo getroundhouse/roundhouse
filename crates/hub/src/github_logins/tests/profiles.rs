@@ -152,7 +152,7 @@ fn an_account_whose_user_isnt_known_is_asked_at_once_and_blocks_until_then_and_i
     logins.heard_of(1001).unwrap();
 
     assert!(matches!(unnamed, DefaultCredential::Unnamed { .. }), "{unnamed:?}");
-    assert!(reason(unnamed.for_workers()).starts_with("Roundhouse is asking GitHub who"));
+    assert!(reason(unnamed.for_workers()).starts_with("Roundhouse is checking the GitHub username"));
     assert_eq!(due.iter().map(|due| due.account.as_str()).collect::<Vec<_>>(), ["g1"]);
     assert_eq!(commits_as(&sent(&logins)).as_deref(), Some("ada <7+ada@users.noreply.github.com>"));
     assert_eq!(logins.check(1002).unwrap().profiles.len(), 1, "its profile is still to be read");

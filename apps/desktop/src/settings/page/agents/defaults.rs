@@ -1,11 +1,11 @@
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::{
     Anchor, AnyElement, App, Div, IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, div, px,
 };
-use look::{Lined as _, Typeset as _};
+use look::Typeset as _;
 use protocol::model::{Account, AccountDefault, AgentDescription};
 
-use super::super::lists::{heading, list};
+use super::super::rows;
 use super::Drawing;
 use super::choosing::Choice;
 
@@ -15,20 +15,17 @@ const AUTOMATIC_SAYS: &str = "Each new chat goes to the account with the most of
 /// Room for an account's name and how much of its week is left beside it.
 const MENU_WIDTH: Pixels = px(240.0);
 
-const INTRO: &str =
-    "Choose which account new chats use across this hub. A chat stays on its account until you move it.";
-
 pub(super) fn section(drawing: &Drawing<'_>, accounts: &[&Account], window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     // Until the hub's settings have arrived, nothing says which account is any kind's default.
     let rows: Vec<Div> = drawing.defaults.map_or_else(Vec::new, |defaults| {
         drawing.agents.with_logins().map(|agent| row(drawing, defaults, agent, accounts, window, cx)).collect()
     });
-    let rows = (!rows.is_empty()).then(|| list(cx).children(rows));
+
     let error = drawing.kept.read(cx).choosing.error.as_ref().map(|said| {
         div().pt(look::Space::Medium).typeset(look::Type::Body, window).text_color(colors.error).child(said.clone())
     });
-    v_flex().child(heading("Default accounts", None, INTRO, None, window, cx)).children(rows).children(error)
+    v_flex().children(rows).children(error)
 }
 
 fn row(
@@ -56,23 +53,18 @@ fn row(
             "Renew or reconnect it. Until then, chats on it can't start, nor can new chats unless you choose another.",
         ),
         (None, _) => Some("Used only while no default account has been added."),
-        (Some(_), Some(_)) => Some("Chats already on another account stay there."),
+        (Some(_), Some(_)) => Some("New chats use this account. Existing chats keep theirs."),
         (Some(_), None) => None,
     };
-    let colors = look::colors(cx);
-    let says = says.map(|says| {
-        div()
-            .typeset(look::Type::Body, window)
-            .text_color(if blocked { colors.error } else { colors.text_muted })
-            .child(says)
-    });
-    let description = v_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(agent.name.clone()).children(says);
-    h_flex()
-        .gap(look::Space::XLarge)
-        .py(look::Space::Medium)
-        .line_under(cx)
-        .child(description)
-        .child(picker(drawing, selected, agent, accounts, label, cx))
+    let picker = picker(drawing, selected, agent, accounts, label, cx);
+    rows::preference(
+        format!("{} default", agent.name).into(),
+        says.unwrap_or_default().to_owned(),
+        picker,
+        blocked,
+        window,
+        cx,
+    )
 }
 
 fn picker(

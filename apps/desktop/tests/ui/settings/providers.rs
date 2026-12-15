@@ -1,0 +1,165 @@
+#![cfg(test)]
+
+use gpui_kit::{TestAppContext, px, size};
+use protocol::client::ClientRequest;
+use test_hub::TestHub;
+
+use super::open_settings;
+use crate::support::Ui;
+
+#[gpui_kit::test]
+fn the_open_provider_and_tab_survive_resizing_without_changing_the_hub_default(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(860.0)));
+    ui.click("settings-page-providers");
+    ui.wait("the Local settings beside the list", |ui| ui.has("test-provider") && ui.has("provider-local"));
+    assert!(!ui.has("all-connections"));
+    assert!(!ui.has("Machine sizes"));
+    ui.click("provider-remote");
+    ui.click("Machine sizes");
+    assert!(ui.bounds("provider-remote").right() < ui.bounds("add-size").left());
+    assert!(ui.view().records().providers().iter().any(|p| p.is_default && p.name.is_local()));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1040.0), px(760.0)));
+    ui.wait("the same tab on its own page", |ui| ui.has("all-connections") && ui.has("add-size"));
+    assert!(!ui.has("provider-remote"));
+    ui.click("all-connections");
+    assert!(ui.has("provider-remote"));
+    assert!(!ui.has("test-provider"));
+    ui.click("provider-remote");
+    ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(860.0)));
+    ui.wait("the list beside the remote provider", |ui| ui.has("provider-local") && ui.has("Machine sizes"));
+    assert!(!ui.has("all-connections"));
+    ui.click("provider-local");
+    assert!(!ui.has("Machine sizes"));
+}
+
+#[gpui_kit::test]
+fn changing_the_default_leaves_the_open_provider_in_view(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.pick_item("hub-default", "remote, Build Studio");
+    ui.wait("the new hub default", |ui| {
+        ui.view().records().providers().iter().any(|p| p.is_default && p.name.as_str() == "remote")
+    });
+    ui.wait("Local remains open after the hub updates", |ui| ui.has("provider-access"));
+    assert!(!ui.has("Machine sizes"));
+    ui.click("provider-remote");
+    assert!(ui.has("Machine sizes"));
+    assert!(!ui.has("provider-access"));
+}
+
+#[gpui_kit::test]
+fn a_lone_provider_opens_directly_with_add_provider_in_reach(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.click("provider-remote");
+    ui.click("remove-provider");
+    ui.click("confirm-remove-provider");
+    ui.wait("Local on its own", |ui| ui.on("add-provider") && !ui.has("hub-default") && ui.on("test-provider"));
+    assert!(!ui.has("provider-local"));
+    assert!(!ui.has("all-connections"));
+    assert!(!ui.has("Machine sizes"));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1040.0), px(760.0)));
+    ui.frame();
+    assert!(!ui.has("provider-local"));
+    assert!(ui.on("test-provider"));
+    ui.click("add-provider");
+    ui.click("confirm-add-provider");
+    ui.wait("a choice of providers", |ui| {
+        let row = ui
+            .view()
+            .records()
+            .providers()
+            .iter()
+            .find(|p| p.label() == "Microsandbox")
+            .map(|p| format!("provider-{}", p.name));
+        ui.has("provider-local") && row.is_some_and(|id| ui.has(id))
+    });
+    assert!(ui.has("hub-default"));
+}
+
+#[gpui_kit::test]
+fn removing_a_provider_leaves_a_later_selection_open(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    hub.prepare_preview_providers(&project);
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    let id = ui.view().records().providers().iter().find(|p| p.label() == "Release builds").unwrap().name.clone();
+    let row = || format!("provider-{id}");
+    ui.click(row());
+    let hold = hub.wire().hold(|r| matches!(r, ClientRequest::ChangeProvider(_)));
+    ui.click("remove-provider");
+    ui.click("keep-provider");
+    assert_eq!(hold.held(), 0);
+    assert!(ui.has(row()));
+    ui.click("remove-provider");
+    ui.click("confirm-remove-provider");
+    ui.wait("the request to remove Release builds", |_| hold.held() == 1);
+    ui.click("provider-local");
+    hold.let_go();
+    ui.wait("only Linux sandbox and Local remain", |ui| ui.on("test-provider") && !ui.has(row()));
+    assert!(ui.has("provider-remote"));
+    assert!(!ui.has("Machine sizes"));
+    assert!(ui.has("provider-access"));
+}
+
+#[gpui_kit::test]
+fn a_project_login_is_saved_before_offering_to_switch_running_workspaces(cx: &mut TestAppContext) {
+    use protocol::client::github_accounts::GithubLoginPreview;
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    hub.prepare_preview_providers(&project);
+    hub.prepare_preview_logins(&project);
+    let client = hub.connect("test").unwrap();
+    let preview = || {
+        client
+            .call(GithubLoginPreview::Project { project: project.clone(), account: Some("gh-grace".into()) })
+            .unwrap()
+            .workspaces
+    };
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click(format!("settings-page-project-{project}"));
+    ui.pick_item("project-github", "grace, Token");
+    ui.wait("the inline action", |ui| ui.on("apply-github-now"));
+    assert!(ui.on("project-github"));
+    assert_eq!(hub.projects()[0].github_account, Some("gh-grace".into()));
+    assert_eq!(hub.hub_settings().github.unwrap().account, Some("gh-ada".into()));
+    assert_eq!(preview().len(), 2);
+    ui.click("apply-github-now");
+    ui.wait("the action to go away", |ui| !ui.has("apply-github-now"));
+    assert!(preview().is_empty());
+    ui.pick_item("project-github", "Hub default, ada");
+    ui.wait("inheriting the default again", |ui| ui.on("apply-github-now"));
+    assert_eq!(hub.projects()[0].github_account, None);
+}
+
+#[gpui_kit::test]
+fn a_delayed_workspace_count_does_not_block_the_save_or_follow_the_person_to_another_page(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    hub.prepare_preview_providers(&project);
+    hub.prepare_preview_logins(&project);
+    let hold = hub.wire().hold(|r| matches!(r, ClientRequest::GithubLoginPreview(_)));
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click(format!("settings-page-project-{project}"));
+    ui.pick_item("project-github", "grace, Token");
+    ui.wait("the preview to reach the wire", |ui| hold.held() == 1 && ui.on("project-github"));
+    assert_eq!(hub.projects()[0].github_account, Some("gh-grace".into()));
+    ui.click("settings-page-providers");
+    ui.click("provider-remote");
+    hold.let_go();
+    ui.click("test-provider");
+    ui.wait("the connection test to finish", |ui| ui.has("provider-test-passed"));
+    assert!(!ui.has("provider-github"));
+    assert!(!ui.has("apply-github-now"));
+}

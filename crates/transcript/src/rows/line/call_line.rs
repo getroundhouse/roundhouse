@@ -264,9 +264,8 @@ impl RenderOnce for CallLine {
     }
 }
 
-/// The title, cut off with an ellipsis where it doesn't fit. When something follows it on its row, it takes at most
-/// most of the row, so what follows has room, and alone, the whole row.
-pub(super) fn title(title: impl IntoElement, followed: bool, line_text: &LineText) -> impl IntoElement {
+/// A title alone can use the whole row. Leave room for anything that follows it.
+pub(in crate::rows) fn title(title: impl IntoElement, followed: bool, line_text: &LineText) -> impl IntoElement {
     let title = div().id("title").overflow_hidden().text_ellipsis().child(title);
     let title = if followed { title.flex_none().max_w(relative(TITLE_BESIDE_PARTS)) } else { title.min_w_0() };
     line_text.body.set(title).test_support()

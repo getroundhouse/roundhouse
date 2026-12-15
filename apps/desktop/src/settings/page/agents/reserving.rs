@@ -31,7 +31,7 @@ const CHOICES: [(Option<Reserve>, &str); 5] = [
 const WEEK_WIDTH: Pixels = px(320.0);
 
 pub(super) struct Reserving {
-    account: AccountId,
+    pub(super) account: AccountId,
     chosen: Option<Reserve>,
     /// It goes with the panel.
     saving: Option<Task<()>>,
@@ -118,7 +118,7 @@ pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, window: &Window, c
     let (laid_out, scroll, cancel) = (drawing.kept.clone(), drawing.scroll.clone(), drawing.kept.clone());
     let closes = Closes::new(move |_, cx| cancel.update(cx, Kept::close_reserving));
     drawing.open_panel.drawn(&closes);
-    let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
+    let card = look::card(look::CardKind::Inset, look::CardWidth::Fills)
         .roomy()
         .heading(look::card_heading(format!("Reserve usage on {name}")))
         .under_heading(div().text_color(colors.text_muted).child(lead))

@@ -11,6 +11,7 @@ pub(crate) enum Fold {
     Thinking,
     Output,
     Tasks,
+    Calls,
     Earlier,
 }
 
@@ -33,7 +34,7 @@ impl Folds {
     pub(crate) fn is_open(&self, key: &ItemKey, fold: Fold) -> bool {
         self.chosen.get(&fold).and_then(|chosen| chosen.get(key)).copied().unwrap_or(match fold {
             Fold::Thinking => self.thinking_open,
-            Fold::Output | Fold::Tasks | Fold::Earlier => false,
+            Fold::Output | Fold::Tasks | Fold::Calls | Fold::Earlier => false,
         })
     }
 

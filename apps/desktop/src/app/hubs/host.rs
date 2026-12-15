@@ -5,11 +5,13 @@ use std::collections::HashMap;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, IntoElement, Render, WeakEntity, Window};
 use protocol::model::HubKey;
 
+use crate::app::settings::WindowSettings;
 use crate::app::{AppView, HubSource, PairedHub, performance, quitting};
 use crate::checkout::Checkout;
 
 pub(crate) struct Hubs {
     local: HubSource,
+    settings: WindowSettings,
     checkout: Option<Checkout>,
     pub(super) selected: Option<HubKey>,
     pub(super) views: HashMap<Option<HubKey>, Entity<AppView>>,
@@ -29,7 +31,8 @@ impl Hubs {
         quitting::new_window(cx);
         let weak = cx.weak_entity();
         cx.set_global(OpenHubs(weak));
-        let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), window, cx));
+        let pages = WindowSettings::default();
+        let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), pages.clone(), window, cx));
         Self::watch_background(&view, cx);
         Self::keep_saying_in_use(cx);
         let settings = crate::settings::get(cx);
@@ -46,7 +49,7 @@ impl Hubs {
                 }
             });
         }
-        Self { local, checkout, selected: None, views: HashMap::from([(None, view)]), intent: 0 }
+        Self { local, settings: pages, checkout, selected: None, views: HashMap::from([(None, view)]), intent: 0 }
     }
 
     pub(crate) fn active(&self) -> Entity<AppView> {
@@ -68,7 +71,6 @@ impl Hubs {
         if key == self.selected {
             return;
         }
-        let settings = self.active().read(cx).settings_open();
         look::close_every_dialog(window, cx);
         self.active().update(cx, |view, cx| {
             view.visible = false;
@@ -83,7 +85,8 @@ impl Hubs {
             .views
             .entry(key.clone())
             .or_insert_with(|| {
-                let created = cx.new(|cx| AppView::new(source, self.checkout.clone(), window, cx));
+                let created =
+                    cx.new(|cx| AppView::new(source, self.checkout.clone(), self.settings.clone(), window, cx));
                 Self::watch_background(&created, cx);
                 created
             })
@@ -92,9 +95,6 @@ impl Hubs {
         crate::settings::change(cx, |settings| settings.selected_hub = key);
         view.update(cx, |view, cx| {
             view.visible = true;
-            if settings {
-                view.open_settings(window, cx);
-            }
             view.read_on_screen(window.is_window_active(), cx);
             view.present_pending(window, cx);
             view.focus_what_shows(window, cx);

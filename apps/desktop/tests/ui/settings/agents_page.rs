@@ -42,7 +42,7 @@ fn more_than_fit() -> (TestHub, Vec<AccountId>) {
 }
 
 #[gpui_kit::test]
-fn renewing_a_login_opens_its_panel_at_its_row_in_sight(cx: &mut TestAppContext) {
+fn renewing_a_login_brings_the_editor_beside_the_list_into_view(cx: &mut TestAppContext) {
     let (hub, accounts) = more_than_fit();
     let (_hub, mut ui) = in_agents_of(cx, hub);
     let last = accounts.last().unwrap();
@@ -59,7 +59,7 @@ fn renewing_a_login_opens_its_panel_at_its_row_in_sight(cx: &mut TestAppContext)
     let shows = ui.cx.update_window(ui.handle, |_, window, _| window.find("accounts-panel-connect").visible());
     assert!(shows.unwrap(), "the whole panel shows");
     let (row, panel) = (ui.bounds(id("account", last)), ui.bounds("accounts-panel"));
-    assert!(row.top() < panel.top() && panel.bottom() <= row.bottom(), "under its row: {row:?}, {panel:?}");
+    assert!(row.right() < panel.left(), "beside the list: {row:?}, {panel:?}");
 }
 
 #[gpui_kit::test]

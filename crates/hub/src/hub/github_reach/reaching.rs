@@ -12,16 +12,14 @@ pub(super) enum PushesTo {
     Nowhere,
 }
 
-/// GitHub's answer for a linked one, and otherwise what the default says without asking, since the hub holds no token
-/// for each machine's own login. Workers send even a push to GitHub's SSH addresses through the default, so where a
-/// checkout's own pushes go doesn't change it. Returns whether it's GitHub's answer to this check.
-pub(super) async fn reach(github: &Github, pushes_to: PushesTo, default: &DefaultCredential) -> (Reach, bool) {
+/// Check the linked repository with the project's account. The hub has no token for machine logins.
+pub(super) async fn reach(github: &Github, pushes_to: PushesTo, login: &DefaultCredential) -> (Reach, bool) {
     let (repository, unlinked_for) = match pushes_to {
         PushesTo::Linked(repository) => (repository, None),
         PushesTo::Unlinked { repository, why } => (repository, Some(why)),
         PushesTo::Nowhere => return (Reach::NotOnGithub, false),
     };
-    let (credential, username, installation) = match default {
+    let (credential, username, installation) = match login {
         DefaultCredential::Account { credential, username, installation, .. } => {
             (credential, username.clone(), installation.clone())
         }
@@ -46,7 +44,7 @@ pub(super) async fn reach(github: &Github, pushes_to: PushesTo, default: &Defaul
     (reach, true)
 }
 
-/// Where no connected account can see it, nor can the default, which is one of them. Otherwise it can't be told
+/// Where no connected account can see it, nor can the project account, which is one of them. Otherwise it can't be told
 /// without asking GitHub of it.
 fn unlinked(
     repository: GithubRepositoryName,
@@ -58,7 +56,7 @@ fn unlinked(
         Some(Unlinked::NotFound { .. }) => Reach::NotFound { repository, username, installation },
         Some(Unlinked::CouldntTell { why }) => Reach::CouldntTell { repository, why },
         Some(Unlinked::NoAccount | Unlinked::Unknown) | None => {
-            let why = "the hub hasn't asked GitHub which repository it is as the default".to_owned();
+            let why = "the hub hasn't asked GitHub which repository it is as the project account".to_owned();
             Reach::CouldntTell { repository, why }
         }
     }

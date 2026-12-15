@@ -165,7 +165,7 @@ impl Microsandbox {
         let from = match worker {
             WorkerBuild::File(file) => {
                 place_worker(sandbox, file).await?;
-                format!("the worker providers.json names for {}, which should be the hub's own build,", file.target)
+                format!("the worker configured on the hub for {}, which should be the hub's own build,", file.target)
             }
             WorkerBuild::Published(published) => {
                 fetch_worker(sandbox, published, &hub).await?;
@@ -192,7 +192,26 @@ impl Provider for Microsandbox {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities { targets: vec![guest_target().into()], features: vec![Feature::Sizes, Feature::BaseImages] }
+        Capabilities {
+            targets: vec![guest_target().into()],
+            features: vec![Feature::Sizes, Feature::BaseImages, Feature::ProjectGithub],
+        }
+    }
+
+    async fn info(&self) -> Option<protocol::provider::ProviderInfo> {
+        use protocol::provider::{ProviderDetail, ProviderInfo};
+        let mut command = if cfg!(target_os = "macos") {
+            let mut read = tokio::process::Command::new("/usr/sbin/scutil");
+            read.args(["--get", "ComputerName"]);
+            read
+        } else {
+            tokio::process::Command::new("/bin/hostname")
+        };
+        let output =
+            tokio::time::timeout(Duration::from_secs(1), command.kill_on_drop(true).output()).await.ok()?.ok()?;
+        let value = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+        (output.status.success() && !value.is_empty())
+            .then(|| ProviderInfo { first: ProviderDetail { label: "Host".into(), value }, second: None })
     }
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
@@ -234,7 +253,7 @@ impl Provider for Microsandbox {
         let worker = workers.for_target(target).ok_or_else(|| {
             let why = format!(
                 "the hub gave no worker for {target}. A hub from a release gives the one its release published, and \
-                 any other the one its providers.json names under workers"
+                 a hub built from source needs a matching worker configured for that target"
             );
             ProviderError::io("starting the sandbox", io::Error::other(why))
         })?;

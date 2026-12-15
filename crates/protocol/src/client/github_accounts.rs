@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{GithubAccountId, GithubSignInId, GithubToken};
+use crate::model::{GithubAccountId, GithubSignInId, GithubToken, ProjectId, Rev, WorkspaceId};
 
 /// The hub never sends the token back. Without `id`, it makes a new account, which becomes the default if it's the
 /// first. With `id`, it renews that account's login in place, keeping it the default if it was. A token the hub holds
@@ -40,12 +40,39 @@ pub struct GithubAccountDisconnect {
     pub id: GithubAccountId,
 }
 
-/// `None` leaves no default, so the hub reads nothing of GitHub and blocks the workers it sets up GitHub for. Refused
-/// with `Conflict` when the account's login can't be used now.
+/// None clears the default for projects following it. A selected login must be usable now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GithubAccountSetDefault {
     #[serde(default)]
     pub account: Option<GithubAccountId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// With targets, apply the saved default to these workers. A different current default is a conflict.
+    pub apply_to: Vec<WorkspaceId>,
+}
+
+/// Preview exactly which running workspaces would change login. A later edit can target only
+/// those workspaces, even if another worker starts while the person decides.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "change", rename_all = "snake_case")]
+pub enum GithubLoginPreview {
+    Project { project: ProjectId, account: Option<GithubAccountId> },
+    Account { account: GithubAccountId },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct GithubLoginTargets {
+    pub workspaces: Vec<WorkspaceId>,
+}
+
+/// Save an override, or follow the hub default with None. With targets, apply the effective account
+/// only if it still matches the saved choice and the workspace still belongs to this project.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ProjectGithubSet {
+    pub project: ProjectId,
+    pub expected: Rev,
+    pub account: Option<GithubAccountId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apply_to: Vec<WorkspaceId>,
 }
 
 /// Starts signing in through GitHub's device flow, which the hub follows whether or not any client is there. Approved,

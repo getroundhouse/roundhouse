@@ -9,6 +9,69 @@ use crate::TestHub;
 
 #[expect(clippy::unwrap_used, reason = "in-memory test harness panics loudly on synthetic fixture failures")]
 impl TestHub {
+    /// A shared connection with two reusable sizes and a separate provider reserved for one project.
+    pub fn prepare_preview_providers(&self, project: &ProjectId) {
+        use protocol::client::machines::{ChangeProvider, ProviderChange};
+        use protocol::model::ProviderSettings;
+        use protocol::provider::Size;
+        let client = self.connect("provider preview").unwrap();
+        let feed = client_core::RecordsFeed::start(&client);
+        let remote = || feed.snapshot().providers().iter().find(|p| p.name.as_str() == "remote").cloned();
+        let limit = Duration::from_secs(10);
+        until(limit, "waiting for the stand-in provider", || remote().is_some());
+        let settings = ProviderSettings {
+            label: Some("Linux sandbox".into()),
+            default_size: Some("Standard".into()),
+            sizes: [
+                ("Standard".into(), Size { cpus: 4, memory_mib: 8192 }),
+                ("Large".into(), Size { cpus: 8, memory_mib: 16384 }),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        let rev = remote().unwrap().rev;
+        client
+            .call(ChangeProvider {
+                name: "remote".into(),
+                expected: Some(rev),
+                change: ProviderChange::Save { settings },
+            })
+            .unwrap();
+        until(limit, "waiting for the shared sizes", || remote().is_some_and(|p| p.rev != rev));
+        client
+            .call(ChangeProvider {
+                name: "remote".into(),
+                expected: Some(remote().unwrap().rev),
+                change: ProviderChange::MakeDefault,
+            })
+            .unwrap();
+        let settings = ProviderSettings { project: Some(project.clone()), ..Default::default() };
+        client
+            .call(ChangeProvider {
+                name: "Release builds".into(),
+                expected: None,
+                change: ProviderChange::AddMicrosandbox { settings },
+            })
+            .unwrap();
+    }
+
+    /// Two synthetic accounts and two running workspaces on the hub default for trying a login change.
+    pub fn prepare_preview_logins(&self, project: &ProjectId) {
+        let mut ada = protocol::fixtures::github_account("gh-ada");
+        ada.held_login.as_mut().unwrap().how = protocol::model::GithubLoginKind::SignIn;
+        let mut grace = protocol::fixtures::github_account("gh-grace");
+        grace.user = protocol::fixtures::github_user(8);
+        self.github().add_account(&ada);
+        self.github().add_account(&grace);
+        self.observe(protocol::fixtures::observed::username(ada.id.clone(), "ada"));
+        self.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
+        self.github().set_default(&ada.id);
+        let client = self.connect("preview").unwrap();
+        for name in ["birch", "maple"] {
+            client.workspace_create(project, Some(name.into()), None, None).unwrap();
+        }
+    }
+
     /// For a fresh project with the stand-in image provider enabled. The worker runs no commands.
     pub fn prepare_preview_images(&self, project: &ProjectId) {
         let client = self.connect("preview").unwrap();

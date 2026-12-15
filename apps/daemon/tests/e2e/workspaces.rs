@@ -198,7 +198,7 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
 /// has every station, so it takes the station with a number, and its instance and worker stay through the rename.
 #[test]
 fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id() {
-    let mut daemon = TestDaemon::start();
+    let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
     let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();

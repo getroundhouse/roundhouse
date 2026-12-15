@@ -34,7 +34,7 @@ impl Connection {
 
     /// `None` makes each machine's own login the default.
     pub fn github_account_set_default(&self, account: Option<GithubAccountId>) -> Result<HubSettings> {
-        self.call(github_accounts::GithubAccountSetDefault { account })
+        self.call(github_accounts::GithubAccountSetDefault { apply_to: Vec::new(), account })
     }
 
     /// `id` is a new one from [`new_github_sign_in_id`]. Its record says the code to type and where.
