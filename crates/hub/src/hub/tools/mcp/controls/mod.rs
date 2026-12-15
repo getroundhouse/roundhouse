@@ -1,5 +1,5 @@
-//! A change returns only the subject of the call. In particular, closing an unused
-//! chat can delete it, and its last record can still hold an unsent draft.
+//! Return the subject and when a deferred archive takes effect. Closing an unused chat can delete it,
+//! and its last record can still hold an unsent draft.
 
 mod calls;
 mod schemas;

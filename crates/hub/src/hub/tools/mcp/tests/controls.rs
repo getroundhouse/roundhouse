@@ -13,7 +13,7 @@ use super::*;
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, answering_first, the_agent_says};
 
 #[tokio::test]
-async fn every_change_refuses_self_and_a_missing_target() {
+async fn immediate_changes_refuse_self_and_a_missing_target() {
     let server = Server::new();
     for (chat, workspace, reason) in [("s", "w", "choose another"), ("absent", "absent", "This hub has no such")] {
         let chat = format!("roundhouse://chat/{chat}");

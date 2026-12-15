@@ -55,7 +55,10 @@ pub(super) fn follow_of(prompt_id: &str) -> Option<FollowId> {
 }
 
 /// The workspace's, on `conn`, while its prompt hasn't been queued.
-pub(super) fn pending_on(conn: &Connection, workspace: &WorkspaceId) -> Result<Option<PendingStart>, StoreError> {
+pub(in crate::store) fn pending_on(
+    conn: &Connection,
+    workspace: &WorkspaceId,
+) -> Result<Option<PendingStart>, StoreError> {
     let kept: Option<Option<String>> =
         conn.query_row("SELECT start FROM workspaces WHERE id = ?", [workspace.as_str()], OneValue::read).optional()?;
     Ok(kept.flatten().map(|json| serde_json::from_str(&json)).transpose()?)

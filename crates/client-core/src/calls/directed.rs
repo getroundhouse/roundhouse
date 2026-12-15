@@ -67,7 +67,15 @@ impl Recorded<'_> {
             "close_chat" => chat(input, Action::Close),
             "reopen_chat" => chat(input, Action::Reopen),
             "change_workspace" => workspace(Action::RenameWorkspace),
-            "archive_workspace" => workspace(Action::Archive),
+            "archive_workspace" => {
+                // A deferred archive returns a sentence in text and an after_turn field in structured content.
+                // Only a completed archive has the workspace receipt alone.
+                let receipt: serde_json::Value = serde_json::from_str(answer?).ok()?;
+                if receipt.get("after_turn").is_some() || receipt.get("workspace")? != input.get("workspace")? {
+                    return None;
+                }
+                workspace(Action::Archive)
+            }
             "restore_workspace" => workspace(Action::Restore),
             _ => None,
         }

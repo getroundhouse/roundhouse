@@ -3,6 +3,7 @@ use protocol::mcp::{Answer, CAPABILITIES_KEY, Headers, LEGACY, Reply, Said, TASK
 
 use super::roundhouse::Tool;
 use super::*;
+mod archive_after_turn;
 mod chats;
 mod control_retries;
 mod controls;

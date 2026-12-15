@@ -40,7 +40,8 @@ pub(super) async fn replay(
         Saved::Unconfirmed(pending) => {
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
-        Saved::NeedsForce(_)
+        Saved::ArchiveAfterTurn(_)
+        | Saved::NeedsForce(_)
         | Saved::Follow(_)
         | Saved::FollowedChat(..)
         | Saved::FollowedMessage(..)

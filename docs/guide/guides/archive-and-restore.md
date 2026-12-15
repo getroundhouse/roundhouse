@@ -15,6 +15,18 @@ Any of these archives a workspace:
 
 The row says `Archiving…` until it has gone. If it was the workspace showing, the window then shows the first one in the same project, or with none left there, the one at the top of the sidebar.
 
+## Ask the agent to archive its workspace
+
+```prompt
+Archive this workspace when the pull request merges.
+```
+
+The agent can [follow the pull request](take-a-pull-request-to-merge.md#let-the-agent-wait-for-you) until it merges, then ask Roundhouse to archive the workspace. Roundhouse saves the agent's final reply first.
+
+Sending or queuing another prompt before the turn ends cancels the request. Roundhouse also cancels it if you stop the turn or the turn fails.
+
+If another chat is working, a terminal is open, work is pending or archiving would lose changes, the workspace stays open. The chat tells you why. The agent can't force the archive.
+
 ## What it keeps, and what goes
 
 | | |

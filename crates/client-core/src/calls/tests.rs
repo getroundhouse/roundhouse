@@ -253,7 +253,7 @@ fn only_successful_roundhouse_changes_get_a_past_tense_line() {
     use super::Action;
     use crate::follows::Subject;
 
-    let action = |server: &str, tool: &str, input, success| {
+    let action = |server: &str, tool: &str, input, success: Option<&str>| {
         let call = Call::Mcp { server: server.into(), tool: tool.into(), input };
         Recorded::Typed(&call).directed(success)
     };
@@ -263,7 +263,18 @@ fn only_successful_roundhouse_changes_get_a_past_tense_line() {
     assert_eq!(action("another", "archive_workspace", workspace.clone(), success), None);
     assert_eq!(action("roundhouse", "close_chat", workspace.clone(), success), None);
     assert_eq!(
-        action("roundhouse", "archive_workspace", workspace, success),
+        action(
+            "roundhouse",
+            "archive_workspace",
+            workspace.clone(),
+            Some("This workspace will be archived automatically when you finish this turn.")
+        ),
+        None
+    );
+    let later = json!({"workspace": workspace["workspace"], "after_turn": "After this turn."});
+    assert_eq!(action("roundhouse", "archive_workspace", workspace.clone(), Some(&later.to_string())), None);
+    assert_eq!(
+        action("roundhouse", "archive_workspace", workspace.clone(), Some(&workspace.to_string())),
         Some((Subject::Workspace("parser".into()), Action::Archive))
     );
     let mut chat = json!({"chat":"roundhouse://chat/review","title":"Check"});

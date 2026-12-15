@@ -8,6 +8,7 @@ pub use files::FilesLetGo;
 pub(super) use files::let_go_of_taken_out_on;
 mod pending;
 pub use pending::PendingStart;
+pub(super) use pending::pending_on;
 mod recording;
 pub use recording::StartRecorded;
 mod sending;

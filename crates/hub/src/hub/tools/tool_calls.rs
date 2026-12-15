@@ -103,6 +103,7 @@ impl Hub {
             }
             Saved::Comment(_)
             | Saved::Unconfirmed(_)
+            | Saved::ArchiveAfterTurn(_)
             | Saved::NeedsForce(_)
             | Saved::Deleted
             | Saved::Project(_)

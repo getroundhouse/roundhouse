@@ -2,7 +2,7 @@ use protocol::capability::approvals::ModeChoice;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::link::Link;
-use protocol::model::{ModelName, Session, StoppedBy, Title, Workspace, WorkspaceStatus};
+use protocol::model::{ModelName, Session, StoppedBy, Title, Workspace, WorkspaceId, WorkspaceStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -64,6 +64,11 @@ impl Control {
         match saved {
             Ok(Saved::Session(id)) => Called::record(json!({"chat":Link::Session(id).to_string()})),
             Ok(Saved::Workspace(id)) => Called::record(json!({"workspace":Link::Workspace(id).to_string()})),
+            Ok(Saved::ArchiveAfterTurn(id)) => {
+                let text = "This workspace will be archived automatically when you finish this turn.";
+                let record = json!({"workspace":Link::Workspace(id).to_string(), "after_turn":text});
+                Called { text: text.to_owned(), ..Called::record(record) }
+            }
             Ok(Saved::NeedsForce(message)) => Called::error("needs_force", message),
             Ok(Saved::Unconfirmed(pending)) => Called::error("unconfirmed", pending.message()),
             Ok(_) => messages::answer(Err(internal("wrong receipt for a chat or workspace change"))),
@@ -77,17 +82,13 @@ impl Request {
         let hub = caller.hub;
         match self {
             Self::ChangeWorkspace { workspace: link, title } => {
-                let target = ReadyWorkspace::new(workspace(caller, &link).await?)?;
+                let target = ReadyWorkspace::new(other_workspace(caller, &link).await?)?;
                 let renamed = op.run(hub.workspace_rename(target.id().clone(), &title)).await?;
                 Ok(Saved::Workspace(renamed.id))
             }
-            Self::ArchiveWorkspace { workspace: link, force } => {
-                let target = ReadyWorkspace::new(workspace(caller, &link).await?)?;
-                let id = target.into_workspace().id;
-                external(hub, op, Saved::Workspace(id.clone()), Box::pin(hub.workspace_archive(id, force))).await
-            }
+            Self::ArchiveWorkspace { workspace, force } => archive(caller, op, workspace_id(&workspace)?, force).await,
             Self::RestoreWorkspace { workspace: link } => {
-                let target = workspace(caller, &link).await?;
+                let target = other_workspace(caller, &link).await?;
                 if target.status != WorkspaceStatus::Archived {
                     return Err(ApiError::new(ErrorCode::Conflict, "that workspace isn't archived"));
                 }
@@ -133,14 +134,32 @@ impl Request {
     }
 }
 
+async fn archive(caller: &Caller<'_>, op: Operation, id: WorkspaceId, force: bool) -> Result<Saved, ApiError> {
+    let hub = caller.hub;
+    let own = &caller.session.workspace_id;
+    if &id == own {
+        if force {
+            return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace to use force"));
+        }
+        return hub.request_archive(caller.session, op).await;
+    }
+    ReadyWorkspace::new(hub.target_workspace(&id).await?)?;
+    external(hub, op, Saved::Workspace(id.clone()), Box::pin(hub.workspace_archive(id, force))).await
+}
+
 async fn open_chat(caller: &Caller<'_>, link: &str) -> Result<Session, ApiError> {
     messages::target(caller, &messages::chat_link(link)?).await
 }
 
-async fn workspace(caller: &Caller<'_>, link: &str) -> Result<Workspace, ApiError> {
+fn workspace_id(link: &str) -> Result<WorkspaceId, ApiError> {
     let Ok(Link::Workspace(id)) = link.parse() else {
         return Err(ApiError::new(ErrorCode::InvalidRequest, "give a workspace link from list_workspaces"));
     };
+    Ok(id)
+}
+
+async fn other_workspace(caller: &Caller<'_>, link: &str) -> Result<Workspace, ApiError> {
+    let id = workspace_id(link)?;
     let own = &caller.session.workspace_id;
     if &id == own {
         return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace"));

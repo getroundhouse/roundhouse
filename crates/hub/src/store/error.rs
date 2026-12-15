@@ -28,6 +28,8 @@ pub enum StoreError {
     /// The hub's draft was typed later, and stays, as `SessionDraft` says.
     #[error("the chat's draft was changed after this was typed, and that change is kept")]
     TypedEarlier,
+    #[error("{0}")]
+    ArchiveBlocked(&'static str),
 }
 
 impl From<serde_json::Error> for StoreError {
@@ -60,7 +62,7 @@ impl From<StoreError> for ApiError {
         let message = error_chain(&failure);
         match failure {
             StoreError::NotFound { .. } => ApiError::new(ErrorCode::NotFound, message),
-            StoreError::TypedEarlier => ApiError::new(ErrorCode::Conflict, message),
+            StoreError::TypedEarlier | StoreError::ArchiveBlocked(_) => ApiError::new(ErrorCode::Conflict, message),
             StoreError::TooNew { .. }
             | StoreError::TooOld { .. }
             | StoreError::Backup { .. }
