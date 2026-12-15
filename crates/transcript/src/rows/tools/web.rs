@@ -134,7 +134,7 @@ fn pages(results: &Results, toggle: &Toggle, window: &Window, cx: &App) -> Optio
 
 fn results(answer: Option<&Answer>) -> Option<Results<'_>> {
     let answer = answer?;
-    Some(Results::of(answer.success()?, &answer.output))
+    Some(Results::of(answer.success()?, answer.output()))
 }
 
 fn link_row(id: ElementId, link: &Link, marks: &Marks, area: &ElementId, line_text: &LineText, cx: &App) -> AnyElement {

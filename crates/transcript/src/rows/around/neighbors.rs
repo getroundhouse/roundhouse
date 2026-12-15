@@ -273,7 +273,7 @@ impl BlockAround {
             ContentBlock::Call { .. } if matches!(group, Some((_, false))) => (Reply::Nothing, None, None, None),
             ContentBlock::Call { id, .. } => {
                 let recorded = Recorded::of(block);
-                let reply = Reply::to(log, m, seq, id);
+                let reply = Reply::to(log, m, seq, id, &key);
                 let target = recorded.and_then(|call| call.directed(reply.result().and_then(Answer::success)));
                 directed = match target {
                     Some((subject, action)) => m
@@ -286,7 +286,7 @@ impl BlockAround {
                 let names = recorded.and_then(|call| Names::read(m, call));
                 (reply, subagent, names, m.proposals.get(id).cloned())
             }
-            ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m), None, None, None),
+            ContentBlock::CallResult { .. } if !with_call => (Reply::of(block, m, seq, &key), None, None, None),
             ContentBlock::CallResult { .. }
             | ContentBlock::Text { .. }
             | ContentBlock::Thinking { .. }

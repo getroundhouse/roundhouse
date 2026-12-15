@@ -27,6 +27,7 @@ pub(crate) struct Model {
     /// What the agent's kind can do, unless the run says otherwise. `None` as for `agent`.
     pub kind_claims: Option<protocol::capability::Capabilities>,
     pub folds: Folds,
+    pub(crate) outputs: crate::rows::Outputs,
     pub groups: Groups,
     /// From the first time a row drew each.
     pub pictures: HashMap<AttachmentId, Loaded>,
@@ -82,6 +83,7 @@ impl Model {
             claims: None,
             kind_claims: None,
             folds: Folds::default(),
+            outputs: crate::rows::Outputs::default(),
             groups: Groups::default(),
             pictures: HashMap::new(),
             at_work,

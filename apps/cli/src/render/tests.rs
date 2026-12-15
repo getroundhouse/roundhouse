@@ -2,7 +2,7 @@ use client_core::calls::{Recorded, Returned};
 use client_core::records::Snapshot;
 use client_core::tool_servers::ToolServerNames;
 use protocol::capability::calls::call::{Read, Search, Shows};
-use protocol::capability::calls::output::Ended;
+use protocol::capability::calls::output::{Ended, McpContent};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{
     Again, AgentTask, ContentBlock, Denied, EndedTask, FailureKind, RequestFailure, TaskKind, TaskOutcome, TaskTool,
@@ -142,6 +142,15 @@ fn only_a_roundhouse_call_names_the_destination_chat() {
 
 fn printed(block: &ContentBlock) -> Vec<String> {
     came_back(&Returned::of(block).expect("a result"))
+}
+
+#[test]
+fn an_mcp_result_prints_both_fields_even_when_they_agree() {
+    let content = vec![McpContent::Text { text: r#"{"platform":4}"#.into() }];
+    let output = CallOutput::Mcp { content, structured: Some(json!({"platform": 4})), summary: None };
+    let block = fixtures::typed_result("c", output, false);
+
+    assert_eq!(printed(&block), [r#"tool result: {"platform":4}"#, "  {", r#"    "platform": 4"#, "  }"]);
 }
 
 #[test]

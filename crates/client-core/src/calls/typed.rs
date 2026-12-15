@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use protocol::capability::calls::call::{CellEdit, CommandPart, FilePatch, NotebookEdit, Patch, PatchChange};
-use protocol::capability::calls::output::{FileOutcome, Found, McpContent};
+use protocol::capability::calls::output::{FileOutcome, Found};
 use protocol::capability::calls::{Call, CallKind, CallOutput};
 
 use super::agent::Agent;
@@ -267,20 +267,7 @@ pub fn output(output: &CallOutput) -> String {
         CallOutput::Paths(paths) => paths.paths.join("\n"),
         CallOutput::Changed { files } => files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>().join("\n"),
         // A summary is said as the call's line, not again under it.
-        CallOutput::Mcp { content, structured, summary: _ } => {
-            let mut texts: Vec<String> = content
-                .iter()
-                .filter_map(|c| match c {
-                    McpContent::Text { text } => Some(text.clone()),
-                    McpContent::Resource { uri, text } => Some(text.clone().unwrap_or_else(|| uri.clone())),
-                    McpContent::Image { .. } | McpContent::Other { .. } | McpContent::Unknown => None,
-                })
-                .collect();
-            if let Some(value) = structured {
-                texts.push(serde_json::to_string_pretty(value).unwrap_or_default());
-            }
-            texts.join("\n")
-        }
+        CallOutput::Mcp { content, structured, summary: _ } => super::mcp::plain(content, structured.as_ref()),
         // An image says what it was made from, if it's one the agent made.
         CallOutput::Image { prompt, .. } => prompt.clone().unwrap_or_default(),
         CallOutput::Encrypted | CallOutput::Backgrounded { .. } => String::new(),

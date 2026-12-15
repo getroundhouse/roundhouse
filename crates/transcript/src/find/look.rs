@@ -29,6 +29,9 @@ pub(crate) enum Part {
     Command,
     Input,
     Output,
+    McpText(u32),
+    Original,
+    Structured,
     /// All of what went wrong, under a call's line.
     Error,
     /// What the person said as they denied a call.
@@ -80,7 +83,10 @@ impl Part {
             Part::Label => "label",
             Part::Command => "command",
             Part::Input => "input",
-            Part::Output => "output",
+            Part::Output | Part::McpText(0) => "output",
+            Part::Original => "original",
+            Part::McpText(n) => return Cow::Owned(format!("mcp-text-{n}")),
+            Part::Structured => "structured",
             Part::Error => "error",
             Part::Said => "said",
             Part::File => "file",

@@ -350,3 +350,40 @@ fn a_compaction_isn_t_found() {
 
     assert_eq!(count(&log, "parser", 0), 0, "what it kept or the summary it opens to");
 }
+
+fn mcp_result(text: &str, data: Value) -> EventBody {
+    let content = vec![protocol::capability::calls::output::McpContent::Text { text: text.into() }];
+    let output = CallOutput::Mcp { content, structured: Some(data), summary: None };
+    came_back(typed_result("get", output, false))
+}
+
+#[test]
+fn find_counts_matching_mcp_fields_once_in_the_chosen_format() {
+    let call = protocol::fixtures::events::mcp("msg", "get", "timetable", "station", json!({}));
+    let result = mcp_result(r#"{"platform":4,"station":"Park"}"#, json!({"station":"Park","platform":4}));
+    let log = log([event(Seq::new(1), call), event(Seq::new(2), result)]);
+    let mut model = Model::default();
+    let find = |model: &Model, text| of_row(&log, model, &Needle::new(text).unwrap(), 0);
+
+    assert_eq!(count(&log, "Park", 0), 1);
+    let hit = find(&model, r#""platform": 4"#).pop().unwrap();
+    assert_eq!(hit.id.1, Part::Structured);
+    assert!(find(&model, r#""platform":4"#).is_empty());
+
+    model.folds.choose(hit.id.0, Fold::Structured, false);
+    let hit = find(&model, r#""platform":4"#).pop().unwrap();
+    assert_eq!(hit.id.1, Part::Original);
+    assert_eq!(hit.opens, [(hit.id.0, Fold::Output)]);
+    assert!(find(&model, r#""platform": 4"#).is_empty());
+}
+
+#[test]
+fn find_reveals_both_levels_of_an_mcp_result_drawn_on_its_own() {
+    let result = mcp_result("Showing two stations.", json!({"stations":["Park", "Siding"]}));
+    let log = log([event(Seq::new(1), result)]);
+    let hit = of_row(&log, &Model::default(), &Needle::new("Park").unwrap(), 0).pop().unwrap();
+
+    assert_eq!(hit.id.1, Part::Structured);
+    assert_eq!(hit.opens, [(hit.id.0.clone(), Fold::Output), (hit.id.0, Fold::Structured)]);
+    assert_eq!(count(&log, "Showing two", 0), 1);
+}

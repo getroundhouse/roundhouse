@@ -4,6 +4,7 @@
 mod failures;
 mod heard;
 mod nearby;
+mod outputs;
 mod reply;
 mod settled;
 mod subagent;
@@ -11,6 +12,7 @@ mod subagent;
 pub(crate) use failures::redrawn_with;
 pub(super) use failures::{Started, Tries, Try};
 pub(super) use heard::Heard;
+pub(crate) use outputs::Outputs;
 pub(super) use reply::{Answer, Outcome, Reply};
 pub(super) use settled::{AnswerTo, Settled};
 pub(super) use subagent::{Names, Subagent};

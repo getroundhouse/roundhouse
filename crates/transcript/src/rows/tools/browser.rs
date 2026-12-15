@@ -31,5 +31,5 @@ pub(super) fn shown(browser: &Browser, input: &Value, answer: Option<&Answer>, k
 }
 
 fn said(browser: &Browser, answer: Option<&Answer>) -> String {
-    browser.line(answer.map(|answer| answer.output.as_ref()))
+    browser.line(answer.map(Answer::output))
 }

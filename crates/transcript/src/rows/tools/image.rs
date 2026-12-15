@@ -62,7 +62,7 @@ pub(super) fn shown(made: &GenerateImage, answer: Option<&Answer>, key: &ItemKey
 
 fn asked<'a>(made: &'a GenerateImage, answer: Option<&'a Answer>) -> Option<&'a str> {
     let returned = answer.and_then(|answer| {
-        let CallOutput::Image { prompt, .. } = &*answer.output else { return None };
+        let CallOutput::Image { prompt, .. } = answer.output() else { return None };
         prompt.as_deref()
     });
     returned.or(Some(made.prompt.as_str())).filter(|asked| !asked.trim().is_empty())

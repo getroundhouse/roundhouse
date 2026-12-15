@@ -151,7 +151,9 @@ fn a_typed_result_answers_as_fully_as_any_other() {
     let beside = protocol::fixtures::with_images(done, vec![protocol::fixtures::image("i")]);
     let backgrounded = Ended::Backgrounded { task: "t".into() };
     let answer = |block: &ContentBlock| {
-        Reply::of(block, &m).result().map(|answer| (answer.images.len(), answer.encrypted, answer.in_the_background()))
+        Reply::of(block, &m, Seq::new(1), &ItemKey::Call("c".into()))
+            .result()
+            .map(|answer| (answer.images.len(), answer.encrypted, answer.in_the_background()))
     };
 
     assert_eq!(answer(&beside), Some((1, false, false)));
@@ -318,7 +320,7 @@ fn a_failed_result_says_how_its_command_exited() {
     let output = protocol::fixtures::command_output("no rule to make it", Some(2), Ended::Exited);
     let block = protocol::fixtures::typed_result("c", output, true);
 
-    let reply = Reply::of(&block, &Model::default());
+    let reply = Reply::of(&block, &Model::default(), Seq::new(1), &ItemKey::Call("c".into()));
     let failure = reply.result().and_then(Answer::failure).unwrap();
     assert_eq!((failure.label().as_str(), failure.output), ("Exit 2", "no rule to make it"));
 }
@@ -330,7 +332,7 @@ fn only_a_change_to_a_file_that_was_there_has_lines_to_count() {
         let path = "signal.rs".to_string();
         let file = FileOutcome { path, change: Some(change), moved_to: None, diagnostics: Vec::new() };
         let block = protocol::fixtures::typed_result("w", CallOutput::Changed { files: vec![file] }, false);
-        Reply::of(&block, &Model::default())
+        Reply::of(&block, &Model::default(), Seq::new(1), &ItemKey::Call("c".into()))
     };
     let added = HunkLine { mark: LineMark::Added, text: "fn clear() {}".into() };
     let hunk = Hunk { old_start: 1, new_start: 1, lines: vec![added] };

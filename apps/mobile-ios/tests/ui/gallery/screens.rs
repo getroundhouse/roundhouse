@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use spec_screens::repeated_calls;
+use spec_screens::{mcp_output, repeated_calls};
 use test_hub::TestHub;
 
 use super::worlds;
@@ -162,6 +162,16 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("steps-toggle")],
     },
     Screen { name: "question", hub: Hub::Holds(worlds::asking), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen {
+        name: "tool-mcp-matching",
+        hub: Hub::Holds(worlds::mcp_workspace),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap(mcp_output::CALL)],
+    },
+    Screen {
+        name: "tool-mcp-different",
+        hub: Hub::Holds(worlds::mcp_stations),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap(mcp_output::CALL)],
+    },
     Screen {
         name: "tool-repeated",
         hub: Hub::Holds(worlds::repeated_calls),

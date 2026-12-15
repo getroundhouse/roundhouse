@@ -2,11 +2,14 @@
 //! line table and about 50 lines of text.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size,
-    Style, TextAlign, TextRun, Window, font, point, px, relative, size,
+    App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, Hsla, IndentAdjustment, InspectorElementId,
+    LayoutId, LineFragment, Pixels, SharedString, Size, Style, TextAlign, TextRun, Window, font, point, px, relative,
+    size,
 };
 
 use crate::find::Marks;
@@ -75,10 +78,27 @@ impl LogText {
         Self { text: SharedString::from(text.to_string()), lines: Arc::new(lines) }
     }
 
+    /// A compact JSON value can occupy just one line. Keep soft breaks as offsets into the original so Find
+    /// can still match across a break.
+    fn wrapped(&self, width: Pixels, family: SharedString, window: &Window) -> Self {
+        let mut wrapper = window.text_system().line_wrapper(font(family), look::Type::Code.size(window));
+        let mut lines = Vec::new();
+        for (i, start) in self.lines.iter().copied().enumerate() {
+            lines.push(start);
+            let (_, end) = self.span(i);
+            let line = &self.text[start as usize..end];
+            let fragments = [LineFragment::text(line)];
+            let breaks = wrapper.wrap_line(&fragments, width, IndentAdjustment::NoIndent);
+            lines.extend(breaks.map(|at| start.saturating_add(u32::try_from(at.ix).unwrap_or(u32::MAX))));
+        }
+        Self { text: self.text.clone(), lines: Arc::new(lines) }
+    }
+
     fn span(&self, index: usize) -> (usize, usize) {
         let start = self.lines[index] as usize;
-        let end = self.lines.get(index + 1).map_or(self.text.len(), |next| *next as usize - 1);
-        (start, start + cut(&self.text[start..end]).len())
+        let end = self.lines.get(index + 1).map_or(self.text.len(), |next| *next as usize);
+        let line = &self.text[start..end];
+        (start, start + line.strip_suffix('\n').unwrap_or(line).len())
     }
 
     #[cfg(test)]
@@ -88,8 +108,34 @@ impl LogText {
     }
 }
 
+/// A long result can stay on screen for many frames while it scrolls. Keep the breaks with its element.
+#[derive(Clone, Default)]
+pub(crate) struct Wrapping(Rc<RefCell<Option<Wrapped>>>);
+
+struct Wrapped {
+    width: Pixels,
+    family: SharedString,
+    log: LogText,
+}
+
+impl Wrapping {
+    fn at(&self, width: Pixels, family: &SharedString, raw: &LogText, window: &Window) -> LogText {
+        if let Some(last) = self.0.borrow().as_ref()
+            && last.width == width
+            && last.family == *family
+            && last.log.text == raw.text
+        {
+            return last.log.clone();
+        }
+        let log = raw.wrapped(width, family.clone(), window);
+        self.0.replace(Some(Wrapped { width, family: family.clone(), log: log.clone() }));
+        log
+    }
+}
+
 pub(crate) struct LogBlock {
     pub log: LogText,
+    pub wrap: bool,
     pub color: Hsla,
     pub font: SharedString,
     pub marks: Marks,
@@ -98,10 +144,10 @@ pub(crate) struct LogBlock {
 
 impl Element for LogBlock {
     type PrepaintState = ();
-    type RequestLayoutState = ();
+    type RequestLayoutState = Option<Wrapping>;
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.wrap.then(|| ElementId::from("wrapped-output"))
     }
 
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
@@ -110,25 +156,46 @@ impl Element for LogBlock {
 
     fn request_layout(
         &mut self,
-        _: Option<&GlobalElementId>,
+        id: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         window: &mut Window,
         cx: &mut App,
-    ) -> (LayoutId, ()) {
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        if let Some(id) = id {
+            let measured = window.with_element_state(id, |state: Option<Wrapping>, _| {
+                let wrapping = state.unwrap_or_default();
+                (wrapping.clone(), wrapping)
+            });
+            let (last, log, family) = (measured.clone(), self.log.clone(), self.font.clone());
+            let mut style = Style::default();
+            style.size.width = relative(1.0).into();
+            let layout = window.request_measured_layout(style, move |known, available, window, _| {
+                let width = known.width.unwrap_or(match available.width {
+                    AvailableSpace::Definite(width) => width,
+                    AvailableSpace::MinContent | AvailableSpace::MaxContent => Pixels::MAX,
+                });
+                let wrapped = last.at(width, &family, &log, window);
+                size(width, line_top(wrapped.lines.len(), window))
+            });
+            return (layout, Some(measured));
+        }
         let height = line_top(self.log.lines.len(), window);
         let style = Style { size: Size { width: relative(1.0).into(), height: height.into() }, ..Default::default() };
-        (window.request_layout(style, None, cx), ())
+        (window.request_layout(style, None, cx), None)
     }
 
     fn prepaint(
         &mut self,
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        (): &mut (),
-        _: &mut Window,
+        bounds: Bounds<Pixels>,
+        measured: &mut Self::RequestLayoutState,
+        window: &mut Window,
         _: &mut App,
     ) {
+        if let Some(measured) = measured {
+            self.log = measured.at(bounds.size.width, &self.font, &self.log, window);
+        }
     }
 
     fn paint(
@@ -136,7 +203,7 @@ impl Element for LogBlock {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        (): &mut (),
+        _: &mut Self::RequestLayoutState,
         (): &mut (),
         window: &mut Window,
         cx: &mut App,
@@ -148,6 +215,7 @@ impl Element for LogBlock {
         let first = line_at(top / line_height(window));
         let last = line_at((bottom / line_height(window)).ceil()).min(self.log.lines.len());
         let font = font(self.font.clone());
+        let font_size = if self.wrap { look::Type::Code.size(window) } else { px(12.0) };
         for line in first..last {
             let (start, end) = self.log.span(line);
             let raw = &self.log.text[start..end];
@@ -163,7 +231,7 @@ impl Element for LogBlock {
                 underline: None,
                 strikethrough: None,
             };
-            let shaped = window.text_system().shape_line(text, px(12.0), &[run], None);
+            let shaped = window.text_system().shape_line(text, font_size, &[run], None);
             let origin = point(bounds.left(), bounds.top() + line_top(line, window));
             for (range, color) in self.marks.within(start, end).backgrounds() {
                 let (from, to) =
@@ -206,7 +274,7 @@ mod tests {
     #[test]
     fn a_very_long_line_is_cut_on_a_character_boundary() {
         let text = "é".repeat(MAX_LINE_BYTES);
-        let log = LogText::new(&text);
+        let log = LogText::new(&shown(&text));
         let line = log.line(0);
         assert!(line.len() <= MAX_LINE_BYTES);
         assert!(line.ends_with('é'));
