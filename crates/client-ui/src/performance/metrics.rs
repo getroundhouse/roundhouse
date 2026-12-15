@@ -24,7 +24,7 @@ pub(super) struct Sample {
 
 #[derive(Default)]
 pub(super) struct History {
-    samples: VecDeque<Sample>,
+    samples: VecDeque<(Instant, Sample)>,
     first_round: Option<u64>,
 }
 
@@ -49,13 +49,21 @@ fn column(now: Instant, at: Instant) -> Option<usize> {
 }
 
 impl History {
-    pub(super) fn push(&mut self, sample: Sample) {
+    /// Returns the next sampling deadline. Keep the column boundaries fixed from the first sample so a late
+    /// reading can't open a gap that moves on every redraw. Rates still use the actual time of each read.
+    pub(super) fn push(&mut self, sample: Sample) -> Instant {
+        let period = SPAN / u32::from(COLUMNS);
+        let last = self.samples.back().map_or(sample.at, |(start, _)| *start);
+        let late = sample.at.duration_since(last).as_nanos() % period.as_nanos();
+        let offset = Duration::from_nanos(u64::try_from(late).unwrap_or_default());
+        let start = sample.at.checked_sub(offset).unwrap_or(last);
         self.first_round.get_or_insert(sample.round.max(1));
         // Keep the preceding counter reading for the first visible interval.
-        while self.samples.get(1).is_some_and(|s| sample.at.duration_since(s.at) >= SPAN) {
+        while self.samples.get(1).is_some_and(|(at, _)| start.duration_since(*at) >= SPAN) {
             self.samples.pop_front();
         }
-        self.samples.push_back(sample);
+        self.samples.push_back((start, sample));
+        start + period
     }
 
     pub(super) fn snapshot(&self, frames: Plot, calls: &[Completed], now: Instant) -> Snapshot {
@@ -64,9 +72,9 @@ impl History {
         let mut pairs = 0_u32;
         let (mut lost, mut sent) = (0_u64, 0_u64);
         let mut previous: Option<&Sample> = None;
-        for sample in &self.samples {
+        for (start, sample) in &self.samples {
             let before = previous.replace(sample);
-            let Some(i) = column(now, sample.at) else { continue };
+            let Some(i) = column(now, *start) else { continue };
             let mut reading = Reading { pending: sample.pending, ..Reading::default() };
             if let Some(net) = sample.network {
                 reading.path = net.path;
@@ -96,7 +104,7 @@ impl History {
             }
             readings[i] = Some(reading);
         }
-        let reconnects = self.samples.back().map_or(0, |s| s.round.saturating_sub(self.first_round.unwrap_or(0)));
+        let reconnects = self.samples.back().map_or(0, |(_, s)| s.round.saturating_sub(self.first_round.unwrap_or(0)));
         #[expect(clippy::cast_precision_loss, reason = "Only tenths of a percent are displayed.")]
         let percent = if sent > 0 { Some(100.0 * lost as f64 / sent as f64) } else { None };
         let mut result = Snapshot {
@@ -155,6 +163,29 @@ mod tests {
     }
 
     #[test]
+    fn late_samples_leave_no_moving_gaps_between_network_readings_as_the_window_redraws() {
+        let mut history = History::default();
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        let mut network = Network { path: Some(Path::DirectV4), rtt: Some(ms(25)), ..Network::default() };
+        for i in 0..=49 {
+            let at = start + ms(i * 101);
+            network.received = i * 101;
+            let next = history.push(Sample { at, round: 1, network: Some(network), pending: Pending::default() });
+            assert_eq!(next, start + ms((i + 1) * 100));
+        }
+
+        for offset in 0..100 {
+            let plot = history.snapshot(frames(), &[], start + ms(49 * 101 + offset));
+            for (i, reading) in plot.readings[1..49].iter().enumerate() {
+                let reading = reading.unwrap_or_else(|| panic!("gap at column {} after {offset} ms", i + 1));
+                assert_eq!(reading.rtt, network.rtt);
+                assert_eq!(reading.down.map(f32::round), Some(1000.0));
+            }
+        }
+    }
+
+    #[test]
     fn rates_use_the_time_between_reads_and_never_bridge_a_reconnect() {
         let mut history = History::default();
         let start = Instant::now();
@@ -170,8 +201,10 @@ mod tests {
         net.rtt = Some(ms(31));
         sample.network = Some(net);
         sample.at += ms(250);
-        history.push(sample);
+        let deadline = history.push(sample);
+        assert_eq!(deadline, start + ms(300));
         let plot = history.snapshot(frames(), &[], sample.at);
+        assert!(plot.readings[48].is_none());
         let reading = plot.reading(None);
         assert_eq!((reading.down, reading.up), (Some(4800.0), Some(1200.0)));
         assert_eq!(plot.loss, Some(2.0));
@@ -189,6 +222,7 @@ mod tests {
         assert_eq!(plot.reconnects, 1);
         assert_eq!(plot.reading(None).down, None);
         assert_eq!(plot.reading(Some(48)).path, None);
+        assert_eq!(plot.reading(Some(48)).rtt, None);
         assert_eq!(plot.reading(Some(47)).rtt, Some(ms(31)));
         assert_eq!(plot.variation, Some(ms(6)));
         assert_eq!(history.snapshot(frames(), &[], sample.at + SPAN).reading(None).path, None);

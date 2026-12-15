@@ -21,6 +21,6 @@ pub fn setting(window: &Window, cx: &App, open: impl Fn(&ClickEvent, &mut Window
         .child("Developer")
         .child(div().w_full().corners(Corner::Card).bg(colors.inset).text_color(colors.text).child(action))
         .child("Watch frame times, network traffic and requests.")
-        .child("Double-tap with four fingers to show stats anywhere in Roundhouse.")
+        .child("Double-tap with four fingers anywhere to show or hide stats.")
         .into_any_element()
 }

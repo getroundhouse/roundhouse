@@ -1,6 +1,10 @@
 #![cfg(test)]
 
-use gpui_kit::{AppContext as _, InputEvent as _, TestAppContext, TouchEvent, TouchId, TouchPhase, point, px, size};
+use std::time::Duration;
+
+use gpui_kit::{
+    AppContext as _, GestureTuning, InputEvent as _, TestAppContext, TouchEvent, TouchId, TouchPhase, point, px, size,
+};
 use test_hub::TestHub;
 
 use crate::support::Phone;
@@ -44,10 +48,11 @@ fn performance_stats_from_settings_follow_one_moment_across_tabs_and_close(cx: &
 }
 
 #[gpui_kit::test]
-fn performance_stats_open_on_the_second_four_finger_tap_even_before_pairing(cx: &mut TestAppContext) {
+fn a_four_finger_double_tap_toggles_performance_stats_even_before_pairing(cx: &mut TestAppContext) {
     let mut phone = Phone::unpaired(cx);
     let button = phone.bounds("pair").center();
-    for tap in 1..=2 {
+
+    let tap = |phone: &mut Phone<'_>| {
         phone
             .cx
             .update_window(phone.handle, |_, window, cx| {
@@ -66,8 +71,17 @@ fn performance_stats_open_on_the_second_four_finger_tap_even_before_pairing(cx: 
                 }
             })
             .unwrap();
-        assert_eq!(phone.has("performance-stats"), tap == 2);
+    };
+
+    for visible in [true, false, true] {
+        tap(&mut phone);
+        assert_eq!(phone.has("performance-stats"), !visible);
+
+        tap(&mut phone);
+        assert_eq!(phone.has("performance-stats"), visible);
+        assert_eq!(measuring(&mut phone), visible);
         assert!(phone.has("pair"));
+        phone.cx.executor().advance_clock(GestureTuning::default().multi_tap_interval + Duration::from_millis(1));
     }
     phone.tap("hide-performance-stats");
     assert!(!measuring(&mut phone));

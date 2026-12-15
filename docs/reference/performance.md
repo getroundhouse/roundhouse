@@ -65,13 +65,15 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 
 ### Performance Stats
 
-- On desktop, choose **Developer → Show Performance Stats**. Drag the heading to move the card. Near a corner, it snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right.
-- On iPhone, tap the gear in the workspace list, then **Show Performance Stats** under **Developer**. Or double-tap with four fingers anywhere in the app. Tap **×** to close.
+- On desktop, choose **Developer → Show Performance Stats**. The card stays 408 points wide, leaving 12 points on each side at the right sidebar's default width. Drag the heading to move the card. Near a corner, it snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right. Click **×** to close.
+- On iPhone, double-tap with four fingers anywhere in the app to show or hide stats. To open the card from Settings, tap the gear in the workspace list, then **Show Performance Stats** under **Developer**. Tap **×** to close.
 - Choose a row in the overview to see its last five seconds in detail. Each column spans 100 ms. Select a point on a graph to hold that moment across the tabs. **Pause** selects the slowest frame on Overview and Frames, the highest round-trip time on Network or the longest request on Requests. **Resume** catches up to the latest readings.
-- Each window samples while its card is open, including while paused. Only ordinary draws refresh the display. A dash means the reading is unavailable. Switching hubs starts a new network history and releases the selection.
+- Each window starts sampling when its card opens and keeps sampling while paused. Switching hubs keeps the tab and card position, clears any paused selection and starts showing live readings for the new hub.
+- A dash means the reading is unavailable. The card can open before the first sample arrives. Unless paused, it refreshes after the second network sample (about 100 ms) for transfer rates and the second process sample (about a second) for CPU usage. After that, new readings appear when the window next draws. A quiet window can still have no frames or requests to measure.
 
 #### Network
 
+- The graphs keep each reading in its 100 ms interval as the window redraws. A missed interval or an unavailable reading leaves a gap.
 - The route and **RTT** come from the selected path to the hub. **Variation** averages the absolute difference between consecutive RTT samples on the same route. Reading the connection sends no probes.
 - **Download** and **Upload** use the change in the connection's byte counters divided by elapsed time, including transport overhead. **TX loss** compares packets declared lost with packets sent during the sample window. Loss can be reported later than transmission. A reconnect starts new counters. **Reconnects** counts connections that caught up after the first while watching this hub.
 

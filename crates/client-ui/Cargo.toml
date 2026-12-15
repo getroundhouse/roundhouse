@@ -11,6 +11,7 @@ protocol.workspace = true
 client-core.workspace = true
 dictation.workspace = true
 model-asr-nemotron.workspace = true
+flume.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
 # Keeps what's known of the references a view draws, which the kit's drawing of a text reads from any thread.

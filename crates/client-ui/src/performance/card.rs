@@ -1,6 +1,6 @@
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::Duration;
 
 use client_core::Hub;
 use client_core::diagnostics::Requests;
@@ -18,6 +18,8 @@ use super::placement::Position;
 use super::popover::{self, StatsArea};
 use super::usage::{Sampler, Usage};
 
+const SAMPLES_PER_USAGE_READING: u64 = 10;
+
 pub enum Location {
     Desktop,
     Phone { insets: WindowInsets, chat: bool },
@@ -27,6 +29,19 @@ pub fn show(window: &mut Window) {
     if window.frame_history().is_none() {
         window.set_frame_history(SPAN);
         window.refresh();
+    }
+}
+
+pub(super) fn hide(window: &mut Window) {
+    window.set_frame_history(Duration::ZERO);
+    window.refresh();
+}
+
+pub fn toggle(window: &mut Window) {
+    if window.frame_history().is_some() {
+        hide(window);
+    } else {
+        show(window);
     }
 }
 
@@ -72,24 +87,39 @@ impl Card {
         let hub = self.hub.clone();
         let requests = self.requests.clone();
         let executor = cx.background_executor().clone();
-        // Keep sampling through a blocked draw, without ever asking for one.
-        self.sampling = Some(cx.background_spawn(async move {
+        // Keep sampling through a blocked draw. One pending redraw covers both startup readings.
+        let (wake, ready) = flume::bounded(1);
+        let sampling = cx.background_spawn(async move {
             let mut sampler = Sampler::default();
-            let mut until_usage = 0;
+            let mut tick = 0_u64;
             loop {
                 let (round, network) = hub.as_ref().map_or_default(Hub::network);
                 let pending = requests.as_ref().map_or_default(Requests::pending);
-                let sample = Sample { at: Instant::now(), round, network, pending };
-                let usage = (until_usage == 0).then(|| sampler.sample());
-                until_usage = (until_usage + 1) % 10;
-                {
+                let sample = Sample { at: executor.now(), round, network, pending };
+                let usage = tick.is_multiple_of(SAMPLES_PER_USAGE_READING).then(|| sampler.sample());
+                let next = {
                     let mut data = data.lock();
                     if let Some(usage) = usage {
                         data.usage = usage;
                     }
-                    data.history.push(sample);
+                    data.history.push(sample)
+                };
+                // Rates and CPU each need two samples. After that, let the window sleep.
+                if tick == 1 || tick == SAMPLES_PER_USAGE_READING {
+                    let _ = wake.try_send(());
                 }
-                executor.timer(SPAN / u32::from(COLUMNS)).await;
+                tick += 1;
+                executor.timer(next.saturating_duration_since(executor.now())).await;
+            }
+        });
+        self.sampling = Some(cx.spawn(async move |this, cx| {
+            let _sampling = sampling;
+            while ready.recv_async().await.is_ok() {
+                let _ = this.update(cx, |card, cx| {
+                    if card.paused.is_none() {
+                        cx.notify();
+                    }
+                });
             }
         }));
     }
@@ -168,17 +198,14 @@ pub fn panel(hub: Option<&Hub>, location: Location, window: &mut Window, cx: &mu
             data.usage,
             window.last_frame_age().unwrap_or_default(),
         );
-        (Rc::new(data.history.snapshot(frames, &calls, Instant::now())), None)
+        (Rc::new(data.history.snapshot(frames, &calls, cx.background_executor().now())), None)
     };
     let position = card.position;
     let view = View { state: state.clone(), area: card.area, plot, selected };
     let body = popover::draw(&view, window, cx);
     let panel = div().occlude().id("performance-stats").test_support().child(body);
     Some(match location {
-        Location::Desktop => {
-            let panel = panel.w(px(320.0)).on_drag_move(window.listener_for(&state, Card::dragged));
-            position.place(panel, window)
-        }
+        Location::Desktop => position.place(panel.on_drag_move(window.listener_for(&state, Card::dragged)), window),
         Location::Phone { insets, chat } => {
             let margin = Space::Medium.size();
             let size = window.viewport_size();
@@ -234,33 +261,68 @@ pub(super) fn heading(view: &View, title: &'static str, window: &Window) -> impl
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::cell::Cell;
+    use std::collections::VecDeque;
 
     use super::*;
 
     #[gpui_kit::test]
-    fn the_card_reads_memory_at_once_and_cpu_after_a_second_without_keeping_itself_alive(
-        cx: &mut gpui_kit::TestAppContext,
-    ) {
+    fn the_card_wakes_an_idle_window_only_for_the_first_rates_and_cpu_reading(cx: &mut gpui_kit::TestAppContext) {
         let card = cx.new(|cx| {
             let mut card = Card::default();
             card.follow(None, cx);
             card
         });
+        let notifications = Rc::new(Cell::new(0));
+        let count = notifications.clone();
+        let _subscription = cx.update(|cx| cx.observe(&card, move |_, _| count.set(count.get() + 1)));
         let usage = |cx: &gpui_kit::TestAppContext| cx.read_entity(&card, |card, _| card.measurements.lock().usage);
         cx.run_until_parked();
         assert!(usage(cx).memory_bytes.is_some_and(|bytes| bytes > 0));
         assert_eq!(usage(cx).cpu_percent, None);
-        cx.executor().advance_clock(Duration::from_millis(999));
+        cx.executor().advance_clock(Duration::from_millis(99));
+        cx.run_until_parked();
+        assert_eq!(notifications.get(), 0);
+        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.run_until_parked();
+        assert_eq!(notifications.get(), 1);
+        cx.executor().advance_clock(Duration::from_millis(899));
         cx.run_until_parked();
         assert_eq!(usage(cx).cpu_percent, None);
+        assert_eq!(notifications.get(), 1);
         cx.executor().advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
         assert!(usage(cx).cpu_percent.is_some());
+        assert_eq!(notifications.get(), 2);
+        cx.executor().advance_clock(Duration::from_secs(3));
+        cx.run_until_parked();
+        assert_eq!(notifications.get(), 2);
 
         let weak = card.downgrade();
-        drop(card);
+        cx.update(|_| drop(card));
         cx.run_until_parked();
         assert!(weak.upgrade().is_none());
+    }
+
+    #[gpui_kit::test]
+    fn pausing_before_the_first_rates_keeps_the_card_quiet_and_closing_stops_sampling(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let frames = Plot::new(&VecDeque::new(), None, Usage::default(), Duration::ZERO);
+        let plot = History::default().snapshot(frames, &[], cx.executor().now());
+        let view = cx.update(|cx| View::new(StatsArea::Overview, plot, None, cx));
+        view.state.update(cx, |card, cx| card.follow(None, cx));
+        cx.update(|cx| view.pause(cx));
+        let samples = cx.read_entity(&view.state, |card, _| Arc::downgrade(&card.measurements));
+        let _subscription = cx.update(|cx| cx.observe(&view.state, |_, _| panic!("redrew while paused")));
+
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        assert!(samples.upgrade().unwrap().lock().usage.memory_bytes.is_some());
+
+        cx.update(|_| drop(view));
+        cx.run_until_parked();
+        assert!(samples.upgrade().is_none());
     }
 }

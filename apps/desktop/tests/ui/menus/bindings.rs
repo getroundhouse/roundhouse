@@ -284,7 +284,7 @@ fn in_the_composer_the_app_s_keys_still_work_and_the_edit_menu_edits_it(cx: &mut
 }
 
 #[gpui_kit::test]
-fn performance_stats_follow_the_window_without_asking_it_to_draw_and_stop_when_hidden(cx: &mut TestAppContext) {
+fn performance_stats_request_no_animation_frames_and_stop_when_hidden_from_the_menu_or_card(cx: &mut TestAppContext) {
     let (_hub, mut ui) = on(cx, TestHub::new());
     let measuring =
         |ui: &mut Ui<'_>| ui.cx.update_window(ui.handle, |_, window, _| window.frame_history().is_some()).unwrap();
@@ -302,22 +302,32 @@ fn performance_stats_follow_the_window_without_asking_it_to_draw_and_stop_when_h
     assert!(!ui.has("performance-stats"));
     assert!(!measuring(&mut ui));
     assert_eq!(items(&ui, "Developer"), ["Show Performance Stats"]);
+
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    ui.click("playback");
+    ui.click("hide-performance-stats");
+    assert!(!ui.has("performance-stats"));
+    assert!(!measuring(&mut ui));
+    assert_eq!(items(&ui, "Developer"), ["Show Performance Stats"]);
 }
 
 #[gpui_kit::test]
 fn performance_stats_stay_in_the_bottom_right_until_dragged_and_snap_back_near_home_or_on_double_click(
     cx: &mut TestAppContext,
 ) {
-    let (_hub, mut ui) = on(cx, TestHub::new());
+    let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
+    ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(860.0)));
     choose(&mut ui, "Developer", "Show Performance Stats");
     let margin = look::Space::Medium.size();
     let home = |ui: &mut Ui<'_>| {
         let viewport = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size()).unwrap();
         let card = ui.bounds("performance-stats");
+        assert_eq!(card.size.width, px(408.0));
         assert_eq!(card.bottom_right(), point(viewport.width - margin, viewport.height - margin));
         card
     };
     let opened = home(&mut ui);
+    assert_eq!(opened.left(), ui.bounds(look::Region::RightSidebar.id()).left() + margin);
     ui.cx.simulate_window_resize(ui.handle, size(px(970.0), px(680.0)));
     let resized = home(&mut ui);
     assert_ne!(resized.origin, opened.origin);

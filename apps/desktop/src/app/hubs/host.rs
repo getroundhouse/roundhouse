@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, IntoElement, Render, WeakEntity, Window};
 use protocol::model::HubKey;
 
-use crate::app::{AppView, HubSource, PairedHub, quitting};
+use crate::app::{AppView, HubSource, PairedHub, performance, quitting};
 use crate::checkout::Checkout;
 
 pub(crate) struct Hubs {
@@ -118,8 +118,9 @@ impl Hubs {
 }
 
 impl Render for Hubs {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.active()
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The card's tab and position belong to the window across changes of the active view.
+        performance::over(self.active(), window, cx)
     }
 }
 
