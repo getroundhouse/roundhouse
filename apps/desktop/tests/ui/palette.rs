@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::{RevisionNumber, Seq, SessionStatus, WorkspaceStatus};
@@ -94,6 +95,85 @@ fn direct_search_steps_to_a_prompt_outside_the_loaded_pages(cx: &mut TestAppCont
     assert!(ui.has_dialog());
     ui.press("escape");
     assert!(!ui.has_dialog());
+}
+
+#[gpui_kit::test]
+fn double_clicking_opens_the_match_selected_in_the_preview(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let first = hub.workspace(&project, "oak");
+    let mut events = Vec::new();
+    turn(&mut events, user_prompt("change the sidebar"), [text("a", "Okay")]);
+    turn(&mut events, user_prompt("move the sidebar"), [text("b", "Done")]);
+    let chat = hub.chat(&first, SessionStatus::Idle, events);
+    let second = hub.workspace(&project, "maple");
+    let mut events = Vec::new();
+    turn(&mut events, user_prompt("hide the sidebar"), [text("c", "Done")]);
+    let current = hub.chat(&second, SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &current);
+    ui.press("secondary-shift-k");
+    ui.input("sidebar");
+    ui.wait("the first preview", |ui| ui.has("go-to-message"));
+
+    let row = ("palette-choice", 1_usize);
+    ui.click(row);
+    ui.wait("the other workspace’s preview", |ui| ui.has("go-to-message"));
+    assert_eq!(ui.active_chat(), current);
+    ui.click("next-match");
+    ui.wait("the older match", |ui| ui.has("go-to-message"));
+    ui.cx.update_window(ui.handle, |_, window, cx| window.double_click(row, cx)).unwrap();
+
+    ui.wait("the older prompt in the other chat", |ui| {
+        ui.transcript()
+            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &chat && t.found_row() == Some(1)))
+    });
+    assert!(!ui.has_dialog());
+    assert_eq!(hub.asked().count("transcript_preview"), 3);
+}
+
+#[gpui_kit::test]
+fn a_double_click_waits_for_its_preview_unless_the_selection_changes(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let mut events = Vec::new();
+    turn(&mut events, user_prompt("keep this row"), [text("a", "Sure")]);
+    let old = hub.workspace(&project, "oak");
+    hub.chat(&old, SessionStatus::Idle, events.clone());
+    archive_elsewhere(&hub, &old);
+    let current = hub.chat(&hub.workspace(&project, "maple"), SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &current);
+    ui.press("secondary-shift-k");
+    ui.input("keep this row");
+    ui.wait("the active workspace’s preview", |ui| ui.has("go-to-message"));
+    let held = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::TranscriptPreview(_)));
+    let double_click_archived = |ui: &mut Ui| {
+        ui.cx.update_window(ui.handle, |_, window, cx| window.double_click(("palette-choice", 1_usize), cx)).unwrap();
+        ui.wait("the archived preview request", |_| held.held() == 1);
+    };
+
+    double_click_archived(&mut ui);
+    ui.click(("palette-choice", 0_usize));
+    held.let_go();
+    ui.wait("the active preview again", |ui| ui.has("go-to-message"));
+    assert_eq!(ui.active_chat(), current);
+
+    held.hold();
+    double_click_archived(&mut ui);
+    ui.press("escape");
+    held.let_go();
+    ui.wait_for_every_call();
+    assert!(!ui.has_dialog());
+    assert_eq!(ui.active_chat(), current);
+
+    ui.wait_out_the_dialog_going();
+    ui.press("secondary-shift-k");
+    ui.input("keep this row");
+    ui.wait("the active preview", |ui| ui.has("go-to-message"));
+    held.hold();
+    double_click_archived(&mut ui);
+    held.let_go();
+    ui.wait("the read-only view", |ui| ui.has("restore-workspace"));
+    assert_eq!(ui.view().selected(), Some(&old));
 }
 
 #[gpui_kit::test]

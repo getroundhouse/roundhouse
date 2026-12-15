@@ -4,7 +4,7 @@ use gpui_kit::{Anchor, App, Context, Div, ParentElement as _, Styled as _, WeakE
 use look::{ButtonKind, ControlSize, Space};
 use protocol::model::ProjectId;
 
-use super::Palette;
+use super::{Palette, Search};
 use crate::home::ArchiveFilter;
 
 #[derive(Clone)]
@@ -46,9 +46,7 @@ impl Palette {
         }
         let keep = self.rows.get(self.at).cloned();
         if let Some(search) = &mut self.search {
-            search.exchange = None;
-            search.offset = 0;
-            search.error = None;
+            *search = Search { groups: search.groups.take(), ..Search::default() };
         }
         self.rebuild(keep.as_ref(), cx);
         self.field.update(cx, |input, cx| input.focus(window, cx));

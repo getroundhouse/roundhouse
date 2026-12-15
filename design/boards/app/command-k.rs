@@ -1,33 +1,4 @@
 use board::prelude::*;
-use client_ui::on_boards::PreviewMatch;
-
-fn match_list(width: Width) -> Part {
-    match width {
-        Width::Wide => stack().width(358).of([frame("matches", client_ui::on_boards::transcript_matches())]),
-        Width::Regular | Width::Compact => stack().width(212).of([frame("matches", client_ui::on_boards::transcript_matches())]),
-    }
-}
-
-fn age() -> Part {
-    section("Age under the match count").id("age").of([
-        says("The last mention of “sidebar” could be weeks old, even in a workspace you used today. Each row shows how long ago the newest matching message was sent."),
-        each([Width::Wide, Width::Regular]).draws(match_list),
-    ])
-}
-
-fn match_preview(id: &'static str, preview: PreviewMatch) -> Part {
-    holder(id, client_ui::on_boards::transcript_results(preview)).of([screen("transcript-groups").cut(132, 70, 1056, 610)])
-}
-
-fn stepping() -> Part {
-    section("Age in the preview").id("preview").of([
-        says("Cmd-G moves to the next matching message in this workspace. Its age and local time appear beside the author. The list keeps the age of the newest match."),
-        across().gap(Space::XLarge).align(Align::Start).of([
-            part("The newest match is a reply").id("newest").of([match_preview("reply", PreviewMatch::Newest)]),
-            part("Next match in the same workspace").id("older").of([match_preview("prompt", PreviewMatch::Older)]),
-        ]),
-    ])
-}
 
 fn quick() -> Part {
     section("Switch workspaces and run commands").id("quick").of([
@@ -66,7 +37,11 @@ fn search() -> Part {
             ]),
             part("Read the exchange").width(1056).of([
                 screen("transcript-groups").cut(132, 70, 1056, 610),
-                says("Up and Down select a workspace. Each message counts once. Cmd-G and Cmd-Shift-G move between matches in the workspace. Enter goes to the highlighted message."),
+                says("Click a workspace or use Up and Down to preview a match. Each message counts once. The age under the count is how long ago the newest match was sent. Double-click the row or press Enter to open the highlighted message."),
+            ]),
+            part("An older match in a narrow window").width(640).of([
+                screen("transcript-older").cut(0, 70, 640, 610),
+                says("Cmd-G and Cmd-Shift-G move between matches in the workspace. The preview shows the highlighted message’s age and local time beside the author. The list keeps the age of the newest match."),
             ]),
         ]),
         across().gap(Space::XLarge).align(Align::Start).of([
@@ -93,15 +68,5 @@ fn archived() -> Part {
 }
 
 pub fn command_k() -> Board {
-    board("Search and commands").status(Status::ReadyForReview).of([
-        decided(
-            "2026-12-14",
-            "Put the age under the match count so the two line up and more of the branch stays visible in a narrow window.",
-        )
-        .name("Q1 · Age of the newest match"),
-        across().align(Align::Start).gap(Space::XXLarge).of([age(), stepping()]),
-        quick(),
-        search(),
-        archived(),
-    ])
+    board("Search and commands").status(Status::Ready).of([quick(), search(), archived()])
 }

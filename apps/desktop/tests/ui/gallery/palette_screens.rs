@@ -1,9 +1,10 @@
 #![cfg(test)]
 
 use gpui_kit::px;
+use protocol::fixtures::events::{replied, text, turn_ending_with, user_prompt};
 use protocol::model::{Local, OwnPullRequest, PrState, SessionStatus, Title, WorkspaceStatus};
 use spec_screens::chats;
-use test_hub::{NOW_MS, TestHub};
+use test_hub::{HOUR_MS, NOW_MS, TestHub};
 
 use super::frame::Frame;
 use super::screens::FOCUS;
@@ -28,14 +29,19 @@ fn searchable() -> TestHub {
         ),
     );
     let cottonwood = hub.workspace(&project, "cottonwood-2");
-    hub.chat(
-        &cottonwood,
-        SessionStatus::Idle,
-        chats::answered(
-            "The sidebar scrolls to the top every time a file changes. Can we keep the selected file in view?",
-            "I kept the selection by file path and restored the scroll position after the sidebar refreshes.",
-        ),
+    let mut events = chats::answered(
+        "The sidebar scrolls to the top every time a file changes. Can we keep the selected file in view?",
+        "I’ll check what happens when the list reloads.",
     );
+    let reply = "I kept the selection by file path and restored the scroll position after the sidebar refreshes.";
+    let latest = turn_ending_with(
+        &mut events,
+        user_prompt("Does the selection survive a refresh now?"),
+        [text("msg-2", reply)],
+        replied(reply, 9, 0.04),
+    );
+    let chat = hub.chat(&cottonwood, SessionStatus::Idle, events);
+    hub.idle_before(&chat, latest, 3 * 24 * HOUR_MS);
     let maple = hub.workspace(&project, "maple");
     let prompt = "When a PR merges, keep the row in place in the sidebar. I still want to see the last reply.";
     let reply = "I’ll change the mark to show the merge and leave the workspace where it is until you archive it.";
@@ -141,6 +147,20 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Press("secondary-k"),
             Step::Type("sidebar"),
             Step::Press("secondary-enter"),
+            Step::WaitFor("go-to-message"),
+        ],
+    },
+    Screen {
+        name: "transcript-older",
+        hub: Some(searchable),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(640.0)),
+            Step::Press("secondary-shift-k"),
+            Step::Type("sidebar"),
+            Step::WaitFor("go-to-message"),
+            Step::Press("secondary-g"),
             Step::WaitFor("go-to-message"),
         ],
     },
