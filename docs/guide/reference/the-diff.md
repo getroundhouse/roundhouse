@@ -40,6 +40,7 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
 - **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar.
 - **A file's lines select and copy as an editor's do,** and the arrow keys move through them. [Keys](keys.md) lists the keys.
+- **A [link to a line](chats/what-a-chat-shows.md#links-to-files) opens the source with that line highlighted.** Press Escape to clear the highlight and keep your place.
 - **A line too long for the tab wraps onto the rows under it,** in a file and in every view of a diff that shows lines. Its number stays on its first row.
 - **Side by side, a line that takes fewer rows than the line beside it has blank rows under it,** so the lines after them stay level.
 - **The `…` button at the right end of the bar opens a menu with Wrap lines,** ticked while they wrap. Untick it and a long line runs past the edge, and the lines scroll sideways. It covers every file and diff in every workspace, and stays as it is after the app quits.

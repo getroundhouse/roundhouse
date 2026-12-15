@@ -16,7 +16,7 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 const GUIDE: &str = "docs/guide/file guide.md";
 const WORKER_PATH: &str = "/workspaces/ledger/docs/guide/file guide.md";
 
-fn chip(path: &str) -> ElementId {
+pub(crate) fn chip(path: &str) -> ElementId {
     ElementId::NamedInteger(format!("file-link/{path}").into(), 0)
 }
 
@@ -26,8 +26,9 @@ fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from
     let events = vec![user_prompt("Where is it?"), text("msg-1", reply)];
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let guide = format!(
-        "[Read the notes](../notes.md#signals)\n\n[Top of source](<file guide.md:1>)\n\n{}The signal is clear.",
-        "Another line.\n".repeat(108)
+        "[Read the notes](../notes.md#signals)\n\n[Top of source](<file guide.md:1>)\n\n{}The signal is clear.\n{}",
+        "Another line.\n".repeat(108),
+        "More to read.\n".repeat(100)
     );
     let notes = "[Timetable](https://example.org/timetable)\n\n[Missing file](/moved.txt)";
     for (path, text) in [(GUIDE, guide.as_str()), ("docs/notes.md", notes)] {
@@ -38,9 +39,15 @@ fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from
     ui.click(chip(WORKER_PATH));
 
     ui.wait("the linked file's source", |ui| shown_text(ui).as_deref() == Some(&guide) && ui.has("file-lines"));
-    ui.wait("line 113 in view", |ui| {
-        ui.cx.read_entity(&lines(ui), |lines, cx| lines.in_view(cx).is_some_and(|rows| rows.contains(&112)))
+    ui.wait("line 113 near the top with room to read on", |ui| {
+        ui.cx.read_entity(&lines(ui), |lines, cx| {
+            lines.in_view(cx).is_some_and(|rows| rows.contains(&112) && (112 - rows.start) * 3 < rows.len())
+        })
     });
+    crate::file_lines::wait_for_the_keyboard_in_the_lines(&mut ui);
+    let place = ui.cx.read_entity(&lines(&ui), code_view::CodeView::scrolled);
+    ui.press("escape");
+    assert_eq!(ui.cx.read_entity(&lines(&ui), code_view::CodeView::scrolled), place);
     assert_eq!(ui.cx.opened_url(), None);
     ui.click("file-preview");
     ui.wait("the guide rendered", |ui| rendered(ui).is_some());

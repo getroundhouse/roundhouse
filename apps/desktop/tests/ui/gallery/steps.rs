@@ -43,6 +43,8 @@ pub(crate) enum Step {
     OpenBuildActions,
     OpenProvider(&'static str),
     Click(&'static str),
+    /// Clicks a file chip at the start of a reply.
+    FollowFile(&'static str),
     /// Changes the live hub. Use `WaitFor` to wait for the change to reach the window.
     ChangeHub(fn(&TestHub)),
     /// Revises the shown proposal live on the hub, so the proposal tab updates over the real hub feed.

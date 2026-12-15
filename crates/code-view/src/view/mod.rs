@@ -1,6 +1,7 @@
 mod code_view;
 mod editing;
 mod finding;
+mod linked_line;
 mod showing;
 mod side;
 #[cfg(test)]

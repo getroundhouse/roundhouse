@@ -84,6 +84,7 @@ impl Driver {
             Step::WheelDown(id, down) => self.wheel_down(id, *down),
             Step::StartComment(line) => self.start_comment(*line),
             Step::Click(id) => self.click(*id),
+            Step::FollowFile(path) => self.click(crate::file_links::chip(path)),
             Step::ChangeHub(change) => change(self.live_hub.as_ref().expect("a screen on a hub")),
             Step::ProposalRevised(revise) => self.proposal_revised(*revise),
             Step::MoveAway => self.move_away(),
@@ -250,8 +251,8 @@ impl Driver {
         self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
     }
 
-    pub(super) fn click(&mut self, id: impl Into<gpui_kit::SharedString>) {
-        let id = gpui_kit::ElementId::from(id.into());
+    pub(super) fn click(&mut self, id: impl Into<gpui_kit::ElementId>) {
+        let id = id.into();
         self.wait_for(&id);
         self.cx.update_window(self.handle, |_, window, cx| window.click(id, cx)).unwrap();
     }

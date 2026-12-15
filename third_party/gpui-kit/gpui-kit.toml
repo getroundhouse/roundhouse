@@ -68,4 +68,5 @@ patches = [
     "clipboard-icon-size",
     "switch-disabled-cursor",
     "popup-flip",
+    "editor-scroll-to-line",
 ]

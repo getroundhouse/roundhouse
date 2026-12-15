@@ -10,11 +10,11 @@ use protocol::model::{
 use spec_screens::chats;
 use test_hub::{NOW_MS, TestHub};
 
-use super::frame::{COMPOSER, Frame, PROPOSAL, Part};
+use super::frame::{COMPOSER, FILE, Frame, PROPOSAL, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::chat_world;
-use super::{proposal_chats, pull_requests};
+use super::{proposal_chats, pull_requests, worktree};
 
 const ASK: &str = "Where are we with the sidebar's pull request badges?";
 
@@ -150,6 +150,13 @@ fn file_link() -> TestHub {
     chat_world(SessionStatus::Idle, chats::answered(prompt, reply))
 }
 
+fn linked_line() -> TestHub {
+    let reply = format!("[Workspace]({}:22) holds the branch and worktree.", worktree::OPENED);
+    let hub = chat_world(SessionStatus::Idle, chats::answered("Where is a workspace defined?", &reply));
+    worktree::put_in(&hub);
+    hub
+}
+
 fn named() -> TestHub {
     let hub = chat_world(SessionStatus::Idle, chats::answered(ASK, REPLY));
     on_github(&hub);
@@ -205,6 +212,12 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen { name: "reply-file-chip", hub: Some(file_link), frame: CHAT, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "file-linked-line",
+        hub: Some(linked_line),
+        frame: FILE,
+        steps: &[Step::Select(FOCUS), Step::FollowFile(worktree::OPENED), Step::WaitFor("file-lines"), Step::MoveAway],
+    },
     Screen { name: "references", hub: Some(named), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "references-in-a-proposal",
