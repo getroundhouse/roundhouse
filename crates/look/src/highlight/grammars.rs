@@ -110,6 +110,19 @@ mod tests {
             ],
         },
         Sample {
+            language: "diff",
+            code: "diff --git a/count b/count\nindex abc1234..def5678 100644\n--- a/count\n+++ b/count\n@@ -1 +1 @@\n-10\n+20\n",
+            words: &[
+                ("diff --git", "code_variable"),
+                ("abc1234", "code_constant"),
+                ("--- a/count", "removed"),
+                ("+++ b/count", "added"),
+                ("@@", "code_attribute"),
+                ("-10", "removed"),
+                ("+20", "added"),
+            ],
+        },
+        Sample {
             language: "dockerfile",
             code: "# Builds it\nFROM rust:1.80 AS build\nENV PORT=8080\n",
             words: &[("# Builds", "code_comment"), ("FROM", "code_keyword"), ("PORT", "code_variable")],
