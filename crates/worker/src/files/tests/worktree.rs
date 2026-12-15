@@ -146,11 +146,11 @@ fn a_folder_reads_as_what_s_directly_in_it() {
     std::fs::write(target.join("CACHEDIR.TAG"), "tag").unwrap();
     std::os::unix::fs::symlink(target.join("debug"), target.join("latest")).unwrap();
 
-    let files = read_folder(dir.path(), "target").unwrap();
+    let files = read_folder(dir.path(), "target", "target").unwrap();
 
     assert_eq!(files.paths, ["target/CACHEDIR.TAG"]);
     assert_eq!(files.folders, ["target/debug", "target/latest"], "a link to a folder too, and no .git");
-    assert_eq!(read_folder(dir.path(), "target/debug").unwrap().folders, ["target/debug/deps"]);
+    assert_eq!(read_folder(dir.path(), "target/debug", "target/debug").unwrap().folders, ["target/debug/deps"]);
 }
 
 #[test]
@@ -160,8 +160,8 @@ fn a_folder_outside_the_worktree_isn_t_read() {
     std::fs::create_dir_all(&worktree).unwrap();
     std::os::unix::fs::symlink(dir.path(), worktree.join("up")).unwrap();
 
-    assert_eq!(read_folder(&worktree, "up").unwrap_err().code, ErrorCode::InvalidRequest);
-    assert_eq!(read_folder(&worktree, "..").unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(read_folder(&worktree, "up", "up").unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(read_folder(&worktree, "..", "..").unwrap_err().code, ErrorCode::InvalidRequest);
 }
 
 /// A read with `read_once`, counting reads, which does `then` after each with how many there have been.
@@ -342,7 +342,7 @@ async fn a_path_no_list_would_give_is_refused() {
     std::fs::write(dir.path().join("src/a.txt"), "a").unwrap();
 
     assert_eq!(read(dir.path(), "src/./a.txt").await.unwrap_err().code, ErrorCode::InvalidRequest);
-    assert_eq!(read_folder(dir.path(), "src/").unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(read_folder(dir.path(), "src/", "src/").unwrap_err().code, ErrorCode::InvalidRequest);
 }
 
 /// Nothing is read through a link that leads out of it.

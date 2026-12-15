@@ -66,6 +66,7 @@ In a worktree, Roundhouse uses `.context/`, which git is told to ignore:
 
 - Agents keep what they make for their own use there, in folders named for what they hold, such as `.context/screenshots/`.
 - `.context/attachments/` holds the files prompts carried.
+- `.context/tmp/` links to a private folder in the machine's temporary directory. Agents, terminals and workspace scripts share that folder through `TMPDIR`. The system can clear temporary files, so keep anything you need elsewhere.
 
 ## Choosing other places
 

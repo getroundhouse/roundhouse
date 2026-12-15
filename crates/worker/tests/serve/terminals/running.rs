@@ -49,6 +49,33 @@ async fn a_terminal_runs_a_shell_in_the_worktree_that_does_what_is_typed() {
     hub.finish().await;
 }
 
+#[tokio::test]
+async fn an_agent_and_a_terminal_get_the_same_real_temporary_directory() {
+    use super::super::{agent_start, cli, config};
+
+    let root = tempfile::tempdir().unwrap();
+    let worktree = root.path().join("project");
+    std::fs::create_dir(&worktree).unwrap();
+    process::testing::git(&worktree, &["init", "-q", "-b", "main"]);
+    let agent = cli(root.path(), r#"printf %s "$TMPDIR" > agent; exec sleep 100"#);
+    let mut hub = Hub::configured(config(root.path(), Some(agent))).await;
+    let start = hub.call(WorkerRequest::AgentStart(agent_start("s", &worktree, None))).await;
+    assert!(matches!(start, WorkerOutcome::Response(WorkerResponse::AgentStarted(_))), "{start:?}");
+
+    let directory = std::fs::read_link(worktree.join(".context/tmp")).unwrap();
+    assert!(directory.is_absolute() && !directory.starts_with(&worktree));
+    waiting::task::until(WAIT, "the agent to record its temporary directory", || {
+        std::fs::read_to_string(worktree.join("agent")).is_ok_and(|path| Path::new(&path) == directory)
+    })
+    .await;
+
+    hub.open("t", &worktree).await;
+    hub.type_in("t", r#"test "$TMPDIR" = "$(cat agent)" && echo sh'ared'"#).await;
+
+    hub.until_shown("shared").await;
+    hub.finish().await;
+}
+
 /// An ask in another numbering is sent none, and told which it is.
 #[tokio::test]
 async fn rows_of_history_are_sent_by_number() {

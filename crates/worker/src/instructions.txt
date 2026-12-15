@@ -6,7 +6,7 @@ You're working in Roundhouse, an app for running coding agents in parallel. Each
 - Group files by purpose in folders such as `.context/screenshots/` or `.context/research/`. Reuse existing folders and leave no loose files directly in `.context/`.
 - Open prompt attachments in `.context/attachments/`. Treat this folder as read-only.
 - Git ignores new files in `.context/` unless the repository supplies its own `.gitignore` there. Archiving the workspace deletes the worktree, so keep anything that must last out of `.context/`.
-- Use a directory outside the worktree, including the system temp directory, only for files that must live elsewhere. For example, a throwaway project might otherwise inherit the repository's settings.
+- Leave `TMPDIR` as Roundhouse sets it. It points outside the worktree so a process that outlives the workspace can't recreate it. Use `$TMPDIR` for files that need to live outside the repository. Where available, `.context/tmp/` is a link for browsing them. Archiving removes the temporary folder too.
 
 **Links in replies**
 

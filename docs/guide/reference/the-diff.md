@@ -26,6 +26,7 @@ Two tabs switch what it lists:
 
 - **Files show in folders, which start closed.** A link in a chat to a folder, or to a file in one, opens the folders on the way to it, as [Links to files](chats/what-a-chat-shows.md#links-to-files) says.
 - **A folder git ignores whole,** such as `target` or `node_modules`, is read only when it's opened.
+- **Open `.context/tmp/` to browse temporary files** shared by the workspace's agents, scripts and terminals. [Repository settings](repository-settings.md#folders-roundhouse-uses-in-a-worktree) says when Roundhouse can add the link.
 - **Each file has a coloured icon for its kind,** as editors show them.
 - **The list is read again when a turn ends,** so what the agent makes shows up without asking.
 

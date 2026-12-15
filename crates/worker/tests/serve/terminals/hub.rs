@@ -45,6 +45,10 @@ impl Hub {
 
     pub(super) async fn start_with(dir: &Path, timers: worker::Timers) -> Self {
         let config = worker::Config { timers, ..config(dir, None) };
+        Self::configured(config).await
+    }
+
+    pub(super) async fn configured(config: worker::Config) -> Self {
         let super::super::Worker { read, write, running } = start_worker(config);
         let (sending, frames) = mpsc::unbounded_channel();
         // Read as they come, so the worker never waits on the test.
