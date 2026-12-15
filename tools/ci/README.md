@@ -1,6 +1,22 @@
-# CI build caches
+# CI builds and caches
 
 Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects and how Linux builds share a cache. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
+
+## Comparing build memory and time
+
+[Build profile](../../.github/workflows/build-profile.yml) runs on `main` at 3:17 a.m. Pacific and on PRs that change the profiler or its workflow. To compare another branch, use **Run workflow** in GitHub Actions or run `gh workflow run build-profile.yml --ref BRANCH`. PR and manual runs leave the nightly history and issues alone.
+
+Each run compiles the workspace and its tests from an empty `target/` with four Cargo jobs on Linux ARM64. The summary compares the largest workspace targets with the previous successful night and the readings seven and thirty days earlier. Check the toolchain hashes before attributing a change to a commit.
+
+**Read the two peaks separately.** [Cargo](https://doc.rust-lang.org/nightly/cargo/reference/timings.html) reports the highest resident memory of one process per compilation, including linking. The compiler and linker columns sample each process's high-water mark. A dash means a sample was missing or ambiguous.
+
+For sandbox sizing, compare the peak [anonymous memory](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory) of Cargo and its children. It counts overlapping work and excludes the sampler and file cache. A crate split can lower individual peaks while leaving this one high. A large linker peak can include reclaimable file pages.
+
+**Investigate increases.** The first 14 successful nights collect observations. After that, a new crossing of 2 GiB or a newly added target above it can open a tracking issue. A target already above 2 GiB must grow by both 10% and 256 MiB. Dependencies appear separately and never trigger an issue.
+
+The comparison uses the median of up to seven previous nights, taking the lower middle reading for an even count. It holds that reference fixed until the increase clears. Two successive scheduled readings must confirm an increase. The workflow updates the same open issue when another increase qualifies. PR checks stay independent.
+
+Download the `build-profile` artifact within 90 days for Cargo's HTML timings, tool versions and `profile.json` with every compilation, its features, duration and memory in bytes. Scheduled runs also carry a month of comparisons in `history.json`. Run `cargo test --locked -p build-profile` to test the [collector and reporting rules](../build-profile/).
 
 ## Linux build tools
 

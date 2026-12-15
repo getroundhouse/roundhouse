@@ -1,0 +1,132 @@
+name: Build profile
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/build-profile.yml
+      - tools/build-profile/**
+  schedule:
+    - cron: "17 3 * * *"
+      timezone: America/Los_Angeles
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-profile-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  profile:
+    runs-on: runs-on=${{ github.run_id }}/runner=arm64-16
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      issue: ${{ steps.report.outputs.issue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: LINUX_PACKAGES="$(tools/ci/linux-packages.sh)" .github/install-linux-packages.sh
+      - run: tools/ci/pinned-mold.sh
+      - uses: ./.github/actions/zig
+      - id: toolchain
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/profile"
+          tools/ci/linux-toolchain.sh --zig | tee "$RUNNER_TEMP/profile/versions.txt"
+      # Build the profiler outside the fresh target directory it measures.
+      - run: cargo build --locked -p build-profile
+      - run: cargo test --locked -p build-profile
+      # Only Cargo and its children enter the cgroup. Closing Cargo's stdout
+      # ends sampling, and Bash's pipefail propagates a failed build.
+      - name: Compile the workspace and its tests
+        shell: bash
+        env:
+          TOOLCHAIN: ${{ steps.toolchain.outputs.hash }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/profile-target
+          RUSTC_WRAPPER: ""
+        run: |
+          mkdir "$CARGO_TARGET_DIR"
+          cargo metadata --format-version=1 --locked --filter-platform aarch64-unknown-linux-gnu > "$RUNNER_TEMP/metadata.json"
+          group="/sys/fs/cgroup/roundhouse-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          sudo mkdir -m 755 "$group"
+          trap 'sudo rmdir "$group"' EXIT
+          (
+            pid=$BASHPID
+            echo "$pid" | sudo tee "$group/cgroup.procs" >/dev/null
+            exec cargo -Zbuild-analysis --config build.analysis.enabled=true test --workspace --locked --no-run --timings -j 4
+          ) | target/debug/build-profile measure "$RUNNER_TEMP/profile" "$group" "$RUNNER_TEMP/metadata.json"
+      # Only scheduled artifacts on main supply history. Use the run's workflow ID
+      # so the PR introducing this file can look for history before it lands.
+      - id: previous
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          result-encoding: string
+          script: |
+            const { data: current } = await github.rest.actions.getWorkflowRun({
+              ...context.repo, run_id: context.runId,
+            });
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...context.repo, workflow_id: current.workflow_id, branch: 'main',
+              event: 'schedule', status: 'success', per_page: 10,
+            });
+            for (const run of data.workflow_runs) {
+              if (run.run_number >= context.runNumber) continue;
+              const { data: files } = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: run.id, name: 'build-profile',
+              });
+              if (files.artifacts.some(a => !a.expired)) return String(run.id);
+              core.warning(`Profile missing from run ${run.id}. Looking for an earlier baseline.`);
+            }
+            return '';
+      - if: steps.previous.outputs.result != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-profile
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.previous.outputs.result }}
+          path: ${{ runner.temp }}/previous
+      - id: report
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.result }}
+        run: target/debug/build-profile report "$RUNNER_TEMP/profile" ${PREVIOUS:+"$RUNNER_TEMP/previous"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-profile
+          path: ${{ runner.temp }}/profile/
+          if-no-files-found: error
+          retention-days: 90
+
+  # Only this job can write issues. It runs no code from the checkout.
+  notify:
+    needs: profile
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.profile.outputs.issue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          REPORT: ${{ needs.profile.outputs.issue }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const marker = '<!-- roundhouse-build-profile -->';
+            const labels = ['kind/task', 'area/dev', 'platform/linux'];
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', creator: 'github-actions[bot]', per_page: 100,
+            });
+            const current = open.find(i => !i.pull_request && i.body?.startsWith(marker));
+            const url = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = `${marker}\n${JSON.parse(process.env.REPORT)}\n\n[Build profile](${url})`;
+            if (current) {
+              await github.rest.issues.update({ owner, repo, issue_number: current.number, body });
+            } else {
+              const title = 'Investigate higher memory use in the Linux test build';
+              await github.rest.issues.create({ owner, repo, title, body, labels });
+            }
