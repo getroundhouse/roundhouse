@@ -1,10 +1,10 @@
-//! Which of its project's repositories an agent's start makes its workspace from, named as `get_project` lists them.
+//! Choosing a repository in the destination project by the name `list_projects` returns.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Repository, by_id_or_name};
 use protocol::words::{listed, one_of};
 
-/// Why an agent's start names none of its project's repositories, in words that say which it has.
+/// Why an agent's start names none of the selected project's repositories, in words that say which it has.
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub(super) enum Unnamed {
     #[error("this project has {} repositories, so name one as repository: {}.", .names.len(), one_of(.names.iter().map(String::as_str)).unwrap_or_default())]

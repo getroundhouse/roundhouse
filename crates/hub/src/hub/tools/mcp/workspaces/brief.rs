@@ -27,7 +27,7 @@ pub(super) fn fields(target: &str, field: &Value) -> Value {
         (target): field,
         "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"],
             "description": "The agent the new chat runs." },
-        "model": { "type": "string", "description": "A model the agent offers in this project." },
+        "model": { "type": "string", "description": "A model the agent offers in the destination project." },
         "effort": { "type": "string", "description": "An effort the model takes." },
         "mode": { "type": "string", "enum": ["full_access", "plan"],
             "description": "The new chat's mode." },

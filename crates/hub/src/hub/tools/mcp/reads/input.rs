@@ -1,5 +1,5 @@
 use protocol::link::Link;
-use protocol::model::{Seq, SessionId, WorkspaceId};
+use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId};
 use protocol::worker::reads::{
     DiffPosition, FilePosition, ListWorkspaces, ListedStatus, MOST_TURNS, ReadPrompts, ReadTranscript,
     ReadWorkspaceDiff, SearchTranscript, TranscriptWindow,
@@ -24,6 +24,7 @@ fn invalid(field: &str) -> Value {
         "after" => "Use the after value from the previous page with the same paths.",
         "status" => "Give a list of workspace statuses.",
         "paths" => "Give a list of nonempty paths.",
+        "project" => "Give a project link from list_projects.",
         "workspace" => "Give a workspace link.",
         _ => "Use the type in the tool's input schema.",
     };
@@ -79,6 +80,14 @@ impl<'a> Input<'a> {
         }
     }
 
+    pub(super) fn project_link(&self, field: &str) -> Result<Option<ProjectId>, Value> {
+        match self.link(field)? {
+            Some(Link::Project(id)) => Ok(Some(id)),
+            None => Ok(None),
+            Some(link) => Err(wrong(field, &link, "project")),
+        }
+    }
+
     fn workspace_link(&self, field: &str) -> Result<Option<WorkspaceId>, Value> {
         match self.link(field)? {
             Some(Link::Workspace(id)) => Ok(Some(id)),
@@ -91,12 +100,13 @@ impl<'a> Input<'a> {
         self.workspace_link("workspace")?.ok_or_else(|| invalid("workspace"))
     }
 
-    pub(super) fn list(&self) -> Result<ListWorkspaces, Value> {
+    pub(super) fn list(&self, project_id: Option<ProjectId>) -> Result<ListWorkspaces, Value> {
         let status = self.field::<Vec<ListedStatus>>("status")?.unwrap_or_default();
         if status.contains(&ListedStatus::Unknown) {
             return Err(invalid("status"));
         }
         Ok(ListWorkspaces {
+            project_id,
             status,
             started_by_me: self.field("started_by_me")?.unwrap_or_default(),
             archived: self.field("archived")?.unwrap_or_default(),
@@ -122,7 +132,7 @@ impl<'a> Input<'a> {
         }
     }
 
-    pub(super) fn search(&self) -> Result<SearchTranscript, Value> {
+    pub(super) fn search(&self, project_id: Option<ProjectId>) -> Result<SearchTranscript, Value> {
         let date = |field| {
             self.field::<&str>(field)?.map(|t| super::search::millis(t).ok_or_else(|| invalid(field))).transpose()
         };
@@ -131,6 +141,7 @@ impl<'a> Input<'a> {
             .map(|p| p.position().ok_or_else(|| invalid("before")))
             .transpose()?;
         let search = SearchTranscript {
+            project_id,
             query: self.field("query")?.ok_or_else(|| invalid("query"))?,
             workspace: self.workspace_link("workspace")?,
             chat: self.chat_link()?,
@@ -140,7 +151,7 @@ impl<'a> Input<'a> {
             until_ms: date("until")?,
             before,
         };
-        search.needle().map_err(|error| super::search::invalid(&error))?;
+        search.needle().map_err(|error| super::search::invalid(&search, &error))?;
         Ok(search)
     }
 

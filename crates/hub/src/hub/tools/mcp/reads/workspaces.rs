@@ -23,6 +23,10 @@ pub(super) fn workspace(w: &WorkspaceRead, detail: bool) -> Value {
         "branch":w.branch,"base":w.base,"repository":w.repository,"started_by":starter(&w.started_by),
         "archived_at":w.archived_at_ms.map(time),"followed_by_you":w.followed_by_you,
     }));
+    if let Some(project) = &w.project {
+        result["project_name"] = json!(project.name);
+        result["project"] = json!(Link::Project(project.id.clone()).to_string());
+    }
     if w.state != WorkspaceStatus::Ready {
         result["state"] = json!(w.state);
     }

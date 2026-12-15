@@ -81,15 +81,12 @@ async fn wrong_links_and_invalid_windows_are_refused() {
     ] {
         let call = body("tools/call", &json!({"name":name,"arguments":args}));
         let result = &answered(&server, &said(), &call).await.to_json()["result"];
-        assert_eq!(result["isError"], true, "{result}");
-        assert!(result.get("structuredContent").is_none());
-        let problem: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
-        assert_eq!(problem["code"], code);
+        assert_eq!(support::problem(result)["code"], code, "{name} {args}");
     }
 }
 
 #[tokio::test]
-async fn the_worker_cannot_forward_as_another_workspaces_chat_or_reach_another_project() {
+async fn a_worker_can_read_another_project_but_cannot_forward_as_another_workspaces_chat() {
     let server = Server::new();
     let hub = &server.hub;
     hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
@@ -104,28 +101,16 @@ async fn the_worker_cannot_forward_as_another_workspaces_chat_or_reach_another_p
     let refused = hub.answer_ask(&w.id, &server.link, "s".into(), WorkerAsk::ForwardMcp(list)).await.unwrap_err();
     assert_eq!(refused.code, ErrorCode::NotFound);
 
-    let mut errors = Vec::new();
-    for name in ["foreign", "missing"] {
-        let call = body(
+    let call = |name| {
+        body(
             "tools/call",
             &json!({"name":"get_workspace","arguments":{"workspace":format!("roundhouse://workspace/{name}")}}),
-        );
-        let answer = server.forward(name, said(), &call).await;
-        let result = &answer["result"];
-        assert_eq!(result["isError"], true);
-        let message = result["content"][0]["text"].as_str().unwrap();
-        assert_eq!(serde_json::from_str::<Value>(message).unwrap()["code"], "not_found");
-        assert!(!message.contains(name));
-        errors.push(message.to_string());
-    }
-    assert_eq!(errors[0], errors[1]);
-
-    let call = body(
-        "tools/call",
-        &json!({"name":"start_chat","arguments":{"prompt":"read","workspace":"roundhouse://workspace/foreign"}}),
-    );
-    assert_eq!(server.forward("new", said(), &call).await["result"]["isError"], true);
-    assert!(hub.store.list_sessions(&w.id).unwrap().is_empty());
+        )
+    };
+    let read = server.forward("read", said(), &call("foreign")).await;
+    assert_eq!(read["result"]["structuredContent"]["project_name"], "site", "{read}");
+    let missing = server.forward("missing", said(), &call("missing")).await;
+    assert_eq!(support::problem(&missing["result"])["code"], "not_found");
 }
 
 #[tokio::test]
@@ -138,5 +123,118 @@ async fn roundhouse_cannot_call_the_browsers_tools() {
     ] {
         let answer = answered(&server, &head, &call).await;
         assert_eq!(code(&answer), Code::InvalidParams);
+    }
+}
+
+async fn read(server: &Server, name: &str, args: &Value) -> Value {
+    let params = json!({"name":name,"arguments":args});
+    let reply = server.forward(&crate::hub::new_id(), said(), &body("tools/call", &params)).await;
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
+    reply["result"]["structuredContent"].clone()
+}
+
+#[tokio::test]
+async fn a_project_without_workspaces_can_be_found_even_when_another_has_the_same_name() {
+    let server = Server::new();
+    server.foreign_chat();
+    server.hub.store.add_project(&"empty".into(), &"repo-empty".into(), "Site", "/empty", 0).unwrap();
+
+    let projects = read(&server, "list_projects", &json!({})).await;
+    assert_eq!(
+        projects["projects"],
+        json!([
+            {"name":"Site","project":"roundhouse://project/empty","current":false,"repositories":["Site"]},
+            {"name":"Site","project":"roundhouse://project/other","current":false,"repositories":["Site"]},
+            {"name":"repo","project":"roundhouse://project/r","current":true,"repositories":["repo"]}
+        ])
+    );
+    let first = &projects["projects"][0]["project"];
+    let next = read(&server, "list_projects", &json!({"after":first})).await;
+    assert_eq!(next["projects"].as_array().unwrap(), &projects["projects"].as_array().unwrap()[1..]);
+    let args = json!({"project":first});
+    let empty = read(&server, "list_workspaces", &args).await;
+    assert_eq!(empty, json!({"total":0,"matched":0,"workspaces":[]}));
+}
+
+#[tokio::test]
+async fn a_project_filter_takes_one_project_link_and_excludes_other_targets() {
+    let server = Server::new();
+    for (name, args, code) in [
+        ("list_projects", json!({"after":"roundhouse://project/missing"}), "invalid_input"),
+        ("list_workspaces", json!({"project":false}), "invalid_input"),
+        ("list_workspaces", json!({"project":"roundhouse://project/missing"}), "not_found"),
+        (
+            "search_transcript",
+            json!({"query":"x","project":"roundhouse://project/r","chat":"roundhouse://chat/s"}),
+            "invalid_input",
+        ),
+        ("list_workspaces", json!({"project_id":"r"}), "unexpected_input"),
+        ("list_projects", json!({"after":"roundhouse://workspace/w"}), "wrong_link_kind"),
+        (
+            "search_transcript",
+            json!({"query":"x","project":"roundhouse://project/r","workspace":"roundhouse://workspace/w"}),
+            "invalid_input",
+        ),
+    ] {
+        let call = body("tools/call", &json!({"name":name,"arguments":args}));
+        let result = &answered(&server, &said(), &call).await.to_json()["result"];
+        assert_eq!(support::problem(result)["code"], code, "{name} {args}");
+    }
+}
+
+#[tokio::test]
+async fn a_project_name_or_partial_id_never_selects_a_project() {
+    let server = Server::new();
+    server.foreign_chat();
+    for (id, code, start_code) in [
+        ("Site", "invalid_link", "invalid_input"),
+        ("other", "invalid_link", "invalid_input"),
+        ("roundhouse://workspace/other", "wrong_link_kind", "invalid_input"),
+        ("roundhouse://project/oth", "not_found", "refused"),
+        ("roundhouse://project/Site", "not_found", "refused"),
+    ] {
+        for (name, args) in [
+            ("list_workspaces", json!({"project":id})),
+            ("search_transcript", json!({"query":"find","project":id})),
+            ("start_workspace", json!({"prompt":"try","project":id})),
+        ] {
+            let call = body("tools/call", &json!({"name":name,"arguments":args}));
+            let reply = server.forward(&crate::hub::new_id(), said(), &call).await;
+            let error = support::problem(&reply["result"]);
+            assert_eq!(error["code"], if name == "start_workspace" { start_code } else { code }, "{name} {id}");
+        }
+    }
+    assert_eq!(server.hub.store.list_workspaces(true).unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn workspace_lists_and_transcript_search_cover_the_hub_or_one_selected_project() {
+    let server = Server::new();
+    let chat = server.foreign_chat();
+    for id in [chat.id, "s".into()] {
+        server.hub.store.seed_events(&id, &[(1, protocol::fixtures::events::user_prompt("hello"))]).unwrap();
+    }
+
+    let all = read(&server, "list_workspaces", &json!({})).await;
+    assert_eq!(all["matched"], 2);
+    let rows = all["workspaces"].as_array().unwrap();
+    let other = rows.iter().find(|w| w["project"] == "roundhouse://project/other").unwrap();
+    assert_eq!(other["project_name"], "Site");
+    assert_eq!(other["repository"], "Site");
+    assert_eq!(other["chats"][0]["chat"], "roundhouse://chat/foreign");
+    let one = read(&server, "list_workspaces", &json!({"project":other["project"]})).await;
+    assert_eq!(one, json!({"total":1,"matched":1,"workspaces":[other]}));
+    let home = read(&server, "list_workspaces", &json!({"project":"roundhouse://project/r"})).await;
+    assert_eq!(home["workspaces"][0]["repository"], "repo");
+
+    for query in ["he", "hello"] {
+        let all = read(&server, "search_transcript", &json!({"query":query})).await;
+        let hits = all["hits"].as_array().unwrap();
+        assert_eq!(hits.len(), 2);
+        let hit = hits.iter().find(|h| h["project_name"] == "Site").unwrap();
+        assert_eq!(hit["project"], "roundhouse://project/other");
+        assert_eq!(hit["chat"], other["chats"][0]["chat"]);
+        let one = read(&server, "search_transcript", &json!({"query":query,"project":hit["project"]})).await;
+        assert_eq!(one["hits"], json!([hit]));
     }
 }

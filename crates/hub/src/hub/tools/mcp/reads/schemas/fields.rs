@@ -17,6 +17,10 @@ pub(super) fn described(mut schema: Value, description: &str) -> Value {
     schema
 }
 
+pub(super) fn project_filter() -> Value {
+    described(link("project"), "Use a project link from list_projects. Omit to include all projects on this hub.")
+}
+
 pub(super) fn workspace_input() -> Value {
     described(link("workspace"), "The workspace's link.")
 }

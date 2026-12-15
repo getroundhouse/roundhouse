@@ -9,4 +9,4 @@ pub(super) use chats::chat;
 pub(super) use diff::diff;
 pub(super) use search::search;
 pub(super) use transcript::transcript;
-pub(super) use workspaces::{list, workspace};
+pub(super) use workspaces::{list, projects, workspace};

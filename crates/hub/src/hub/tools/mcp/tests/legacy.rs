@@ -26,6 +26,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         proposals::GET,
         project::NAME,
         project::UPDATE,
+        "list_projects",
     ]);
     tools.extend([
         "list_workspaces",

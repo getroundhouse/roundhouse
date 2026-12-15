@@ -5,7 +5,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    StatefulInteractiveElement, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{RowSize, Space, Type, Typeset as _};
 use protocol::model::{Project, Session, SessionId, Workspace, WorkspaceId};
@@ -39,7 +39,7 @@ impl MobileApp {
         .menu("hubs", self.hubs_menu(cx));
         let body = match link.snapshot() {
             None => chrome::empty(format!("Connecting to {name}"), "The workspaces show once it's connected."),
-            Some(records) if !records.workspaces().iter().any(listed) => {
+            Some(records) if self.open.project.is_none() && !records.workspaces().iter().any(listed) => {
                 chrome::empty("No workspaces", "Tap + to start one.")
             }
             Some(records) => {
@@ -59,21 +59,36 @@ impl MobileApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let muted = look::colors(cx).text_muted;
-        let mut sections = v_flex().w_full().px(look::ROWS_INSET).pb(bottom);
+        let mut sections = Vec::new();
+        let mut scroll = None;
         let workspaces = records.workspaces();
         for project in records.projects() {
             let in_project = |&w: &usize| workspaces[w].project_id == project.id && listed(&workspaces[w]);
             let mut shown: Vec<usize> = (0..workspaces.len()).filter(in_project).collect();
-            if shown.is_empty() {
+            let target = self.open.project.as_ref().filter(|target| target.id == project.id);
+            if let Some(target) = target {
+                scroll = Some(target.reveal(sections.len()));
+            } else if shown.is_empty() {
                 continue;
             }
             Sort::default().sort(&mut shown, workspaces);
-            sections = sections.child(heading(project, muted, window));
+            let mut section = v_flex().w_full().px(look::ROWS_INSET).child(heading(project, muted, window));
             for workspace in shown.into_iter().map(|w| &workspaces[w]) {
-                sections = sections.child(self.row(workspace, records, ready, window, cx));
+                section = section.child(self.row(workspace, records, ready, window, cx));
             }
+            sections.push(section);
         }
-        div().id("workspaces").flex_1().min_h_0().w_full().overflow_y_scroll().child(sections).into_any_element()
+        div()
+            .id("workspaces")
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_y_scroll()
+            .when_some(scroll, StatefulInteractiveElement::track_scroll)
+            .children(sections)
+            .child(div().h(bottom))
+            .test_support()
+            .into_any_element()
     }
 
     fn row(
@@ -140,6 +155,7 @@ impl MobileApp {
 
 fn heading(project: &Project, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
     div()
+        .id(ElementId::Name(format!("project-{}", project.id).into()))
         .h(RowSize::Small.height(window))
         .flex()
         .items_end()
@@ -149,5 +165,6 @@ fn heading(project: &Project, muted: gpui_kit::Hsla, window: &Window) -> AnyElem
         .emphasis()
         .text_color(muted)
         .child(project.name.clone())
+        .test_support()
         .into_any_element()
 }

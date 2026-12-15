@@ -13,14 +13,9 @@ use super::*;
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, answering_first, the_agent_says};
 
 #[tokio::test]
-async fn every_change_refuses_self_and_reveals_nothing_about_a_different_project() {
+async fn every_change_refuses_self_and_a_missing_target() {
     let server = Server::new();
-    let foreign = server.foreign_chat();
-    for (chat, workspace, reason) in [
-        ("s", "w", "choose another"),
-        (foreign.id.as_str(), foreign.workspace_id.as_str(), "This project has no such"),
-        ("absent", "absent", "This project has no such"),
-    ] {
+    for (chat, workspace, reason) in [("s", "w", "choose another"), ("absent", "absent", "This hub has no such")] {
         let chat = format!("roundhouse://chat/{chat}");
         let workspace = format!("roundhouse://workspace/{workspace}");
         for (name, args) in [
@@ -176,7 +171,7 @@ async fn a_stop_names_the_calling_chat_in_news_and_its_retry_cannot_stop_a_later
 async fn the_archive_names_the_loss_and_retries_cannot_undo_a_later_move() {
     let w = Working::new().await;
     let hub = &w.server.hub;
-    let (other, _) = a_chat(hub).await;
+    let other = hub.workspace_create("second".into(), None, None, None).await.unwrap();
     let id = &other.id;
     let workspace = Link::Workspace(id.clone()).to_string();
     let args = json!({"workspace":workspace});

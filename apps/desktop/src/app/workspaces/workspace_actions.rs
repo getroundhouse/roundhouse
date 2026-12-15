@@ -53,6 +53,7 @@ impl AppView {
                     }
                 }
                 PaneEvent::Present(present) => t.present(cx, move |_, window, cx| present(window, cx)),
+                PaneEvent::GoTo(client_ui::Destination::Project(id)) => t.reveal_project(&id, cx),
                 PaneEvent::GoTo(client_ui::Destination::Workspace(id)) => t.open_workspace(id, cx),
                 PaneEvent::GoTo(client_ui::Destination::Chat(at, chat)) => t.open_chat(at, chat, None, window, cx),
                 PaneEvent::GoTo(client_ui::Destination::Proposal(at, chat, proposal)) => {

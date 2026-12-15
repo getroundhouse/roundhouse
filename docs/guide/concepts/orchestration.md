@@ -38,7 +38,13 @@ A chat that an agent started asks questions and makes proposals as any chat does
 
 ## How it works
 
-Roundhouse gives every agent the same set of tools through its built-in MCP server, `roundhouse`. Each agent can reach every workspace and chat in its project, including yours.
+Roundhouse gives every agent the same set of tools through its built-in MCP server, `roundhouse`. Each agent can reach every workspace and chat on the same hub, including yours.
+
+An agent can list workspaces and search chats across all projects or in a single project. A new workspace starts in the agent’s project unless you specify another.
+
+```prompt
+Find the chat in the website project that’s working on checkout. Ask it to try the new API in this workspace and follow the chat until you hear back.
+```
 
 An agent controls Roundhouse by calling tools. Each call returns a result directly to the agent. For example, the call to start a workspace returns a link as soon as Roundhouse starts creating it.
 

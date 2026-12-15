@@ -5,13 +5,14 @@ use client_core::follows::Subject;
 use client_core::records::Snapshot;
 use gpui_kit::{App, ElementId, SharedString};
 use look::{ChipKind, ChipSize, Signal, Work};
-use protocol::model::{ProposalId, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ProjectId, ProposalId, SessionId, WorkspaceId, WorkspaceStatus};
 
 use crate::{chat_signal, recorded_work, workspace_signal};
 
 /// A workspace opens on its usual chat. A chat link chooses that chat even if another was used more recently.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Destination {
+    Project(ProjectId),
     Workspace(WorkspaceId),
     Chat(WorkspaceId, SessionId),
     Proposal(WorkspaceId, SessionId, LinkedProposal),

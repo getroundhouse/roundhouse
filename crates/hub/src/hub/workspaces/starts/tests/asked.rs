@@ -121,15 +121,23 @@ async fn a_start_in_a_project_of_several_repositories_is_made_from_the_one_it_na
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub_with_stand_in_workers(dir.path());
     let chat = two_repositories(&hub).await;
+    let (_, remote) = a_chat(&hub).await;
     let before = workspaces(&hub);
 
     let unnamed = start(&hub, &chat, asking("Make the build faster", "toolu_1")).await.unwrap_err();
-    let in_api = StartWorkspace { repository: Some("api".into()), ..asking("Make the build faster", "toolu_2") };
-    let answer = start(&hub, &chat, in_api).await.unwrap();
+    let in_api = StartWorkspace {
+        project_id: Some("site".into()),
+        repository: Some("api".into()),
+        ..asking("Make the build faster", "toolu_2")
+    };
+    let answer = start(&hub, &remote, in_api).await.unwrap();
 
     assert_eq!(unnamed, "this project has 2 repositories, so name one as repository: web or api.");
     assert_eq!(workspaces(&hub), before + 1);
-    assert_eq!(answer.workspace.unwrap().repository_id, Some("api".into()));
+    let workspace = answer.workspace.unwrap();
+    assert_eq!(workspace.project_id.as_str(), "site");
+    assert_eq!(workspace.repository_id, Some("api".into()));
+    assert_eq!(answer.follow.workspace_id, remote.workspace_id);
 }
 
 /// As a worker asks again whatever its hub didn't answer, before and after the start's follow has ended, and whatever

@@ -1,13 +1,16 @@
 use serde::{Deserialize, Serialize};
 
+use super::ProjectSummary;
 use crate::find::Needle;
-use crate::model::{Seq, SessionId, WorkspaceId};
+use crate::model::{ProjectId, Seq, SessionId, WorkspaceId};
 
 pub const MOST_HITS: usize = 20;
 
-/// A literal search. The hub derives the project from the caller even for a narrower search.
+/// A literal search across the hub or within one project, workspace or chat.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SearchTranscript {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<ProjectId>,
     pub query: String,
     pub workspace: Option<WorkspaceId>,
     pub chat: Option<SessionId>,
@@ -22,7 +25,7 @@ pub struct SearchTranscript {
 pub enum InvalidSearch {
     #[error("Give nonblank text up to {limit} characters.", limit = Needle::MOST_CHARS)]
     Query,
-    #[error("Choose either a workspace or a chat.")]
+    #[error("Choose at most one of project, workspace or chat.")]
     Scope,
     #[error("Choose prompt, proposal_response or reply.")]
     Kind,
@@ -36,7 +39,9 @@ pub enum InvalidSearch {
 
 impl SearchTranscript {
     pub fn needle(&self) -> Result<Needle, InvalidSearch> {
-        if self.workspace.is_some() && self.chat.is_some() {
+        if self.workspace.is_some() && self.chat.is_some()
+            || self.project_id.is_some() && (self.workspace.is_some() || self.chat.is_some())
+        {
             return Err(InvalidSearch::Scope);
         }
         if self.kind == Some(MessageKind::Unknown) {
@@ -87,6 +92,8 @@ pub struct SearchPosition {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TranscriptHit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectSummary>,
     pub position: SearchPosition,
     pub workspace: WorkspaceId,
     pub kind: MessageKind,

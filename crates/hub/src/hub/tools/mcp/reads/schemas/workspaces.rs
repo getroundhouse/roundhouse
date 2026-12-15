@@ -2,13 +2,29 @@ use protocol::worker::reads::MOST_LISTED;
 use serde_json::{Value, json};
 
 use super::chats::{Chat, chat_schema};
-use super::fields::{definition, described, setup, starter, workspace_input};
+use super::fields::{definition, described, project_filter, setup, starter, workspace_input};
 use crate::hub::tools::mcp::schema::{choices, link, nonempty, object, positive, text, timestamp};
+
+pub(in crate::hub::tools::mcp::reads) fn projects() -> Value {
+    let project = object(
+        &["project", "name", "current", "repositories"],
+        json!({"project":link("project"), "name":text(), "current":{"type":"boolean"}, "repositories":{"type":"array","items":text()}}),
+    );
+    definition(
+        "list_projects",
+        "List projects",
+        "Lists projects and their repository names on this hub, including projects without workspaces. The current flag marks this \
+         workspace's project. Pass the project link to other tools.",
+        object(&[], json!({"after":described(link("project"),"Pass after from the previous page to continue.")})),
+        object(&["projects"], json!({"projects":{"type":"array","items":project},"after":link("project")})),
+    )
+}
 
 pub(in crate::hub::tools::mcp::reads) fn list() -> Value {
     let input = object(
         &[],
         json!({
+            "project":project_filter(),
             "status":{
                 "type":"array", "items":choices(&["working","waiting","idle","failed","setting_up"]),
                 "description":"Match any of working, waiting, idle, failed or setting_up. Waiting includes open approvals and unanswered proposals."
@@ -31,8 +47,8 @@ pub(in crate::hub::tools::mcp::reads) fn list() -> Value {
     definition(
         "list_workspaces",
         "List workspaces",
-        "Lists this project's workspaces newest first, with their pull requests and open chats. Each match includes \
-         all its open chats. Repeat the filters with before for the next page.",
+        "Lists workspaces across projects on this hub, newest first. Each match includes its pull request and all \
+         open chats. Repeat the filters with before for the next page.",
         input,
         output,
     )
@@ -42,7 +58,7 @@ pub(in crate::hub::tools::mcp::reads) fn workspace() -> Value {
     definition(
         "get_workspace",
         "Get workspace",
-        "Reads a workspace in this project, including its closed chats.",
+        "Reads a workspace on this hub, including its closed chats.",
         object(&["workspace"], json!({"workspace":workspace_input()})),
         workspace_schema(true),
     )
@@ -58,7 +74,7 @@ fn workspace_schema(detail: bool) -> Value {
         &required,
         json!({
             "workspace":link("workspace"), "name":text(), "title":text(), "branch":text(), "started_by":starter(),
-            "base":text(), "repository":text(),
+            "base":text(), "project":link("project"), "project_name":text(), "repository":text(),
             "state":choices(&["creating","archiving","restoring","archived","unknown"]),
             "archived_at":timestamp(), "setup":setup(), "pull_request":pull_request(),
             "chats":{"type":"array","items":chat_schema(chats)}, "followed_by_you":nonempty(text())

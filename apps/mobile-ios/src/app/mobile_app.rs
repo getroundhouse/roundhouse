@@ -250,6 +250,11 @@ impl MobileApp {
                 app.left_on(None);
                 cx.notify();
             }
+            ChatEvent::GoTo(client_ui::Destination::Project(id)) => {
+                app.open = Open::project(id.clone());
+                app.left_on(None);
+                cx.notify();
+            }
             ChatEvent::GoTo(client_ui::Destination::Workspace(workspace)) => {
                 app.open_workspace(workspace, None, window, cx);
             }
@@ -261,7 +266,7 @@ impl MobileApp {
             }
         });
         self.left_on(Some(chat.read(cx).workspace()));
-        self.open = Open { chat: Some(OpenChat { chat, _events: events }), panel: None };
+        self.open = Open { chat: Some(OpenChat { chat, _events: events }), ..Open::default() };
         self.error = None;
         cx.notify();
     }

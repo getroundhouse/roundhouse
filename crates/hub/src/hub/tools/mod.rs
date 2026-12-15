@@ -1,4 +1,4 @@
-//! The hub checks the worker, the calling session and the project of each target.
+//! The hub authenticates the calling session against its worker before dispatching tools.
 mod mcp;
 mod reads;
 

@@ -13,7 +13,7 @@ use crate::store::WorkspacePlacement;
 use crate::store::tests::idle_session;
 
 fn all() -> ListWorkspaces {
-    ListWorkspaces { status: vec![], started_by_me: false, archived: false, before: None }
+    ListWorkspaces { project_id: None, status: vec![], started_by_me: false, archived: false, before: None }
 }
 
 #[tokio::test]
@@ -21,8 +21,12 @@ async fn a_page_starts_after_the_link_even_when_its_workspace_no_longer_matches(
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let caller = hub.session_get("s".into()).await.unwrap();
+    hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
     for i in 0..103 {
         let mut w = fixtures::workspace(&format!("new-{i:03}"));
+        if i % 2 == 1 {
+            w.project_id = "site".into();
+        }
         w.started_by = StartedBy::Session { session_id: caller.id.clone(), call: None };
         w.status = WorkspaceStatus::Creating;
         hub.store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
@@ -31,6 +35,11 @@ async fn a_page_starts_after_the_link_even_when_its_workspace_no_longer_matches(
     let first = hub.agent_workspaces(&caller, query.clone()).await.unwrap();
     assert_eq!((first.total, first.matched, first.remaining), (104, 103, 3));
     let boundary = first.workspaces.last().unwrap().workspace.clone();
+    let filtered = ListWorkspaces { project_id: Some("r".into()), ..query.clone() };
+    let page = hub.agent_workspaces(&caller, filtered.clone()).await.unwrap();
+    assert_eq!((page.total, page.matched, page.remaining), (53, 52, 0));
+    let outside = ListWorkspaces { before: Some(boundary.clone()), ..filtered };
+    assert_eq!(hub.agent_workspaces(&caller, outside).await.unwrap_err().code, ErrorCode::NotFound);
     let mut w = hub.workspace(&boundary).await.unwrap();
     w.status = WorkspaceStatus::Archived;
     hub.store.seed_update_workspace(&w).unwrap();
@@ -44,45 +53,28 @@ async fn a_page_starts_after_the_link_even_when_its_workspace_no_longer_matches(
 }
 
 #[tokio::test]
-async fn a_foreign_workspace_or_chat_is_missing_and_a_diff_cannot_wake_it() {
+async fn reads_refuse_a_missing_workspace_or_chat() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let caller = hub.session_get("s".into()).await.unwrap();
-    hub.store.add_project(&"site".into(), &"repo-site".into(), "site", "/site", 0).unwrap();
-    let mut w = fixtures::workspace("foreign");
-    w.project_id = "site".into();
-    hub.store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/site"), None).unwrap();
-    let mut s = idle_session(1);
-    s.session.id = "foreign".into();
-    s.session.workspace_id = w.id;
-    hub.store.insert_session(&s, None).unwrap();
     let search: SearchTranscript = serde_json::from_value(serde_json::json!({"query":"lost"})).unwrap();
-    let mut seen = None;
-    for name in ["foreign", "missing"] {
-        let list = ListWorkspaces { before: Some(name.into()), ..all() };
-        let one = ReadWorkspace { workspace: name.into() };
-        let log = TranscriptWindow { chat: name.into(), turns: 1, before: None };
-        let diff = ReadWorkspaceDiff { workspace: name.into(), paths: vec![], after: None };
-        let errors = [
-            hub.agent_workspaces(&caller, list).await.unwrap_err(),
-            hub.agent_workspace(&caller, one).await.unwrap_err(),
-            hub.agent_chat(&caller, ReadChat { chat: name.into() }).await.unwrap_err(),
-            hub.agent_transcript(&caller, ReadTranscript { window: log.clone(), passages: false }).await.unwrap_err(),
-            hub.agent_prompts(&caller, ReadPrompts(log)).await.unwrap_err(),
-            hub.agent_diff(&caller, diff).await.unwrap_err(),
-            hub.agent_search(&caller, SearchTranscript { workspace: Some(name.into()), ..search.clone() })
-                .await
-                .unwrap_err(),
-            hub.agent_search(&caller, SearchTranscript { chat: Some(name.into()), ..search.clone() })
-                .await
-                .unwrap_err(),
-        ];
-        for error in &errors {
-            assert_eq!(error.code, ErrorCode::NotFound);
-        }
-        if let Some(prior) = seen.replace(errors.clone()) {
-            assert_eq!(prior, errors);
-        }
+    let name = "missing";
+    let list = ListWorkspaces { before: Some(name.into()), ..all() };
+    let one = ReadWorkspace { workspace: name.into() };
+    let log = TranscriptWindow { chat: name.into(), turns: 1, before: None };
+    let diff = ReadWorkspaceDiff { workspace: name.into(), paths: vec![], after: None };
+    let errors = [
+        hub.agent_workspaces(&caller, list).await.unwrap_err(),
+        hub.agent_workspace(&caller, one).await.unwrap_err(),
+        hub.agent_chat(ReadChat { chat: name.into() }).await.unwrap_err(),
+        hub.agent_transcript(ReadTranscript { window: log.clone(), passages: false }).await.unwrap_err(),
+        hub.agent_prompts(ReadPrompts(log)).await.unwrap_err(),
+        hub.agent_diff(diff).await.unwrap_err(),
+        hub.agent_search(SearchTranscript { workspace: Some(name.into()), ..search.clone() }).await.unwrap_err(),
+        hub.agent_search(SearchTranscript { chat: Some(name.into()), ..search.clone() }).await.unwrap_err(),
+    ];
+    for error in &errors {
+        assert_eq!(error.code, ErrorCode::NotFound);
     }
 }
 
@@ -116,26 +108,26 @@ async fn a_cut_between_the_final_passage_and_reply_keeps_an_interleaved_prompt_o
     }
     let window = |before| TranscriptWindow { chat: caller.id.clone(), turns: 2, before };
     let query = |before, passages| ReadTranscript { window: window(before), passages };
-    let complete = hub.agent_transcript(&caller, query(None, false)).await.unwrap();
+    let complete = hub.agent_transcript(query(None, false)).await.unwrap();
     assert_eq!(complete.turns.len(), 1);
     let parts = &complete.turns[0].parts;
     assert_eq!(parts.len(), 3, "{parts:?}");
     assert!(matches!(&parts[2].content,PartContent::Reply{text} if text=="done"));
-    let older = hub.agent_transcript(&caller, query(Some(parts[2].seq), false)).await.unwrap();
+    let older = hub.agent_transcript(query(Some(parts[2].seq), false)).await.unwrap();
     assert_eq!(older.turns[0].end, TurnEnd::AfterWindow);
     let seqs: Vec<_> = older.turns[0].parts.iter().map(|p| p.seq.get()).collect();
     assert_eq!(seqs, [4, 5, 7]);
-    let all = hub.agent_transcript(&caller, query(None, true)).await.unwrap();
+    let all = hub.agent_transcript(query(None, true)).await.unwrap();
     assert_eq!(all.turns[0].parts.len(), 4);
 
-    let prompts = hub.agent_prompts(&caller, ReadPrompts(window(None))).await.unwrap();
+    let prompts = hub.agent_prompts(ReadPrompts(window(None))).await.unwrap();
     let [turn] = prompts.turns.as_slice() else { panic!("{prompts:?}") };
     assert_eq!(turn.parts, parts[..2]);
     assert!(!prompts.earlier);
-    let cut = hub.agent_prompts(&caller, ReadPrompts(window(Some(turn.parts[1].seq)))).await.unwrap();
+    let cut = hub.agent_prompts(ReadPrompts(window(Some(turn.parts[1].seq)))).await.unwrap();
     assert_eq!(cut.turns[0].parts, parts[..1]);
     assert_eq!(cut.turns[0].context_before, turn.context_before);
-    assert_eq!(hub.agent_transcript(&caller, query(turn.context_before, false)).await.unwrap(), complete);
+    assert_eq!(hub.agent_transcript(query(turn.context_before, false)).await.unwrap(), complete);
 }
 
 #[tokio::test]
@@ -168,7 +160,7 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
         hub.store.append(&caller.id, None, &event, None, None, None).unwrap();
     }
     let query = |before| ReadPrompts(TranscriptWindow { chat: caller.id.clone(), turns: 2, before });
-    let page = hub.agent_prompts(&caller, query(None)).await.unwrap();
+    let page = hub.agent_prompts(query(None)).await.unwrap();
     let [answered, active] = page.turns.as_slice() else { panic!("{page:?}") };
     assert!(page.earlier);
     assert_eq!(active.end, TurnEnd::NotRecorded);
@@ -179,12 +171,12 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
     assert!(matches!(&answered.parts[0].content, PartContent::Prompt { from, .. } if *from == response));
     assert_eq!(answered.context_before, Some(Seq::new(10)));
     let search: SearchTranscript = serde_json::from_value(serde_json::json!({"query":"yes"})).unwrap();
-    let hits = hub.agent_search(&caller, search).await.unwrap().hits;
+    let hits = hub.agent_search(search).await.unwrap().hits;
     let [answer, sent] = hits.as_slice() else { panic!("{hits:?}") };
     assert_eq!((answer.kind, answer.from), (MessageKind::ProposalResponse, Speaker::Person));
     assert_eq!(Some(answer.context_before), answered.context_before);
     assert_eq!((sent.kind, sent.from), (MessageKind::Prompt, Speaker::Agent));
-    let oldest = hub.agent_prompts(&caller, query(Some(answered.parts[0].seq))).await.unwrap();
+    let oldest = hub.agent_prompts(query(Some(answered.parts[0].seq))).await.unwrap();
     assert!(!oldest.earlier);
     let [turn] = oldest.turns.as_slice() else { panic!("{oldest:?}") };
     assert_eq!(turn.parts[0].seq, Seq::new(3));
@@ -196,7 +188,6 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     use protocol::worker::reads::{ChatStatus, FailureKind as Why};
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let caller = hub.session_get("s".into()).await.unwrap();
     let mut failed = idle_session(10);
     failed.session.id = "failed".into();
     failed.session.reply_outcome = Some(TurnOutcome::Error);
@@ -215,7 +206,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
         hub.store.append(&failed.session.id, None, &event, None, None, None).unwrap();
     }
     let ask = ReadChat { chat: failed.session.id.clone() };
-    let read = hub.agent_chat(&caller, ask.clone()).await.unwrap();
+    let read = hub.agent_chat(ask.clone()).await.unwrap();
     let reason = read.failure.unwrap();
     assert_eq!(reason.kind, Why::RequestFailed);
     assert_eq!(reason.message.as_deref(), Some("the parent"));
@@ -228,7 +219,7 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     {
         hub.store.append(&recovered.session.id, None, &event, None, None, None).unwrap();
     }
-    let read = hub.agent_chat(&caller, ReadChat { chat: recovered.session.id }).await.unwrap();
+    let read = hub.agent_chat(ReadChat { chat: recovered.session.id }).await.unwrap();
     assert_eq!(read.standing.status, ChatStatus::Idle);
     assert_eq!(read.failure, None);
 }

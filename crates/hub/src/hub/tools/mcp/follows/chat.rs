@@ -7,7 +7,7 @@ use crate::store::operations::Saved;
 
 pub(in crate::hub::tools::mcp) const CHAT: &str = "follow_chat";
 
-const DESCRIPTION: &str = "Follow another open chat in this project. Hear about future turn endings, questions, \
+const DESCRIPTION: &str = "Follow another open chat on this hub. Hear about future turn endings, questions, \
     proposals, approval requests and failures. Use get_chat for current state. A turn can end with work still running. \
     Following again returns the same follow_id. Use stop_following when done. Closing either chat or archiving its \
     workspace also ends the follow.";

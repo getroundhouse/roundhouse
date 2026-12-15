@@ -154,7 +154,7 @@ The chat that handed off the work shows `Following` while Roundhouse creates the
 
 ## When an agent starts a chat
 
-An agent can start a chat in any workspace in the project. Chats in the same workspace share files and a branch, so Codex can review Claude’s changes before they’re committed. In Claude Code, click the chat name on the `Started` line to open it.
+An agent can start a chat in any ready workspace on the same hub. Chats in the same workspace share files and a branch, so Codex can review Claude’s changes before they’re committed. In Claude Code, click the chat name on the `Started` line to open it.
 
 ## Work in the background
 
@@ -239,13 +239,15 @@ A link to a folder opens it in All files, at the top of the list, and leaves the
 
 ## Links within Roundhouse
 
+Click a project name to show it in the sidebar. Roundhouse expands the project and leaves your chat open. On iPhone, tap the name to go to the project in the workspace list.
+
 Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works.
 
 Click a proposal’s title to open it in its chat. The icon is blue while the proposal waits for you and gray once you’ve answered. A line through the title means the agent withdrew it.
 
 A red broken link means this hub couldn’t find what the link names.
 
-![A reply with links to a chat, a workspace and a proposal](../../../spec/screens/roundhouse-links.png)
+![A reply with links to a chat, a workspace, a project and a proposal](../../../spec/screens/roundhouse-links.png)
 
 ## Issues and pull requests in a reply
 

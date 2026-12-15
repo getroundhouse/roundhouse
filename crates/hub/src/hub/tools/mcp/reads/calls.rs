@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::Caller;
 use super::input::{Input, Transcript};
-use super::{chats, files, schemas, search, transcript, workspaces};
+use super::{chats, files, projects, schemas, search, transcript, workspaces};
 use crate::hub::tools::mcp::Called;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -17,6 +17,7 @@ pub(in crate::hub::tools::mcp) struct Read {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
+    Projects,
     List,
     Workspace,
     Diff,
@@ -25,8 +26,9 @@ enum Kind {
     Search,
 }
 
-static READS: LazyLock<[Read; 6]> = LazyLock::new(|| {
+static READS: LazyLock<[Read; 7]> = LazyLock::new(|| {
     [
+        Read { kind: Kind::Projects, definition: schemas::projects() },
         Read { kind: Kind::List, definition: schemas::list() },
         Read { kind: Kind::Workspace, definition: schemas::workspace() },
         Read { kind: Kind::Diff, definition: schemas::diff() },
@@ -55,11 +57,20 @@ impl Read {
     async fn run(&self, caller: &Caller<'_>, params: &Map<String, Value>) -> Result<Value, Value> {
         let input = Input::read(params, &self.definition["inputSchema"])?;
         let (hub, session) = (caller.hub, caller.session);
+        let project_id = input.project_link("project")?;
+        if let Some(id) = project_id.clone()
+            && !hub.blocking(move |store| store.has_project(&id)).await.map_err(|e| problem("project", &e))?
+        {
+            return Err(
+                json!({"code":"not_found","field":"project","message":"Use a project link from list_projects."}),
+            );
+        }
         let workspace_error = |e| problem("workspace", &e);
         let chat_error = |e| problem("chat", &e);
         match self.kind {
+            Kind::Projects => projects::list(caller, input.project_link("after")?).await,
             Kind::List => {
-                let page = hub.agent_workspaces(session, input.list()?).await.map_err(workspace_error)?;
+                let page = hub.agent_workspaces(session, input.list(project_id)?).await.map_err(workspace_error)?;
                 Ok(workspaces::list(&page))
             }
             Kind::Workspace => {
@@ -69,26 +80,26 @@ impl Read {
             }
             Kind::Diff => {
                 let read = input.diff()?;
-                let result = hub.agent_diff(session, read.clone()).await.map_err(workspace_error)?;
+                let result = hub.agent_diff(read.clone()).await.map_err(workspace_error)?;
                 files::diff(result, &read)
             }
             Kind::Chat => {
                 let read = ReadChat { chat: input.chat(&session.id)? };
-                let chat = hub.agent_chat(session, read).await.map_err(chat_error)?;
+                let chat = hub.agent_chat(read).await.map_err(chat_error)?;
                 Ok(chats::chat(&chat))
             }
             Kind::Transcript => {
                 let read = match input.transcript(&session.id)? {
-                    Transcript::Prompts(request) => hub.agent_prompts(session, request).await,
-                    Transcript::Conversation(request) => hub.agent_transcript(session, request).await,
+                    Transcript::Prompts(request) => hub.agent_prompts(request).await,
+                    Transcript::Conversation(request) => hub.agent_transcript(request).await,
                 }
                 .map_err(chat_error)?;
                 transcript::transcript(read).ok_or_else(unsupported)
             }
             Kind::Search => {
-                let query = input.search()?;
+                let query = input.search(project_id)?;
                 let target = if query.workspace.is_some() { "workspace" } else { "chat" };
-                let page = hub.agent_search(session, query).await.map_err(|e| problem(target, &e))?;
+                let page = hub.agent_search(query).await.map_err(|e| problem(target, &e))?;
                 search::results(&page).ok_or_else(unsupported)
             }
         }
@@ -100,9 +111,9 @@ fn unsupported() -> Value {
 }
 
 #[expect(clippy::wildcard_enum_match_arm, reason = "do not forward internal errors or private workspace details")]
-fn problem(target: &str, error: &ApiError) -> Value {
+pub(super) fn problem(target: &str, error: &ApiError) -> Value {
     match error.code {
-        ErrorCode::NotFound => json!({"code":"not_found","message":format!("This project has no such {target}.")}),
+        ErrorCode::NotFound => json!({"code":"not_found","message":format!("This hub has no such {target}.")}),
         ErrorCode::Unsupported => unsupported(),
         ErrorCode::InvalidRequest => {
             json!({"code":"invalid_input","message":"Check the arguments and the previous page."})

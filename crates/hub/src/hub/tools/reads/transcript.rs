@@ -13,30 +13,20 @@ use crate::store::{AgentLog, Store, StoreError};
 impl Hub {
     pub(in crate::hub::tools) async fn agent_transcript(
         &self,
-        caller: &Session,
         ask: ReadTranscript,
     ) -> Result<TranscriptRead, ApiError> {
-        self.read_window(caller, ask.window, Selection::Conversation { passages: ask.passages }).await
+        self.read_window(ask.window, Selection::Conversation { passages: ask.passages }).await
     }
 
-    pub(in crate::hub::tools) async fn agent_prompts(
-        &self,
-        caller: &Session,
-        ask: ReadPrompts,
-    ) -> Result<TranscriptRead, ApiError> {
-        self.read_window(caller, ask.0, Selection::Prompts).await
+    pub(in crate::hub::tools) async fn agent_prompts(&self, ask: ReadPrompts) -> Result<TranscriptRead, ApiError> {
+        self.read_window(ask.0, Selection::Prompts).await
     }
 
-    async fn read_window(
-        &self,
-        caller: &Session,
-        ask: TranscriptWindow,
-        selection: Selection,
-    ) -> Result<TranscriptRead, ApiError> {
+    async fn read_window(&self, ask: TranscriptWindow, selection: Selection) -> Result<TranscriptRead, ApiError> {
         if !(1..=MOST_TURNS).contains(&ask.turns) || ask.before.is_some_and(|n| n.get() == 0) {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "Invalid transcript window."));
         }
-        let chat = self.target_chat(caller, ask.chat).await?;
+        let chat = self.target_chat(ask.chat).await?;
         self.blocking(move |store| read(store, chat, ask.before, ask.turns, selection)).await
     }
 }

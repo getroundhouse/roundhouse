@@ -12,6 +12,7 @@ use protocol::model::{Project, ProjectId, WorkspaceId};
 use super::drag::{Dragged, Dragging};
 use super::{ROW_PAD, ROW_SIZE, has_line, lists, needs_a_look, row_icon};
 use crate::app::AppView;
+use crate::sides::{Side, Sidebar};
 
 /// A collapsed project's name stands out while one of its workspaces needs a look. It has no mark, since what its
 /// agents are doing isn't about the person.
@@ -124,9 +125,23 @@ impl AppView {
 
     pub(crate) fn show_in_sidebar(&mut self, workspace: &WorkspaceId, cx: &mut Context<Self>) {
         let Some(project) = self.records().workspace(workspace).map(|w| w.project_id.clone()) else { return };
-        if crate::settings::get(cx).collapsed_projects.contains(&project) {
-            self.toggle_project(&project, cx);
+        self.expand_project(&project, cx);
+    }
+
+    fn expand_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+        if crate::settings::get(cx).collapsed_projects.contains(project) {
+            self.toggle_project(project, cx);
         }
+    }
+
+    pub(crate) fn reveal_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
+        let Some((_, group)) = self.sidebar.groups.iter().find(|(id, _)| id == project) else { return };
+        self.sidebar_scroll.set_offset(gpui_kit::point(self.sidebar_scroll.offset().x, -group.start));
+        if Side::Left.chosen(cx).sidebar == Sidebar::Hidden {
+            Side::Left.toggle(cx);
+        }
+        self.expand_project(project, cx);
+        cx.notify();
     }
 
     #[cfg(any(test, feature = "testing"))]

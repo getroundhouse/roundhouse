@@ -5,7 +5,48 @@ use protocol::model::{Level, Reference, SessionStatus};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 use test_hub::events::{first_turn, replied, text, user_prompt};
 
-use crate::support::{one_chat, open_on_the_chat};
+use crate::support::{MORE_THAN_FIT, one_chat, open_on_the_chat, project_row, sidebar_row, with_a_chat};
+
+#[gpui_kit::test]
+fn a_project_link_opens_the_sidebar_and_unfolds_the_project_without_leaving_the_chat(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(SessionStatus::Idle, vec![user_prompt("Check the signals.")]);
+    let home = hub.workspaces()[0].id.clone();
+    let project = hub.project("timetables");
+    let other = with_a_chat(&hub, &project, "changes");
+    let link = protocol::link::Link::Project(project.clone());
+    let start = hub.chat(&home, SessionStatus::Idle, vec![user_prompt(&format!("[Timetables]({link})"))]);
+    let mut ui = open_on_the_chat(cx, &hub, &start);
+    ui.click(project_row(&project));
+    assert!(!ui.has(sidebar_row(&other)));
+    ui.click("toggle-sidebar");
+    assert!(!ui.has(project_row(&project)));
+
+    let chip = gpui_kit::SharedString::from(format!("chip/{link}/0"));
+    ui.wait("the project link", |ui| ui.has(chip.clone()));
+    ui.click(chip);
+    ui.wait("the expanded project", |ui| ui.has(sidebar_row(&other)));
+    assert_eq!(ui.active_chat(), start);
+    assert_eq!(ui.cx.opened_url(), None);
+}
+
+#[gpui_kit::test]
+fn a_project_link_scrolls_to_a_project_without_workspaces(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(SessionStatus::Idle, vec![user_prompt("Check the signals.")]);
+    let home = hub.workspaces()[0].id.clone();
+    for i in 0..MORE_THAN_FIT {
+        hub.project(&format!("track-{i}"));
+    }
+    let project = hub.project("yards");
+    let link = protocol::link::Link::Project(project.clone());
+    let start = hub.chat(&home, SessionStatus::Idle, vec![user_prompt(&format!("[Yards]({link})"))]);
+    let mut ui = open_on_the_chat(cx, &hub, &start);
+    let chip = gpui_kit::SharedString::from(format!("chip/{link}/0"));
+    ui.wait("the project link", |ui| ui.has(chip.clone()));
+    assert!(!ui.has(project_row(&project)));
+    ui.click(chip);
+    ui.wait("the project in sight", |ui| ui.has(project_row(&project)));
+    assert_eq!(ui.active_chat(), start);
+}
 
 #[gpui_kit::test]
 fn a_workspace_link_opens_its_chat_and_a_chat_link_picks_the_named_tab(cx: &mut TestAppContext) {

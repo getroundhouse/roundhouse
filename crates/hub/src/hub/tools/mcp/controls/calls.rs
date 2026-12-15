@@ -145,7 +145,7 @@ async fn workspace(caller: &Caller<'_>, link: &str) -> Result<Workspace, ApiErro
     if &id == own {
         return Err(ApiError::new(ErrorCode::Conflict, "choose another workspace"));
     }
-    caller.hub.project_target(own, &id).await
+    caller.hub.target_workspace(&id).await
 }
 
 fn settings(

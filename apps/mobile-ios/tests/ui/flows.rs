@@ -15,6 +15,35 @@ use test_hub::{TestHub, WorkerAnswer};
 use crate::support::{Phone, TestDaemon, a_workspace, asleep, den};
 
 #[gpui_kit::test]
+fn a_project_link_scrolls_the_workspace_list_to_an_empty_project(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let home = a_workspace(&hub);
+    for i in 0..16 {
+        let project = hub.project(&format!("track-{i}"));
+        hub.workspace(&project, "changes");
+    }
+    let project = hub.project("yards");
+    let link = protocol::link::Link::Project(project.clone());
+    let prompt = test_hub::events::user_prompt(&format!("[Yards]({link})"));
+    hub.chat(&home.id, protocol::model::SessionStatus::Idle, vec![prompt]);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&home);
+    phone.tap_starting("chip/roundhouse://project/");
+    let heading = ElementId::Name(format!("project-{project}").into());
+    assert!(phone.chat_shown().is_none());
+    let list = phone.bounds("workspaces");
+    let revealed = phone.bounds(heading.clone());
+    assert!(list.contains(&revealed.center()), "heading {revealed:?} outside list {list:?}");
+
+    let at = list.center();
+    let down = at + point(px(0.0), px(160.0));
+    phone.touch(TouchPhase::Started, at);
+    phone.touch(TouchPhase::Moved, down);
+    phone.touch(TouchPhase::Ended, down);
+    assert!(phone.bounds(heading).top() > revealed.top());
+}
+
+#[gpui_kit::test]
 fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     let mut phone = Phone::unpaired(cx);

@@ -34,7 +34,7 @@ impl Working {
 }
 
 #[tokio::test]
-async fn a_steer_reaches_a_working_chat_once_and_doesnt_count_as_the_person() {
+async fn a_steer_reaches_a_working_chat_in_another_project_once_as_the_sending_chat() {
     let w = Working::new().await;
     let store = &w.server.hub.store;
     let before = store.get_session(&w.id).unwrap().session;
@@ -222,13 +222,12 @@ async fn a_retry_after_restart_finds_the_queued_message_without_asking_for_its_f
 }
 
 #[tokio::test]
-async fn an_agent_cannot_reach_a_closed_chat_or_a_chat_in_another_project() {
+async fn an_agent_cannot_reach_a_closed_or_missing_chat() {
     let w = Working::new().await;
     let hub = &w.server.hub;
     let (_, closed) = a_chat(hub).await;
     hub.session_close(closed.id.clone()).await.unwrap();
-    let foreign = w.server.foreign_chat();
-    for chat in [closed.id, foreign.id] {
+    for chat in [closed.id, "missing".into()] {
         let ask = json!({"chat":Link::Session(chat.clone()).to_string(),"text":"Do this","files":["unread"]});
         let sent = w.call(chat.as_str(), "prompt_chat", &ask).await;
         assert_eq!(sent["isError"], true);

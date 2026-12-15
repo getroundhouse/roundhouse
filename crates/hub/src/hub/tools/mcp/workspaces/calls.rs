@@ -1,15 +1,16 @@
 use protocol::client::ErrorCode;
+use protocol::link::Link;
 use protocol::model::AskKey;
 use protocol::worker::{StartWorkspace, ToolFileKind};
 use serde_json::{Map, Value, json};
 
 use super::brief::{self, text};
 use super::said::{refused, started};
-use crate::hub::tools::mcp::{Called, Caller, call_of, key_of};
+use crate::hub::tools::mcp::{Called, Caller, call_of, key_of, schema};
 
 pub(in crate::hub::tools::mcp) const START: &str = "start_workspace";
 
-const DESCRIPTION: &str = "Starts a workspace in this project, with its own branch and a chat whose agent gets your \
+const DESCRIPTION: &str = "Starts a workspace on this hub, with its own branch and a chat whose agent gets your \
     prompt once setup is done. Write the prompt for an agent that knows nothing of this chat. Roundhouse tells you in \
     this chat when the prompt is taken, or why it wasn't. Each call starts another workspace. Use stop_following with follow_id to \
     stop waiting.";
@@ -17,13 +18,16 @@ const DESCRIPTION: &str = "Starts a workspace in this project, with its own bran
 pub(in crate::hub::tools::mcp) fn definition() -> Value {
     let mut fields = brief::fields(
         "repository",
-        &json!({"type":"string", "description":"One of this project's repositories, by name, as get_project lists them. Needed only when it has more than one."}),
+        &json!({"type":"string", "description":"Repository name from list_projects. Needed only when the selected project has more than one."}),
     );
     fields["follow"]["description"] = json!(
         "Also follow the new chat before it receives the prompt. This call returns the startup follow_id. Startup news gives the separate chat_follow_id once the chat exists. Stopping one leaves the other alone."
     );
+    fields["project"] = schema::link("project");
+    fields["project"]["description"] =
+        json!("Use a project link from list_projects. Defaults to this workspace’s project.");
     fields["base"] = json!({"type":"string", "description":"The branch or commit to start from, if not the repository's default branch."});
-    let input = crate::hub::tools::mcp::schema::object(&["prompt"], fields);
+    let input = schema::object(&["prompt"], fields);
     json!({
         "name": START,
         "title": "Start a workspace",
@@ -66,12 +70,19 @@ pub(super) fn arguments(
     params: &Map<String, Value>,
     fallback: &AskKey,
 ) -> Result<(StartWorkspace, Vec<String>), String> {
-    let (args, brief) = brief::read(params, &["repository", "base"])?;
+    let (args, brief) = brief::read(params, &["project", "repository", "base"])?;
     let call = call_of(params);
     let asked = StartWorkspace {
         follow_chat: brief.follow,
         prompt: brief.prompt,
         attachments: Vec::new(),
+        project_id: match args.get("project") {
+            None => None,
+            Some(value) => match value.as_str().and_then(|text| text.parse().ok()) {
+                Some(Link::Project(id)) => Some(id),
+                _ => return Err("give a project link from list_projects".into()),
+            },
+        },
         repository: text(args, "repository")?,
         agent: brief.agent,
         model: brief.model,

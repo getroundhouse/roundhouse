@@ -45,10 +45,10 @@ const WITHDRAW_DESCRIPTION: &str = "Withdraws a proposal you made in this chat w
     leave it waiting. Say why in a sentence, which the person reads in its tab. One that has received a reply can't be \
     withdrawn, and a withdrawn one can't be answered or revised: propose again instead.";
 
-const GET_DESCRIPTION: &str = "Reads a proposal and its reply. Each answer names its question by number and gives \
-    either the choice or a written answer. The note applies to the whole proposal. A reply with only a note has no \
-    answers. Read the named revision for the full reply, since previous_response is a preview. Omit revision for \
-    the newest.";
+const GET_DESCRIPTION: &str = "Reads a proposal and its reply by link from any project on this hub. \
+    Each answer names its question by number and gives either the choice or a written answer. The note applies to \
+    the whole proposal. A reply with only a note has no answers. Read the named revision for the full reply, since \
+    previous_response is a preview. Omit revision for the newest.";
 
 pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
     let get = json!({
@@ -198,7 +198,7 @@ pub(in crate::hub::tools::mcp) async fn get(caller: &Caller<'_>, params: &Map<St
             None => return Called::error("invalid_input", "Give a positive revision number."),
         },
     };
-    match caller.hub.read_proposal_revision(&caller.session.id, ReadProposal { id, revision }).await {
+    match caller.hub.read_proposal_revision(ReadProposal { id, revision }).await {
         Ok(ProposalRecord { proposal, revision }) => Called::record(describe(&proposal, revision.as_deref())),
         Err(e) => refused(&e),
     }

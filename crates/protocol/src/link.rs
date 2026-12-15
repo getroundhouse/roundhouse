@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::model::{ProposalId, SessionId, WorkspaceId};
+use crate::model::{ProjectId, ProposalId, SessionId, WorkspaceId};
 
 const SCHEME: &str = "roundhouse://";
 
@@ -19,6 +19,7 @@ const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Link {
+    Project(ProjectId),
     Workspace(WorkspaceId),
     /// Written `chat`, the word agents and people read.
     Session(SessionId),
@@ -45,6 +46,7 @@ impl Link {
     /// As the link writes it.
     pub fn kind(&self) -> &'static str {
         match self {
+            Link::Project(_) => "project",
             Link::Workspace(_) => "workspace",
             Link::Session(_) => "chat",
             Link::Proposal(_) => "proposal",
@@ -53,6 +55,7 @@ impl Link {
 
     fn id(&self) -> &str {
         match self {
+            Link::Project(id) => id.as_str(),
             Link::Workspace(id) => id.as_str(),
             Link::Session(id) => id.as_str(),
             Link::Proposal(id) => id.as_str(),
@@ -79,6 +82,7 @@ impl FromStr for Link {
         let (kind, rest) = path.split_at(path.find(['/', '?', '#']).unwrap_or(path.len()));
         let id = rest.strip_prefix('/');
         match kind {
+            "project" => Ok(Link::Project(id_of(id, "project")?.into())),
             "workspace" => Ok(Link::Workspace(id_of(id, "workspace")?.into())),
             "proposal" => Ok(Link::Proposal(id_of(id, "proposal")?.into())),
             "chat" => Ok(Link::Session(id_of(id, "chat")?.into())),
@@ -108,6 +112,7 @@ mod tests {
     fn each_link_names_its_kind_and_its_id() {
         let uuid = "0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00";
         for (link, written) in [
+            (Link::Project(uuid.into()), "project"),
             (Link::Workspace(uuid.into()), "workspace"),
             (Link::Session(uuid.into()), "chat"),
             (Link::Proposal(uuid.into()), "proposal"),
@@ -129,7 +134,7 @@ mod tests {
         for path in ["question/q", "queued/p"] {
             assert_eq!(refused(&format!("roundhouse://chat/c/{path}")), LinkError::Malformed("chat"));
         }
-        for kind in ["workspace", "chat", "proposal"] {
+        for kind in ["project", "workspace", "chat", "proposal"] {
             for malformed in [
                 "roundhouse://{kind}",
                 "roundhouse://{kind}/",
@@ -148,6 +153,7 @@ mod tests {
 
     fn any_link() -> impl Strategy<Value = Link> {
         prop_oneof![
+            ".+".prop_map(|id| Link::Project(id.into())),
             ".+".prop_map(|id| Link::Workspace(id.into())),
             ".+".prop_map(|id| Link::Session(id.into())),
             ".+".prop_map(|id| Link::Proposal(id.into())),

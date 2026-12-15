@@ -12,7 +12,7 @@ fn query(text: &str) -> SearchTranscript {
 }
 
 fn find(store: &Store, ask: &SearchTranscript) -> TranscriptMatches {
-    store.search_transcript(&"r".into(), ask, &ask.needle().unwrap()).unwrap()
+    store.search_transcript(ask, &ask.needle().unwrap()).unwrap()
 }
 
 fn reply(text: &str) -> EventBody {
@@ -87,7 +87,7 @@ fn new_answers_are_immediately_searchable_and_dropped_prompts_are_hidden() {
 }
 
 #[test]
-fn closed_chats_in_archived_workspaces_are_searchable_only_in_their_project() {
+fn searches_include_archived_chats_across_the_hub_or_in_one_project() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     store.add_project(&"other".into(), &"repo-other".into(), "other", "/other", 0).unwrap();
@@ -105,7 +105,8 @@ fn closed_chats_in_archived_workspaces_are_searchable_only_in_their_project() {
         store.seed_events(&s.session.id, &[(1, events::user_prompt("same words"))]).unwrap();
     }
     let ask = query("same");
-    let page = find(&store, &ask);
+    assert_eq!(find(&store, &ask).hits.len(), 2);
+    let page = find(&store, &SearchTranscript { project_id: Some("r".into()), ..ask.clone() });
     assert_eq!(page.hits.len(), 1);
     assert_eq!(page.hits[0].position.chat.as_str(), "closed");
     assert!(find(&store, &SearchTranscript { chat: Some("s".into()), ..ask.clone() }).hits.is_empty());
