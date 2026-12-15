@@ -40,6 +40,7 @@ impl CodeView {
 
     /// Shows nothing, at once, and the next lines go in as new, at the top.
     pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_link(cx);
         self.changing = None;
         for side in &mut self.sides {
             side.colouring = None;
@@ -53,6 +54,7 @@ impl CodeView {
 
     fn show_sides(&mut self, lines: Vec<Lines>, window: &mut Window, cx: &mut Context<Self>) {
         self.changing = None;
+        self.clear_link(cx);
         self.reshape(lines.len(), window, cx);
         let goings: Vec<Going> = lines.iter().zip(&self.sides).map(|(lines, side)| going(side, lines, cx)).collect();
         if !goings.iter().any(|going| matches!(going, Going::Compared(_))) {

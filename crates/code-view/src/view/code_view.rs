@@ -3,11 +3,13 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::component::input::Escape;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, Context, FocusHandle, Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point,
-    Render, SharedString, Styled as _, Subscription, Task, Window, div,
+    App, Context, FocusHandle, Focusable, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _,
+    Pixels, Point, Render, SharedString, Styled as _, Subscription, Task, Window, div,
 };
 
+use super::linked_line::LinkedLine;
 use super::side::Side;
 use crate::feed::Heights;
 use crate::finding::Finder;
@@ -42,6 +44,7 @@ pub struct CodeView {
     /// Working out what changed in the text shown last. Showing another drops it.
     pub(super) changing: Option<Task<()>>,
     pub(crate) finding: Option<Finder>,
+    pub(super) linked: Option<LinkedLine>,
     /// Whether the person can type in it.
     pub(super) editable: bool,
     pub(crate) long_lines: LongLines,
@@ -61,6 +64,7 @@ impl CodeView {
             layer: Rc::default(),
             changing: None,
             finding: None,
+            linked: None,
             editable: false,
             long_lines: LongLines::default(),
             _activation: cx.observe_window_activation(window, |t, window, cx| t.window_activated(window, cx)),
@@ -109,15 +113,6 @@ impl CodeView {
         selected.max_by_key(|text| text.len()).unwrap_or_default()
     }
 
-    /// Places the caret at the start of a source line, counting from one.
-    pub fn show_line(&mut self, line: std::num::NonZeroU32, cx: &mut Context<Self>) {
-        use gpui_kit::base::input::RopeExt as _;
-        self.sides[self.focused].editor.update(cx, |editor, cx| {
-            let start = editor.text().line_start_offset(usize::try_from(line.get() - 1).unwrap_or(usize::MAX));
-            editor.set_selected_range(start..start, cx);
-        });
-    }
-
     /// How far its lines are scrolled down and sideways, each zero or less.
     pub fn scrolled(&self, cx: &App) -> Point<Pixels> {
         self.sides[self.focused].editor.read(cx).scroll_offset()
@@ -152,11 +147,12 @@ impl Focusable for CodeView {
 impl Render for CodeView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The lines are in code's type, and the find bar and the rows the host draws over them in the app's.
+        let control = self.linked.as_ref().map(LinkedLine::bar).or_else(|| self.control.clone());
         let drawn = self
             .sides
             .iter()
             .enumerate()
-            .map(|(ix, side)| side.drawn(ix > 0, &self.heights, self.control.clone(), window, cx));
+            .map(|(ix, side)| side.drawn(ix > 0, &self.heights, control.clone(), window, cx));
         let height = look::CodeLines::File.height(window);
         let lines =
             Layered::new(drawn.collect(), self.rows.clone(), self.layer.clone(), cx.entity_id(), height, self.focused);
@@ -166,13 +162,25 @@ impl Render for CodeView {
             // Escape closes the find bar while the keyboard is in it or in the lines, as it does over a chat, and is
             // left to what else is drawn over the lines, such as a comment's box.
             .on_action(cx.listener(|t, _: &Escape, window, cx| {
-                if t.finding.is_some() && t.has_the_keyboard(window, cx) {
+                if !t.has_the_keyboard(window, cx) {
+                    cx.propagate();
+                } else if t.finding.is_some() {
                     t.close_find(window, cx);
+                } else if t.linked.is_some() {
+                    t.clear_link(cx);
                 } else {
                     cx.propagate();
                 }
             }))
-            .child(lines)
+            .child(
+                div()
+                    .size_full()
+                    .when(self.linked.is_some(), |lines| {
+                        // A click at the caret leaves the selection unchanged.
+                        lines.on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.clear_link(cx)))
+                    })
+                    .child(lines),
+            )
             .children(crate::finding::find_bar(self, cx))
     }
 }

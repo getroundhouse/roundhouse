@@ -157,6 +157,7 @@ fn files(cx: &App) -> Section {
     let mut section = Section::new("Files and diffs", Lucide::FileText);
     section.action("Find in a file or diff", &crate::Find, cx);
     matches(&mut section, cx);
+    section.input("Clear the linked line highlight", &["escape"]);
     section.action("Save file", &crate::SaveFile, cx);
     section.action("Compare images before and after", &crate::FlipImage, cx);
     section.input("Save a review comment", &["enter"]);

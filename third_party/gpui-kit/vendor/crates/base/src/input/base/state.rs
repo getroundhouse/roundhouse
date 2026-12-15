@@ -623,6 +623,8 @@ pub struct InputBaseState<M: InputModeKind> {
     /// Authoritative `f64` vertical scroll offset (`<= 0.0`) to preserve precision past `2^24` px.
     pub(crate) scroll_y_f64: f64,
     pub(crate) deferred_scroll_y_f64: Option<f64>,
+    /// A buffer line and its alignment in the next viewport, once wrapping is known.
+    pub(super) deferred_scroll_line: Option<(usize, f32)>,
     pub(crate) last_synced_handle_y: Cell<Pixels>,
     /// Authoritative `f64` scrollable height in pixels.
     pub(crate) scroll_height_f64: f64,
@@ -1186,6 +1188,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             scroll_size: gpui::size(px(0.), px(0.)),
             scroll_y_f64: 0.0,
             deferred_scroll_y_f64: None,
+            deferred_scroll_line: None,
             last_synced_handle_y: Cell::new(px(0.)),
             scroll_height_f64: 0.0,
             editor_scrollbar_snapshot: Cell::new(None),
@@ -1591,6 +1594,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     fn reset_scroll_to_start(&mut self) {
+        self.deferred_scroll_line = None;
         // Move scroll to the start. For single-line the caret is at the end, so
         // override the cursor-follow scroll for the next painted frame to keep
         // the start visible; the deferred offset is consumed during that paint.
@@ -3977,6 +3981,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// The offset will be clamped to the valid range, and applied after the next layout.
     pub fn set_scroll_offset(&mut self, offset: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        self.deferred_scroll_line = None;
         self.deferred_scroll_offset = Some(offset);
         self.deferred_scroll_y_f64 = Some(f64::from(f32::from(offset.y)));
         cx.notify();
@@ -3989,6 +3994,7 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Set vertical scroll offset in `f64` pixels without `f32` quantization.
     pub fn set_scroll_y_f64(&mut self, y: f64, cx: &mut Context<Self>) {
+        self.deferred_scroll_line = None;
         let x = self
             .deferred_scroll_offset
             .map_or_else(|| self.scroll_handle.offset().x, |offset| offset.x);
@@ -4972,6 +4978,9 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// starts, as the next layout will show it. `None` before the first
     /// layout.
     fn viewport_top(&self) -> Option<ViewportTop> {
+        if self.deferred_scroll_line.is_some() {
+            return None;
+        }
         let line_height = f64::from(f32::from(self.last_layout.as_ref()?.line_height));
         // Where it's to be scrolled to, if that's waiting for the next layout.
         let scrolled = -self
@@ -15564,6 +15573,16 @@ impl InputBaseState<crate::input::EditorMode> {
         state.mode = LayoutMode::code_editor(super::EditorLanguage::new(cx));
         state.searchable = true;
         state
+    }
+
+    /// Scroll to the start of a zero-based buffer line on the next layout.
+    ///
+    /// Align its first visual row at the top (0.0), bottom (1.0), or the
+    /// nearest whole row in between, within the scroll limits. This works
+    /// before the editor has been laid out and leaves selections alone.
+    pub fn scroll_to_line_at(&mut self, line: usize, alignment: f32, cx: &mut Context<Self>) {
+        self.deferred_scroll_line = Some((line, alignment.clamp(0., 1.)));
+        cx.notify();
     }
 
     /// Set the language to highlight, e.g. `"rust"`.

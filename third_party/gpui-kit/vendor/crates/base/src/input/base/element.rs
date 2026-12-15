@@ -4034,6 +4034,17 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         // Spacers move every row below them, so they are placed once the text
         // is wrapped to this width and before anything is laid out by row.
         self.ask_for_spacers(cx);
+        if let Some((line, alignment)) = self.state.read(cx).deferred_scroll_line {
+            self.state.update(cx, |state, _| {
+                let line = line.min(state.text.lines_len().saturating_sub(1));
+                let row = state.display_map.buffer_line_to_display_row(line);
+                let rows = viewport_visible_lines(bounds.size.height, line_height);
+                let above = (rows.saturating_sub(1) as f64 * f64::from(alignment)).round();
+                let y = (above - row as f64) * f64::from(f32::from(line_height));
+                state.deferred_scroll_offset = Some(point(px(0.), px(y as f32)));
+                state.deferred_scroll_y_f64 = Some(y);
+            });
+        }
         let (resolved_scroll_y_f64, reveal_on_resize, resize_reveal_owned) =
             self.resolve_vertical_scroll_f64(bounds.size, line_height, window, cx);
         let state = self.state.read(cx);
@@ -4637,6 +4648,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             state.update_scroll_offset_parts(cursor_scroll_offset.x, final_scroll_y_f64, cx);
             state.deferred_scroll_offset = None;
             state.deferred_scroll_y_f64 = None;
+            state.deferred_scroll_line = None;
 
             // Layout consumers need changed geometry, not another notification
             // for every paint of an unchanged input.

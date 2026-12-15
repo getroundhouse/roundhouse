@@ -233,7 +233,11 @@ A video the agent's reply points to plays in the reply, if it's a WebM in the wo
 
 On desktop, a link to a worktree file in a reply shows as a file chip. Rest the pointer on it to see its path, or click to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files).
 
-Roundhouse asks agents to link to files by their paths from the top of the worktree. A link ending in a line number, such as `src/main.rs:42`, shows the source with the caret on that line. A filename written as plain text stays text.
+Roundhouse asks agents to link to files by their paths from the top of the worktree. A filename written as plain text stays text.
+
+A link ending in a line number, such as `src/main.rs:42`, opens the source with that line highlighted near the top of the tab. The caret is at the start of the line. You can scroll and come back to the highlight.
+
+Press Escape to clear the highlight without losing your place. If Find is open, Escape closes it first. Clicking in the code, moving the caret or selecting text also clears the highlight.
 
 A link to a folder opens it in All files, at the top of the list, and leaves the file tab as it was. Roundhouse asks agents to end a folder's link with a slash, such as `.context/screenshots/`, so its chip shows a folder's icon. A file opened from a link shows in All files too, with the folders it's in opened.
 

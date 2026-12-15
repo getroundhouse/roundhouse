@@ -58,11 +58,12 @@ impl CodeView {
     /// can still be undone where the replacement didn't touch it.
     pub fn put_in(&mut self, replacement: Replacement, window: &mut Window, cx: &mut Context<Self>) {
         let Replacement { from, text, edits } = replacement;
-        let side = &mut self.sides[0];
-        debug_assert_eq!(side.editor.read(cx).text().len(), from, "made from the text the view shows");
+        debug_assert_eq!(self.sides[0].editor.read(cx).text().len(), from, "made from the text the view shows");
         if edits.is_empty() {
             return;
         }
+        self.clear_link(cx);
+        let side = &mut self.sides[0];
         side.editor.update(cx, |editor, cx| editor.apply_edits(&edits, window, cx));
         side.text = text.clone();
         let language = side.language.clone();
@@ -97,6 +98,7 @@ impl CodeView {
     /// What's typed is coloured again off the main thread, keeping the colours, moved with the text, until then, and
     /// the match the find bar shows stays where it was.
     fn typed(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.clear_link(cx);
         let side = &mut self.sides[ix];
         let text = side.editor.read(cx).value();
         side.text = text.clone();
