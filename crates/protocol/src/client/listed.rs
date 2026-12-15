@@ -89,9 +89,10 @@ impl From<&Proposal> for ProposalListing {
         let standing = match proposal.standing() {
             RevisionStanding::Waiting => ProposalStanding::Waiting,
             RevisionStanding::Withdrawn(_) => ProposalStanding::Withdrawn,
-            RevisionStanding::Chose(_) | RevisionStanding::Responded | RevisionStanding::AnotherRound(_) => {
-                ProposalStanding::Responded
-            }
+            RevisionStanding::Chose(_)
+            | RevisionStanding::Replied(_)
+            | RevisionStanding::Responded
+            | RevisionStanding::AnotherRound(_) => ProposalStanding::Responded,
         };
         Self {
             id: proposal.id.clone(),

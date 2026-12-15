@@ -61,6 +61,7 @@ impl ProposalView {
     fn go_on_to(&mut self, newest: Arc<Proposal>, cx: &mut Context<Self>) {
         if self.waits() {
             let chosen = carried(&self.answering.chosen, &self.proposal.current.proposed, &newest.current.proposed);
+            self.answering.carry_writing(&self.proposal.current.proposed, &newest.current.proposed);
             self.answering.carry_to(chosen);
         } else {
             self.let_go(cx);
@@ -76,10 +77,25 @@ impl ProposalView {
     }
 }
 
+/// Only identify a question by its words when there's exactly one match in each revision.
+pub(super) fn original_question(from: &Proposed, to: &Proposed, question: &ProposalQuestion) -> Option<usize> {
+    let same =
+        |q: &ProposalQuestion| q.header.trim() == question.header.trim() && q.text.trim() == question.text.trim();
+    let mut found = from.questions.iter().enumerate().filter(|(_, q)| same(q));
+    let (at, _) = found.next()?;
+    (found.next().is_none() && to.questions.iter().filter(|q| same(q)).count() == 1).then_some(at)
+}
+
 /// A question that's moved or renamed starts with nothing chosen, rather than with another question's choice.
 pub(super) fn carried(chosen: &[Option<OptionPlace>], from: &Proposed, to: &Proposed) -> Vec<Option<OptionPlace>> {
     let still_offered = |(at, question): (usize, &ProposalQuestion)| {
-        let before = from.questions.get(at).filter(|before| before.header.trim() == question.header.trim())?;
+        let same_header = |q: &&ProposalQuestion| q.header.trim() == question.header.trim();
+        let before = from.questions.get(at).filter(same_header)?;
+        // A repeated heading alone can't tell which question kept the option.
+        let repeated = |proposal: &Proposed| proposal.questions.iter().filter(same_header).nth(1).is_some();
+        if (repeated(from) || repeated(to)) && original_question(from, to, question) != Some(at) {
+            return None;
+        }
         let letter = before.letter(chosen.get(at).copied().flatten()?)?;
         question.place_of(letter)
     };

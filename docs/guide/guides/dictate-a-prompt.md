@@ -48,7 +48,7 @@ Questions have no microphone button. Focus **Other**, a written answer or the fe
 
 ![Dictating an answer with the keyboard](../../spec/screens/question-dictation.png)
 
-Focus the note at the foot of the proposal tab and use the same shortcuts. `Enter` finishes the last words and sends your answer with them, once you've chosen an option for each question.
+Focus the note at the foot of the proposal tab and use the same shortcuts. `Enter` finishes the last words and sends your note with any answers. You can send the note by itself.
 
 ![Dictating a note on an answer to a proposal](../../spec/screens/proposal-dictation.png)
 

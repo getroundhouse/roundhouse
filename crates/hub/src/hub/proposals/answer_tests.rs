@@ -78,3 +78,56 @@ async fn the_agent_is_told_what_was_chosen_and_where_the_note_is() {
     assert!(said(answered("Small")).ends_with("I wrote a note with it, which get_proposal reads."));
     assert!(!said(answered("Small")).contains("Small"), "the note isn't in the prompt");
 }
+
+#[tokio::test]
+async fn one_note_uses_the_reply_for_the_revision_without_asking_for_another() {
+    use protocol::client::proposals::ProposalReply;
+    use protocol::model::ProposalPart;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
+    let reply = ProposalReply {
+        id: made.id.clone(),
+        revision: made.current.number,
+        answers: vec![ProposalPart::Undecided],
+        note: "Let's talk.".into(),
+        client_request_id: "once".into(),
+    };
+    let empty = ProposalReply { note: " ".into(), client_request_id: "empty".into(), ..reply.clone() };
+    assert_eq!(hub.reply_to_proposal(empty).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    let replied = hub.reply_to_proposal(reply.clone()).await.unwrap();
+    assert_eq!(hub.reply_to_proposal(reply).await.unwrap(), replied);
+    let other = ProposalAnswer { id: made.id, ..answer("later", 1, "") };
+    assert_eq!(hub.answer_proposal(other).await.unwrap_err().code, ErrorCode::Conflict);
+    let message = told(&replied, replied.current.response.as_ref().unwrap());
+    assert!(message.contains("without answering any questions"), "{message}");
+    assert!(!message.contains("revise_proposal"));
+    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [replied]);
+}
+
+#[test]
+fn a_mixed_reply_names_the_questions_and_leaves_the_writing_on_the_revision() {
+    use protocol::model::{ProposalPart, ProposalResponse, Response};
+    let mut proposal = protocol::fixtures::proposal("p");
+    let questions = &mut proposal.current.proposed.questions;
+    for name in ["Schedule", "Recipients"] {
+        questions.push(protocol::model::ProposalQuestion { header: name.into(), ..questions[0].clone() });
+    }
+    let response = Response::Replied(ProposalResponse {
+        answers: vec![
+            ProposalPart::Chosen { place: OptionPlace(0) },
+            ProposalPart::Written { text: "Weekdays".into() },
+            ProposalPart::Undecided,
+        ],
+        note: "Almost ready".into(),
+        at_ms: 0,
+    });
+    let message = told(&proposal, &response);
+    for part in
+        ["On the hub", "Schedule", "my own answer", "Recipients", "undecided", "note", "get_proposal for revision 1"]
+    {
+        assert!(message.contains(part), "{message}");
+    }
+    assert!(!message.contains("Weekdays") && !message.contains("Almost ready"));
+}

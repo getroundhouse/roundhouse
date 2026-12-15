@@ -21,7 +21,7 @@ pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Ent
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     ui.click("choose-0-0");
-    ui.click("input-state");
+    ui.click("proposal-note");
     let view = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap();
     (hub, ui, view, chat)
 }
@@ -61,4 +61,26 @@ fn leaving_the_tab_ends_the_notes_recording_and_keeps_only_what_went_in(cx: &mut
     assert_eq!(showing(&ui), Showing::Chat);
     assert!(!ui.cx.read_entity(&view, ProposalView::dictating), "nothing dictated out of sight");
     assert_eq!(ui.cx.read_entity(&view, ProposalView::note_text), "Fix the test.");
+}
+
+#[gpui_kit::test]
+fn enter_sends_a_dictated_proposal_note_even_without_a_choice(cx: &mut TestAppContext) {
+    use protocol::model::{ProposalPart, Response};
+
+    let (_hub, mut ui, _view, chat) = open_in_the_note(cx);
+    ui.click("choose-0-0");
+    ui.click("proposal-note");
+    assert!(ui.off("send-proposal-answer"));
+    let engine = ready(&mut ui);
+    hold_option_space(&mut ui);
+    say(&mut ui, &engine, "fix the test. / in hub");
+    hearing(&mut ui, "in");
+    ui.press("enter");
+
+    let sent = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat)[0].current.response.clone();
+    ui.wait("the note by itself", |ui| sent(ui).is_some());
+    let Some(Response::Replied(reply)) = sent(&mut ui) else { panic!("{:?}", sent(&mut ui)) };
+    assert_eq!(reply.answers, [ProposalPart::Undecided]);
+    assert_eq!(reply.note, "Fix the test. In hub.");
+    let_go(&mut ui);
 }

@@ -6,8 +6,8 @@ use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, IntoElement as _, Subscription, WeakEntity, Window,
 };
-use protocol::client::proposals::{ProposalAnotherRound, ProposalAnswer};
-use protocol::model::{ClientRequestId, OptionLetter, OptionPlace, RevisionStanding};
+use protocol::client::proposals::{ProposalAnswer, ProposalReply};
+use protocol::model::{ClientRequestId, OptionLetter, OptionPlace, ProposalPart, RevisionStanding};
 
 use super::view::ProposalView;
 
@@ -19,27 +19,25 @@ pub enum ProposalEvent {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum ProposalRequest {
+    // Goes at client protocol 7 if all hubs on 7 accept ProposalReply. Some hubs on 6 lack that method.
     Answer(ProposalAnswer),
-    AnotherRound(ProposalAnotherRound),
+    Reply(ProposalReply),
 }
 
 impl ProposalRequest {
     fn id(&mut self) -> &mut ClientRequestId {
         match self {
             ProposalRequest::Answer(answer) => &mut answer.client_request_id,
-            ProposalRequest::AnotherRound(round) => &mut round.client_request_id,
+            ProposalRequest::Reply(reply) => &mut reply.client_request_id,
         }
     }
 
     /// client-core takes in the answered proposal the reply carries, so its copy has it by the time `view` hears.
     fn send(self, hub: &Hub, view: WeakEntity<ProposalView>, cx: &mut App) {
-        let doing = match &self {
-            ProposalRequest::Answer(_) => "send your answer",
-            ProposalRequest::AnotherRound(_) => "ask for another round",
-        };
+        let doing = "send your reply";
         let sending = match self {
             ProposalRequest::Answer(answer) => hub.ask(answer),
-            ProposalRequest::AnotherRound(round) => hub.ask(round),
+            ProposalRequest::Reply(reply) => hub.ask(reply),
         };
         cx.spawn(async move |cx| {
             let outcome = sending.recv().await.map(drop).map_err(|e| client_core::refusals::couldnt(doing, &e));
@@ -53,6 +51,7 @@ impl ProposalRequest {
 pub(super) struct Answering {
     pub(super) chosen: Vec<Option<OptionPlace>>,
     pub(super) note: Option<Note>,
+    pub(super) written: Vec<Option<super::written::WriteIn>>,
     /// Kept while it's sent and after it failed, so the same sent again, which the hub may have kept after all, is
     /// kept once. A changed one is a new request, so the hub doesn't take it for the one it kept and leave the change
     /// unsaid.
@@ -107,6 +106,11 @@ impl Choosing<'_> {
         let id = ElementId::Name(format!("choose-{at}-{}", place.index()).into());
         match self.standing {
             RevisionStanding::Waiting => {}
+            RevisionStanding::Replied(reply) => {
+                let chosen =
+                    matches!(reply.answers.get(at), Some(ProposalPart::Chosen {place: picked}) if *picked == place);
+                return chosen.then(|| chosen_button(id).into_any_element());
+            }
             RevisionStanding::Chose(choice) => {
                 let chosen = choice.chosen.get(at) == Some(&place);
                 return chosen.then(|| chosen_button(id).into_any_element());
@@ -132,7 +136,7 @@ impl Choosing<'_> {
     }
 }
 
-fn chosen_button(id: ElementId) -> look::Button {
+pub(super) fn chosen_button(id: ElementId) -> look::Button {
     look::button(id, look::ButtonKind::Edged, look::ControlSize::Small, "Chosen")
         .icon(gpui_kit::assets::IconName::Check)
         .on(true)
@@ -140,6 +144,12 @@ fn chosen_button(id: ElementId) -> look::Button {
 
 impl ProposalView {
     pub(super) fn choose(&mut self, at: usize, place: Option<OptionPlace>, cx: &mut Context<Self>) {
+        if !self.takes_a_note() {
+            return;
+        }
+        if let Some(Some(field)) = self.answering.written.get_mut(at) {
+            field.selected = false;
+        }
         let questions = self.proposal.current.proposed.questions.len();
         let chosen = &mut self.answering.chosen;
         chosen.resize(questions, None);
@@ -154,7 +164,10 @@ impl ProposalView {
         let noted = self.answering.note.as_ref().is_some_and(|note| {
             !note.input.read(cx).text().to_string().trim().is_empty() || note.dictation.read(cx).has_live_words()
         });
-        self.waits() && (noted || self.answering.chosen.iter().any(Option::is_some))
+        self.waits()
+            && (noted
+                || self.answering.chosen.iter().any(Option::is_some)
+                || self.answering.written.iter().flatten().any(|field| !field.text(cx).is_empty()))
     }
 
     pub(super) fn waits(&self) -> bool {
@@ -172,10 +185,27 @@ impl ProposalView {
         self.takes_a_note() && self.newest.is_none()
     }
 
-    pub(super) fn ready(&self) -> Option<Vec<OptionPlace>> {
-        let chosen = &self.answering.chosen;
-        let questions = self.proposal.current.proposed.questions.len();
-        (self.open() && chosen.len() == questions).then(|| chosen.iter().copied().collect::<Option<_>>())?
+    pub(super) fn answers(&self, cx: &App) -> Vec<ProposalPart> {
+        (0..self.proposal.current.proposed.questions.len())
+            .map(|at| {
+                if let Some(place) = self.answering.chosen.get(at).copied().flatten() {
+                    return ProposalPart::Chosen { place };
+                }
+                if let Some(field) =
+                    self.answering.written.get(at).and_then(Option::as_ref).filter(|field| field.selected)
+                {
+                    let text = field.text(cx);
+                    if !text.is_empty() {
+                        return ProposalPart::Written { text };
+                    }
+                }
+                ProposalPart::Undecided
+            })
+            .collect()
+    }
+
+    pub(super) fn ready(&self, count: usize, cx: &App) -> bool {
+        self.open() && (count > 0 || !self.noted(cx).is_empty())
     }
 
     pub(super) fn noted(&self, cx: &App) -> String {
@@ -183,35 +213,32 @@ impl ProposalView {
         note.unwrap_or_default().trim().to_string()
     }
 
-    pub(super) fn round_ready(&self, cx: &App) -> Option<String> {
-        Some(self.noted(cx)).filter(|note| self.open() && !note.is_empty())
-    }
-
-    /// While the note's being dictated into, it sends once the last words are in.
     pub(super) fn send(&mut self, cx: &mut Context<Self>) {
         if self.once_dictated(cx) {
             return;
         }
-        let Some(chosen) = self.ready() else { return };
-        let answer = ProposalAnswer {
-            id: self.proposal.id.clone(),
-            revision: self.proposal.current.number,
-            chosen,
-            note: self.noted(cx),
-            client_request_id: client_core::new_request_id(),
+        let answers = self.answers(cx);
+        let count = answers.iter().filter(|part| part.answered()).count();
+        if !self.ready(count, cx) {
+            return;
+        }
+        let id = self.proposal.id.clone();
+        let revision = self.proposal.current.number;
+        let note = self.noted(cx);
+        let client_request_id = client_core::new_request_id();
+        // Goes at client protocol 7 with ProposalRequest::Answer. Only complete choices fit the older method.
+        let picks = answers
+            .iter()
+            .map(|answer| match answer {
+                ProposalPart::Chosen { place } => Some(*place),
+                ProposalPart::Undecided | ProposalPart::Written { .. } | ProposalPart::Unknown => None,
+            })
+            .collect::<Option<Vec<_>>>();
+        let request = match picks {
+            Some(chosen) => ProposalRequest::Answer(ProposalAnswer { id, revision, chosen, note, client_request_id }),
+            None => ProposalRequest::Reply(ProposalReply { id, revision, answers, note, client_request_id }),
         };
-        self.request(ProposalRequest::Answer(answer), cx);
-    }
-
-    pub(super) fn another_round(&mut self, cx: &mut Context<Self>) {
-        let Some(note) = self.round_ready(cx) else { return };
-        let round = ProposalAnotherRound {
-            id: self.proposal.id.clone(),
-            revision: self.proposal.current.number,
-            note,
-            client_request_id: client_core::new_request_id(),
-        };
-        self.request(ProposalRequest::AnotherRound(round), cx);
+        self.request(request, cx);
     }
 
     fn request(&mut self, mut request: ProposalRequest, cx: &mut Context<Self>) {
@@ -255,11 +282,10 @@ impl ProposalView {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Add a note to your answer")
+                .placeholder("Add a note about the proposal")
         });
         let typed = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| match event {
             InputEvent::PressEnter { shift: false, .. } => this.send(cx),
-            // Another round waits for a note.
             InputEvent::Change => cx.notify(),
             InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
         });

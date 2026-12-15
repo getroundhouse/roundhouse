@@ -49,8 +49,8 @@ pub(super) fn stand_in(hub: Hub, cx: &mut TestAppContext) -> (client_core::Hub, 
     let client = client_core::stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
         let sent = if let ClientRequest::ProposalAnswer(answer) = request {
             ProposalRequest::Answer(answer)
-        } else if let ClientRequest::ProposalAnotherRound(round) = request {
-            ProposalRequest::AnotherRound(round)
+        } else if let ClientRequest::ProposalReply(reply) = request {
+            ProposalRequest::Reply(reply)
         } else {
             return Does::Nothing;
         };
@@ -92,7 +92,7 @@ pub(super) fn until_heard(count: usize, view: &Entity<ProposalView>, heard: &Hea
 pub(super) fn answers(asked: &Heard) -> Vec<ProposalAnswer> {
     let answer = |request: &ProposalRequest| match request {
         ProposalRequest::Answer(answer) => Some(answer.clone()),
-        ProposalRequest::AnotherRound(_) => None,
+        ProposalRequest::Reply(_) => None,
     };
     asked.requests.lock().iter().filter_map(answer).collect()
 }

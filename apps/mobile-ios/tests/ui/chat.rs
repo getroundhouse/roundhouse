@@ -5,8 +5,8 @@ use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::by_text;
 use protocol::capability::calls::Call;
 use protocol::fixtures::{question, typed_command};
-use protocol::model::{OptionPlace, SessionStatus};
-use spec_screens::{proposal_chats, subagent_chats};
+use protocol::model::SessionStatus;
+use spec_screens::subagent_chats;
 use test_hub::events::{command, edit, printed, said};
 use test_hub::{TestHub, ask_about_call};
 
@@ -176,62 +176,6 @@ fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppCont
     });
     assert!(phone.swipe_back(BackGesturePhase::Committed));
     phone.wait("the chat again", |phone| !phone.subagent_shown() && phone.has("composer"));
-}
-
-#[gpui_kit::test]
-fn a_proposal_chip_in_a_reply_opens_the_other_chats_proposal(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
-    let workspace = a_workspace(&hub);
-    let other = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
-    let proposal = proposal_chats::proposal(&hub.session(&other).unwrap(), vec![proposal_chats::first(None)]);
-    hub.add_proposal(&proposal);
-    hub.advance_clock(1_000);
-    let link = protocol::link::Link::Proposal(proposal.id);
-    hub.chat(
-        &workspace.id,
-        SessionStatus::Idle,
-        vec![
-            test_hub::events::user_prompt("What’s next?"),
-            test_hub::events::text("reply", &format!("See [the decision]({link}).")),
-        ],
-    );
-    let mut phone = Phone::open_on(cx, &hub);
-    phone.open_chat(&workspace);
-    phone.tap_starting("chip/roundhouse://proposal/");
-    phone.wait("the proposal over its chat", |phone| {
-        phone.chat_shown().as_ref() == Some(&other) && phone.has("send-proposal-answer")
-    });
-    phone.tap("back");
-    phone.wait("the proposal’s chat", |phone| phone.chat_shown().as_ref() == Some(&other) && phone.has("composer"));
-}
-
-#[gpui_kit::test]
-fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_chat(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
-    let workspace = a_workspace(&hub);
-    let chat = hub.chat(&workspace.id, SessionStatus::Idle, proposal_chats::events());
-    // Short enough that its options are all on the screen.
-    let mut revision = proposal_chats::first(None);
-    let proposed = &mut revision.proposed;
-    proposed.context = "Trains wait a minute.".into();
-    proposed.questions[0].details.clear();
-    proposed.questions[0].options.truncate(2);
-    hub.add_proposal(&proposal_chats::proposal(&hub.session(&chat).unwrap(), vec![revision]));
-    let mut phone = Phone::open_on(cx, &hub);
-    phone.open_chat(&workspace);
-    phone.tap_starting("open-proposal/");
-    phone.wait("the proposal", |phone| phone.has("send-proposal-answer") && !phone.has("composer"));
-    phone.tap("choose-0-1");
-
-    phone.tap("back");
-    phone.wait("the chat again", |phone| phone.has("composer"));
-    phone.tap_starting("open-proposal/");
-    phone.wait("the proposal again", |phone| phone.has("send-proposal-answer"));
-    // Send does nothing until something's chosen, so the answer going is what was chosen being kept.
-    phone.tap("send-proposal-answer");
-    phone.wait("the answer, after which only what was chosen says so", |phone| !phone.has("choose-0-0"));
-    let answered = hub.proposal(&proposal_chats::ID.into()).and_then(|p| p.current.choice().cloned());
-    assert_eq!(answered.map(|answer| answer.chosen), Some(vec![OptionPlace(1)]), "as the hub has it");
 }
 
 #[gpui_kit::test]

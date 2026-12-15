@@ -128,6 +128,22 @@ fn the_notice_of_a_proposal_keeps_its_form() {
 }
 
 #[test]
+fn a_partial_reply_has_its_own_method() {
+    use protocol::client::proposals::ProposalReply;
+    use protocol::model::ProposalPart;
+    keeps_its_form(
+        &ClientRequest::ProposalReply(ProposalReply {
+            id: "p".into(),
+            revision: RevisionNumber::FIRST,
+            answers: vec![ProposalPart::Undecided, ProposalPart::Written { text: "Other".into() }],
+            note: "One left".into(),
+            client_request_id: "r".into(),
+        }),
+        r#"{"method":"proposal_reply","id":"p","revision":1,"answers":[{"kind":"undecided"},{"kind":"written","text":"Other"}],"note":"One left","client_request_id":"r"}"#,
+    );
+}
+
+#[test]
 fn answering_a_proposal_and_the_answered_proposal_keep_their_form() {
     let answer = ProposalAnswer {
         id: "p".into(),

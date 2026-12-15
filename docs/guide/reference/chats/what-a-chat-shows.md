@@ -106,7 +106,7 @@ A subagent's work is kept out of the chat, so it doesn't bury the conversation i
 
 ## Proposals
 
-When an agent needs you to decide something too large for a question, such as which of two or three designs to build on, it writes a proposal: the context, then each question with its options, each with what it costs, and the one it recommends. Its call in the chat says `Proposed`, the proposal's title, and how many options it has while it waits for you, or what you chose once you've answered.
+An agent can write a proposal for a bigger decision, such as which design to build. It explains what’s at stake and gives you questions with options, tradeoffs and a recommendation. Look for `Proposed` and the title in the chat.
 
 - **The proposal opens in the proposal tab,** beside the chats, by itself the first time, without taking you from what you're doing, and from `Open` at the end of its line.
 - **The tab has an outline of the proposal on the left.** Click a part to go to it.
@@ -117,32 +117,28 @@ When an agent needs you to decide something too large for a question, such as wh
 
 ![A proposal in the proposal tab](../../../spec/screens/proposal-tab.png)
 
-The agent can revise a proposal, such as when you ask for another round, or ask in the chat for something its options don't have, whether or not you've answered it.
+The agent can revise a proposal before or after you reply.
 
 - **The tab shows the newest revision,** with what changed since the one before at the top. Options the agent kept keep their letters, so dropping B leaves C as C.
-- **The call that revised it has its own line,** `Revised`, and each line says which revision its call wrote and what became of it: what you chose, that you asked for another round, or that the next revision replaced it.
-- **If it's revised while you're reading it, or part way through answering,** the tab stays as it is, with what you'd chosen and written, and a banner says the newer revision is there. Nothing can be sent until you click `Show revision 2`, or `Open` on one of its lines in the chat. Your note comes with you, and so does each choice whose option is still there under its letter.
+- **The call that revised it has its own line,** `Revised`, and each line says which revision it wrote, how you replied or which revision replaced it.
+- **If it's revised while you're reading it, or part way through answering,** the tab stays as it is, with what you'd chosen and written, and a banner says the newer revision is there. Nothing can be sent until you click `Show revision 2`, or `Open` on one of its lines in the chat. Your note comes with you. Check your answers again, since a change to a question or its options can clear an answer.
 
 ![A revised proposal in the proposal tab](../../../spec/screens/proposal-revised.png)
 
-To answer, click `Choose` on the option you want for each question, add a note if you like, and click `Send`, or press `Enter` in the note. You can [dictate the note](../../guides/dictate-a-prompt.md) too.
+For each question, **choose an option, write your own answer or leave it undecided.** Click `Chosen` to clear a selection. If you switch to an option, the words you typed stay in the field. Click back into the field to use them instead.
 
-- **The agent is told what you chose,** and reads your note with its tools, so what you write can be as long as it needs to be. If it's working, your answer goes into what it's doing, which it reads at its next chance, as a message you send while it works does. If you stop the agent before it reads your answer, it never gets it, and the answer's line says so. Your answer stays in the proposal, so ask the agent to read it.
-- **Your answer is drawn in the chat as a line,** `Answered`, faint until the agent reads it, and then where the agent took it, rather than as a message of yours, and the outline marks it the same way. A chat's title is never made from it.
-- **An answer can't be changed once it's sent.** To change your mind, tell the agent in the chat.
-- **What you've chosen and written isn't kept until you send it,** so it's lost if you open another proposal in the tab, close the tab or quit the app. A new proposal from the agent waits rather than take its place.
+Use the note at the bottom for anything about the proposal as a whole. You can [dictate the note](../../guides/dictate-a-prompt.md) too.
+
+**Click `Send` or press `Enter` in the note** to send your answers and note together. You can send just a note. Questions you leave blank stay undecided, even when the agent recommends an option.
+
+- **The tab shows what you sent.** The agent sees each answer with its question and the note separately. If it's working, it reads your reply at its next chance. If you stop the agent before it reads your reply, the line says so. You can ask it to read the reply on the proposal.
+- **The chat and outline say `Answered`** if you chose an option or wrote an answer, or `Replied` if you sent just a note. The line stays faint until the agent reads it. A chat's title never comes from a proposal reply.
+- **Each revision takes one reply.** To change your mind or decide something later, tell the agent in chat or ask it to revise the proposal. The next revision opens in the same tab.
+- **Closing the tab sends nothing.** You lose unsent choices and writing if you close the tab, open another proposal in it or quit the app. A new proposal from the agent waits while you have an unsent reply.
 
 ![Choosing an option in the proposal tab](../../../spec/screens/proposal-choosing.png)
 
 ![An answered proposal in the chat](../../../spec/screens/proposal-answered.png)
-
-If none of the options will do, say in the note what to change, and click `Another round` instead of choosing.
-
-- **The agent is told you asked for another round,** and reads your note with its tools, as it reads a note with an answer. It needs the note to know what to change, so `Another round` waits until you've written one.
-- **The tab says the next revision comes there,** and shows it in place of this one once the agent writes it, waiting for you to choose.
-- **Your request is drawn in the chat as a line,** `Replied`, as an answer's is.
-
-![Another round asked for in the proposal tab](../../../spec/screens/proposal-another-round.png)
 
 The agent withdraws a proposal it won't use, such as when you decide another way in the chat, and says why. The call has its own line, `Withdrew`, with why, the proposal's line says `withdrawn`, and its tab says why at the top, with nothing to choose.
 

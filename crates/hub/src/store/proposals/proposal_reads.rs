@@ -88,15 +88,15 @@ pub(super) fn with_summaries(conn: &Connection, mut proposal: Proposal) -> Resul
 fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<RevisionSummary> {
     let c = SummaryColumns::at(0);
     let response = response_at(row, c.response)?;
-    let chosen = match &response {
-        Some(Response::Chose(choice)) => proposed_at(row, c.proposed)?.chosen(choice),
-        Some(Response::AnotherRound(_) | Response::Unknown) | None => Vec::new(),
+    let proposed = match &response {
+        Some(Response::Chose(_) | Response::Replied(_)) => Some(proposed_at(row, c.proposed)?),
+        Some(Response::AnotherRound(_) | Response::Unknown) | None => None,
     };
     Ok(RevisionSummary {
         number: RevisionNumber(row.at(c.number)?),
         call: row.at::<Option<String>>(c.call)?.map(Into::into),
         made_at_ms: row.at(c.made_at_ms)?,
-        response: response.map(|response| response.summary(chosen)),
+        response: response.map(|response| response.summary(proposed.as_ref())),
     })
 }
 

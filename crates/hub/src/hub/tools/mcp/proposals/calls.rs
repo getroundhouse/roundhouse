@@ -22,15 +22,15 @@ const PROPOSE_DESCRIPTION: &str = "Asks the person to decide something too large
     `mermaid`. To show another picture, such as a screenshot, or a video, such as a recording of a change at work, \
     save it in the worktree and point to it with a Markdown image: Roundhouse keeps a copy with the proposal, as the \
     file is when you propose. A video plays if it's a WebM in VP8 or VP9. Recommend one, and say why, \
-    when you have a view. It returns at once: the person answers later, and their answer, or their request for \
-    another round, which you answer with revise_proposal, comes to you as a prompt. To change it later, revise it \
+    when you have a view. It returns at once: a reply comes as a prompt. Read any written answers and the proposal note with \
+    get_proposal for the revision named. Unanswered questions stay undecided. To change the proposal, revise it \
     rather than proposing again. Withdraw it with withdraw_proposal once it's obsolete or you won't use it, so it \
     doesn't wait for the person. Don't ask them the same in the chat, or wait or poll for the answer: carry on with \
     other work, or end your turn.";
 
 /// *Unconfirmed:* the words.
 const REVISE_DESCRIPTION: &str = "Writes a new revision of a proposal you made in this chat with the propose tool, \
-    by its link, whether or not the person has answered the newest, such as when they asked for another round, you \
+    by its link, whether or not the person has answered the newest, such as when they asked for changes, you \
     learned something that changes the options, or they want to decide again what they answered. To change a proposal \
     of yours, revise it rather than proposing again, so the decision stays one proposal, whose revisions the person \
     reads in order. Write the whole proposal again, as you would to propose it, and say what changed since the \
@@ -42,13 +42,13 @@ const REVISE_DESCRIPTION: &str = "Writes a new revision of a proposal you made i
 const WITHDRAW_DESCRIPTION: &str = "Withdraws a proposal you made in this chat with the propose tool, by its link, once \
     it's obsolete or you won't use it, such as when the person decided another way in the chat, or the work it was \
     for moved on, so it no longer waits for them. Withdraw every proposal of yours that won't be answered, rather than \
-    leave it waiting. Say why in a sentence, which the person reads in its tab. One the person has chosen in can't be \
+    leave it waiting. Say why in a sentence, which the person reads in its tab. One that has received a reply can't be \
     withdrawn, and a withdrawn one can't be answered or revised: propose again instead.";
 
-const GET_DESCRIPTION: &str = "Reads a proposal in this project by its link, \
-    which propose's result gives: its context, each question with its options and the recommendation, and the \
-    person's answer, or request for another round, once they've given it, with the note they wrote. It reads the \
-    newest revision, or the one you name, such as the one the person's answer names.";
+const GET_DESCRIPTION: &str = "Reads a proposal and its reply. Each answer names its question by number and gives \
+    either the choice or a written answer. The note applies to the whole proposal. A reply with only a note has no \
+    answers. Read the named revision for the full reply, since previous_response is a preview. Omit revision for \
+    the newest.";
 
 pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
     let get = json!({

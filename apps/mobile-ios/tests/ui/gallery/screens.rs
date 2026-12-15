@@ -274,6 +274,34 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
     },
     Screen {
+        name: "proposal-writing",
+        hub: Hub::Holds(worlds::writing),
+        steps: &[
+            Step::OpenChat(worlds::FOCUS_ROW),
+            Step::Tap("open-proposal/8d0c6a5e-proposal"),
+            Step::Tap("proposal-written-0"),
+            Step::Type("Keep the wait on the dispatcher’s board."),
+        ],
+    },
+    Screen {
+        name: "proposal-written",
+        hub: Hub::Holds(|| worlds::replied(false)),
+        steps: &[
+            Step::OpenChat(worlds::FOCUS_ROW),
+            Step::Tap("open-proposal/8d0c6a5e-proposal"),
+            Step::WaitFor("proposal-answer"),
+        ],
+    },
+    Screen {
+        name: "proposal-note-only",
+        hub: Hub::Holds(|| worlds::replied(true)),
+        steps: &[
+            Step::OpenChat(worlds::FOCUS_ROW),
+            Step::Tap("open-proposal/8d0c6a5e-proposal"),
+            Step::WaitFor("proposal-answer"),
+        ],
+    },
+    Screen {
         name: "proposal",
         hub: Hub::Holds(worlds::proposing),
         steps: &[

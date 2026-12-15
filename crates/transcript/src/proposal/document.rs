@@ -67,6 +67,7 @@ pub(super) fn parts(
     revision: &ProposalRevision,
     writing: &mut Writing<'_>,
     choosing: &Choosing<'_>,
+    mut written: Vec<Option<AnyElement>>,
     window: &Window,
     cx: &App,
 ) -> Vec<Part> {
@@ -88,7 +89,9 @@ pub(super) fn parts(
     }
     let several = proposed.questions.len() > 1;
     for (at, question) in proposed.questions.iter().enumerate() {
-        parts.push(asked(at, question, writing, window, cx));
+        let undecided = matches!(revision.response.as_ref(), Some(protocol::model::Response::Replied(reply))
+            if matches!(reply.answers.get(at), Some(protocol::model::ProposalPart::Undecided)));
+        parts.push(asked(at, question, undecided, writing, window, cx));
         for place in question.places() {
             let Some((letter, option)) = question.named(place) else { continue };
             let recommended = question.recommended.as_ref().is_some_and(|r| r.option == place);
@@ -102,17 +105,31 @@ pub(super) fn parts(
         if let Some(part) = recommendation(at, question, writing, window) {
             parts.push(Part { under: several, ..part });
         }
+        if let Some(field) = written.get_mut(at).and_then(Option::take)
+            && let Some(mut last) = parts.pop()
+        {
+            last.element = v_flex().w_full().child(last.element).child(spaced(field)).into_any_element();
+            parts.push(last);
+        }
     }
     parts
 }
 
-fn asked(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, window: &Window, cx: &App) -> Part {
+fn asked(
+    at: usize,
+    question: &ProposalQuestion,
+    undecided: bool,
+    writing: &mut Writing<'_>,
+    window: &Window,
+    cx: &App,
+) -> Part {
     let first = writing.drawn;
     let colors = look::colors(cx);
-    let header = div()
-        .typeset(look::Type::Detail, window)
-        .text_color(colors.text_muted)
-        .child(question.header.trim().to_string());
+    let header = div().typeset(look::Type::Detail, window).text_color(colors.text_muted).child(if undecided {
+        format!("{} · Undecided", question.header.trim())
+    } else {
+        question.header.trim().to_string()
+    });
     let text =
         div().typeset(look::Type::Heading, window).child(writing.plain(&format!("question-{at}"), &question.text));
     let details =

@@ -310,8 +310,39 @@ fn answering_a_question(width: u16) -> Part {
     ])
 }
 
-// A question a chat receiving direction asked and a proposal it made, once the chat giving it has answered them, with Answered by
-// and the answering chat's chip after each answer, as O6 decided, `width` wide.
+fn proposal_reply(width: u16, id: &'static str, verb: &'static str, proposal: &'static str, summary: &'static str) -> Part {
+    chat(width).of([frame(
+        id,
+        transcript::call_line(id, Lucide::Split, verb)
+            .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, proposal))
+            .note(summary)
+            .action(transcript::open_button("open")),
+    )])
+}
+
+fn answering_a_proposal(width: u16) -> Part {
+    cases().id("proposal-answers").of([
+        labelled(
+            "Choosing an option",
+            proposal_reply(width, "answer-proposal", "Answered", "Splitting the errors", "Chose A, Split in two"),
+        ),
+        labelled(
+            "Choosing with a note",
+            proposal_reply(width, "answer-proposal-noted", "Answered", "Splitting the errors", "Chose A, Split in two · with a note"),
+        ),
+        labelled(
+            "Writing an answer",
+            proposal_reply(width, "answer-proposal-written", "Answered", "Splitting the errors", "Written answer"),
+        ),
+        labelled(
+            "A choice, a written answer and a note",
+            proposal_reply(width, "answer-proposal-part", "Answered", "Build reports", "2 of 3 questions · with a note"),
+        ),
+        labelled("Sending just a note", proposal_reply(width, "reply-proposal", "Replied", "Build reports", "Note only")),
+    ])
+}
+
+// A chat receiving direction names the chat that answered after the answer, as O6 decided.
 fn answered_by_words(width: u16) -> Part {
     cases().id("answered-by").of([
         labelled(
@@ -349,6 +380,32 @@ fn answered_by_words(width: u16) -> Part {
                     .action(transcript::open_button("open-proposal-noted")),
             )]),
         ),
+        labelled(
+            "Another chat answered two questions and left a note",
+            chat(width).of([frame(
+                "its-proposal-part",
+                transcript::call_line("its-proposal-part", Lucide::Split, "Answered")
+                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Build reports"))
+                    .note("2 of 3 questions · with a note")
+                    .set_apart("by")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Release planning").doing(Signal::Working, Work::NoPr))
+                    .action(transcript::open_button("open-proposal-part")),
+            )]),
+        )
+        .id("partial-answer"),
+        labelled(
+            "Another chat sent just a note",
+            chat(width).of([frame(
+                "its-proposal-note",
+                transcript::call_line("its-proposal-note", Lucide::Split, "Replied")
+                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Build reports"))
+                    .note("Note only")
+                    .set_apart("by")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Release planning").doing(Signal::Working, Work::NoPr))
+                    .action(transcript::open_button("open-proposal-note")),
+            )]),
+        )
+        .id("just-a-note"),
     ])
 }
 
@@ -554,6 +611,10 @@ fn answering_on_a_phone(_: Combination, _: Width) -> Part {
     reuse("answering", answering_a_question(362))
 }
 
+fn answering_a_proposal_on_a_phone(_: Combination, _: Width) -> Part {
+    answering_a_proposal(362)
+}
+
 fn prompts_on_a_phone(_: Combination, _: Width) -> Part {
     prompts_with_who_inside_outlined(362)
 }
@@ -594,6 +655,11 @@ pub fn agents_working_together() -> Board {
                         "The hub tells of the question, and the answer is a call, as O2, O4 and O5 decided.",
                     )
                     .of([and_on_a_phone(reuse("answering", answering_a_question(776)), phone(answering_on_a_phone))]),
+                    explained(
+                        "It replies to a proposal",
+                        "Answered includes choices and written answers. Replied means the agent sent just a note. Open shows the answers with their questions and the note separately.",
+                    )
+                    .of([and_on_a_phone(answering_a_proposal(776), phone(answering_a_proposal_on_a_phone))]),
                 ]),
             ]),
             section("Following").id("following").of([stack().of([

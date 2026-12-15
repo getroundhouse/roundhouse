@@ -15,6 +15,7 @@ mod gallery;
 mod goals;
 mod in_use;
 mod performance;
+mod proposals;
 mod reopening;
 mod steps;
 mod support;

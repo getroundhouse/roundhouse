@@ -45,7 +45,7 @@ impl ProposalView {
     /// it sends.
     pub(super) fn once_dictated(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(field) = self.answering.note.as_ref().map(|note| note.dictation.clone()) else { return false };
-        let ready = self.ready().is_some();
+        let ready = self.open();
         field.update(cx, |field, cx| field.finish_before_submit(ready, cx))
     }
 

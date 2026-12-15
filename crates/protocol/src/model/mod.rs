@@ -94,9 +94,9 @@ pub use observation::{
 pub use prompt_line::{PromptLine, SettledAt, Settlement};
 pub use proposal::{
     AnswerProblem, Choice, ChosenOption, MAX_HEADER_CHARS, MAX_NOTE_BYTES, MAX_OPTIONS, MAX_PROPOSAL_BYTES,
-    MAX_QUESTIONS, MIN_OPTIONS, NOTE_START_CHARS, OptionLetter, OptionPlace, Proposal, ProposalOption, ProposalProblem,
-    ProposalQuestion, ProposalRevision, Proposed, Recommendation, Response, ResponseSummary, RevisionNumber,
-    RevisionStanding, RevisionSummary, Round, Withdrawal, chosen_in_words,
+    MAX_QUESTIONS, MIN_OPTIONS, NOTE_START_CHARS, NamedAnswer, OptionLetter, OptionPlace, Proposal, ProposalOption,
+    ProposalPart, ProposalProblem, ProposalQuestion, ProposalResponse, ProposalRevision, Proposed, Recommendation,
+    Response, ResponseSummary, RevisionNumber, RevisionStanding, RevisionSummary, Round, Withdrawal, chosen_in_words,
 };
 pub use pull_request::{
     CheckCounts, CheckState, Checks, ChecksRollup, History, LeftQueue, Local, MergeState, Mergeability, ObservedCheck,

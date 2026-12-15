@@ -165,3 +165,60 @@ fn the_newest_read_back_points_to_an_answer_to_an_earlier_revision() {
     assert_eq!(newest["previous_response"]["revision"], 1);
     assert_eq!(newest["previous_response"]["kind"], "answered");
 }
+
+#[test]
+fn replies_keep_the_original_question_numbers_and_only_preview_writing_after_revision() {
+    use protocol::model::{ProposalPart, ProposalResponse};
+    let mut first = fixtures::proposal("p1").current;
+    let questions = &mut first.proposed.questions;
+    for header in ["Schedule", "Recipients"] {
+        questions.push(protocol::model::ProposalQuestion { header: header.into(), ..questions[0].clone() });
+    }
+    let text = "Many names. ".repeat(40);
+    first.response = Some(Response::Replied(ProposalResponse {
+        answers: vec![
+            ProposalPart::Chosen { place: OptionPlace(1) },
+            ProposalPart::Undecided,
+            ProposalPart::Written { text: text.clone() },
+        ],
+        note: text.clone(),
+        at_ms: 0,
+    }));
+    let mut proposal = fixtures::proposal("p1");
+    proposal.current.number = RevisionNumber(2);
+    proposal.revisions = vec![first.summary(), proposal.current.summary()];
+
+    let detail = describe(&proposal, Some(&first));
+    assert_eq!(detail["questions"][2]["number"], 3);
+    assert_eq!(detail["status"], "answered");
+    assert_eq!(detail["answers"][0]["letter"], "B");
+    assert_eq!(detail["answers"][1], json!({"question":3,"header":"Recipients","text":text}));
+    assert_eq!(detail["note"], text);
+    let newest = describe(&proposal, None);
+    let previous = &newest["previous_response"];
+    assert_eq!(previous["revision"], 1);
+    assert_eq!(previous["answers"][1]["question"], 3);
+    assert_eq!(previous["answers"][1]["text"], previous["note"]);
+    assert_eq!(previous["note"].as_str().unwrap().chars().count(), 200);
+    assert!(newest.get("answers").is_none());
+}
+
+#[test]
+fn the_same_words_in_a_note_leave_the_question_undecided() {
+    use protocol::model::{ProposalPart, ProposalResponse};
+    let mut proposal = fixtures::proposal("p1");
+    let text = "Only on weekdays.";
+    let reply = |answer, note: &str| {
+        Some(Response::Replied(ProposalResponse { answers: vec![answer], note: note.to_owned(), at_ms: 0 }))
+    };
+    proposal.current.response = reply(ProposalPart::Undecided, text);
+    let note = describe(&proposal, None);
+    assert_eq!(note["status"], "replied");
+    assert_eq!(note["note"], text);
+    assert_eq!(note["answers"], json!([]));
+    proposal.current.response = reply(ProposalPart::Written { text: text.to_owned() }, "");
+    let written = describe(&proposal, None);
+    assert_eq!(written["status"], "answered");
+    assert_eq!(written["answers"][0]["text"], text);
+    assert!(written.get("note").is_none());
+}

@@ -2,10 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{ClientRequestId, OptionPlace, ProposalId, ProposalRevision, RevisionNumber};
 
-/// The hub tells the agent what was chosen in a new prompt. Refused as an invalid request when
-/// [`Proposed::check_answer`](crate::model::Proposed::check_answer) refuses it, and as a conflict once the proposal's
-/// been answered otherwise, or when `revision` isn't its newest, so an answer is always to what the person read.
-/// Sending the same `client_request_id` again answers with the proposal as it was answered, and tells the agent once.
+/// Goes at client protocol 8 if clients on 7 use [`ProposalReply`] for complete choices. Clients on 6 send this.
+///
+/// The hub checks the choices with [`Proposed::check_answer`](crate::model::Proposed::check_answer).
+/// The same revision and retry rules apply as for [`ProposalReply`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProposalAnswer {
     pub id: ProposalId,
@@ -17,10 +17,23 @@ pub struct ProposalAnswer {
     pub client_request_id: ClientRequestId,
 }
 
-/// The note says what to change. Refused as [`ProposalAnswer`] is, and as an invalid request without a note.
+/// The hub accepts one reply to the newest revision. A stale revision or a second reply is a conflict.
+/// Retrying with the same `client_request_id` returns the proposal without telling the agent twice.
+/// A separate method keeps a hub that only understands choices from silently dropping written answers.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ProposalReply {
+    pub id: ProposalId,
+    pub revision: RevisionNumber,
+    pub answers: Vec<crate::model::ProposalPart>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
+    pub client_request_id: ClientRequestId,
+}
+
+/// Goes at client protocol 8 if 7 drops this request. Clients on 6 can still send `Another round`.
 ///
-/// It's a separate request, rather than a field of [`ProposalAnswer`] that a hub without the field would read as an
-/// answer that chose nothing. *Unconfirmed.*
+/// The required note says what to change. A note alone in [`ProposalReply`] carries no such request.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProposalAnotherRound {
     pub id: ProposalId,

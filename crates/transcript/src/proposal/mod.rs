@@ -10,6 +10,7 @@ mod dictating;
 mod document;
 mod held;
 mod view;
+mod written;
 
 pub use answering::ProposalEvent;
 pub use view::{ICON, ProposalView};

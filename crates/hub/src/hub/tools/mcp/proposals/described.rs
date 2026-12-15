@@ -1,6 +1,8 @@
 //! Only the selected revision is expanded. Always say which is newest, since a response can cross a revision.
 use protocol::link::Link;
-use protocol::model::{Proposal, ProposalQuestion, ProposalRevision, Proposed, ResponseSummary, RevisionStanding};
+use protocol::model::{
+    NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, ResponseSummary, RevisionStanding,
+};
 use protocol::worker::reads::PendingRead;
 use serde_json::{Value, json};
 
@@ -42,8 +44,13 @@ pub(super) fn describe(p: &Proposal, revision: Option<&ProposalRevision>) -> Val
             body["why"] = json!(w.why);
             "withdrawn"
         }
+        RevisionStanding::Replied(reply) => {
+            let answers = reply.named(&current.proposed);
+            reply_fields(&mut body, &answers, &reply.note)
+        }
         RevisionStanding::Chose(choice) => {
-            body["answers"] = json!(current.chosen().unwrap_or_default());
+            let answers = current.chosen().unwrap_or_default().into_iter().map(NamedAnswer::Chosen).collect::<Vec<_>>();
+            body["answers"] = answers_json(&answers);
             if !choice.note.is_empty() {
                 body["note"] = json!(choice.note);
             }
@@ -69,13 +76,43 @@ fn details(body: &mut Value, proposed: &Proposed, changed: &str) {
     if !changed.is_empty() {
         body["changed"] = json!(changed);
     }
-    body["questions"] = Value::Array(proposed.questions.iter().map(question).collect());
+    body["questions"] = Value::Array(proposed.questions.iter().enumerate().map(|(at, q)| question(at, q)).collect());
+}
+
+fn answers_json(answers: &[NamedAnswer]) -> Value {
+    let items = answers.iter().enumerate().filter_map(|(at, answer)| {
+        let question = at + 1;
+        match answer {
+            NamedAnswer::Chosen(c) => {
+                Some(json!({"question":question,"header":c.header,"letter":c.letter,"label":c.label}))
+            }
+            NamedAnswer::Written { header, text } => Some(json!({"question":question,"header":header,"text":text})),
+            NamedAnswer::Undecided { .. } | NamedAnswer::Unknown => None,
+        }
+    });
+    Value::Array(items.collect())
+}
+
+fn reply_fields(body: &mut Value, answers: &[NamedAnswer], note: &str) -> &'static str {
+    body["answers"] = answers_json(answers);
+    if !note.is_empty() {
+        body["note"] = json!(note);
+    }
+    if answers.iter().any(NamedAnswer::answered) { "answered" } else { "replied" }
 }
 
 fn previous_response(revision: protocol::model::RevisionNumber, response: &ResponseSummary) -> Value {
     let mut previous = match response {
-        ResponseSummary::Chose { chosen, note, .. } => json!({"kind":"answered","note":note,
-                "answers":chosen.iter().map(|a|format!("{} — {}, {}",a.header,a.letter,a.label)).collect::<Vec<_>>()}),
+        ResponseSummary::Chose { chosen, note, .. } => {
+            let answers = chosen.iter().cloned().map(NamedAnswer::Chosen).collect::<Vec<_>>();
+            json!({"kind":"answered","note":note,"answers":answers_json(&answers)})
+        }
+        ResponseSummary::Replied { answers, note, .. } => {
+            let mut body = json!({});
+            let kind = reply_fields(&mut body, answers, note);
+            body["kind"] = json!(kind);
+            body
+        }
         ResponseSummary::AnotherRound { note, .. } => json!({"kind":"another_round","note":note}),
         ResponseSummary::Unknown => json!({"kind":"unknown"}),
     };
@@ -83,7 +120,7 @@ fn previous_response(revision: protocol::model::RevisionNumber, response: &Respo
     previous
 }
 
-fn question(q: &ProposalQuestion) -> Value {
+fn question(at: usize, q: &ProposalQuestion) -> Value {
     let options: Vec<_> = q
         .places()
         .filter_map(|i| q.named(i))
@@ -93,7 +130,7 @@ fn question(q: &ProposalQuestion) -> Value {
             })
         })
         .collect();
-    let mut item = json!({"header":q.header,"question":q.text,"options":options});
+    let mut item = json!({"number":at+1,"header":q.header,"question":q.text,"options":options});
     if !q.details.is_empty() {
         item["details"] = json!(q.details);
     }

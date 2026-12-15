@@ -17,11 +17,11 @@ pub(super) fn detail() -> Value {
     let mut schema = proposal();
     let fields = &mut schema["properties"];
     fields["newest_revision"] = positive();
-    fields["status"] = choices(&["waiting", "superseded", "responded", "another_round", "withdrawn", "answered"]);
+    fields["status"] =
+        choices(&["waiting", "superseded", "responded", "another_round", "withdrawn", "answered", "replied"]);
     fields["note"] = text();
     fields["why"] = text();
-    let answer = object(&["header", "letter", "label"], json!({"header":text(),"letter":letter(),"label":text()}));
-    fields["answers"] = json!({"type":"array","items":answer});
+    fields["answers"] = answers();
     schema["required"] = json!(["proposal", "revision", "newest_revision", "title", "context", "questions", "status"]);
     schema
 }
@@ -36,12 +36,21 @@ pub(in crate::hub::tools::mcp) fn pending_schema() -> Value {
     json!({"oneOf":[short,proposal()]})
 }
 
+fn answers() -> Value {
+    let choice = object(
+        &["question", "header", "letter", "label"],
+        json!({"question":positive(),"header":text(),"letter":letter(),"label":text()}),
+    );
+    let written = object(&["question", "header", "text"], json!({"question":positive(),"header":text(),"text":text()}));
+    json!({"type":"array","items":{"oneOf":[choice,written]}})
+}
+
 fn previous() -> Value {
     object(
         &["revision", "kind"],
         json!({
-            "revision":positive(), "kind":choices(&["answered","another_round","unknown"]),
-            "note":text(), "answers":{"type":"array","items":text()}
+            "revision":positive(), "kind":choices(&["answered","replied","another_round","unknown"]),
+            "note":text(), "answers":answers()
         }),
     )
 }
@@ -58,9 +67,9 @@ fn proposal() -> Value {
         }),
     );
     let question = object(
-        &["header", "question", "options"],
+        &["number", "header", "question", "options"],
         json!({
-            "header":text(), "question":text(), "details":text(),
+            "number":positive(), "header":text(), "question":text(), "details":text(),
             "options":{"type":"array","items":option,"minItems":MIN_OPTIONS,"maxItems":MAX_OPTIONS},
             "recommended":letter(), "why":text()
         }),
