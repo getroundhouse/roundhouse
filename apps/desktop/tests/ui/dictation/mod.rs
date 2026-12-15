@@ -17,6 +17,7 @@ mod key;
 mod language;
 mod logged;
 mod proposals;
+mod queue;
 mod quieting;
 mod reading_aloud;
 mod sent;

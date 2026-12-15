@@ -9,9 +9,6 @@ use look::Shaped as _;
 use protocol::attachment::MAX_PER_PROMPT;
 use protocol::model::AttachmentId;
 use protocol::prompt::PromptProblem;
-use reading::read_into;
-
-use super::reading;
 
 pub(crate) struct Attached {
     pub(super) file: FileToSend,
@@ -152,15 +149,6 @@ pub(crate) fn takes_drops<T: 'static, E: InteractiveElement>(
     target
         .drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(ring))
         .on_drop(cx.listener(move |t, dropped: &ExternalPaths, _, cx| then(t, dropped.paths().to_vec(), cx)))
-}
-
-pub(crate) fn read_paths_into<T: 'static>(
-    paths: Vec<PathBuf>,
-    cx: &mut Context<T>,
-    files: impl FnOnce(&mut T) -> &mut Attachments + 'static,
-    added: impl FnOnce(&mut T, Vec<String>, &mut Context<T>) + 'static,
-) {
-    read_into(reading::from_paths(paths), cx, files, added);
 }
 
 pub(crate) fn joined(back: String, since: &str) -> String {

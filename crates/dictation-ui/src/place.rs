@@ -4,9 +4,11 @@ use gpui_kit::Window;
 pub enum Place {
     Composer,
     NewWorkspace,
+    QueuedPrompt,
     DiffComment,
     Answer,
     ProposalNote,
+    ProposalAnswer,
     /// Another app's field, held to with the right Command key.
     OtherApp,
 }
@@ -18,7 +20,7 @@ impl Place {
         match self {
             Place::Composer if look::Reach::of(window) == look::Reach::Handheld => look::Corner::Control,
             Place::Composer | Place::NewWorkspace | Place::ProposalNote | Place::OtherApp => look::Corner::Card,
-            Place::DiffComment | Place::Answer => look::Corner::Control,
+            Place::QueuedPrompt | Place::DiffComment | Place::Answer | Place::ProposalAnswer => look::Corner::Control,
         }
     }
 
@@ -26,9 +28,11 @@ impl Place {
         match self {
             Place::Composer => "composer",
             Place::NewWorkspace => "new_workspace",
+            Place::QueuedPrompt => "queued_prompt",
             Place::DiffComment => "diff_comment",
             Place::Answer => "answer",
             Place::ProposalNote => "proposal_note",
+            Place::ProposalAnswer => "proposal_answer",
             Place::OtherApp => "other_app",
         }
     }

@@ -2,10 +2,9 @@
 //! back, as `held` says.
 
 use client_core::Hub;
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, ElementId, Entity, IntoElement as _, Subscription, WeakEntity, Window,
-};
+use client_ui::{MessageEditor, MessageOptions};
+use gpui_kit::component::input::InputEvent;
+use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement as _, WeakEntity, Window};
 use protocol::client::proposals::{ProposalAnswer, ProposalReply};
 use protocol::model::{ClientRequestId, OptionLetter, OptionPlace, ProposalPart, RevisionStanding};
 
@@ -50,7 +49,7 @@ impl ProposalRequest {
 #[derive(Default)]
 pub(super) struct Answering {
     pub(super) chosen: Vec<Option<OptionPlace>>,
-    pub(super) note: Option<Note>,
+    pub(super) note: Option<MessageEditor>,
     pub(super) written: Vec<Option<super::written::WriteIn>>,
     /// Kept while it's sent and after it failed, so the same sent again, which the hub may have kept after all, is
     /// kept once. A changed one is a new request, so the hub doesn't take it for the one it kept and leave the change
@@ -76,13 +75,6 @@ impl Answering {
     pub(super) fn going(&self) -> bool {
         matches!(self.sending, Sending::Going)
     }
-}
-
-/// Made the first time the bar is drawn, since an input needs the window.
-pub(super) struct Note {
-    pub(super) input: Entity<TextareaState>,
-    pub(super) dictation: Entity<dictation_ui::Field>,
-    _events: Vec<Subscription>,
 }
 
 #[derive(Default)]
@@ -144,10 +136,13 @@ pub(super) fn chosen_button(id: ElementId) -> look::Button {
 
 impl ProposalView {
     pub(super) fn choose(&mut self, at: usize, place: Option<OptionPlace>, cx: &mut Context<Self>) {
-        if !self.takes_a_note() {
+        if !self.accepts_input() {
             return;
         }
         if let Some(Some(field)) = self.answering.written.get_mut(at) {
+            if place.is_some() {
+                field.editor.dictation.update(cx, dictation_ui::Field::end);
+            }
             field.selected = false;
         }
         let questions = self.proposal.current.proposed.questions.len();
@@ -161,11 +156,10 @@ impl ProposalView {
 
     /// Whether anything is chosen or written and not yet sent, which showing another proposal would lose.
     pub fn has_unsent(&self, cx: &App) -> bool {
-        let noted = self.answering.note.as_ref().is_some_and(|note| {
-            !note.input.read(cx).text().to_string().trim().is_empty() || note.dictation.read(cx).has_live_words()
-        });
+        let noted = self.answering.note.as_ref().is_some_and(|note| !note.text(cx).trim().is_empty());
         self.waits()
-            && (noted
+            && (self.has_live_words(cx)
+                || noted
                 || self.answering.chosen.iter().any(Option::is_some)
                 || self.answering.written.iter().flatten().any(|field| !field.text(cx).is_empty()))
     }
@@ -174,15 +168,13 @@ impl ProposalView {
         self.proposal.standing() == RevisionStanding::Waiting
     }
 
-    /// Whether a note can be written, which is while the revision shown isn't responded to and nothing is being sent.
-    pub(super) fn takes_a_note(&self) -> bool {
+    pub(super) fn accepts_input(&self) -> bool {
         self.waits() && !self.answering.going()
     }
 
-    /// Whether it's open to an answer: while a note can be written, and only while the revision shown is the newest,
-    /// since the hub refuses a response to one the agent has replaced.
+    /// A person can keep writing while a newer revision waits, but the hub only accepts a reply to the newest.
     pub(super) fn open(&self) -> bool {
-        self.takes_a_note() && self.newest.is_none()
+        self.accepts_input() && self.newest.is_none()
     }
 
     pub(super) fn answers(&self, cx: &App) -> Vec<ProposalPart> {
@@ -205,11 +197,11 @@ impl ProposalView {
     }
 
     pub(super) fn ready(&self, count: usize, cx: &App) -> bool {
-        self.open() && (count > 0 || !self.noted(cx).is_empty())
+        self.open() && (count > 0 || !self.noted(cx).is_empty() || self.has_live_words(cx))
     }
 
     pub(super) fn noted(&self, cx: &App) -> String {
-        let note = self.answering.note.as_ref().map(|note| note.input.read(cx).text().to_string());
+        let note = self.answering.note.as_ref().map(|note| note.text(cx));
         note.unwrap_or_default().trim().to_string()
     }
 
@@ -225,6 +217,7 @@ impl ProposalView {
         let id = self.proposal.id.clone();
         let revision = self.proposal.current.number;
         let note = self.noted(cx);
+        self.sent_fields(&answers, &note, cx);
         let client_request_id = client_core::new_request_id();
         // Goes at client protocol 7 with ProposalRequest::Answer. Only complete choices fit the older method.
         let picks = answers
@@ -251,7 +244,6 @@ impl ProposalView {
         }
         self.answering.request = Some(request.clone());
         self.answering.sending = Sending::Going;
-        self.note_sent(cx);
         self.follow_dictation(cx);
         request.send(&self.hub, cx.weak_entity(), cx);
         cx.notify();
@@ -270,28 +262,18 @@ impl ProposalView {
         cx.notify();
     }
 
-    pub(super) fn note(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> (Entity<TextareaState>, Entity<dictation_ui::Field>) {
-        if let Some(note) = &self.answering.note {
-            return (note.input.clone(), note.dictation.clone());
-        }
-        let input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(1, 6)
-                .submit_on_enter(true)
-                .placeholder("Add a note about the proposal")
-        });
-        let typed = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| match event {
-            InputEvent::PressEnter { shift: false, .. } => this.send(cx),
-            InputEvent::Change => cx.notify(),
-            InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
-        });
-        let (dictation, [events, changed]) = self.attach_dictation(&input, window, cx);
-        let events = vec![typed, events, changed];
-        self.answering.note = Some(Note { input: input.clone(), dictation: dictation.clone(), _events: events });
-        (input, dictation)
+    /// Made the first time the bar is drawn, since an input needs the window.
+    pub(super) fn note(&mut self, window: &mut Window, cx: &mut Context<Self>) -> &MessageEditor {
+        let options = MessageOptions::new(dictation_ui::Place::ProposalNote, "Add a note about the proposal", 1..=6)
+            .dictation_enabled(self.dictates());
+        self.answering.note.get_or_insert_with(|| {
+            let typed = |this: &mut Self, _: &_, event: &InputEvent, _: &mut Window, cx: &mut Context<Self>| match event
+            {
+                InputEvent::PressEnter { shift: false, .. } => this.send(cx),
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
+            };
+            MessageEditor::new(options, Self::about, Self::dictation_event, typed, window, cx)
+        })
     }
 }

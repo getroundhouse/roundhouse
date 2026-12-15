@@ -1,12 +1,8 @@
-use client_ui::references::prompt_links;
-use client_ui::{Picked, model_picker, plan_mode};
-use gpui_kit::component::input::{InputEditsEvent, InputEvent, Textarea, TextareaState};
+use client_ui::{MessageEditor, MessageOptions, Picked, model_picker, plan_mode};
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement, ParentElement, Styled,
-    Subscription, Window, div, px,
-};
+use gpui_kit::{AnyElement, App, Context, Div, IntoElement, ParentElement, Styled, Window, div};
 use look::{InRegion as _, Region};
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
@@ -16,8 +12,8 @@ use protocol::prompt::Prompt;
 
 use super::dictating::Then;
 use super::{PaneEvent, WorkspacePane};
-use crate::composing::{self, Plan};
-use crate::{StopAgent, attached, prompt_cache};
+use crate::composing::{Composer, Layout, Plan};
+use crate::{StopAgent, prompt_cache};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Hub {
@@ -27,38 +23,29 @@ pub(super) enum Hub {
 }
 
 /// While the agent works, Enter steers it, and Cmd-Enter queues what's typed for after it finishes.
-pub(super) fn new_input(
-    window: &mut Window,
-    cx: &mut Context<WorkspacePane>,
-) -> (Entity<TextareaState>, [Subscription; 2]) {
-    let input = cx.new(|cx| {
-        TextareaState::new(window, cx)
-            // Room for a paragraph before it grows, so a longer prompt doesn't start out cramped.
-            .auto_grow(1, 12)
-            .submit_on_enter(true)
-            .placeholder("Ask the agent to do something")
-    });
-    let on_edits = cx.subscribe(&input, |_, input, event: &InputEditsEvent, cx| {
-        input.update(cx, |input, cx| prompt_links::edited(input, event, cx));
-    });
-    let on_enter = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
-        InputEvent::PressEnter { shift: false, secondary } => {
-            if *secondary && this.session().is_some_and(|s| s.status.is_active()) {
-                this.queue_typed(window, cx);
-            } else {
-                this.submit(window, cx);
+pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) -> MessageEditor {
+    let changed =
+        |this: &mut WorkspacePane, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<WorkspacePane>| {
+            match event {
+                InputEvent::PressEnter { shift: false, secondary } => {
+                    if *secondary && this.session().is_some_and(|s| s.status.is_active()) {
+                        this.queue_typed(window, cx);
+                    } else {
+                        this.submit(window, cx);
+                    }
+                }
+                InputEvent::Change => {
+                    this.keep_typed(false, cx);
+                    if let Some(chat) = this.active.as_ref().and_then(|id| this.chats.get_mut(id)) {
+                        chat.goal.typed();
+                    }
+                    cx.notify();
+                }
+                InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
             }
-        }
-        InputEvent::Change => {
-            this.keep_typed(false, cx);
-            if let Some(chat) = this.active.as_ref().and_then(|id| this.chats.get_mut(id)) {
-                chat.goal.typed();
-            }
-            cx.notify();
-        }
-        InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
-    });
-    (input, [on_edits, on_enter])
+        };
+    let options = MessageOptions::new(dictation_ui::Place::Composer, "Ask the agent to do something", 1..=12);
+    MessageEditor::new(options, WorkspacePane::composer_about, WorkspacePane::dictation_event, changed, window, cx)
 }
 
 impl WorkspacePane {
@@ -77,7 +64,7 @@ impl WorkspacePane {
         if self.hub == Hub::Away {
             return;
         }
-        let text = self.composer.read(cx).text().to_string();
+        let text = self.composer.text(cx);
         if self.submit_goal(&text, window, cx) {
             return;
         }
@@ -90,20 +77,12 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Replacing the whole draft emits no edit. Restore its links together with its text and caret.
-    pub(super) fn set_composer(&self, caret: usize, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.composer.update(cx, |input, cx| {
-            input.set_value(prompt_links::draft(text), window, cx);
-            input.set_selected_range(caret..caret, cx);
-        });
-    }
-
     /// Empties the composer once what's in it is sent, and keeps it empty at once, so what was sent can't come back as
     /// a draft.
     pub(super) fn emptied_by_sending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.end_dictation(cx);
-        self.sent_from_composer(self.composer.read(cx).text().to_string(), false, cx);
-        self.composer.update(cx, |c, cx| c.set_value("", window, cx));
+        self.sent_from_composer(self.composer.text(cx), false, cx);
+        self.composer.clear(window, cx);
         self.keep_typed(true, cx);
     }
 
@@ -220,7 +199,7 @@ impl WorkspacePane {
     /// While the agent waits on a question or a tool's use, that's asked here instead.
     pub(super) fn composer_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Settle the links shown this frame, even when the queue and composer no longer show any.
-        self.composer_references.drawing(cx);
+        self.composer_references.links.drawing(cx);
         let goal = self.goal_heading(window, cx);
         let tray = self.composer_tray(window, cx);
         let around = |inside: AnyElement| {
@@ -236,46 +215,31 @@ impl WorkspacePane {
             return around(bar).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER);
         }
         let planning = self.planning();
-        let attached = self.attached_tiles(window, cx);
-        let bar = self.bar(window, cx).into_any_element();
         let (surface, border) = plan_mode::colors(planning, look::colors(cx).control_edge, cx);
-        let this = cx.weak_entity();
-        let textarea = Textarea::new(&self.composer)
-            .on_paste(move |item, _, cx| this.update(cx, |t, cx| t.paste(item, cx)).unwrap_or(false));
-        let textarea = textarea.when(!self.composer.read(cx).tokens().is_empty(), |field| {
-            self.composer_references.with_chips(field, window, cx)
-        });
-        let composer = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
-        let composer = composing::place(composer, planning, look::Corner::Card, cx, Self::toggle_plan_mode);
-        let composer = attached::takes_drops(composer, cx, |t: &mut Self, paths, cx| t.attach_paths(paths, cx))
-            .children(attached)
-            // Keep the usual four-line writing area, shared with tentative words.
-            .child(composing::writing_area(&self.composer, textarea, &self.dictation, window, cx).min_h(px(104.0)))
-            .child(bar)
-            .child(self.dictation.read(cx).edge());
-        around(composer.into_any_element()).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER)
+        let composer = Composer {
+            layout: Layout::Chat,
+            field: &self.composer,
+            files: &self.attached,
+            links: &self.composer_references.links,
+            plan: self.plan(),
+            toggle: Self::toggle_plan_mode,
+            attach: Self::attach,
+            remove: Self::remove_attached,
+        };
+        let root = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
+        let root = composer.surface(root, planning, cx);
+        let body = composer.body(root, None, |bar, cx| self.bar(bar, window, cx), window, cx);
+        around(body.into_any_element()).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER)
     }
 
     /// The main action is twice as far from the rest as they are from each other, so it stands apart.
-    fn bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let bar = h_flex()
-            .w_full()
-            .px(look::Space::Medium)
-            .pt(look::Space::Small)
-            .pb(look::Space::Medium)
-            .gap(look::Space::Small);
-        if let Some(controls) = dictation_ui::Field::controls(&self.dictation, look::ControlSize::Small, window, cx) {
-            return bar.child(controls).into_any_element();
-        }
-        let field = self.composer.focus_handle(cx);
-        let add =
-            composing::plus_menu("add", self.plan(), field, cx, |t: &mut Self, paths, cx| t.attach_paths(paths, cx));
+    fn bar(&self, bar: Div, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let picker = self.picker(cx).into_any_element();
         let beside = self.beside_the_main_action(window, cx);
         // Left out when there's nothing in it, so it doesn't push the main action in by a gap.
         let beside = (!beside.is_empty()).then(|| h_flex().flex_none().gap(look::Space::Small).children(beside));
         let agents = h_flex().flex_none().gap(look::Space::Large).children(beside).child(self.main_action(cx));
-        bar.child(add).child(picker).child(agents).into_any_element()
+        bar.child(picker).child(agents).into_any_element()
     }
 
     /// Something new for the bar's right end goes here, and being a [`Slot`] is what lines it up and spaces it.

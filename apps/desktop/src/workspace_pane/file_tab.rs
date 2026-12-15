@@ -243,9 +243,9 @@ impl WorkspacePane {
     pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
         self.show_chat(cx);
         self.with_window(cx, move |t, window, cx| {
-            let typed = t.composer.read(cx).text().to_string();
+            let typed = t.composer.text(cx);
             let joined = if typed.trim().is_empty() { text } else { format!("{}\n{text}", typed.trim_end()) };
-            t.set_composer(joined.len(), joined, window, cx);
+            t.composer.restore_at_end(joined, window, cx);
             t.keep_typed(true, cx);
         });
     }

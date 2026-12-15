@@ -2,11 +2,10 @@
 //! written once it's saved.
 
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement, Styled,
-    TestSupportExt as _, WeakEntity, Window, div, px,
+    AnyElement, App, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement, Styled, TestSupportExt as _,
+    WeakEntity, Window, div, px,
 };
 use look::{Shaped as _, Typeset as _};
 use protocol::model::DiffComment;
@@ -36,15 +35,16 @@ fn band(id: impl Into<ElementId>, column: Div, window: &Window, cx: &App) -> Any
 /// A thin copper edge the whole time, rather than a ring that comes and goes with focus, so it's clear where the
 /// comment goes.
 pub(super) fn draft_card(
-    input: &Entity<TextareaState>,
-    dictation: &Entity<dictation_ui::Field>,
+    editor: &client_ui::MessageEditor,
+    links: &client_ui::references::Links<()>,
     editing: bool,
     view: WeakEntity<FileDiff>,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
-    let empty = input.read(cx).text().to_string().trim().is_empty();
+    let dictation = &editor.dictation;
+    let empty = editor.text(cx).trim().is_empty();
     let (cancel, save) = (view.clone(), view);
     // Named, as the lines it's among are an editor too.
     let field = div()
@@ -57,7 +57,7 @@ pub(super) fn draft_card(
         .border_color(look::Strength::XStrong.of(colors.brand))
         .bg(colors.pane)
         .relative()
-        .child(Textarea::new(input).appearance(false))
+        .child(editor.textarea(links, window, cx))
         .children(
             dictation.read(cx).live_line(window, cx).map(|line| line.px(look::Space::Small).pb(look::Space::Small)),
         )

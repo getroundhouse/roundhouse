@@ -12,6 +12,7 @@ pub mod dictation_model;
 pub mod dictation_status;
 pub mod goals;
 mod live_chips;
+mod message_editor;
 mod model_lookup;
 mod model_picker;
 mod needs_updating;
@@ -30,6 +31,7 @@ mod workspace_popover;
 
 pub use composer_tray::{StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, steps_tray};
 pub use live_chips::{Destination, LinkedProposal, LiveChip};
+pub use message_editor::{MessageEditor, MessageOptions};
 pub use model_lookup::{FollowedModels, ModelCheck};
 pub use model_picker::{Picked, model_label, model_picker};
 pub use needs_updating::{NeedsUpdating, needs_updating};

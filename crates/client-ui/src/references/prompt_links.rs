@@ -11,7 +11,7 @@ use look::{ChipSize, Type};
 use protocol::link::Link;
 use protocol::model::WorkspaceId;
 
-use super::References;
+use super::Links;
 
 pub(crate) fn copy_workspace(id: &WorkspaceId, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(Link::Workspace(id.clone()).to_string()));
@@ -43,7 +43,7 @@ fn token(url: &str) -> InlineToken {
 }
 
 /// Restoring a draft replaces the whole input, without emitting an edit.
-pub fn draft(text: impl Into<SharedString>) -> InputContent {
+pub(crate) fn draft(text: impl Into<SharedString>) -> InputContent {
     let text = text.into();
     let mut content = InputContent::new(text.clone());
     if text.contains("://") {
@@ -58,7 +58,7 @@ pub fn draft(text: impl Into<SharedString>) -> InputContent {
 
 /// A paste can contain several links. For single keystrokes, wait until the word ends so an unfinished ID
 /// stays editable. The editor moves existing tokens with their text and restores them on undo.
-pub fn edited(input: &mut TextareaState, event: &InputEditsEvent, cx: &mut Context<TextareaState>) {
+pub(crate) fn edited(input: &mut TextareaState, event: &InputEditsEvent, cx: &mut Context<TextareaState>) {
     let Some((_, text)) = event.edits().last() else { return };
     // Each edit's offsets refer to the text after the preceding edit.
     let changed = event.edits().iter().fold(text.len()..0, |span, (edit, _)| {
@@ -98,8 +98,19 @@ fn candidates(text: &Rope, changed: Range<usize>) -> Option<Range<usize>> {
     text.slice(range.clone()).chunks().any(|part| part.contains(':')).then_some(range)
 }
 
-impl References<()> {
-    pub fn with_chips(&self, field: Textarea, window: &Window, cx: &App) -> Textarea {
+impl Links<()> {
+    /// A title or status change redraws the view that holds the editor.
+    pub fn for_editor<V: 'static>(cx: &Context<V>) -> Self {
+        let view = cx.weak_entity();
+        Self::new(
+            move |_, cx| {
+                let _ = view.update(cx, |_, cx| cx.notify());
+            },
+            |(), _| true,
+        )
+    }
+
+    pub(crate) fn with_chips(&self, field: Textarea, window: &Window, cx: &App) -> Textarea {
         let references = self.clone();
         // The field centres its tokens. A regular chip uses body text, so its baseline is the one to match.
         let below_middle = |size: ChipSize| size.baseline(window, cx) - size.height(window) / 2.0;

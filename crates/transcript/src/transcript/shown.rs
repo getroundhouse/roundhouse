@@ -32,7 +32,12 @@ impl Transcript {
 
     /// Release a hidden transcript's chip subscriptions until it comes back into view.
     pub fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
-        if self.references.set_shown(shown) {
+        if let Some(panel) = self.question()
+            && panel.read(cx).links.set_shown(shown)
+        {
+            panel.update(cx, |_, cx| cx.notify());
+        }
+        if self.references.links.set_shown(shown) {
             // What it draws next is what it shows.
             cx.notify();
         }

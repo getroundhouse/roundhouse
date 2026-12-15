@@ -34,6 +34,27 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn a_workspace_link_shows_as_a_chip_and_sends_as_an_address(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let workspace = a_workspace(&hub);
+    hub.chat(&workspace.id, SessionStatus::Idle, Vec::new());
+    let asked = hub.asked();
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    let text = format!("See {}", protocol::link::Link::Workspace(workspace.id.clone()));
+    phone.type_into("composer", &text);
+    assert!(!phone.has(("prompt-link", 4usize)), "the last word is still being typed");
+    phone.type_text(" next");
+    let text = format!("{text} next");
+    assert!(phone.has(("prompt-link", 4usize)));
+    assert_eq!(phone.typed(), text);
+    phone.tap("send");
+    phone.wait("the message with its address", |_| {
+        asked.last("session_send").is_some_and(|request| request["text"] == text)
+    });
+}
+
+#[gpui_kit::test]
 fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
@@ -219,11 +240,12 @@ fn a_draft_typed_in_another_client_shows_in_the_composer(cx: &mut TestAppContext
     let chat = phone.chat_shown().unwrap();
 
     let elsewhere = client_core::Drafts::start(&hub.connect("desktop").unwrap());
-    let draft =
-        protocol::model::DraftToKeep { text: "typed on the desktop".into(), files: Vec::new(), ..Default::default() };
+    let text = format!("See {}", protocol::link::Link::Session(chat.clone()));
+    let draft = protocol::model::DraftToKeep { text: text.clone(), ..Default::default() };
     elsewhere.set(client_core::DraftChange::Composer(chat, draft));
 
-    phone.wait("the other client's draft", |phone| phone.typed() == "typed on the desktop");
+    phone.wait("the other client's draft", |phone| phone.typed() == text);
+    assert!(phone.has(("prompt-link", 4usize)), "a complete address in a draft");
 }
 
 #[gpui_kit::test]

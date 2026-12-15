@@ -140,7 +140,7 @@ fn queue_withdraw(hub: &TestHub, id: ProposalId, why: &str) {
     });
 }
 
-fn outline(part: u64) -> ElementId {
+pub(crate) fn outline(part: u64) -> ElementId {
     ElementId::NamedInteger("proposal-outline".into(), part)
 }
 
@@ -228,4 +228,28 @@ fn a_withdrawn_proposal_says_why_and_takes_no_answer(cx: &mut TestAppContext) {
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
     ui.wait("the banner that says why", |ui| ui.has("proposal-withdrawn"));
     assert!(!ui.has("choose-0-0") && !ui.has("proposal-answer"), "nothing to choose, and no answer bar");
+}
+
+#[gpui_kit::test]
+fn a_link_in_the_note_edits_as_one_and_goes_with_the_answer_as_an_address(cx: &mut TestAppContext) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let open = a_proposal(&hub, &mut ui);
+    let chat = ui.active_chat();
+    ui.click(open);
+    ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
+    ui.click("choose-0-0");
+    ui.click("proposal-note");
+    let view = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap();
+    let link = protocol::link::Link::Session(chat.clone()).to_string();
+    ui.paste_text(&format!("See {link}"));
+    ui.press("backspace");
+    assert_eq!(ui.cx.read_entity(&view, ProposalView::note_text), "See ");
+    ui.press("secondary-z");
+    ui.press("enter");
+    ui.wait("the answer with its whole link", |ui| {
+        ui.view().records().proposals(&chat)[0]
+            .current
+            .choice()
+            .is_some_and(|answer| answer.note == format!("See {link}"))
+    });
 }

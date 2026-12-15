@@ -49,6 +49,22 @@ fn answers_of(draft: &DecisionDraft) -> Option<Vec<AnswerSoFar>> {
 }
 
 #[gpui_kit::test]
+fn a_link_in_an_answer_edits_as_one_and_sends_as_an_address(cx: &mut TestAppContext) {
+    let (_hub, mut ui, chat, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
+    ui.click("question-other");
+    let text = format!("See {}", protocol::link::Link::Session(chat));
+    ui.paste_text(&text);
+    assert!(ui.has(("prompt-link", 4usize)));
+    ui.press("backspace");
+    assert_eq!(answer(&ui).unwrap()[0].typed, "See ");
+    ui.press("secondary-z");
+    ui.press("enter");
+    ui.wait("the answer with its address", |_| {
+        answered(&asked).is_some_and(|answers| answers[0].typed.as_ref() == Some(&text))
+    });
+}
+
+#[gpui_kit::test]
 fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut TestAppContext) {
     let (_fake, mut ui, chat, asked) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     let engine = ready(&mut ui);

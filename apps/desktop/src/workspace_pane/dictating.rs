@@ -1,5 +1,5 @@
 //! The pane keeps only the chat being edited and what to do after transcription, so recording is the same in prompts,
-//! question answers and a proposal's note.
+//! queued edits, question answers, proposals and diff comments.
 
 use client_core::hints::{Around, Field, Workspace};
 use gpui_kit::{App, Context, Window};
@@ -46,14 +46,18 @@ impl WorkspacePane {
             let showing = self.drawn()
                 && self.showing() == Showing::File
                 && matches!(self.file_tab_opened(), Some(super::Opened::Diff { .. }));
-            diff.file.update(cx, |file, cx| file.set_dictation_enabled(showing, cx));
+            diff.file.update(cx, |file, cx| file.set_in_sight(showing, cx));
+        }
+        if let Some(editing) = &self.queue_edit {
+            let visible = showing_chat && self.active.as_ref() == Some(&editing.session_id);
+            editing.field.dictation.update(cx, |field, cx| field.set_enabled(visible, cx));
         }
         let drawn = self.active.clone().filter(|_| showing_chat && !question);
         if self.dictation_chat != drawn {
             self.end_dictation(cx);
             self.dictation_chat.clone_from(&drawn);
         }
-        self.dictation.update(cx, |field, cx| field.set_enabled(drawn.is_some(), cx));
+        self.composer.dictation.update(cx, |field, cx| field.set_enabled(drawn.is_some(), cx));
         for transcript in self.every_transcript() {
             if let Some(panel) = transcript.read(cx).question().cloned() {
                 let showing = showing_chat && self.transcript().as_ref() == Some(transcript);
@@ -63,33 +67,40 @@ impl WorkspacePane {
     }
 
     pub(super) fn end_dictation(&mut self, cx: &mut Context<Self>) {
-        self.dictation.update(cx, dictation_ui::Field::end);
+        self.composer.dictation.update(cx, dictation_ui::Field::end);
     }
 
     pub(super) fn once_dictated(&mut self, then: Then, cx: &mut Context<Self>) -> bool {
-        let content = says_or_carries(&self.composer.read(cx).text().to_string(), self.attached.len());
-        self.after_dictation.wait(&self.dictation, content, then, cx)
+        let content = says_or_carries(&self.composer.text(cx), self.attached.len());
+        self.after_dictation.wait(&self.composer.dictation, content, then, cx)
     }
 
     /// The words to favour: what's typed, its files, then the workspace's and the chat's.
-    pub(super) fn composer_about(&self, cx: &App) -> dictation_ui::About {
-        let typed = self.composer.read(cx).text().to_string();
+    pub(super) fn composer_about(&self, typed: &str, cx: &App) -> dictation_ui::About {
         let attached = self.attached.names();
         let open_file = self.diff.as_ref().and_then(|diff| diff.tab.as_ref()).map(|tab| tab.path.as_ref());
         let chat = self.transcript().map(|transcript| transcript.read(cx).log());
         let around = Around { workspace: Some(self.workspace_around(cx)), chat };
-        let picked = Field::Composer { typed: &typed, attached: &attached, open_file, around }.picked();
+        let picked = Field::Composer { typed, attached: &attached, open_file, around }.picked();
         dictation_ui::About::new(self.composer_within(self.conversation_is_here(cx)), picked)
     }
 
-    fn composer_within(&self, said_out_loud: bool) -> dictation_ui::Within {
+    pub(super) fn queued_about(&self, typed: &str, cx: &App) -> dictation_ui::About {
+        let Some(editing) = &self.queue_edit else { return dictation_ui::About::default() };
+        let attached = editing.was.prompt.files.iter().map(|file| file.name.clone()).collect::<Vec<_>>();
+        let around = self.chat_around(&editing.session_id, cx);
+        let picked = Field::Composer { typed, attached: &attached, open_file: None, around }.picked();
+        dictation_ui::About::new(self.composer_within(false), picked)
+    }
+
+    pub(super) fn composer_within(&self, said_out_loud: bool) -> dictation_ui::Within {
         let workspace = Some(self.shown.workspace().id.to_string());
         dictation_ui::Within { workspace, chat: self.active.as_ref().map(ToString::to_string), said_out_loud }
     }
 
     pub(super) fn sent_from_composer(&self, text: String, said_out_loud: bool, cx: &mut Context<Self>) {
         let within = self.composer_within(said_out_loud);
-        self.dictation.update(cx, |field, cx| field.sent(within, text, cx));
+        self.composer.dictation.update(cx, |field, cx| field.sent(within, text, cx));
     }
 
     pub(super) fn attach_transcript_hints(
@@ -120,6 +131,6 @@ impl WorkspacePane {
 
     #[cfg(any(test, feature = "testing"))]
     pub fn dictating(&self, cx: &gpui_kit::App) -> bool {
-        self.dictation.read(cx).is_dictating()
+        self.composer.dictation.read(cx).is_dictating()
     }
 }

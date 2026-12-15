@@ -44,7 +44,7 @@ pub(super) struct Making {
 
 impl FileDiff {
     pub(super) fn show_file(&mut self, cx: &mut Context<Self>) {
-        self.set_dictation_enabled(self.dictation_enabled, cx);
+        self.set_in_sight(self.in_sight, cx);
         let review = self.review.read(cx);
         let found = self.path.as_ref().and(review.file()).filter(|file| !file.is_binary()).cloned();
         let Some(file) = found else {

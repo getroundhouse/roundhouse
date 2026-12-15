@@ -13,8 +13,9 @@ use super::conversation::in_conversation_mode;
 use super::holding_space::{hold_for, hold_space_to_listen};
 use super::keeping::folder;
 use super::proposals::open_in_the_note;
+use super::queue::edit_first;
 use super::support::{
-    attach_agent, ended, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings,
+    attach_agent, ended, hearing, hold_option_space, let_go, on_the_keyboard, open_accepting, open_voice_settings,
     open_with_a_repo, press_space, ready, say, sent, type_keys,
 };
 use crate::queue::queued;
@@ -105,6 +106,42 @@ fn a_queued_prompt_is_kept_as_one_sent_is(cx: &mut TestAppContext) {
     ui.press("secondary-enter");
 
     sent_is(&mut ui, &source, &["say: Please Fix the test."]);
+}
+
+#[gpui_kit::test]
+fn a_discarded_queue_edit_does_not_keep_the_next_typed_edit_as_its_recording(cx: &mut TestAppContext) {
+    let (_hub, mut ui, _) = open_accepting(cx, SessionStatus::Running);
+    let source = ui.source().clone();
+    let engine = ready(&mut ui);
+    keep_in_its_folder(&mut ui, &source);
+    ui.input("Check");
+    ui.press("secondary-enter");
+    ui.wait("the prompt in the queue", |ui| queued(ui).len() == 1);
+
+    edit_first(&mut ui);
+    hold_option_space(&mut ui);
+    say(&mut ui, &engine, "fix the test. / in hub");
+    hearing(&mut ui, "in");
+    ui.press("escape");
+    let_go(&mut ui);
+    ui.press("escape");
+    edit_first(&mut ui);
+    ui.press("secondary-a");
+    ui.input("Only typed");
+    ui.press("enter");
+    ui.wait("the typed edit", |ui| queued(ui)[0].prompt.text == "Only typed");
+
+    edit_first(&mut ui);
+    ui.press("secondary-a");
+    ui.input("Please");
+    hold_option_space(&mut ui);
+    say(&mut ui, &engine, "fix the test");
+    hearing(&mut ui, "fix");
+    ui.press("enter");
+    let_go(&mut ui);
+    ui.wait("the dictated edit", |ui| queued(ui)[0].prompt.text == "Please Fix the test.");
+    let sent = sent_is(&mut ui, &source, &["Please Fix the test."]);
+    assert_eq!(sent[0].from.field, Field::QueuedPrompt);
 }
 
 #[gpui_kit::test]
@@ -219,6 +256,52 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     let from = &sent[0].from;
     assert_eq!((from.field, from.chat.clone()), (Field::Answer, Some(chat.to_string())));
     assert!(from.workspace.is_some());
+}
+
+#[gpui_kit::test]
+fn a_secret_answer_stays_out_of_the_recording_of_the_other_answer(cx: &mut TestAppContext) {
+    let mut secret = question("Secret?", &[], false);
+    secret.typed = protocol::capability::asking::TypedAnswer::Secret;
+    let questions = asking(vec![question("What next?", &["One", "Two"], false), secret]);
+    let events = first_turn(user_prompt("ask"), [approval_request("approval-1", questions).into()]);
+    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    attach_agent(&hub, &chat);
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let source = ui.source().clone();
+    ui.wait("the first question", |ui| ui.has("question-other"));
+    let engine = ready(&mut ui);
+    keep_in_its_folder(&mut ui, &source);
+    ui.click("question-other");
+    dictate(&mut ui, &engine);
+    ui.press("enter");
+    ui.wait("the secret question", |ui| ui.shows_label("question-text", "Secret?"));
+    ui.click("question-other");
+    ui.input("sample");
+    ui.press("enter");
+    ui.wait("both answers", |_| asked.count("session_decide") == 1);
+    assert_eq!(asked.last("session_decide").unwrap()["decision"]["answers"][1]["typed"], "sample");
+    sent_is(&mut ui, &source, &["Fix the test."]);
+}
+
+#[gpui_kit::test]
+fn a_dictated_proposal_answer_is_kept_separately_from_a_typed_note(cx: &mut TestAppContext) {
+    let (hub, mut ui) = crate::support::scripted_workspace(cx);
+    let open = crate::proposals::a_proposal(&hub, &mut ui);
+    ui.click(open);
+    ui.wait("the answer field", |ui| ui.has("proposal-written-0"));
+    let source = ui.source().clone();
+    let engine = ready(&mut ui);
+    keep_in_its_folder(&mut ui, &source);
+    ui.click(crate::proposal_rounds::outline(4));
+    ui.click("proposal-written-0");
+    dictate(&mut ui, &engine);
+    ui.click("proposal-note");
+    ui.input("I can try it tomorrow.");
+    ui.click("send-proposal-answer");
+
+    let sent = sent_is(&mut ui, &source, &["Fix the test."]);
+    assert_eq!(sent[0].from.field, Field::ProposalAnswer);
 }
 
 #[gpui_kit::test]

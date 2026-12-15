@@ -278,7 +278,7 @@ impl<'a> Ui<'a> {
 
     pub(crate) fn composer_text(&self) -> String {
         let pane = self.pane().unwrap();
-        self.cx.read_entity(&pane, |p, cx| p.composer.read(cx).text().to_string())
+        self.cx.read_entity(&pane, |p, cx| p.composer().read(cx).text().to_string())
     }
 
     pub(crate) fn pick(&mut self, picker: &str, position: usize) {

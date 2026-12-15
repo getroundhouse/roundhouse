@@ -1,11 +1,13 @@
 use client_core::records::Snapshot;
 use client_core::{Agents, Hub, RecordsFeed, Round};
-use gpui_kit::component::input::{InputEvent, TextareaState};
+use client_ui::references::Links;
+use client_ui::{MessageEditor, MessageOptions};
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Autocapitalize, Context, Entity, EventEmitter, IntoElement, ParentElement as _,
-    Pixels, Render, SharedString, Styled as _, Subscription, Task, Window, div,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement as _, Pixels, Render,
+    SharedString, Styled as _, Subscription, Task, Window, div,
 };
 use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
@@ -40,7 +42,8 @@ pub(crate) struct ChatView {
     pub(super) shown: Option<Shown>,
     pub(super) over: Over,
     pub(super) pending_proposal: Option<(SessionId, client_ui::LinkedProposal)>,
-    pub(super) composer: Entity<TextareaState>,
+    pub(super) composer: MessageEditor,
+    pub(super) links: Links<()>,
     pub(super) kept: Kept,
     pub(super) dictation: Dictation,
     pub(super) read: ChatReading,
@@ -49,7 +52,6 @@ pub(crate) struct ChatView {
     /// Put in the composer at the next draw, since changing it needs a window.
     pub(super) put_back: Option<String>,
     pub(super) opening: Option<Task<()>>,
-    _typing: Subscription,
 }
 
 pub(super) struct Shown {
@@ -73,14 +75,11 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> ChatView {
         // Return makes a new line: the on-screen keyboard's Return never arrives as Enter, so sending is a button.
-        let composer = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(1, 6)
-                .placeholder("Message the agent")
-                .autocorrect(true)
-                .autocapitalize(Autocapitalize::Sentences)
-        });
-        let typing = cx.subscribe(&composer, |chat, _, event: &InputEvent, cx| {
+        let options = MessageOptions::new(dictation_ui::Place::Composer, "Message the agent", 1..=6)
+            .enter_inserts_newline()
+            .autocorrect_sentences()
+            .dictation_enabled(false);
+        let typing = |chat: &mut Self, _: &_, event: &InputEvent, _: &mut Window, cx: &mut Context<Self>| {
             if matches!(event, InputEvent::Change) {
                 if let Some(shown) = &mut chat.shown {
                     shown.goal.typed();
@@ -88,10 +87,12 @@ impl ChatView {
                 chat.keep_typed(false, cx);
                 cx.notify();
             }
-        });
+        };
+        let composer = MessageEditor::new(options, Self::composer_about, Self::dictated, typing, window, cx);
         let Ready { hub, feed } = hub;
+        let links = Links::for_editor(cx);
+        links.follow_records(feed.clone());
         let kept = Kept::new(hub.drafts());
-        let dictation = Dictation::attach(&composer, window, cx);
         let agents = feed.snapshot().agents().clone();
         let mut chat = ChatView {
             workspace,
@@ -104,13 +105,13 @@ impl ChatView {
             pending_proposal: None,
             composer,
             kept,
-            dictation,
+            dictation: Dictation::default(),
+            links,
             read: ChatReading::new(window, cx),
             models: client_ui::FollowedModels::default(),
             error: None,
             put_back: None,
             opening: None,
-            _typing: typing,
         };
         match session {
             Some(session) if !session.is_open() => chat.reopen(session.id, cx),
@@ -123,6 +124,7 @@ impl ChatView {
     /// Once a new connection has caught up, as the hub's round says, a chat that couldn't be found or started is asked
     /// for again.
     pub(crate) fn records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
+        self.links.records_changed(records, cx);
         let round = self.hub.round();
         if std::mem::replace(&mut self.round, round) != round && self.shown.is_none() {
             self.error = None;
@@ -181,7 +183,7 @@ impl ChatView {
 
     #[cfg(feature = "testing")]
     pub(crate) fn typed(&self, cx: &App) -> String {
-        self.composer.read(cx).value().to_string()
+        self.composer.text(cx)
     }
 
     #[cfg(feature = "testing")]
@@ -214,7 +216,7 @@ impl ChatView {
 
     pub(super) fn show(&mut self, session: Session, cx: &mut Context<Self>) {
         self.end_dictation(cx);
-        let typed = !self.composer.read(cx).value().trim().is_empty();
+        let typed = !self.composer.text(cx).trim().is_empty();
         let keep_typed = self.shown.is_none() && typed && session.draft.text.is_empty();
         let (hub, records, feed) = (self.hub.clone(), self.feed.snapshot(), self.feed.clone());
         let agent = self.agents.of(session.agent);
@@ -256,7 +258,7 @@ impl ChatView {
             // What was typed comes back when nothing new has been typed since, so it can be sent again.
             TranscriptEvent::NotSent { message, prompt } => {
                 self.error = Some(message.clone().into());
-                self.put_back = (self.composer.read(cx).value().is_empty()).then(|| prompt.text.clone());
+                self.put_back = (self.composer.text(cx).is_empty()).then(|| prompt.text.clone());
             }
             // Drawn in the composer's place, or gone from it, which dictation follows.
             TranscriptEvent::Asking { .. } => self.showing_changed(cx),
@@ -277,7 +279,7 @@ impl ChatView {
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(text) = self.put_back.take() {
-            self.composer.update(cx, |composer, cx| composer.set_value(text, window, cx));
+            self.composer.restore(text, 0, window, cx);
         }
         if let Some(over) = self.over_screen(window, cx) {
             return over;

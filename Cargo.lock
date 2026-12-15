@@ -2097,6 +2097,7 @@ version = "0.1.0"
 dependencies = [
  "client-core",
  "dictation",
+ "dictation-ui",
  "flume",
  "gpui-kit",
  "libc",

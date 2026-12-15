@@ -24,7 +24,7 @@ const KIT_KEY: KitPart = KitPart {
     allowed: &[("crates/look/src/keys/", "the component library's key, which writes a key as the kit does")],
 };
 
-/// Named by the call that makes it, since the kit's `InputState` is made where it's kept, such as by the composer.
+/// Named by the call that makes it, since ordinary fields keep their own `InputState`.
 const KIT_INPUT: KitPart = KitPart {
     named: "Input::new(",
     instead: "look::field",
@@ -32,10 +32,18 @@ const KIT_INPUT: KitPart = KitPart {
         ("crates/look/src/fields/", "the component library's field, which holds the kit's input"),
         (
             "crates/transcript/src/questions/panel/options.rs",
-            "a question's typed answer, masked, set as its options' text, which the questions' component will draw",
+            "a secret answer is masked and lines up with the question's options",
         ),
     ],
 };
+
+const KIT_TEXTAREA: KitPart = KitPart {
+    named: "Textarea::new(",
+    instead: "client_ui::MessageEditor",
+    allowed: &[("crates/client-ui/src/message_editor.rs", "the editor shares link chips and dictation across views")],
+};
+
+const KIT_TEXTAREA_STATE: KitPart = KitPart { named: "TextareaState::new(", ..KIT_TEXTAREA };
 
 const KIT_SWITCH: KitPart = KitPart {
     named: "component::switch",
@@ -114,6 +122,8 @@ const ALL_PARTS: &[KitPart] = &[
     KIT_BUTTON,
     KIT_KEY,
     KIT_INPUT,
+    KIT_TEXTAREA,
+    KIT_TEXTAREA_STATE,
     KIT_SWITCH,
     KIT_MENU,
     KIT_DIALOG,
@@ -128,7 +138,7 @@ fn names_in_code(line: &str, path: &str) -> bool {
     line.match_indices(path).any(|(at, _)| line[..at].matches('"').count().is_multiple_of(2))
 }
 
-/// Scans every workspace `.rs` file once across all `ALL_PARTS` so nextest doesn't read the whole tree eleven times.
+/// Scan the workspace once for all parts so nextest only reads each file once.
 fn all_uses() -> Vec<BTreeSet<String>> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());

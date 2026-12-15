@@ -4,7 +4,7 @@ mod from_the_hub;
 mod reading;
 
 pub(crate) use from_the_hub::read_back;
-pub(crate) use reading::{pasted, pick, read_into};
+pub(crate) use reading::{Reading, from_paths, pasted, pick, read_into};
 
 mod attachments;
-pub(crate) use attachments::{Attached, Attachments, joined, read_paths_into, takes_drops};
+pub(crate) use attachments::{Attached, Attachments, joined, takes_drops};

@@ -11,4 +11,4 @@ mod roundhouse;
 mod tests;
 
 pub use chip::{PullRequestChip, ReferenceChip, pull_request};
-pub use kept::{References, Waiter};
+pub use kept::{Links, References, Waiter};

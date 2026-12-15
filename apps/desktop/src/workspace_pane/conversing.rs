@@ -51,7 +51,7 @@ impl WorkspacePane {
             self.set_up(cx);
             return;
         }
-        window.focus(&self.composer.focus_handle(cx), cx);
+        window.focus(&self.composer.input.focus_handle(cx), cx);
         let asking = self.linked.ask(SessionConversationStart { id });
         cx.spawn(async move |this, cx| {
             if let Err(e) = asking.recv().await {
@@ -92,7 +92,7 @@ impl WorkspacePane {
         }
         let Some(chat) = self.active.clone() else { return };
         self.conversations.update(cx, |conversations, _| conversations.talk(&chat));
-        self.talking = Some(Talking { chat, before: self.composer.read(cx).text().to_string(), typed: String::new() });
+        self.talking = Some(Talking { chat, before: self.composer.text(cx), typed: String::new() });
     }
 
     /// Puts back what the composer held before, and then what was typed meanwhile. Returns whether it was said in
@@ -104,7 +104,7 @@ impl WorkspacePane {
             return false;
         }
         let Some(Talking { chat, before, typed }) = self.talking.take() else { return false };
-        let now = self.composer.read(cx).text().to_string();
+        let now = self.composer.text(cx);
         let said = said_since(&before, &now).trim().to_string();
         let transcript = self.transcript().filter(|_| !said.is_empty());
         let sent = transcript
@@ -113,11 +113,11 @@ impl WorkspacePane {
         self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, sent));
         if sent {
             self.sent_from_composer(said, true, cx);
-            self.set_composer(0, before, window, cx);
+            self.composer.restore(before, 0, window, cx);
             self.keep_typed(true, cx);
         }
         if !typed.is_empty() {
-            self.composer.update(cx, |composer, cx| composer.insert(typed, window, cx));
+            self.composer.input.update(cx, |composer, cx| composer.insert(typed, window, cx));
         }
         true
     }
@@ -140,7 +140,7 @@ impl WorkspacePane {
     pub(super) fn conversation_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?.clone();
         let tail = self.transcript()?.read(cx).log().tail().clone();
-        let field = self.dictation.read(cx);
+        let field = self.composer.dictation.read(cx);
         let hearing = field.is_dictating() && self.dictation_chat == self.active;
         let needs = crate::conversing::needs(cx);
         let conversation = self.conversation_of(self.active.as_ref()?, cx)?;
@@ -219,17 +219,18 @@ impl WorkspacePane {
         };
         let surface = bar(icon, says, actions, window, cx);
         // Space types nothing here, so it's held for less before it talks than where it types.
-        let surface = if needs.ready() { dictation_ui::Field::keys_to_talk(surface, &self.dictation) } else { surface };
+        let surface =
+            if needs.ready() { dictation_ui::Field::keys_to_talk(surface, &self.composer.dictation) } else { surface };
         let surface = surface
-            .track_focus(&self.composer.focus_handle(cx))
+            .track_focus(&self.composer.input.focus_handle(cx))
             .capture_key_down(cx.listener(Self::key_in_the_bar))
-            .child(self.dictation.read(cx).edge());
+            .child(self.composer.dictation.read(cx).edge());
         surface.into_any_element()
     }
 
     fn hearing(&self, window: &Window, cx: &mut Context<Self>) -> (Lucide, AnyElement, Vec<AnyElement>) {
-        let field = self.dictation.read(cx);
-        let now = self.composer.read(cx).text().to_string();
+        let field = self.composer.dictation.read(cx);
+        let now = self.composer.text(cx);
         let before = self.talking.as_ref().map_or("", |talking| talking.before.as_str());
         let heard = said_since(before, &now).trim().to_string();
         // Once it's longer than the bar it loses its start, so the words being said now stay in view.
@@ -298,11 +299,11 @@ impl WorkspacePane {
 
     fn leave_to_type(&mut self, typed: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         self.end_conversation(cx);
-        window.focus(&self.composer.focus_handle(cx), cx);
+        window.focus(&self.composer.input.focus_handle(cx), cx);
         let Some(typed) = typed else { return };
         match self.talking.as_mut().filter(|talking| self.active.as_ref() == Some(&talking.chat)) {
             Some(talking) => talking.typed.push_str(&typed),
-            None => self.composer.update(cx, |composer, cx| composer.insert(typed, window, cx)),
+            None => self.composer.input.update(cx, |composer, cx| composer.insert(typed, window, cx)),
         }
     }
 
@@ -314,7 +315,7 @@ impl WorkspacePane {
     }
 
     fn drop_said(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dictation.update(cx, |field, cx| field.cancel(window, cx));
+        self.composer.dictation.update(cx, |field, cx| field.cancel(window, cx));
     }
 }
 

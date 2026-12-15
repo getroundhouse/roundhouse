@@ -22,6 +22,7 @@ use crate::transcript::Transcript;
 pub(crate) const SETTLE: Duration = Duration::from_millis(500);
 
 pub struct QuestionPanel {
+    pub(crate) links: client_ui::references::Links<()>,
     pub(super) transcript: WeakEntity<Transcript>,
     pub(super) approval_id: ApprovalId,
     pub(super) asks: Asks,
@@ -59,7 +60,7 @@ pub(super) struct Asked {
 
 impl Asked {
     pub(super) fn typed(&self, cx: &App) -> String {
-        self.other.as_ref().map_or_default(|other| other.input.text(cx))
+        self.other.as_ref().map_or_default(|other| other.text(cx))
     }
 
     pub(super) fn answer(&self, cx: &App) -> Option<QuestionAnswer> {
@@ -82,6 +83,7 @@ impl QuestionPanel {
         let questions = asks.questions().into_iter();
         let asked = questions.map(|question| Asked { question, choice: Choice::default(), other: None }).collect();
         Self {
+            links: client_ui::references::Links::for_editor(cx),
             transcript,
             approval_id,
             asks,
@@ -275,9 +277,10 @@ impl Render for QuestionPanel {
         let detail = self.asks.detail(window, cx);
         let pager = pager::pager(self, &answered, window, cx)
             .or_else(|| pager::more_waiting(self.around.more_waiting, window, cx));
+        self.links.drawing(cx);
         let options = question.map(|question| {
-            let other = self.other(q, window, cx);
-            options::list(self, &question, &other, window, cx)
+            self.other(q, window, cx);
+            options::list(self, &question, window, cx)
         });
         // The composer's Send, since this is in the composer's place.
         let send =

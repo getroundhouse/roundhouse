@@ -1,41 +1,27 @@
 //! Hidden or repurposed comments can't keep the microphone, even though the diff keeps their input.
 
 use client_core::hints::Field;
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{App, Context, Entity, Subscription, Window};
+use gpui_kit::{App, Context, Window};
 
 use super::{FileDiff, FileDiffEvent, LineAt};
 
 impl FileDiff {
-    pub(super) fn attach_dictation(
-        &self,
-        input: &Entity<TextareaState>,
-        position: &LineAt,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> (Entity<dictation_ui::Field>, Vec<Subscription>) {
-        let enabled = self.dictation_is_shown(position, cx);
-        let typed = input.clone();
-        let path = position.path.clone();
-        let about = move |diff: &Self, cx: &App| {
-            let typed = typed.read(cx).text().to_string();
-            let review = diff.review.read(cx);
-            let listing = review.listing();
-            let changed =
-                listing.into_iter().flat_map(|listing| listing.rows.iter()).map(|file| file.path.as_ref()).collect();
-            let picked = Field::DiffComment { typed: &typed, path: &path, changed }.picked();
-            dictation_ui::About::new(diff.dictated_within(cx), picked)
-        };
-        let on_event =
-            |this: &mut Self, event: &dictation_ui::Event, window: &mut Window, cx: &mut Context<Self>| match event {
-                dictation_ui::Event::Ended { submit: true } => this.save_draft(window, cx),
-                dictation_ui::Event::Ended { submit: false } | dictation_ui::Event::Started => {}
-                dictation_ui::Event::Error(message) => cx.emit(FileDiffEvent::Error(message.clone())),
-            };
-        let place = dictation_ui::Place::DiffComment;
-        // Attached, the diff is told each time the field changes, and the comment's box is measured again then.
-        let (field, attached) = dictation_ui::Field::attach(input, place, enabled, about, on_event, window, cx);
-        (field, Vec::from(attached))
+    pub(super) fn about(&self, typed: &str, cx: &App) -> dictation_ui::About {
+        let Some(draft) = &self.draft else { return dictation_ui::About::default() };
+        let review = self.review.read(cx);
+        let listing = review.listing();
+        let changed =
+            listing.into_iter().flat_map(|listing| listing.rows.iter()).map(|file| file.path.as_ref()).collect();
+        let picked = Field::DiffComment { typed, path: &draft.position.path, changed }.picked();
+        dictation_ui::About::new(self.dictated_within(cx), picked)
+    }
+
+    pub(super) fn dictated(&mut self, event: &dictation_ui::Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            dictation_ui::Event::Ended { submit: true } => self.save_draft(window, cx),
+            dictation_ui::Event::Ended { submit: false } | dictation_ui::Event::Started => {}
+            dictation_ui::Event::Error(message) => cx.emit(FileDiffEvent::Error(message.clone())),
+        }
     }
 
     pub(super) fn dictated_within(&self, cx: &App) -> dictation_ui::Within {
@@ -43,16 +29,19 @@ impl FileDiff {
         dictation_ui::Within { workspace, ..dictation_ui::Within::default() }
     }
 
-    pub fn set_dictation_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.dictation_enabled = enabled;
+    pub fn set_in_sight(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.in_sight = shown;
+        if self.links.set_shown(shown) {
+            cx.notify();
+        }
         if let Some(draft) = &self.draft {
             let shown = self.dictation_is_shown(&draft.position, cx);
-            draft.dictation.update(cx, |field, cx| field.set_enabled(shown, cx));
+            draft.editor.dictation.update(cx, |field, cx| field.set_enabled(shown, cx));
         }
     }
 
-    fn dictation_is_shown(&self, position: &LineAt, cx: &App) -> bool {
-        self.dictation_enabled
+    pub(super) fn dictation_is_shown(&self, position: &LineAt, cx: &App) -> bool {
+        self.in_sight
             && self.path.as_ref() == Some(&position.path)
             && self.file(cx).is_some_and(|file| !file.is_binary())
     }

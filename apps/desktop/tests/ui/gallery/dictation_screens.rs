@@ -5,10 +5,10 @@ use desktop::workspace_pane::{MICROPHONE, TURN_ON};
 use protocol::model::SessionStatus;
 use spec_screens::{chats, question_chats};
 
-use super::frame::{COMPOSER, DICTATION_CARD, Frame, QUESTION};
+use super::frame::{COMPOSER, DICTATION_CARD, Frame, QUESTION, QUEUE};
 use super::screens::FOCUS;
-use super::steps::{DictateWith, Screen, Step};
-use super::worlds::{chat_world, conversation};
+use super::steps::{DictateWith, Screen, Step, Target};
+use super::worlds::{chat_world, conversation, queued};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
@@ -56,6 +56,20 @@ pub(crate) const SCREENS: &[Screen] = &[
                 said: "let the name shrink and keep the badge",
                 shows: "let the name shrink and keep the",
             },
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "queued-edit-dictation",
+        hub: Some(queued),
+        frame: QUEUE,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Hover { on: Target::Id("queued-queued-2"), shows: "edit-queued-queued-2" },
+            Step::Click("edit-queued-queued-2"),
+            Step::Press("secondary-a"),
+            Step::Type("Check roundhouse://workspace/ws-1 for tests, then"),
+            Step::Dictate { with: DictateWith::Keys, said: "open a draft pull request", shows: "open a draft pull" },
             Step::MoveAway,
         ],
     },

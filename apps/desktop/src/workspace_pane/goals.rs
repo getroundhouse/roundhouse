@@ -14,7 +14,7 @@ impl WorkspacePane {
         Transcript::goal_heading(
             &self.transcript()?,
             bar,
-            &self.composer.read(cx).value(),
+            &self.composer.input.read(cx).value(),
             self.hub != super::composer::Hub::Away,
             move |action, window, cx| {
                 let _ = this.update(cx, |pane, cx| {
@@ -51,7 +51,7 @@ impl WorkspacePane {
             }
             Effect::Ask(change) => {
                 let id = id.clone();
-                let text = self.composer.read(cx).text().to_string();
+                let text = self.composer.text(cx);
                 let round = self.linked.round();
                 let changing = self.linked.ask(SessionGoal { id: id.clone(), change });
                 cx.spawn_in(window, async move |this, cx| {
@@ -60,7 +60,7 @@ impl WorkspacePane {
                         let Some(chat) = pane.chats.get_mut(&id) else { return };
                         if chat.goal.answered(&result, round) {
                             if pane.active.as_ref() == Some(&id) {
-                                if pane.composer.read(cx).value().as_str() == text {
+                                if pane.composer.input.read(cx).value().as_str() == text {
                                     pane.emptied_by_sending(window, cx);
                                 }
                             } else if let Some(draft) = &mut chat.draft

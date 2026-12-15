@@ -157,11 +157,11 @@ fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_n
 
     ui.wait("the file attached elsewhere", |ui| ui.composer_text() == "look" && ui.attached() == ["build.log"]);
     let pane = ui.pane().unwrap();
-    ui.cx.update_entity(&pane, |p, cx| p.composer.update(cx, |c, cx| c.set_selected_range(0..0, cx)));
+    ui.cx.update_entity(&pane, |p, cx| p.composer().update(cx, |c, cx| c.set_selected_range(0..0, cx)));
     elsewhere.session_draft(&chat, &DraftToKeep::new("look"), None).unwrap();
     ui.wait("the file to go, taken out elsewhere", |ui| ui.attached().is_empty());
     assert_eq!(ui.composer_text(), "look");
-    let cursor = ui.cx.read_entity(&pane, |p, cx| p.composer.read(cx).cursor());
+    let cursor = ui.cx.read_entity(&pane, |p, cx| p.composer().read(cx).cursor());
     assert_eq!(cursor, 0, "what's typed is left as it is, cursor and all");
 
     ui.press("secondary-a");
@@ -198,7 +198,7 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
     // As text being composed is put in, without a change for the pane to hand over.
     let pane = ui.pane().unwrap();
     let composing = |p: &mut WorkspacePane, window: &mut Window, cx: &mut Context<WorkspacePane>| {
-        p.composer.update(cx, |c, cx| c.set_value("typed here, and being composed", window, cx));
+        p.composer().update(cx, |c, cx| c.set_value("typed here, and being composed", window, cx));
     };
     ui.cx.update_window(ui.handle, |_, window, cx| pane.update(cx, |p, cx| composing(p, window, cx))).unwrap();
 

@@ -118,7 +118,7 @@ impl Transcript {
             let _ = this.update(cx, |transcript, cx| transcript.redrawn(of, cx));
         });
         let references = crate::references::of_transcript(session.workspace_id.clone(), cx.weak_entity());
-        references.follow_records(records.clone());
+        references.links.follow_records(records.clone());
         let selection = Selection::new(texts.clone(), cx.focus_handle()).with_links(&references);
         let list = TranscriptList::new(selection.clone(), cx);
         let (rows, loaded) = rows_and_loaded(&log);

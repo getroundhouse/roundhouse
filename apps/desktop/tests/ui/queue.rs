@@ -212,4 +212,34 @@ fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &
     ui.scroll(id("queued", &queued(&ui)[0]), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible(id("queued", &last)), "and scrolls to the rest");
     assert!(ui.visible("stop"));
+    ui.hover(id("queued", &last));
+    ui.click(id("edit-queued", &last));
+    assert!(ui.visible(id("queued-editing", &last)), "editing keeps the last row in view");
+    ui.press("escape");
+    assert!(ui.visible(id("queued", &last)));
+}
+
+#[gpui_kit::test]
+fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut TestAppContext) {
+    let (_hub, mut ui, done) = at_work(cx);
+    let link = protocol::link::Link::Workspace(ui.view().selected().unwrap().clone()).to_string();
+    ui.paste_text(&format!("Check {link}"));
+    ui.press("secondary-enter");
+    ui.wait("the prompt to edit", |ui| queued(ui).len() == 1);
+    let prompt = &queued(&ui)[0];
+    ui.hover(id("queued", prompt));
+    ui.click(id("edit-queued", prompt));
+    assert!(ui.has(("prompt-link", "Check ".len())), "the restored link is a chip");
+    ui.press("end");
+    ui.press("backspace");
+    ui.input("this ");
+    ui.paste_text(&link);
+    ui.press("backspace");
+    ui.input("workspace ");
+    ui.paste_text(&link);
+    assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
+    ui.press("enter");
+    ui.wait("the saved edit", |ui| queued(ui)[0].prompt.text != prompt.prompt.text);
+    assert_eq!(queued(&ui)[0].prompt.text, format!("Check this workspace {link}"));
+    done.open();
 }

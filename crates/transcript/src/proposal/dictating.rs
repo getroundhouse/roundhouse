@@ -1,10 +1,9 @@
-//! The note dictates only while the tab is in sight, the revision shown waits for an answer and none is being sent,
-//! since what went in meanwhile would be lost once it's answered. The view outlives being out of sight, so going out of
-//! sight ends a recording, keeping what went in.
+//! The note and each written answer can dictate while the proposal is visible and accepts input.
+//! Hiding it ends the recording and keeps the words already inserted.
 
 use client_core::hints::{Around, Field};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{App, Context, Entity, Subscription, Window};
+use gpui_kit::{App, Context, Entity, Window};
+use protocol::model::ProposalPart;
 
 use super::answering::ProposalEvent;
 use super::view::ProposalView;
@@ -13,7 +12,7 @@ impl ProposalView {
     /// Sets whether it's in sight, which is in front, in a workspace that's showing.
     pub fn set_in_sight(&mut self, in_sight: bool, cx: &mut Context<Self>) {
         self.in_sight = in_sight;
-        if self.references.set_shown(in_sight) {
+        if self.references.links.set_shown(in_sight) {
             cx.notify();
         }
         self.follow_dictation(cx);
@@ -24,32 +23,41 @@ impl ProposalView {
         self.dictation_hints = Some(Box::new(hints));
     }
 
-    fn dictates(&self) -> bool {
-        self.in_sight && self.takes_a_note()
+    pub(super) fn dictates(&self) -> bool {
+        self.in_sight && self.accepts_input()
+    }
+
+    fn fields(&self) -> impl Iterator<Item = &Entity<dictation_ui::Field>> {
+        let note = self.answering.note.iter().map(|note| &note.dictation);
+        let answers = self.answering.written.iter().flatten().map(|answer| &answer.editor.dictation);
+        note.chain(answers)
     }
 
     pub(super) fn follow_dictation(&mut self, cx: &mut Context<Self>) {
         let dictates = self.dictates();
-        if let Some(note) = &self.answering.note {
-            note.dictation.update(cx, |field, cx| field.set_enabled(dictates, cx));
+        for field in self.fields() {
+            field.update(cx, |field, cx| field.set_enabled(dictates, cx));
         }
     }
 
     pub(super) fn end_dictation(&mut self, cx: &mut Context<Self>) {
-        if let Some(note) = &self.answering.note {
-            note.dictation.update(cx, dictation_ui::Field::end);
+        for field in self.fields() {
+            field.update(cx, dictation_ui::Field::end);
         }
     }
 
-    /// The recording ends asking to send only when this asked it to, and Send is the note's one action, so that's when
-    /// it sends.
+    pub(super) fn has_live_words(&self, cx: &App) -> bool {
+        self.fields().any(|field| field.read(cx).has_live_words())
+    }
+
+    /// Send waits for the last words wherever in the proposal they were spoken.
     pub(super) fn once_dictated(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(field) = self.answering.note.as_ref().map(|note| note.dictation.clone()) else { return false };
+        let Some(field) = self.fields().find(|field| field.read(cx).is_dictating()) else { return false };
         let ready = self.open();
         field.update(cx, |field, cx| field.finish_before_submit(ready, cx))
     }
 
-    fn dictation_event(&mut self, event: &dictation_ui::Event, cx: &mut Context<Self>) {
+    pub(super) fn dictation_event(&mut self, event: &dictation_ui::Event, _: &mut Window, cx: &mut Context<Self>) {
         match event {
             dictation_ui::Event::Error(message) => cx.emit(ProposalEvent::Error(message.clone())),
             dictation_ui::Event::Ended { submit: true } => self.send(cx),
@@ -58,25 +66,11 @@ impl ProposalView {
         cx.notify();
     }
 
-    pub(super) fn attach_dictation(
-        &self,
-        input: &Entity<TextareaState>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> (Entity<dictation_ui::Field>, [Subscription; 2]) {
-        let on_event = |view: &mut Self, event: &dictation_ui::Event, _: &mut Window, cx: &mut Context<Self>| {
-            view.dictation_event(event, cx);
-        };
-        let place = dictation_ui::Place::ProposalNote;
-        dictation_ui::Field::attach(input, place, self.dictates(), Self::about, on_event, window, cx)
-    }
-
     /// The words to favour: what's typed in it, the proposal's, then what the app adds.
-    fn about(&self, cx: &App) -> dictation_ui::About {
-        let typed = self.answering.note.as_ref().map(|note| note.input.read(cx).text().to_string());
+    pub(super) fn about(&self, typed: &str, cx: &App) -> dictation_ui::About {
         let around = self.dictation_hints.as_ref().map_or_else(Around::default, |hints| hints(cx));
         let proposal = &self.proposal.current.proposed;
-        let picked = Field::ProposalNote { typed: typed.as_deref(), proposal, around }.picked();
+        let picked = Field::ProposalNote { typed: Some(typed), proposal, around }.picked();
         dictation_ui::About::new(self.dictated_within(), picked)
     }
 
@@ -88,19 +82,31 @@ impl ProposalView {
         }
     }
 
-    pub(super) fn note_sent(&self, cx: &mut Context<Self>) {
-        let Some(note) = &self.answering.note else { return };
-        let (within, text) = (self.dictated_within(), self.noted(cx));
-        note.dictation.update(cx, |field, cx| field.sent(within, text, cx));
+    /// Keep only written answers included in this reply. Switching to a choice leaves an unsent draft in the editor.
+    pub(super) fn sent_fields(&self, answers: &[ProposalPart], note: &str, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.answering.note {
+            editor.dictation.update(cx, |field, cx| field.sent(self.dictated_within(), note.to_owned(), cx));
+        }
+        if let Some(first) = self.answering.written.iter().flatten().next() {
+            let text = answers
+                .iter()
+                .filter_map(|answer| match answer {
+                    ProposalPart::Written { text } => Some(text.as_str()),
+                    ProposalPart::Chosen { .. } | ProposalPart::Undecided | ProposalPart::Unknown => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            first.editor.dictation.update(cx, |field, cx| field.sent(self.dictated_within(), text, cx));
+        }
     }
 
     #[cfg(any(test, feature = "testing"))]
     pub fn dictating(&self, cx: &App) -> bool {
-        self.answering.note.as_ref().is_some_and(|note| note.dictation.read(cx).is_dictating())
+        self.fields().any(|field| field.read(cx).is_dictating())
     }
 
     #[cfg(any(test, feature = "testing"))]
     pub fn note_text(&self, cx: &App) -> String {
-        self.answering.note.as_ref().map_or_default(|note| note.input.read(cx).text().to_string())
+        self.answering.note.as_ref().map_or_default(|note| note.text(cx))
     }
 }

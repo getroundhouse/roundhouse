@@ -167,7 +167,7 @@ fn a_written_answer_follows_its_question_but_never_guesses_between_two_copies(cx
         ProposalView::new(Arc::new(first), hub, cx)
     });
     cx.run_until_parked();
-    let input = view.read_with(cx, |view, _| view.answering.written[0].as_ref().unwrap().input.clone());
+    let input = view.read_with(cx, |view, _| view.answering.written[0].as_ref().unwrap().editor.input.clone());
     let type_answer = |text: &'static str, cx: &mut gpui_kit::VisualTestContext| {
         cx.update(|window, cx| input.update(cx, |field, cx| field.focus(window, cx)));
         cx.run_until_parked();

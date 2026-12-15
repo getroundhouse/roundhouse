@@ -1,12 +1,9 @@
 use client_core::hints::{Around, Field as HintsField, Workspace};
 use client_core::this_device::Choice;
-use dictation_ui::{Event, Field, Pending, Place};
+use dictation_ui::{Event, Field, Pending};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::{Icon, v_flex};
-use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement as _, ParentElement as _, Styled as _, Subscription, Window, div,
-};
+use gpui_kit::{AnyElement, App, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::model::Observed;
 
@@ -38,28 +35,15 @@ enum Microphone {
     NotReady,
 }
 
+#[derive(Default)]
 pub(super) struct Dictation {
-    pub(super) field: Entity<Field>,
     then_send: Pending<()>,
     sheet: bool,
     said: Option<String>,
-    _field: [Subscription; 2],
-}
-
-impl Dictation {
-    pub(super) fn attach(input: &Entity<TextareaState>, window: &Window, cx: &mut Context<ChatView>) -> Self {
-        let on_event = |chat: &mut ChatView, event: &Event, window: &mut Window, cx: &mut Context<ChatView>| {
-            chat.dictated(event, window, cx);
-        };
-        let (field, subscriptions) =
-            Field::attach(input, Place::Composer, false, ChatView::composer_about, on_event, window, cx);
-        Self { field, then_send: Pending::default(), sheet: false, said: None, _field: subscriptions }
-    }
 }
 
 impl ChatView {
-    fn composer_about(&self, cx: &App) -> dictation_ui::About {
-        let typed = self.composer.read(cx).value().to_string();
+    pub(super) fn composer_about(&self, typed: &str, cx: &App) -> dictation_ui::About {
         let records = self.feed.snapshot();
         let id = &self.workspace.id;
         let shown = records.in_workspace(id);
@@ -75,7 +59,7 @@ impl ChatView {
         let workspace = shown.as_ref().map(|shown| Workspace { shown, pull_request, changed: Vec::new() });
         let chat = self.shown.as_ref().map(|shown| shown.transcript.read(cx).log());
         let around = Around { workspace, chat };
-        let picked = HintsField::Composer { typed: &typed, attached: &[], open_file: None, around }.picked();
+        let picked = HintsField::Composer { typed, attached: &[], open_file: None, around }.picked();
         dictation_ui::About::new(self.dictated_within(), picked)
     }
 
@@ -84,7 +68,7 @@ impl ChatView {
         dictation_ui::Within { workspace: Some(self.workspace.id.to_string()), chat, said_out_loud: false }
     }
 
-    fn dictated(&mut self, event: &Event, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn dictated(&mut self, event: &Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Started => {
                 if let Some(said) = self.dictation.said.take()
@@ -108,28 +92,28 @@ impl ChatView {
 
     /// Whether Send waits for the last words dictated, which it sends once they're in.
     pub(super) fn send_once_dictated(&mut self, cx: &mut Context<Self>) -> bool {
-        let typed = !self.composer.read(cx).value().trim().is_empty();
-        let field = self.dictation.field.clone();
+        let typed = !self.composer.text(cx).trim().is_empty();
+        let field = self.composer.dictation.clone();
         self.dictation.then_send.wait(&field, typed, (), cx)
     }
 
     pub(super) fn sent_from_composer(&self, text: String, cx: &mut Context<Self>) {
         let within = self.dictated_within();
-        self.dictation.field.update(cx, |field, cx| field.sent(within, text, cx));
+        self.composer.dictation.update(cx, |field, cx| field.sent(within, text, cx));
     }
 
     pub(super) fn heard_unsent(&self, cx: &App) -> bool {
-        self.dictation.field.read(cx).has_live_words()
+        self.composer.dictation.read(cx).has_live_words()
     }
 
     pub(super) fn dictation_follows_the_composer(&mut self, cx: &mut Context<Self>) {
         let question = self.shown.as_ref().is_some_and(|shown| shown.transcript.read(cx).question().is_some());
         let shows = self.shown.is_some() && !question && !self.over.in_front();
-        self.dictation.field.update(cx, |field, cx| field.set_enabled(shows, cx));
+        self.composer.dictation.update(cx, |field, cx| field.set_enabled(shows, cx));
     }
 
     pub(super) fn end_dictation(&mut self, cx: &mut Context<Self>) {
-        self.dictation.field.update(cx, Field::end);
+        self.composer.dictation.update(cx, Field::end);
     }
 
     fn microphone_does(&self, cx: &App) -> Option<Microphone> {
@@ -152,7 +136,7 @@ impl ChatView {
         let button = look::icon_button(MICROPHONE, ButtonKind::Borderless, TAPPED, icon).accessibility_label("Dictate");
         Some(match does {
             Microphone::Dictates => {
-                let field = self.dictation.field.downgrade();
+                let field = self.composer.dictation.downgrade();
                 button.on_click(move |_, window, cx| {
                     let _ = field.update(cx, |field, cx| field.toggle(window, cx));
                 })
@@ -165,18 +149,18 @@ impl ChatView {
     }
 
     pub(super) fn dictation_controls(&self, window: &Window, cx: &App) -> Option<AnyElement> {
-        Field::controls(&self.dictation.field, TAPPED, window, cx).map(gpui_kit::IntoElement::into_any_element)
+        Field::controls(&self.composer.dictation, TAPPED, window, cx).map(gpui_kit::IntoElement::into_any_element)
     }
 
     pub(super) fn dictation_in_the_field(&self, window: &Window, cx: &App) -> (Option<AnyElement>, AnyElement) {
-        let field = self.dictation.field.read(cx);
+        let field = self.composer.dictation.read(cx);
         let inset = gpui_kit::component::Size::default().input_px();
         let live = field.live_line(window, cx).map(|line| line.px(inset).pb(Space::Small).into_any_element());
         (live, field.edge().into_any_element())
     }
 
     pub(super) fn is_dictating(&self, cx: &App) -> bool {
-        self.dictation.field.read(cx).is_dictating()
+        self.composer.dictation.read(cx).is_dictating()
     }
 
     pub(super) fn dictation_sheet(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {

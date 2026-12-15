@@ -180,9 +180,11 @@ pub(super) fn field(place: Place) -> Field {
     match place {
         Place::Composer => Field::Composer,
         Place::NewWorkspace => Field::NewWorkspace,
+        Place::QueuedPrompt => Field::QueuedPrompt,
         Place::DiffComment => Field::DiffComment,
         Place::Answer => Field::Answer,
         Place::ProposalNote => Field::ProposalNote,
+        Place::ProposalAnswer => Field::ProposalAnswer,
         Place::OtherApp => Field::OtherApp,
     }
 }

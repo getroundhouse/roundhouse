@@ -95,6 +95,9 @@ impl ChatView {
 
     pub(super) fn show_links(&self, visible: bool, cx: &mut Context<Self>) {
         let over = self.over.in_front();
+        if self.links.set_shown(visible && !over) {
+            cx.notify();
+        }
         if let Some(shown) = &self.shown {
             shown.transcript.update(cx, |t, cx| t.set_shown(visible && !over, cx));
         }

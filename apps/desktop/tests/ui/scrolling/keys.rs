@@ -38,7 +38,9 @@ fn focus_the_chat(ui: &mut Ui<'_>) {
 
 fn composer_focused(ui: &mut Ui<'_>) -> bool {
     let pane = ui.pane().unwrap();
-    ui.cx.update_window(ui.handle, |_, window, cx| pane.read(cx).composer.focus_handle(cx).is_focused(window)).unwrap()
+    ui.cx
+        .update_window(ui.handle, |_, window, cx| pane.read(cx).composer().focus_handle(cx).is_focused(window))
+        .unwrap()
 }
 
 #[gpui_kit::test]
@@ -72,7 +74,7 @@ fn page_up_and_page_down_scroll_the_chat_from_the_composer(cx: &mut TestAppConte
     let (_fake, mut ui, _) = open_on_a_chat(cx, a_chat_screens_long());
     ui.paste_text("Signals clear\nahead of the train\nat the box");
     let pane = ui.pane().unwrap();
-    let caret = |ui: &Ui<'_>| ui.cx.read_entity(&pane, |p, cx| p.composer.read(cx).cursor());
+    let caret = |ui: &Ui<'_>| ui.cx.read_entity(&pane, |p, cx| p.composer().read(cx).cursor());
     let (typed, at) = (ui.composer_text(), caret(&ui));
     let end = scrolled(&ui);
 

@@ -79,6 +79,7 @@ impl RenderOnce for Field {
             ControlSize::Small => Space::XSmall,
             ControlSize::Regular | ControlSize::Large => Space::Small,
         };
+        // The kit reserves space at the end of its input even with custom styles, so the frame wraps it.
         let input = Input::new(&self.input)
             .appearance(false)
             .disabled(self.off)

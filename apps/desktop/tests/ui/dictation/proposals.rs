@@ -27,6 +27,35 @@ pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Ent
 }
 
 #[gpui_kit::test]
+fn a_written_answer_sends_the_link_and_last_words_separately_from_the_note(cx: &mut TestAppContext) {
+    use protocol::model::{ProposalPart, Response};
+
+    let (hub, mut ui) = crate::support::scripted_workspace(cx);
+    let open = crate::proposals::a_proposal(&hub, &mut ui);
+    let chat = ui.active_chat();
+    ui.click(open);
+    ui.wait("the answer field", |ui| ui.has("proposal-written-0"));
+    ui.click(crate::proposal_rounds::outline(4));
+    ui.click("proposal-written-0");
+    let text = format!("See {}", protocol::link::Link::Session(chat.clone()));
+    ui.paste_text(&text);
+    assert!(ui.has(("prompt-link", 4usize)));
+    ui.press("enter");
+    let engine = ready(&mut ui);
+    hold_option_space(&mut ui);
+    say(&mut ui, &engine, "fix the test. / in hub");
+    hearing(&mut ui, "in");
+    ui.click("send-proposal-answer");
+
+    let sent = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat)[0].current.response.clone();
+    ui.wait("the answer with its last words", |ui| sent(ui).is_some());
+    let Some(Response::Replied(reply)) = sent(&mut ui) else { panic!("{:?}", sent(&mut ui)) };
+    assert_eq!(reply.answers, [ProposalPart::Written { text: format!("{text}\nFix the test. In hub.") }]);
+    assert!(reply.note.is_empty());
+    let_go(&mut ui);
+}
+
+#[gpui_kit::test]
 fn a_dictated_note_goes_with_the_answer_once_its_last_words_are_in(cx: &mut TestAppContext) {
     let (_fake, mut ui, _view, chat) = open_in_the_note(cx);
     let engine = ready(&mut ui);
