@@ -111,7 +111,7 @@ jobs:
       - if: >-
           steps.changes.outputs.changed == 'true' && github.ref == 'refs/heads/main' &&
           steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@e1276147296e42646eadbead54c55b4cb5fa3c77 # v1.4.0
+        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       - if: >-
           steps.changes.outputs.changed == 'true' && github.ref == 'refs/heads/main' &&
           steps.cache.outputs.cache-hit != 'true'
