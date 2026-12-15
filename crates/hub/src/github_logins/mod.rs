@@ -26,9 +26,12 @@ pub(crate) use accounts::{Connect, Disconnected, GithubAccountChange, GithubLogi
 mod apps;
 mod blocks;
 pub(crate) use apps::{AppChange, AppRemoved};
+mod choices;
 mod credential;
+pub(crate) use credential::ProjectCredentials;
 mod default_credential;
 mod gh_login;
+mod workers;
 pub(crate) use default_credential::DefaultCredential;
 pub(crate) use gh_login::{GhSaid, NoGhLogin};
 mod installations;

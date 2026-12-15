@@ -4,6 +4,7 @@ use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::{Account, AccountId, AccountIdentity, HeldLogin, LimitWindow, Observation};
 
 use super::super::super::account_row::Tone;
+use super::super::super::layout;
 use super::super::super::panel::OpenPanel;
 use super::super::kept::Kept;
 use super::super::row::changes_at_ms;
@@ -90,6 +91,7 @@ fn the_default_is_the_account_the_hubs_settings_name_for_its_kind(cx: &mut TestA
     let chosen = [claude_default(&"a2".into())];
     let records = holding([], []);
     let drawing = |defaults| Drawing {
+        layout: layout::Collection::new(layout::RECORDS, false),
         records: &records,
         kept: &kept,
         agents: &agents,

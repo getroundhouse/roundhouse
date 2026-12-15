@@ -1,9 +1,8 @@
-//! Reads go as the default account wherever the workspace runs, as `docs/decisions/github-on-provisioned-machines.md`
-//! says.
+//! A workspace reads GitHub as its project, wherever its worker runs.
 
 use github::{ASK_WITHIN, RateLimit};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{GithubAccountId, GithubRepositoryName, GithubToken, Workspace};
+use protocol::model::{GithubAccountId, GithubRepositoryName, GithubToken, ProjectId, Workspace};
 
 use super::Hub;
 use crate::github_logins::DefaultCredential;
@@ -14,41 +13,23 @@ pub(in crate::hub) struct ReadsAs(pub(in crate::hub) GithubAccountId);
 
 impl std::fmt::Display for ReadsAs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the default account, {}", self.0)
+        write!(f, "GitHub account {}", self.0)
     }
 }
 
 impl Hub {
-    /// The account GitHub is read as, which is the default account. With no default, one that blocks, or one whose
-    /// username isn't known yet, it fails as a read that may work later, so a wait goes on waiting.
-    pub(in crate::hub) fn reads_as(&self) -> Result<ReadsAs, ApiError> {
-        match &*self.git_credential().borrow() {
-            DefaultCredential::Account { account, .. } => Ok(ReadsAs(account.clone())),
+    /// A reference followed across the hub has no project. Workspace requests always supply one.
+    pub(in crate::hub) fn reading_as(&self, project: Option<&ProjectId>) -> Result<(ReadsAs, GithubToken), ApiError> {
+        let login = match project {
+            Some(project) => self.project_credential(project),
+            None => self.git_credential().borrow().clone(),
+        };
+        match login {
+            DefaultCredential::Account { account, credential, .. } => Ok((ReadsAs(account), credential.token)),
             DefaultCredential::NoAccount { reason }
             | DefaultCredential::Unnamed { reason, .. }
-            | DefaultCredential::Blocked { reason, .. } => Err(ApiError::new(ErrorCode::Worker, reason.clone())),
+            | DefaultCredential::Blocked { reason, .. } => Err(ApiError::new(ErrorCode::Worker, reason)),
         }
-    }
-
-    /// Fails, as a read that may work later, once the default is another, since it can change back.
-    pub(in crate::hub) fn token_of(&self, reads_as: &ReadsAs) -> Result<GithubToken, ApiError> {
-        match &*self.git_credential().borrow() {
-            DefaultCredential::Account { account, credential, .. } if *account == reads_as.0 => {
-                Ok(credential.token.clone())
-            }
-            DefaultCredential::Account { .. }
-            | DefaultCredential::NoAccount { .. }
-            | DefaultCredential::Unnamed { .. }
-            | DefaultCredential::Blocked { .. } => {
-                Err(ApiError::new(ErrorCode::Worker, "the default GitHub account changed as it was read"))
-            }
-        }
-    }
-
-    pub(in crate::hub) fn reading_as(&self) -> Result<(ReadsAs, GithubToken), ApiError> {
-        let reads_as = self.reads_as()?;
-        let token = self.token_of(&reads_as)?;
-        Ok((reads_as, token))
     }
 
     /// Whether GitHub's limit allows a read nobody waits on, such as of what a chat links to, which leaves the part of

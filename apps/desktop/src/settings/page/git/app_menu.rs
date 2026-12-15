@@ -11,7 +11,6 @@ type Act = Rc<dyn Fn(&mut Kept, &mut Window, &mut Context<Kept>)>;
 
 struct Item {
     label: &'static str,
-    off: bool,
     act: Act,
 }
 
@@ -27,23 +26,17 @@ pub(super) fn installation_menu(
     drawing: &Drawing<'_>,
     account: &GithubAccount,
     installed: &GithubInstallation,
-    works: bool,
     cx: &App,
 ) -> Option<AnyElement> {
     let default = drawing.is_default(account);
     let app = drawing.records.github_app(installed.app);
     let at = Asked::Account(account.id.clone());
     let mut items = Vec::new();
-    if !default {
-        let id = account.id.clone();
-        let act: Act = Rc::new(move |kept, _, cx| kept.make_default(id.clone(), cx));
-        items.push(Item { label: "Make default", off: !works, act });
-    }
     if account.held_login.is_some() {
         let (id, name) = (account.id.clone(), drawing.records.github_username(account).to_string());
         let says = app_words::disconnect_says(default);
         let act: Act = Rc::new(move |kept, window, cx| kept.ask_to_disconnect(id.clone(), &name, says, window, cx));
-        items.push(Item { label: "Disconnect", off: false, act });
+        items.push(Item { label: "Disconnect", act });
     } else if let Some(app) = app {
         items.extend([check_again("Connect again", app, at.clone()), install(drawing, app)]);
     }
@@ -57,18 +50,18 @@ pub(super) fn installation_menu(
 fn install(drawing: &Drawing<'_>, app: &GithubApp) -> Item {
     let (id, slug) = (app.id, drawing.records.github_app_said(app).map(|said| said.slug.clone()));
     let act: Act = Rc::new(move |kept, window, cx| kept.install_on_github(id, slug.as_ref(), window, cx));
-    Item { label: "Install on GitHub", off: false, act }
+    Item { label: "Install on GitHub", act }
 }
 
 fn check_again(label: &'static str, app: &GithubApp, at: Asked) -> Item {
     let id = app.id;
-    Item { label, off: false, act: Rc::new(move |kept, _, cx| kept.connect_installations(id, at.clone(), cx)) }
+    Item { label, act: Rc::new(move |kept, _, cx| kept.connect_installations(id, at.clone(), cx)) }
 }
 
 fn remove(name: &str, app: &GithubApp, default: bool, at: Asked) -> Item {
     let (id, name) = (app.id, name.to_string());
     let act: Act = Rc::new(move |kept, window, cx| kept.ask_to_remove_app(id, &name, default, at.clone(), window, cx));
-    Item { label: "Remove app", off: false, act }
+    Item { label: "Remove app", act }
 }
 
 fn menu_of(kept: &Entity<Kept>, id: SharedString, name: &str, off: bool, items: Vec<Item>) -> AnyElement {
@@ -76,7 +69,7 @@ fn menu_of(kept: &Entity<Kept>, id: SharedString, name: &str, off: bool, items: 
     account_row::menu(id, name, off, move |menu: look::Menu, _, _| {
         items.iter().fold(menu, |menu, item| {
             let (kept, act) = (kept.clone(), Rc::clone(&item.act));
-            let made = look::menu_row(item.label).off(item.off);
+            let made = look::menu_row(item.label);
             menu.row(made.on_choose(move |window, cx| kept.update(cx, |kept, cx| act(kept, window, cx))))
         })
     })

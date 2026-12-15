@@ -13,6 +13,7 @@ mod follows;
 mod github_accounts;
 mod instances;
 mod proposals;
+mod providers;
 mod repos;
 mod session_accounts;
 mod sessions;

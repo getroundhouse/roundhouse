@@ -1,11 +1,13 @@
 use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
-use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
+use gpui_kit::{Anchor, AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div};
+use protocol::client::github_accounts::GithubLoginPreview;
 use protocol::model::{GithubAccount, GithubAccountId, SentCredential};
 
 use super::super::account_row::{self, Detail, Picture, Row, Tone};
-use super::super::lists::{heading, list as rows_of, said_in_the_list};
+use super::super::lists::{list as rows_of, said_in_the_list};
+use super::super::{layout, rows};
 use super::git_page::COLUMNS;
 use super::kept::{Asked, Kept, Panel, Shows};
 use super::words::{self, Standing};
@@ -13,24 +15,78 @@ use super::{Drawing, account_menu, app_panel_drawn, app_rows, connect_panels, si
 
 pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     let kept = drawing.kept.read(cx);
-    let at_top = kept.panel.as_ref().filter(|panel| panel.under().is_none());
     let opening = drawing.kept.clone();
-    let connect =
-        look::button("git-connect", look::ButtonKind::Outlined, look::ControlSize::Regular, "Connect account")
-            .icon(IconName::Plus)
-            .off(!drawing.can_ask(cx) || at_top.is_some())
-            .on_click(move |_, _, cx| opening.update(cx, Kept::open_choosing));
-    let panel = at_top.map(|panel| div().py(look::Space::Large).child(draw_panel(drawing, panel, window, cx)));
+    let connect = look::button("git-connect", look::ButtonKind::Main, look::ControlSize::Regular, "Connect account")
+        .icon(IconName::Plus)
+        .off(!drawing.can_ask(cx) || kept.panel.is_some())
+        .on_click(move |_, _, cx| opening.update(cx, Kept::open_choosing));
+    let panel = kept.panel.as_ref().map(|panel| draw_panel(drawing, panel, window, cx));
     let accounts = listed(drawing.records.github_accounts(), drawing.github.and_then(|github| github.account.as_ref()));
-    let said = (accounts.is_empty() && panel.is_none())
-        .then(|| said_in_the_list("git-none-added", words::none_added().into(), window, cx));
+    let said = accounts.is_empty().then(|| said_in_the_list("git-none-added", words::none_added().into(), window, cx));
     let rows = accounts.iter().map(|account| account_row(drawing, account, window, cx));
     let blocked = blocked(drawing, !accounts.is_empty(), window, cx);
-    let list = rows_of(cx).children(panel).children(blocked).children(said).children(rows);
-    let list = list.children(app_rows::not_installed(drawing, window, cx));
-    v_flex()
-        .child(heading("Added", None, words::added_says(), Some(connect.into_any_element()), window, cx))
-        .child(list)
+    let headings = (!accounts.is_empty() && !drawing.layout.compact)
+        .then(|| account_row::headings(["Account", "Connection", "Status"], COLUMNS, window, cx));
+    let entries = rows_of(cx).children(said).children(rows).children(app_rows::not_installed(drawing, window, cx));
+    let list = v_flex().children(headings).child(entries);
+    let header = v_flex()
+        .gap(look::Space::Small)
+        .child(layout::header("Git", connect, window))
+        .child(default_account(drawing, &accounts, window, cx))
+        .children(blocked);
+    layout::page(layout::RECORDS).child(header).child(drawing.layout.show(list, panel, cx))
+}
+
+fn default_account(drawing: &Drawing<'_>, accounts: &[&GithubAccount], window: &Window, cx: &App) -> Div {
+    let choices: Vec<_> = accounts
+        .iter()
+        .map(|account| {
+            (
+                account.id.clone(),
+                drawing.records.github_username(account).to_string(),
+                account.held_login.as_ref().map_or_else(|| "Disconnected".into(), |h| words::connected_by(h.how)),
+                drawing.standing(account, cx).works(),
+                drawing.is_default(account),
+            )
+        })
+        .collect();
+    let name =
+        choices.iter().find(|c| c.4).map_or_else(|| "No default".to_string(), |c| format!("{}  ·  {}", c.1, c.2));
+    let kept = drawing.kept.clone();
+    let picker = rows::select("git-default", name)
+        .off(!drawing.can_ask(cx) || kept.read(cx).choosing.is_some() || !choices.iter().any(|c| c.3))
+        .menu(Anchor::TopRight, move |mut menu, _, _| {
+            for (id, name, method, works, chosen) in &choices {
+                let (kept, id, selected) = (kept.clone(), id.clone(), *chosen);
+                menu = menu.row(
+                    look::menu_row(name.clone())
+                        .note(method.clone(), look::NoteKind::Detail)
+                        .chosen(selected)
+                        .off(!works)
+                        .on_choose(move |_, cx| {
+                            if !selected {
+                                kept.update(cx, |kept, cx| {
+                                    kept.make_default(id.clone(), Vec::new(), cx);
+                                });
+                            }
+                        }),
+                );
+            }
+            menu
+        });
+    let row = rows::setting("Default account", words::DEFAULT_SAYS, picker, window, cx);
+    let Some(account) = drawing.github.and_then(|g| g.account.clone()) else { return row };
+    let kept = drawing.kept.clone();
+    let state = drawing.kept.read(cx);
+    row.children(state.running.action(
+        &GithubLoginPreview::Account { account: account.clone() },
+        !drawing.can_ask(cx) || state.choosing.is_some(),
+        window,
+        cx,
+        move |ids, cx| {
+            kept.update(cx, |kept, cx| kept.make_default(account.clone(), ids, cx));
+        },
+    ))
 }
 
 /// The default first, since it's the one used, then those the hub holds a login for, then the rest.
@@ -86,15 +142,13 @@ fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, 
     let id = SharedString::from(format!("git-account-{}", account.id));
     let failed = kept.failed(&Asked::Account(account.id.clone()));
     let failed = failed.map(|said| account_row::failed_line(&id, said, window, cx));
-    let panel = kept.panel.as_ref().filter(|panel| panel.under() == Some(&account.id));
-    let panel = panel
-        .map(|panel| div().pb(look::Space::Large).child(draw_panel(drawing, panel, window, cx)).into_any_element());
+    let selected = kept.panel.as_ref().and_then(Panel::renewing) == Some(&account.id);
     let (picture, detail, menu) = match &account.installation {
         Some(installed) => app_rows::installation_parts(drawing, account, installed, &standing, tone, cx),
         None => (
             Picture::of(&drawing.records.github_username(account).to_string()),
             standing.said().map(|said| Detail::Said(said, tone)),
-            Some(account_menu::menu(drawing, account, standing.works(), cx)),
+            Some(account_menu::menu(drawing, account, cx)),
         ),
     };
     let shown = Row {
@@ -107,7 +161,7 @@ fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, 
         detail,
         menu,
         card: None,
-        under: failed.into_iter().chain(panel).collect(),
+        under: failed.into_iter().collect(),
     };
-    account_row::row(shown, COLUMNS, window, cx)
+    account_row::record(shown, COLUMNS, drawing.layout.compact, selected, window, cx)
 }

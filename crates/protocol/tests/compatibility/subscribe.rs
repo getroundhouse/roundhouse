@@ -165,6 +165,7 @@ fn a_provider_and_its_declaration_keep_their_form_on_the_hub_feed() {
     use protocol::provider::{Capabilities, WorkerEnvironment};
 
     let provider = ConfiguredProvider {
+        settings: None,
         kind: None,
         name: "cloud".into(),
         is_default: true,
@@ -175,8 +176,11 @@ fn a_provider_and_its_declaration_keep_their_form_on_the_hub_feed() {
         &HubNotice::Provider(provider),
         r#"{"notice":"provider","name":"cloud","is_default":true,"status":"connected","rev":3}"#,
     );
-    let value =
-        ProviderDeclaration { capabilities: Capabilities::default(), environment: WorkerEnvironment::default() };
+    let value = ProviderDeclaration {
+        info: None,
+        capabilities: Capabilities::default(),
+        environment: WorkerEnvironment::default(),
+    };
     let declaration = Observation::ProviderDeclared {
         name: "cloud".into(),
         declaration: Observed::Current { value },

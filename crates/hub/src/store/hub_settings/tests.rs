@@ -104,28 +104,6 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     }
 }
 
-/// A hub from before it recorded them has none, so every client takes every provider as set up until the hub that
-/// starts records them.
-#[test]
-fn the_providers_left_to_their_machines_and_set_up_are_on_the_settings_once_recorded() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = older::store_from_before(dir.path(), schema::BEFORE_GITHUB_LEFT_TO_MACHINE, "");
-    let before = store.hub_settings().unwrap();
-
-    let (left, set_up) = (["vms".into(), "local".into()], ["keyed".into(), "incus".into()]);
-    let recorded = store.record_github_providers(&left, &set_up).unwrap().unwrap();
-    let again = store.record_github_providers(&["local".into(), "vms".into()], &set_up).unwrap();
-
-    let github = recorded.github.as_ref().unwrap();
-    assert!(before.github.unwrap().sets_up(&"local".into()));
-    assert_eq!(github.left_to_machine, ["local".into(), "vms".into()]);
-    assert_eq!(github.set_up, ["keyed".into(), "incus".into()]);
-    assert!(!github.sets_up(&"local".into()) && github.sets_up(&"incus".into()));
-    assert!(recorded.rev > before.rev);
-    assert_eq!(again, None);
-    assert_eq!(store.list_records().unwrap().hub_settings, Some(recorded));
-}
-
 /// A hub from before Settings' Providers kept the `gh` login it found on each provider's machines, which the hub that
 /// starts forgets, table and all. And it hadn't said which providers GitHub is set up on.
 #[test]

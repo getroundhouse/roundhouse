@@ -259,3 +259,23 @@ fn a_github_account_disconnected_before_removal_is_removed_and_as_the_default_bu
     assert_eq!(ids.collect::<Vec<_>>(), ["installed", "held"]);
     assert_eq!(store.hub_settings().unwrap().github.and_then(|github| github.account), None);
 }
+
+#[test]
+fn existing_workspaces_and_machines_keep_their_providers_even_without_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open_connection(&dir.path().join("hub.db")).unwrap();
+    migrate_to(&mut conn, None, BEFORE_AUTO_UPDATE).unwrap();
+    conn.execute_batch(
+        "INSERT INTO projects (id,name,created_at_ms) VALUES ('p','site',0);
+         INSERT INTO repositories (id,project_id,position,name,path) VALUES ('repo','p',0,'web','/web');
+         INSERT INTO workspaces (id,project_id,repository_id,name,branch,status,provider,instance_id,created_at_ms)
+             VALUES ('w','p','repo','ash','ash','ready','remote','w',0);
+         INSERT INTO instances (id,provider,stage,created_at_ms) VALUES ('image','cluster','ready',0);",
+    )
+    .unwrap();
+    migrate(&mut conn, None).unwrap();
+    for id in ["remote", "cluster"] {
+        let error = conn.execute("DELETE FROM machine_providers WHERE id=?", [id]).unwrap_err();
+        assert_eq!(error.sqlite_error().unwrap().extended_code, rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY);
+    }
+}

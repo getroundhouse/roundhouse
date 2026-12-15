@@ -56,7 +56,7 @@ pub use changes::{
 pub use chat_news::{ChatFailure, ChatNews, FailureKind, StoppedBy};
 pub use client_device::ClientDevice;
 pub use compaction_line::CompactionLine;
-pub use configured_provider::{ConfiguredProvider, ProviderDeclaration, ProviderStatus};
+pub use configured_provider::{ConfiguredProvider, ProviderDeclaration, ProviderSettings, ProviderStatus};
 pub use context::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy};
 pub use counters::{Place, Rev, RunId, Seq};
 pub use draft::{

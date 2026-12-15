@@ -80,6 +80,7 @@ fn hello() -> ProviderOutcome {
 /// A provider whose machines are `targets`.
 pub(super) fn hello_of_machines(targets: Vec<protocol::model::WorkerTarget>) -> ProviderOutcome {
     ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
+        info: None,
         protocol_version: PROVIDER_PROTOCOL_VERSION,
         provider: "scripted".into(),
         build: "test".into(),
@@ -228,6 +229,7 @@ async fn a_hello_that_the_provider_refuses_fails_whatever_needed_it_as_io() {
 #[tokio::test]
 async fn a_provider_that_chose_another_version_is_not_used() {
     let chose_another = ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
+        info: None,
         protocol_version: PROVIDER_PROTOCOL_VERSION + 1,
         provider: "scripted".into(),
         build: "test".into(),

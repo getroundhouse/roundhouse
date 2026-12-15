@@ -198,8 +198,11 @@ fn a_folder_warns_as_a_provider_declares_a_separate_filesystem_while_the_dialog_
     ui.wait("the folder", |ui| ui.has("project-folder-0"));
     assert!(!ui.view().records().has_provider_with_separate_filesystem());
 
-    let value =
-        ProviderDeclaration { capabilities: Capabilities::default(), environment: WorkerEnvironment::default() };
+    let value = ProviderDeclaration {
+        info: None,
+        capabilities: Capabilities::default(),
+        environment: WorkerEnvironment::default(),
+    };
     hub.observe(Observation::ProviderDeclared {
         name: "remote".into(),
         declaration: Observed::Current { value },
@@ -269,9 +272,22 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     ui.click(format!("settings-page-project-{id}"));
     ui.click("project-name");
     ui.press("secondary-a");
+    ui.input("Draft");
+    assert!(ui.has("project-github"));
+    assert!(!ui.has("project-manage-repositories"));
+    ui.click("project-repositories");
+    assert!(!ui.has("project-name") && !ui.has("project-github"));
+    ui.click("project-manage-repositories");
+    ui.wait("the repository dialog", Ui::has_dialog);
+    ui.press("escape");
+    assert_ne!(ui.view().records().projects()[0].name, "Draft", "leaving the field does not rename a project");
+    ui.click("project-general");
+    ui.click("project-name");
+    ui.press("secondary-a");
     ui.input("Site");
     ui.press("enter");
     ui.wait("the new name", |ui| ui.view().records().projects()[0].name == "Site");
+    ui.click("project-repositories");
     ui.click("project-manage-repositories");
     ui.wait("the second repository", |ui| ui.has("github-repository-R_other"));
     assert!(!ui.has("github-repository-R_signals"));

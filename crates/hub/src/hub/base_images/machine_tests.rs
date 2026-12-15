@@ -6,6 +6,26 @@ use super::tests::{add_api, built, current, prepared, remote_url};
 use crate::hub::stand_in_workers::{TIMEOUT, hub_keeping_base_images};
 
 #[tokio::test]
+async fn a_project_cannot_prefer_a_provider_dedicated_to_another_project() {
+    use protocol::client::machines::{ChangeMachine, MachineChange};
+    let dir = tempfile::tempdir().unwrap();
+    let hub = crate::hub::tests::hub_in(dir.path());
+    let file = r#"{
+        "providers": [{"name": "private", "provider": "microsandbox"}],
+        "settings": {"private": {"project": "other"}}
+    }"#;
+    *hub.providers.write() = std::sync::Arc::new(crate::provider_set::tests::loaded(dir.path(), Some(file.into())));
+    let project = hub.store.get_project(&"r".into()).unwrap();
+    let change = ChangeMachine {
+        project: project.id,
+        provider: "private".into(),
+        expected: project.rev,
+        change: MachineChange::Prefer { enabled: true },
+    };
+    assert_eq!(hub.change_machine(change).await.unwrap_err().code, ErrorCode::InvalidRequest);
+}
+
+#[tokio::test]
 async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_script() {
     use protocol::client::machines::{ChangeMachine, MachineChange};
     use protocol::model::{ImageState, MachineSettings};
@@ -29,7 +49,7 @@ async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_scr
         setup: "echo ready".into(),
         archive: "echo done".into(),
         size: None,
-        sizes: Vec::new(),
+        ..Default::default()
     };
     let save = change(MachineChange::Save { settings: settings.clone() });
     hub.change_machine(save.clone()).await.unwrap();
@@ -208,4 +228,29 @@ async fn deleting_an_image_checks_ownership_preserves_history_and_leaves_the_wor
     assert_eq!(current(&hub, &work.provider), None);
     assert_eq!(asked.instances_destroyed(), 2);
     assert!(hub.store.recorded_instance(&work.instance_id).unwrap().is_some());
+}
+
+#[tokio::test]
+async fn changing_the_workspace_size_keeps_the_image_and_sizes_only_the_next_copy() {
+    use protocol::client::machines::{ChangeMachine, MachineChange};
+    use protocol::model::MachineSettings;
+    use protocol::provider::Size;
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |_| None);
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
+    let first = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
+    let image = current(&hub, &first.provider).unwrap();
+    let size = Size { cpus: 6, memory_mib: 10240 };
+    hub.change_machine(ChangeMachine {
+        project: first.project_id.clone(),
+        provider: first.provider.clone(),
+        expected: hub.store.get_project(&first.project_id).unwrap().rev,
+        change: MachineChange::Save { settings: MachineSettings { size: Some(size), ..Default::default() } },
+    })
+    .await
+    .unwrap();
+    let second = hub.workspace_create("r".into(), Some("rowan".into()), None, None).await.unwrap();
+    assert_eq!(asked.base_images_made(), std::slice::from_ref(&image));
+    assert_eq!(asked.sizes(), [None, None, Some(size)]);
+    assert_eq!(asked.instances_made().last(), Some(&(second.instance_id, Some(image))));
 }

@@ -17,6 +17,10 @@ impl Snapshot {
         }
     }
 
+    pub fn provider_info(&self, name: &ProviderName) -> Option<&protocol::provider::ProviderInfo> {
+        said(self.provider_declaration(name))?.info.as_ref()
+    }
+
     /// A folder still needs a remote for a provider that is temporarily disconnected.
     pub fn has_provider_with_separate_filesystem(&self) -> bool {
         self.providers().iter().any(|p| {
@@ -40,6 +44,7 @@ mod tests {
         let mut held = HubRecords::default();
         let name = ProviderName::from("remote");
         let provider = ConfiguredProvider {
+            settings: None,
             kind: None,
             name: name.clone(),
             is_default: true,
@@ -48,8 +53,11 @@ mod tests {
         };
         held.apply_list(Records { providers: vec![provider.clone()], rev: Rev::new(1), ..Records::default() });
         assert!(!held.snapshot().has_provider_with_separate_filesystem());
-        let value =
-            ProviderDeclaration { capabilities: Capabilities::default(), environment: WorkerEnvironment::default() };
+        let value = ProviderDeclaration {
+            info: None,
+            capabilities: Capabilities::default(),
+            environment: WorkerEnvironment::default(),
+        };
         held.apply_notice(HubNotice::Observation(Observation::ProviderDeclared {
             name: name.clone(),
             declaration: Observed::AsOf { value, as_of_ms: 500 },

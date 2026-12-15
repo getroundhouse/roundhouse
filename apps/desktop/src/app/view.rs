@@ -33,10 +33,10 @@ impl Render for AppView {
         if home.is_none() {
             self.home.not_drawn();
         }
-        if let Some(shown) = &self.settings {
+        if let Some(chosen) = self.settings_page(cx) {
             // The workspace's keys are left out, since what they'd act on is hidden.
             let back = cx.listener(|t, _, window, cx| t.close_settings(window, cx));
-            let (hub, width, chosen) = (self.settings_of_hub(cx), Side::Left.width(cx), shown.chosen.clone());
+            let (hub, width) = (self.settings_of_hub(cx), Side::Left.width(cx));
             let switcher = crate::sidebar::switcher(self, window, cx).into_any_element();
             let name = self.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
             let page =

@@ -75,7 +75,7 @@ pub struct Hub {
     pub(super) additions: Mutex<HashMap<ClientRequestId, Arc<super::project_add::Attempt>>>,
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
-    pub(super) providers: ProviderSet,
+    pub(super) providers: parking_lot::RwLock<Arc<ProviderSet>>,
     pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
     pub(super) agents: Vec<AgentDescription>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
@@ -211,19 +211,23 @@ impl Hub {
         ApiError::unsupported_request("this hub", self.build.version(), unreadable)
     }
 
+    pub(super) fn providers(&self) -> Arc<ProviderSet> {
+        self.providers.read().clone()
+    }
+
     /// One the hub isn't set up with, such as one taken out of its settings, is unavailable until it's back.
     pub(super) fn provider(&self, name: &ProviderName) -> Result<Arc<dyn Provider>, ApiError> {
-        self.providers
+        self.providers()
             .get(name)
             .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, format!("there's no provider {name}")))
     }
 
     pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
-        self.providers.leaves_github_to_machine(name)
+        self.providers().leaves_github_to_machine(name)
     }
 
-    pub(crate) fn worker_builds(&self) -> &providers::WorkerBuilds {
-        self.providers.workers()
+    pub(crate) fn worker_builds(&self) -> providers::WorkerBuilds {
+        self.providers().workers().clone()
     }
 
     /// Stops the hub's jobs as the hub stops, before its workers are stopped or left. A sign-in left waiting is
@@ -237,7 +241,7 @@ impl Hub {
     }
 
     pub(crate) async fn shut_down_providers(&self) {
-        self.providers.shut_down().await;
+        self.providers().shut_down().await;
     }
 
     pub(crate) async fn blocking<T, F>(&self, f: F) -> Result<T, ApiError>

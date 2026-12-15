@@ -1,22 +1,17 @@
-//! A project's name and the repositories a new workspace can use.
+//! Project-wide settings and the repositories a new workspace can use.
 
 use std::rc::Rc;
 
 use client_core::Hub;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::v_flex;
-use gpui_kit::{
-    AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, RenderOnce, Styled as _, Subscription,
-    Window, div, px,
-};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, px};
 use protocol::client::records::ProjectRename;
 use protocol::model::{Project, ProjectId};
 
-use super::account_row::{self, COLUMN_WIDTH, Columns, Picture, Row};
-use super::field::setting_field;
-use super::lists::{heading, list};
-use super::{Body, OfHub, Page, PageId};
+use super::account_row::{self, Columns, Picture, Row};
+use super::lists::list;
+use super::{Body, OfHub, Page, PageId, layout, rename, rows};
 
 pub(crate) type Manage = Rc<dyn Fn(ProjectId, &mut Window, &mut App)>;
 
@@ -25,43 +20,116 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
         .projects()
         .iter()
         .flat_map(|project| {
-            let page = ProjectPage {
+            let general = General {
                 project: project.clone(),
-                manage: hub.manage.clone(),
                 hub: hub.asking.as_ref().map(|asking| asking.hub.clone()),
                 records: hub.records.clone(),
             };
-            let draw = Box::new(move |_: &super::Within| page.clone().into_any_element());
-            let repositories = Page {
-                id: PageId::Project(project.id.clone()),
+            let repositories = Repositories {
+                project: project.id.clone(),
+                manage: hub.manage.clone(),
+                disabled: hub.asking.is_none(),
+                records: hub.records.clone(),
+                compact: false,
+            };
+            let page = |id, about, draw| Page {
+                id,
                 name: project.name.clone().into(),
                 icon: Lucide::Folder,
-                body: Body::Own { about: "Name Repositories Manage repositories", draw },
+                body: Body::Own { about, draw },
             };
-            [repositories, super::machines::page(project, hub)]
+            [
+                page(
+                    PageId::ProjectGeneral(project.id.clone()),
+                    "General Project name Rename GitHub account Hub default",
+                    Box::new(move |_| general.clone().into_any_element()),
+                ),
+                page(
+                    PageId::Repositories(project.id.clone()),
+                    "Repositories Manage repositories Location",
+                    Box::new(move |within| {
+                        Repositories { compact: within.width < px(580.0), ..repositories.clone() }.into_any_element()
+                    }),
+                ),
+                super::machines::page(project, hub),
+            ]
         })
         .collect()
 }
 
 #[derive(Clone, IntoElement)]
-struct ProjectPage {
+struct General {
     project: Project,
     hub: Option<Hub>,
-    manage: Manage,
     records: client_core::records::Snapshot,
 }
 
-struct Editing {
-    input: Entity<InputState>,
-    _events: Subscription,
+#[derive(Clone, IntoElement)]
+struct Repositories {
+    project: ProjectId,
+    manage: Manage,
+    disabled: bool,
+    records: client_core::records::Snapshot,
+    compact: bool,
+}
+
+#[derive(Default)]
+struct Saving {
+    pending: bool,
     failure: Option<String>,
 }
 
-impl ProjectPage {
+impl General {
+    fn name(&self, window: &mut Window, cx: &mut App) -> gpui_kit::Div {
+        let project = self.project.clone();
+        let hub = self.hub.clone();
+        let key = format!("project-name-{}-{}", project.id, project.name);
+        let state = window.use_keyed_state(format!("{key}-saving"), cx, |_, _| Saving::default());
+        let disabled = state.read(cx).pending || hub.is_none();
+        let failure = state.read(cx).failure.clone();
+        let control = rename::field(key, "project-name", &project.name, disabled, window, cx, move |name, cx| {
+            let Some(hub) = &hub else { return };
+            state.update(cx, |saving, cx| {
+                if saving.pending {
+                    return;
+                }
+                saving.pending = true;
+                saving.failure = None;
+                cx.notify();
+                let reply = hub.ask(ProjectRename { id: project.id.clone(), name });
+                cx.spawn(async move |this, cx| {
+                    let failure = reply.recv().await.err().map(|e| e.to_string());
+                    let _ = this.update(cx, |saving, cx| {
+                        saving.pending = false;
+                        saving.failure = failure;
+                        cx.notify();
+                    });
+                })
+                .detach();
+            });
+        });
+        rows::setting("Project name", "What the sidebar calls this project.", control, window, cx)
+            .children(failure.map(|why| look::banner(look::BannerKind::Error).child(why)))
+    }
+}
+
+impl RenderOnce for General {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let name = self.name(window, cx);
+        let github = super::git::project_account(&self.project, &self.records, self.hub.as_ref(), window, cx);
+        layout::page(layout::FORM)
+            .gap(look::Space::Small)
+            .child(h_flex().child(layout::title("General", window)))
+            .child(v_flex().child(name).child(github))
+    }
+}
+
+const COLUMNS: Columns = Columns { how: px(276.0), detail: px(0.0) };
+
+impl Repositories {
     fn rows(&self, window: &Window, cx: &App) -> Vec<AnyElement> {
-        let columns = Columns { how: px(230.0), detail: px(40.0) };
         self.records
-            .repositories(&self.project.id)
+            .repositories(&self.project)
             .map(|repo| {
                 let github = self.records.github_name(&repo.link);
                 let picture = if github.is_some() { Lucide::Github } else { Lucide::Folder };
@@ -77,79 +145,27 @@ impl ProjectPage {
                     card: None,
                     under: Vec::new(),
                 };
-                account_row::row(row, columns, window, cx)
+                account_row::record(row, COLUMNS, self.compact, false, window, cx)
             })
             .collect()
     }
-
-    fn editor(&self, window: &mut Window, cx: &mut App) -> Entity<Editing> {
-        let project = self.project.clone();
-        let hub = self.hub.clone();
-        window.use_keyed_state(format!("project-name-{}-{}", project.id, project.name), cx, move |window, cx| {
-            let input = cx.new(|cx| InputState::new(window, cx).default_value(project.name.clone()));
-            let events =
-                cx.subscribe_in(&input, window, move |this: &mut Editing, field, event: &InputEvent, window, cx| {
-                    if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                        return;
-                    }
-                    let name = field.read(cx).value().trim().to_owned();
-                    if name.is_empty() {
-                        field.update(cx, |input, cx| input.set_value(project.name.clone(), window, cx));
-                        return;
-                    }
-                    let Some(hub) = &hub else { return };
-                    if name == project.name {
-                        return;
-                    }
-                    let reply = hub.ask(ProjectRename { id: project.id.clone(), name });
-                    this.failure = None;
-                    cx.spawn(async move |this, cx| {
-                        if let Err(e) = reply.recv().await {
-                            let _ = this.update(cx, |this, cx| {
-                                this.failure = Some(e.to_string());
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .detach();
-                });
-            Editing { input, _events: events, failure: None }
-        })
-    }
 }
 
-impl RenderOnce for ProjectPage {
+impl RenderOnce for Repositories {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let editor = self.editor(window, cx);
-        let input = editor.read(cx).input.clone();
-        let failure = editor.read(cx).failure.clone();
-        let name = v_flex()
-            .child(heading("Name", None, "What the sidebar calls the project.", None, window, cx))
-            .child(div().max_w(px(320.0)).child(setting_field("Name", "project-name", &input).off(self.hub.is_none())))
-            .children(failure.map(|why| look::banner(look::BannerKind::Error).child(why)));
         let rows = self.rows(window, cx);
-        let says = if rows.len() > 1 {
-            "Each workspace works in one of these, chosen as it's made."
-        } else {
-            "Where the project's files are kept. Add another to work on them together."
-        };
+        let headings = (!self.compact && !rows.is_empty())
+            .then(|| account_row::headings(["Repository", "Location", ""], COLUMNS, window, cx));
         let manage = look::button(
             "project-manage-repositories",
-            look::ButtonKind::Outlined,
+            look::ButtonKind::Main,
             look::ControlSize::Regular,
             "Manage repositories",
         )
-        .off(self.hub.is_none() || rows.is_empty())
-        .on_click(move |_, window, cx| (self.manage)(self.project.id.clone(), window, cx));
-        let repositories = v_flex()
-            .child(heading("Repositories", None, says, Some(manage.into_any_element()), window, cx))
-            .child(list(cx).children(rows));
-        v_flex()
-            .w_full()
-            .max_w(COLUMN_WIDTH)
-            .pb(look::Space::Large)
-            .gap(look::Space::XXLarge)
-            .child(name)
-            .child(repositories)
+        .off(self.disabled || rows.is_empty())
+        .on_click(move |_, window, cx| (self.manage)(self.project.clone(), window, cx));
+        layout::page(layout::RECORDS)
+            .child(layout::header("Repositories", manage, window))
+            .child(v_flex().children(headings).child(list(cx).children(rows)))
     }
 }

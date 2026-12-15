@@ -33,7 +33,7 @@ impl Kind for ReleaseOffered {
     }
 }
 
-/// A name can refer to a different provider after the hub starts again.
+/// Each connection reports its capabilities when the hub starts.
 pub(crate) struct ProviderDeclared;
 
 impl Kind for ProviderDeclared {

@@ -1,13 +1,20 @@
-use gpui_kit::{AppContext as _, Context, Entity, FocusHandle, Window};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use gpui_kit::{AppContext as _, Context, Entity, EntityId, FocusHandle, Window};
 
 use super::AppView;
 use crate::settings::{Asking, OfHub, PageId};
 
-pub(super) struct Shown {
+/// One session for the window. Each hub keeps its own page only until Back closes the session.
+#[derive(Clone, Default)]
+pub(super) struct WindowSettings(Rc<RefCell<Option<Shown>>>);
+
+struct Shown {
+    opened_on: EntityId,
     focus_before: Option<FocusHandle>,
-    /// `None` for the first page. Kept only while Settings shows, so it opens on its first page unless it's opened
-    /// at another.
-    pub(super) chosen: Entity<Option<PageId>>,
+    pages: HashMap<EntityId, Entity<Option<PageId>>>,
 }
 
 impl AppView {
@@ -36,7 +43,17 @@ impl AppView {
     }
 
     pub(super) fn settings_open(&self) -> bool {
-        self.settings.is_some()
+        self.visible && self.settings.0.borrow().is_some()
+    }
+
+    pub(super) fn settings_page(&self, cx: &mut Context<Self>) -> Option<Entity<Option<PageId>>> {
+        if !self.visible {
+            return None;
+        }
+        let mut session = self.settings.0.borrow_mut();
+        let shown = session.as_mut()?;
+        let page = shown.pages.entry(cx.entity_id()).or_insert_with(|| cx.new(|_| None));
+        Some(page.clone())
     }
 
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -45,16 +62,21 @@ impl AppView {
 
     /// Opening Settings again keeps the current page unless the caller names one.
     pub(crate) fn open_settings_at(&mut self, page: Option<PageId>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(shown) = &self.settings {
-            if page.is_some() && shown.chosen.read(cx) != &page {
-                shown.chosen.update(cx, |chosen, cx| {
+        if !self.visible {
+            return;
+        }
+        if let Some(chosen) = self.settings_page(cx) {
+            if page.is_some() && chosen.read(cx) != &page {
+                chosen.update(cx, |chosen, cx| {
                     *chosen = page;
                     cx.notify();
                 });
             }
             return;
         }
-        self.settings = Some(Shown { focus_before: window.focused(cx), chosen: cx.new(|_| page) });
+        let opened_on = cx.entity_id();
+        let pages = HashMap::from([(opened_on, cx.new(|_| page))]);
+        self.settings.0.replace(Some(Shown { opened_on, focus_before: window.focused(cx), pages }));
         crate::sounds::read_list(cx);
         window.focus(&self.settings_focus, cx);
         // The chat showing is hidden, so a reply that comes now isn't read.
@@ -65,12 +87,18 @@ impl AppView {
     /// A workspace selected meanwhile, as when the one showing was archived elsewhere, has focus instead, since what
     /// had it isn't drawn now.
     pub(crate) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(shown) = self.settings.take() else { return };
+        if !self.visible {
+            return;
+        }
+        let Some(shown) = self.settings.0.take() else { return };
         // The pane must be marked visible before its focus guard can accept the returned focus.
         self.read_on_screen(window.is_window_active(), cx);
         match self.focus_once_closed.take().filter(|id| self.selected() == Some(id)) {
             Some(id) => self.focus_pane(id, window, cx),
-            None => window.focus(&shown.focus_before.unwrap_or_else(|| self.focus.clone()), cx),
+            None if shown.opened_on == cx.entity_id() => {
+                window.focus(&shown.focus_before.unwrap_or_else(|| self.focus.clone()), cx);
+            }
+            None => self.focus_what_shows(window, cx),
         }
         cx.notify();
     }

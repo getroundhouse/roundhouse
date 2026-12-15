@@ -8,6 +8,8 @@ use crate::error::JsonProblem;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error("The chosen provider is no longer available to this project.")]
+    ProviderUnavailable,
     #[error("no {kind} {id}")]
     NotFound { kind: &'static str, id: String },
     #[error("the database was written by a newer version ({found} migrations, this build has {known})")]
@@ -62,7 +64,9 @@ impl From<StoreError> for ApiError {
         let message = error_chain(&failure);
         match failure {
             StoreError::NotFound { .. } => ApiError::new(ErrorCode::NotFound, message),
-            StoreError::TypedEarlier | StoreError::ArchiveBlocked(_) => ApiError::new(ErrorCode::Conflict, message),
+            StoreError::TypedEarlier | StoreError::ArchiveBlocked(_) | StoreError::ProviderUnavailable => {
+                ApiError::new(ErrorCode::Conflict, message)
+            }
             StoreError::TooNew { .. }
             | StoreError::TooOld { .. }
             | StoreError::Backup { .. }

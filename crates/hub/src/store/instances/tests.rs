@@ -2,7 +2,12 @@ use protocol::model::{InstanceId, Workspace, WorkspaceStatus};
 
 use super::*;
 use crate::store::WorkspacePlacement;
-use crate::store::tests::store_with_session;
+
+fn with_providers(dir: &std::path::Path) -> Store {
+    let store = crate::store::tests::store_with_session(dir);
+    store.register_providers(&["local", "incus", "ec2"]).unwrap();
+    store
+}
 
 fn being_made(store: &Store, name: &str, later: i64) -> Workspace {
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
@@ -23,7 +28,7 @@ fn stages(store: &Store) -> Vec<(String, InstanceStage)> {
 #[test]
 fn a_workspaces_instance_is_recorded_with_it_before_its_made_and_until_its_destroyed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
 
     let workspace = being_made(&store, "birch", 1);
     let recorded = store.recorded_instances().unwrap();
@@ -50,7 +55,7 @@ fn a_workspaces_instance_is_recorded_with_it_before_its_made_and_until_its_destr
 #[test]
 fn an_instance_destroyed_is_recorded_again_before_its_made_again() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let workspace = being_made(&store, "birch", 1);
     store.instance_made(&workspace.instance_id).unwrap();
 
@@ -70,7 +75,7 @@ fn an_instance_destroyed_is_recorded_again_before_its_made_again() {
 #[test]
 fn a_workspace_given_another_workspaces_instance_isnt_made() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
     workspace.id = "birch".into();
     workspace.name = "birch".into();
@@ -84,7 +89,7 @@ fn a_workspace_given_another_workspaces_instance_isnt_made() {
 #[test]
 fn a_destroy_doesnt_become_a_make_when_a_create_answers_late() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let workspace = being_made(&store, "birch", 1);
 
     store.instance_destroying(&workspace.instance_id).unwrap();
@@ -96,7 +101,7 @@ fn a_destroy_doesnt_become_a_make_when_a_create_answers_late() {
 #[test]
 fn what_the_last_run_left_part_way_is_taken_to_be_destroyed_until_it_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     being_made(&store, "birch", 1);
     let destroying = being_made(&store, "cedar", 2);
     store.instance_made(&destroying.instance_id).unwrap();
@@ -115,7 +120,7 @@ fn what_the_last_run_left_part_way_is_taken_to_be_destroyed_until_it_is() {
 #[test]
 fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroyed_by_the_next_hub() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let (project, provider) = ("r".into(), "incus".into());
 
     store.base_image_building(&"old".into(), &project, &provider).unwrap();
@@ -139,7 +144,7 @@ fn a_base_image_is_its_project_s_once_built_and_one_left_being_built_is_destroye
 #[test]
 fn a_projects_built_images_on_one_provider_are_listed_newest_first() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = with_providers(dir.path());
     let (project, provider) = ("r".into(), "incus".into());
     let built = |id: &str, provider: &str, commit: &str| {
         store.base_image_building(&id.into(), &project, &provider.into()).unwrap();

@@ -204,6 +204,7 @@ fn the_provider_hellos_keep_their_form() {
 #[test]
 fn a_providers_hello_is_written_as_a_hub_reads_it() {
     let hello = ProviderResponse::Hello(HelloReply {
+        info: None,
         protocol_version: 1,
         provider: "local".into(),
         build: "b".into(),
@@ -220,6 +221,7 @@ fn a_providers_hello_is_written_as_a_hub_reads_it() {
     );
 
     let on_hub = ProviderResponse::Hello(HelloReply {
+        info: None,
         protocol_version: 1,
         provider: "local".into(),
         build: "b".into(),
@@ -233,6 +235,7 @@ fn a_providers_hello_is_written_as_a_hub_reads_it() {
 
     // Machines that workspaces may share aren't sent, so such an environment keeps the form it had before the field.
     let per_workspace = ProviderResponse::Hello(HelloReply {
+        info: None,
         protocol_version: 1,
         provider: "sandboxes".into(),
         build: "b".into(),

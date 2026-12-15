@@ -13,6 +13,10 @@ pub struct MachineSettings {
     pub setup: String,
     pub archive: String,
     pub size: Option<Size>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub preferred: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sizes: Vec<Size>,
 }

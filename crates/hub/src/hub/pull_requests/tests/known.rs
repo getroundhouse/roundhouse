@@ -121,6 +121,29 @@ async fn a_repository_github_doesnt_show_leaves_the_pull_request_unknown_until_i
     assert_eq!(hub.unseen_of(&"w".into()), None);
 }
 
+#[tokio::test]
+async fn a_denial_that_arrives_after_switching_accounts_doesnt_name_the_new_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, github) = hub_on_github(dir.path()).await;
+    pull_requests.hide(true);
+    pull_requests.hold();
+    let reading = tokio::spawn({
+        let hub = hub.clone();
+        async move { hub.workspace_pull_request("w".into()).await }
+    });
+    waiting::task::until(Duration::from_secs(10), "the first account to ask GitHub", || !queries(&github).is_empty())
+        .await;
+    super::project_reads_as_grace(&hub).await;
+    pull_requests.release();
+    assert_eq!(reading.await.unwrap().unwrap_err().code, ErrorCode::Unavailable);
+    hub.observe_reads_ended().await;
+    assert_eq!(hub.unseen_of(&"w".into()), None);
+
+    hub.workspace_pull_request("w".into()).await.unwrap_err();
+    hub.observe_reads_ended().await;
+    assert_eq!(hub.unseen_of(&"w".into()).unwrap().username.as_str(), "grace");
+}
+
 /// Recording none would have an app offer to create one there.
 #[tokio::test]
 async fn a_read_that_fails_after_github_showed_no_repository_records_no_none() {

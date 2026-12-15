@@ -32,7 +32,7 @@ const TOKEN: &str = "github_pat_made_up_for_a_test";
 fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_disconnected() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
-    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
     daemon.make_through_a_provider();
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
     let client = daemon.client();
@@ -89,9 +89,9 @@ fn a_workspaces_commits_are_by_the_default_github_account_on_a_machine_with_no_g
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let ada = GithubAnswer::user_with_profile(7, "ada", Some("Ada Lovelace"), None);
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, ada)]));
-    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    let _gh = StandInGh::start(&mut daemon);
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
     daemon.make_through_a_provider();
+    let _gh = StandInGh::start(&mut daemon);
     git(&daemon.repo(), &["remote", "add", "origin", "https://github.com/ada/rails.git"]);
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{COMMITS}\n'''\n"));
     let client = daemon.client();
@@ -129,7 +129,7 @@ fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_st
         ..GithubScript::default()
     }));
     let watchers = Watchers { github_logins: true, ..Watchers::NONE };
-    let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
+    let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
     daemon.make_through_a_provider();
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT_UNTIL_FILLED}\n'''\n"));
     daemon.client().call(GithubAppMake { code: GithubManifestCode::new("a-code") }).unwrap();

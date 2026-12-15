@@ -86,7 +86,7 @@ pub struct AppView {
     /// Whether a left press has had no release, for the release the system can keep.
     pub(super) unreleased: crate::lost_release::Unreleased,
     pub(super) focus: FocusHandle,
-    pub(super) settings: Option<settings::Shown>,
+    pub(super) settings: settings::WindowSettings,
     pub(super) settings_focus: FocusHandle,
     /// Goes on whatever the window shows.
     pub(super) tool_sign_in: Entity<ToolSigningIn>,
@@ -124,7 +124,13 @@ impl AppView {
         quitting::ask_first(window, cx);
     }
 
-    pub fn new(hub: HubSource, checkout: Option<Checkout>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        hub: HubSource,
+        checkout: Option<Checkout>,
+        settings: settings::WindowSettings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self::observe_window(window, cx);
@@ -160,7 +166,7 @@ impl AppView {
             moving_window: false,
             unreleased: crate::lost_release::Unreleased::default(),
             focus,
-            settings: None,
+            settings,
             settings_focus: cx.focus_handle(),
             tool_sign_in: Self::tool_sign_in(cx),
             window: window.window_handle(),

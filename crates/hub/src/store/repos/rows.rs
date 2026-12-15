@@ -13,6 +13,7 @@ columns! {
     pub(in super::super) struct ProjectColumns {
         id,
         name,
+        github_account,
         path = "(SELECT path FROM repositories WHERE project_id = projects.id AND position = 0)",
         url = "(SELECT url FROM repositories WHERE project_id = projects.id AND position = 0)",
         link = "(SELECT link FROM repositories WHERE project_id = projects.id AND position = 0)",
@@ -34,6 +35,7 @@ pub(in super::super) fn project_from_row(row: &Row) -> rusqlite::Result<Project>
     Ok(Project {
         id: row.at::<String>(c.id)?.into(),
         name: row.at(c.name)?,
+        github_account: row.at::<Option<String>>(c.github_account)?.map(Into::into),
         origin,
         link,
         created_at_ms: row.at(c.created_at_ms)?,

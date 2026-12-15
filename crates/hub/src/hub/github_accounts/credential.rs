@@ -11,6 +11,25 @@ use crate::github_logins::DefaultCredential;
 use crate::hub::{GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, InstalledOn};
 
 impl Hub {
+    pub(crate) async fn worker_credential(
+        &self,
+        id: protocol::model::WorkspaceId,
+        managed: bool,
+        reconnect: bool,
+    ) -> Result<watch::Receiver<protocol::worker::GithubCredential>, protocol::client::ApiError> {
+        let logins = self.github_logins.clone();
+        let clock = self.clock().clone();
+        super::super::off_thread(move || logins.follow_worker(id, managed, reconnect, clock.now_ms())).await
+    }
+
+    pub(crate) fn project_credentials(&self) -> watch::Receiver<crate::github_logins::ProjectCredentials> {
+        self.github_logins.project_credentials()
+    }
+
+    pub(crate) fn project_credential(&self, project: &protocol::model::ProjectId) -> DefaultCredential {
+        self.project_credentials().borrow().for_project(project).clone()
+    }
+
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
         self.github_logins.git_credential()
     }

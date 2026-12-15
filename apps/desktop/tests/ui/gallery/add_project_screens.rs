@@ -36,10 +36,34 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
-        name: "settings-project",
+        name: "settings-project-rename",
+        hub: Some(several_repositories),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-name"),
+            Step::Press("secondary-a"),
+            Step::Type("Northwind"),
+        ],
+    },
+    Screen {
+        name: "settings-project-general",
         hub: Some(several_repositories),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-project-repo-1")],
+    },
+    Screen {
+        name: "settings-project",
+        hub: Some(several_repositories),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-repositories"),
+        ],
     },
     Screen {
         name: "project-repositories",
@@ -49,6 +73,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             Step::Click("settings-page-project-repo-1"),
+            Step::Click("project-repositories"),
             Step::Click("project-manage-repositories"),
             Step::WaitFor("github-repository-R_ledger"),
             Step::Click("github-repository-R_ledger"),

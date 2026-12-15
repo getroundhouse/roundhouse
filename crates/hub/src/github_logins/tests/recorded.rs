@@ -72,7 +72,7 @@ fn the_settings_say_why_a_default_blocks_as_workers_are_told() {
     assert_eq!(before_its_end, Some(SentCredential::Account { account: "g1".into() }));
     assert_eq!(first.settings.map(|settings| settings.github.is_some()), Some(true), "connecting made it the default");
     assert_eq!(ended.0, UnusableLogin::Ended);
-    assert!(ended.1.contains("ada, the default account, has ended") && ended.1.contains("Renew it"), "{}", ended.1);
+    assert!(ended.1.contains("ada has ended") && ended.1.contains("Renew it"), "{}", ended.1);
     assert_eq!(renewed, before_its_end, "connecting a token to it again has it sent again");
     let no_account = Some(SentCredential::NoAccount { reason: reason(sent(&logins)) });
     assert_eq!(disconnected, no_account, "a disconnected default leaves none, with the reason workers are told");

@@ -21,17 +21,30 @@ pub(super) struct Followings {
 impl Followings {
     /// A workspace's worker is sent its project's tool servers, and one that builds a base image none. Each is sent
     /// the credential, since each clones.
-    pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider, serves: &Serves) -> Self {
-        let left_to_machine = hub.leaves_github_to_machine(&ProviderName::from(provider.name()));
-        let credential = Credential((!left_to_machine).then(|| hub.git_credential()));
+    pub(super) async fn of(
+        link: &Arc<WorkerLink>,
+        hub: &Hub,
+        provider: &dyn Provider,
+        serves: &Serves,
+        reconnect: bool,
+    ) -> Result<Self, ApiError> {
+        let name = ProviderName::from(provider.name());
+        let managed = provider.capabilities().has(protocol::provider::Feature::ProjectGithub);
+        let credential = match serves {
+            Serves::Workspace { id, .. } if !name.is_local() => {
+                Credential::Workspace(hub.worker_credential(id.clone(), managed, reconnect).await?)
+            }
+            Serves::BaseImage { project } if managed => Credential::Project(project.clone(), hub.project_credentials()),
+            Serves::Workspace { .. } | Serves::BaseImage { .. } | Serves::ProjectGit => Credential::Machine,
+        };
         let tool_servers = match serves {
             Serves::Workspace { project, .. } => Servers::new(hub.sent_tool_servers(), project.clone()),
-            Serves::BaseImage | Serves::ProjectGit => Servers::none(),
+            Serves::BaseImage { .. } | Serves::ProjectGit => Servers::none(),
         };
-        Self {
+        Ok(Self {
             credential: Following::new(Arc::clone(link), credential),
             tool_servers: Following::new(Arc::clone(link), tool_servers),
-        }
+        })
     }
 
     /// Has `hub` look at a workspace's agents again each time `link` has a tool server as it wasn't before.
@@ -126,7 +139,7 @@ mod tests {
             });
             let (_, servers) = watch::channel(SentToolServers::default());
             let followings = Followings {
-                credential: Following::new(link.clone(), Credential(None)),
+                credential: Following::new(link.clone(), Credential::Machine),
                 tool_servers: Following::new(link.clone(), Servers::new(servers, "r".into())),
             };
 

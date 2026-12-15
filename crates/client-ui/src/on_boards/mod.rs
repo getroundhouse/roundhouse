@@ -17,8 +17,8 @@ pub use goals::{
 };
 pub use performance::{StatsArea, StatsTime, performance_setting, performance_stats};
 pub use project_providers::{
-    Build, ImageChange, ProviderPage, Reason, SettingsPage, SettingsWindow, project_image_approval, provider_page,
-    settings_window,
+    Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
+    project_image_approval, provider_page, settings_window,
 };
 pub use protocol::model::ImageState as HistoryImage;
 pub use settings_rows::{AccountLayout, account_rows, build_rows, image_actions};

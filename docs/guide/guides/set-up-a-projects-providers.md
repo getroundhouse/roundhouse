@@ -8,19 +8,27 @@ Your [hub](../concepts/the-hub.md) can offer several ways to run a workspace. Fo
 
 You can prepare a base image on a provider that supports one. Install your project's tools and build it once so each new workspace starts with the tools and build output already there.
 
-## Choose a provider
+## Share a machine provider
 
-Open **Settings**. Use the [hub switcher](connect-another-hub.md) in the sidebar to choose the hub that owns your [project](../concepts/projects.md). Select the project.
+Open **Settings**. Use the [hub switcher](connect-another-hub.md) to choose the hub that owns your [project](../concepts/projects.md). Switching hubs changes the projects and providers throughout the window. **App settings** apply to this device across all hubs.
 
-The middle column lists the project’s settings. Choose **Repositories** to see which repositories the project includes. Choose **Machine providers** to see the providers and their latest build results on the right.
+Open **Machine providers**. **Local** runs workspaces directly on the hub's computer. To run each workspace in its own Linux virtual machine, choose **Add provider** and give the Microsandbox connection a name, such as Linux sandbox.
 
-Open a provider to see its setup for this project. To switch providers, choose **All machine providers** and open another one.
+Two connections can have the same name. Look for details such as the host or region to tell them apart. If a provider disconnects, you can still see the last details it reported.
 
-Switching hubs changes the projects and providers you see throughout the window. Two projects with the same name on different hubs have separate settings.
+Leave **Available to** set to **All projects** to share the connection with existing and future projects on this hub. For a dedicated account, choose one project instead. Only that project can use the provider. Choose a shared provider as the hub default.
 
-For preferences that apply to Roundhouse on this device across all hubs, choose **App settings** below the search field. Its pages open in the middle column. You can still choose a hub setting or a project in the sidebar.
+Open a provider to test its connection or rename it. To rename it, change **Name** and press Return or click **Save**. Renaming the provider keeps each project's images and scripts.
 
-The hub lists the providers available to its projects. Each project has its own setup for each provider. If you change the image script for `roundhouse` on **Linux sandbox**, other projects using that provider keep their scripts.
+To disconnect a provider, open it on the hub and choose **Remove provider**. If it’s the hub default, choose another one first. You can remove an unused provider even when it’s offline. Save any scripts you want to keep before you confirm. Removing the provider deletes its scripts and size settings across all projects. Projects that used it as their default follow the hub default again.
+
+## Choose where a project runs
+
+Choose the project in the sidebar. In **General**, choose its GitHub account or leave **Hub default** selected. Open **Repositories** to check which repositories it includes, then **Machines** to see where it can run.
+
+A new workspace uses the hub default unless you choose a different provider for this project. Select **Use hub default** to follow the hub’s choice again. A workspace keeps the provider it picked at the start, even if you change the default while it’s starting.
+
+Open a provider in the list to set up this project there. Opening it leaves the default alone. Two projects using the same provider share its connection. Each has separate images, build history and scripts.
 
 On a provider that gives each workspace a new machine, Roundhouse keeps a copy of a prepared machine called a **base image**. Even without a script, it holds a clone and a worktree of every repository in the project.
 
@@ -63,13 +71,17 @@ Use the folder names shown with the script. [Adding another repository with the 
 
 Use **Workspace scripts** for things that depend on the workspace. The setup script runs after the workspace checks out its branch. It could write the workspace's port to `.env.local`. The archive script can clean up what setup started. Each script you save here takes the place of the corresponding [repository script](../get-started/set-up-your-repository.md) on this provider. Clear the field and save to use the repository script again.
 
+## Give a project more memory
+
+In **Machine providers**, open Linux sandbox and choose **Machine sizes**. Save the sizes you want to reuse across projects and choose the default. For example, Standard can have four CPUs and 8 GiB of memory.
+
+Under **Machines** in the project, open Linux sandbox and choose **Workspace size**. Choose a saved size, or use **Custom size…** to give this project 10 GiB without adding a shared size. Choose **Use provider default** to follow changes to the provider’s default again.
+
+Changing the size applies to new workspaces without rebuilding the image. Existing workspaces keep their size.
+
 ## When a new image takes over
 
-On providers that offer different sizes, open **Workspace size** and choose **Add size…**. Enter a whole number of CPUs and memory in GiB. For example, enter `3` and `5.5` to request three CPUs and 5.5 GiB of memory. The provider may use the nearest size it offers.
-
-Roundhouse remembers these choices for this project on this provider. Choose **Provider default** to use the provider’s own sizing again. You can switch back to a saved size later.
-
-Saving a new image script or changing the size starts a build. **Rebuild** starts one with the saved settings. If there's no image when you make the first workspace, it waits for one to build. You can follow the build log while you wait.
+Saving a new image script starts a build. **Rebuild** starts one with the saved settings. If there's no image when you make the first workspace, it waits for one to build. You can follow the build log while you wait.
 
 Once an image is ready, new workspaces use it while the next one builds. A successful build takes over for future workspaces. Existing workspaces keep their machines.
 

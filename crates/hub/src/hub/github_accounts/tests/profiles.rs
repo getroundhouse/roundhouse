@@ -29,7 +29,7 @@ async fn a_check_asks_github_who_an_account_is_and_clients_hear_of_its_new_usern
     let hub = hub_with_ada(dir.path(), &github);
     let mut feed = hub.subscribe_feed();
     let unnamed = hub.git_credential().borrow().clone();
-    let read_as_before = hub.reads_as().map_err(|e| e.code);
+    let read_as_before = hub.reading_as(None).map_err(|e| e.code);
 
     hub.check_github_logins(now_ms()).await;
     hub.check_github_logins(now_ms()).await;

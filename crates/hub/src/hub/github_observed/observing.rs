@@ -20,6 +20,7 @@ impl Hub {
         // Before anything is worked out, so nothing that changes after is missed.
         let mut told = self.github_cache.changes();
         let mut followers = self.followers.changes();
+        let mut accounts = self.project_credentials();
         let mut feed = self.subscribe_feed();
         let Some(mut reads) = self.github_reads_ended.take() else {
             return warn!(
@@ -35,6 +36,7 @@ impl Hub {
         self.observations_of_no_workspace_gone().await;
         loop {
             tokio::select! {
+                Ok(()) = accounts.changed() => self.forget_other_accounts_warnings().await,
                 changed = followers.changed() => {
                     if changed.is_err() {
                         return;
@@ -101,6 +103,7 @@ impl Observing {
 
     async fn all_again(&mut self, hub: &Hub) {
         hub.forget_unkept_chips().await;
+        hub.forget_other_accounts_warnings().await;
         self.follow_now(hub).await;
         self.chips.work_out_all(hub).await;
         self.workspaces.all_again(hub).await;

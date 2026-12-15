@@ -187,7 +187,13 @@ impl WorkspacePane {
         let open_git: warnings::OpenGit = Rc::new(move |_, cx| {
             let _ = this.update(cx, |_, cx| cx.emit(PaneEvent::OpenGit));
         });
-        let said = workspace_card::Said::of(self.shown.all(), self.workspace(), &self.linked.hub_version(), &warnings);
+        let said = workspace_card::Said::of(
+            self.shown.all(),
+            self.workspace(),
+            &self.linked.hub_version(),
+            self.linked.on_this_machine(),
+            &warnings,
+        );
         let title = workspace_card::card(title, said, open_git);
         let records = self.shown.all();
         let repository = self

@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{HubId, ProviderName, WorkerTarget};
 use providers::{Provider, WorkerBuilds};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
 use tracing::{error, info, warn};
 
@@ -19,49 +19,63 @@ use crate::provider_link;
 use crate::provider_link::{PROGRAM_GRACE, Program, ProgramProvider, ProviderCommand};
 use crate::published_providers::PublishedProviders;
 use crate::published_workers::PublishedWorkers;
+use crate::store::{Store, StoreError};
 
+pub(crate) type StandIn = Arc<dyn Fn(&str) -> Arc<dyn Provider> + Send + Sync>;
+
+#[derive(Clone)]
 pub(crate) struct ProviderSet {
+    pub(super) stand_in: Option<StandIn>,
+    pub(super) source: Option<super::editing::Source>,
+    pub(super) profiles: std::collections::BTreeMap<ProviderName, protocol::model::ProviderSettings>,
     pub(crate) kinds: HashMap<ProviderName, String>,
     pub(super) by_name: HashMap<ProviderName, Arc<dyn Provider>>,
     pub(super) programs: Vec<Arc<ProgramProvider>>,
     pub(super) default: Result<ProviderName, String>,
-    pub(super) left_to_machine: BTreeSet<ProviderName>,
     pub(super) workers: WorkerBuilds,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize, Default)]
 #[serde(deny_unknown_fields)]
-struct ProvidersFile {
+pub(crate) struct ProviderConfiguration {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) settings: std::collections::BTreeMap<ProviderName, protocol::model::ProviderSettings>,
     #[serde(default)]
-    pub(super) default: Option<ProviderName>,
+    pub(crate) default: Option<ProviderName>,
     #[serde(default)]
-    pub(super) providers: Vec<Entry>,
+    pub(crate) providers: Vec<Entry>,
     #[serde(default)]
-    pub(super) workers: Vec<WorkerEntry>,
+    pub(crate) workers: Vec<WorkerEntry>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Entry {
-    pub(super) name: ProviderName,
+pub(crate) struct Entry {
+    pub(crate) name: ProviderName,
     /// The published provider to run, by its name, which the hub fetches. An entry names this or a program.
     #[serde(default)]
-    pub(super) provider: Option<String>,
+    pub(crate) provider: Option<String>,
     /// The path of the program to run.
     #[serde(default)]
-    pub(super) program: Option<String>,
+    pub(crate) program: Option<String>,
     #[serde(default)]
-    pub(super) args: Vec<String>,
-    /// On unless the entry says otherwise, since a machine made for a workspace rarely has a login for GitHub.
-    #[serde(default = "sets_up_github")]
-    pub(super) set_up_github: bool,
-}
-
-fn sets_up_github() -> bool {
-    true
+    pub(crate) args: Vec<String>,
+    // Accept the retired setting on import. Only the provider can declare support now.
+    #[serde(default, rename = "set_up_github", skip_serializing)]
+    _legacy_github: Option<bool>,
 }
 
 impl Entry {
+    pub(crate) fn microsandbox(name: ProviderName) -> Self {
+        Self {
+            name,
+            provider: Some("microsandbox".into()),
+            program: None,
+            args: vec!["serve".into()],
+            _legacy_github: None,
+        }
+    }
+
     fn kind(&self) -> Option<String> {
         self.provider.clone().or_else(|| {
             let stem = Path::new(self.program.as_ref()?).file_stem()?.to_str()?;
@@ -71,7 +85,7 @@ impl Entry {
 
     /// The provider it names, whose program starts when first needed. `None` for an entry that names both a published
     /// provider and a program, or neither.
-    fn made(&self, making: &Making<'_>) -> Option<ProgramProvider> {
+    pub(super) fn made(&self, making: &Making<'_>) -> Option<ProgramProvider> {
         let program = match (&self.provider, &self.program) {
             (Some(name), None) => Program::Published { name: name.clone(), providers: Arc::clone(making.providers) },
             (None, Some(path)) => Program::At(path.clone()),
@@ -98,20 +112,34 @@ impl ProviderSet {
         Self::from_providers(provider, Vec::new())
     }
 
-    pub(crate) fn from_providers(default_provider: Arc<dyn Provider>, extras: Vec<Arc<dyn Provider>>) -> Self {
+    pub(crate) fn from_providers(
+        default_provider: Arc<dyn Provider>,
+        extras: Vec<(Arc<dyn Provider>, Option<&str>)>,
+    ) -> Self {
         let default = ProviderName::from(default_provider.name());
         let mut by_name = HashMap::from([(default.clone(), default_provider)]);
-        for provider in extras {
-            by_name.insert(ProviderName::from(provider.name()), provider);
+        let mut kinds = HashMap::new();
+        for (provider, kind) in extras {
+            let name = ProviderName::from(provider.name());
+            if let Some(kind) = kind {
+                kinds.insert(name.clone(), kind.to_owned());
+            }
+            by_name.insert(name, provider);
         }
         Self {
-            kinds: HashMap::new(),
+            stand_in: None,
+            source: None,
+            profiles: std::collections::BTreeMap::default(),
+            kinds,
             by_name,
             programs: Vec::new(),
             default: Ok(default),
-            left_to_machine: BTreeSet::new(),
             workers: WorkerBuilds::default(),
         }
+    }
+
+    pub(crate) fn enable_edits(&mut self, stand_in: Option<StandIn>) {
+        self.stand_in = stand_in;
     }
 
     /// The worker builds for other machines, so the worker on an instance is the hub's build. The local provider runs
@@ -120,30 +148,16 @@ impl ProviderSet {
         &self.workers
     }
 
-    /// Whether `name` leaves GitHub to its machine, as the local provider does, whose machine is the person's
-    /// computer, and one whose entry says `"set_up_github": false`. Its workers are given no GitHub account, and git
-    /// and `gh` there are as the machine has them.
     pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
-        self.left_to_machine.contains(name)
-    }
-
-    pub(crate) fn left_to_machine(&self) -> Vec<ProviderName> {
-        self.left_to_machine.iter().cloned().collect()
-    }
-
-    pub(crate) fn set_up_github(&self) -> Vec<ProviderName> {
-        let mut set_up: Vec<_> =
-            self.by_name.keys().filter(|name| !self.leaves_github_to_machine(name)).cloned().collect();
-        set_up.sort();
-        set_up
+        self.get(name).is_none_or(|provider| !provider.capabilities().has(protocol::provider::Feature::ProjectGithub))
     }
 
     pub(crate) fn configured(&self) -> impl Iterator<Item = (&ProviderName, bool, &dyn Provider)> {
         self.by_name.iter().map(|(name, provider)| (name, self.default.as_ref().ok() == Some(name), provider.as_ref()))
     }
 
-    pub(crate) fn program(&self, name: &ProviderName) -> Option<&ProgramProvider> {
-        self.programs.iter().find(|program| program.name() == name.as_str()).map(Arc::as_ref)
+    pub(crate) fn program(&self, name: &ProviderName) -> Option<&Arc<ProgramProvider>> {
+        self.programs.iter().find(|program| program.name() == name.as_str())
     }
 
     pub(crate) fn get(&self, name: &ProviderName) -> Option<Arc<dyn Provider>> {
@@ -157,34 +171,57 @@ impl ProviderSet {
         Ok((name, provider))
     }
 
-    /// A file that can't be read or parsed leaves only `local` and no provider for new workspaces, so they fail with
-    /// why rather than quietly go somewhere else.
-    pub(crate) fn load(local: Arc<dyn Provider>, file: &Path, making: &Making<'_>) -> Self {
-        let local_name = ProviderName::from(local.name());
+    /// Read the old file only until its first successful import. A bad file leaves Local
+    /// usable, but prevents new workspaces from silently starting on a different provider.
+    pub(crate) fn load(
+        local: Arc<dyn Provider>,
+        file: &Path,
+        making: &Making<'_>,
+        store: &Store,
+    ) -> Result<Self, StoreError> {
         let mut set = Self::only(local);
-        set.left_to_machine.insert(local_name);
-        let parsed = match std::fs::read(file) {
-            Ok(bytes) => serde_json::from_slice::<ProvidersFile>(&bytes)
-                .map_err(|e| format!("it didn't parse: {}", JsonProblem::from(e))),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return set,
-            Err(e) => Err(format!("it couldn't be read: {e}")),
-        };
-        let parsed = match parsed {
-            Ok(parsed) => parsed,
-            Err(why) => {
-                error!(
-                    name: "provider.unconfigured",
-                    file = %file.display(),
-                    error = why,
-                    "The providers aren't set up, so no new workspace can be made"
-                );
-                set.default = Err(format!("{} names the providers, and {why}", file.display()));
-                return set;
+        let config = if let Some(saved) = store.provider_configuration()? {
+            saved
+        } else {
+            let read = match std::fs::read(file) {
+                Ok(bytes) => {
+                    serde_json::from_slice(&bytes).map_err(|e| format!("it didn't parse: {}", JsonProblem::from(e)))
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(ProviderConfiguration::default()),
+                Err(e) => Err(format!("it couldn't be read: {e}")),
+            };
+            let mut config = match read {
+                Ok(config) => config,
+                Err(why) => {
+                    error!(
+                        name: "provider.unconfigured",
+                        file = %file.display(),
+                        error = why,
+                        "The providers aren't set up, so no new workspace can be made"
+                    );
+                    set.default = Err(format!("{} names the providers, and {why}", file.display()));
+                    return Ok(set);
+                }
+            };
+            // Connections added by early builds omitted the subcommand for the published provider.
+            for entry in &mut config.providers {
+                if entry.provider.as_deref() == Some("microsandbox") && entry.args.is_empty() {
+                    entry.args.push("serve".into());
+                }
             }
+            store.import_providers(&config)?;
+            config
         };
-        set.workers.files = with_checksums(parsed.workers);
+        set.source = Some(super::editing::Source::new(making));
+        set.configure(config, making);
+        Ok(set)
+    }
+
+    fn configure(&mut self, parsed: ProviderConfiguration, making: &Making<'_>) {
+        self.profiles = parsed.settings;
+        self.workers.files = with_checksums(parsed.workers);
         for entry in parsed.providers {
-            if set.by_name.contains_key(&entry.name) {
+            if self.by_name.contains_key(&entry.name) {
                 error!(
                     name: "provider.name_taken",
                     provider = %entry.name,
@@ -200,26 +237,22 @@ impl ProviderSet {
                 );
                 continue;
             };
-            if !entry.set_up_github {
-                set.left_to_machine.insert(entry.name.clone());
-            }
             if let Some(kind) = entry.kind() {
-                set.kinds.insert(entry.name.clone(), kind);
+                self.kinds.insert(entry.name.clone(), kind);
             }
-            set.add(entry.name, Arc::new(provider));
+            self.add(entry.name, Arc::new(provider));
         }
         if let Some(default) = parsed.default {
-            if !set.by_name.contains_key(&default) {
+            if !self.by_name.contains_key(&default) {
                 error!(
                     name: "provider.default_missing",
                     provider = %default,
                     "New workspaces go to a provider that isn't set up, so none can be made"
                 );
             }
-            set.default = Ok(default);
+            self.default = Ok(default);
         }
-        info!(name: "provider.default_set", default = ?set.default, "New workspaces go to this provider");
-        set
+        info!(name: "provider.default_set", default = ?self.default, "New workspaces go to this provider");
     }
 
     pub(crate) fn add(&mut self, name: ProviderName, provider: Arc<ProgramProvider>) {

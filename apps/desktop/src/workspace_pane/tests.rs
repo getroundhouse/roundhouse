@@ -38,7 +38,7 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
         said_of(Reach::TokenRefused { repository: repository.clone(), username: ada(), installation: None });
     let blocked = said_of(Reach::Blocked { repository: repository.clone(), reason: reason.into() });
 
-    let cant = "Agents can't push to cli/cli as ada, the default GitHub account.";
+    let cant = "Agents can't push to cli/cli as ada, the project’s GitHub account.";
     assert_eq!(refused.0, cant);
     assert!(refused.1.starts_with("GitHub says: Permission to cli/cli.git denied to ada. Choose"), "{}", refused.1);
     assert!(refused.1.ends_with("ask cli to give ada access or to approve Roundhouse."), "{}", refused.1);
@@ -48,7 +48,7 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
     assert_eq!(token_refused.0, cant);
     assert!(token_refused.1.starts_with("GitHub doesn't take its token"), "{}", token_refused.1);
     assert!(token_refused.1.contains("sign in with GitHub again"), "{}", token_refused.1);
-    assert_eq!(blocked, ("Agents can't push to cli/cli.".to_string(), reason.to_string()));
+    assert_eq!(blocked, ("The project’s GitHub account can't push to cli/cli.".to_string(), reason.to_string()));
     for quiet in [
         Reach::Pushes { repository: repository.clone(), username: ada() },
         Reach::CouldntTell { repository: repository.clone(), why: "GitHub answered 502".into() },
@@ -84,18 +84,18 @@ fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_rep
     let token_refused =
         said(&Reach::TokenRefused { repository: ours.clone(), username: bot(), installation: installation() }).unwrap();
 
-    let install = "Install the app on AdaLabs with access to AdaLabs/app, choose another default, or connect an account \
+    let install = "Install the app on AdaLabs with access to AdaLabs/app, choose another account for this project, or connect an account \
                    that can push there.";
     assert_eq!(
         refused_ours.wrong,
-        "Agents can't push to AdaLabs/app as ada-roundhouse[bot], the default GitHub account."
+        "Agents can't push to AdaLabs/app as ada-roundhouse[bot], the project’s GitHub account."
     );
     assert_eq!(refused_ours.then, format!("GitHub says: {} {install}", reason(&ours)));
     assert_eq!(refused_ours.install_at, page);
     let elsewhere = "Its app is installed only on adalabs, so it can't push to cli's repositories.";
     assert_eq!(
         refused_theirs.wrong,
-        "Agents can't push to cli/cli as ada-roundhouse[bot], the default GitHub account."
+        "Agents can't push to cli/cli as ada-roundhouse[bot], the project’s GitHub account."
     );
     assert!(refused_theirs.then.contains(elsewhere), "{}", refused_theirs.then);
     assert_eq!(refused_theirs.install_at, None);

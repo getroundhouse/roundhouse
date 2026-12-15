@@ -4,16 +4,15 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, Div, Entity, IntoElement, ParentElement as _, RenderOnce, ScrollHandle, Styled as _,
-    Window, div,
+    Window,
 };
 use protocol::model::{Account, AccountDefault, AgentDescription};
 
 use self::kept::{Kept, To};
-use super::super::account_row::COLUMN_WIDTH;
 use super::super::lists::{heading, list, said_in_the_list};
 use super::super::panel::OpenPanel;
-use super::super::{Asking, Body, OfHub, Page, PageId, Within};
-use super::{kept, panel, row, words};
+use super::super::{Asking, Body, OfHub, Page, PageId, Within, layout};
+use super::{kept, panel, reserving, row, words};
 
 pub(in super::super) fn page(hub: &OfHub) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
@@ -34,6 +33,7 @@ struct AgentsPage {
 pub(super) struct Drawing<'a> {
     pub(super) records: &'a Snapshot,
     pub(super) kept: &'a Entity<Kept>,
+    pub(super) layout: layout::Collection,
     pub(super) agents: &'a Agents,
     /// The page's scroll, to bring a panel into sight as it opens.
     pub(super) scroll: &'a ScrollHandle,
@@ -64,15 +64,34 @@ impl RenderOnce for AgentsPage {
         kept.update(cx, |kept, cx| kept.drawn(self.asking, focus, changes_at_ms, cx));
         let defaults = records.hub_settings().and_then(|settings| settings.account_defaults.as_deref());
         let (agents, scroll, open_panel) = (records.agents(), &self.within.scroll, &self.within.open_panel);
-        let drawing = Drawing { records, kept: &kept, agents, scroll, open_panel, now_ms, defaults };
-        v_flex()
-            .w_full()
-            .max_w(COLUMN_WIDTH)
+        let state = kept.read(cx);
+        let editing = state.panel.is_some() || state.reserving.is_some();
+        let layout = layout::Collection::new(self.within.width, editing);
+        let drawing = Drawing { layout, records, kept: &kept, agents, scroll, open_panel, now_ms, defaults };
+        let kinds: Vec<_> = drawing.agents.with_logins().collect();
+        let connect = connect_button(&drawing, &kinds, state.can_ask() && state.panel.is_none());
+        let header = v_flex()
+            .gap(look::Space::Small)
+            .child(layout::header("Agents", connect, window))
+            .child(super::defaults::section(&drawing, &added, window, cx));
+        let editor = editors(&drawing, &added, window, cx);
+        let lists = v_flex()
             .gap(look::Space::XXLarge)
-            .pb(look::Space::Large)
-            .child(super::defaults::section(&drawing, &added, window, cx))
             .child(found_list(&drawing, &found, window, cx))
-            .child(added_list(&drawing, &added, window, cx))
+            .child(added_list(&drawing, &added, window, cx));
+        layout::page(layout::RECORDS).child(header).child(layout.show(lists, editor, cx))
+    }
+}
+
+fn editors(drawing: &Drawing<'_>, accounts: &[&Account], window: &Window, cx: &App) -> Option<AnyElement> {
+    let state = drawing.kept.read(cx);
+    let login = state.panel.as_ref().map(|p| panel::panel(drawing, p, window, cx));
+    let reserve = accounts.iter().find_map(|account| reserving::panel(drawing, account, window, cx));
+    match (login, reserve) {
+        (Some(login), Some(reserve)) => {
+            Some(v_flex().gap(look::Space::XXLarge).child(login).child(reserve).into_any_element())
+        }
+        (login, reserve) => login.or(reserve),
     }
 }
 
@@ -97,22 +116,15 @@ fn found_list(drawing: &Drawing<'_>, found: &[&Account], window: &Window, cx: &A
 }
 
 fn added_list(drawing: &Drawing<'_>, added: &[&Account], window: &Window, cx: &App) -> Div {
-    let kinds: Vec<&AgentDescription> = drawing.agents.with_logins().collect();
-    let kept = drawing.kept.read(cx);
-    let can_ask = kept.can_ask();
-    let connect = connect_button(drawing, &kinds, can_ask);
-    let panel = kept.panel.as_ref().filter(|panel| matches!(panel.to, To::New));
-    let panel = panel.map(|panel| div().py(look::Space::Large).child(panel::panel(drawing, panel, window, cx)));
-    let said = (added.is_empty() && panel.is_none())
-        .then(|| said_in_the_list("accounts-none-added", words::NONE_ADDED.into(), window, cx));
+    let said = added.is_empty().then(|| said_in_the_list("accounts-none-added", words::NONE_ADDED.into(), window, cx));
     let rows = added.iter().map(|account| row::row(drawing, account, window, cx));
-    let list = list(cx).children(panel).children(said).children(rows);
-    v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(connect), window, cx)).child(list)
+    let list = list(cx).children(said).children(rows);
+    v_flex().child(heading("Added", None, words::ADDED_SAYS, None, window, cx)).child(list)
 }
 
 fn connect_button(drawing: &Drawing<'_>, kinds: &[&AgentDescription], on: bool) -> AnyElement {
     let button =
-        look::button("accounts-connect", look::ButtonKind::Outlined, look::ControlSize::Regular, "Connect account")
+        look::button("accounts-connect", look::ButtonKind::Main, look::ControlSize::Regular, "Connect account")
             .icon(IconName::Plus)
             .off(!on || kinds.is_empty());
     let open = |kept: &Entity<Kept>, agent, sign_in| {

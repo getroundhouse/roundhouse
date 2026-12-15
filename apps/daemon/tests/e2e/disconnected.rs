@@ -15,7 +15,7 @@ use crate::support::{
 
 fn through_a_provider() -> TestDaemon {
     let quick = Timers { before_serving: Duration::from_millis(100), ..Timers::FOR_TESTS };
-    let mut daemon = TestDaemon::start_with(vec![quick.env()]);
+    let mut daemon = TestDaemon::prepared_with(vec![quick.env()]);
     daemon.make_through_a_provider();
     daemon
 }

@@ -10,7 +10,7 @@ use protocol::model::{Account, Reserve};
 
 use super::super::account_row::{self, Columns, Detail, Picture, Row, Tone};
 use super::words::{self, Says, Standing};
-use super::{Drawing, account_menu, card, panel, reserving};
+use super::{Drawing, account_menu, card};
 
 /// Room for `Max · Claude account`, and for `Ends in 30 days, on Dec 1, 2026` after its warning sign.
 const COLUMNS: Columns = Columns { how: px(160.0), detail: px(240.0) };
@@ -26,7 +26,7 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
     let id = SharedString::from(format!("account-{}", account.id));
     let detail = match words::says(drawing.records, account, standing.as_ref(), drawing.now_ms) {
         Says::Standing(said, tone) => Some(Detail::Said(said, tone)),
-        Says::Limits(limits) => Some(Detail::Drawn(limits_left(&id, &limits, cx))),
+        Says::Limits(limits) => Some(Detail::Drawn(limits_left(&id, &limits, drawing.layout.compact, cx))),
         Says::NoLimitsYet => Some(Detail::Said(words::NO_LIMITS_YET.to_string(), Tone::Faint)),
         Says::Nothing => None,
     };
@@ -35,9 +35,8 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
         let line = div().pb(look::Space::Medium).typeset(look::Type::Body, window).text_color(colors.error);
         line.child(said.to_string()).into_any_element()
     });
-    let panel = kept.panel.as_ref().filter(|panel| panel.is_for(&account.id));
-    let panel = panel
-        .map(|panel| div().pb(look::Space::Large).child(panel::panel(drawing, panel, window, cx)).into_any_element());
+    let selected = kept.panel.as_ref().is_some_and(|panel| panel.is_for(&account.id))
+        || kept.reserving.as_ref().is_some_and(|reserve| reserve.account == account.id);
     let shown = Row {
         id,
         picture: Picture::Mark(Lucide::Bot),
@@ -48,17 +47,18 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
         menu: account.login_agent.map(|agent| account_menu::menu(drawing, account, agent, &called, cx)),
         card: card::card(drawing.records, account, standing.as_ref(), drawing.now_ms, cx),
         name: called,
-        under: not_disconnected
-            .into_iter()
-            .chain(panel)
-            .chain(reserving::panel(drawing, account, window, cx))
-            .collect(),
+        under: not_disconnected.into_iter().collect(),
     };
-    account_row::row(shown, COLUMNS, window, cx)
+    account_row::record(shown, COLUMNS, drawing.layout.compact, selected, window, cx)
 }
 
 /// Said in words too, as one label, for assistive apps, which can't see the bars.
-fn limits_left(id: &SharedString, limits: &[(SharedString, u8, Option<Reserve>)], cx: &App) -> AnyElement {
+fn limits_left(
+    id: &SharedString,
+    limits: &[(SharedString, u8, Option<Reserve>)],
+    compact: bool,
+    cx: &App,
+) -> AnyElement {
     let colors = look::colors(cx);
     let muted = colors.text_muted;
     let each = limits.iter().map(|(window, left, reserve)| {
@@ -72,12 +72,13 @@ fn limits_left(id: &SharedString, limits: &[(SharedString, u8, Option<Reserve>)]
             .child(div().flex_none().w(BAR_WIDTH).child(bar))
             .child(if in_reserve { left.text_color(colors.warning) } else { left })
     });
-    h_flex()
+    let lines = if compact { gpui_kit::component::v_flex() } else { h_flex() };
+    lines
         .id(SharedString::from(format!("{id}-says")))
         .role(Role::Label)
         .aria_label(words::limits_left(limits))
         .overflow_hidden()
-        .gap(look::Space::Large)
+        .gap(if compact { look::Space::XSmall } else { look::Space::Large })
         .text_color(muted)
         .children(each)
         .test_support()

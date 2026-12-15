@@ -52,7 +52,8 @@ async fn as_the_hub_starts_each_repository_the_last_run_recorded_is_checked_agai
     let hub = hub_calling_github(dir.path(), github.api());
     left_by_the_last_run(&hub, &Reach::Pushes { repository: CLI, username: "grace".into() }, 5);
     let mut feed = hub.subscribe_feed();
-    let (_credential, following) = watch::channel(account("ada", "a-token"));
+    let (_credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let started_ms = crate::store::now_ms();
 
     let _checking = checking(&hub, following);
@@ -72,12 +73,13 @@ async fn a_check_github_doesnt_answer_keeps_what_it_last_answered_for_the_login(
     let hub = hub_calling_github(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
     left_by_the_last_run(&hub, &refused_as("ada"), 5);
     let mut feed = hub.subscribe_feed();
-    let (credential, following) = watch::channel(account("ada", "a-token"));
+    let (credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let _checking = checking(&hub, following);
 
     let told_nothing = tells_no_reach(&mut feed).await;
     let kept = listed(&hub).await;
-    credential.send_replace(account("grace", "g-token"));
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(account("grace", "g-token")));
     let unknown = told(&mut feed).await;
 
     assert!(told_nothing);
@@ -91,12 +93,12 @@ async fn a_repository_is_checked_once_a_worker_reads_its_address_and_every_clien
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), github.api());
     let mut feed = hub.subscribe_feed();
-    let (credential, following) = watch::channel(no_account());
+    let (credential, following) = watch::channel(crate::github_logins::ProjectCredentials::new(no_account()));
     let _checking = checking(&hub, following);
 
     says_cli(&hub).await;
     let none = told(&mut feed).await;
-    credential.send_replace(account("ada", "a-token"));
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let refused = told(&mut feed).await;
 
     assert_eq!(none.reach(), Reach::Blocked { repository: CLI, reason: "Connect one".into() });
@@ -113,7 +115,8 @@ async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
     left_by_the_last_run(&hub, &refused_as("ada"), 5);
     reads(&hub, "https://example.com/ada/roundhouse.git").await;
     let mut feed = hub.subscribe_feed();
-    let (_credential, following) = watch::channel(account("ada", "a-token"));
+    let (_credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let _checking = checking(&hub, following);
 
     let elsewhere = told(&mut feed).await;
@@ -133,13 +136,14 @@ async fn a_new_default_or_a_renewed_login_has_every_repository_checked_again_wit
     let hub = hub_calling_github(dir.path(), github.api());
     says_cli(&hub).await;
     let mut feed = hub.subscribe_feed();
-    let (credential, following) = watch::channel(account("ada", "a-token"));
+    let (credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let _checking = checking(&hub, following);
     let ada = told(&mut feed).await;
 
-    credential.send_replace(account("grace", "g-token"));
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(account("grace", "g-token")));
     let grace = told(&mut feed).await;
-    credential.send_replace(account("grace", "g-renewed"));
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(account("grace", "g-renewed")));
     github.until_asked(3).await;
 
     assert_eq!((ada.reach(), grace.reach()), (refused_as("ada"), refused_as("grace")));
@@ -157,14 +161,15 @@ async fn an_answer_for_a_login_that_has_since_changed_is_let_go_of() {
     let hub = hub_calling_github(dir.path(), github.api());
     says_cli(&hub).await;
     let mut feed = hub.subscribe_feed();
-    let (credential, following) = watch::channel(account("ada", "a-token"));
+    let (credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let _checking = checking(&hub, following);
     github.until_asked(1).await;
 
-    credential.send_replace(no_account());
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(no_account()));
     let none = told(&mut feed).await;
     gate.open();
-    credential.send_replace(account("grace", "g-token"));
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(account("grace", "g-token")));
     let grace = told(&mut feed).await;
 
     assert_eq!(none.reach(), Reach::Blocked { repository: CLI, reason: "Connect one".into() });
@@ -179,7 +184,7 @@ async fn every_half_hour_each_repository_is_checked_again() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_calling_github(dir.path(), crate::hub::tests::NO_GITHUB.to_string());
     let mut feed = hub.subscribe_feed();
-    let (_credential, following) = watch::channel(no_account());
+    let (_credential, following) = watch::channel(crate::github_logins::ProjectCredentials::new(no_account()));
     let _checking = checking(&hub, following);
     says_cli(&hub).await;
     told(&mut feed).await;
@@ -215,6 +220,29 @@ async fn the_hub_checks_with_the_default_its_logins_work_out() {
     let reach = told(&mut feed).await;
 
     assert_eq!(reach.reach(), Reach::Pushes { repository: CLI, username: "ada".into() });
+}
+
+#[tokio::test]
+async fn a_push_check_uses_the_project_account_even_with_a_different_hub_default() {
+    let github =
+        StandIn::with(Script { pushes: vec![("cli/cli", vec![Answer::takes_pushes()])], ..Script::default() }).await;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_calling_github(dir.path(), github.api());
+    says_cli(&hub).await;
+    crate::hub::tests::reading_as_ada(&hub);
+    let grace = crate::hub::tests::connect_github(&hub, 8, "grace", "g-token");
+    let project = hub.store.get_project(&"r".into()).unwrap();
+    hub.project_github_set(protocol::client::github_accounts::ProjectGithubSet {
+        project: project.id,
+        expected: project.rev,
+        account: Some(grace),
+        apply_to: vec![],
+    })
+    .await
+    .unwrap();
+    let mut feed = hub.subscribe_feed();
+    let _checking = tokio::spawn(Arc::clone(&hub).watch_github_reach());
+    assert_eq!(told(&mut feed).await.reach(), Reach::Pushes { repository: CLI, username: "grace".into() });
 }
 
 /// A GitHub App's installation on adalabs, which making the app makes the default, is refused `cli/cli`, which
@@ -257,11 +285,11 @@ async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_ask
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&cli)).unwrap();
     hub.observations.keep_as_read::<RepositoryUnlinked>("repo-r".into(), Unlinked::NoAccount, 5);
     let mut feed = hub.subscribe_feed();
-    let (credential, following) = watch::channel(no_account());
+    let (credential, following) = watch::channel(crate::github_logins::ProjectCredentials::new(no_account()));
     let _checking = checking(&hub, following);
 
     let blocked = told(&mut feed).await;
-    credential.send_replace(account("ada", "a-token"));
+    credential.send_replace(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let not_asked_as_ada = told(&mut feed).await;
     let not_found = Unlinked::NotFound { said: "Could not resolve to a Repository.".into() };
     hub.observations.keep_as_read::<RepositoryUnlinked>("repo-r".into(), not_found, 6);

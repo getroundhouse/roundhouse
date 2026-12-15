@@ -51,7 +51,8 @@ async fn a_reach_is_kept_across_a_restart_as_of_githubs_answer() {
     let hub = hub_calling_github(dir.path(), github.api());
     on_cli(&hub);
     let mut feed = hub.subscribe_feed();
-    let (_credential, following) = watch::channel(account("ada", "a-token"));
+    let (_credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let checks = checking(&hub, following);
     let answered = told(&mut feed).await;
     let answered_at_ms = hub.observations.read_at::<RepositoryReach>(&"repo-r".into());
@@ -81,7 +82,8 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
     let before_a_check = listed(&hub, repository.id.as_str()).await;
     linked_on_github(&hub, &cli());
     let mut feed = hub.subscribe_feed();
-    let (_credential, following) = watch::channel(account("ada", "a-token"));
+    let (_credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let _checking = checking(&hub, following);
     let checked = told(&mut feed).await;
 
@@ -116,7 +118,8 @@ async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_ha
     serving(&hub, &here);
     reading_as_ada(&hub);
     let mut feed = hub.subscribe_feed();
-    let (_credential, following) = watch::channel(account("ada", "a-token"));
+    let (_credential, following) =
+        watch::channel(crate::github_logins::ProjectCredentials::new(account("ada", "a-token")));
     let _linking = tokio::spawn(std::sync::Arc::clone(&hub).watch_repo_links(false));
 
     let _checking = checking(&hub, following);

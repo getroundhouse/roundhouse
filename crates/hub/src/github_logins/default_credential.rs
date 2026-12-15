@@ -5,7 +5,7 @@ use protocol::worker::{GitCredential, GithubCredential};
 /// can't disagree. Never one from a newer hub, which only a worker can be sent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DefaultCredential {
-    /// No default, so the hub reads nothing of GitHub, and workers are sent a block saying `reason`.
+    /// No account for this scope. Workers are sent a block saying `reason`.
     NoAccount { reason: String },
     /// For an app's installation, whose git username is `x-access-token`, `username` is its bot, with where the app is
     /// installed.

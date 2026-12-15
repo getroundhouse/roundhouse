@@ -63,6 +63,7 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
         }
         K::WorkspaceRepositoryUnseen { .. } => {
             let unseen = RepositoryUnseen {
+                account: None,
                 repository: GithubRepositoryName::named("example/project"),
                 username: said.into(),
                 login: protocol::model::GithubLoginKind::Token,
@@ -180,6 +181,7 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
         }
         K::ProviderDeclared { name } => {
             let mut declaration = protocol::model::ProviderDeclaration {
+                info: None,
                 capabilities: protocol::provider::Capabilities::default(),
                 environment: protocol::provider::WorkerEnvironment::HUB_MACHINE,
             };

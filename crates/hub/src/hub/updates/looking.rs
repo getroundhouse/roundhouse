@@ -144,8 +144,8 @@ impl Hub {
     pub(crate) async fn look_for_update(&self, source: &Source, retry_after: Duration) {
         let (_, oldest) = self.workers_running();
         // Asked of the providers each time, since the first look can come before any has said which machines it makes.
-        let targets = self.providers.machine_targets().await;
-        let files = self.providers.workers().files.clone();
+        let targets = self.providers().machine_targets().await;
+        let files = self.providers().workers().files.clone();
         let source = source.clone();
         let read = tokio::task::spawn_blocking(move || source.newest_update(oldest, retry_after, &targets, &files))
             .await

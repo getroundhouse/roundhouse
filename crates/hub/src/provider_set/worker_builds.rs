@@ -8,9 +8,9 @@ use providers::WorkerBinary;
 use serde::Deserialize;
 use tracing::error;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct WorkerEntry {
+pub(crate) struct WorkerEntry {
     target: WorkerTarget,
     path: PathBuf,
 }

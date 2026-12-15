@@ -33,7 +33,8 @@ async fn every_client_is_told_of_what_changed_a_github_accounts_record_and_the_d
     let [told, made_default] = records_told(&mut feed).try_into().map(|told: [HubNotice; 2]| told.map(Ok)).unwrap();
     let again = hub.github_account_connect(asking(" a-token\n")).await.unwrap();
     let told_again = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
-    let machines_login = hub.github_account_set_default(GithubAccountSetDefault { account: None }).await.unwrap();
+    let machines_login =
+        hub.github_account_set_default(GithubAccountSetDefault { apply_to: Vec::new(), account: None }).await.unwrap();
     let told_of_settings = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);
     let disconnected = hub.github_account_disconnect(connected.id.clone()).await.unwrap();
     let told_last = feed.try_recv().map(std::sync::Arc::unwrap_or_clone);

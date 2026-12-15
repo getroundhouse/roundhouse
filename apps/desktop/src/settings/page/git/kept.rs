@@ -5,9 +5,10 @@ use std::collections::HashSet;
 
 use client_core::records::Snapshot;
 use gpui_kit::{Bounds, Context, FocusHandle, Pixels, ScrollHandle, Task, Window};
-use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
+use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault, GithubLoginPreview};
 use protocol::model::{GithubAccountId, GithubAppId, GithubSignInId};
 
+use super::super::login_timing::Running;
 use super::super::panel::Place;
 use super::super::redraw::RedrawAt;
 use super::app_panel::AppPanel;
@@ -28,7 +29,8 @@ pub(super) struct Kept {
     /// Sign-ins put away, so one still waiting isn't shown again while the page shows.
     pub(super) put_away: HashSet<GithubSignInId>,
     pub(super) failed: Option<(Asked, String)>,
-    choosing: Option<Task<()>>,
+    pub(super) choosing: Option<Task<()>>,
+    pub(super) running: Running,
     redraw: RedrawAt,
 }
 
@@ -51,8 +53,8 @@ pub(super) enum Shows {
 }
 
 impl Panel {
-    /// `None` for a panel under Added's heading.
-    pub(super) fn under(&self) -> Option<&GithubAccountId> {
+    /// The account whose token is being renewed.
+    pub(super) fn renewing(&self) -> Option<&GithubAccountId> {
         match &self.shows {
             Shows::Token(token) => token.renewing.as_ref().map(|renewing| &renewing.id),
             Shows::Choosing(_) | Shows::SignIn(_) | Shows::App(_) => None,
@@ -113,7 +115,12 @@ impl Kept {
     }
 
     /// The hub's settings say which is the default, once it has answered.
-    pub(super) fn make_default(&mut self, account: GithubAccountId, cx: &mut Context<Self>) {
+    pub(super) fn make_default(
+        &mut self,
+        account: GithubAccountId,
+        apply_to: Vec<protocol::model::WorkspaceId>,
+        cx: &mut Context<Self>,
+    ) {
         let at = Asked::Account(account.clone());
         let Some(asking) = self.asking.clone() else {
             self.failed = Some((at, words::NO_HUB.to_string()));
@@ -121,13 +128,25 @@ impl Kept {
             return;
         };
         self.failed = None;
-        let choosing = asking.hub.ask(GithubAccountSetDefault { account: Some(account) });
+        let applying = !apply_to.is_empty();
+        if !applying {
+            self.running = Running::default();
+        }
+        let choosing = asking.hub.ask(GithubAccountSetDefault { account: Some(account.clone()), apply_to });
         self.choosing = Some(cx.spawn(async move |this, cx| {
             let answer = choosing.recv().await;
             let _ = this.update(cx, |this, cx| {
                 this.choosing = None;
-                if let Err(e) = answer {
-                    this.failed = Some((at, words::couldnt("make it the default", &e)));
+                match answer {
+                    Err(e) => {
+                        let action = if applying { "switch running workspaces" } else { "make it the default" };
+                        this.failed = Some((at, words::couldnt(action, &e)));
+                    }
+                    Ok(_) if applying => this.running = Running::default(),
+                    Ok(_) => {
+                        this.running
+                            .check(GithubLoginPreview::Account { account }, &asking.hub, cx, |p| &mut p.running);
+                    }
                 }
                 cx.notify();
             });

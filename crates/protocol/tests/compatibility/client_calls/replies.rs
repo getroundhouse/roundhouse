@@ -327,3 +327,12 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
         assert_eq!(serde_json::from_str::<ClientResponse>(&written).unwrap(), reply, "{result} reads back");
     }
 }
+
+#[test]
+fn the_github_login_preview_lists_the_workspaces_that_would_change() {
+    use protocol::client::github_accounts::GithubLoginTargets;
+    answered(
+        ClientResponse::GithubLoginTargets(GithubLoginTargets { workspaces: vec!["w".into()] }),
+        r#"{"result":"github_login_targets","workspaces":["w"]}"#,
+    );
+}

@@ -15,9 +15,8 @@ const LANGUAGE: &str = "settings-dictation-language";
 pub(super) fn setting() -> Setting {
     static DOES: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "Dictate prompts and written answers by holding Space in their text fields. Prompts also have a \
-             microphone button. It needs a model of {}, downloaded once, which hears you on {HERE}, so nothing you \
-             say leaves it. Ask first shows the microphone, and downloads the model once you click it and say so.",
+            "Hold Space in a prompt or answer, or click the microphone. Ask first waits for permission to download \
+             the {} model. Audio stays on {HERE}.",
             client_ui::dictation_status::model_size()
         )
     });
@@ -36,8 +35,7 @@ pub(super) fn setting() -> Setting {
 pub(super) fn language() -> Setting {
     Setting {
         name: "Dictation language",
-        does: "The language you dictate in. Auto tells which from what you say. Choosing yours hears it better, and \
-               never writes it in another alphabet, as Auto can a short phrase said quickly, such as English in Cyrillic.",
+        does: "Auto detects the language. Choose one to improve recognition and keep short phrases in the right alphabet.",
         control: Control::Choice {
             id: LANGUAGE,
             chosen: Box::new(|cx| get(cx).dictation_language.name().into()),
@@ -50,9 +48,8 @@ pub(super) fn language() -> Setting {
 pub(super) fn elsewhere() -> Setting {
     Setting {
         name: "Dictate in other apps",
-        does: "Hold the right Command key in any app, such as Slack, a browser or Notes, and say what to write. It goes \
-               in where you're typing once you let go. Pressing another key with it, as in a shortcut, dictates \
-               nothing. It needs Dictation on, and Accessibility and Input Monitoring in Permissions.",
+        does: "Hold right Command to dictate where you’re typing. Release to insert text. Shortcuts still work. \
+               Turn on Dictation and allow Accessibility and Input Monitoring in Permissions.",
         control: Control::Switch {
             is_on: Box::new(|cx| Some(get(cx).dictate_elsewhere)),
             set: Rc::new(crate::dictating::elsewhere::choose),
@@ -79,8 +76,7 @@ pub(super) fn quieting(how: Quieting) -> Setting {
         Quieting::MuteOutput => ("Mute sound while dictating", MUTES.as_str()),
         Quieting::PauseMedia => (
             "Pause media while dictating",
-            "Pause the music or video playing while you dictate, and play it again once you stop, whatever speakers \
-             it plays from. Only the app your keyboard's play key controls pauses.",
+            "Pause the app controlled by your keyboard’s play key. Playback resumes when you stop.",
         ),
     };
     Setting {
@@ -97,10 +93,8 @@ pub(super) fn quieting(how: Quieting) -> Setting {
 pub(super) fn keeping() -> Setting {
     static DOES: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "Keep what you dictate on {HERE}: its audio, what was written, what you then sent, the words it was heard \
-             with, and what those were picked from, such as what you'd typed and your changed files' names. \
-             Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps \
-             what's there until you delete it."
+            "Save audio, transcripts, sent text and recognition context (including typed text and changed file names) \
+             on {HERE} for testing. Nothing is uploaded. Recordings stay until you delete them, even after you turn this off."
         )
     });
     Setting {
@@ -134,9 +128,9 @@ mod tests {
     #[test]
     fn it_says_how_big_this_platforms_model_is_and_where_it_hears() {
         let says = if cfg!(target_os = "macos") {
-            "a model of 0.6 GB, downloaded once, which hears you on this Mac"
+            "0.6 GB model. Audio stays on this Mac"
         } else {
-            "a model of 0.7 GB, downloaded once, which hears you on this computer"
+            "0.7 GB model. Audio stays on this computer"
         };
 
         assert!(setting().does.contains(says), "{}", setting().does);

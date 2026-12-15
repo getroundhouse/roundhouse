@@ -196,7 +196,7 @@ fn dialing_in_memory(mut hub: Hub, dial: crate::worker_dial::InMemoryDial) -> Hu
 /// As `hub_in`, with `provider` as the provider `elsewhere`.
 pub(crate) fn hub_with_provider(dir: &Path, provider: Arc<ProgramProvider>) -> Hub {
     let mut hub = hub_provided_by(dir, local(dir), vec![described()]);
-    hub.providers.add("elsewhere".into(), provider);
+    Arc::make_mut(hub.providers.get_mut()).add("elsewhere".into(), provider);
     hub
 }
 
@@ -300,12 +300,15 @@ pub(crate) fn hub_without_account(dir: &Path, api: String, timers: &Timers) -> A
 
 /// Connects ada's account as connecting it would, without asking GitHub whose it is.
 pub(crate) fn reading_as_ada(hub: &Hub) {
-    let asked = GithubAccountConnect { token: protocol::model::GithubToken::new("a-token"), id: None };
+    connect_github(hub, 7, "ada", "a-token");
+}
+
+pub(crate) fn connect_github(hub: &Hub, id: u64, name: &str, token: &str) -> protocol::model::GithubAccountId {
+    let asked = GithubAccountConnect { token: protocol::model::GithubToken::new(token), id: None };
     let connect = Connect::new(asked, crate::store::now_ms()).unwrap();
-    let user = protocol::model::GithubUser { id: protocol::model::GithubUserId::new(7), name: "ada".into() };
+    let user = protocol::model::GithubUser { id: protocol::model::GithubUserId::new(id), name: name.into() };
     let owner = github::TokenOwner { user, profile: github::GithubProfile::default(), ends_at_ms: None };
-    let account = hub.github_logins.connect(&connect, &owner).unwrap().account.id;
-    crate::github_logins::tests::heard(&hub.github_logins, &account, &owner, crate::store::now_ms());
+    hub.github_logins.connected(&connect, &owner).unwrap().account.id
 }
 
 /// A stand-in for GitHub answering from the pull requests a test sets, and a hub reading it as [`hub_reading_github`]

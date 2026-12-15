@@ -60,6 +60,63 @@ pub(in crate::app) fn pick(
     })
 }
 
+fn in_window(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+    run: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App),
+) {
+    cx.update(|cx| window.update(cx, |_, window, cx| run(window, cx)).unwrap());
+}
+
+#[gpui_kit::test]
+fn back_leaves_settings_on_every_hub(cx: &mut TestAppContext) {
+    let (_dir, window, host) = host(cx);
+    let local = cx.read(|cx| host.read(cx).active());
+    in_window(window, cx, |window, cx| {
+        local.update(cx, |view, cx| view.open_settings(window, cx));
+    });
+    let other = pick(Some(remote("other")), window, &host, cx);
+    in_window(window, cx, |window, cx| {
+        assert!(other.read(cx).settings_open());
+        assert!(other.read(cx).settings_focus.is_focused(window));
+        other.update(cx, |view, cx| view.close_settings(window, cx));
+        assert!(!other.read(cx).settings_open());
+        assert!(other.read(cx).focus.is_focused(window));
+    });
+    let back = pick(None, window, &host, cx);
+    in_window(window, cx, |window, cx| {
+        assert_eq!(back.entity_id(), local.entity_id());
+        assert!(!back.read(cx).settings_open());
+        assert!(back.read(cx).focus.is_focused(window));
+    });
+}
+
+#[gpui_kit::test]
+fn switching_in_settings_keeps_each_hubs_page_until_back(cx: &mut TestAppContext) {
+    use crate::settings::PageId;
+
+    let (_dir, window, host) = host(cx);
+    let local = cx.read(|cx| host.read(cx).active());
+    in_window(window, cx, |window, cx| {
+        local.update(cx, |view, cx| view.open_settings_at(Some(PageId::Git), window, cx));
+    });
+    let other = pick(Some(remote("other")), window, &host, cx);
+    cx.update(|cx| {
+        other.update(cx, |view, cx| {
+            assert!(view.settings_page(cx).unwrap().read(cx).is_none());
+        });
+    });
+    let back = pick(None, window, &host, cx);
+    in_window(window, cx, |window, cx| {
+        back.update(cx, |view, cx| {
+            assert_eq!(*view.settings_page(cx).unwrap().read(cx), Some(PageId::Git));
+            view.close_settings(window, cx);
+            view.open_settings(window, cx);
+            assert!(view.settings_page(cx).unwrap().read(cx).is_none());
+        });
+    });
+}
+
 #[gpui_kit::test]
 fn re_pairing_reuses_the_view_and_replaces_what_it_dials(cx: &mut TestAppContext) {
     let (_dir, window, host) = host(cx);

@@ -31,7 +31,7 @@ impl Hub {
         self: &Arc<Self>,
         asked: protocol::client::machines::StartImageSetup,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        let provider = self.provider(&asked.provider)?;
+        let provider = self.project_provider(&asked.project, &asked.provider)?;
         provider.environment().await.map_err(|e| crate::error::provider_failed(&e))?;
         if !provider.capabilities().has(protocol::provider::Feature::BaseImages) {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "This provider has no base images."));

@@ -8,7 +8,7 @@ use super::{Drawing, words};
 
 type Act = fn(&mut Kept, &GithubAccount, &str, bool, &mut Window, &mut Context<Kept>);
 
-pub(super) fn menu(drawing: &Drawing<'_>, account: &GithubAccount, works: bool, cx: &App) -> AnyElement {
+pub(super) fn menu(drawing: &Drawing<'_>, account: &GithubAccount, cx: &App) -> AnyElement {
     let name = drawing.records.github_username(account).to_string();
     let default = drawing.is_default(account);
     let (kept, account) = (drawing.kept.clone(), account.clone());
@@ -20,7 +20,6 @@ pub(super) fn menu(drawing: &Drawing<'_>, account: &GithubAccount, works: bool, 
                 kept.update(cx, |kept, cx| act(kept, &account, &name, default, window, cx));
             })
         };
-        let menu = if default { menu } else { menu.row(item("Make default", make_default).off(!works)) };
         let menu = match account.held_login.map(|held| held.how) {
             Some(GithubLoginKind::SignIn) => menu.row(item("Sign in again", sign_in_again)),
             // `gh` renews its own login, so the hub has nothing to renew.
@@ -37,10 +36,6 @@ pub(super) fn menu(drawing: &Drawing<'_>, account: &GithubAccount, works: bool, 
         }
         menu.row(item("Disconnect", disconnect))
     })
-}
-
-fn make_default(kept: &mut Kept, account: &GithubAccount, _: &str, _: bool, _: &mut Window, cx: &mut Context<Kept>) {
-    kept.make_default(account.id.clone(), cx);
 }
 
 fn renew(kept: &mut Kept, account: &GithubAccount, name: &str, _: bool, window: &mut Window, cx: &mut Context<Kept>) {

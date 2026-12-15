@@ -90,7 +90,7 @@ async fn dialed(
         Opening::Started => {
             let ticket = hub.worker_ticket(instance_id, endpoint).await?;
             let workers = hub.worker_builds();
-            provider.start(instance_id, workers, Some(&ticket)).await.map_err(|e| provider_failed(&e))?;
+            provider.start(instance_id, &workers, Some(&ticket)).await.map_err(|e| provider_failed(&e))?;
             provider.starts_or_stops_within()
         }
         Opening::LeftRunning => {
@@ -193,7 +193,7 @@ async fn by_command(
     let before_serving = hub.timers.before_serving;
     let command = match opening {
         Opening::Started => {
-            provider.start(instance_id, hub.worker_builds(), None).await.map_err(|e| provider_failed(&e))?;
+            provider.start(instance_id, &hub.worker_builds(), None).await.map_err(|e| provider_failed(&e))?;
             provider.connect(instance_id).await.map_err(|e| provider_failed(&e))
         }
         Opening::LeftRunning => match tokio::time::timeout(before_serving, provider.connect(instance_id)).await {

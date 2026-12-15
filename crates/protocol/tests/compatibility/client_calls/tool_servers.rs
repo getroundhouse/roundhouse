@@ -50,6 +50,7 @@ fn every_request_about_a_tool_server_keeps_its_form() {
 #[test]
 fn a_projects_record_lists_its_tool_servers_once_each_in_the_order_of_their_ids() {
     let listing = |servers: &[&str]| Project {
+        github_account: None,
         tool_servers: Some(servers.iter().map(|id| (*id).into()).collect()),
         ..protocol::fixtures::project("r")
     };

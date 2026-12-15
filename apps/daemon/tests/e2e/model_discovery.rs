@@ -8,7 +8,7 @@ use crate::support::{TestDaemon, git, known, wait_until};
 #[test]
 fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
-    let mut daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
     daemon.make_through_a_provider();
     let client = daemon.client();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
@@ -140,7 +140,7 @@ pub(super) fn saw_first_turn(workspace: &protocol::model::Workspace, model: &Mod
 #[test]
 fn a_model_list_that_failed_is_answered_once_asked_again_after_the_agent_can_answer() {
     let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
-    let mut daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
+    let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
     daemon.make_through_a_provider();
     let client = daemon.client();
     let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();

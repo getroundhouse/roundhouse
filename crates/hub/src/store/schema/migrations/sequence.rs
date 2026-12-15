@@ -81,4 +81,7 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
         workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
         session_id TEXT UNIQUE NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
     ) WITHOUT ROWID;"),
+    Rust(super::providers::connections),
+    Sql(super::providers::WORKER_LOGINS),
+    Sql("ALTER TABLE projects ADD COLUMN github_account TEXT;"),
 ];

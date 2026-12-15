@@ -95,7 +95,7 @@ impl Hub {
     }
 
     /// Where to find the repository's pull requests. For a project on github.com that isn't linked since no connected
-    /// account can see it, that's the one its address names, while there's a default to read as.
+    /// account can see it, that's the one its address names, while the project has an account to read as.
     fn pull_requests_in(&self, repo: &Repository) -> PullRequestsIn {
         if let Some(now) = self.github_name_of(repo) {
             let found_as = repo.origin.url().and_then(RepoUrl::on_github);
@@ -103,7 +103,7 @@ impl Hub {
         }
         let Linking::NotLinked { repository } = &repo.link else { return PullRequestsIn::Nowhere };
         match self.observation_value::<RepositoryUnlinked>(&repo.id) {
-            Some(Unlinked::NotFound { said }) if self.reads_as().is_ok() => {
+            Some(Unlinked::NotFound { said }) if self.reading_as(Some(&repo.project_id)).is_ok() => {
                 PullRequestsIn::Unseen { repository: repository.clone(), said }
             }
             Some(

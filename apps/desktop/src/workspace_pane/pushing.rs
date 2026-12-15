@@ -38,12 +38,12 @@ pub(super) fn said(reach: &Reach) -> Option<Said> {
         }
         // As git says it as it refuses the push.
         Reach::Blocked { repository, reason } => {
-            let wrong = format!("Agents can't push to {repository}.");
+            let wrong = format!("The project’s GitHub account can't push to {repository}.");
             return Some(Said { wrong, then: sentence(reason), install_at: None });
         }
         Reach::Pushes { .. } | Reach::CouldntTell { .. } | Reach::NotOnGithub | Reach::Unknown => return None,
     };
-    let wrong = format!("Agents can't push to {repository} as {username}, the default GitHub account.");
+    let wrong = format!("Agents can't push to {repository} as {username}, the project’s GitHub account.");
     Some(Said { wrong, then, install_at })
 }
 
@@ -59,7 +59,7 @@ fn refused(
     let owner = repository.owner();
     let Some(InstalledApp { slug, on }) = installation else {
         let then = format!(
-            "{github_says} Choose another default or connect an account that can push there, or ask {owner} to give \
+            "{github_says} Choose another account for this project or connect an account that can push there, or ask {owner} to give \
              {username} access or to approve Roundhouse."
         );
         return (then, None);
@@ -67,12 +67,12 @@ fn refused(
     if !installed_on_owner(repository, on) {
         let then = format!(
             "{github_says} Its app is installed only on {on}, so it can't push to {owner}'s repositories. Choose \
-             another default or connect an account that can push there."
+             another account for this project or connect an account that can push there."
         );
         return (then, None);
     }
     let then = format!(
-        "{github_says} Install the app on {owner} with access to {repository}, choose another default, or connect an \
+        "{github_says} Install the app on {owner} with access to {repository}, choose another account for this project, or connect an \
          account that can push there."
     );
     (then, Some(install_page(Some(slug))))
@@ -87,7 +87,7 @@ fn not_found(
     let owner = repository.owner();
     let Some(InstalledApp { slug, on }) = installation else {
         let then = format!(
-            "{none} Check that it's where origin pushes, choose another default or connect an account that can see \
+            "{none} Check that it's where origin pushes, choose another account for this project or connect an account that can see \
              it, or ask {owner} to give {username} access."
         );
         return (then, None);
@@ -95,13 +95,13 @@ fn not_found(
     if !installed_on_owner(repository, on) {
         let then = format!(
             "{none} Its app is installed only on {on}, so it can't see {owner}'s private repositories. Check that \
-             it's where origin pushes, choose another default, or connect an account that can see it."
+             it's where origin pushes, choose another account for this project, or connect an account that can see it."
         );
         return (then, None);
     }
     let then = format!(
         "{none} Check that it's where origin pushes, install the app on {owner} with access to it, choose another \
-         default, or connect an account that can see it."
+         account for this project, or connect an account that can see it."
     );
     (then, Some(install_page(Some(slug))))
 }
@@ -109,12 +109,12 @@ fn not_found(
 fn token_refused(installation: Option<&InstalledApp>) -> ToDo {
     let Some(InstalledApp { slug, on }) = installation else {
         let then = "GitHub doesn't take its token, as when it has been revoked there. Connect it again or sign in with \
-                    GitHub again, or choose another default.";
+                    GitHub again, or choose another account for this project.";
         return (then.to_string(), None);
     };
     let then = format!(
         "GitHub doesn't take its token, as when the app has been uninstalled from {on}. Install it there again and \
-         connect it again, or choose another default."
+         connect it again, or choose another account for this project."
     );
     (then, Some(install_page(Some(slug))))
 }

@@ -86,7 +86,7 @@ impl<'a> GithubHandle<'a> {
     /// Chooses the default GitHub account as a client does, so its login needs to work now, and the hub works out what
     /// workers are sent.
     pub fn set_default(&self, account: &GithubAccountId) -> HubSettings {
-        self.0.ask(GithubAccountSetDefault { account: Some(account.clone()) }).unwrap()
+        self.0.ask(GithubAccountSetDefault { apply_to: Vec::new(), account: Some(account.clone()) }).unwrap()
     }
 
     pub fn set_settings(&self, settings: &GithubSettings) -> HubSettings {

@@ -13,7 +13,7 @@ use providers::{
     WorkerLiveness, WorkerReach,
 };
 use tokio::io::DuplexStream;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 use crate::handle::{WorkerConfig, WorkerHandle};
 use crate::serve::serve_stream;
@@ -98,6 +98,7 @@ pub struct ProviderAsked {
     creates: AtomicUsize,
     destroys: AtomicUsize,
     fail_environment: AtomicBool,
+    pause: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     fail_destroy: AtomicBool,
     fail_list: AtomicBool,
     copy_error: Mutex<Option<ApiError>>,
@@ -105,6 +106,7 @@ pub struct ProviderAsked {
     state_answer: Mutex<Option<WorkerLiveness>>,
     on_destroy: Mutex<Option<DestroyHook>>,
     made: Mutex<Vec<(InstanceId, Option<InstanceId>)>>,
+    sizes: Mutex<Vec<Option<Size>>>,
     base_images: Mutex<Vec<InstanceId>>,
 }
 
@@ -121,6 +123,10 @@ impl ProviderAsked {
         self.destroys.load(Ordering::SeqCst)
     }
 
+    pub fn sizes(&self) -> Vec<Option<Size>> {
+        self.sizes.lock().clone()
+    }
+
     /// Each instance it was asked to make, in order, with the base image it's a copy of.
     pub fn instances_made(&self) -> Vec<(InstanceId, Option<InstanceId>)> {
         self.made.lock().clone()
@@ -129,6 +135,14 @@ impl ProviderAsked {
     /// Each instance it was asked to keep as a base image, in order.
     pub fn base_images_made(&self) -> Vec<InstanceId> {
         self.base_images.lock().clone()
+    }
+
+    /// The next environment request signals its arrival, then waits for the sender to release it.
+    pub fn pause_environment(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+        let (arrive, arrived) = oneshot::channel();
+        let (resume, resumed) = oneshot::channel();
+        *self.pause.lock() = Some((arrive, resumed));
+        (arrived, resume)
     }
 
     pub fn fail_environment_reads(&self) {
@@ -164,7 +178,7 @@ impl ProviderAsked {
 /// half through [`ConnectWorker`], exercising the hub's real `Provider`, `WorkerDial`, `WorkerLink::open`, `Hello`,
 /// and JSON-lines framing paths with zero OS processes or sockets.
 pub struct InMemoryProvider {
-    name: &'static str,
+    name: String,
     reach: WorkerReach,
     environment: WorkerEnvironment,
     connect: ConnectWorker,
@@ -175,9 +189,9 @@ pub struct InMemoryProvider {
 }
 
 impl InMemoryProvider {
-    pub fn new(name: &'static str, reach: WorkerReach, connect: ConnectWorker, registry: WorkerRegistry) -> Self {
+    pub fn new(name: &str, reach: WorkerReach, connect: ConnectWorker, registry: WorkerRegistry) -> Self {
         Self {
-            name,
+            name: name.to_string(),
             reach,
             environment: WorkerEnvironment::HUB_MACHINE,
             connect,
@@ -217,11 +231,22 @@ impl Drop for MarkEndedOnDrop {
 #[async_trait]
 impl Provider for InMemoryProvider {
     fn name(&self) -> &str {
-        self.name
+        &self.name
+    }
+
+    async fn info(&self) -> Option<protocol::provider::ProviderInfo> {
+        use protocol::provider::{ProviderDetail, ProviderInfo};
+        self.keeps_base_images.then(|| ProviderInfo {
+            first: ProviderDetail { label: "Host".into(), value: "Build Studio".into() },
+            second: None,
+        })
     }
 
     fn capabilities(&self) -> Capabilities {
         let mut features = vec![Feature::FilesystemSurvivesStop];
+        if self.name() != "local" {
+            features.push(Feature::ProjectGithub);
+        }
         if self.keeps_base_images {
             features.extend([Feature::BaseImages, Feature::Sizes]);
         }
@@ -229,6 +254,11 @@ impl Provider for InMemoryProvider {
     }
 
     async fn environment(&self) -> Result<WorkerEnvironment, ProviderError> {
+        let pause = self.asked.pause.lock().take();
+        if let Some((arrive, resumed)) = pause {
+            let _ = arrive.send(());
+            let _ = resumed.await;
+        }
         if self.asked.fail_environment.load(Ordering::SeqCst) {
             return Err(ProviderError::io("environment", std::io::Error::other("provider unavailable")));
         }
@@ -243,7 +273,7 @@ impl Provider for InMemoryProvider {
         &self,
         instance_id: &InstanceId,
         from: Option<&InstanceId>,
-        _size: Option<Size>,
+        size: Option<Size>,
     ) -> Result<(), ProviderError> {
         let mut instances = self.instances.lock();
         if let Some(image) = from {
@@ -258,6 +288,7 @@ impl Provider for InMemoryProvider {
             }
         }
         self.asked.creates.fetch_add(1, Ordering::SeqCst);
+        self.asked.sizes.lock().push(size);
         self.asked.made.lock().push((instance_id.clone(), from.cloned()));
         instances.insert(instance_id.clone(), running(instance_id));
         Ok(())

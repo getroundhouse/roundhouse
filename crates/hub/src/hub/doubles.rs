@@ -47,6 +47,7 @@ pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
         keeps_workers: true,
         timers: Timers::FOR_TESTS,
         provider: Arc::new(provider),
+        create_provider: None,
         extra_providers: Vec::new(),
         github: GithubConfig::at(NO_GITHUB.to_string()),
         gh: Arc::new(GhSays { taken_out: GhRead::NotInstalled, as_agents: GhRead::NotInstalled }),

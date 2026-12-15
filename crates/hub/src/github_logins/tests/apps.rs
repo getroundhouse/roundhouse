@@ -130,7 +130,7 @@ fn a_default_installation_whose_app_has_no_record_blocks() {
     logins.check(2000).unwrap();
 
     let reason = reason(sent(&logins));
-    let why = "no record of the app its default GitHub account, ada-roundhouse[bot], is an installation of";
+    let why = "no record of the app the GitHub account, ada-roundhouse[bot], is an installation of";
     assert!(reason.contains(why), "{reason}");
 }
 
@@ -153,9 +153,7 @@ fn an_installation_github_no_longer_lists_is_forgotten_and_a_default_that_was_it
     assert_eq!(files_in(dir.path()).len(), 1, "only the app's key is left");
     let reason = reason(sent(&logins));
     assert!(
-        reason.contains(
-            "ada-roundhouse[bot], the default account, installed on adalabs, was disconnected, or the app uninstalled"
-        ),
+        reason.contains("ada-roundhouse[bot], installed on adalabs, was disconnected, or the app uninstalled"),
         "{reason}"
     );
 }

@@ -14,12 +14,13 @@ pub(super) fn heading(
     cx: &App,
 ) -> Div {
     let name = h_flex().gap(look::Space::Small).child(div().emphasis().child(name.into())).children(badge);
-    let said = v_flex()
-        .flex_1()
-        .min_w_0()
-        .gap(look::Space::XSmall)
-        .child(name)
-        .child(div().typeset(look::Type::Body, window).text_color(look::colors(cx).text_muted).child(says.into()));
+    let said = v_flex().flex_1().min_w_0().gap(look::Space::XSmall).child(name).child(
+        div()
+            .max_w(super::layout::HELP)
+            .typeset(look::Type::Detail, window)
+            .text_color(look::colors(cx).text_muted)
+            .child(says.into()),
+    );
     h_flex().items_end().justify_between().gap(look::Space::XLarge).pb(look::Space::Medium).child(said).children(action)
 }
 

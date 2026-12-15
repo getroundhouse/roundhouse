@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use github::{BRANCHES_A_QUERY, Unread};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{PullRequestFound, Workspace};
+use protocol::model::{GithubToken, PullRequestFound, Workspace};
 use tokio::time::Instant;
 use tracing::debug;
 
@@ -79,7 +79,7 @@ impl Hub {
         let listed_at = Instant::now();
         let mut by_token: Vec<(ReadsAs, Vec<Workspace>)> = Vec::new();
         for workspace in self.to_read_in_turn().await {
-            let Ok(reads_as) = self.reads_as() else {
+            let Ok((reads_as, _)) = self.reading_as(Some(&workspace.project_id)) else {
                 // So it doesn't come up again at once, ahead of the rest.
                 self.pull_requests.wait_longer(&workspace.id);
                 self.github_read_ended(&workspace.id, ReadWent::HeldBack, Heard::Nothing);
@@ -135,10 +135,35 @@ impl Hub {
         }
     }
 
+    /// A project's account may have changed while the batch waited for its turn. Leave those workspaces for
+    /// a batch on their new account.
+    fn still_read_as(&self, reads_as: &ReadsAs, workspaces: &mut Vec<Workspace>) -> Option<GithubToken> {
+        let mut token = None;
+        workspaces.retain(|workspace| {
+            if let Ok((current, login)) = self.reading_as(Some(&workspace.project_id))
+                && &current == reads_as
+            {
+                token = Some(login);
+                return true;
+            }
+            self.github_read_ended(&workspace.id, ReadWent::HeldBack, Heard::Nothing);
+            false
+        });
+        token
+    }
+
     /// Records what each read found, but for one whose read someone asked for has begun since, which records what it
     /// found.
-    async fn read_own_in_turn(self: &Arc<Self>, reads_as: &ReadsAs, workspaces: Vec<Workspace>, listed_at: Instant) {
-        let token = self.asking(workspaces.clone()).await.first_asked().map(|_| self.token_of(reads_as));
+    async fn read_own_in_turn(
+        self: &Arc<Self>,
+        reads_as: &ReadsAs,
+        mut workspaces: Vec<Workspace>,
+        listed_at: Instant,
+    ) {
+        let mut token = self.still_read_as(reads_as, &mut workspaces);
+        if self.asking(workspaces.clone()).await.first_asked().is_none() {
+            token = None;
+        }
         let reading = self.turns_of(workspaces, listed_at).await;
         let read_at = Instant::now();
         let last: HashMap<_, _> = {
@@ -153,31 +178,31 @@ impl Hub {
         };
         let asking = self.asking(reading.iter().map(|(_, workspace, _)| workspace.clone()).collect()).await;
         let read = match token {
-            Some(Ok(token)) => {
-                let read = self.read_own(&token, asking, Asked::InTurn).await;
+            Some(token) => {
+                let read = self.read_own(reads_as, &token, asking, Asked::InTurn).await;
                 self.github_said(reads_as, read.rate_limit);
                 read.found
-            }
-            Some(Err(e)) => {
-                debug!(
-                    name: "pull_requests.no_token",
-                    %reads_as,
-                    error = e.message,
-                    "No token to read workspaces' pull requests with"
-                );
-                asking.failed(&e)
             }
             // One pushed since it was listed waits for the next read, rather than this one fetching a token while it
             // holds every workspace's turn.
             None => asking.settled(),
         };
+        let reads_as = reads_as.clone();
         let mut found: HashMap<_, _> = read.into_iter().collect();
         let hub = self.clone();
         jobs::uncut(async move {
             for (known, workspace, held) in reading {
                 let answer = found.remove(&workspace.id).unwrap_or_else(|| WorkspaceRead::unread(couldnt_read()));
                 let last = last.get(&workspace.id).copied().flatten();
-                let taking = Taking { workspace, known, last, read_at, asked: Asked::InTurn, _held: held };
+                let taking = Taking {
+                    workspace,
+                    known,
+                    last,
+                    read_at,
+                    asked: Asked::InTurn,
+                    reads_as: Some(reads_as.clone()),
+                    _held: held,
+                };
                 if let Err(e) = hub.clone().take_answer(taking, answer).await {
                     debug!(
                         name: "pull_requests.unrecorded",

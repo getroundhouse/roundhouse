@@ -12,6 +12,7 @@ fn subagent(rev: u64) -> Subagent {
 /// Each with the key and revision it's of.
 fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
     let provider = ConfiguredProvider {
+        settings: None,
         kind: None,
         name: "cloud".into(),
         is_default: true,

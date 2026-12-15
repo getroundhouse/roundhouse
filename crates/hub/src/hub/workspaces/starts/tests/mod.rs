@@ -5,4 +5,5 @@ mod asked;
 mod carried_on;
 mod files;
 mod letting_go;
+mod providers;
 mod starting;

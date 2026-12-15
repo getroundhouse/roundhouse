@@ -59,6 +59,7 @@ fn the_pull_request_showing_is_what_the_hub_last_read(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_repository_github_doesnt_show_has_a_bar_that_says_so_and_opens_git(cx: &mut TestAppContext) {
     let unseen = RepositoryUnseen {
+        account: None,
         repository: GithubRepositoryName::named("railworks/roundhouse"),
         username: "ada".into(),
         login: GithubLoginKind::Gh,

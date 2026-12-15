@@ -29,7 +29,7 @@ fn app(id: &PageId) -> bool {
 
 fn project(id: &PageId) -> Option<&protocol::model::ProjectId> {
     match id {
-        PageId::Machines(id) | PageId::Project(id) => Some(id),
+        PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) => Some(id),
         _ => None,
     }
 }
@@ -152,8 +152,9 @@ pub(super) fn secondary(
             return None;
         }
         let (label, icon, id) = match &p.id {
-            PageId::Project(_) => ("Repositories".into(), Lucide::GitBranch, "project-repositories".into()),
-            PageId::Machines(_) => ("Machine providers".into(), Lucide::Cpu, "project-providers".into()),
+            PageId::ProjectGeneral(_) => ("General".into(), Lucide::Settings2, "project-general".into()),
+            PageId::Repositories(_) => ("Repositories".into(), Lucide::GitBranch, "project-repositories".into()),
+            PageId::Machines(_) => ("Machines".into(), Lucide::Cpu, "project-providers".into()),
             _ => (p.name.clone(), p.icon, p.id.row_id()),
         };
         Some(row(&p.id, id, icon, label, p.id == page.id, chosen, window))

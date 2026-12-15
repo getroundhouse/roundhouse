@@ -112,7 +112,7 @@ impl ProgramProvider {
             _ = shut.wait_for(|shut| *shut) => return Err(shutting_down()),
         };
         let outcome = answer?.ok_or_else(|| failed(exited()))?;
-        let HelloReply { protocol_version, provider: called, build, capabilities, environment } = match outcome {
+        let HelloReply { info, protocol_version, provider: called, build, capabilities, environment } = match outcome {
             ProviderOutcome::Response(response) => HelloReply::read(response).map_err(|other| unexpected(&other))?,
             // Not with the provider's own code, which would read as the answer to whatever needed the hello.
             ProviderOutcome::Error(e) => return Err(failed(io::Error::other(e.message))),
@@ -123,7 +123,8 @@ impl ProgramProvider {
             return Err(failed(io::Error::other(chose)));
         }
         info!(name: "provider.said_hello", provider = self.name, called, build, "A provider's program said hello");
-        connection.connected(reporting, ProviderDeclaration { capabilities, environment });
+        connection
+            .connected(reporting, ProviderDeclaration { info: info.map(|info| *info), capabilities, environment });
         *current = Some(connection.clone());
         Ok(connection)
     }

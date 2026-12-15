@@ -11,6 +11,25 @@ use crate::gallery::screens::FOCUS;
 use crate::gallery::steps::Step;
 
 impl Driver {
+    pub(super) fn open_provider(&mut self, label: &str) {
+        let id = self.cx.update(|cx| {
+            let providers = self.view.read(cx).records().providers();
+            providers.iter().find(|p| p.label() == label).expect("the gallery provider").name.clone()
+        });
+        self.click(format!("provider-{id}"));
+    }
+
+    pub(super) fn open_build_actions(&mut self) {
+        let hub = self.live_hub.as_ref().expect("a screen on a hub");
+        let projects = hub.projects();
+        let image = projects[0]
+            .images
+            .iter()
+            .find(|b| b.state == protocol::model::ImageState::Available)
+            .expect("a previous image");
+        self.click(format!("build-actions-{}", image.id));
+    }
+
     /// Finds in the chat showing, or in the file's lines or a diff's while the file tab shows them.
     pub(super) fn find_text(&mut self, query: &str) {
         let find = Box::new(desktop::Find);
