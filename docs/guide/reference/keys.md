@@ -2,6 +2,15 @@
 
 The app's keyboard shortcuts. They're written as a Mac's. On Windows and Linux, `Ctrl` takes the place of `Cmd`, so `Cmd-N` is `Ctrl-N` there.
 
+## Hubs
+
+Use `Ctrl` on a Mac and `Alt` on Windows and Linux. In a terminal these keys go to its program.
+
+| Key | Action |
+|---|---|
+| `Ctrl-Backtick`, `Ctrl-Shift-Backtick` | Next or previous hub in the [hub switcher](../guides/connect-another-hub.md), wrapping around |
+| `Ctrl-1` through `Ctrl-9`, then `Ctrl-0` | Choose a hub by position. This machine is first and `0` chooses the tenth hub |
+
 ## Workspaces
 
 | Key | Action |
