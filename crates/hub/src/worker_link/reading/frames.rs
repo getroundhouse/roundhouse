@@ -1,11 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use protocol::client::{ApiError, ErrorCode, Outcome, error_chain};
 use protocol::frame;
 use protocol::model::{InstanceId, RunId, SessionId, WorkspaceId};
-use protocol::worker::{AskAnswer, AskId, WorkerAsk, WorkerFrame};
+use protocol::tail::Tail;
+use protocol::worker::{AskAnswer, AskId, RunningAgent, WorkerAsk, WorkerFrame};
 use providers::Provider;
 use tracing::{Instrument as _, debug, error_span, info, warn};
 
@@ -201,7 +202,31 @@ async fn connection_ended(
     link.closed.send_replace(true);
 }
 
-pub(in super::super) async fn route(hub: &Arc<Hub>, link: &WorkerLink, frame: WorkerFrame) {
+impl WorkerLink {
+    pub(crate) async fn release(&self, hub: &Arc<Hub>, running: &[RunningAgent]) {
+        let mut held = self.held.lock().await;
+        let Some(frames) = held.take() else { return };
+        // Before answering which agents are running, the worker sends only nonempty tails. A message may have
+        // ended while disconnected, so replace each missing tail with an empty one before any new deltas.
+        let sent: HashSet<_> = frames
+            .iter()
+            .filter_map(|frame| {
+                let WorkerFrame::AgentTail { session_id, run, .. } = frame else { return None };
+                Some((session_id, *run))
+            })
+            .collect();
+        for agent in running {
+            if !sent.contains(&(&agent.session_id, agent.run)) {
+                hub.route(&agent.session_id, Item::Tail { run: agent.run, tail: Tail::default() }).await;
+            }
+        }
+        for frame in frames {
+            route(hub, self, frame).await;
+        }
+    }
+}
+
+async fn route(hub: &Arc<Hub>, link: &WorkerLink, frame: WorkerFrame) {
     let (session_id, item, seq) = match frame {
         // Taken where they're read.
         WorkerFrame::Reply { .. }

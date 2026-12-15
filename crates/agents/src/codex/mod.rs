@@ -15,6 +15,7 @@ mod one_off;
 mod rpc;
 mod running;
 mod state;
+mod streaming;
 mod subagents;
 mod supervise;
 mod tasks;

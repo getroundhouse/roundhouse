@@ -233,7 +233,7 @@ impl Hub {
             let claims = Some(agent.claims());
             self.carry_on_session(&agent.session_id, link.id, agent.run, take(&agent.session_id), claims).await;
         }
-        link.release(self).await;
+        link.release(self, &running).await;
         self.take_up_lines(&running).await;
         let terminals = self.carry_on_terminals(workspace_id, &link).await;
         // After what its worker said, so an agent that said it exited isn't said to have gone twice.
