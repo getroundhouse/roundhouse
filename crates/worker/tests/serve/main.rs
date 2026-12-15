@@ -386,5 +386,5 @@ async fn an_agent_handed_a_token_starts_only_while_the_tools_are_served() {
     assert_ne!(served, "", "started with a --mcp-config");
     assert_eq!(tokenless, "", "started without a --mcp-config");
     assert_eq!(told, told_without);
-    assert!(told_without.contains("When Roundhouse serves you tools"), "{told_without}");
+    assert!(told_without.contains("`roundhouse` tools"), "{told_without}");
 }
