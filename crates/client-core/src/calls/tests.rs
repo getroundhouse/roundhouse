@@ -247,3 +247,27 @@ fn an_image_reads_as_what_it_was_made_from() {
     assert_eq!(typed::output(&image(Some("A signal at caution"))), "A signal at caution");
     assert_eq!(typed::output(&image(None)), "");
 }
+
+#[test]
+fn only_successful_roundhouse_changes_get_a_past_tense_line() {
+    use super::Action;
+    use crate::follows::Subject;
+
+    let action = |server: &str, tool: &str, input, success| {
+        let call = Call::Mcp { server: server.into(), tool: tool.into(), input };
+        Recorded::Typed(&call).directed(success)
+    };
+    let workspace = json!({"workspace":"roundhouse://workspace/parser"});
+    let success = Some("{}");
+    assert_eq!(action("roundhouse", "archive_workspace", workspace.clone(), None), None);
+    assert_eq!(action("another", "archive_workspace", workspace.clone(), success), None);
+    assert_eq!(action("roundhouse", "close_chat", workspace.clone(), success), None);
+    assert_eq!(
+        action("roundhouse", "archive_workspace", workspace, success),
+        Some((Subject::Workspace("parser".into()), Action::Archive))
+    );
+    let mut chat = json!({"chat":"roundhouse://chat/review","title":"Check"});
+    assert_eq!(action("roundhouse", "change_chat", chat.clone(), success).unwrap().1, Action::RenameChat);
+    chat["effort"] = json!("high");
+    assert_eq!(action("roundhouse", "change_chat", chat, success).unwrap().1, Action::ChangeChat);
+}

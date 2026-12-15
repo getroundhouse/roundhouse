@@ -3,7 +3,14 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{AgentControl, Delivery};
 
 use super::{LiveSession, LiveState};
+use crate::hub::Hub;
+use crate::store::operations::{Operation, Pending, Saved};
 use crate::worker_link::WorkerLink;
+
+pub(super) enum StopDelivery {
+    Done,
+    Deferred,
+}
 
 impl LiveState {
     /// Nothing when none is running.
@@ -14,8 +21,25 @@ impl LiveState {
 }
 
 impl LiveSession {
+    pub(crate) async fn cancel(&self, by: protocol::model::StoppedBy) -> Result<(), ApiError> {
+        let (reply, done) = tokio::sync::oneshot::channel();
+        self.command(super::Command::Cancel { by, reply }).await?;
+        done.await.map_err(|_| crate::error::internal("the session has stopped"))?
+    }
+
+    /// Closing the chat already claimed the key. Only confirm once the worker has answered or there's no agent.
+    pub(super) async fn stop_after_close(&self, hub: &Hub) -> Result<(), ApiError> {
+        let delivery = self.handle_stop().await?;
+        let Some(op) = Operation::current() else { return Ok(()) };
+        if matches!(delivery, StopDelivery::Deferred) && self.agent_running() {
+            return Err(ApiError::new(ErrorCode::Worker, Pending::StopAfterClose.message()));
+        }
+        op.confirming(Pending::StopAfterClose).save_control(hub, Saved::Session(self.id.clone())).await?;
+        Ok(())
+    }
+
     /// Its run's claims, or its kind's with none running.
-    pub(super) fn available_claims(&self, hub: &crate::hub::Hub) -> Option<Capabilities> {
+    pub(super) fn available_claims(&self, hub: &Hub) -> Option<Capabilities> {
         self.run_claims().or_else(|| hub.agent(self.agent).ok().map(|kind| kind.capabilities.clone()))
     }
 
@@ -57,10 +81,14 @@ impl LiveSession {
         control: Control,
         claims: &Capabilities,
     ) -> Result<Delivery, ApiError> {
+        link.call(self.checked_control(control, claims)?).await
+    }
+
+    pub(super) fn checked_control(&self, control: Control, claims: &Capabilities) -> Result<AgentControl, ApiError> {
         if !control.allowed(claims) {
             return Err(ApiError::new(ErrorCode::Unsupported, "this run does not offer that operation"));
         }
-        link.call(AgentControl { session_id: self.id.clone(), control }).await
+        Ok(AgentControl { session_id: self.id.clone(), control })
     }
 }
 

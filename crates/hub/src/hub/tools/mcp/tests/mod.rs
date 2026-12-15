@@ -4,6 +4,8 @@ use protocol::mcp::{Answer, CAPABILITIES_KEY, Headers, LEGACY, Reply, Said, TASK
 use super::roundhouse::Tool;
 use super::*;
 mod chats;
+mod control_retries;
+mod controls;
 mod current;
 mod discovery;
 mod legacy;

@@ -373,7 +373,7 @@ impl LiveSession {
         };
         // Past anything in the queue, so a prompt waiting on setup can't outlive this. It's closed whether
         // or not the agent stopped cleanly, so everyone hears that first.
-        let stopped = self.handle_stop().await;
+        let stopped = self.stop_after_close(&hub).await;
         let announced = self.announce(&hub).await;
         hub.after_judging(told).await;
         stopped?;

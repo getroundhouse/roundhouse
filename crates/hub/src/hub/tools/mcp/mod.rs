@@ -2,6 +2,7 @@
 use protocol::mcp::{Called, Code, RpcError, call_of};
 
 mod caller;
+mod controls;
 mod diff_comments;
 mod files;
 mod follows;

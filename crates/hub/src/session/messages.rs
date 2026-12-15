@@ -89,6 +89,7 @@ pub(crate) enum Command {
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
     Cancel {
+        by: protocol::model::StoppedBy,
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
     Compact {

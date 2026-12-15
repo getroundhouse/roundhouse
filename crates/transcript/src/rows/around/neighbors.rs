@@ -265,11 +265,11 @@ impl BlockAround {
             ContentBlock::Call { id, .. } => {
                 let recorded = Recorded::of(block);
                 let reply = Reply::to(log, m, seq, id);
-                let target = recorded.and_then(|call| call.chat_action(reply.result().and_then(Answer::success)));
+                let target = recorded.and_then(|call| call.directed(reply.result().and_then(Answer::success)));
                 directed = match target {
-                    Some((chat, action)) => m
-                        .live_chip(seq, Some(id), &Subject::Chat(chat))
-                        .map(|chip| Directed { chip, kind: DirectedKind::Chat(action) }),
+                    Some((subject, action)) => m
+                        .live_chip(seq, Some(id), &subject)
+                        .map(|chip| Directed { chip, kind: DirectedKind::Action(action) }),
                     None => m.starts.get(id).cloned(),
                 };
                 let hands_off = recorded.is_some_and(|call| call.hands_off());

@@ -5,5 +5,5 @@ mod calls;
 mod delivery;
 mod schemas;
 
-pub(super) use calls::{CHANGE, PROMPT, answer, change, chat_link, prompt, target};
+pub(super) use calls::{CHANGE, PROMPT, answer, change, chat_link, other_chat, prompt, target};
 pub(super) use schemas::definitions;

@@ -128,7 +128,7 @@ mod tests {
         let caller = Caller { hub: &hub, session: &session, link: &link, key: "key".into() };
         let params = json!({"arguments":{"prompt":"Review the parser","follow":true}});
         let (_, brief) = arguments(params.as_object().unwrap(), &workspace.id).unwrap();
-        let operation = Operation { id: [1; 32], input: [2; 32] };
+        let operation = Operation::new([1; 32], [2; 32]);
         let (made, receipt) = create(&caller, workspace.id, brief, None, operation).await.unwrap();
         let id = made.id;
         drop(hub);

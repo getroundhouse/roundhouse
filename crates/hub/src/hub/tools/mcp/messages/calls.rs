@@ -94,16 +94,27 @@ pub(in crate::hub::tools::mcp) fn chat_link(link: &str) -> Result<SessionId, Api
     Ok(chat)
 }
 
-pub(in crate::hub::tools::mcp) async fn target(caller: &Caller<'_>, chat: &SessionId) -> Result<(), ApiError> {
+pub(in crate::hub::tools::mcp) async fn target(
+    caller: &Caller<'_>,
+    chat: &SessionId,
+) -> Result<protocol::model::Session, ApiError> {
+    let session = other_chat(caller, chat).await?;
+    if !session.is_open() {
+        return Err(ApiError::new(ErrorCode::Conflict, "that chat is closed"));
+    }
+    Ok(session)
+}
+
+pub(in crate::hub::tools::mcp) async fn other_chat(
+    caller: &Caller<'_>,
+    chat: &SessionId,
+) -> Result<protocol::model::Session, ApiError> {
     if *chat == caller.session.id {
         return Err(ApiError::new(ErrorCode::Conflict, "choose another chat"));
     }
     let session = caller.hub.target_chat(caller.session, chat.clone()).await?;
-    if !session.is_open() {
-        return Err(ApiError::new(ErrorCode::Conflict, "that chat is closed"));
-    }
     caller.hub.ready_workspace(&session.workspace_id).await?;
-    Ok(())
+    Ok(session)
 }
 
 async fn apply(

@@ -15,7 +15,8 @@ use serde::Serialize;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use crate::store::operations::{Operation, Previous, Saved};
+use crate::hub::Hub;
+use crate::store::operations::{Operation, Pending, Previous, Saved};
 
 type Digest = [u8; 32];
 type Answer<R> = Result<R, ApiError>;
@@ -79,7 +80,30 @@ pub(crate) fn policy<'a>(
     Ok(Retry::Keyed { method, key: id.as_str(), scope })
 }
 
-impl crate::hub::Hub {
+impl Pending {
+    pub(crate) fn message(self) -> &'static str {
+        match self {
+            Self::Control => "The hub cannot confirm the outcome. Check the current state before making another call.",
+            Self::StopAfterClose => {
+                "The chat closed and its draft was cleared. The hub cannot confirm that its agent stopped."
+            }
+        }
+    }
+}
+
+impl Operation {
+    /// Claim the key before a worker can act. A retry must never change a later turn or undo a later edit.
+    pub(crate) async fn begin_control(self, hub: &Hub) -> Result<Self, ApiError> {
+        self.save_control(hub, Saved::Unconfirmed(Pending::Control)).await?;
+        Ok(self.confirming(Pending::Control))
+    }
+
+    pub(crate) async fn save_control(self, hub: &Hub, saved: Saved) -> Result<Saved, ApiError> {
+        self.run(hub.committing(move |store| store.save_control(saved))).await
+    }
+}
+
+impl Hub {
     pub(crate) async fn recorded(&self, operation: Operation) -> Result<Option<Saved>, ApiError> {
         match self.blocking(move |store| store.previous(operation)).await? {
             Previous::New => Ok(None),
@@ -185,7 +209,7 @@ impl<R: Clone> Attempt<'_, R> {
     /// A waiter shares the first attempt's lookup as well as its execution.
     pub(crate) fn operation(&self) -> Option<Operation> {
         match self {
-            Self::First(first) => Some(Operation { id: first.id?, input: first.input }),
+            Self::First(first) => Some(Operation::new(first.id?, first.input)),
             Self::Again(_) => None,
         }
     }

@@ -36,23 +36,6 @@ pub enum ToolCall<'a> {
     Typed(&'a protocol::capability::calls::Call),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChatAction {
-    Message,
-    Follow,
-    Unfollow,
-}
-
-impl ChatAction {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Message => "Message",
-            Self::Follow => "Following",
-            Self::Unfollow => "Stopped following",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub enum Recorded<'a> {
     Typed(&'a Call),
@@ -75,27 +58,6 @@ impl<'a> Recorded<'a> {
             | Asks::Server(_)
             | Asks::Unknown => None,
         }
-    }
-
-    /// A stop names the follow by ID. Its successful answer identifies the chat even after
-    /// the live follow has gone away.
-    pub fn chat_action(&self, answer: Option<&str>) -> Option<(protocol::model::SessionId, ChatAction)> {
-        let Self::Typed(Call::Mcp { server, tool, input }) = *self else { return None };
-        if server.as_str() != protocol::worker::TOOLS_SERVER {
-            return None;
-        }
-        let result;
-        let (record, action) = match tool.as_str() {
-            "prompt_chat" => (input, ChatAction::Message),
-            "follow_chat" => (input, ChatAction::Follow),
-            "stop_following" => {
-                result = serde_json::from_str(answer?).ok()?;
-                (&result, ChatAction::Unfollow)
-            }
-            _ => return None,
-        };
-        let protocol::link::Link::Session(chat) = record.get("chat")?.as_str()?.parse().ok()? else { return None };
-        Some((chat, action))
     }
 
     pub fn hands_off(&self) -> bool {

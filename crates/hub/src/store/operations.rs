@@ -14,8 +14,17 @@ columns! {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Operation {
-    pub(crate) id: [u8; 32],
-    pub(crate) input: [u8; 32],
+    id: [u8; 32],
+    input: [u8; 32],
+    confirming: Option<Pending>,
+}
+
+/// What a retry can safely say while part of an operation is outside the database.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Pending {
+    Control,
+    StopAfterClose,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -23,6 +32,8 @@ pub(crate) struct Operation {
 pub(crate) enum Saved {
     Comment(CommentId),
     Deleted,
+    Unconfirmed(Pending),
+    NeedsForce(String),
     Project(ProjectId),
     Added(ProjectId),
     Workspace(WorkspaceId),
@@ -49,6 +60,15 @@ tokio::task_local! {
 }
 
 impl Operation {
+    pub(crate) fn new(id: [u8; 32], input: [u8; 32]) -> Self {
+        Self { id, input, confirming: None }
+    }
+
+    /// The next commit can only finish the receipt saved before asking the worker.
+    pub(crate) fn confirming(self, pending: Pending) -> Self {
+        Self { confirming: Some(pending), ..self }
+    }
+
     pub(crate) fn current() -> Option<Self> {
         CURRENT.try_with(|op| *op).ok()
     }
@@ -97,14 +117,35 @@ impl Store {
         }
     }
 
-    /// Only the transaction that makes the change calls this. A failed insert rolls the change back.
+    /// For a step with no other database change to commit with the receipt.
+    pub(crate) fn save_control(&self, saved: Saved) -> Result<Saved, StoreError> {
+        let mut conn = lock(&self.writer);
+        self.commit_rpc(conn.transaction()?, || saved.clone())?;
+        Ok(saved)
+    }
+
+    /// Only the transaction that makes the change calls this. A failed insert or confirmation rolls it back.
     pub(super) fn commit_rpc(&self, tx: Transaction<'_>, saved: impl FnOnce() -> Saved) -> Result<(), StoreError> {
         if let Some(op) = Operation::current() {
-            tx.execute("DELETE FROM rpc_operations WHERE completed_at_ms <= ?", [self.cutoff()])?;
-            tx.execute(
-                "INSERT INTO rpc_operations (id, input, result, completed_at_ms) VALUES (?1, ?2, ?3, ?4)",
-                params![op.id, op.input, serde_json::to_string(&saved())?, self.clock.now_ms()],
-            )?;
+            let result = serde_json::to_string(&saved())?;
+            let now = self.clock.now_ms();
+            if let Some(pending) = op.confirming {
+                let previous = serde_json::to_string(&Saved::Unconfirmed(pending))?;
+                let changed = tx.execute(
+                    "UPDATE rpc_operations SET result = ?3, completed_at_ms = ?4
+                     WHERE id = ?1 AND input = ?2 AND result = ?5",
+                    params![op.id, op.input, result, now, previous],
+                )?;
+                if changed == 0 {
+                    return Err(rusqlite::Error::QueryReturnedNoRows.into());
+                }
+            } else {
+                tx.execute("DELETE FROM rpc_operations WHERE completed_at_ms <= ?", [self.cutoff()])?;
+                tx.execute(
+                    "INSERT INTO rpc_operations (id, input, result, completed_at_ms) VALUES (?1, ?2, ?3, ?4)",
+                    params![op.id, op.input, result, now],
+                )?;
+            }
         }
         Ok(tx.commit()?)
     }
@@ -122,7 +163,7 @@ mod tests {
         let mut store = store_with_session(dir.path());
         let clock = Clock::fixed(1);
         store.clock = clock.clone();
-        let op = Operation { id: [1; 32], input: [2; 32] };
+        let op = Operation::new([1; 32], [2; 32]);
         let project = "r".into();
         let change = |name| CURRENT.sync_scope(op, || store.rename_project(&project, name));
         change("first").unwrap();
@@ -137,10 +178,38 @@ mod tests {
     }
 
     #[test]
+    fn only_the_matching_confirmation_can_commit_a_live_edit_once() {
+        use protocol::capability::settings::{Effort, Settings};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = store_with_session(dir.path());
+        let id = "s".into();
+        let op = Operation::new([1; 32], [2; 32]);
+        let begin = || CURRENT.sync_scope(op, || store.save_control(Saved::Unconfirmed(Pending::Control)));
+        let change = |operation, effort| {
+            let settings = Settings { effort: Some(effort), ..Settings::default() };
+            CURRENT.sync_scope(operation, || store.set_session_settings(&id, &settings, None))
+        };
+        let read = || store.get_session(&id).unwrap().session.effort;
+        let before = read();
+        begin().unwrap();
+        assert!(begin().is_err());
+        let different = Operation::new([1; 32], [3; 32]);
+        assert!(change(different.confirming(Pending::Control), Effort::Low).is_err());
+        assert!(change(op.confirming(Pending::StopAfterClose), Effort::Low).is_err());
+        assert_eq!(read(), before);
+        let confirming = op.confirming(Pending::Control);
+        change(confirming, Effort::High).unwrap();
+        assert!(matches!(store.previous(op).unwrap(), Previous::Same(Saved::Session(chat)) if chat == id));
+        assert!(change(confirming, Effort::Low).is_err());
+        assert_eq!(read(), Effort::High);
+    }
+
+    #[test]
     fn the_receipt_for_a_workspace_waits_until_it_is_ready() {
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_session(dir.path());
-        let op = Operation { id: [3; 32], input: [4; 32] };
+        let op = Operation::new([3; 32], [4; 32]);
         let mut workspace = protocol::fixtures::workspace("birch");
         workspace.status = protocol::model::WorkspaceStatus::Creating;
         let placement = crate::store::WorkspacePlacement::local_checkout("/repo");

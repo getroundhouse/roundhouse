@@ -27,7 +27,9 @@ pub use web::{Fetch, Link, Results, WebSearch};
 #[cfg(test)]
 mod tests;
 
+mod directed;
 mod recorded;
+pub use directed::Action;
 pub mod typed;
-pub use recorded::{ChatAction, Recorded, ToolCall, count, first_line};
+pub use recorded::{Recorded, ToolCall, count, first_line};
 use recorded::{description, main_input};
