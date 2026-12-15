@@ -153,6 +153,8 @@ What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/i
 
 It needs Rust, through [rustup](https://rustup.rs), which installs the version `rust-toolchain.toml` pins, and [Zig](https://ziglang.org/download/) 0.17 on the PATH, which builds Ghostty's terminal core. Building for x86 needs [nasm](https://www.nasm.us) on the PATH too, which assembles the video decoder's fast paths. On a Mac, `brew install zig nasm` has both. The gallery's screens, which the galleries check the app against, are in [Git LFS](https://git-lfs.com), so install it and run `git lfs install` before cloning, or `git lfs pull` after.
 
+On glibc Linux for ARM64 and x86-64, install Clang and run [`tools/ci/pinned-mold.sh`](tools/ci/pinned-mold.sh) to install mold 3. Put `~/.local/bin` first on your PATH. [The build commands](docs/reference/commands.md) list the other Linux packages.
+
 ```sh
 cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, with your changes
 cargo test                 # The backend, with a fake agent. Runs on Linux too

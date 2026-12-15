@@ -107,6 +107,13 @@ test('only the extra main builds depend on cache history', async () => {
   }
 });
 
+test('a mold update exercises both Linux architectures and the kit', async () => {
+  const { out } = await decide({ eventName: 'pull_request', files: ['tools/ci/pinned-mold.sh'] });
+  assert.equal(out.run, 'true');
+  assert.equal(out.x86, 'true');
+  assert.equal(out.kit, 'true');
+});
+
 test('a merge group with a passing tree needs neither a diff nor the cache history', async () => {
   const { out, calls } = await decide({ eventName: 'merge_group', passed: true });
   assert.equal(out.macos, 'false');

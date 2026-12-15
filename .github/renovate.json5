@@ -456,6 +456,16 @@
   customManagers: [
     {
       customType: 'regex',
+      description: 'Each mold release archive has a different SHA-256, which identifies the architecture to update.',
+      managerFilePatterns: [
+        '/^tools/ci/pinned-mold\\.sh$/',
+      ],
+      matchStrings: [
+        '# renovate: depName=(?<depName>\\S+) datasource=(?<datasource>\\S+)\\s+tag=(?<currentValue>v\\S+)\\s+sha256=(?<currentDigest>[a-f0-9]{64})',
+      ],
+    },
+    {
+      customType: 'regex',
       description: 'The pinned SHA-256 identifies xcodegen.zip so Renovate can hash the same asset in the new release.',
       managerFilePatterns: [
         '/^\\.github/workflows/testflight\\.yml$/',
