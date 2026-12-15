@@ -9,6 +9,7 @@ mod opening;
 mod placement;
 pub(crate) mod popover;
 mod readings;
+mod route;
 pub(crate) mod usage;
 
 pub use card::{Location, panel, show, toggle};

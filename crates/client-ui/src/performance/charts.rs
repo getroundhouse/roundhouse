@@ -46,8 +46,8 @@ impl Series {
         match self {
             Self::Frames => plot.frames.columns[i].worst?.interval.map(millis),
             Self::Requests => Some(millis(plot.requests[i]?.elapsed)),
-            Self::Latency => plot.readings[i]?.rtt.map(millis),
-            Self::Traffic => plot.readings[i]?.down,
+            Self::Latency => plot.readings[i].as_ref()?.rtt.map(millis),
+            Self::Traffic => plot.readings[i].as_ref()?.down,
         }
     }
 
@@ -181,7 +181,7 @@ fn paint(series: Series, view: &View, scale: f32, bounds: Bounds<Pixels>, window
         Series::Latency | Series::Traffic => {
             trace(bounds, |i| series.sample(plot, i), scale, colors.current, view.selected, window);
             if series == Series::Traffic {
-                trace(bounds, |i| plot.readings[i]?.up, scale, colors.text_muted, view.selected, window);
+                trace(bounds, |i| plot.readings[i].as_ref()?.up, scale, colors.text_muted, view.selected, window);
             }
         }
     }

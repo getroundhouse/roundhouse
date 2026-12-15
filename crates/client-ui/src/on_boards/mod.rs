@@ -14,7 +14,9 @@ pub use chatgpt::{PlanView, chatgpt};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
-pub use performance::{StatsArea, StatsTime, performance_setting, performance_stats};
+pub use performance::{
+    RelayUse, StatsArea, StatsTime, network_relay, performance_setting, performance_stats, relay_hover,
+};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
     project_image_approval, provider_page, settings_window,

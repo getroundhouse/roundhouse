@@ -1,6 +1,6 @@
 // The floating card on the desktop and iPhone.
 use board::prelude::*;
-use client_ui::on_boards::{StatsArea, StatsTime};
+use client_ui::on_boards::{RelayUse, StatsArea, StatsTime};
 
 fn popover(id: &'static str, area: StatsArea, time: StatsTime) -> Part {
     frame(id, client_ui::on_boards::performance_stats(area, time))
@@ -27,6 +27,37 @@ fn inspecting() -> Part {
         ]),
         says("Variation is the average absolute change between successive RTT estimates. TX loss is the share of packets the app sent that the transport marked lost. Reconnects count from when the card opened.").width(1024),
         says("Each bar in Requests shows how long a completed request took. First byte measures the wait after leaving the queue. The request percentile and TX loss cover the whole graph.").width(1024),
+    ])
+}
+
+fn tap(usage: RelayUse) -> Part {
+    stack().width(375).pad_x(Space::Medium).gap(Space::XXLarge).of([
+        part("Before tapping Relay").of([frame("closed", client_ui::on_boards::network_relay(usage, false))]),
+        part("After tapping Relay").of([frame("open", client_ui::on_boards::network_relay(usage, true))]),
+    ])
+}
+
+fn tapping(_: Combination, _: Width) -> Part {
+    stack()
+        .gap(Space::XXLarge)
+        .of([reuse("direct", tap(RelayUse::Backup).id("tap")), reuse("relayed", tap(RelayUse::Active).id("tap"))])
+}
+
+fn hovering(usage: RelayUse) -> Part {
+    stack().gap(Space::XXLarge).of([
+        part("Before hovering").of([frame("idle", client_ui::on_boards::network_relay(usage, false))]),
+        part("Hover over Relay").of([frame("tooltip", client_ui::on_boards::relay_hover(usage, look::shown_tooltip))]),
+    ])
+}
+
+fn relay() -> Part {
+    section("Identifying the relay").id("relay").of([
+        says("When Relay appears beside Direct, the relay is a backup. When Relay starts the row, it carries traffic. Pause keeps the relay from the selected moment. Without an open relay path, the row shows only the route and reconnect count."),
+        across().align(Align::Start).gap(Space::XXLarge).of([
+            each([Combination::PHONE]).down([Width::Compact]).draws(tapping),
+            reuse("direct", hovering(RelayUse::Backup).id("hover")),
+            reuse("relayed", hovering(RelayUse::Active).id("hover")),
+        ]),
     ])
 }
 
@@ -89,8 +120,14 @@ pub fn performance_stats() -> Board {
             "At 408 points the card leaves 12 points on either side in the usual 432-point right sidebar. The graphs get the extra room. The card keeps its width when the sidebar changes.",
         )
         .name("Q4 · Desktop width"),
+        decided(
+            "2026-12-15",
+            "C · The region fits beside the route. Tap Relay on iPhone or hover over it on desktop to see the full hostname. Custom relays show their hostname in place of a region.",
+        )
+        .name("Q5 · Relay name"),
         overview(),
         inspecting(),
+        relay(),
         section("Opening the card on iPhone").id("phone-settings").of([
             says("Tap the gear in the workspace list. Under Developer, tap Show Performance Stats. Settings closes and the live overview opens over the workspace list. The card stays open when you enter a chat."),
             each([Combination::PHONE]).down([Width::Compact]).draws(from_settings),

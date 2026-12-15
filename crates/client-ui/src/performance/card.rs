@@ -63,6 +63,7 @@ pub(super) struct Card {
     drag: Drag,
     area: StatsArea,
     paused: Option<(Rc<Snapshot>, usize)>,
+    relay_expanded: bool,
     measurements: Arc<Mutex<Measurements>>,
     hub: Option<Hub>,
     requests: Option<Requests>,
@@ -80,6 +81,7 @@ impl Card {
             return;
         }
         self.paused = None;
+        self.relay_expanded = false;
         self.measurements = Arc::default();
         self.hub = hub.cloned();
         self.requests = hub.map(Hub::watch_requests);
@@ -157,6 +159,17 @@ impl View {
         }
     }
 
+    pub(super) fn relay_expanded(&self, cx: &App) -> bool {
+        self.state.read(cx).relay_expanded
+    }
+
+    pub(crate) fn toggle_relay(&self, cx: &mut App) {
+        self.state.update(cx, |card, cx| {
+            card.relay_expanded = !card.relay_expanded;
+            cx.notify();
+        });
+    }
+
     pub(super) fn select(&self, at: Option<usize>, cx: &mut App) {
         self.state.update(cx, |card, cx| {
             card.paused = at.map(|i| (self.plot.clone(), i));
@@ -171,7 +184,7 @@ impl View {
                 .readings
                 .iter()
                 .enumerate()
-                .max_by_key(|(_, sample)| sample.and_then(|s| s.rtt))
+                .max_by_key(|(_, sample)| sample.as_ref().and_then(|s| s.rtt))
                 .map(|(i, _)| i),
             StatsArea::Requests => {
                 self.plot.requests.iter().enumerate().max_by_key(|(_, call)| call.map(|c| c.elapsed)).map(|(i, _)| i)

@@ -64,6 +64,12 @@ async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_a
 
         assert!(answers(&on_first), "the first hub stopped answering, on the same relay: {same_relay}");
         assert!(answers(&on_second), "the second hub didn't answer, on the same relay: {same_relay}");
+        for (connection, hub) in [(&on_first, &first), (&on_second, &second)] {
+            let (_, network) = client_core::Hub::caught_up_on(connection).network();
+            let network = network.unwrap();
+            assert_eq!(network.path, Some(client_core::diagnostics::Path::Relay));
+            assert_eq!(network.relay.as_deref(), hub.url.strip_prefix("http://"));
+        }
     }
 }
 

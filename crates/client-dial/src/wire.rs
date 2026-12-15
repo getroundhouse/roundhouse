@@ -1,12 +1,12 @@
 use std::future::Future;
 use std::io::{self, Read, Write};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use client_core::diagnostics::{Network, Path, Progress};
 use client_core::{Ends, Transport};
 use client_endpoint::{Closer, not_listed};
-use connection_iroh::{Connection as Dialed, RecvStream, SendStream};
+use connection_iroh::{Connection as Dialed, RecvStream, SendStream, TransportAddr};
 use tokio::runtime::{Handle, Runtime};
 
 /// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once
@@ -116,22 +116,37 @@ impl client_core::Streams for Link {
     }
 }
 
+fn relay_host(addr: &TransportAddr) -> Option<Arc<str>> {
+    let TransportAddr::Relay(url) = addr else { return None };
+    let host = url.host_str()?.trim_end_matches('.');
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}").into(),
+        None => host.into(),
+    })
+}
+
+fn route(selected: &TransportAddr, backup: impl FnOnce() -> Option<Arc<str>>) -> (Option<Path>, Option<Arc<str>>) {
+    match selected {
+        TransportAddr::Relay(_) => (Some(Path::Relay), relay_host(selected)),
+        TransportAddr::Ip(addr) if addr.ip().is_loopback() => (Some(Path::Loopback), None),
+        TransportAddr::Ip(addr) if addr.is_ipv4() => (Some(Path::DirectV4), backup()),
+        TransportAddr::Ip(_) => (Some(Path::DirectV6), backup()),
+        _ => (None, None),
+    }
+}
+
 impl Ends for Link {
     fn network(&self) -> Option<Network> {
-        use connection_iroh::TransportAddr;
-
         let paths = self.connection.paths();
         let selected = paths.iter().find(connection_iroh::Path::is_selected);
-        let path = selected.as_ref().and_then(|path| match path.remote_addr() {
-            TransportAddr::Relay(_) => Some(Path::Relay),
-            TransportAddr::Ip(addr) if addr.ip().is_loopback() => Some(Path::Loopback),
-            TransportAddr::Ip(addr) if addr.is_ipv4() => Some(Path::DirectV4),
-            TransportAddr::Ip(_) => Some(Path::DirectV6),
-            _ => None,
+        // The endpoint can serve several hubs. Only this connection's open paths belong in its reading.
+        let (path, relay) = selected.as_ref().map_or_default(|selected| {
+            route(selected.remote_addr(), || paths.iter().find_map(|path| relay_host(path.remote_addr())))
         });
         let stats = self.connection.stats();
         Some(Network {
             path,
+            relay,
             rtt: selected.map(|path| path.rtt()),
             received: stats.udp_rx.bytes,
             sent: stats.udp_tx.bytes,
@@ -222,5 +237,32 @@ impl Write for Writer {
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_selected_path_takes_precedence_over_a_backup_relay() {
+        let v4 = TransportAddr::Ip("192.0.2.1:1234".parse().unwrap());
+        let v6 = TransportAddr::Ip("[2001:db8::1]:1234".parse().unwrap());
+        let relay = TransportAddr::Relay(connection_iroh::relay_url("https://active.example").unwrap());
+        let backup = || Some(Arc::from("backup.example"));
+
+        assert_eq!(route(&v4, backup), (Some(Path::DirectV4), backup()));
+        assert_eq!(route(&v6, backup), (Some(Path::DirectV6), backup()));
+        assert_eq!(route(&v4, || None), (Some(Path::DirectV4), None));
+        assert_eq!(route(&relay, backup), (Some(Path::Relay), Some("active.example".into())));
+    }
+
+    #[test]
+    fn a_relay_reading_keeps_only_the_host_and_nonstandard_port() {
+        let host = |url| relay_host(&TransportAddr::Relay(connection_iroh::relay_url(url).unwrap()));
+        assert_eq!(host("https://euc1.relay.getroundhouse.dev.:443/").as_deref(), Some("euc1.relay.getroundhouse.dev"));
+        assert_eq!(host("https://user@relay.example:8443/path?q=1").as_deref(), Some("relay.example:8443"));
+        assert_eq!(host("http://[::1]:8080").as_deref(), Some("[::1]:8080"));
+        assert!(relay_host(&TransportAddr::Ip("[::1]:1234".parse().unwrap())).is_none());
     }
 }
