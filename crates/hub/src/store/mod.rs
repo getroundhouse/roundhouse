@@ -8,6 +8,8 @@ use protocol::model::{Seq, Session};
 
 mod accounts;
 mod approvals;
+mod archive_after_turn;
+pub(crate) use archive_after_turn::ArchiveAfterTurn;
 mod attachments;
 mod backup;
 mod builds;

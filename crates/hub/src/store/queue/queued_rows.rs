@@ -9,7 +9,6 @@ use super::super::proposals::take_back_answer_on;
 use super::super::reading::session_on;
 use super::super::sent::queued_by_the_person;
 use super::super::starts::{let_go_of_taken_out_on, prompt_removed_on};
-use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Reading, Saved, Store, StoreError, lock, required_json_at, seq_of};
 
 pub enum Queued {
@@ -56,9 +55,14 @@ pub enum Changed {
 
 /// Recheck under the same lock as the write. The chat may have closed or its workspace begun archiving
 /// since the tool looked up the chat.
-pub(in crate::store) fn check_agent_target(conn: &Connection, id: &SessionId) -> Result<(), StoreError> {
-    let chat = session_on(conn, id)?.session;
-    if chat.is_open() && workspace_on(conn, &chat.workspace_id)?.status == WorkspaceStatus::Ready {
+pub(in crate::store) fn check_prompt_target(conn: &Connection, id: &SessionId) -> Result<(), StoreError> {
+    let ready = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sessions s JOIN workspaces w ON s.workspace_id = w.id
+          WHERE s.id = ? AND s.closed_at_ms IS NULL AND w.status = ?)",
+        params![id.as_str(), super::super::text_of(&WorkspaceStatus::Ready)],
+        OneValue::read::<bool>,
+    )?;
+    if ready {
         Ok(())
     } else {
         Err(StoreError::NotFound { kind: "open chat in a ready workspace", id: id.to_string() })
@@ -84,6 +88,7 @@ impl Store {
     pub fn queue_prompt(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Queued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
+        check_prompt_target(&tx, id)?;
         let queued = queue_on(&tx, id, prompt, self.clock.now_ms())?;
         if matches!(queued, Queued::Done(_)) {
             self.commit_rpc(tx, || Saved::Queued(id.clone()))?;
@@ -103,7 +108,7 @@ impl Store {
 
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        check_agent_target(&tx, id)?;
+        check_prompt_target(&tx, id)?;
         let now = self.clock.now_ms();
         for file in &prompt.prompt.files {
             add_on(&tx, id, file, AddedBy::Client, now)?;
@@ -122,6 +127,7 @@ impl Store {
     pub fn queue_unless_compacting(&self, id: &SessionId, prompt: &QueuedPrompt) -> Result<Queued, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
+        check_prompt_target(&tx, id)?;
         let queued = if read_queue(&tx, id)?.iter().any(|queued| queued.compaction.is_some()) {
             let session = session_on(&tx, id)?;
             let reading = Reading { session, changed: false };
@@ -149,7 +155,7 @@ impl Store {
         let mut writer = lock(&self.writer);
         let conn = writer.transaction()?;
         if matches!(editor, PromptFrom::Session { .. }) {
-            check_agent_target(&conn, id)?;
+            check_prompt_target(&conn, id)?;
         }
         if was_sent(&conn, id, client_msg_id)? {
             return Ok(Changed::AlreadySent);
@@ -191,7 +197,7 @@ impl Store {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         if by_agent {
-            check_agent_target(&tx, id)?;
+            check_prompt_target(&tx, id)?;
         }
         let mut queue = read_queue(&tx, id)?;
         let taken = queue.iter().position(|queued| queued.client_msg_id == *client_msg_id).map(|at| queue.remove(at));
@@ -282,6 +288,7 @@ pub(in super::super) fn push_on(
     }
     let mut queue = read_queue(conn, id)?;
     if !queue.iter().any(|queued| queued.client_msg_id == prompt.client_msg_id) {
+        super::super::archive_after_turn::cancel_for_prompt(conn, id)?;
         queue.push(prompt.clone());
     }
     Ok(Some(write_queue(conn, id, &queue)?))

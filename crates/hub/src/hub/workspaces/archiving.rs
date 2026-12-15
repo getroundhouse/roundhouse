@@ -26,20 +26,29 @@ impl Hub {
         force: bool,
     ) -> Result<Workspace, ApiError> {
         // Refused as everything that needs a ready workspace refuses one that isn't.
-        let (_, path) = self.ready_workspace(&id).await?.into_parts();
+        self.ready_workspace(&id).await?;
         let workspace = self.start_move(&id, Move::Archive).await?;
+        self.finish_archive(workspace, force).await
+    }
+
+    pub(super) async fn finish_archive(
+        self: &Arc<Self>,
+        workspace: Workspace,
+        force: bool,
+    ) -> Result<Workspace, ApiError> {
+        let id = &workspace.id;
         // Its worker stops watching the worktree, which isn't ready any more, before the worktree goes.
-        self.changes_watching(&id).await;
+        self.changes_watching(id).await;
         // Until it's archived or put back, and taken once its other worktrees being made are made, so every one of them
         // is removed with it, and none is made after. Its record says it's being archived by now, so none starts.
-        let _removing = self.child_gate(&id).write_owned().await;
-        let branch = match self.remove_worktree(&workspace, path, force).await {
+        let _removing = self.child_gate(id).write_owned().await;
+        let branch = match self.remove_worktree(&workspace, force).await {
             Ok(branch) => branch,
-            Err(e) => return Err(self.put_back(&id, Move::Archive, e).await),
+            Err(e) => return Err(self.put_back(id, Move::Archive, e).await),
         };
         // Once the worktree (and any ephemeral instance) is gone, never put the workspace back to Ready if recording
         // fails: leaving it Archiving lets startup settling finish it without tidying its saved bundle.
-        self.record_archived(&id, branch).await
+        self.record_archived(id, branch).await
     }
 
     pub(super) async fn record_archived(
@@ -61,10 +70,10 @@ impl Hub {
     async fn remove_worktree(
         self: &Arc<Self>,
         workspace: &Workspace,
-        path: String,
         force: bool,
     ) -> Result<Option<BranchName>, ApiError> {
         let id = &workspace.id;
+        let path = workspace.path.clone().ok_or_else(|| internal("a workspace being archived has no path"))?;
         let placement = self.workspace_placement(id).await?;
         let ephemeral = uses_ephemeral_clone(&placement);
         let provider = self.provider(&workspace.provider)?;

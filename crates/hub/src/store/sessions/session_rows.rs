@@ -151,6 +151,16 @@ fn with_session_values<R>(
     write(values)
 }
 
+pub(in crate::store) fn sessions_on(conn: &Connection, workspace_id: &WorkspaceId) -> Result<Vec<Session>, StoreError> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT {} FROM sessions WHERE workspace_id = ? ORDER BY created_at_ms, id",
+        SessionColumns::LIST
+    ))?;
+    let rows = statement.query_map([workspace_id.as_str()], session_from_row)?;
+    let sessions = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(sessions.into_iter().map(|s| s.session).collect())
+}
+
 fn insert_on(
     conn: &Connection,
     stored: &StoredSession,
@@ -180,6 +190,9 @@ impl Store {
             return Ok(None);
         }
         insert_on(&tx, stored, None)?;
+        if !chat.queued.is_empty() {
+            super::super::archive_after_turn::cancel_for_prompt(&tx, &chat.id)?;
+        }
         for queued in &chat.queued {
             for file in &queued.prompt.files {
                 add_on(&tx, &chat.id, file, AddedBy::Client, chat.created_at_ms)?;
@@ -269,14 +282,7 @@ impl Store {
 
     /// The workspace's sessions, in the order [`Session::oldest_first`] gives them.
     pub fn list_sessions(&self, workspace_id: &WorkspaceId) -> Result<Vec<Session>, StoreError> {
-        let conn = lock(&self.reader);
-        let mut statement = conn.prepare_cached(&format!(
-            "SELECT {} FROM sessions WHERE workspace_id = ? ORDER BY created_at_ms, id",
-            SessionColumns::LIST
-        ))?;
-        let rows = statement.query_map([workspace_id.as_str()], session_from_row)?;
-        let sessions = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(sessions.into_iter().map(|s| s.session).collect())
+        sessions_on(&lock(&self.reader), workspace_id)
     }
 
     /// Changes the session's settings as [`set_settings`] says, where no event says they changed.
@@ -319,6 +325,7 @@ impl Store {
     /// can't reach, which the turn's own end may then outrun. Says whether it wasn't held already.
     pub fn hold_queue(&self, id: &SessionId) -> Result<bool, StoreError> {
         self.lasting(|tx| {
+            super::super::archive_after_turn::cancel_for_chat(tx, id)?;
             let held = "UPDATE sessions SET queue_held = 1 WHERE id = ? AND NOT queue_held";
             Ok(tx.execute(held, [id.as_str()])? > 0)
         })

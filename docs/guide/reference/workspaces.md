@@ -94,6 +94,8 @@ Archiving removes the worktree and keeps the branch, following it if the agent r
 
 Archive is on a workspace's row in the sidebar and on Home, in the row's right-click menu, on `Cmd-Shift-A` and File > Archive Workspace, and on the pull request's bar once the pull request is merged or closed.
 
+You can also [ask the agent to archive its workspace](../guides/archive-and-restore.md#ask-the-agent-to-archive-its-workspace) at the end of its turn.
+
 ## Restoring
 
 Choose an archived workspace in the [palette](../guides/search.md) to read its chats. Choose **Restore workspace** there or click its row on Home to bring it back. Roundhouse makes the worktree again from its branch and runs setup again.

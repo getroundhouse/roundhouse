@@ -28,6 +28,20 @@ columns! {
 pub(super) const PROPOSAL_WITH_NEWEST: &str = "proposals p JOIN proposal_revisions r ON r.proposal_id = p.id
     AND r.number = (SELECT MAX(number) FROM proposal_revisions WHERE proposal_id = p.id)";
 
+pub(in crate::store) fn pending_in_workspace(
+    conn: &Connection,
+    id: &protocol::model::WorkspaceId,
+) -> Result<bool, StoreError> {
+    Ok(conn.query_row(
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM {PROPOSAL_WITH_NEWEST}
+                 WHERE p.workspace_id=? AND p.withdrawn IS NULL AND r.response IS NULL)"
+        ),
+        [id.as_str()],
+        super::super::OneValue::read,
+    )?)
+}
+
 /// One written in a form this build can't read, by a newer one, is still a response, so the revision isn't taken for
 /// waiting, and answered again over it.
 fn response_at(row: &Row<'_>, column: Column) -> rusqlite::Result<Option<Response>> {

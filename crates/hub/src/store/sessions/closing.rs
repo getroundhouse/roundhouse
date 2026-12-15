@@ -31,6 +31,7 @@ impl Store {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let told = match closed_at_ms {
             Some(at_ms) => {
+                super::super::archive_after_turn::cancel_for_chat(&tx, id)?;
                 call_off_chat_follows_on(&tx, id, at_ms)?;
                 chat_closed_on(&tx, id, at_ms)?
             }

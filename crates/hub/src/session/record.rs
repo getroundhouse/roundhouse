@@ -128,6 +128,9 @@ impl LiveSession {
         let told = std::mem::take(&mut appended.told);
         self.after_commit(&hub, vec![(origin, &appended, next)], made).await;
         hub.after_judging(told).await;
+        if let Some(archive) = appended.archive {
+            hub.archive_after_turn(self.id.clone(), archive);
+        }
         Ok((appended.event, false))
     }
 

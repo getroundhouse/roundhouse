@@ -5,7 +5,7 @@ use protocol::model::{
 };
 use rusqlite::{Connection, params};
 
-use super::super::queue::check_agent_target;
+use super::super::queue::check_prompt_target;
 use super::super::{Saved, Store, StoreError, lock};
 use super::telling::{Chats, Judged, tell_on};
 use super::{Told, insert_on, open_follows_on};
@@ -14,7 +14,7 @@ impl Store {
     pub(crate) fn follow_chat(&self, caller: &SessionId, target: &SessionId) -> Result<Saved, StoreError> {
         let mut writer = lock(&self.writer);
         let tx = writer.transaction()?;
-        check_agent_target(&tx, target)?;
+        check_prompt_target(&tx, target)?;
         let saved = Saved::Follow(ensure_on(&tx, caller, target, self.clock.now_ms())?);
         self.commit_rpc(tx, || saved.clone())?;
         Ok(saved)

@@ -51,7 +51,7 @@ An agent controls Roundhouse by calling tools. Each call returns a result direct
 News arrives later as a prompt in the agent’s queue. That’s how the agent hears whether the new chat received its first prompt. Updates from chats it follows arrive the same way. If the agent has ended its turn, the news can start another one.
 
 > [!NOTE]
-> Reading changes in a workspace can wake the machine it’s on. If [archiving a workspace](../guides/archive-and-restore.md#it-wont-lose-your-work) could lose work, Roundhouse refuses. Agents are instructed to override that check only with your permission.
+> Reading changes in a workspace can wake the machine it’s on. If [archiving a workspace](../guides/archive-and-restore.md#it-wont-lose-your-work) could lose work, Roundhouse refuses. An agent [archiving its workspace](../guides/archive-and-restore.md#ask-the-agent-to-archive-its-workspace) can't override that check. For another workspace, agents are instructed to override it only with your permission.
 
 ## Example workflows
 

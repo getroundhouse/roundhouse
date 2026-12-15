@@ -30,6 +30,7 @@ impl Appended {
             subagents,
             claims_taken_off: None,
             told: Judged::default(),
+            archive: None,
         }
     }
 }
@@ -157,6 +158,7 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
         subagents,
         claims_taken_off,
         told,
+        archive: None,
     })
 }
 
@@ -181,10 +183,16 @@ impl Store {
         {
             return Ok(Appended::already_recorded(event));
         }
+        if run.is_none() && matches!(body, EventBody::UserPrompt { .. } | EventBody::CompactionAsked { .. }) {
+            super::super::queue::check_prompt_target(&tx, session_id)?;
+            super::super::archive_after_turn::cancel_for_prompt(&tx, session_id)?;
+        }
         let ts_ms = self.clock.now_ms();
         let news = super::news::Change::of(change.as_ref());
+        let archive = super::super::archive_after_turn::Ending::of(change.as_ref(), body);
         let mut appended = append_in(&tx, session_id, Recording { ts_ms, run, body, raw, client_msg_id, change })?;
         news.tell(&tx, &mut appended)?;
+        appended.archive = archive.apply(&tx, session_id)?;
         if client_msg_id.is_some() {
             self.commit_rpc(tx, || super::super::Saved::Sent(appended.event.seq))?;
         } else if matches!(body, EventBody::AgentMode { .. }) {

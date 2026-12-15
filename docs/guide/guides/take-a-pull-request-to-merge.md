@@ -64,4 +64,4 @@ Roundhouse reads each pull request again on its own, and stays within what GitHu
 
 ## Finish
 
-Once the pull request is merged or closed, the bar offers `Archive`. [Archive and restore](archive-and-restore.md) says what that keeps.
+Once the pull request is merged or closed, the bar offers `Archive`. You can also [ask the agent to archive its workspace](archive-and-restore.md#ask-the-agent-to-archive-its-workspace) when the pull request merges.

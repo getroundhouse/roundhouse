@@ -57,6 +57,7 @@ pub struct Appended {
     pub claims_taken_off: Option<RunId>,
     /// What the follow of a start told, if the event settled the start's prompt.
     pub told: Judged,
+    pub(crate) archive: Option<super::ArchiveAfterTurn>,
 }
 
 pub fn now_ms() -> i64 {

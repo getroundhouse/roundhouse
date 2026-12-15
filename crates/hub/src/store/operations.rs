@@ -34,6 +34,7 @@ pub(crate) enum Saved {
     Deleted,
     Unconfirmed(Pending),
     NeedsForce(String),
+    ArchiveAfterTurn(WorkspaceId),
     Project(ProjectId),
     Added(ProjectId),
     Workspace(WorkspaceId),

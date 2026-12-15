@@ -110,7 +110,7 @@ fn follow_started_chat(
         )
         .optional()?;
     let Some(source) = source else { return Ok(()) };
-    super::super::queue::check_agent_target(tx, target)?;
+    super::super::queue::check_prompt_target(tx, target)?;
     let id = super::super::follows::ensure_on(tx, &source.into(), target, at_ms)?;
     tx.execute(
         "UPDATE follows SET told=json_set(told,'$.chat_follow_id',?) WHERE id=?",

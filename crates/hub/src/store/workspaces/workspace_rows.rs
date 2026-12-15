@@ -249,18 +249,6 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// If it's where that starts from, so only one request can do it at once.
-    pub fn start_move(&self, id: &WorkspaceId, moving: Move) -> Result<Option<Workspace>, StoreError> {
-        let changed = lock(&self.writer).execute(
-            "UPDATE workspaces SET status = ? WHERE id = ? AND status = ?",
-            params![text_of(&moving.during()), id.as_str(), text_of(&moving.before())],
-        )?;
-        if changed == 0 {
-            return Ok(None);
-        }
-        self.get_workspace(id).map(Some)
-    }
-
     /// Archive and restore update the archive time only on success. Archiving ends follows of the
     /// workspace start and its chats, returning any news the hub needs to deliver.
     pub fn end_move(&self, id: &WorkspaceId, moving: Move, ended: Ended) -> Result<(Workspace, Judged), StoreError> {

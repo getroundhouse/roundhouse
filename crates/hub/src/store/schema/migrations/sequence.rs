@@ -77,4 +77,8 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::transcripts::index),
     Sql(super::instances::PROJECT_MACHINES),
     Sql(super::auto_update::AUTO_UPDATE),
+    Sql("CREATE TABLE archives_after_turn (
+        workspace_id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        session_id TEXT UNIQUE NOT NULL REFERENCES sessions(id) ON DELETE CASCADE
+    ) WITHOUT ROWID;"),
 ];
