@@ -3,7 +3,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px, uniform_list,
+    StatefulInteractiveElement as _, Styled as _, Window, div, relative, rems, uniform_list,
 };
 use look::{
     ButtonKind, ControlSize, Corner, Lined as _, ListRow, RowSize, Shaped as _, Size, Space, Type, Typeset as _,
@@ -86,17 +86,39 @@ impl Palette {
                 .into_any_element()
         } else {
             let origin = if w.label() == w.name { project } else { &place };
+            // Even a long project name leaves most of the row for the title. Keep the workspace end in view.
+            let location = detail(window, cx)
+                .flex_none()
+                .max_w(relative(1.0 / 3.0))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis_start()
+                .child(matched(origin, query, cx));
             row.child(mark)
                 .child(div().truncate().min_w_0().child(matched(w.label(), query, cx)))
-                .when(w.branch.as_str() != w.name, |r| {
-                    r.child(detail(window, cx).truncate().child(matched(w.branch.as_str(), query, cx)))
-                })
-                .when_some(self.number(w), |r, n| r.child(detail(window, cx).child(matched(&n, query, cx))))
-                .child(div().flex_1())
-                .child(detail(window, cx).truncate().child(matched(origin, query, cx)))
+                .child(self.branch(w, query, window, cx))
+                .child(location)
                 .child(detail(window, cx).flex_none().child(look::ago(w.last_active_at_ms(), look::now_ms(cx))))
                 .into_any_element()
         }
+    }
+
+    fn branch(&self, w: &Workspace, query: &str, window: &Window, cx: &App) -> Div {
+        let number = self.number(w);
+        // Give the branch what's left after the title, down to a few letters and the PR number.
+        h_flex()
+            .flex_1()
+            .gap(Space::Small)
+            .when(w.branch.as_str() != w.name, |row| {
+                let branch = detail(window, cx)
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis_start()
+                    .child(matched(w.branch.as_str(), query, cx));
+                row.min_w(rems(if number.is_some() { 5.0 } else { 2.5 })).child(branch)
+            })
+            .when_some(number, |row, n| row.child(detail(window, cx).flex_none().child(matched(&n, query, cx))))
     }
 
     pub(super) fn results(&self, height: Pixels, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -115,7 +137,7 @@ impl Palette {
             return div().h(height).child(look::nothing_to_show(message.to_owned()));
         };
         let summary = self.summary(count, window, cx);
-        let list = self.matching_workspaces(count, window, cx);
+        let list = self.matching_workspaces(count, cx);
         let mut preview = v_flex().min_w_0().flex_1().bg(look::colors(cx).inset).p(Space::XLarge).gap(Space::Large);
         if let Some(w) = self.records.workspace(&group.workspace) {
             let position = format!("{} of {}", search.offset + 1, group.count);
@@ -154,7 +176,7 @@ impl Palette {
         v_flex().child(summary).child(h_flex().items_stretch().h(height).child(list).child(preview))
     }
 
-    fn matching_workspaces(&self, count: usize, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn matching_workspaces(&self, count: usize, cx: &mut Context<Self>) -> Div {
         let rows = uniform_list(
             "matching-workspaces",
             count,
@@ -163,12 +185,7 @@ impl Palette {
             }),
         )
         .track_scroll(&self.scroll);
-        v_flex()
-            .w(px(300.0).min(window.viewport_size().width * 0.35))
-            .flex_none()
-            .p(Space::Small)
-            .line_right(cx)
-            .child(rows.size_full())
+        v_flex().w(relative(0.35)).flex_none().p(Space::Small).line_right(cx).child(rows.size_full())
     }
 
     fn summary(&self, count: usize, window: &Window, cx: &App) -> Div {

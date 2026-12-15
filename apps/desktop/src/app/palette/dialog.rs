@@ -80,8 +80,9 @@ impl AppView {
         })
         .detach();
         look::open_plain_dialog(window, cx, move |window, cx| {
-            let width = if palette.read(cx).search.is_some() { px(904.0) } else { px(608.0) };
-            let width = width.min(window.viewport_size().width - px(32.0));
+            // A workspace shares a line with its branch and pull request. Transcripts add a preview beside the list.
+            let width = if palette.read(cx).search.is_some() { px(1024.0) } else { px(840.0) };
+            let width = width.min(window.viewport_size().width - look::Space::Large.size() * 2.0);
             look::plain_dialog(palette.clone(), width).on_confirm(|_, _| false)
         });
         field.update(cx, |input, cx| input.focus(window, cx));

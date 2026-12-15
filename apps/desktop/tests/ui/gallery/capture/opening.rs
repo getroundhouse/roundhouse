@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use desktop::app::Linking;
-use gpui_kit::{HeadlessAppContext, PlatformTextSystem, px, size};
+use gpui_kit::{HeadlessAppContext, Pixels, PlatformTextSystem, px, size};
 use test_hub::TestHub;
 
 use super::Driver;
@@ -62,7 +62,7 @@ pub(super) fn open(
     });
     let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), hub: told, live_hub };
     if wide {
-        app.widen();
+        app.set_width(px(frame::WIDE));
     }
     app.wait("the app to finish connecting", |view, _| {
         let linking = view.linking();
@@ -115,12 +115,18 @@ fn write_saved_hubs(data_dir: &Path, names: &[&str]) {
 
 impl Driver {
     /// A headless window has no edge to drag, so it's resized, then told so, as the platform's resize callback would.
-    fn widen(&mut self) {
+    pub(super) fn set_width(&mut self, width: Pixels) {
         self.cx
             .update_window(self.handle, |_, window, cx| {
-                window.resize(size(px(frame::WIDE), window.viewport_size().height));
+                window.resize(size(width, window.viewport_size().height));
                 window.bounds_changed(cx);
             })
             .unwrap();
+    }
+
+    /// Closes the window before the hub goes, so the app doesn't see it go and try to reconnect.
+    pub(super) fn close(mut self) {
+        self.cx.update_window(self.handle, |_, window, _| window.remove_window()).unwrap();
+        self.cx.run_until_parked();
     }
 }
