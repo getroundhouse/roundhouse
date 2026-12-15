@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Warms the Linux image that CI's RunsOn runners start from, with what each of ci.yml's jobs on them otherwise installs
-# as it starts: the OS packages, and the Rust and Zig this commit pins. A job still installs whatever its
-# runner lacks, so an image built from an older commit makes a job slower, not wrong.
+# Install CI's OS packages and pinned versions of Rust, mold and Zig in the image for RunsOn's Linux runners.
+# Each job installs anything missing or out of date on its runner.
 #
 #   tools/ci/warm-linux-image.sh
 #
@@ -22,6 +21,7 @@ fi
 zig_version="$(tools/ci/pinned-zig.sh version)"
 
 LINUX_PACKAGES="$(tools/ci/linux-packages.sh)" .github/install-linux-packages.sh
+tools/ci/pinned-mold.sh
 
 # Rust, with the toolchain and components rust-toolchain.toml names. The image has rustup in the user's home, where a
 # job's PATH finds it.

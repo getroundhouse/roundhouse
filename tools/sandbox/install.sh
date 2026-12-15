@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Gives a workspace's sandbox what building this repository needs, which the stock Ubuntu it starts from lacks: the
-# packages CI's Linux jobs install, the Rust and Zig this commit pins, and the tools agents and CI's scripts reach for.
+# Install CI's Linux packages and pinned versions of Rust, mold and Zig in a workspace's Ubuntu sandbox,
+# along with the tools that agents and CI's scripts use.
 #
 #   tools/sandbox/install.sh
 #
@@ -16,6 +16,8 @@ packages="$(tools/ci/linux-packages.sh) build-essential jq python3 gh git-lfs"
 sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq
 # shellcheck disable=SC2086 # Each package is a word.
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $packages
+
+tools/ci/pinned-mold.sh
 
 # Rust, with the toolchain and components rust-toolchain.toml names.
 if [ ! -x "$HOME/.cargo/bin/rustup" ]; then

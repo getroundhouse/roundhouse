@@ -107,6 +107,15 @@ test('only the extra main builds depend on cache history', async () => {
   }
 });
 
+test('a change to the linker or toolchain hash exercises both Linux architectures and the kit', async () => {
+  for (const file of ['tools/ci/pinned-mold.sh', 'tools/ci/linux-toolchain.sh']) {
+    const { out } = await decide({ eventName: 'pull_request', files: [file] });
+    assert.equal(out.run, 'true', file);
+    assert.equal(out.x86, 'true', file);
+    assert.equal(out.kit, 'true', file);
+  }
+});
+
 test('a merge group with a passing tree needs neither a diff nor the cache history', async () => {
   const { out, calls } = await decide({ eventName: 'merge_group', passed: true });
   assert.equal(out.macos, 'false');

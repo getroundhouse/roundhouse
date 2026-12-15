@@ -1,8 +1,16 @@
-# Measuring macOS CI
+# CI build caches
 
-Run `node --test tools/ci/changes.test.mjs` to exercise the job selection in [ci.yml](../../.github/workflows/ci.yml) with synthetic GitHub responses. The `changes` job needs no checkout or write permission.
+Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects and how Linux builds share a cache. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
 
-## What a refresh buys
+## Linux build tools
+
+Cargo can reuse a binary after its linker changes. Each Linux job that caches `target/` runs [linux-toolchain.sh](linux-toolchain.sh) after installing its tools and before restoring the cache. The script logs the versions it hashes. Every restore prefix keeps that hash, so jobs can reuse builds across commits while a tool upgrade forces a fresh build.
+
+When adding a tool that affects compiled output, include its version in the script. Jobs that build Ghostty pass `--zig`. Only x86-64 builds include NASM. Tools that run tests, such as nextest, can change without forcing a rebuild.
+
+## Measuring macOS CI
+
+### What a refresh buys
 
 Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
@@ -20,7 +28,7 @@ In `changes`, look for the notice about shared crates. The first Rust push after
 
 The window uses `updated_at` on completed main runs as an estimate of when the workflow finished. GitHub also returns a job record for a skipped Mac build. Its conclusion distinguishes a skip from a build that took a slot.
 
-## What Cargo rebuilt
+### What Cargo rebuilt
 
 Read the previous and new revisions in the checkout log. In each Cargo step, compare the packages listed under `Checking` and `Compiling`. For nextest, separate Cargo's `Finished` time from nextest's `Summary` time. The filter chooses tests after Cargo builds the workspace.
 
@@ -28,7 +36,7 @@ On a Mac with a warm checkout, repeat the affected command with `CARGO_LOG=cargo
 
 To see which targets depend on a crate, run `cargo test --workspace --locked --no-run -Z unstable-options --unit-graph` on the pinned nightly. Follow the dependency indices backwards from the crate. Check the mode, profile and features before treating two builds as duplicates.
 
-## Comparing VM sizes
+### Comparing VM sizes
 
 Run both slots at the same size. Alternate the order of the configurations across pairs of runs. Use the same two changes and independent copies of the same starting disk in fresh VMs each time. Keep the image, checkout, toolchains, test selection and 12 nextest threads fixed.
 

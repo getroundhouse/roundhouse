@@ -26,6 +26,8 @@ on:
       - tools/package/**
       - tools/publish/**
       - tools/build.sh
+      - tools/ci/linux-toolchain.sh
+      - tools/ci/pinned-mold.sh
       - tools/ci/pinned-zig.sh
       - tools/onnxruntime-fetch.sh
       - rust-toolchain.toml
@@ -525,7 +527,6 @@ jobs:
         pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
         libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
         libasound2-dev
-        lld
         nasm
         build-essential ca-certificates curl git jq
         zstd xz-utils
@@ -556,7 +557,10 @@ jobs:
           persist-credentials: false
       # The container runs as root, and git won't read a repository another user owns until told to.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/zig
+      - id: toolchain
+        run: tools/ci/linux-toolchain.sh --zig
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -565,8 +569,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-
+          key: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0
@@ -767,6 +771,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: tools/ci/pinned-mold.sh
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0
@@ -808,7 +813,6 @@ jobs:
         pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
         libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
         libasound2-dev
-        lld
         nasm
         build-essential ca-certificates curl git jq
         zstd xz-utils
@@ -839,6 +843,7 @@ jobs:
           persist-credentials: false
       # The container runs as root, and git won't read a repository another user owns until told to.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/zig
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:

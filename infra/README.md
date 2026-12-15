@@ -40,7 +40,7 @@ A runner says what it is, not what uses it, so nothing in `.github/runs-on.yml` 
 
 ## The runners' image
 
-`.github/workflows/linux-image.yml` builds an image for the runners with Packer, from `tools/ci/linux-image/`. It's RunsOn's `ubuntu26-full-arm64` with what `tools/ci/warm-linux-image.sh` installs: the OS packages, and the Rust and Zig CI pins, which a job otherwise installs as it starts. A job still installs whatever its runner lacks, so an image built before a version was raised makes a job slower, not wrong.
+`.github/workflows/linux-image.yml` builds an image for the runners with Packer, from `tools/ci/linux-image/`. On RunsOn's `ubuntu26-full-arm64`, `tools/ci/warm-linux-image.sh` installs the OS packages and the versions of Rust, mold and Zig that CI pins. Each job installs anything missing or out of date on its runner.
 
 `.github/runs-on.yml` names the image `ci-ubuntu26-arm64`, and the `arm64-16` runner starts from it. Of the images in the account that the name matches, RunsOn takes the one whose name sorts last, which is the newest, since each name ends in the time of its build. So a new image reaches every job as soon as it's built, and nothing tries it first.
 

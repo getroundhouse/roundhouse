@@ -4,11 +4,13 @@
 
 Building needs Zig 0.17 on the PATH, which builds Ghostty's terminal core: `brew install zig` on a Mac. Building for x86, on an Intel or AMD machine or with `cargo xwin` below, needs nasm on the PATH too, which assembles libvpx's fast paths for the `video` crate, and the build fails without it: `brew install nasm` on a Mac, `apt install nasm` on Ubuntu, and on Windows the `win64` zip from nasm's releases at nasm.us, as `.github/actions/nasm` installs it.
 
+On glibc Linux for ARM64 and x86-64, Cargo uses Clang and mold 3. Run `tools/ci/pinned-mold.sh` to install CI's `ld.mold` in `~/.local/bin` and put that directory first on the PATH. To install elsewhere, pass the directory as the script's argument.
+
 The galleries need Git LFS, which holds the gallery's screens, as `docs/decisions/screens-in-lfs.md` says, and the worker's tests run it on images they commit to it: `brew install git-lfs`, then `git lfs install`, before cloning, or `git lfs pull` after. Without it the checkout has LFS's pointers in the images' place, and the gallery says so. A screen accepted on a machine without it is committed as the image itself, which `cargo test -p policy` refuses.
 
 Packaging needs the .NET SDK and a compatible runtime for `vpk`. The .NET 10 SDK includes both. SDK 11 works with the .NET 10 runtime installed alongside it.
 
-A workspace in a microsandbox sandbox starts from a stock Ubuntu with none of this. Running `tools/sandbox/install.sh` there, as the sandbox's user, installs the packages CI's Linux jobs do, a C compiler, Rust, Zig, `gh` and Git LFS, and fetches the screens.
+A workspace in a microsandbox sandbox starts from a stock Ubuntu with none of this. Running `tools/sandbox/install.sh` there, as the sandbox's user, installs the packages CI's Linux jobs do, a C compiler, Rust, Zig, mold, `gh` and Git LFS, and fetches the screens.
 
 ```sh
 cargo test --locked -p policy     # The repo's rules for code, dependencies and docs
@@ -54,7 +56,16 @@ cargo run -p speaking --release --example read -- DIR "TEXT" [--stop-after SECON
 cargo run -p conversation --release --example voice -- DIR "TEXT"   # Fetches Phonon's files into DIR if they aren't there, as conversation mode does the first time, then reads the text out through the join client-core reads with, and prints each update. CI never runs it
 cargo run -p browser --example chrome_for_tests   # Brings the build of Chrome for Testing that the real browser's test starts, in `target/tmp/chrome-for-testing`, up to Google's Stable, and starts it once, as CI does before the tests. The test fetches the build itself when it's missing
 cargo xwin clippy --workspace --locked --target x86_64-pc-windows-msvc -- -D warnings   # Windows, from a Mac: lints the product's code as built for it, and runs nothing. Needs cargo-xwin, LLVM and the rustup target
-docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.100.1 sh -c 'v=0.17.1; z=zig-$(uname -m)-linux-$v; curl -sSfL https://ziglang.org/download/$v/$z.tar.xz | tar -xJ -C /opt && export PATH=/opt/$z:$PATH; apt-get update -qq && apt-get install -y -qq lld nasm; git config --global user.name t; git config --global user.email t@example.com; cargo test --locked'   # Linux, with the Zig that builds Ghostty's terminal core, the lld that links on ARM64, and the nasm x86 builds need. rustup in the image installs the nightly `rust-toolchain.toml` pins the first time
+# Linux, with the pinned Zig and mold. rustup installs the nightly from rust-toolchain.toml on first use.
+docker run --rm -v "$PWD":/src:ro -e CARGO_TARGET_DIR=/tmp/t -w /src rust:1.100.1 bash -ec '
+  apt-get update -qq
+  apt-get install -y -qq jq $(tools/ci/linux-packages.sh)
+  tools/ci/pinned-zig.sh install /opt/zig
+  tools/ci/pinned-mold.sh /usr/local/bin
+  git config --global user.name t
+  git config --global user.email t@example.com
+  PATH="/opt/zig:$PATH" cargo test --locked
+'
 ```
 
 ## The full checks
