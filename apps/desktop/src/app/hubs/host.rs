@@ -123,6 +123,33 @@ impl Render for Hubs {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, gpui_kit::Action)]
+#[action(namespace = roundhouse, no_json)]
+pub(crate) enum SwitchHub {
+    Next,
+    Previous,
+    At(usize),
+}
+
+pub(crate) fn switch(action: &SwitchHub, window: &mut Window, cx: &mut App) {
+    let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) else { return };
+    let saved = crate::settings::get(cx).hubs;
+    // The switcher lists this machine first, then the saved hubs. Only hub rows count.
+    let hubs = std::iter::once(None).chain(saved.iter().map(Some)).collect::<Vec<_>>();
+    let selected = host.read(cx).selected.as_ref();
+    let current = hubs.iter().position(|hub| hub.map(|h| &h.hub_key) == selected);
+    let index = match *action {
+        SwitchHub::Next => current.map_or(0, |at| crate::app::wrapped_step(at, 1, hubs.len())),
+        SwitchHub::Previous => current.map_or(0, |at| crate::app::wrapped_step(at, -1, hubs.len())),
+        SwitchHub::At(index) => index,
+    };
+    if current != Some(index)
+        && let Some(hub) = hubs.get(index)
+    {
+        select(hub.cloned(), window, cx);
+    }
+}
+
 pub(crate) fn select(remote: Option<PairedHub>, window: &mut Window, cx: &mut App) {
     if let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) {
         host.update(cx, |host, cx| {

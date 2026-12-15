@@ -18,6 +18,7 @@ use gpui_kit::component::input::{
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
 use transcript::{SelectStepBack, SelectStepOn, StepBack, StepOn};
 
+use crate::app::hubs::SwitchHub;
 use crate::workspace_pane::CHAT_KEY_CONTEXT;
 use crate::{
     ArchiveWorkspace, BackToComposer, ChatPageDown, ChatPageUp, CloseChat, CloseSettings, CloseSettingsPanel,
@@ -55,6 +56,7 @@ fn set_keys_off_a_mac(outside_a_terminal: &str, cx: &mut App) {
 /// Binds the app's keys, after the kit's.
 pub(crate) fn set(cx: &mut App) {
     set_keys_only_a_mac_has(cx);
+    bind_hubs(cx);
     let outside_a_terminal = (!cx.platform_info().is_mac()).then(|| format!("!{}", terminal_view::KEY_CONTEXT));
     if crate::menus::System::THIS.draws_the_menus() {
         // GPUI can bind Alt pressed alone, but sends it for any press of Alt let go with no key between, even over a
@@ -134,6 +136,22 @@ pub(crate) fn set(cx: &mut App) {
     {
         bind(cx);
     }
+}
+
+fn bind_hubs(cx: &mut App) {
+    let modifier = if cx.platform_info().is_mac() { "ctrl" } else { "alt" };
+    let outside = format!("!{}", terminal_view::KEY_CONTEXT);
+    let bind = |key_name: &str, action| key(&format!("{modifier}-{key_name}"), action, Some(&outside), cx);
+    let mut bindings = vec![
+        bind("`", SwitchHub::Next),
+        // Shift with backtick can arrive as the tilde it types.
+        bind("~", SwitchHub::Previous),
+        bind("shift-`", SwitchHub::Previous),
+    ];
+    for (index, digit) in "1234567890".chars().enumerate() {
+        bindings.push(bind(&digit.to_string(), SwitchHub::At(index)));
+    }
+    cx.bind_keys(bindings);
 }
 
 /// Select All, and copying, use the kit's own keys and bindings. The others move the end of what's selected that moved
