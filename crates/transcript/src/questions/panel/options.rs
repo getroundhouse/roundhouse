@@ -1,4 +1,4 @@
-use gpui_kit::component::input::{Escape, Input, Textarea};
+use gpui_kit::component::input::{Escape, Input};
 use gpui_kit::component::{Icon, IconName, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -9,6 +9,7 @@ use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
 use protocol::capability::asking::{Question, QuestionOption};
 
 use super::QuestionPanel;
+use super::typing::Other;
 
 /// About seven options with a line of description each. A longer list scrolls, so the transcript keeps its room.
 const OPTIONS_MOST_HEIGHT: f32 = 360.0;
@@ -24,7 +25,6 @@ struct Colors {
 pub(super) fn list(
     panel: &QuestionPanel,
     question: &Question,
-    other: &super::typing::Field,
     window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
@@ -44,8 +44,8 @@ pub(super) fn list(
         .overflow_y_scroll()
         .gap(look::Space::XSmall)
         .children(rows)
-        .when(panel.asks.can_type(panel.showing), |d| {
-            d.child(other_row(other, choice.other(), question.several(), colors, panel.dictation(), window, cx))
+        .when_some(panel.asked.get(panel.showing).and_then(|asked| asked.other.as_ref()), |d, other| {
+            d.child(other_row(other, choice.other(), question.several(), colors, &panel.links, window, cx))
         })
         .into_any_element()
 }
@@ -120,14 +120,15 @@ fn option_row(
 /// Clicking anywhere on it but its checkbox goes to its text, and Escape comes back out, so the number keys choose
 /// again.
 fn other_row(
-    other: &super::typing::Field,
+    other: &Other,
     chosen: bool,
     multiple: bool,
     colors: Colors,
-    dictation: Option<&gpui_kit::Entity<dictation_ui::Field>>,
+    links: &client_ui::references::Links<()>,
     window: &Window,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
+    let dictation = other.dictation();
     // Its own target, so it can take back what's typed without going to the text, which would choose it again.
     let checkbox = div()
         .id("question-other-check")
@@ -155,12 +156,10 @@ fn other_row(
             words(window)
                 .ml(px(-TYPING_INSET))
                 .child(match other {
-                    super::typing::Field::Text(input) => Textarea::new(input)
-                        .appearance(false)
-                        .xsmall()
-                        .typeset(look::Type::Body, window)
-                        .into_any_element(),
-                    super::typing::Field::Secret(input) => Input::new(input)
+                    Other::Text(editor) => {
+                        editor.textarea(links, window, cx).xsmall().typeset(look::Type::Body, window).into_any_element()
+                    }
+                    Other::Secret { input, .. } => Input::new(input)
                         .appearance(false)
                         .xsmall()
                         .typeset(look::Type::Body, window)

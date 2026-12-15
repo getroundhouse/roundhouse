@@ -1,15 +1,12 @@
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use client_core::hints::Field;
 use client_core::records::Snapshot;
 use client_core::{Agents, FileToSend, FilesFor};
-use client_ui::{ModelCheck, plan_mode};
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels,
-    Subscription, Window, px,
-};
+use client_ui::references::Links;
+use client_ui::{MessageEditor, MessageOptions, ModelCheck, plan_mode};
+use gpui_kit::component::input::InputEvent;
+use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Subscription, Window, px};
 use keeping::Keeping;
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
@@ -57,8 +54,8 @@ pub struct NewWorkspaceDialog {
     pub(super) project: ProjectId,
     pub(super) repository: Option<RepositoryId>,
     pub(super) offer: Offer,
-    pub(super) prompt: Entity<TextareaState>,
-    pub(super) dictation: Entity<dictation_ui::Field>,
+    pub(super) prompt: MessageEditor,
+    pub(super) links: Links<()>,
     /// The draft outlives the dialog, so retaining it alone doesn't say whether its input can take focus.
     shown: bool,
     /// `None` until then, which is what the first chat's agent starts a chat with.
@@ -95,9 +92,10 @@ pub(crate) fn open(
     // After opening, which focuses the dialog itself.
     dialog.update(cx, |dialog, cx| {
         dialog.shown = true;
+        dialog.links.set_shown(true);
         dialog.follow_models(ModelCheck::Open, cx);
-        dialog.dictation.update(cx, |field, cx| field.set_enabled(true, cx));
-        dialog.prompt.update(cx, |prompt, cx| prompt.focus(window, cx));
+        dialog.prompt.dictation.update(cx, |field, cx| field.set_enabled(true, cx));
+        dialog.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
     });
 }
 
@@ -108,15 +106,15 @@ impl NewWorkspaceDialog {
 
     pub(crate) fn closed(&mut self, cx: &mut Context<Self>) {
         self.shown = false;
-        self.dictation.update(cx, |field, cx| field.set_enabled(false, cx));
+        self.links.set_shown(false);
+        self.prompt.dictation.update(cx, |field, cx| field.set_enabled(false, cx));
     }
 
-    fn dictation_about(&self, cx: &App) -> dictation_ui::About {
-        let typed = self.prompt.read(cx).text().to_string();
+    fn dictation_about(&self, typed: &str, _: &App) -> dictation_ui::About {
         let attached = self.attached.names();
         let chosen_repo = self.offer.projects.iter().find(|(id, _)| id == &self.project).map(|(_, name)| name.as_str());
         let projects = self.offer.projects.iter().map(|(_, name)| name.as_str()).collect();
-        let field = Field::NewWorkspace { typed: &typed, attached: &attached, chosen_repo, repos: projects };
+        let field = Field::NewWorkspace { typed, attached: &attached, chosen_repo, repos: projects };
         dictation_ui::About::new(dictation_ui::Within::default(), field.picked())
     }
 
@@ -127,26 +125,23 @@ impl NewWorkspaceDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let prompt = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(1, 16)
-                .submit_on_enter(true)
-                .placeholder("What do you want to work on?")
-        });
-        let typed = cx.subscribe_in(&prompt, window, |this, _, event: &InputEvent, _, cx| match event {
+        let changed = |this: &mut Self, _: &_, event: &InputEvent, _: &mut Window, cx: &mut Context<Self>| match event {
             InputEvent::PressEnter { shift: false, .. } => this.create(cx),
-            InputEvent::Change => this.keep(false, cx),
+            InputEvent::Change => {
+                this.keep(false, cx);
+                cx.notify();
+            }
             InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
-        });
+        };
         let on_event =
             |this: &mut Self, event: &dictation_ui::Event, _: &mut Window, cx: &mut Context<Self>| match event {
                 dictation_ui::Event::Ended { submit: true } => this.create(cx),
                 dictation_ui::Event::Ended { submit: false } | dictation_ui::Event::Started => {}
                 dictation_ui::Event::Error(message) => cx.emit(DialogEvent::Error(message.clone())),
             };
-        let place = dictation_ui::Place::NewWorkspace;
-        let (dictation, [dictated, live]) =
-            dictation_ui::Field::attach(&prompt, place, true, Self::dictation_about, on_event, window, cx);
+        let options = MessageOptions::new(dictation_ui::Place::NewWorkspace, "What do you want to work on?", 1..=16);
+        let prompt = MessageEditor::new(options, Self::dictation_about, on_event, changed, window, cx);
+        let links = Links::for_editor(cx);
         let readiness = crate::dictating::observe(cx, |_, cx| cx.notify());
         // The kit gives a dialog the focus when what had it stops being drawn, as the microphone does once dictation
         // starts or its card goes, and the prompt takes it from there, so typing and Escape still reach it. This runs
@@ -154,7 +149,7 @@ impl NewWorkspaceDialog {
         // nothing, as while a dialog closes, so is it left here.
         let refocus = cx.on_focus_lost(window, |this, window, cx| {
             if this.shown && window.focused(cx).is_some() {
-                this.prompt.update(cx, |prompt, cx| prompt.focus(window, cx));
+                this.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
             }
         });
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
@@ -164,7 +159,7 @@ impl NewWorkspaceDialog {
             offer,
             prompt,
             model_lookup: client_ui::FollowedModels::default(),
-            dictation,
+            links,
             shown: false,
             chosen_agent: None,
             model,
@@ -172,12 +167,16 @@ impl NewWorkspaceDialog {
             mode,
             attached,
             keeping,
-            _subscriptions: vec![typed, dictated, live, readiness, refocus],
+            _subscriptions: vec![readiness, refocus],
         }
     }
 
     pub(crate) fn set_offer(&mut self, offer: Offer, cx: &mut Context<Self>) {
         self.bring_back_on_a_new_round(cx);
+        if let Some(records) = self.keeping.hub().records() {
+            self.links.follow_records(records);
+            self.links.records_changed(&offer.models.0, cx);
+        }
         if offer != self.offer {
             self.offer = offer;
             cx.notify();
@@ -212,7 +211,7 @@ impl NewWorkspaceDialog {
     pub(super) fn create(&mut self, cx: &mut Context<Self>) {
         if self.can_create() {
             // Creating without a first prompt is valid too, so even an empty recording must finish this action.
-            if self.dictation.update(cx, |field, cx| field.finish_before_submit(true, cx)) {
+            if self.prompt.dictation.update(cx, |field, cx| field.finish_before_submit(true, cx)) {
                 return;
             }
             cx.emit(DialogEvent::Create);
@@ -232,9 +231,9 @@ impl NewWorkspaceDialog {
         }
         self.keep(true, cx);
         let made_of = self.to_keep(cx);
-        let text = self.prompt.read(cx).text().to_string();
-        self.dictation.update(cx, |field, cx| field.sent(dictation_ui::Within::default(), text.clone(), cx));
-        self.prompt.update(cx, |field, cx| field.set_value("", window, cx));
+        let text = self.prompt.text(cx);
+        self.prompt.dictation.update(cx, |field, cx| field.sent(dictation_ui::Within::default(), text.clone(), cx));
+        self.prompt.clear(window, cx);
         let (project, (model, effort)) = (self.project.clone(), self.to_run());
         let mode = self.mode.take();
         let files = self.attached.take();
@@ -264,22 +263,15 @@ impl NewWorkspaceDialog {
         }
         self.bring_back_too(coming_back, cx);
         if !text.is_empty() {
-            let text = joined(text, &self.prompt.read(cx).text().to_string());
-            self.prompt.update(cx, |prompt, cx| prompt.set_value(text, window, cx));
+            let text = joined(text, &self.prompt.text(cx));
+            self.prompt.restore_at_end(text, window, cx);
         }
         self.keep(true, cx);
         cx.notify();
     }
 
-    /// Leaves text to the prompt. Returns whether it took it.
-    pub(super) fn paste(item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
-        let Some(reading) = attached::pasted(item) else { return false };
+    pub(super) fn attach(reading: attached::Reading, cx: &mut Context<Self>) {
         attached::read_into(reading, cx, |t| &mut t.attached, Self::attached);
-        true
-    }
-
-    pub(super) fn attach_paths(paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        attached::read_paths_into(paths, cx, |t| &mut t.attached, Self::attached);
     }
 
     pub(super) fn attached(&mut self, problems: Vec<String>, cx: &mut Context<Self>) {
@@ -325,7 +317,7 @@ impl NewWorkspaceDialog {
 
 impl Focusable for NewWorkspaceDialog {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.prompt.focus_handle(cx)
+        self.prompt.input.focus_handle(cx)
     }
 }
 
@@ -336,7 +328,7 @@ impl NewWorkspaceDialog {
     }
 
     pub fn prompt_text(&self, cx: &App) -> String {
-        self.prompt.read(cx).text().to_string()
+        self.prompt.text(cx)
     }
 
     pub fn attached_names(&self) -> Vec<String> {

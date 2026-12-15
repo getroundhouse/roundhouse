@@ -23,7 +23,7 @@ impl ChatView {
     /// `at_once` keeps it now, for a change nobody's still typing, such as the composer emptied by sending.
     pub(super) fn keep_typed(&mut self, at_once: bool, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
-        let text = self.composer.read(cx).value().to_string();
+        let text = self.composer.text(cx);
         if text == self.kept.draft.text {
             return;
         }

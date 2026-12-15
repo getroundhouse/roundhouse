@@ -69,7 +69,7 @@ impl WorkspacePane {
         let coming_back: Vec<AttachmentId> = restoring.into_iter().flatten().map(|file| file.id.clone()).collect();
         let mut none = Attachments::default();
         let (text, files) = match self.chats.get_mut(id).and_then(|chat| chat.draft.as_mut()) {
-            _ if self.active.as_ref() == Some(id) => (self.composer.read(cx).text().to_string(), &mut self.attached),
+            _ if self.active.as_ref() == Some(id) => (self.composer.text(cx), &mut self.attached),
             Some(draft) => (draft.text.clone(), &mut draft.files),
             None => (String::new(), &mut none),
         };
@@ -192,10 +192,10 @@ impl WorkspacePane {
             self.with_window(cx, move |t, window, cx| {
                 // Another chat may be showing by now, with its draft. Setting the same text would still move the
                 // cursor to the end and forget what undo had.
-                if t.active.as_ref() != Some(&chat) || *t.composer.read(cx).text() == text {
+                if t.active.as_ref() != Some(&chat) || *t.composer.input.read(cx).text() == text {
                     return;
                 }
-                t.set_composer(text.len(), text, window, cx);
+                t.composer.restore_at_end(text, window, cx);
             });
         } else {
             // One whose files are still coming back stays, so the chat still shows it has something.
@@ -270,7 +270,7 @@ impl WorkspacePane {
         let only_here = move |id: &SessionId| self.linked.is_sending(id);
         let showing = std::iter::once_with(move || {
             // As `says_or_carries` says, without copying what's typed out of the composer.
-            let text = self.composer.read(cx).text().chars().any(|c| !c.is_whitespace());
+            let text = self.composer.input.read(cx).text().chars().any(|c| !c.is_whitespace());
             let composed = text || !self.attached.is_empty();
             match &self.active {
                 Some(id) => {

@@ -22,6 +22,6 @@ pub(in crate::workspace_pane) fn references(
         },
         |(), _| true,
     );
-    references.follow_records(records.clone());
+    references.links.follow_records(records.clone());
     references
 }

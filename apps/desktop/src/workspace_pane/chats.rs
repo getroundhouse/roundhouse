@@ -102,7 +102,7 @@ impl WorkspacePane {
         }
         self.end_dictation(cx);
         if let Some(current) = self.active.take() {
-            let text = self.composer.read(cx).text().to_string();
+            let text = self.composer.text(cx);
             let draft = Composed { text, files: std::mem::take(&mut self.attached) };
             let kept = !draft.text.is_empty() || !draft.files.is_empty();
             self.held(&current).draft = kept.then_some(draft);
@@ -143,7 +143,7 @@ impl WorkspacePane {
                 cx.emit(PaneEvent::Error(problem));
             }
             t.attached = files;
-            t.set_composer(text.len(), text, window, cx);
+            t.composer.restore_at_end(text, window, cx);
             // Only for what came with it, since the hub has the rest, and another client may have changed it since.
             if arrived {
                 t.keep_typed(true, cx);

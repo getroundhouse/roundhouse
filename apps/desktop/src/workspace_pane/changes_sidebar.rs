@@ -130,6 +130,7 @@ impl WorkspacePane {
         let review = cx.new(|cx| Review::new(hub.clone(), id.clone(), comments, readable, cx));
         let links = Self::file_links(cx);
         let file = cx.new(|cx| FileDiff::new(review.clone(), links.clone(), cx));
+        file.read(cx).links.follow_records(self.records.clone());
         let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, links, cx));
         let changes = cx.new(|cx| Changes::new(review.clone(), cx));
         let all_files = cx.new(|_| AllFiles::new(hub, id));

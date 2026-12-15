@@ -66,7 +66,7 @@ impl NewWorkspaceDialog {
             agent: self.chosen_agent,
             repository_id: self.selected_repository(),
             project_id: Some(self.project.clone()),
-            text: self.prompt.read(cx).text().to_string(),
+            text: self.prompt.text(cx),
             files: coming_back.chain(self.attached.ids()).collect(),
             model: self.model.clone(),
             effort: self.effort.clone(),
@@ -129,12 +129,8 @@ impl NewWorkspaceDialog {
         self.attached.retain(|file| named.contains(file));
         let here: HashSet<AttachmentId> = self.attached.ids().collect();
         self.keeping.restoring = kept.files.into_iter().filter(|file| !here.contains(&file.id)).collect();
-        if *self.prompt.read(cx).text() != kept.text {
-            let end = kept.text.len();
-            self.prompt.update(cx, |prompt, cx| {
-                prompt.set_value(kept.text, window, cx);
-                prompt.set_selected_range(end..end, cx);
-            });
+        if *self.prompt.input.read(cx).text() != kept.text {
+            self.prompt.restore_at_end(kept.text, window, cx);
         }
         self.bring_back(cx);
         cx.notify();
@@ -194,7 +190,7 @@ impl NewWorkspaceDialog {
 
     pub(crate) fn would_lose(&self, cx: &App) -> bool {
         let unkept = self.keeping.keeper.unkept(&DraftKey::NewWorkspace);
-        unkept && says_or_carries(&self.prompt.read(cx).text().to_string(), self.attached.len())
+        unkept && says_or_carries(&self.prompt.text(cx), self.attached.len())
     }
 }
 

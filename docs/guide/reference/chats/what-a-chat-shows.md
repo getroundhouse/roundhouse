@@ -127,7 +127,7 @@ The agent can revise a proposal before or after you reply.
 
 For each question, **choose an option, write your own answer or leave it undecided.** Click `Chosen` to clear a selection. If you switch to an option, the words you typed stay in the field. Click back into the field to use them instead.
 
-Use the note at the bottom for anything about the proposal as a whole. You can [dictate the note](../../guides/dictate-a-prompt.md) too.
+Use the note at the bottom for anything about the proposal as a whole. On desktop you can [dictate both answers and notes](../../guides/dictate-a-prompt.md).
 
 **Click `Send` or press `Enter` in the note** to send your answers and note together. You can send just a note. Questions you leave blank stay undecided, even when the agent recommends an option.
 
@@ -241,7 +241,7 @@ A link to a folder opens it in All files, at the top of the list, and leaves the
 
 Click a project name to show it in the sidebar. Roundhouse expands the project and leaves your chat open. On iPhone, tap the name to go to the project in the workspace list.
 
-Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works. On desktop, paste a Roundhouse link to a project, [workspace](../../guides/link-to-a-workspace.md), chat or proposal into the composer to see its name there too. If you type the address, a space after it finishes the link. The agent gets the full address.
+Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works. Paste a Roundhouse link to a project, [workspace](../../guides/link-to-a-workspace.md), chat or proposal into a prompt on desktop, iPhone or iPad to see its name. Links also work in the new-workspace dialog, queued prompts, answers to questions, tool feedback, [proposal answers and notes](#proposals) and diff comments. Secret answers stay masked. If you type the address, a space after it finishes the link. The agent gets the full address.
 
 Click a proposal’s title to open it in its chat. The icon is blue while the proposal waits for you and gray once you’ve answered. A line through the title means the agent withdrew it.
 

@@ -168,7 +168,7 @@ fn what_changes_the_prompt_while_space_is_held_stays_with_the_space(cx: &mut Tes
     hold_space_to_listen(&mut ui);
     // Not a key, as a paste from the Edit menu isn't.
     let pane = ui.pane().unwrap();
-    let composer = ui.cx.read_entity(&pane, |pane, _| pane.composer.clone());
+    let composer = ui.cx.read_entity(&pane, |pane, _| pane.composer().clone());
     ui.cx
         .update_window(ui.handle, |_, window, cx| composer.update(cx, |c, cx| c.insert("pasted", window, cx)))
         .unwrap();

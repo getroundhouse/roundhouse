@@ -2,8 +2,8 @@ use client_core::follows::{APART, Detail, NewsWords, Subject};
 use client_ui::LiveChip;
 use client_ui::references::{self, PullRequestChip};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::{Escape, Textarea};
-use gpui_kit::component::{Icon, Sizable as _, Size, h_flex, v_flex};
+use gpui_kit::component::input::Escape;
+use gpui_kit::component::{Icon, Size, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
@@ -38,10 +38,21 @@ impl WorkspacePane {
             return None;
         }
         let queued = Row::Queued { working: session.status.in_turn() };
-        let rows: Vec<AnyElement> = (session.queued.iter().map(|prompt| (prompt, queued)))
-            .chain(pending.iter().map(|prompt| (prompt, Row::Pending)))
-            .map(|(prompt, row)| self.queued_row(prompt, row, window, cx))
-            .collect();
+        let editing = self.queue_edit.as_ref().filter(|edit| edit.session_id == session.id);
+        let mut rows = Vec::with_capacity(session.queued.len() + pending.len());
+        for prompt in &session.queued {
+            if let Some(edit) = editing.filter(|edit| edit.was.client_msg_id == prompt.client_msg_id) {
+                rows.push(editing_row(edit, &self.composer_references.links, window, cx));
+                if edit.field.dictation.read(cx).has_live_words() {
+                    // A row taller than the queue scrolls to its top. Follow its lower edge, even with prompts below.
+                    self.queue_scroll.scroll_to_item(rows.len());
+                    rows.push(div().h_0().into_any_element());
+                }
+            } else {
+                rows.push(self.queued_row(prompt, queued, window, cx));
+            }
+        }
+        rows.extend(pending.iter().map(|prompt| self.queued_row(prompt, Row::Pending, window, cx)));
         let muted = look::colors(cx).text_muted;
         let heading = if session.queue_held { "Queued, waiting since the agent stopped" } else { "Queued" };
         Some(
@@ -61,8 +72,10 @@ impl WorkspacePane {
                 .child(
                     div()
                         .id("queue-rows")
+                        .test_support()
                         .max_h(px(client_ui::TRAY_ROWS_MOST_HEIGHT))
                         .overflow_y_scroll()
+                        .track_scroll(&self.queue_scroll)
                         .p(look::Space::XSmall)
                         .children(rows),
                 )
@@ -82,10 +95,6 @@ impl WorkspacePane {
             PromptFrom::ProposalResponse { proposal, revision } => Some((answered(proposal), *revision)),
             PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => None,
         };
-        let editing = self.queue_edit.as_ref().filter(|editing| editing.was.client_msg_id == *id);
-        if let Some(editing) = editing {
-            return editing_row(editing, window, cx);
-        }
         let group = SharedString::from(format!("queued-{id}"));
         let colors = look::colors(cx);
         // Muted, so they don't compete with the prompt's text.
@@ -251,19 +260,28 @@ fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, windo
 }
 
 /// What it carries still shows beside it, since a change keeps that.
-fn editing_row(editing: &Editing, window: &Window, cx: &mut Context<WorkspacePane>) -> AnyElement {
+fn editing_row(
+    editing: &Editing,
+    links: &references::Links<()>,
+    window: &Window,
+    cx: &mut Context<WorkspacePane>,
+) -> AnyElement {
     let muted = look::colors(cx).text_muted;
     // Down by as much as the editor's text is, so the two share a line.
     let beside = div().pt(Size::Medium.input_py()).children(carried(&editing.was, muted, window));
+    let area = editing.field.writing_area(links, Size::Medium, None, std::convert::identity, window, cx);
     h_flex()
+        .relative()
         .id(ElementId::Name(format!("queued-editing-{}", editing.was.client_msg_id).into()))
+        .test_support()
         .items_start()
         .gap(look::Space::Small)
         .px(look::Space::XSmall)
         .py(look::Space::XSmall)
         .on_action(cx.listener(|t, _: &Escape, window, cx| t.cancel_edit(window, cx)))
-        .child(div().flex_1().min_w_0().child(Textarea::new(&editing.input).with_size(Size::Medium).appearance(false)))
+        .child(div().flex_1().min_w_0().child(area))
         .child(beside)
+        .child(editing.field.dictation.read(cx).edge())
         .into_any_element()
 }
 

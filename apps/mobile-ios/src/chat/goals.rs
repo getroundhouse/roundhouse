@@ -12,7 +12,7 @@ impl ChatView {
         Transcript::goal_heading(
             &shown.transcript,
             &shown.goal,
-            &self.composer.read(cx).value(),
+            &self.composer.text(cx),
             self.hub.caught_up(),
             move |action, window, cx| {
                 let _ = this.update(cx, |view, cx| {
@@ -28,8 +28,7 @@ impl ChatView {
 
     pub(super) fn submit_goal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(shown) = &mut self.shown else { return false };
-        let Some(effect) = shown.goal.submit(&self.composer.read(cx).value(), !shown.session.draft.files.is_empty())
-        else {
+        let Some(effect) = shown.goal.submit(&self.composer.text(cx), !shown.session.draft.files.is_empty()) else {
             return false;
         };
         self.goal_effect(effect, window, cx);
@@ -49,14 +48,14 @@ impl ChatView {
             Effect::Error(message) => self.say(message, cx),
             Effect::Ask(change) => {
                 let Some(id) = self.session().cloned() else { return };
-                let text = self.composer.read(cx).value();
+                let text = self.composer.text(cx);
                 let round = self.hub.round();
                 let changing = self.hub.ask(SessionGoal { id: id.clone(), change });
                 cx.spawn_in(window, async move |this, cx| {
                     let result = changing.recv().await;
                     let _ = this.update_in(cx, |view, window, cx| {
                         let Some(shown) = view.shown.as_mut().filter(|s| s.session.id == id) else { return };
-                        if shown.goal.answered(&result, round) && view.composer.read(cx).value() == text {
+                        if shown.goal.answered(&result, round) && view.composer.text(cx) == text {
                             view.empty_goal(window, cx);
                         }
                         if let Err(e) = result {
@@ -72,7 +71,7 @@ impl ChatView {
 
     fn empty_goal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.error = None;
-        self.composer.update(cx, |c, cx| c.set_value("", window, cx));
+        self.composer.clear(window, cx);
         self.keep_typed(true, cx);
     }
 }

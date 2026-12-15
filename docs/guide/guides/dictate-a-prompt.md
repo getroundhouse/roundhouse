@@ -1,6 +1,6 @@
 # Dictate a prompt
 
-Say a chat prompt, a new workspace’s first prompt, an answer to an agent’s question, a note on your answer to a proposal or a comment on a diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
+Dictate a prompt, an answer to an agent’s question, a proposal answer or note, or a comment on a diff. A model on your computer hears what you say, so it never leaves it, and the text waits for you to send. The sound isn't kept, unless you turn on **Keep recordings** in [Settings](../reference/settings.md).
 
 ## Turn it on
 
@@ -44,11 +44,13 @@ On a Mac, once holding Space has dictated something the first time, it asks whet
 
 The new-workspace prompt uses the same shortcuts. `Enter` finishes the last words before creating the workspace. Create returns when dictation ends. Letting go only puts them into the prompt. Escape cancels dictation first, leaving the dialog open.
 
+While editing a [queued prompt](steer-or-queue.md#queue), hold Space or `Option-Space` to dictate. `Enter` waits for the last words and saves the edit. Escape cancels dictation and leaves the editor open. Press Escape again to discard the edit.
+
 Questions have no microphone button. Focus **Other**, a written answer or the feedback field on a tool request, then hold Space or `Option-Space`. Final text selects your written answer and saves it just as typing does. With multiple choices, your selected options stay selected too. `Enter` finishes the live words and keeps its usual behavior of continuing to the next question or sending the answers. Secret inputs and questions that offer only choices do not support dictation.
 
 ![Dictating an answer with the keyboard](../../spec/screens/question-dictation.png)
 
-Focus the note at the foot of the proposal tab and use the same shortcuts. `Enter` finishes the last words and sends your note with any answers. You can send the note by itself.
+In a proposal, focus **Write your own answer** under a question or the note at the bottom of the tab. Hold Space or `Option-Space` to dictate. In a written answer, `Enter` starts a new line. Click **Send** or press `Enter` in the note to finish the last words and send your answers and note together. You can send the note by itself.
 
 ![Dictating a note on an answer to a proposal](../../spec/screens/proposal-dictation.png)
 

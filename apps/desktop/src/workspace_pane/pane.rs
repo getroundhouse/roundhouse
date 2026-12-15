@@ -7,7 +7,6 @@ use client_core::{Drafts, Hub, RecordsFeed, Round};
 use client_ui::references::References;
 use conversation::Conversations;
 use file_tab::FileTab;
-use gpui_kit::component::input::TextareaState;
 use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
 use protocol::attachment::Attachment;
 use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
@@ -105,6 +104,7 @@ pub struct WorkspacePane {
     pub(super) creating_chat: bool,
     /// Oldest first. Each is made once the one before it is, so they open in the order they were asked for.
     pub(super) chats_asked_for: VecDeque<AgentKind>,
+    pub(super) queue_scroll: gpui_kit::ScrollHandle,
     pub(super) queue_edit: Option<queue::Editing>,
     /// Links drawn in the composer and the queue above it.
     pub(super) composer_references: References<()>,
@@ -112,7 +112,6 @@ pub struct WorkspacePane {
     pub(super) busy: Busy,
     pub(super) retitling: bool,
     pub(super) reading: Reading,
-    pub(super) dictation: Entity<dictation_ui::Field>,
     pub(super) dictation_chat: Option<SessionId>,
     pub(super) talking: Option<conversing::Talking>,
     pub(super) conversations: Entity<Conversations>,
@@ -123,7 +122,7 @@ pub struct WorkspacePane {
     /// are ready, unless the card has closed.
     pub(super) setting_up: Option<super::setting_up::SettingUp>,
     pub(super) after_dictation: dictation_ui::Pending<dictating::Then>,
-    pub composer: Entity<TextareaState>,
+    pub(super) composer: client_ui::MessageEditor,
     pub diff: Option<Diff>,
     pub(super) subagents: subagent_tab::Subagents,
     pub(super) terminals: terminals::Terminals,
@@ -148,11 +147,7 @@ impl WorkspacePane {
     ) -> Self {
         let OfHub { linked, records, conversations, tool_sign_in } = of_hub;
         let (round, keeper) = (linked.round(), linked.drafts());
-        let (composer, on_input) = composer::new_input(window, cx);
-        let (about, on_event) = (Self::composer_about, Self::dictation_event);
-        let place = dictation_ui::Place::Composer;
-        let (dictation, [dictated, live]) =
-            dictation_ui::Field::attach(&composer, place, true, about, on_event, window, cx);
+        let composer = composer::new_input(window, cx);
         let on_settings = Self::follow_settings(cx);
         let on_dictation = crate::dictating::observe(cx, |_, cx| cx.notify());
         let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
@@ -170,6 +165,7 @@ impl WorkspacePane {
             waiting: None,
             creating_chat: false,
             chats_asked_for: VecDeque::new(),
+            queue_scroll: gpui_kit::ScrollHandle::new(),
             queue_edit: None,
             composer_references,
             closed_menu: closed::Menu::Shut,
@@ -177,7 +173,6 @@ impl WorkspacePane {
             retitling: false,
             reading: Reading::default(),
             model_lookup: client_ui::FollowedModels::default(),
-            dictation,
             dictation_chat: None,
             talking: None,
             conversations,
@@ -196,13 +191,17 @@ impl WorkspacePane {
             behind: false,
             hub: composer::Hub::Here,
             window: window.window_handle(),
-            subscriptions: vec![on_settings, on_dictation, needs_dictation, needs_speech, dictated, live],
+            subscriptions: vec![on_settings, on_dictation, needs_dictation, needs_speech],
         };
-        this.subscriptions.extend(on_input);
         this.subscriptions.push(cx.on_release(Self::let_go_unsaid));
         this.take_kept_drafts(cx);
         this.show_initial_chat(requested, cx);
         this
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub fn composer(&self) -> &Entity<gpui_kit::component::input::TextareaState> {
+        &self.composer.input
     }
 
     /// Reopening the last closed tab mustn't also create an empty chat.
@@ -292,7 +291,10 @@ impl WorkspacePane {
         if let Some(view) = self.proposals.view() {
             view.update(cx, |view, cx| view.records_changed(&now, cx));
         }
-        self.composer_references.records_changed(&now, cx);
+        self.composer_references.links.records_changed(&now, cx);
+        if let Some(diff) = &self.diff {
+            diff.file.read(cx).links.clone().records_changed(&now, cx);
+        }
         if changes.workspace(&id) {
             self.tell_review_whether_readable(cx);
             self.file_tab_follows(cx);

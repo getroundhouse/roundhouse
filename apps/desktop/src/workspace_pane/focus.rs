@@ -35,7 +35,7 @@ impl WorkspacePane {
         }
         match self.transcript().and_then(|t| t.read(cx).question().cloned()) {
             Some(question) => window.focus(&question.focus_handle(cx), cx),
-            None => self.composer.update(cx, |c, cx| c.focus(window, cx)),
+            None => self.composer.input.update(cx, |c, cx| c.focus(window, cx)),
         }
     }
 
@@ -43,7 +43,7 @@ impl WorkspacePane {
     pub(super) fn keep_focus_drawn(&self, window: &mut Window, cx: &mut Context<Self>) {
         let question = self.transcript().and_then(|t| t.read(cx).question().cloned());
         if let Some(question) = question.filter(|_| self.showing() == Showing::Chat)
-            && self.composer.focus_handle(cx).is_focused(window)
+            && self.composer.input.focus_handle(cx).is_focused(window)
         {
             window.focus(&question.focus_handle(cx), cx);
         }
@@ -51,7 +51,7 @@ impl WorkspacePane {
 
     /// Focus anywhere else stays where it is, and it can only be in the composer's place in the pane showing.
     pub(super) fn follow_question(&self, left: Option<&FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
-        let was_there = self.composer.focus_handle(cx).contains_focused(window, cx)
+        let was_there = self.composer.input.focus_handle(cx).contains_focused(window, cx)
             || left.is_some_and(|left| left.contains_focused(window, cx));
         if was_there && self.showing() == Showing::Chat {
             self.focus_composer(window, cx);

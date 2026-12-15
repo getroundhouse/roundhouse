@@ -1,10 +1,9 @@
 //! The hub keeps what's in the box, as [`FileDiffEvent::Writing`] asks, so a comment kept there, from before the app
 //! last stopped or from another client, opens the box again where it was left.
 
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{
-    App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Window,
-};
+use client_ui::{MessageEditor, MessageOptions};
+use gpui_kit::component::input::InputEvent;
+use gpui_kit::{App, Context, FocusHandle, Focusable as _, SharedString, Window};
 use protocol::model::{CommentDraft, CommentId, DiffComment, DiffSide};
 
 use super::{FileDiff, FileDiffEvent};
@@ -26,9 +25,7 @@ enum Away {
 pub struct Draft {
     pub position: LineAt,
     pub editing: Option<CommentId>,
-    pub input: Entity<TextareaState>,
-    pub dictation: Entity<dictation_ui::Field>,
-    _events: Vec<Subscription>,
+    pub editor: MessageEditor,
 }
 
 impl FileDiff {
@@ -54,7 +51,7 @@ impl FileDiff {
             side: at.side,
             line: at.line,
             editing: draft.editing.clone(),
-            text: draft.input.read(cx).text().to_string(),
+            text: draft.editor.text(cx),
         })
     }
 
@@ -69,24 +66,22 @@ impl FileDiff {
             self.write(position, kept.editing.clone(), kept.text.clone(), window, cx);
             return;
         };
-        if draft.position != position || draft.editing != kept.editing || *draft.input.read(cx).text() != kept.text {
-            draft.dictation.update(cx, dictation_ui::Field::end);
+        if draft.position != position
+            || draft.editing != kept.editing
+            || *draft.editor.input.read(cx).text() != kept.text
+        {
+            draft.editor.dictation.update(cx, dictation_ui::Field::end);
         }
         (draft.position, draft.editing) = (position, kept.editing.clone());
-        let input = draft.input.clone();
-        if *input.read(cx).text() != kept.text {
-            let (text, end) = (kept.text.clone(), kept.text.len());
-            input.update(cx, |input, cx| {
-                input.set_value(text, window, cx);
-                input.set_selected_range(end..end, cx);
-            });
+        if *draft.editor.input.read(cx).text() != kept.text {
+            draft.editor.restore_at_end(kept.text.clone(), window, cx);
         }
-        self.set_dictation_enabled(self.dictation_enabled, cx);
+        self.set_in_sight(self.in_sight, cx);
         self.lay_out_again(cx);
     }
 
     fn draft_focus(&self, cx: &App) -> FocusHandle {
-        self.draft.as_ref().map_or_else(|| self.focus.clone(), |draft| draft.input.focus_handle(cx))
+        self.draft.as_ref().map_or_else(|| self.focus.clone(), |draft| draft.editor.input.focus_handle(cx))
     }
 
     /// It leaves the focus where it is.
@@ -99,31 +94,23 @@ impl FileDiff {
         cx: &mut Context<Self>,
     ) {
         if let Some(draft) = &self.draft {
-            draft.dictation.update(cx, dictation_ui::Field::end);
+            draft.editor.dictation.update(cx, dictation_ui::Field::end);
         }
-        let input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(2, 6)
-                .submit_on_enter(true)
-                .placeholder("Add a comment for the agent")
-        });
-        let events = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { shift: false, .. } => this.save_draft(window, cx),
-            // So Comment can say whether there's anything to save, and the hub keeps it.
-            InputEvent::Change => {
-                cx.emit(FileDiffEvent::Writing { at_once: false });
-                cx.notify();
-            }
-            _ => {}
-        });
-        let end = text.len();
-        input.update(cx, |input, cx| {
-            input.set_value(text, window, cx);
-            input.set_selected_range(end..end, cx);
-        });
-        let (dictation, mut subscriptions) = self.attach_dictation(&input, &position, window, cx);
-        subscriptions.push(events);
-        self.draft = Some(Draft { position, editing, input, dictation, _events: subscriptions });
+        let options = MessageOptions::new(dictation_ui::Place::DiffComment, "Add a comment for the agent", 2..=6)
+            .dictation_enabled(self.dictation_is_shown(&position, cx));
+        let changed =
+            |this: &mut Self, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>| match event {
+                InputEvent::PressEnter { shift: false, .. } => this.save_draft(window, cx),
+                // So Comment can say whether there's anything to save, and the hub keeps it.
+                InputEvent::Change => {
+                    cx.emit(FileDiffEvent::Writing { at_once: false });
+                    cx.notify();
+                }
+                InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
+            };
+        let editor = MessageEditor::new(options, Self::about, Self::dictated, changed, window, cx);
+        editor.restore_at_end(text, window, cx);
+        self.draft = Some(Draft { position, editing, editor });
         self.lay_out_again(cx);
     }
 
@@ -134,15 +121,15 @@ impl FileDiff {
     /// The hub goes on keeping it until the save reaches it, so a save that fails loses nothing.
     pub fn save_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = &self.draft {
-            let content = !draft.input.read(cx).text().to_string().trim().is_empty();
-            if draft.dictation.update(cx, |field, cx| field.finish_before_submit(content, cx)) {
+            let content = !draft.editor.text(cx).trim().is_empty();
+            if draft.editor.dictation.update(cx, |field, cx| field.finish_before_submit(content, cx)) {
                 return;
             }
         }
         let Some(saving) = self.writing(cx).filter(|writing| !writing.text.trim().is_empty()) else { return };
         if let Some(draft) = &self.draft {
             let within = self.dictated_within(cx);
-            draft.dictation.update(cx, |field, cx| field.sent(within, saving.text.clone(), cx));
+            draft.editor.dictation.update(cx, |field, cx| field.sent(within, saving.text.clone(), cx));
         }
         self.put_away_draft(Away::Saved, window, cx);
         cx.emit(FileDiffEvent::Save(saving));
@@ -165,8 +152,8 @@ impl FileDiff {
     /// Put away here, its focus comes back to the diff so the window's keys still work.
     fn put_away_draft(&mut self, away: Away, window: &mut Window, cx: &mut Context<Self>) {
         let Some(draft) = self.draft.take() else { return };
-        draft.dictation.update(cx, dictation_ui::Field::end);
-        if away != Away::Taken || draft.input.focus_handle(cx).is_focused(window) {
+        draft.editor.dictation.update(cx, dictation_ui::Field::end);
+        if away != Away::Taken || draft.editor.input.focus_handle(cx).is_focused(window) {
             window.focus(&self.focus, cx);
         }
         if away == Away::Cancelled {

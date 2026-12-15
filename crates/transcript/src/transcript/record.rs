@@ -151,7 +151,10 @@ impl Transcript {
         self.set_tool_servers(&records.tool_server_names(&id), cx);
         self.set_chips(records, cx);
         self.set_starts(records, cx);
-        self.references.records_changed(records, cx);
+        self.references.links.records_changed(records, cx);
+        if let Some(panel) = self.question() {
+            panel.read(cx).links.clone().records_changed(records, cx);
+        }
     }
 
     fn set_chips(&mut self, records: &Snapshot, cx: &mut Context<Self>) {

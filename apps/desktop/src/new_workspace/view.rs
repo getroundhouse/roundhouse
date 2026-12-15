@@ -1,42 +1,35 @@
 use client_ui::model_picker;
-use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, Context, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    Styled as _, TestSupportExt as _, Window, div, px, transparent_black,
+    Anchor, AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _,
+    Window, div, transparent_black,
 };
 use look::Shaped as _;
 
 use super::NewWorkspaceDialog;
-use crate::attached;
-use crate::composing::{self, Plan};
+use crate::composing::{Composer, Layout, Plan};
 
 impl Render for NewWorkspaceDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A second edge inside the dialog's, which shows only while files are dragged over it.
         let target = v_flex().id("new-workspace").w_full().border(look::EDGE).border_color(transparent_black());
-        let target = composing::place(target, self.planning(), look::Corner::Card, cx, Self::toggle_plan_mode);
-        let target = attached::takes_drops(target, cx, |_, paths, cx| Self::attach_paths(paths, cx))
-            .child(self.header(window, cx))
-            .child(
-                v_flex()
-                    .w_full()
-                    .relative()
-                    .children(
-                        self.attached
-                            .tiles("new-workspace-attachments", window, cx, Self::remove_attached)
-                            .map(|t| t.px(look::Space::Small).pt(look::Space::Small)),
-                    )
-                    .child(self.prompt_field(window, cx))
-                    .children(
-                        (self.base_agent().is_some_and(protocol::model::AgentDescription::discovers_models)
-                            && self.agent().is_some()
-                            && !self.selection_available())
-                        .then_some("The saved model or effort is unavailable. Choose again to create this workspace."),
-                    )
-                    .child(self.footer(window, cx))
-                    .child(self.dictation.read(cx).edge()),
-            );
+        let composer = Composer {
+            layout: Layout::NewWorkspace,
+            field: &self.prompt,
+            files: &self.attached,
+            links: &self.links,
+            plan: if self.can_plan() { Plan::of(self.planning()) } else { Plan::Unavailable },
+            toggle: Self::toggle_plan_mode,
+            attach: |_, reading, cx| Self::attach(reading, cx),
+            remove: Self::remove_attached,
+        };
+        let target = composer.surface(target, self.planning(), cx);
+        let warning = (self.base_agent().is_some_and(protocol::model::AgentDescription::discovers_models)
+            && self.agent().is_some()
+            && !self.selection_available())
+        .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
+        let body = composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, cx), window, cx);
+        let target = target.child(self.header(window, cx)).child(body);
         // The composer's surface, corners and edge, since it's where a prompt is written.
         let (background, edge) = self.colors(cx);
         div().w_full().bg(background).border(look::EDGE).border_color(edge).corners(look::Corner::Card).child(target)
@@ -107,27 +100,7 @@ impl NewWorkspaceDialog {
         )
     }
 
-    fn prompt_field(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let this = cx.weak_entity();
-        let field = Textarea::new(&self.prompt)
-            .on_paste(move |item, _, cx| this.update(cx, |_, cx| Self::paste(item, cx)).unwrap_or(false));
-        composing::writing_area(&self.prompt, field, &self.dictation, window, cx)
-            .id("new-workspace-writing")
-            .test_support()
-            // Room for the prompt's usual seven lines.
-            .min_h(px(164.0))
-    }
-
-    fn footer(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let bar = h_flex()
-            .w_full()
-            .px(look::Space::Medium)
-            .pb(look::Space::Medium)
-            .pt(look::Space::XSmall)
-            .gap(look::Space::Small);
-        if let Some(controls) = dictation_ui::Field::controls(&self.dictation, look::ControlSize::Regular, window, cx) {
-            return bar.child(controls).into_any_element();
-        }
+    fn footer(&self, bar: Div, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.weak_entity();
         // Only once there's something to show.
         let agent = self.agent();
@@ -157,18 +130,14 @@ impl NewWorkspaceDialog {
                 },
             )
         });
-        let field = self.prompt.focus_handle(cx);
-        let plan = if self.can_plan() { Plan::of(self.planning()) } else { Plan::Unavailable };
-        let plus =
-            composing::plus_menu("new-workspace-add", plan, field, cx, |_, paths, cx| Self::attach_paths(paths, cx));
         let create = look::button("new-workspace-create", look::ButtonKind::Main, look::ControlSize::Regular, "Create")
             .after(look::key(look::KeyKind::Plain, "enter"))
             .off(!self.can_create())
             .on_click(cx.listener(|t, _, _, cx| t.create(cx)));
-        bar.child(plus)
+        bar
             // A row, so the picker keeps its own width and its caret stays beside what it says.
             .child(h_flex().flex_1().min_w_0().children(agent_picker).children(picker).children(self.models_status(cx)))
-            .children(crate::dictating::microphone(&self.dictation, cx))
+            .children(crate::dictating::microphone(&self.prompt.dictation, cx))
             .child(create)
             .into_any_element()
     }

@@ -18,17 +18,23 @@ impl<W: Copy + PartialEq + Send + Sync + 'static> Waiter for W {}
 
 /// What a view knows of those it draws. `W` is what draws one, such as a transcript's row, which is told when what's
 /// known of it changes. Cheap to clone.
-pub struct References<W>(Arc<Shared<W>>);
+#[derive(Clone)]
+pub struct References<W> {
+    pub links: Links<W>,
+    workspace: Arc<WorkspaceId>,
+    go_to: Arc<GoTo>,
+}
 
-impl<W> Clone for References<W> {
+/// Links can be shown before a workspace exists. Only repository lookups and navigation need the surrounding view.
+pub struct Links<W>(Arc<Shared<W>>);
+
+impl<W> Clone for Links<W> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
 struct Shared<W> {
-    /// Whose repository a chip names a reference in by only its number.
-    workspace: WorkspaceId,
     known: Mutex<Books<W>>,
     records: Mutex<Option<RecordsFeed>>,
     chips: Mutex<Option<ChipView>>,
@@ -37,7 +43,6 @@ struct Shared<W> {
     /// Whether what draws a reference is in sight, since one can be drawn out of sight, as a row is when it's drawn
     /// only to be measured.
     in_sight: InSight<W>,
-    go_to: GoTo,
 }
 
 struct Books<W> {
@@ -48,7 +53,7 @@ struct Books<W> {
 
 type Changed<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 type InSight<W> = Box<dyn Fn(&W, &App) -> bool + Send + Sync>;
-type GoTo = Box<dyn Fn(Destination, &mut App) + Send + Sync>;
+type GoTo = dyn Fn(Destination, &mut App) + Send + Sync;
 
 impl<W: Waiter> References<W> {
     /// `changed` redraws what drew those whose word from the hub changed, and `go_to` shows a workspace, as a card's
@@ -59,14 +64,56 @@ impl<W: Waiter> References<W> {
         go_to: impl Fn(Destination, &mut App) + Send + Sync + 'static,
         in_sight: impl Fn(&W, &App) -> bool + Send + Sync + 'static,
     ) -> Self {
+        Self { links: Links::new(changed, in_sight), workspace: Arc::new(workspace), go_to: Arc::new(go_to) }
+    }
+
+    pub fn read(&self, ask: &ReferenceAsk, drawer: W, cx: &mut App) -> Option<ReferenceSaid> {
+        self.links.read(ask, drawer, cx)
+    }
+
+    pub fn inline(&self, link: &Link, words: &str, id: ElementId, drawer: W, cx: &mut App) -> Option<look::Chip> {
+        self.links.local(link, drawer, cx).map(|chip| chip.draw(link, words, Some(id)))
+    }
+
+    pub fn open(&self, link: &Link, cx: &mut App) {
+        if let Some(records) = self.links.snapshot()
+            && let Some(target) = Resolved::read(&records, link).and_then(Resolved::destination)
+        {
+            (self.go_to)(target, cx);
+        }
+    }
+
+    /// `#1021` in the repository the chat's workspace is on, and `owner/name#41` in another.
+    pub fn label(&self, ask: &ReferenceAsk) -> String {
+        self.links.snapshot().unwrap_or_default().reference_label(&self.workspace, ask)
+    }
+
+    /// What's numbered `number` in the repository the chat's workspace is on, as a follow names its pull requests.
+    /// `None` until the workspace's project is known to be linked to one on GitHub.
+    pub(super) fn in_this_repository(&self, number: PullRequestNumber) -> Option<ReferenceAsk> {
+        self.links.snapshot()?.in_workspace_repository(&self.workspace, number)
+    }
+
+    pub(super) fn tie(&self, reference: &ReferenceSaid) -> Tie {
+        self.links.snapshot().map_or(Tie::None, |snapshot| snapshot.reference_tie(&self.workspace, reference))
+    }
+
+    pub(super) fn go_to(&self, id: WorkspaceId, cx: &mut App) {
+        (self.go_to)(Destination::Workspace(id), cx);
+    }
+}
+
+impl<W: Waiter> Links<W> {
+    pub fn new(
+        changed: impl Fn(Vec<W>, &mut App) + Send + Sync + 'static,
+        in_sight: impl Fn(&W, &App) -> bool + Send + Sync + 'static,
+    ) -> Self {
         Self(Arc::new(Shared {
-            workspace,
             known: Mutex::new(Books { github: Book::new(), local: Book::new(), settling: false }),
             records: Mutex::new(None),
             chips: Mutex::new(None),
             heard_from: Mutex::new(None),
             changed: Box::new(changed),
-            go_to: Box::new(go_to),
             in_sight: Box::new(in_sight),
         }))
     }
@@ -76,15 +123,11 @@ impl<W: Waiter> References<W> {
     }
 
     /// `None` until the hub has said. What's drawn in a frame is what's shown once it's drawn.
-    pub fn read(&self, ask: &ReferenceAsk, drawer: W, cx: &mut App) -> Option<ReferenceSaid> {
+    fn read(&self, ask: &ReferenceAsk, drawer: W, cx: &mut App) -> Option<ReferenceSaid> {
         let said = self.snapshot().and_then(|records| said(&records, ask));
         let said = self.0.known.lock().github.drawn(ask, drawer, said);
         self.drawing(cx);
         said
-    }
-
-    pub fn inline(&self, link: &Link, words: &str, id: ElementId, drawer: W, cx: &mut App) -> Option<look::Chip> {
-        self.local(link, drawer, cx).map(|chip| chip.draw(link, words, Some(id)))
     }
 
     pub(super) fn local(&self, link: &Link, drawer: W, cx: &mut App) -> Option<Resolved> {
@@ -92,14 +135,6 @@ impl<W: Waiter> References<W> {
         let chip = self.0.known.lock().local.drawn(link, drawer, resolved);
         self.drawing(cx);
         chip
-    }
-
-    pub fn open(&self, link: &Link, cx: &mut App) {
-        if let Some(records) = self.snapshot()
-            && let Some(target) = Resolved::read(&records, link).and_then(Resolved::destination)
-        {
-            (self.0.go_to)(target, cx);
-        }
     }
 
     /// Tells what drew each that changed once the update this is called in is done, since what drew it may be in it.
@@ -176,25 +211,6 @@ impl<W: Waiter> References<W> {
                 view.show(shown);
             }
         });
-    }
-
-    /// `#1021` in the repository the chat's workspace is on, and `owner/name#41` in another.
-    pub fn label(&self, ask: &ReferenceAsk) -> String {
-        self.snapshot().unwrap_or_default().reference_label(&self.0.workspace, ask)
-    }
-
-    /// What's numbered `number` in the repository the chat's workspace is on, as a follow names its pull requests.
-    /// `None` until the workspace's project is known to be linked to one on GitHub.
-    pub(super) fn in_this_repository(&self, number: PullRequestNumber) -> Option<ReferenceAsk> {
-        self.snapshot()?.in_workspace_repository(&self.0.workspace, number)
-    }
-
-    pub(super) fn tie(&self, reference: &ReferenceSaid) -> Tie {
-        self.snapshot().map_or(Tie::None, |snapshot| snapshot.reference_tie(&self.0.workspace, reference))
-    }
-
-    pub(super) fn go_to(&self, id: WorkspaceId, cx: &mut App) {
-        (self.0.go_to)(Destination::Workspace(id), cx);
     }
 
     fn snapshot(&self) -> Option<Snapshot> {

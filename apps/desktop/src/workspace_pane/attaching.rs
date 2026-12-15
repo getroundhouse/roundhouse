@@ -1,10 +1,8 @@
 //! `crate::attached` reads, checks and draws the files, and the hub keeps each chat's with its draft, as `keeping.rs`
 //! says.
 
-use std::path::PathBuf;
-
 use client_core::{FileToSend, FilesFor};
-use gpui_kit::{AnyElement, ClipboardItem, Context, IntoElement as _, Styled as _, Window};
+use gpui_kit::Context;
 use protocol::model::{AttachmentId, SessionId};
 use protocol::prompt::{Prompt, says_or_carries};
 
@@ -32,26 +30,11 @@ pub(crate) struct Waiting {
 }
 
 impl WorkspacePane {
-    /// Leaves text to the composer. Returns whether it took it.
-    pub fn paste(&self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
-        let Some(reading) = attached::pasted(item) else { return false };
+    pub(super) fn attach(&self, reading: attached::Reading, cx: &mut Context<Self>) {
         // The chat showing when the files came, even if another is showing by the time they're read.
         let (chat, into) = (self.active.clone(), self.active.clone());
         attached::read_into(
             reading,
-            cx,
-            move |t| t.files_for(into.as_ref()),
-            move |t, problems, cx| {
-                t.attached_to(chat.as_ref(), problems, cx);
-            },
-        );
-        true
-    }
-
-    pub(crate) fn attach_paths(&self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
-        let (chat, into) = (self.active.clone(), self.active.clone());
-        attached::read_paths_into(
-            paths,
             cx,
             move |t| t.files_for(into.as_ref()),
             move |t, problems, cx| {
@@ -90,7 +73,7 @@ impl WorkspacePane {
     }
 
     /// The hub lets go of it once the draft without it is kept, since it keeps a file a draft names.
-    fn remove_attached(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
+    pub(super) fn remove_attached(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
         let kept_in = self.attached.remove(id);
         self.keep_typed(true, cx);
         if let Some(given @ FilesFor::Chat(_)) = kept_in {
@@ -120,8 +103,8 @@ impl WorkspacePane {
         if !text.is_empty() && self.active.as_ref() == Some(&chat) {
             // Setting the composer needs the window.
             self.with_window(cx, move |t, window, cx| {
-                let text = joined(text, &t.composer.read(cx).text().to_string());
-                t.set_composer(0, text, window, cx);
+                let text = joined(text, &t.composer.text(cx));
+                t.composer.restore(text, 0, window, cx);
                 t.keep_typed(true, cx);
             });
         } else {
@@ -151,10 +134,5 @@ impl WorkspacePane {
             }
             _ => &mut self.attached,
         }
-    }
-
-    pub(crate) fn attached_tiles(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let tiles = self.attached.tiles("composer-attachments", window, cx, Self::remove_attached)?;
-        Some(tiles.px(look::Space::Medium).pt(look::Space::Medium).into_any_element())
     }
 }

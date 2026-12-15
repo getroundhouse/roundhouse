@@ -57,8 +57,9 @@ impl QuestionPanel {
             if so_far.typed.is_empty() && asked.other.is_none() {
                 continue;
             }
-            let input = self.other(q, window, cx);
-            input.restore(so_far.typed, window, cx);
+            if let Some(super::typing::Other::Text(editor)) = self.other(q, window, cx) {
+                editor.restore_at_end(so_far.typed, window, cx);
+            }
         }
         cx.notify();
     }

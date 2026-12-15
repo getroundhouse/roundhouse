@@ -66,7 +66,13 @@ impl Transcript {
             let left = self.asking.take().map(|panel| panel.focus_handle(cx));
             let this = cx.weak_entity();
             self.asking = oldest.map(|Waiting { approval_id, asks, asked_by, .. }| {
-                cx.new(|cx| QuestionPanel::new(this, approval_id, asks, asked_by, cx))
+                cx.new(|cx| {
+                    let panel = QuestionPanel::new(this, approval_id, asks, asked_by, cx);
+                    if let Some(records) = self.hub.records() {
+                        panel.links.follow_records(records);
+                    }
+                    panel
+                })
             });
             cx.emit(TranscriptEvent::Asking { left });
             cx.notify();

@@ -44,11 +44,12 @@ pub enum FileDiffEvent {
 
 pub struct FileDiff {
     pub(super) review: Entity<Review>,
+    pub(crate) links: client_ui::references::Links<()>,
     pub path: Option<SharedString>,
     pub(super) shown: Option<Shown>,
     /// Kept while another file shows, and shows again with its file.
     pub draft: Option<Draft>,
-    pub(super) dictation_enabled: bool,
+    pub(super) in_sight: bool,
     pub image: Entity<ImageDiff>,
     pub(super) document: Entity<Document>,
     pub(super) rendered: Option<Arc<Versions>>,
@@ -108,10 +109,11 @@ impl FileDiff {
         let image = cx.new(|cx| ImageDiff::new(review.clone(), cx));
         Self {
             review,
+            links: client_ui::references::Links::for_editor(cx),
             path: None,
             shown: None,
             draft: None,
-            dictation_enabled: false,
+            in_sight: false,
             image,
             document: cx.new(|cx| Document::new(cx).with_file_links(links)),
             rendered: None,
@@ -209,13 +211,14 @@ impl FileDiff {
 
 impl Render for FileDiff {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.links.drawing(cx);
         let shows = self.drawn(cx);
         let pictured = shows.as_ref().is_ok_and(|file| shows_pictures(file, cx));
         // A retained draft can disappear on refresh, or as an SVG shows as pictures, and the lines as the file shows
         // pictures, renders or says why it can't show. Keeping focus on what isn't drawn would lose every shortcut,
         // including the Space release that ends a held dictation key, so the visible file takes focus instead.
         let draft_gone = self.draft.as_ref().is_some_and(|draft| {
-            draft.input.focus_handle(cx).is_focused(window)
+            draft.editor.input.focus_handle(cx).is_focused(window)
                 && (pictured || self.shown.as_ref().is_none_or(|shown| shown.file.path() != &draft.position.path))
         });
         let lines_gone = !self.shows_lines(cx)

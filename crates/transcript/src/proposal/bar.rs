@@ -1,5 +1,4 @@
-use gpui_kit::component::input::Textarea;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{Size, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
@@ -46,15 +45,13 @@ impl ProposalView {
     }
 
     fn editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, Entity<dictation_ui::Field>) {
-        let (input, dictation) = self.note(window, cx);
-        let live = dictation.read(cx).live_line(window, cx).map(|line| {
-            div().w_full().pt(look::Space::XSmall).child(line.px(gpui_kit::component::Size::default().input_px()))
-        });
-        let field = div()
+        let links = self.references.links.clone();
+        let sending = self.answering.going();
+        let note = self.note(window, cx);
+        let dictation = note.dictation.clone();
+        let field = note
+            .writing_area(&links, Size::default(), None, |field| field.readonly(sending), window, cx)
             .id("proposal-note")
-            .w_full()
-            .child(Textarea::new(&input).appearance(false).readonly(self.answering.going()))
-            .children(live)
             .test_support();
         let row = match dictation_ui::Field::controls(&dictation, look::ControlSize::Regular, window, cx) {
             Some(controls) => controls.into_any_element(),
@@ -102,10 +99,6 @@ impl ProposalView {
             .child(inside)
             .children(dictation.map(|field| field.read(cx).edge()))
             .test_support();
-        let bar = match dictation {
-            Some(field) => dictation_ui::Field::keys(bar, field).into_any_element(),
-            None => bar.into_any_element(),
-        };
         div()
             .flex_none()
             .w_full()

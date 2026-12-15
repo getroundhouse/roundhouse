@@ -4,6 +4,7 @@ use std::io::Cursor;
 
 use client_core::FileToSend;
 use gpui_kit::component::TITLE_BAR_HEIGHT;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, Bounds, ClipboardEntry, ClipboardItem, ElementId, ExternalPaths, Image, ImageFormat, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, TestAppContext, point, px, size,
@@ -166,10 +167,14 @@ fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut
 
     let pane = ui.pane().unwrap();
     let pasted = ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png()));
-    pane.update(ui.cx, |p, cx| {
-        assert!(p.paste(&pasted, cx));
-        p.activate(second.clone(), cx);
-    });
+    ui.cx.write_to_clipboard(pasted);
+    ui.cx
+        .update_window(ui.handle, |_, window, cx| {
+            let key = window.between_frames().key_down("secondary-v", cx);
+            window.between_frames().key_up(key, cx);
+            pane.update(cx, |p, cx| p.activate(second.clone(), cx));
+        })
+        .unwrap();
     ui.frame();
     assert!(ui.attached().is_empty(), "the image read after switching isn't put in the chat showing now");
     ui.show_chat(&first);

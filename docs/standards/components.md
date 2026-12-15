@@ -80,7 +80,9 @@ A key in one of the kit's menus is the kit's, from the action it's bound to, so 
 
 ## Fields
 
-`docs/spec/components.md` has a field's kinds and states, and `crates/look/src/fields` the code. A field holds the kit's `InputState`, which the place that keeps what's typed makes, with what the field says while it's empty, and the kit's input draws what's typed inside a frame `look` draws, since the kit sets its own room at an input's end, past what a style from outside reaches.
+**For text a person writes to an agent, use `client_ui::MessageEditor`.** It handles link chips, dictation and restoring drafts. For desktop prompts with attachments and model controls, use `crate::composing::Composer`. Keep secret answers in a masked input.
+
+For names, searches and settings, use `look::field` with the kit’s `InputState`. See `docs/spec/components.md` for kinds and states and `crates/look/src/fields` for the code.
 
 | To | Call |
 |---|---|

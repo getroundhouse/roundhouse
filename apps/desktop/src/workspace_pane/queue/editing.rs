@@ -1,6 +1,7 @@
 use client_core::{ClientError, NotTaken, Written};
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
+use client_ui::{MessageEditor, MessageOptions};
+use gpui_kit::component::input::InputEvent;
+use gpui_kit::{Context, Window};
 use protocol::client::ErrorCode;
 use protocol::client::queue::{SessionChangeQueued, SessionSendQueued, SessionUnqueue};
 use protocol::model::{ClientMessageId, QueuedPrompt, SessionId};
@@ -11,11 +12,12 @@ use super::super::dictating::Then;
 use super::super::{PaneEvent, WorkspacePane};
 
 pub(in super::super) struct Editing {
-    pub(super) session_id: SessionId,
+    pub(in super::super) session_id: SessionId,
     /// The queued prompt as it was before editing, so a change can be told from none, and what it carries still shows.
-    pub(super) was: QueuedPrompt,
-    pub(in super::super) input: Entity<TextareaState>,
-    pub(super) _enter: Subscription,
+    pub(in super::super) was: QueuedPrompt,
+    pub(in super::super) field: MessageEditor,
+    /// A different edit in this chat can have a recording left over when it was discarded.
+    dictated_in: Option<dictation_ui::Within>,
 }
 
 impl WorkspacePane {
@@ -25,7 +27,7 @@ impl WorkspacePane {
         if self.once_dictated(Then::Queue, cx) {
             return;
         }
-        let text = self.composer.read(cx).text().to_string();
+        let text = self.composer.text(cx);
         let Some(session_id) = self.active.clone().filter(|_| self.hub == Hub::Here) else { return };
         if self.cannot_queue_goal(&text, cx) {
             return;
@@ -87,19 +89,32 @@ impl WorkspacePane {
     /// Enter saves it and Escape leaves it as it was.
     pub fn edit_queued(&mut self, queued: &QueuedPrompt, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session_id) = self.active.clone() else { return };
-        let input = cx.new(|cx| {
-            let mut state = TextareaState::new(window, cx).auto_grow(1, 8).submit_on_enter(true);
-            state.set_value(queued.prompt.text.clone(), window, cx);
-            state
-        });
-        input.update(cx, |i, cx| i.focus(window, cx));
-        let enter = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.save_edit(window, cx);
-            }
-        });
-        self.queue_edit = Some(Editing { session_id, was: queued.clone(), input, _enter: enter });
+        let changed =
+            |this: &mut Self, _: &_, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>| match event {
+                InputEvent::PressEnter { shift: false, .. } => this.save_edit(window, cx),
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
+            };
+        let options = MessageOptions::new(dictation_ui::Place::QueuedPrompt, "", 1..=8);
+        let field = MessageEditor::new(options, Self::queued_about, Self::queued_dictation, changed, window, cx);
+        field.restore(queued.prompt.text.clone(), 0, window, cx);
+        field.input.update(cx, |input, cx| input.focus(window, cx));
+        self.queue_edit = Some(Editing { session_id, was: queued.clone(), field, dictated_in: None });
         cx.notify();
+    }
+
+    fn queued_dictation(&mut self, event: &dictation_ui::Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            dictation_ui::Event::Ended { submit: true } => self.save_edit(window, cx),
+            dictation_ui::Event::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
+            dictation_ui::Event::Started => {
+                let within = self.composer_within(false);
+                if let Some(editing) = &mut self.queue_edit {
+                    editing.dictated_in = Some(within);
+                }
+            }
+            dictation_ui::Event::Ended { submit: false } => {}
+        }
     }
 
     /// A change that leaves the prompt saying nothing and carrying nothing keeps what was there. While the hub is away,
@@ -109,12 +124,18 @@ impl WorkspacePane {
             return;
         }
         let Some(editing) = &self.queue_edit else { return };
-        let text = editing.input.read(cx).text().to_string();
+        if editing.field.dictation.update(cx, |field, cx| field.finish_before_submit(true, cx)) {
+            return;
+        }
+        let text = editing.field.text(cx);
         if self.cannot_queue_goal(&text, cx) {
             return;
         }
-        let Some(Editing { session_id, was, .. }) = self.queue_edit.take() else { return };
+        let Some(Editing { session_id, was, field, dictated_in }) = self.queue_edit.take() else { return };
         if says_or_carries(&text, was.prompt.files.len()) && text != was.prompt.text {
+            if let Some(within) = dictated_in {
+                field.dictation.update(cx, |field, cx| field.sent(within, text.clone(), cx));
+            }
             self.change_queued(session_id, was.client_msg_id, text, cx);
         }
         self.focus_composer(window, cx);
@@ -139,6 +160,12 @@ impl WorkspacePane {
     }
 
     pub(super) fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editing) = &self.queue_edit
+            && editing.field.dictation.read(cx).is_dictating()
+        {
+            cx.propagate();
+            return;
+        }
         self.queue_edit = None;
         self.focus_composer(window, cx);
         cx.notify();
@@ -153,7 +180,7 @@ impl WorkspacePane {
         if still_queued {
             return;
         }
-        let changed = *editing.input.read(cx).text() != editing.was.prompt.text;
+        let changed = *editing.field.input.read(cx).text() != editing.was.prompt.text;
         self.queue_edit = None;
         if changed {
             cx.emit(PaneEvent::Error("The agent got that before the change was saved.".to_string()));

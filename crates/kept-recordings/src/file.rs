@@ -59,9 +59,11 @@ pub enum InsertedBy {
 pub enum Field {
     Composer,
     NewWorkspace,
+    QueuedPrompt,
     DiffComment,
     Answer,
     ProposalNote,
+    ProposalAnswer,
     OtherApp,
 }
 

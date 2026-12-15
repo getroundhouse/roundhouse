@@ -28,7 +28,7 @@ Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prom
 
 The queue sits above the composer, a line for each prompt. Point at one for its buttons:
 
-- **Change it,** in place. `Enter` keeps the change, and Escape leaves it as it was.
+- **Change it,** in place. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. `Enter` keeps the change. Escape cancels dictation first, then the edit.
 - **Take it out.**
 - **Send it now,** with the arrow, which steers the agent with it.
 

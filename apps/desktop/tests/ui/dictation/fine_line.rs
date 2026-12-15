@@ -29,7 +29,7 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
     let pane = ui.pane().unwrap();
     assert!(
         ui.cx
-            .update_window(ui.handle, |_, window, cx| pane.read(cx).composer.focus_handle(cx).is_focused(window))
+            .update_window(ui.handle, |_, window, cx| pane.read(cx).composer().focus_handle(cx).is_focused(window))
             .unwrap(),
         "recording starts with the input focused"
     );

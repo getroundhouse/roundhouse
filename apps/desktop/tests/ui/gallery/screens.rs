@@ -305,6 +305,17 @@ pub(crate) const SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1")],
     },
     Screen {
+        name: "new-workspace-link",
+        hub: Some(titled),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Type("Check roundhouse://workspace/ws-1 for tests we can reuse."),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
         name: "new-workspace-written",
         hub: Some(titled),
         frame: Frame::Dialog,

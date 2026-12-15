@@ -26,7 +26,7 @@ pub(in super::super) fn between(
             None => return div().into_any_element(),
         },
         Some(Band::Draft) => match &diff.draft {
-            Some(draft) => draft_card(&draft.input, &draft.dictation, draft.editing.is_some(), view, window, cx),
+            Some(draft) => draft_card(&draft.editor, &diff.links, draft.editing.is_some(), view, window, cx),
             None => return div().into_any_element(),
         },
         None => return div().into_any_element(),

@@ -6,6 +6,6 @@ pub use crate::dictating::{HIDE, MICROPHONE, TURN_ON};
 
 impl WorkspacePane {
     pub(super) fn microphone(&self, window: &Window, cx: &mut Context<Self>) -> Option<Slot> {
-        crate::dictating::microphone(&self.dictation, cx).map(|microphone| Slot::holding(microphone, window))
+        crate::dictating::microphone(&self.composer.dictation, cx).map(|microphone| Slot::holding(microphone, window))
     }
 }

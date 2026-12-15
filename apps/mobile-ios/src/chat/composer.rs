@@ -1,6 +1,5 @@
 use client_ui::plan_mode;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -19,13 +18,13 @@ impl ChatView {
             return;
         }
         let Some(Shown { transcript, .. }) = &self.shown else { return };
-        let text = self.composer.read(cx).value().trim().to_string();
+        let text = self.composer.text(cx).trim().to_string();
         if text.is_empty() {
             return;
         }
         if transcript.update(cx, |transcript, cx| transcript.send_prompt(text.clone(), cx)) {
             self.error = None;
-            self.composer.update(cx, |composer, cx| composer.set_value("", window, cx));
+            self.composer.clear(window, cx);
             self.keep_typed(true, cx);
             self.sent_from_composer(text, cx);
         }
@@ -38,6 +37,7 @@ impl ChatView {
     }
 
     pub(super) fn composer_row(&self, bottom: Pixels, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.links.drawing(cx);
         let row = div().w_full().flex_none().px(Space::Medium).pt(Space::Small).pb(bottom + Space::Small.size());
         if let Some(question) = self.shown.as_ref().and_then(|shown| shown.transcript.read(cx).question().cloned()) {
             let has_steps = self.shown.as_ref().is_some_and(|shown| shown.todos.is_some());
@@ -46,7 +46,7 @@ impl ChatView {
         let actions = self.actions(cx);
         let colors = look::colors(cx);
         let dictating = self.is_dictating(cx);
-        let focused = !dictating && self.composer.read(cx).focus_handle(cx).contains_focused(window, cx);
+        let focused = !dictating && self.composer.input.focus_handle(cx).contains_focused(window, cx);
         let planning = self.shown.as_ref().is_some_and(|shown| shown.session.mode.plan);
         let (surface, resting) = plan_mode::colors(planning, colors.control_edge, cx);
         let edge = match (dictating, focused) {
@@ -67,8 +67,8 @@ impl ChatView {
             .when(planning, |field| field.child(plan_mode::texture(Corner::Control, cx)))
             .child(
                 // In the body's lines, and with one line as tall as the button beside it, so they line up.
-                Textarea::new(&self.composer)
-                    .appearance(false)
+                self.composer
+                    .textarea(&self.links, window, cx)
                     .typeset(Type::Body, window)
                     .min_h(ControlSize::Large.height(window) - EDGE * 2.0)
                     .aria_label("Message"),
@@ -105,7 +105,7 @@ impl ChatView {
         if !working {
             return vec![send()];
         }
-        let typed = !self.composer.read(cx).value().trim().is_empty() || self.heard_unsent(cx);
+        let typed = !self.composer.text(cx).trim().is_empty() || self.heard_unsent(cx);
         let stop = look::stop_button("stop", TAPPED, cx).on_click(cx.listener(|chat, _, _, cx| chat.stop(cx)));
         if typed { vec![send(), stop] } else { vec![stop] }
     }

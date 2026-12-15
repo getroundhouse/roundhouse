@@ -105,13 +105,13 @@ impl ProposalView {
     }
 
     pub fn follow_records(&self, records: RecordsFeed) {
-        self.references.follow_records(records);
+        self.references.links.follow_records(records);
     }
 
     /// A client calls this whenever its records change, which they do once a new connection has caught up.
     pub fn records_changed(&self, records: &Snapshot, cx: &mut App) {
         self.linked.caught_up_again(cx);
-        self.references.records_changed(records, cx);
+        self.references.links.records_changed(records, cx);
     }
 
     /// The revision shown, which isn't the hub's newest while that's held back.
@@ -221,7 +221,7 @@ impl Focusable for ProposalView {
 
 impl Render for ProposalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.references.drawing(cx);
+        self.references.links.drawing(cx);
         let area = ElementId::Name("proposal-page".into());
         let written = self.write_ins(window, cx);
         let parts = {

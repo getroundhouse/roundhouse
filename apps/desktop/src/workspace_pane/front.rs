@@ -60,7 +60,7 @@ impl WorkspacePane {
             transcript.update(cx, |t, cx| t.set_shown(drawn && showing == Showing::Subagent, cx));
         }
         // The composer and its queue are drawn under the chat.
-        if self.composer_references.set_shown(drawn && showing == Showing::Chat) {
+        if self.composer_references.links.set_shown(drawn && showing == Showing::Chat) {
             // What it draws next is what it shows.
             cx.notify();
         }

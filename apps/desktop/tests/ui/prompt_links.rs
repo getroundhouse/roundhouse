@@ -47,14 +47,14 @@ fn a_typed_link_stays_editable_until_the_word_ends(cx: &mut TestAppContext) {
     let pane = ui.pane().unwrap();
     ui.input("Check roundhouse://workspace/");
     ui.input("w");
-    assert!(ui.cx.read_entity(&pane, |p, cx| p.composer.read(cx).tokens().is_empty()));
+    assert!(ui.cx.read_entity(&pane, |p, cx| p.composer().read(cx).tokens().is_empty()));
     ui.press("backspace");
     assert_eq!(ui.composer_text(), "Check roundhouse://workspace/");
     for c in hub.workspaces()[0].id.as_str().chars() {
         ui.input(&c.to_string());
     }
     ui.input(" ");
-    assert_eq!(ui.cx.read_entity(&pane, |p, cx| p.composer.read(cx).tokens().len()), 1);
+    assert_eq!(ui.cx.read_entity(&pane, |p, cx| p.composer().read(cx).tokens().len()), 1);
     ui.press("backspace");
     ui.press("backspace");
     assert_eq!(ui.composer_text(), "Check ");
@@ -78,7 +78,7 @@ fn a_pasted_project_chat_and_proposal_use_the_same_links_in_the_draft_and_sent_p
     ui.click("toggle-sidebar");
     ui.paste_text(&text);
     let pane = ui.pane().unwrap();
-    assert_eq!(ui.cx.read_entity(&pane, |p, cx| p.composer.read(cx).tokens().len()), 3);
+    assert_eq!(ui.cx.read_entity(&pane, |p, cx| p.composer().read(cx).tokens().len()), 3);
     ui.wait("the three titles, including the proposal from another workspace", |ui| {
         let shown = ui.texts_shown();
         shown.contains("yards") && shown.contains("Late arrivals") && shown.contains("Choose the timetable")
@@ -142,4 +142,58 @@ fn a_restored_draft_shows_the_current_workspace_title_and_keeps_a_missing_addres
     assert_eq!(ui.composer_text(), text);
     ui.press("backspace");
     assert_eq!(ui.composer_text(), format!("See {link} and "));
+}
+
+#[gpui_kit::test]
+fn the_first_prompt_keeps_the_address_through_paste_restore_and_creation(cx: &mut TestAppContext) {
+    use protocol::model::NewWorkspaceDraftToKeep;
+
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let asked = hub.asked();
+    let link = Link::Workspace(hub.workspaces()[0].id.clone()).to_string();
+    let elsewhere = hub.connect("elsewhere").unwrap();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let text = format!("Check {link}");
+    elsewhere
+        .new_workspace_draft_keep(&NewWorkspaceDraftToKeep { text: text.clone(), ..NewWorkspaceDraftToKeep::default() })
+        .unwrap();
+    ui.open_new_workspace();
+    ui.wait("the draft from the other window", |ui| ui.dialog_text() == text);
+    ui.press("backspace");
+    assert_eq!(ui.dialog_text(), "Check ");
+    ui.paste_text(&link);
+    ui.press("backspace");
+    assert_eq!(ui.dialog_text(), "Check ");
+    ui.press("secondary-z");
+    assert_eq!(ui.dialog_text(), text);
+    ui.create_workspace();
+    assert_eq!(asked.last("new_workspace_create").unwrap()["made_of"]["text"], text);
+}
+
+#[gpui_kit::test]
+fn a_proposal_in_the_first_prompt_is_followed_only_while_visible(cx: &mut TestAppContext) {
+    use spec_screens::proposal_chats as proposals;
+
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let workspace = hub.workspace(&hub.projects()[0].id, "tracks");
+    let other = hub.chat(&workspace, SessionStatus::Idle, proposals::events());
+    let mut proposal = proposals::proposal(&hub.session(&other).unwrap(), vec![proposals::first(None)]);
+    proposal.current.proposed.title = "Choose the timetable".into();
+    hub.add_proposal(&proposal);
+    ui.open_new_workspace();
+    ui.paste_text(&Link::Proposal(proposal.id.clone()).to_string());
+    ui.wait("the proposal's title", |ui| ui.texts_shown().contains("Choose the timetable"));
+    ui.press("escape");
+    ui.wait_out_the_dialog_going();
+    ui.wait("the hidden draft to let go of its proposal", |ui| {
+        ui.view().records().proposal_listing(&proposal.id).is_none()
+    });
+    ui.open_new_workspace();
+    ui.wait("the proposal to return", |ui| ui.view().records().proposal_listing(&proposal.id).is_some());
+    ui.press("backspace");
+    assert_eq!(ui.dialog_text(), "");
+    ui.wait("the removed chip to stop following the proposal", |ui| {
+        ui.view().records().proposal_listing(&proposal.id).is_none()
+    });
 }
