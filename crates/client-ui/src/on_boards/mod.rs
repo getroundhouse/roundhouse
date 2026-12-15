@@ -7,7 +7,6 @@ mod performance;
 mod project_providers;
 mod settings_rows;
 mod stations;
-mod transcript_search;
 mod workspace_popover;
 
 pub use approval::Approval;
@@ -23,7 +22,6 @@ pub use project_providers::{
 pub use protocol::model::ImageState as HistoryImage;
 pub use settings_rows::{AccountLayout, account_rows, build_rows, image_actions};
 pub use stations::{StationView, station_view};
-pub use transcript_search::{PreviewMatch, TranscriptResults, transcript_matches, transcript_results};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
 
 pub use crate::{Response, TranscriptCard};

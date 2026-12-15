@@ -20,7 +20,7 @@ impl Palette {
         let query = self.text.trim().trim_start_matches('>').trim();
         let row = look::list_row(("palette-choice", at), RowSize::Regular)
             .chosen(at == self.at)
-            .on_click(cx.listener(move |p, _, window, cx| p.click(at, window, cx)));
+            .on_click(cx.listener(move |p, event, window, cx| p.click(at, event, window, cx)));
         let command = |row: ListRow, name: &str, symbol, binding: Option<String>| {
             row.listed(name.to_owned())
                 .child(icon(symbol, window, cx))
@@ -71,22 +71,21 @@ impl Palette {
         };
         let row = row.listed(format!("{} {place}", w.label()));
         if let Some(group) = compact {
-            let line = h_flex()
+            let count = h_flex()
+                .flex_none()
                 .gap(Space::Small)
-                .child(mark)
-                .child(div().truncate().flex_1().emphasis().child(w.label().to_owned()))
                 .child(icon(Lucide::MessagesSquare, window, cx))
                 .child(detail(window, cx).child(group.count.to_string()));
-            let origin = format!("{project}  /  {}", w.branch);
+            let title = h_flex()
+                .gap(Space::Small)
+                .child(mark)
+                .child(div().min_w_0().flex_1().truncate().emphasis().child(w.label().to_owned()))
+                .child(count);
+            let origin = detail(window, cx).min_w_0().flex_1().truncate().child(format!("{project}  /  {}", w.branch));
+            let age = detail(window, cx).flex_none().child(look::ago(group.newest_ms, look::now_ms(cx)));
+            let info = h_flex().gap(Space::Small).child(origin).child(age);
             row.wraps()
-                .child(
-                    v_flex()
-                        .min_w_0()
-                        .flex_1()
-                        .gap(Space::XSmall)
-                        .child(line)
-                        .child(detail(window, cx).truncate().child(origin)),
-                )
+                .child(v_flex().min_w_0().flex_1().gap(Space::XSmall).child(title).child(info))
                 .into_any_element()
         } else {
             let origin = if w.label() == w.name { project } else { &place };
@@ -150,7 +149,7 @@ impl Palette {
             if let Some(exchange) = &search.exchange {
                 let body = exchange_text(exchange, self.text.trim(), window, cx);
                 let jump = look::button("go-to-message", ButtonKind::Outlined, ControlSize::Small, "Go to message")
-                    .on_click(cx.listener(|p, _, window, cx| p.choose(p.at, window, cx)));
+                    .on_click(cx.listener(|p, _, window, cx| p.choose(window, cx)));
                 let footer = h_flex()
                     .gap(Space::Small)
                     .when(choices::archived(w), |d| {
@@ -239,11 +238,13 @@ impl Palette {
 }
 
 fn exchange_text(exchange: &Exchange, query: &str, window: &Window, cx: &App) -> Div {
-    let when = look::day_and_time(exchange.at_ms, cx);
     let speaker = |name: &'static str, hit: bool| {
-        let label =
-            when.as_ref().filter(|_| hit).map_or_else(|| name.to_owned(), |time| format!("{name}   ·   {time}"));
-        detail(window, cx).child(label)
+        if !hit {
+            return detail(window, cx).child(name);
+        }
+        let age = look::ago(exchange.at_ms, look::now_ms(cx));
+        let time = look::day_and_time(exchange.at_ms, cx).map_or_else(String::new, |when| format!("   ·   {when}"));
+        detail(window, cx).child(format!("{name}   ·   {age}{time}"))
     };
     v_flex()
         .gap(Space::Large)

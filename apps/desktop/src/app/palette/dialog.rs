@@ -1,7 +1,9 @@
 use client_core::Hub;
 use client_core::records::Snapshot;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, ScrollStrategy, UniformListScrollHandle, Window, px};
+use gpui_kit::{
+    AppContext as _, ClickEvent, Context, Entity, EventEmitter, ScrollStrategy, UniformListScrollHandle, Window, px,
+};
 use protocol::model::{ProjectId, WorkspaceId};
 
 use super::{Choice, Command, Search, commands};
@@ -50,8 +52,13 @@ impl AppView {
             cx.subscribe_in(&field, window, |p: &mut Palette, _, event, window, cx| match event {
                 InputEvent::Change => p.typed(cx),
                 InputEvent::PressEnter { secondary: true, .. } if p.search.is_none() => p.expand(window, cx),
-                InputEvent::PressEnter { .. } => p.choose(p.at, window, cx),
-                InputEvent::Focus | InputEvent::Blur => {}
+                InputEvent::PressEnter { .. } => p.choose(window, cx),
+                InputEvent::Blur => {
+                    if let Some(search) = &mut p.search {
+                        search.open_when_ready = false;
+                    }
+                }
+                InputEvent::Focus => {}
             })
             .detach();
             let mut p = Palette {
@@ -165,18 +172,25 @@ impl Palette {
             )
     }
 
-    pub(super) fn click(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn click(&mut self, at: usize, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let changed = self.at != at;
         self.at = at;
-        if self.search.is_some() {
-            self.preview(0, cx);
+        if let Some(search) = &self.search {
+            if changed {
+                self.preview(0, cx);
+            } else if search.error.is_some() {
+                self.preview(search.offset, cx);
+            }
             self.field.update(cx, |input, cx| input.focus(window, cx));
-        } else {
-            self.choose(at, window, cx);
+            if event.click_count() != 2 {
+                return;
+            }
         }
+        self.choose(window, cx);
     }
 
-    pub(super) fn choose(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(choice) = self.rows.get(at).cloned() else { return };
+    pub(super) fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(choice) = self.rows.get(self.at).cloned() else { return };
         match choice {
             Choice::Heading(_) => {}
             Choice::Search => self.expand(window, cx),
@@ -189,21 +203,26 @@ impl Palette {
                 look::close_dialog(window, cx);
                 window.dispatch_action(action, cx);
             }
-            Choice::Workspace(id) => {
-                let jump = if let Some(search) = &self.search {
-                    let Some(exchange) = &search.exchange else { return };
-                    Some(Jump {
-                        workspace: id.clone(),
-                        chat: exchange.chat.clone(),
-                        seq: exchange.seq,
-                        place: exchange.place,
-                        query: self.text.trim().to_owned(),
-                    })
-                } else {
-                    None
-                };
-                cx.emit(Visit { workspace: id, jump });
-            }
+            Choice::Workspace(_) if self.search.is_some() => self.open_match(cx),
+            Choice::Workspace(id) => cx.emit(Visit { workspace: id, jump: None }),
         }
+    }
+
+    pub(super) fn open_match(&mut self, cx: &mut Context<Self>) {
+        let Some(Choice::Workspace(id)) = self.rows.get(self.at) else { return };
+        let Some(search) = &mut self.search else { return };
+        let Some(exchange) = &search.exchange else {
+            // The second click can arrive before the hub answers the first.
+            search.open_when_ready = search.error.is_none();
+            return;
+        };
+        let jump = Jump {
+            workspace: id.clone(),
+            chat: exchange.chat.clone(),
+            seq: exchange.seq,
+            place: exchange.place,
+            query: self.text.trim().to_owned(),
+        };
+        cx.emit(Visit { workspace: id.clone(), jump: Some(jump) });
     }
 }

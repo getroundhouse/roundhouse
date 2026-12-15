@@ -26,10 +26,12 @@ To work there again, choose **Restore workspace** where the composer usually sit
 
 The **Search transcripts** row stays visible below the results. Choose it or press `Cmd-Enter` to search for the words you already typed, keeping the project and archive filters. If nothing else matches, the palette selects that row so you can press Enter. To start in transcript search, use `Cmd-Shift-K` or choose Search in the sidebar.
 
-Search looks for the text you typed, ignoring case, in prompts, proposal responses and final replies. It includes closed chats. Each matching workspace gets one row. Select one to see the exchange around a match. Use `Cmd-G` and `Cmd-Shift-G` to move between matching messages in that workspace.
+Search looks for the text you typed, ignoring case, in prompts, proposal responses and final replies. It includes closed chats. Each workspace has one row. The age under the match count tells you how long ago someone sent the newest matching message.
+
+Click a row to preview the exchange around a match. Use the arrows in the preview or `Cmd-G` and `Cmd-Shift-G` to move between matching messages in that workspace. The age and local time beside the author follow the highlighted message.
 
 ![Matching workspaces on the left and a highlighted exchange on the right](../../spec/screens/transcript-groups.png)
 
-Press Enter to go to the message you previewed. The chat highlights the matching words where they appear. For a proposal response, you land on the answer card. Use `Cmd-F` to find other matches in the chat.
+Double-click the row, click **Go to message** or press Enter to open the message in the chat. The chat highlights the matching words where they appear. For a proposal response, you land on the answer card. Use `Cmd-F` to find other matches in the chat.
 
 Opening a result reopens a closed chat in an active workspace. In an archived workspace, it opens the same read-only view at the match. Escape from search goes back to the query and selection in the palette, or closes search if you opened it directly.

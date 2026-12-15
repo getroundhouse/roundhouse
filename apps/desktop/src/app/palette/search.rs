@@ -15,6 +15,7 @@ pub(super) struct Search {
     pub error: Option<String>,
     pub offset: u64,
     pub exchange: Option<Exchange>,
+    pub open_when_ready: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -51,6 +52,7 @@ impl Palette {
         if let Some(search) = &mut self.search {
             search.offset = offset;
             search.exchange = None;
+            search.open_when_ready = false;
             if search.groups.is_some() {
                 search.error = None;
             }
@@ -127,7 +129,12 @@ impl Palette {
                 search.groups = Some(reply.groups.into_iter().map(|g| (g.workspace.clone(), g)).collect());
                 self.rebuild(None, cx);
             }
-            Ok(Answer::Preview(Some(exchange))) => search.exchange = Some(exchange),
+            Ok(Answer::Preview(Some(exchange))) => {
+                search.exchange = Some(exchange);
+                if search.open_when_ready {
+                    self.open_match(cx);
+                }
+            }
             Ok(Answer::Preview(None)) => search.error = Some("This match is no longer available.".into()),
             Err(error) => search.error = Some(error),
         }
