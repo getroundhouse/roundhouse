@@ -108,7 +108,15 @@ async fn chrome_refuses_a_click_on_a_link_to_a_file_or_a_chrome_page_from_a_serv
 /// over `http`, by the history a page reaches with `history.back()`.
 #[tokio::test(flavor = "multi_thread")]
 async fn chrome_opens_a_file_its_asked_to_and_a_served_page_can_go_back_to_it() {
-    let site = serve(vec![("page".to_string(), vec![Reply::page("<!doctype html><title>Served</title>")])]).unwrap();
+    // Have the page go back once we've seen it. Asking Chrome to evaluate history.back() can unload the
+    // document before Chrome answers the evaluation.
+    let page = Reply::page(
+        r"<!doctype html><script>
+fetch('/back').then(response => response.text()).then(() => history.back());
+</script>",
+    );
+    let (back, go_back) = Reply::file("back").held_after(0);
+    let site = serve(vec![("page".to_string(), vec![page]), ("back".to_string(), vec![back])]).unwrap();
     let chrome = Chrome::start().await;
     let file = chrome.dir.path().join("hub-file.txt");
     std::fs::write(&file, "the hub's file").unwrap();
@@ -116,7 +124,7 @@ async fn chrome_opens_a_file_its_asked_to_and_a_served_page_can_go_back_to_it() 
 
     let opened = run(&tab, "document.body.innerText").await;
     show(&tab, &format!("{}/page", site.base)).await;
-    tab.evaluate("() => history.back()", by(PATIENT)).await.unwrap();
+    go_back.now();
     let back = waiting::task::until_ok_async(PATIENT, || async {
         let showing = tab.showing().await.map_err(|e| e.to_string())?;
         if showing.address.starts_with("file:") { Ok(showing) } else { Err(format!("{showing:?}")) }
