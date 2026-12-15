@@ -195,9 +195,9 @@ fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Cont
         .map(|left_ms| line_text.detail.set(div().flex_none().text_color(muted).child(look::expires_in(left_ms))));
     let drawn = client_core::workspace_lines::drawn(workspace.status, app.records().workspace_lines(&workspace.id));
     let lines = drawn.map(|drawn| lines(format!("home-lines-{}", workspace.id), drawn, &line_text.code));
-    let id = workspace.id.clone();
+    let target = client_ui::Destination::Workspace(workspace.id.clone());
     let row = look::list_row(ElementId::Name(format!("home-{}", workspace.id).into()), ROW_SIZE)
-        .on_click(cx.listener(move |t, _, _, cx| t.open_workspace(id.clone(), cx)))
+        .on_click(cx.listener(move |t, _, window, cx| t.go_to(target.clone(), window, cx)))
         .child(look::mark(signal, work, look::Size::Inline, cx))
         .child(
             line_text

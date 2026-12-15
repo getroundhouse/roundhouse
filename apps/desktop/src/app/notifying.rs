@@ -3,8 +3,8 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::{Context, SharedString, Window};
-use protocol::model::{SessionId, WorkspaceId};
+use gpui_kit::{Context, SharedString};
+use protocol::model::WorkspaceId;
 
 use super::AppView;
 use crate::notifications::{Came, Watch};
@@ -89,25 +89,9 @@ impl AppView {
                     let remote = view.read(cx).hub.remote.clone();
                     super::hubs::select(remote, window, cx);
                 }
-                let _ = view.update(cx, |t, cx| t.open_chat(at.clone(), chat.clone(), None, window, cx));
+                let target = client_ui::Destination::Chat(at.clone(), chat.clone());
+                let _ = view.update(cx, |t, cx| t.go_to(target, window, cx));
             });
         Some(note)
-    }
-
-    /// The chat is chosen before its workspace shows, so no other chat there is read on the way.
-    pub(super) fn open_chat(
-        &mut self,
-        at: WorkspaceId,
-        chat: SessionId,
-        proposal: Option<client_ui::LinkedProposal>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match self.panes.get(&at).cloned() {
-            Some(pane) => pane.update(cx, |p, cx| p.go_to_chat(chat, proposal, cx)),
-            None => self.chat_to_show = Some((at.clone(), chat, proposal)),
-        }
-        self.open_workspace(at, cx);
-        self.close_settings(window, cx);
     }
 }

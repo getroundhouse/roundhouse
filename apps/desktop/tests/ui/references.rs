@@ -1,11 +1,13 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::model::{Level, Reference, SessionStatus};
+use protocol::model::{Level, Reference, SessionStatus, WorkspaceStatus};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 use test_hub::events::{first_turn, replied, text, user_prompt};
 
-use crate::support::{MORE_THAN_FIT, one_chat, open_on_the_chat, project_row, sidebar_row, with_a_chat};
+use crate::support::{
+    MORE_THAN_FIT, archive_elsewhere, one_chat, open_on_the_chat, project_row, sidebar_row, with_a_chat,
+};
 
 #[gpui_kit::test]
 fn a_project_link_opens_the_sidebar_and_unfolds_the_project_without_leaving_the_chat(cx: &mut TestAppContext) {
@@ -67,6 +69,42 @@ fn a_workspace_link_opens_its_chat_and_a_chat_link_picks_the_named_tab(cx: &mut 
         ui.wait("the destination chat", |ui| ui.active_chat() == expected);
         assert_eq!(ui.cx.opened_url(), None);
     }
+}
+
+#[gpui_kit::test]
+fn links_to_archived_chats_and_workspaces_open_their_history_without_restoring_them(cx: &mut TestAppContext) {
+    use protocol::link::Link;
+    let hub = test_hub::TestHub::new();
+    let project = hub.project("signals");
+    let old = hub.workspace(&project, "maple");
+    let active = hub.workspace(&project, "oak");
+    let workspace = Link::Workspace(old.clone());
+    let back = Link::Workspace(active.clone());
+    let closed = hub.chat(&old, SessionStatus::Idle, vec![user_prompt(&format!("[Maple]({workspace})"))]);
+    hub.close(&closed, 4);
+    hub.chat(&old, SessionStatus::Idle, vec![user_prompt(&format!("[Oak]({back})"))]);
+    archive_elsewhere(&hub, &old);
+    let chat = Link::Session(closed.clone());
+    let reply = text("reply", &format!("[Earlier discussion]({chat})"));
+    let start = hub.chat(&active, SessionStatus::Idle, vec![user_prompt("Where was this decided?"), reply]);
+    let mut ui = open_on_the_chat(cx, &hub, &start);
+    let chip = |link: &Link| gpui_kit::SharedString::from(format!("chip/{link}/0"));
+
+    ui.wait("the reply's chat link", |ui| ui.has(chip(&chat)));
+    ui.click(chip(&chat));
+    ui.wait("the closed chat's history", |ui| ui.has("restore-workspace") && ui.has(chip(&workspace)));
+    assert_eq!(ui.view().selected(), Some(&old));
+    assert!(ui.pane().is_none());
+
+    ui.click(chip(&workspace));
+    ui.wait("the archive's most recent chat", |ui| ui.has("restore-workspace") && ui.has(chip(&back)));
+    assert_eq!(ui.view().records().workspace(&old).unwrap().status, WorkspaceStatus::Archived);
+    assert!(!hub.session(&closed).unwrap().is_open());
+    assert_eq!(hub.asked().count("workspace_restore"), 0);
+    assert_eq!(hub.asked().count("session_reopen"), 0);
+
+    ui.click(chip(&back));
+    ui.wait("the original chat", |ui| ui.pane().is_some() && ui.active_chat() == start);
 }
 
 #[gpui_kit::test]

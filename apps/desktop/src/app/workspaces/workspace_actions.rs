@@ -53,12 +53,7 @@ impl AppView {
                     }
                 }
                 PaneEvent::Present(present) => t.present(cx, move |_, window, cx| present(window, cx)),
-                PaneEvent::GoTo(client_ui::Destination::Project(id)) => t.reveal_project(&id, cx),
-                PaneEvent::GoTo(client_ui::Destination::Workspace(id)) => t.open_workspace(id, cx),
-                PaneEvent::GoTo(client_ui::Destination::Chat(at, chat)) => t.open_chat(at, chat, None, window, cx),
-                PaneEvent::GoTo(client_ui::Destination::Proposal(at, chat, proposal)) => {
-                    t.open_chat(at, chat, Some(proposal), window, cx);
-                }
+                PaneEvent::GoTo(target) => t.go_to(target, window, cx),
                 PaneEvent::OpenGit => {
                     t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx));
                 }
@@ -94,16 +89,7 @@ impl AppView {
         self.records.project(id)
     }
 
-    /// One on its way back shows once it's there.
-    pub(crate) fn open_workspace(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
-        match self.status_of(&id) {
-            Some(WorkspaceStatus::Archived) => self.restore(id, cx),
-            Some(WorkspaceStatus::Restoring) => {}
-            Some(_) | None => self.select(id, cx),
-        }
-    }
-
-    pub(super) fn status_of(&self, id: &WorkspaceId) -> Option<WorkspaceStatus> {
+    fn status_of(&self, id: &WorkspaceId) -> Option<WorkspaceStatus> {
         self.records.workspace(id).map(|w| w.status)
     }
 
@@ -280,7 +266,7 @@ impl AppView {
         });
     }
 
-    pub fn restore(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
+    pub(crate) fn restore(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         if !self.is_connected() || !self.busy.is_free() || self.status_of(&id) != Some(WorkspaceStatus::Archived) {
             return;
         }

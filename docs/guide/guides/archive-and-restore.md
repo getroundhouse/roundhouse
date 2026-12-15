@@ -48,13 +48,13 @@ Archiving either finishes or leaves the worktree as it was. If it can't move the
 
 Press `Cmd-K` and [search for the workspace](search.md) to read its chats while it stays archived. Choose **Only archived** to narrow the results.
 
-Home includes archived workspaces by default. Choose **Only archived** to see just those workspaces, or **Showing all** at the top of the menu to see them alongside active ones.
+Home includes archived workspaces by default. Click an archived workspace’s row to read its chats. The workspace stays archived. Choose **Only archived** to see just those workspaces, or **Showing all** at the top of the menu to see them alongside active ones.
 
 ![Every workspace, on Home](../../spec/screens/home.png)
 
 ## Bring one back
 
-Choose **Restore workspace** under its chats, or click the archived workspace's row or button on Home. Roundhouse makes the worktree again from its branch, and runs setup again. The row says `Restoring…` meanwhile.
+Choose **Restore workspace** under its chats, or click **Restore** at the end of its row on Home. Roundhouse makes the worktree again from its branch and runs setup again. The row says `Restoring…` meanwhile.
 
 Its chats are as you left them, and the next prompt in one resumes the agent's conversation.
 
