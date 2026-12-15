@@ -4,6 +4,7 @@
 
 **A push or rebase adds no local checks.** We accept an occasional CI failure to avoid repeating CI's work in every checkout.
 
+- Run the policy tests as part of each change. They check code and docs without building the apps.
 - Treat conflicts resolved by hand as edits. Rerun only checks whose inputs changed.
 - Run more only for a specific risk, a failure or an explicit request. Skip `cargo check` for code the tests compiled.
 - Shared drawing code needs all three galleries on a Mac. CI skips them because its VM draws text differently.

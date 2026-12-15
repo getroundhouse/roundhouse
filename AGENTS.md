@@ -18,7 +18,7 @@ An open source app for running coding agents in parallel, each in its own worksp
 
 ## Running things
 
-**Run the narrowest tests that cover the change, even before pushing.** For example, `cargo test --locked -p tool-sign-in chatgpt`. Reuse passing results until inputs change. Leave broad checks to CI. On a Mac, run the galleries the change could affect.
+**Run `cargo test --locked -p policy` locally, even for docs.** Also run the narrowest tests that cover the change, such as `cargo test --locked -p tool-sign-in chatgpt`. On a Mac, run the galleries the change could affect. Reuse passing results until inputs change, even before pushing. Leave broad checks to CI.
 
 Building needs Zig 0.17 on the PATH. See `docs/reference/commands.md` for commands and prerequisites.
 
