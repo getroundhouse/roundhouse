@@ -187,7 +187,11 @@ impl Store {
             params![serde_json::to_string(answer.response)?, answer.request.as_str(), id.as_str(), answer.revision.0],
         )?;
         let proposal = proposal_on(&tx, id)?;
-        let from = PromptFrom::ProposalResponse { proposal: id.clone(), revision: answer.revision };
+        let from = PromptFrom::ProposalResponse {
+            proposal: id.clone(),
+            revision: answer.revision,
+            by: answer.response.by().cloned(),
+        };
         let prompt = QueuedPrompt {
             intent: Some(QueueIntent::HUB),
             client_msg_id: answer.message,

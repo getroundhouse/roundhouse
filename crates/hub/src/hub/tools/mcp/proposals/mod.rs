@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod tests;
 
+mod answering;
 mod calls;
+pub(super) use answering::{ANSWER, answer};
 mod described;
 mod input;
 mod media;

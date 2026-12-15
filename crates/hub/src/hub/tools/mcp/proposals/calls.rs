@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use super::super::{Called, Caller, call_of, key_of};
 use super::described::{describe, receipt};
 use super::input::{proposal_id, proposed, revise_schema, revised, schema};
-use super::{media, output};
+use super::{answering, media, output};
 
 pub(in crate::hub::tools::mcp) const PROPOSE: &str = "propose";
 pub(in crate::hub::tools::mcp) const REVISE: &str = "revise_proposal";
@@ -22,7 +22,8 @@ const PROPOSE_DESCRIPTION: &str = "Asks the person to decide something too large
     `mermaid`. To show another picture, such as a screenshot, or a video, such as a recording of a change at work, \
     save it in the worktree and point to it with a Markdown image: Roundhouse keeps a copy with the proposal, as the \
     file is when you propose. A video plays if it's a WebM in VP8 or VP9. Recommend one, and say why, \
-    when you have a view. It returns at once: a reply comes as a prompt. Read any written answers and the proposal note with \
+    when you have a view. It returns at once. The reply arrives as a prompt that names the chat if another agent \
+    replied. Read any written answers and the proposal note with \
     get_proposal for the revision named. Unanswered questions stay undecided. To change the proposal, revise it \
     rather than proposing again. Withdraw it with withdraw_proposal once it's obsolete or you won't use it, so it \
     doesn't wait for the person. Don't ask them the same in the chat, or wait or poll for the answer: carry on with \
@@ -46,16 +47,17 @@ const WITHDRAW_DESCRIPTION: &str = "Withdraws a proposal you made in this chat w
     withdrawn, and a withdrawn one can't be answered or revised: propose again instead.";
 
 const GET_DESCRIPTION: &str = "Reads a proposal and its reply by link from any project on this hub. \
-    Each answer names its question by number and gives either the choice or a written answer. The note applies to \
-    the whole proposal. A reply with only a note has no answers. Read the named revision for the full reply, since \
-    previous_response is a preview. Omit revision for the newest.";
+    replied_by links to the other chat when its agent replied. Each answer names its question by number and gives \
+    either the choice or a written answer. The note applies to the whole proposal. A reply with only a note has no \
+    answers. Read the named revision for the full reply, since previous_response is a preview. Omit revision for \
+    the newest.";
 
 pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
     let get = json!({
         "type": "object",
         "properties": {
             "proposal": { "type": "string", "description": "The proposal's link." },
-            "revision": { "type": "integer", "minimum": 1, "description": "Which revision to read, when the person's answer named one. Leave it out for the newest." },
+            "revision": { "type": "integer", "minimum": 1, "description": "Which revision to read. Leave it out for the newest." },
         },
         "required": ["proposal"],
         "additionalProperties": false,
@@ -102,6 +104,7 @@ pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
             "inputSchema": get,
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
         }),
+        answering::definition(),
     ]
 }
 

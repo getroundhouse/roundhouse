@@ -135,7 +135,11 @@ fn asked_events() -> Vec<EventBody> {
         "I'd like another round of your proposal \"Holding a train\" ({ID}), without choosing yet. My note says what \
          to change, which get_proposal reads. Then revise it with revise_proposal."
     );
-    let from = protocol::prompt::PromptFrom::ProposalResponse { proposal: ID.into(), revision: RevisionNumber::FIRST };
+    let from = protocol::prompt::PromptFrom::ProposalResponse {
+        by: None,
+        proposal: ID.into(),
+        revision: RevisionNumber::FIRST,
+    };
     let prompt = protocol::prompt::Prompt::new(told);
     start_turn(&mut events, EventBody::UserPrompt { client_msg_id: Some("round-1".into()), prompt, from });
     events
@@ -203,7 +207,11 @@ fn answered_world() -> TestHub {
     let told = format!(
         "I chose A, The signal, in your proposal \"Holding a train\" ({ID}). I wrote a note with it, which get_proposal reads."
     );
-    let from = protocol::prompt::PromptFrom::ProposalResponse { proposal: ID.into(), revision: RevisionNumber::FIRST };
+    let from = protocol::prompt::PromptFrom::ProposalResponse {
+        by: None,
+        proposal: ID.into(),
+        revision: RevisionNumber::FIRST,
+    };
     let prompt = protocol::prompt::Prompt::new(told);
     let going = "Going with the signal. I'll keep the countdown on `Signal`, and say in the PR that it's one field.";
     turn_ending_with(

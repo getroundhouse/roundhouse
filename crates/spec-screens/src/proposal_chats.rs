@@ -48,7 +48,8 @@ pub fn replied_proposal(note_only: bool) -> ProposalRevision {
     };
     let note =
         if note_only { "Can we talk through what happens after a restart?" } else { "I’ll check the timetable." };
-    let response = ProposalResponse { answers: vec![answer, ProposalPart::Undecided], note: note.into(), at_ms: 0 };
+    let response =
+        ProposalResponse { by: None, answers: vec![answer, ProposalPart::Undecided], note: note.into(), at_ms: 0 };
     ProposalRevision { response: Some(Response::Replied(response)), ..short_proposal() }
 }
 

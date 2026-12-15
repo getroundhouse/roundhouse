@@ -115,6 +115,7 @@ fn a_mixed_reply_names_the_questions_and_leaves_the_writing_on_the_revision() {
         questions.push(protocol::model::ProposalQuestion { header: name.into(), ..questions[0].clone() });
     }
     let response = Response::Replied(ProposalResponse {
+        by: None,
         answers: vec![
             ProposalPart::Chosen { place: OptionPlace(0) },
             ProposalPart::Written { text: "Weekdays".into() },

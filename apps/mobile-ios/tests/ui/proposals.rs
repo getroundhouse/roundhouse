@@ -83,3 +83,16 @@ fn answers_a_proposal_over_the_chat_keeping_what_was_chosen_while_back_in_the_ch
     let answered = hub.proposal(&proposal_chats::ID.into()).and_then(|p| p.current.choice().cloned());
     assert_eq!(answered.map(|answer| answer.chosen), Some(vec![OptionPlace(1)]), "as the hub has it");
 }
+
+#[gpui_kit::test]
+fn a_proposal_reply_on_the_phone_opens_the_proposal_in_its_chat(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let (_, asked) = test_hub::answers::answering(&hub, &workspace.id);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.tap_starting("open-answered-proposal/");
+    phone.wait("the proposal that received this reply", |phone| {
+        phone.chat_shown().as_ref() == Some(&asked) && phone.has("proposal-answer")
+    });
+}

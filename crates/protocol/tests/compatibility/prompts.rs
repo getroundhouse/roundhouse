@@ -101,7 +101,7 @@ fn a_queued_prompt_on_its_session_s_record_keeps_its_form() {
     keeps_its_json_form(&bare, &older_prompt("m", Prompt::new("go"), PromptFrom::Person));
 
     let answering = json!({"client_msg_id": "m", "text": "I chose B", "from": {"from": "proposal_response", "proposal": "p", "revision": 1}});
-    let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     keeps_its_json_form(&answering, &older_prompt("m", Prompt::new("I chose B"), from));
 
     let compacting = json!({"client_msg_id": "m", "text": "/compact The API", "compaction": {"keeping": "The API"}});
@@ -143,7 +143,7 @@ fn a_recorded_prompt_keeps_its_form() {
     let body = EventBody::UserPrompt {
         client_msg_id: Some("m".into()),
         prompt: Prompt::new("I chose B"),
-        from: PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST },
+        from: PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST },
     };
     keeps_its_json_form(&answering, &body);
 
@@ -171,7 +171,10 @@ fn a_prompt_line_says_who_wrote_it_but_for_the_person() {
     });
     keeps_its_json_form(
         &answer,
-        &line("I chose B", PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST }),
+        &line(
+            "I chose B",
+            PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST },
+        ),
     );
 }
 

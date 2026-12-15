@@ -136,7 +136,7 @@ async fn only_turns_with_the_persons_prompts_or_proposal_answers_count_toward_a_
     let hub = hub_in(dir.path());
     let caller = hub.session_get("s".into()).await.unwrap();
     let prompt = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("yes"), from };
-    let response = PromptFrom::ProposalResponse { proposal: "choice".into(), revision: RevisionNumber(2) };
+    let response = PromptFrom::ProposalResponse { by: None, proposal: "choice".into(), revision: RevisionNumber(2) };
     let automatic = PromptFrom::Follow {
         follow: "f".into(),
         news: FollowNews::StoppedByPerson { workspace: None, pull_requests: vec![] },

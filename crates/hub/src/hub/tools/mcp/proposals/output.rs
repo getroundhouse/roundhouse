@@ -22,6 +22,7 @@ pub(super) fn detail() -> Value {
     fields["note"] = text();
     fields["why"] = text();
     fields["answers"] = answers();
+    fields["replied_by"] = link("chat");
     schema["required"] = json!(["proposal", "revision", "newest_revision", "title", "context", "questions", "status"]);
     schema
 }
@@ -50,12 +51,12 @@ fn previous() -> Value {
         &["revision", "kind"],
         json!({
             "revision":positive(), "kind":choices(&["answered","replied","another_round","unknown"]),
-            "note":text(), "answers":answers()
+            "note":text(), "answers":answers(), "replied_by":link("chat")
         }),
     )
 }
 
-fn letter() -> Value {
+pub(super) fn letter() -> Value {
     json!({"type":"string","pattern":"^[A-Z]$"})
 }
 

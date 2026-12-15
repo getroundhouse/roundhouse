@@ -209,7 +209,7 @@ impl Store {
             None => Judged::default(),
         };
         let taken_back = match taken.as_ref().map(|taken| &taken.from) {
-            Some(PromptFrom::ProposalResponse { proposal, revision }) => {
+            Some(PromptFrom::ProposalResponse { proposal, revision, .. }) => {
                 Some(take_back_answer_on(&tx, proposal, *revision)?)
             }
             _ => None,

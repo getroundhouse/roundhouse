@@ -110,7 +110,7 @@ fn a_tick_at_the_chats_own_end_is_not_faded() {
 /// only a record changed.
 #[test]
 fn a_responses_mark_follows_its_proposals_record() {
-    let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     let told = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I'd like another round"), from };
     let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), told)]);
     let mut proposal = protocol::fixtures::proposal("p");

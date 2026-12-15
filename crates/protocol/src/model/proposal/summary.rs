@@ -30,6 +30,8 @@ pub enum ResponseSummary {
         at_ms: i64,
     },
     Replied {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<crate::model::SessionId>,
         answers: Vec<NamedAnswer>,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         note: String,
@@ -132,7 +134,12 @@ impl Response {
                         *text = note_start(text);
                     }
                 }
-                ResponseSummary::Replied { answers, note: note_start(&reply.note), at_ms: reply.at_ms }
+                ResponseSummary::Replied {
+                    by: reply.by.clone(),
+                    answers,
+                    note: note_start(&reply.note),
+                    at_ms: reply.at_ms,
+                }
             }
             Response::AnotherRound(round) => {
                 ResponseSummary::AnotherRound { note: note_start(&round.note), at_ms: round.at_ms }

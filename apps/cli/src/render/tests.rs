@@ -252,7 +252,7 @@ fn a_failed_request_that_repeats_the_one_before_says_how_many_times_in_a_row() {
 
 #[test]
 fn a_prompt_says_whether_the_person_wrote_it_another_chats_agent_did_or_the_hub_did() {
-    let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let answer = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
 
     assert_eq!(prompted(&Snapshot::default(), &PromptFrom::Person, "Fix it", &[]), "you: Fix it");
     assert_eq!(prompted(&Snapshot::default(), &answer, "I chose B", &[]), "hub, with your response: I chose B");
@@ -260,6 +260,15 @@ fn a_prompt_says_whether_the_person_wrote_it_another_chats_agent_did_or_the_hub_
         prompted(&Snapshot::default(), &PromptFrom::Unknown, "Go on", &[]),
         "hub: Go on",
         "one a newer hub wrote"
+    );
+    let other = PromptFrom::ProposalResponse {
+        by: Some("s-split".into()),
+        proposal: "p".into(),
+        revision: RevisionNumber::FIRST,
+    };
+    assert_eq!(
+        prompted(&Snapshot::default(), &other, "See the note.", &[]),
+        "hub, with a response from chat roundhouse://chat/s-split: See the note."
     );
     let brief = PromptFrom::Session { session: "s-split".into() };
     assert_eq!(

@@ -125,7 +125,7 @@ impl Outline {
                 let prompts = log.prompt_lines().map(|line| {
                     let told = |icon, said| Kind::Told { line: line.clone(), icon, said };
                     let kind = match line.author() {
-                        PromptFrom::ProposalResponse { proposal, revision } => {
+                        PromptFrom::ProposalResponse { proposal, revision, .. } => {
                             told(crate::PROPOSAL_ICON, answered(proposals.get(proposal).map(Arc::as_ref), *revision))
                         }
                         PromptFrom::Follow { news, .. } => {

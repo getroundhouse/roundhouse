@@ -81,3 +81,39 @@ impl Recorded<'_> {
         }
     }
 }
+
+pub struct ProposalReply {
+    pub workspace: protocol::model::WorkspaceId,
+    pub chat: protocol::model::SessionId,
+    pub proposal: protocol::model::ProposalId,
+    pub title: String,
+    pub questions: usize,
+    pub answers: usize,
+    pub choice: Option<String>,
+    pub with_note: bool,
+}
+
+impl Recorded<'_> {
+    pub fn proposal_reply(&self, answer: Option<&str>) -> Option<ProposalReply> {
+        let Self::Typed(Call::Mcp { server, tool, .. }) = *self else { return None };
+        if server.as_str() != protocol::worker::TOOLS_SERVER || tool != "answer_chat_proposal" {
+            return None;
+        }
+        let record: serde_json::Value = serde_json::from_str(answer?).ok()?;
+        let Link::Workspace(workspace) = record["workspace"].as_str()?.parse().ok()? else { return None };
+        let Link::Session(chat) = record["chat"].as_str()?.parse().ok()? else { return None };
+        let Link::Proposal(proposal) = record["proposal"].as_str()?.parse().ok()? else { return None };
+        let choice =
+            record["letter"].as_str().zip(record["label"].as_str()).map(|(letter, label)| format!("{letter}, {label}"));
+        Some(ProposalReply {
+            workspace,
+            chat,
+            proposal,
+            choice,
+            title: record["title"].as_str()?.into(),
+            questions: record["question_count"].as_u64()?.try_into().ok()?,
+            answers: record["answer_count"].as_u64()?.try_into().ok()?,
+            with_note: record["with_note"].as_bool()?,
+        })
+    }
+}

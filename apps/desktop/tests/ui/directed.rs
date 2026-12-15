@@ -271,3 +271,31 @@ fn restoring_a_workspace_offers_open_and_archiving_doesnt(cx: &mut TestAppContex
     ui.click(open);
     ui.wait("the restored workspace", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
+
+#[gpui_kit::test]
+fn the_chat_that_answered_opens_the_other_chats_proposal(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, _) = test_hub::answers::answering(&hub, &workspace);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the answer", |ui| !ui.shown("open-answered-proposal/").is_empty());
+    let open = ui.shown("open-answered-proposal/").remove(0);
+    ui.click(open);
+    ui.wait("the proposal with the answer", |ui| ui.has("proposal-answer"));
+}
+
+#[gpui_kit::test]
+fn a_proposal_answer_tracks_the_answering_chat_and_opens_it(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let (asked, source) = test_hub::answers::answered(&hub, &workspace);
+    let mut ui = open_on_the_chat(cx, &hub, &asked);
+    ui.wait("who answered", |ui| !ui.shown("proposal-by/").is_empty());
+    hub.update_session(&source, |chat| chat.title = Title::tidied("Search planning"));
+    ui.wait("the current name", |ui| {
+        !ui.labelled("Answered Search: Chose A, On the hub · with a note by Search planning").is_empty()
+    });
+    let chip = ui.shown("proposal-by/").remove(0);
+    ui.click(chip);
+    ui.wait("the source chat", |ui| ui.active_chat() == source);
+}

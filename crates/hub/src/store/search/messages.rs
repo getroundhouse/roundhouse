@@ -29,7 +29,10 @@ impl Message {
             EventBody::UserPrompt { prompt, from, .. } => {
                 let (kind, sender) = match from {
                     PromptFrom::Person => (MessageKind::Prompt, Speaker::Person),
-                    PromptFrom::ProposalResponse { .. } => (MessageKind::ProposalResponse, Speaker::Person),
+                    PromptFrom::ProposalResponse { by, .. } => {
+                        let speaker = if by.is_some() { Speaker::Agent } else { Speaker::Person };
+                        (MessageKind::ProposalResponse, speaker)
+                    }
                     PromptFrom::Session { .. } => (MessageKind::Prompt, Speaker::Agent),
                     PromptFrom::Follow { .. } | PromptFrom::Unknown => return Ok(None),
                 };

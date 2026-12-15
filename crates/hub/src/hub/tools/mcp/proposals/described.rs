@@ -1,7 +1,7 @@
 //! Only the selected revision is expanded. Always say which is newest, since a response can cross a revision.
 use protocol::link::Link;
 use protocol::model::{
-    NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, ResponseSummary, RevisionStanding,
+    NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, ResponseSummary, RevisionStanding, SessionId,
 };
 use protocol::worker::reads::PendingRead;
 use serde_json::{Value, json};
@@ -46,7 +46,7 @@ pub(super) fn describe(p: &Proposal, revision: Option<&ProposalRevision>) -> Val
         }
         RevisionStanding::Replied(reply) => {
             let answers = reply.named(&current.proposed);
-            reply_fields(&mut body, &answers, &reply.note)
+            reply_fields(&mut body, &answers, &reply.note, reply.by.as_ref())
         }
         RevisionStanding::Chose(choice) => {
             let answers = current.chosen().unwrap_or_default().into_iter().map(NamedAnswer::Chosen).collect::<Vec<_>>();
@@ -93,7 +93,10 @@ fn answers_json(answers: &[NamedAnswer]) -> Value {
     Value::Array(items.collect())
 }
 
-fn reply_fields(body: &mut Value, answers: &[NamedAnswer], note: &str) -> &'static str {
+fn reply_fields(body: &mut Value, answers: &[NamedAnswer], note: &str, by: Option<&SessionId>) -> &'static str {
+    if let Some(chat) = by {
+        body["replied_by"] = json!(Link::Session(chat.clone()).to_string());
+    }
     body["answers"] = answers_json(answers);
     if !note.is_empty() {
         body["note"] = json!(note);
@@ -107,9 +110,9 @@ fn previous_response(revision: protocol::model::RevisionNumber, response: &Respo
             let answers = chosen.iter().cloned().map(NamedAnswer::Chosen).collect::<Vec<_>>();
             json!({"kind":"answered","note":note,"answers":answers_json(&answers)})
         }
-        ResponseSummary::Replied { answers, note, .. } => {
+        ResponseSummary::Replied { answers, note, by, .. } => {
             let mut body = json!({});
-            let kind = reply_fields(&mut body, answers, note);
+            let kind = reply_fields(&mut body, answers, note, by.as_ref());
             body["kind"] = json!(kind);
             body
         }

@@ -34,7 +34,7 @@ An agent can follow another chat and keep working. Roundhouse tells it when the 
 
 ## Handling questions and proposals
 
-A chat that an agent started asks questions and makes proposals as any chat does, and waits for an answer. You choose who answers: you, in that chat, or an agent that follows it, such as the one that started it, which can answer itself or bring it to you. Say which in your prompt.
+Tell your agent which questions and proposals to answer in other chats and which to bring to you.
 
 ## How it works
 

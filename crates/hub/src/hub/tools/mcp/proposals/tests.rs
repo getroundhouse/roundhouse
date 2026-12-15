@@ -176,6 +176,7 @@ fn replies_keep_the_original_question_numbers_and_only_preview_writing_after_rev
     }
     let text = "Many names. ".repeat(40);
     first.response = Some(Response::Replied(ProposalResponse {
+        by: None,
         answers: vec![
             ProposalPart::Chosen { place: OptionPlace(1) },
             ProposalPart::Undecided,
@@ -209,7 +210,7 @@ fn the_same_words_in_a_note_leave_the_question_undecided() {
     let mut proposal = fixtures::proposal("p1");
     let text = "Only on weekdays.";
     let reply = |answer, note: &str| {
-        Some(Response::Replied(ProposalResponse { answers: vec![answer], note: note.to_owned(), at_ms: 0 }))
+        Some(Response::Replied(ProposalResponse { by: None, answers: vec![answer], note: note.to_owned(), at_ms: 0 }))
     };
     proposal.current.response = reply(ProposalPart::Undecided, text);
     let note = describe(&proposal, None);

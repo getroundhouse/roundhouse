@@ -29,7 +29,7 @@ mod tests;
 
 mod directed;
 mod recorded;
-pub use directed::Action;
+pub use directed::{Action, ProposalReply};
 pub mod typed;
 pub use recorded::{Recorded, ToolCall, count, first_line};
 use recorded::{description, main_input};

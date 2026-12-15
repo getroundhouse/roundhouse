@@ -53,7 +53,7 @@ fn part() -> Value {
             "kind":prompt, "at":timestamp(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),
         object(&["kind","at","from","text","proposal","revision"], json!({
-            "kind":prompt, "at":timestamp(), "from":choices(&["roundhouse"]), "text":text(), "omitted_chars":positive(),
+            "kind":prompt, "at":timestamp(), "from":sender(), "text":text(), "omitted_chars":positive(),
             "proposal":link("proposal"), "revision":positive()
         })),
         event,

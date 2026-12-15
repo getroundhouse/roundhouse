@@ -72,7 +72,7 @@ fn part(p: &PartRead) -> Value {
         PartContent::Prompt { from, text, files } => {
             let mut item = optional(json!({"kind":"prompt","from":sender(from),"text":text,"files":files}));
             match from {
-                PromptFrom::ProposalResponse { proposal, revision } => {
+                PromptFrom::ProposalResponse { proposal, revision, .. } => {
                     item["proposal"] = json!(Link::Proposal(proposal.clone()).to_string());
                     item["revision"] = json!(revision);
                 }

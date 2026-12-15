@@ -23,7 +23,8 @@ fn sent_by_the_person(body: &EventBody) -> bool {
 /// the hub's, and a brief is another chat's agent's, neither of which moves anything of when they were last active.
 pub(super) fn queued_by_the_person(from: &PromptFrom) -> bool {
     match from {
-        PromptFrom::Person | PromptFrom::ProposalResponse { .. } => true,
+        PromptFrom::Person => true,
+        PromptFrom::ProposalResponse { by, .. } => by.is_none(),
         PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => false,
     }
 }
