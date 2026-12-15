@@ -32,7 +32,7 @@ Use `Ctrl` on a Mac and `Alt` on Windows and Linux. In a terminal these keys go 
 |---|---|
 | `Cmd-K` | Find a workspace or run a command |
 | `>` | At the start of the query, show only commands |
-| `Cmd-Shift-F` | Search transcripts |
+| `Cmd-Shift-K` | Search transcripts |
 | `Cmd-Enter` | Search transcripts for the text in the palette |
 | Up, Down | Select a result |
 | `Cmd-G`, `Cmd-Shift-G` | In transcript search, the next or previous matching message in this workspace |
@@ -49,7 +49,7 @@ Use `Ctrl` on a Mac and `Alt` on Windows and Linux. In a terminal these keys go 
 | `Cmd-Shift-]`, `Cmd-Shift-[` | The tab after, and before |
 | `Ctrl-Tab`, `Ctrl-Shift-Tab` | The tab after, and before, too |
 | `Cmd-F` | Find in the chat, or in a file's lines or a diff's while the file tab shows them |
-| `Cmd-G`, `Cmd-Shift-G` | The next match, and the one before |
+| `Cmd-G`, `Cmd-Shift-G` | Go to the next or previous match. If the Find bar is closed, either shortcut opens it |
 | `F3`, `Shift-F3` | On Windows and Linux, the next match, and the one before, too |
 | `Enter`, `Shift-Enter` | In Find's bar, the next match, and the one before |
 | Escape | Close Find's bar, or an image opened from the chat, or else go from the chat back to the composer |

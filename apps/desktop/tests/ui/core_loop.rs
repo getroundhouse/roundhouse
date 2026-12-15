@@ -110,10 +110,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     assert!(ui.pane().is_none());
     assert!(!git(&daemon.repo(), &["branch", "--list", &branch]).is_empty(), "the branch is kept");
 
-    // Only Home lists it now.
     ui.click("home");
-    ui.click("home-archived");
-    ui.click_menu_item("Showing all");
     ui.click(home_row(&id));
     ui.wait("the workspace to come back", |ui| ui.transcript().is_some() && ui.view().busy == Busy::Free);
     ui.wait("the history to load", |ui| !ui.events().is_empty());

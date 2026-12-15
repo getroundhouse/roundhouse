@@ -22,13 +22,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "home-archived",
         hub: Some(|| with_lines(titled())),
         frame: HOME,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::Click("home"),
-            Step::Click("home-archived"),
-            Step::ClickItem("Showing all"),
-            Step::MoveAway,
-        ],
+        steps: &[Step::Select(FOCUS), Step::Click("home"), Step::Click("home-archived"), Step::MoveAway],
     },
     Screen {
         name: "home-search",

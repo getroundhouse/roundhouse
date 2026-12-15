@@ -20,6 +20,7 @@ fn the_reference_reads_the_registered_hub_order_aliases_and_terminal_exceptions(
         }
         assert!(hub(SwitchHub::At(10)).is_empty());
         assert_eq!(shortcuts(&crate::NewWorkspace, None, cx), [if mac { "cmd-n" } else { "ctrl-n" }]);
+        assert_eq!(shortcuts(&crate::SearchTranscripts, None, cx), [if mac { "cmd-shift-k" } else { "ctrl-shift-k" }]);
         let terminal = shortcuts(&crate::NewWorkspace, Some(terminal_view::KEY_CONTEXT), cx);
         if mac {
             assert!(terminal.is_empty());

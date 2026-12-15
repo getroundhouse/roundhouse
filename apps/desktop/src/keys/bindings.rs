@@ -82,7 +82,7 @@ pub(crate) fn set(cx: &mut App) {
         key("secondary-enter", crate::ExpandPalette, Some("Palette > Input"), cx),
         key("escape", crate::LeavePalette, Some("Palette > Input"), cx),
         key("secondary-k", crate::OpenPalette, outside_a_terminal, cx),
-        key("secondary-shift-f", crate::SearchTranscripts, None, cx),
+        key("secondary-shift-k", crate::SearchTranscripts, None, cx),
         key("secondary-n", NewWorkspace, outside_a_terminal, cx),
         // Left out of a terminal, where off the Mac Ctrl+B is the program's, as tmux's prefix and back a character in
         // a shell. There the corner's button and the View menu hide it.

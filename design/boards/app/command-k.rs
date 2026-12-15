@@ -1,4 +1,33 @@
 use board::prelude::*;
+use client_ui::on_boards::PreviewMatch;
+
+fn match_list(width: Width) -> Part {
+    match width {
+        Width::Wide => stack().width(358).of([frame("matches", client_ui::on_boards::transcript_matches())]),
+        Width::Regular | Width::Compact => stack().width(212).of([frame("matches", client_ui::on_boards::transcript_matches())]),
+    }
+}
+
+fn age() -> Part {
+    section("Age under the match count").id("age").of([
+        says("The last mention of “sidebar” could be weeks old, even in a workspace you used today. Each row shows how long ago the newest matching message was sent."),
+        each([Width::Wide, Width::Regular]).draws(match_list),
+    ])
+}
+
+fn match_preview(id: &'static str, preview: PreviewMatch) -> Part {
+    holder(id, client_ui::on_boards::transcript_results(preview)).of([screen("transcript-groups").cut(132, 70, 1056, 610)])
+}
+
+fn stepping() -> Part {
+    section("Age in the preview").id("preview").of([
+        says("Cmd-G moves to the next matching message in this workspace. Its age and local time appear beside the author. The list keeps the age of the newest match."),
+        across().gap(Space::XLarge).align(Align::Start).of([
+            part("The newest match is a reply").id("newest").of([match_preview("reply", PreviewMatch::Newest)]),
+            part("Next match in the same workspace").id("older").of([match_preview("prompt", PreviewMatch::Older)]),
+        ]),
+    ])
+}
 
 fn quick() -> Part {
     section("Switch workspaces and run commands").id("quick").of([
@@ -29,7 +58,7 @@ fn quick() -> Part {
 
 fn search() -> Part {
     section("From the palette to transcripts").id("entry").of([
-        says("Choose Search transcripts or press Cmd-Enter to keep the words and both filters. Escape brings back the selection in the palette. Cmd-Shift-F and Search in the sidebar open transcript search directly."),
+        says("Choose Search transcripts or press Cmd-Enter to keep the words and both filters. Escape brings back the selection in the palette. Cmd-Shift-K and Search in the sidebar open transcript search directly."),
         across().gap(Space::XLarge).align(Align::Start).of([
             part("Search the hub").width(1056).of([
                 screen("transcript-start").cut(132, 70, 1056, 580),
@@ -64,5 +93,15 @@ fn archived() -> Part {
 }
 
 pub fn command_k() -> Board {
-    board("Search and commands").status(Status::ReadyForReview).of([quick(), search(), archived()])
+    board("Search and commands").status(Status::ReadyForReview).of([
+        decided(
+            "2026-12-14",
+            "Put the age under the match count so the two line up and more of the branch stays visible in a narrow window.",
+        )
+        .name("Q1 · Age of the newest match"),
+        across().align(Align::Start).gap(Space::XXLarge).of([age(), stepping()]),
+        quick(),
+        search(),
+        archived(),
+    ])
 }

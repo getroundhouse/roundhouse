@@ -24,7 +24,7 @@ To work there again, choose **Restore workspace** where the composer usually sit
 
 ## Search transcripts
 
-The **Search transcripts** row stays visible below the results. Choose it or press `Cmd-Enter` to search for the words you already typed, keeping the project and archive filters. If nothing else matches, the palette selects that row so you can press Enter. To start in transcript search, use `Cmd-Shift-F` or choose Search in the sidebar.
+The **Search transcripts** row stays visible below the results. Choose it or press `Cmd-Enter` to search for the words you already typed, keeping the project and archive filters. If nothing else matches, the palette selects that row so you can press Enter. To start in transcript search, use `Cmd-Shift-K` or choose Search in the sidebar.
 
 Search looks for the text you typed, ignoring case, in prompts, proposal responses and final replies. It includes closed chats. Each matching workspace gets one row. Select one to see the exchange around a match. Use `Cmd-G` and `Cmd-Shift-G` to move between matching messages in that workspace.
 
