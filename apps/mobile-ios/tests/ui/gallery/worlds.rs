@@ -297,6 +297,12 @@ pub(super) fn goal_to_review() -> TestHub {
     idle_with_goal(chats::goal_to_review())
 }
 
+pub(super) fn repeated_calls() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, spec_screens::repeated_calls::workspaces());
+    hub
+}
+
 pub(super) fn resolved_goal() -> TestHub {
     let (hub, focus) = workspaces();
     hub.chat(&focus, SessionStatus::Idle, chats::resolved_goal());

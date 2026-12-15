@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use around::{Around, Closes, asks_questions, denied, drawn_in_row};
-use client_core::session_log::{Row, SessionLog};
+use around::{Around, Closes, asks_questions, denied};
+use client_core::session_log::{PromptAt, Row, SessionLog};
 use client_ui::goals;
 use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
@@ -138,6 +138,48 @@ fn render_row_inner(
     render_shown(model, shared, &find, shown, window, cx)
 }
 
+// Grouping, Find and drawing all skip these events. A shared pattern keeps render_event exhaustive.
+macro_rules! no_line {
+    () => {
+        EventBody::GoalBlocked { resolution: None, .. }
+            | EventBody::GoalResolved { .. }
+            | EventBody::PromptTaken { .. }
+            | EventBody::PromptDropped { .. }
+            | EventBody::ToolCallDropped { .. }
+            | EventBody::AgentStarted { build: None, .. }
+            | EventBody::AgentStarted { previous_build: None, .. }
+            | EventBody::AgentInit { .. }
+            | EventBody::AgentState { .. }
+            | EventBody::AgentTasks { .. }
+            | EventBody::OwnTurn(
+                OwnTurn::Scheduled
+                    | OwnTurn::Goal
+                    | OwnTurn::SubagentMessage
+                    | OwnTurn::AfterCompaction
+                    | OwnTurn::ServerFailed
+                    | OwnTurn::Unknown,
+            )
+            | EventBody::AgentLimits { .. }
+            | EventBody::SubagentStarted { .. }
+            | EventBody::SubagentContext { .. }
+            | EventBody::SubagentEnded { .. }
+            | EventBody::TaskChanged { .. }
+            | EventBody::AgentOther { .. }
+            | EventBody::CompactionAsked { .. }
+            | EventBody::AgentCompacting { .. }
+            | EventBody::Unknown
+    };
+}
+
+/// A prompt can take the row of a settlement that otherwise draws nothing.
+pub(super) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> Option<&'a SessionEvent> {
+    if let Some(prompt) = log.prompt_settled_in(event) {
+        return Some(prompt);
+    }
+    let elsewhere = matches!(event.body, EventBody::UserPrompt { .. }) && log.prompt_at(event.seq) != PromptAt::Own;
+    (!elsewhere && !matches!(event.body, no_line!())).then_some(event)
+}
+
 impl<'a> Shown<'a> {
     fn of(log: &'a SessionLog, m: &Model, row: usize) -> Self {
         match log.row(row) {
@@ -242,9 +284,9 @@ pub(super) fn render_event(
         EventBody::ApprovalRequested { .. } => approval(event, around, shared, window, cx),
         // The compaction says all there is of what asked for it, and of a turn that was only it, and a failed
         // request's card all there is of the turn that failed on it.
-        EventBody::CompactionAsked { .. }
-        | EventBody::TurnEnded { only_compacted: true, .. }
-        | EventBody::TurnEnded { request_failed: true, .. } => empty(),
+        EventBody::TurnEnded { only_compacted: true, .. } | EventBody::TurnEnded { request_failed: true, .. } => {
+            empty()
+        }
         EventBody::RequestFailed { failure, .. } => {
             failed_request::card(seq, failure, around, shared, find, window, cx)
         }
@@ -269,34 +311,17 @@ pub(super) fn render_event(
         }
         EventBody::TurnEnded { .. } => turn_end::line(event, around, find, window, cx),
         // A question's line says what became of it, and so does a denied call's, as `Closes` says.
-        EventBody::ApprovalResolved { .. } if matches!(around.closes, Closes::SaidElsewhere) => empty(),
-        EventBody::ApprovalResolved { decision: None, .. } => muted_line("Approval cancelled", window, cx),
-        EventBody::ApprovalResolved { .. } if denied(body) => denied_line(&around.closes, window, cx),
+        EventBody::ApprovalResolved { decision, .. } => match decision {
+            _ if matches!(around.closes, Closes::SaidElsewhere) => empty(),
+            None => muted_line("Approval cancelled", window, cx),
+            Some(_) if denied(body) => denied_line(&around.closes, window, cx),
+            Some(_) => empty(),
+        },
         EventBody::AgentMode { mode } => muted_line(mode::mode_change(around.mode_before, *mode), window, cx),
         EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
         EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
         EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, cx),
-        // These tell the hub things, and there's nothing here for a person. An agent's start says something only when
-        // it's on another build than the chat's agent last was, above.
-        EventBody::GoalBlocked { resolution: None, .. }
-        | EventBody::GoalResolved { .. }
-        | EventBody::PromptTaken { .. }
-        | EventBody::PromptDropped { .. }
-        | EventBody::ToolCallDropped { .. }
-        | EventBody::AgentStarted { .. }
-        | EventBody::AgentInit { .. }
-        | EventBody::AgentState { .. }
-        | EventBody::AgentTasks { .. }
-        | EventBody::OwnTurn(_)
-        | EventBody::AgentLimits { .. }
-        | EventBody::SubagentStarted { .. }
-        | EventBody::SubagentContext { .. }
-        | EventBody::SubagentEnded { .. }
-        | EventBody::TaskChanged { .. }
-        | EventBody::AgentOther { .. }
-        | EventBody::AgentCompacting { .. }
-        | EventBody::ApprovalResolved { .. }
-        | EventBody::Unknown => empty(),
+        no_line!() => empty(),
     }
 }
 

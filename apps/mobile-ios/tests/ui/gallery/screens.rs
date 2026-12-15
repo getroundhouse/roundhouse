@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use spec_screens::repeated_calls;
 use test_hub::TestHub;
 
 use super::worlds;
@@ -161,6 +162,16 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("steps-toggle")],
     },
     Screen { name: "question", hub: Hub::Holds(worlds::asking), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
+    Screen {
+        name: "tool-repeated",
+        hub: Hub::Holds(worlds::repeated_calls),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "tool-repeated-open",
+        hub: Hub::Holds(worlds::repeated_calls),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap(repeated_calls::GROUP)],
+    },
     Screen { name: "tool-use", hub: Hub::Holds(worlds::asking_to_run), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen { name: "new-workspace", hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("new-workspace")] },
     Screen {

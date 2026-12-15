@@ -36,6 +36,7 @@ fn a_patch_says_how_many_files_it_changed_or_what_it_did_to_its_one(cx: &mut Tes
 
     let (_fake, mut ui) = open_on_a_turn(cx, calls.collect());
 
+    ui.click_label("Edit, 5 calls");
     let lines = ["Edit 2 files", "Write 1 line", "Edit", "Move", "Delete"];
     assert_eq!(lines.map(|line| calls_saying(&mut ui, line)), [1; 5], "{}", ui.texts_shown());
 }

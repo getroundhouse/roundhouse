@@ -131,6 +131,7 @@ impl Transcript {
         let ticking = tick(&at_work, cx);
         let model = Rc::new(RefCell::new(Model {
             approvals: RecordedApprovals::of(session),
+            groups: crate::rows::repeated::Groups::read(&log, |_| false),
             claims: session.agent_capabilities.clone(),
             tool_servers: records.snapshot().tool_server_names(&session.id),
             records: records.snapshot(),
@@ -255,6 +256,7 @@ impl Transcript {
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();
+        self.model.borrow_mut().update_groups(&self.log, &log, &changes, &self.list);
         self.log = log;
         let errors = self.session.take_errors();
         // What's asked opens and closes with an event, its own row rather than the tail, or is fetched separately.
@@ -290,7 +292,7 @@ impl Transcript {
 
     /// The row stays where it is in the window, with the fold where it was clicked, as far as the chat's end lets it.
     pub(crate) fn set_open(&mut self, seq: Seq, key: ItemKey, fold: Fold, open: bool, cx: &mut Context<Self>) {
-        self.model.borrow_mut().folds.choose(key, fold, open);
+        self.model.borrow_mut().choose_fold(key, fold, open, &self.list);
         if let Some(row) = self.log.row_of(seq) {
             self.list.keep_still(row, open);
         }

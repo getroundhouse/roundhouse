@@ -30,7 +30,7 @@ const SPACED_UP_TO: usize = 200;
 
 /// The frame a call's block is drawn in, on the column's left edge with the call's icon, as everything in the
 /// transcript is.
-pub(in crate::rows) fn frame(cx: &App) -> Div {
+pub(crate) fn frame(cx: &App) -> Div {
     let colors = look::colors(cx);
     div()
         .mt(look::Space::XSmall)
@@ -44,12 +44,12 @@ pub(in crate::rows) fn frame(cx: &App) -> Div {
         .overflow_hidden()
 }
 
-pub(in crate::rows) fn separator() -> look::Line {
+pub(crate) fn separator() -> look::Line {
     look::line()
 }
 
 /// A word, so a detail rather than code.
-pub(in crate::rows) fn label(text: impl Into<SharedString>, window: &Window, cx: &App) -> Div {
+pub(crate) fn label(text: impl Into<SharedString>, window: &Window, cx: &App) -> Div {
     let text: SharedString = text.into();
     faint(cx).typeset(look::Type::Detail, window).child(text)
 }
@@ -136,7 +136,7 @@ pub(super) fn selectable(
     toggle.shared.texts.draw_plain(&toggle.shared.selection, Plain { at, element, area, drawn, said, pieces })
 }
 
-fn printed(id: &ElementId, body: AnyElement, color: Hsla, window: &Window, cx: &App) -> AnyElement {
+pub(crate) fn printed(id: &ElementId, body: AnyElement, color: Hsla, window: &Window, cx: &App) -> AnyElement {
     div()
         .id(id.clone())
         .px(look::Space::Medium)

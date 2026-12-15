@@ -18,6 +18,7 @@ use super::record::AtWork;
 use crate::attachments::Loaded;
 use crate::find::FindLook;
 use crate::folds::Folds;
+use crate::rows::repeated::Groups;
 
 pub(crate) struct Model {
     /// `None` until the hub has described it, and for a kind it doesn't describe or this build can't name.
@@ -26,6 +27,7 @@ pub(crate) struct Model {
     /// What the agent's kind can do, unless the run says otherwise. `None` as for `agent`.
     pub kind_claims: Option<protocol::capability::Capabilities>,
     pub folds: Folds,
+    pub groups: Groups,
     /// From the first time a row drew each.
     pub pictures: HashMap<AttachmentId, Loaded>,
     pub at_work: AtWork,
@@ -80,6 +82,7 @@ impl Model {
             claims: None,
             kind_claims: None,
             folds: Folds::default(),
+            groups: Groups::default(),
             pictures: HashMap::new(),
             at_work,
             retry_at: None,

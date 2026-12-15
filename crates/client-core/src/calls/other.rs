@@ -38,7 +38,7 @@ impl Other {
     }
 }
 
-pub(crate) fn tool_name(tool: &str) -> String {
+pub fn tool_name(tool: &str) -> String {
     Some(readable(tool)).filter(|tool| !tool.is_empty()).unwrap_or_else(|| UNKNOWN_TOOL.to_string())
 }
 

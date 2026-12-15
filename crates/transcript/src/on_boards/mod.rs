@@ -6,6 +6,7 @@ mod background;
 mod cards;
 mod chat;
 mod plan;
+mod repeated_calls;
 mod resolved;
 mod turn;
 
@@ -17,5 +18,6 @@ pub use background::{Background, background};
 pub use cards::{Entry, History, entry, history};
 pub use chat::{allow_app, failed_step, from_a_chat, refused_step, working, yours};
 pub use plan::plan_tab;
+pub use repeated_calls::{RepeatedCalls, repeated_calls};
 pub use resolved::{GoalOutcome, GoalProgress, goal_history, goal_thread};
 pub use turn::{Turn, models_in_turn, rerouted};

@@ -2,7 +2,7 @@
 
 use look::Region;
 use protocol::model::SessionStatus;
-use spec_screens::{chats, question_chats};
+use spec_screens::{chats, question_chats, repeated_calls};
 
 use super::browser_chats::{SCREENSHOT, browser_calls};
 use super::frame::{CHAT, Frame, Part};
@@ -16,6 +16,23 @@ use super::worlds::{chat_with_a_server, chat_world, made_image, read_image, stee
 use super::{file_chats, tool_chats, typed_chats};
 
 pub(crate) const TOOL_SCREENS: &[Screen] = &[
+    Screen {
+        name: "tool-repeated",
+        hub: Some(|| chat_world(SessionStatus::Idle, repeated_calls::workspaces())),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "tool-repeated-open",
+        hub: Some(|| chat_world(SessionStatus::Idle, repeated_calls::workspaces())),
+        frame: CHAT,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click(repeated_calls::GROUP),
+            Step::Click(repeated_calls::MIDDLE),
+            Step::MoveAway,
+        ],
+    },
     Screen {
         name: "question-answered",
         hub: Some(|| chat_world(SessionStatus::Idle, question_chats::answered())),
@@ -32,7 +49,12 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         name: "tool-commands",
         hub: Some(|| chat_world(SessionStatus::Idle, tool_chats::commands())),
         frame: CHAT,
-        steps: &[Step::Select(FOCUS), Step::Open(tool_chats::FORMAT_LINE), Step::Open(tool_chats::SEARCH_LINE)],
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("calls/event/8/0"),
+            Step::Open(tool_chats::FORMAT_LINE),
+            Step::Open(tool_chats::SEARCH_LINE),
+        ],
     },
     Screen {
         name: "tool-commands-ended",
@@ -50,7 +72,7 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         name: "tool-patches",
         hub: Some(|| chat_world(SessionStatus::Idle, typed_chats::one_file_patches())),
         frame: CHAT,
-        steps: &[Step::Select(FOCUS)],
+        steps: &[Step::Select(FOCUS), Step::Click("calls/event/4/0"), Step::MoveAway],
     },
     Screen {
         name: "tool-search-typed",

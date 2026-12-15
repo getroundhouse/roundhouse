@@ -4,7 +4,6 @@
 
 mod background;
 mod ending;
-mod expansion;
 mod follow_chips;
 mod following;
 mod groups;

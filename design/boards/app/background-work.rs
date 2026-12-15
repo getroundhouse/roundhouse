@@ -37,7 +37,7 @@ pub fn background_work() -> Board {
             says("Up to four items have a line each. With more, each kind with several gets one line. A single item keeps its line."),
             says("Click the count to open or close a group. The extra count at the end, such as +3, opens it too. Each PR chip opens that PR directly."),
             says("The closed group shows whole chips that fit on one line, with failed checks first. A long check name gives way to the word “failed” so the PR stays visible."),
-            says("Opening a group keeps its icon and count and hides the preview. A branch connects each item to the group, ending at the last item's icon even when its status wraps."),
+            says("Opening a group keeps its icon and count and hides the preview. Indent the items as in a group of repeated tool calls. A faint line runs down from the icon and turns right at a square corner beside the last item."),
             says("Items keep their original order and their usual actions. Stop ends just that follow. A follow of a whole stack counts once."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 each([Combination::COMPUTER]).down([Width::Wide]).draws(work),

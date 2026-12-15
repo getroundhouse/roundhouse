@@ -8,6 +8,7 @@ pub mod follow_chats;
 pub mod model_chats;
 pub mod proposal_chats;
 pub mod question_chats;
+pub mod repeated_calls;
 pub mod subagent_chats;
 
 use std::path::{Path, PathBuf};

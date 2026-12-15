@@ -1,4 +1,4 @@
-//! One place draws the header, opens and closes the group and puts branches beside the ordinary rows.
+//! A group of background items shows a preview until opened.
 use gpui_kit::component::h_flex;
 use gpui_kit::{
     AnyElement, App, IntoElement, ParentElement, Styled as _, TestSupportExt as _, WeakEntity, Window, div,
@@ -7,9 +7,9 @@ use look::{Moving, MovingMarks, Size, Space, TaskRing, Tooltipped as _};
 
 use super::background::{BackgroundLine, ring};
 use super::clipped;
-use super::expansion::branches;
 use super::follow_chips::{FollowChip, fitted};
 use crate::folds::Fold;
+use crate::rows::expanded_rows;
 use crate::rows::line::{START_CHARS, lead, opening};
 use crate::task_lines::{Group, Line, TaskGroup, work_lines};
 use crate::transcript::Transcript;
@@ -54,8 +54,8 @@ pub(crate) fn grouped_rows<T: BackgroundRow>(
                     .test_support();
                 if open {
                     rows.push(title.into_any_element());
-                    let children = items.into_iter().map(|item| item.line(window, cx).into_any_element()).collect();
-                    rows.push(branches(children, window).into_any_element());
+                    let children = items.into_iter().map(|item| item.line(window, cx));
+                    rows.push(expanded_rows(window, cx).children(children).into_any_element());
                 } else {
                     rows.push(with_preview(title, &items, toggle, cx));
                 }
