@@ -17947,6 +17947,7 @@ dependencies = [
  "logging",
  "login-standin",
  "memchr",
+ "native-standin",
  "notify 8.2.2",
  "parking_lot",
  "patching",

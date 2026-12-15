@@ -44,6 +44,7 @@ agents = { workspace = true, features = ["testing"] }
 anyhow.workspace = true
 computer-helper-standin = { workspace = true, features = ["testing"] }
 login-standin = { workspace = true, features = ["testing"] }
+native-standin = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true

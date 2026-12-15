@@ -89,9 +89,13 @@ pub(super) fn bounded<const N: usize>(kinds: [Vec<String>; N], max: usize) -> (V
 }
 
 /// A name that isn't UTF-8 is left out, since it couldn't be asked for again.
-pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles, ApiError> {
+/// `folder` is the name in All files, even when `root` is the temporary folder itself.
+pub(crate) fn read_folder(root: &Path, name: &str, folder: &str) -> Result<WorktreeFiles, ApiError> {
     relative(folder)?;
-    let found = crate::worktree_file::find_folder(worktree, folder)?;
+    if !name.is_empty() && name != folder {
+        relative(name)?;
+    }
+    let found = crate::worktree_file::find_folder(root, name)?;
     let failed = |e: io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't read {folder}: {e}"));
     let prefix = folder.trim_end_matches('/');
     let (mut paths, mut folders) = (Vec::new(), Vec::new());

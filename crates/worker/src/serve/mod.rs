@@ -11,6 +11,7 @@ mod outbox;
 mod pictures;
 mod scripts;
 mod server_icons;
+mod temporary;
 mod tool_reports;
 mod worktrees;
 

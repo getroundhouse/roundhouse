@@ -116,6 +116,10 @@ pub(in super::super) async fn restore(state: &State, asked: RestoreWorkspace) ->
         }
         None => state.clones.repository(&asked.source),
     };
+    // A worker can stop after moving the worktree aside, before retiring its temporary folder.
+    if tokio::fs::symlink_metadata(&asked.path).await.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        state.retire_temporary(Path::new(&asked.path)).await?;
+    }
     git::restore_workspace(&given, &repo, &asked.path, &asked.branch).await?;
     Ok(())
 }
@@ -132,6 +136,9 @@ pub(in super::super) async fn remove(state: &State, asked: RemoveWorkspace) -> R
     }
     let repo = state.clones.repository(&asked.source);
     git::remove_workspace(&state.git_environment.current(), &repo, &asked, &state.config.deleter).await?;
+    if asked.own.is_none() {
+        let _ = state.retire_temporary(path).await;
+    }
     state.watches.lock().stop(path);
     state.changes.forget(path);
     Ok(())
@@ -140,6 +147,9 @@ pub(in super::super) async fn remove(state: &State, asked: RemoveWorkspace) -> R
 pub(in super::super) async fn there(state: &State, asked: WorktreeThere) -> Result<WorktreeThereReply, ApiError> {
     let _alone = state.moves.alone(Path::new(&asked.path)).await;
     let there = git::worktree_there(&state.git_environment.current(), &asked.path).await?;
+    if !there {
+        let _ = state.retire_temporary(Path::new(&asked.path)).await;
+    }
     Ok(WorktreeThereReply { there })
 }
 

@@ -41,6 +41,7 @@ impl Dialing {
 
     fn stopping_with(idle_limit: Duration, test_gone: impl Future<Output = ()> + Send + 'static) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("worktree")).unwrap();
         let cli = dir.path().join("fake-cli");
         process::testing::write_program(&cli, "#!/bin/sh\nwhile [ ! -e done ]; do sleep 0.02; done\n").unwrap();
         std::fs::create_dir(dir.path().join("state")).unwrap();
@@ -92,7 +93,7 @@ impl Dialing {
             session_id: "s".into(),
             run: RunId::new(4),
             agent: AgentKind::Claude,
-            cwd: self.dir.path().to_string_lossy().into_owned(),
+            cwd: self.dir.path().join("worktree").to_string_lossy().into_owned(),
             start: protocol::capability::conversation::Start::New { conversation: Some("a".into()) },
             settings: claude_defaults(),
             env: vec![],
@@ -194,7 +195,7 @@ async fn a_worker_asked_to_keep_running_carries_on_without_its_hub_and_sends_the
     assert_eq!((&agents[0].session_id, agents[0].run), (&"s".into(), RunId::new(4)));
     let claude = agents::claude::description().capabilities;
     assert_eq!(*agents[0].capabilities, claude, "it says what the run claims, for a hub that didn't hear it start");
-    std::fs::write(worker.dir.path().join("done"), "").unwrap();
+    std::fs::write(worker.dir.path().join("worktree/done"), "").unwrap();
     // Never recorded, since this hub goes without saying so.
     let missed = second.until_exited().await;
     second.go().await;

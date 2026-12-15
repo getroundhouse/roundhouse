@@ -34,6 +34,7 @@ If another chat is working, a terminal is open, work is pending or archiving wou
 | **The branch** | Kept, wherever the agent left it |
 | **The chats' history** | Kept, with the images in it |
 | **The worktree** | Removed, with ignored files such as `.env` and `node_modules` |
+| **Temporary files** | Roundhouse removes the workspace's `TMPDIR`. A restored workspace gets a fresh folder, so a program still using the old path writes elsewhere. |
 | **Files attached to prompts, other than images** | Removed with the worktree |
 
 The repository's `archive` script runs, if it has one, and then its agents stop.

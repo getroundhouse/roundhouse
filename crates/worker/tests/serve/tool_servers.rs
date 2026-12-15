@@ -48,21 +48,21 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
         }),
         ..proxied("t-1", "linear", &format!("http://{}/mcp", server.local_addr().unwrap()))
     };
-    let Worker { read: hub_read, write: mut hub_write, running } =
-        start_worker(config(dir.path(), Some(cli(dir.path(), &format!("{SAYS_ITS_SERVERS}\n{KEEPS_ITS_MCP_CONFIG}")))));
+    let (worktree, Worker { read: hub_read, write: mut hub_write, running }) = reporting_worker(dir.path());
     let mut frames = BufReader::new(hub_read).lines();
     send(&mut hub_write, [hello(), WorkerRequest::ServeTools(ServeTools { port: None })]).await;
     reply(&mut frames, 1).await;
     let calls = [
         WorkerRequest::ToolServersSet(ToolServersSet { servers: vec![set] }),
-        WorkerRequest::AgentStart(agent_start("s", dir.path(), Some(ToolsToken::new("token-s")))),
+        WorkerRequest::AgentStart(agent_start("s", &worktree, Some(ToolsToken::new("token-s")))),
     ];
     send(&mut hub_write, calls).await;
     let applied = reply(&mut frames, 0).await;
     let Report::ToolServers { servers: said } = servers_said(&mut frames).await else {
         panic!("expected the agent's server list")
     };
-    let told: Value = serde_json::from_str(&given(dir.path()).await.1).unwrap();
+    let (config_file, contents) = given(&worktree).await;
+    let told: Value = serde_json::from_str(&contents).unwrap();
     let url = told["mcpServers"]["linear"]["url"].as_str().unwrap().strip_prefix("http://").unwrap().to_string();
     let authorization = told["mcpServers"]["linear"]["headers"]["Authorization"].as_str().unwrap();
     let (at, path) = url.split_once('/').unwrap();
@@ -93,10 +93,7 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     assert!(listed[1].catalog.is_empty());
     let asked = asked.await.unwrap().to_ascii_lowercase();
     assert!(asked.contains("x-key: made-up-key\r\n") && !asked.contains("token-s"), "{asked}");
-    for kept in files_in(dir.path()) {
-        let kept = std::fs::read(kept).unwrap();
-        assert!(!String::from_utf8_lossy(&kept).contains("made-up-key"));
-    }
+    assert_key_not_saved(dir.path(), &config_file);
     hub_write.shutdown().await.unwrap();
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
@@ -186,6 +183,25 @@ fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {
     }
 }
 
+/// The worktree, the worker's state and its temporary files are all under the folder the test checks.
+fn reporting_worker(root: &std::path::Path) -> (std::path::PathBuf, Worker) {
+    let worktree = root.join("worktree");
+    std::fs::create_dir(&worktree).unwrap();
+    let agent = cli(root, &format!("{SAYS_ITS_SERVERS}\n{KEEPS_ITS_MCP_CONFIG}"));
+    let mut config = config(root, Some(agent));
+    config.scratch_dir = root.to_owned();
+    (worktree, start_worker(config))
+}
+
+fn assert_key_not_saved(dir: &std::path::Path, config_file: &str) {
+    let files = files_in(dir);
+    assert!(files.contains(&std::path::PathBuf::from(config_file)));
+    for kept in files {
+        let kept = std::fs::read(kept).unwrap();
+        assert!(!String::from_utf8_lossy(&kept).contains("made-up-key"));
+    }
+}
+
 /// Every file under `dir`, which is all a worker in it writes to.
 fn files_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut files = Vec::new();
@@ -196,6 +212,5 @@ fn files_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
             files.push(entry.path());
         }
     }
-    assert!(!files.is_empty());
     files
 }
