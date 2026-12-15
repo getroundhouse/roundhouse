@@ -4,7 +4,9 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, HubNotice};
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, SubagentId};
+use protocol::model::{
+    ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, SubagentId, Title,
+};
 use protocol::tail::Tail;
 use tracing::{error, info};
 
@@ -48,9 +50,14 @@ impl LiveSession {
 
     /// `settings` are saved in the same commit, so no hub that stops between two writes can leave the record in a mode
     /// the log never says it changed to.
-    pub(super) async fn record_settings(&self, body: EventBody, settings: Settings) -> Result<(), ApiError> {
+    pub(super) async fn record_settings(
+        &self,
+        body: EventBody,
+        settings: Settings,
+        title: Option<Title>,
+    ) -> Result<(), ApiError> {
         let _in_order = self.recording.lock().await;
-        let admitted = Admitted { settings: Some(settings), ..Admitted::default() };
+        let admitted = Admitted { settings: Some(settings), title, ..Admitted::default() };
         self.record_in_order(Origin::Hub, body, None, |_| Ok(admitted)).await?;
         Ok(())
     }
@@ -92,6 +99,7 @@ impl LiveSession {
         }
         if admitted.settings.is_some() {
             change.settings = admitted.settings;
+            change.title = admitted.title;
         }
         let made = Made::of(&change, waits);
         let id = self.id.clone();
@@ -319,6 +327,7 @@ pub(super) struct Admitted {
     /// When the event changes it, as a prompt they type does.
     pub(super) interaction: Option<Interaction>,
     pub(super) settings: Option<Settings>,
+    pub(super) title: Option<Title>,
 }
 
 /// If it's the agent saying it changed mode, or confirming a change.

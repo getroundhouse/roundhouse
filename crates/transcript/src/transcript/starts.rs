@@ -20,7 +20,7 @@ pub(crate) struct Directed {
 pub(crate) enum DirectedKind {
     StartedWorkspace,
     StartedChat(String),
-    Chat(client_core::calls::ChatAction),
+    Action(client_core::calls::Action),
 }
 
 fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, Directed> {

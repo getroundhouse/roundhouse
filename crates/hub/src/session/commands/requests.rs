@@ -12,7 +12,7 @@ use protocol::worker::{AgentStop, Delivery};
 use tokio::sync::mpsc;
 use tracing::warn;
 
-use super::super::controls::Askable;
+use super::super::controls::{Askable, StopDelivery};
 use super::super::conversation::Sending;
 use super::super::decisions::refusal;
 use super::super::record::Admitted;
@@ -52,8 +52,8 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             Command::Decide { approval_id, decision, reply } => {
                 let _ = reply.send(session.handle_decide(approval_id, decision).await);
             }
-            Command::Cancel { reply } => {
-                let _ = reply.send(session.handle_cancel().await);
+            Command::Cancel { by, reply } => {
+                let _ = reply.send(session.handle_cancel(by).await);
             }
             Command::Compact { operation, client_msg_id, keeping, reply } => {
                 crate::store::operations::Operation::resume(
@@ -69,7 +69,7 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
                 let _ = reply.send(session.reload_tool_server(&server).await);
             }
             Command::Stop { reply } => {
-                let _ = reply.send(session.handle_stop().await);
+                let _ = reply.send(session.handle_stop().await.map(drop));
             }
             Command::SendQueued => session.send_queued().await,
             Command::SendTheHubs => session.send_the_hubs().await,
@@ -341,12 +341,12 @@ impl LiveSession {
     /// Tells the agent to cancel at once if its worker can be reached, and otherwise first thing once it can be. Either
     /// way what the agent hasn't been handed is taken back, so it's never sent. A running setup is stopped only after
     /// that, since its end hands the agent whatever still waits for it.
-    pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
+    pub(super) async fn handle_cancel(&self, by: protocol::model::StoppedBy) -> Result<(), ApiError> {
         self.stops.send_replace(());
         {
             let mut state = self.state.lock();
             if state.progress.status.in_turn() {
-                state.progress.stopped_by = Some(protocol::model::StoppedBy::Person);
+                state.progress.stopped_by = Some(by);
             }
         }
         self.hold_the_queue().await;
@@ -361,15 +361,16 @@ impl LiveSession {
         self.handle_cancel_now().await
     }
 
-    pub(crate) async fn handle_stop(&self) -> Result<(), ApiError> {
+    pub(in super::super) async fn handle_stop(&self) -> Result<StopDelivery, ApiError> {
         self.stops.send_replace(());
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {
             self.hold_the_queue().await;
             self.stop_when_reached(Stopping::Stop);
-            return Ok(());
+            return Ok(StopDelivery::Deferred);
         }
-        self.handle_stop_now().await
+        self.handle_stop_now().await?;
+        Ok(StopDelivery::Done)
     }
 
     pub(super) fn worker_unreachable(&self) -> bool {

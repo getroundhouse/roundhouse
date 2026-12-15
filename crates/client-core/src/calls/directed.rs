@@ -1,0 +1,75 @@
+//! Calls directed at an existing chat or workspace. Keep the subject live as its title and status change.
+
+use protocol::capability::calls::Call;
+use protocol::link::Link;
+
+use super::Recorded;
+use crate::follows::Subject;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Message,
+    Follow,
+    Unfollow,
+    RenameChat,
+    ChangeChat,
+    Stop,
+    Close,
+    Reopen,
+    RenameWorkspace,
+    Archive,
+    Restore,
+}
+
+impl Action {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Message => "Message",
+            Self::Follow => "Following",
+            Self::Unfollow => "Stopped following",
+            Self::RenameChat | Self::RenameWorkspace => "Renamed",
+            Self::ChangeChat => "Changed",
+            Self::Stop => "Stopped",
+            Self::Close => "Closed",
+            Self::Reopen => "Reopened",
+            Self::Archive => "Archived",
+            Self::Restore => "Restored",
+        }
+    }
+}
+
+impl Recorded<'_> {
+    /// Only describe a completed change once it succeeded. Stopping a follow also needs
+    /// its answer to identify the chat, since the call names just the follow.
+    pub fn directed(&self, answer: Option<&str>) -> Option<(Subject, Action)> {
+        let Self::Typed(Call::Mcp { server, tool, input }) = *self else { return None };
+        if server.as_str() != protocol::worker::TOOLS_SERVER {
+            return None;
+        }
+        let chat = |record: &serde_json::Value, action| {
+            let Link::Session(id) = record.get("chat")?.as_str()?.parse().ok()? else { return None };
+            Some((Subject::Chat(id), action))
+        };
+        let workspace = |action| {
+            let Link::Workspace(id) = input.get("workspace")?.as_str()?.parse().ok()? else { return None };
+            Some((Subject::Workspace(id), action))
+        };
+        match tool.as_str() {
+            "prompt_chat" => chat(input, Action::Message),
+            "follow_chat" => chat(input, Action::Follow),
+            "stop_following" => chat(&serde_json::from_str(answer?).ok()?, Action::Unfollow),
+            _ if answer.is_none() => None,
+            "change_chat" => {
+                let settings = ["model", "effort", "mode"].iter().any(|field| input[*field].is_string());
+                chat(input, if settings { Action::ChangeChat } else { Action::RenameChat })
+            }
+            "stop_chat" => chat(input, Action::Stop),
+            "close_chat" => chat(input, Action::Close),
+            "reopen_chat" => chat(input, Action::Reopen),
+            "change_workspace" => workspace(Action::RenameWorkspace),
+            "archive_workspace" => workspace(Action::Archive),
+            "restore_workspace" => workspace(Action::Restore),
+            _ => None,
+        }
+    }
+}

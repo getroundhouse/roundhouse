@@ -99,7 +99,7 @@ async fn a_chat_in_a_mode_this_build_has_no_name_for_starts_its_agent_with_full_
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let unknown = Settings { mode: Some(protocol::capability::approvals::ApprovalMode::UNKNOWN), ..Default::default() };
-    hub.blocking(move |store| store.set_session_settings(&"s".into(), &unknown)).await.unwrap();
+    hub.blocking(move |store| store.set_session_settings(&"s".into(), &unknown, None)).await.unwrap();
     let (_link, asked) = worker(&hub, None, claimed());
     let live = hub.live_session(&"s".into()).await.unwrap();
 

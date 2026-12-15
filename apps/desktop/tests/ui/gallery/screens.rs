@@ -101,6 +101,8 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen { name: "waiting-on-stacks", hub: Some(waiting_on_stacks), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     chat("started-chat", super::worlds::chat_start),
+    chat("changing-chats", || super::worlds::workspace_start(test_hub::starts::changing_chats)),
+    chat("changing-workspaces", || super::worlds::workspace_start(test_hub::starts::changing_workspaces)),
     chat("message-chat", || super::worlds::workspace_start(test_hub::starts::messaging)),
     chat("following-chat", || super::worlds::workspace_start(test_hub::starts::following_chat)),
     chat("stopped-following-chat", || super::worlds::workspace_start(test_hub::starts::stopped_following_chat)),

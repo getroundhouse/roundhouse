@@ -42,7 +42,7 @@ impl LiveSession {
         let live = matches!(letting_go, LettingGo::CutShort { .. }).then(|| self.subscribe());
         // Not under the lock events are recorded under, since the stop's reply comes on the stream that also brings the
         // agent's exit to be recorded.
-        let stopped = if letting_go == LettingGo::Nothing { Ok(()) } else { self.handle_stop().await };
+        let stopped = if letting_go == LettingGo::Nothing { Ok(()) } else { self.handle_stop().await.map(drop) };
         if let (LettingGo::CutShort { run }, Some(live), Ok(())) = (letting_go, live, &stopped) {
             self.until_gone(run, live).await;
         }

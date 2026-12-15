@@ -102,6 +102,8 @@ impl Hub {
                 Ok(AskReply::Proposal(protocol::worker::ProposalRecord { proposal, revision: None }))
             }
             Saved::Comment(_)
+            | Saved::Unconfirmed(_)
+            | Saved::NeedsForce(_)
             | Saved::Deleted
             | Saved::Project(_)
             | Saved::Added(_)

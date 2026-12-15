@@ -21,7 +21,7 @@ fn an_effort_is_kept_until_another_is_set() {
     let store = store_with_session(dir.path());
     assert_eq!(effort(&store), Effort::Xhigh);
 
-    store.set_session_settings(&"s".into(), &at(Effort::Medium)).unwrap();
+    store.set_session_settings(&"s".into(), &at(Effort::Medium), None).unwrap();
     assert_eq!(effort(&store), Effort::Medium);
 
     let others = Settings {
@@ -29,10 +29,10 @@ fn an_effort_is_kept_until_another_is_set() {
         mode: Some(protocol::fixtures::plan_mode()),
         ..Settings::default()
     };
-    store.set_session_settings(&"s".into(), &others).unwrap();
+    store.set_session_settings(&"s".into(), &others, None).unwrap();
     assert_eq!(effort(&store), Effort::Medium, "changing the others leaves it");
 
-    store.set_session_settings(&"s".into(), &at(Effort::Low)).unwrap();
+    store.set_session_settings(&"s".into(), &at(Effort::Low), None).unwrap();
     assert_eq!(effort(&store), Effort::Low);
 }
 
@@ -45,10 +45,10 @@ fn a_mode_is_kept_until_another_is_set() {
 
     for chosen in [protocol::fixtures::plan_mode(), protocol::fixtures::full_access()] {
         let change = Settings { mode: Some(chosen), ..Settings::default() };
-        store.set_session_settings(&"s".into(), &change).unwrap();
+        store.set_session_settings(&"s".into(), &change, None).unwrap();
         assert_eq!(mode(), chosen);
     }
-    store.set_session_settings(&"s".into(), &at(Effort::Low)).unwrap();
+    store.set_session_settings(&"s".into(), &at(Effort::Low), None).unwrap();
     assert_eq!(mode(), protocol::fixtures::full_access(), "changing the others leaves it");
 }
 
@@ -59,7 +59,7 @@ fn a_new_mode_moves_the_sessions_revision() {
     let before = store.get_session(&"s".into()).unwrap().session.rev;
 
     let planning = Settings { mode: Some(protocol::fixtures::plan_mode()), ..Settings::default() };
-    store.set_session_settings(&"s".into(), &planning).unwrap();
+    store.set_session_settings(&"s".into(), &planning, None).unwrap();
 
     assert!(store.get_session(&"s".into()).unwrap().session.rev > before, "the feed has to announce it");
 }

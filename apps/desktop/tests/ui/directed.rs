@@ -243,3 +243,31 @@ fn the_question_and_stop_both_open_the_chat_after_the_follow_is_gone(cx: &mut Te
     ui.click(open);
     ui.wait("the chat asking", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
+
+#[gpui_kit::test]
+fn a_changed_chat_still_opens_by_its_new_title(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, receiver) = test_hub::starts::changing_chats(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the change", |ui| !ui.labelled("Changed Review the parsers").is_empty());
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Review empty arrays"));
+    ui.wait("the new title", |ui| !ui.labelled("Changed Review empty arrays").is_empty());
+    let open = ui.shown("open-changed-chat/").remove(0);
+    ui.click(open);
+    ui.wait("the changed chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}
+
+#[gpui_kit::test]
+fn restoring_a_workspace_offers_open_and_archiving_doesnt(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, workspace) = test_hub::starts::changing_workspaces(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    let receiver = hub.chat(&workspace, SessionStatus::Idle, vec![]);
+    ui.wait("the archive", |ui| !ui.labelled("Archived Move the JSON parser").is_empty());
+    assert!(ui.shown("open-archived-workspace/").is_empty());
+    let open = ui.shown("open-restored-workspace/").remove(0);
+    ui.click(open);
+    ui.wait("the restored workspace", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
+}

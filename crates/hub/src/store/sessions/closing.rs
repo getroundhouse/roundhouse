@@ -5,6 +5,7 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 use super::super::drafts::forget_drafts;
 use super::super::follows::{Judged, call_off_chat_follows_on, chats};
+use super::super::operations::Pending;
 use super::super::{Columns, OneValue, Saved, Store, StoreError, current_rev, lock, starts};
 use super::session_rows::{SessionColumns, session_from_row};
 
@@ -37,7 +38,11 @@ impl Store {
         };
         tx.execute("UPDATE sessions SET closed_at_ms = ? WHERE id = ?", params![closed_at_ms, id.as_str()])?;
         let let_go_of = if closed_at_ms.is_some() { forget_drafts(&tx, id)? } else { Vec::new() };
-        self.commit_rpc(tx, || Saved::Session(id.clone()))?;
+        // A used chat still has to stop its agent. A retry must never try to close it again.
+        self.commit_rpc(tx, || match closed_at_ms {
+            Some(_) => Saved::Unconfirmed(Pending::StopAfterClose),
+            None => Saved::Session(id.clone()),
+        })?;
         Ok((let_go_of, told))
     }
 

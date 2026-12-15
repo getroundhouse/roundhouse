@@ -256,3 +256,61 @@ pub fn waiting(hub: &TestHub, caller: &SessionId) -> SessionId {
     hub.update_session(caller, |record| record.queued = vec![news]);
     session
 }
+
+fn changes(hub: &TestHub, source: &WorkspaceId, prompt: &str, calls: &[(&str, serde_json::Value)]) -> SessionId {
+    let mut events = Vec::new();
+    for (index, (name, input)) in calls.iter().enumerate() {
+        let id = format!("call-{index}");
+        let key = if input.get("chat").is_some() { "chat" } else { "workspace" };
+        events.push(mcp(&format!("m{index}"), &id, "roundhouse", name, input.clone()));
+        events.push(mcp_said(&id, &json!({(key):input[key]}).to_string(), false));
+    }
+    let said = "Done.";
+    events.extend([text("last", said), replied(said, 3, 0.01)]);
+    hub.chat(source, SessionStatus::Idle, first_turn(user_prompt(prompt), events))
+}
+
+pub fn changing_chats(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
+    let workspace = made(hub, source);
+    let receiver = hub.chat(&workspace, SessionStatus::Idle, vec![user_prompt(PROMPT)]);
+    hub.update_session(&receiver, |chat| chat.title = Title::tidied("Review the parsers"));
+    let chat = format!("roundhouse://chat/{receiver}");
+    let caller = changes(
+        hub,
+        source,
+        "Stop the review and put it in plan mode. Rename it, then close and reopen it.",
+        &[
+            ("stop_chat", json!({"chat":chat})),
+            ("change_chat", json!({"chat":chat, "model":"gpt-5.5", "effort":"high", "mode":"plan"})),
+            ("change_chat", json!({"chat":chat, "title":"Review the parsers"})),
+            ("close_chat", json!({"chat":chat})),
+            ("reopen_chat", json!({"chat":chat})),
+        ],
+    );
+    (caller, receiver)
+}
+
+pub fn changing_workspaces(hub: &TestHub, source: &WorkspaceId) -> (SessionId, WorkspaceId) {
+    let workspace = made(hub, source);
+    hub.update_workspace(&workspace, |record| {
+        record.setup = SetupStatus::Running;
+        record.title = Title::tidied("Parser errors");
+    });
+    let old = hub.workspace(&hub.workspace_record(source).project_id, "oslo");
+    hub.update_workspace(&old, |record| {
+        record.title = Title::tidied("Move the JSON parser");
+        record.status = protocol::model::WorkspaceStatus::Archived;
+    });
+    let link = format!("roundhouse://workspace/{workspace}");
+    let caller = changes(
+        hub,
+        source,
+        "Archive the JSON parser work. Restore the error fix and call it Parser errors.",
+        &[
+            ("archive_workspace", json!({"workspace":format!("roundhouse://workspace/{old}")})),
+            ("restore_workspace", json!({"workspace":link})),
+            ("change_workspace", json!({"workspace":link, "title":"Parser errors"})),
+        ],
+    );
+    (caller, workspace)
+}

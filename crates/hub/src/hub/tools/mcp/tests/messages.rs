@@ -2,49 +2,17 @@ use protocol::capability::Control;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::{allow_once, approval_request, to_run, turn_ended};
 use protocol::link::Link;
-use protocol::model::{Seq, SessionId};
+use protocol::model::Seq;
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::WorkerRequest;
 use serde_json::{Value, json};
 
+use super::support::Working;
 use super::*;
 use crate::attachment_files::FileFor;
-use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers, the_agent_says};
-
-struct Working {
-    server: Server,
-    asked: std::sync::Arc<Asked>,
-    id: SessionId,
-    chat: String,
-}
+use crate::hub::stand_in_workers::{TIMEOUT, a_chat, the_agent_says};
 
 impl Working {
-    async fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let (hub, asked) = hub_with_stand_in_workers(dir.path());
-        let (_, chat) = a_chat(&hub).await;
-        let id = chat.id;
-        let (seq, _) = hub.session_prompt(id.clone(), None, Prompt::new("work"), None).await.unwrap();
-        waiting::task::until(TIMEOUT, "working", || !asked.prompts_given(&id).is_empty()).await;
-        the_agent_says(&hub, &asked, &id, [EventBody::PromptTaken { prompt: seq }]).await;
-        let server = Server { hub, dir, link: super::chats::with_log() };
-        Self { server, asked, chat: Link::Session(id.clone()).to_string(), id }
-    }
-
-    async fn call(&self, key: &str, name: &str, args: &Value) -> Value {
-        let call = body("tools/call", &json!({"name":name,"arguments":args}));
-        let answer = self.server.forward(key, said(), &call).await;
-        answer["result"].clone()
-    }
-
-    async fn success(&self, key: &str, name: &str, args: &Value) -> Value {
-        let result = self.call(key, name, args).await;
-        assert_eq!(result["isError"], false, "{result}");
-        let record = &result["structuredContent"];
-        assert_eq!(result["content"][0]["text"], record.to_string());
-        record.clone()
-    }
-
     async fn given(&self, count: usize) -> Vec<Seq> {
         waiting::task::until(TIMEOUT, "delivery", || self.asked.prompts_given(&self.id).len() >= count).await;
         self.asked.prompts_given(&self.id)
@@ -239,18 +207,10 @@ async fn removing_a_queued_message_releases_its_file_and_retries_do_not_bring_it
 
 #[tokio::test]
 async fn a_retry_after_restart_finds_the_queued_message_without_asking_for_its_file_again() {
-    use crate::hub::stand_in_workers::hub_with_stand_in_workers_reading;
-    use crate::worker_link::WorkerLink;
-
-    let mut w = Working::new().await;
+    let w = Working::new().await;
     let args = json!({"chat":w.chat,"text":"keep this","files":["parser.log"],"deliver":"queue","follow":true});
     let first = w.success("q", "prompt_chat", &args).await;
-    drop(w.server.hub);
-    let (hub, asked) =
-        hub_with_stand_in_workers_reading(w.server.dir.path(), crate::hub::tests::NO_GITHUB, true, |_| None);
-    w.server.hub = hub;
-    w.asked = asked;
-    w.server.link = WorkerLink::unconnected();
+    let w = w.restarted();
 
     let again = w.success("q", "prompt_chat", &args).await;
     assert_eq!(again["queued_prompt_id"], first["queued_prompt_id"]);
@@ -267,16 +227,8 @@ async fn an_agent_cannot_reach_a_closed_chat_or_a_chat_in_another_project() {
     let hub = &w.server.hub;
     let (_, closed) = a_chat(hub).await;
     hub.session_close(closed.id.clone()).await.unwrap();
-    hub.store.add_project(&"other".into(), &"repo-other".into(), "other", "/other", 0).unwrap();
-    let mut workspace = protocol::fixtures::workspace("elsewhere");
-    workspace.project_id = "other".into();
-    workspace.path = Some("/other".into());
-    hub.store.insert_workspace(&workspace, &crate::store::WorkspacePlacement::local_checkout("/other"), None).unwrap();
-    let mut foreign = hub.store.get_session(&"s".into()).unwrap();
-    foreign.session.id = "foreign".into();
-    foreign.session.workspace_id = workspace.id;
-    hub.store.insert_session(&foreign, None).unwrap();
-    for chat in [closed.id, foreign.session.id] {
+    let foreign = w.server.foreign_chat();
+    for chat in [closed.id, foreign.id] {
         let ask = json!({"chat":Link::Session(chat.clone()).to_string(),"text":"Do this","files":["unread"]});
         let sent = w.call(chat.as_str(), "prompt_chat", &ask).await;
         assert_eq!(sent["isError"], true);

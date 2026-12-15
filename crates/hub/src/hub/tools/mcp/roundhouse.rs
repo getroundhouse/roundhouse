@@ -2,7 +2,7 @@
 use serde_json::{Map, Value};
 
 use super::{
-    Called, Caller, diff_comments, follows, messages, project, proposals, pull_request, pull_requests, reads,
+    Called, Caller, controls, diff_comments, follows, messages, project, proposals, pull_request, pull_requests, reads,
     workspaces,
 };
 
@@ -18,6 +18,7 @@ pub(super) fn listed(reading: Value) -> Vec<Value> {
     tools.push(workspaces::definition());
     tools.push(workspaces::chat::definition());
     tools.extend(messages::definitions());
+    tools.extend(controls::definitions());
     tools
 }
 
@@ -39,6 +40,7 @@ pub(super) enum Tool {
     StartChat,
     PromptChat,
     ChangeChatQueue,
+    Control(&'static controls::Control),
     Read(&'static reads::Read),
 }
 
@@ -61,7 +63,7 @@ impl Tool {
             workspaces::START => Some(Tool::StartWorkspace),
             messages::PROMPT => Some(Tool::PromptChat),
             messages::CHANGE => Some(Tool::ChangeChatQueue),
-            _ => reads::Read::named(name).map(Tool::Read),
+            _ => reads::Read::named(name).map(Tool::Read).or_else(|| controls::Control::named(name).map(Tool::Control)),
         }
     }
 
@@ -77,6 +79,7 @@ impl Tool {
             Tool::Revise => proposals::revise(caller, params).await,
             Tool::Withdraw => proposals::withdraw(caller, params).await,
             Tool::GetProposal => proposals::get(caller, params).await,
+            Tool::Control(control) => control.call(caller, params).await,
             Tool::Read(read) => read.call(caller, params).await,
             Tool::UpdateProject => project::update(caller, params).await,
             Tool::GetProject => project::call(caller).await,

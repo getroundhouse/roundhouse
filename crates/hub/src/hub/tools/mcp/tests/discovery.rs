@@ -3,6 +3,16 @@ use serde_json::json;
 use super::*;
 use crate::hub::tools::mcp::pull_requests;
 
+pub(super) const CONTROLS: [&str; 7] = [
+    "change_workspace",
+    "change_chat",
+    "stop_chat",
+    "close_chat",
+    "reopen_chat",
+    "archive_workspace",
+    "restore_workspace",
+];
+
 /// Alike whether the client takes tasks, since none of them starts one.
 #[tokio::test]
 async fn the_tools_listed_are_the_ones_it_answers() {
@@ -15,7 +25,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
     let discover_without =
         answered(&server, &headers("server/discover", None), &request("server/discover", &json!({}))).await;
 
-    let all = [
+    let mut all = vec![
         pull_requests::READ,
         follows::CHAT,
         follows::FOLLOW,
@@ -38,6 +48,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "prompt_chat",
         "change_chat_queue",
     ];
+    all.extend(CONTROLS);
     assert_eq!(names(&answer), all);
     assert_eq!(answer.to_json()["result"]["tools"], without_tasks.to_json()["result"]["tools"]);
     for name in all {
@@ -58,7 +69,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
             "prompt_chat",
             "change_chat_queue",
         ];
-        let reads = !changes.into_iter().any(|name| tool["name"] == *name);
+        let reads = !changes.into_iter().chain(CONTROLS).any(|name| tool["name"] == *name);
         assert_eq!(tool["annotations"]["readOnlyHint"], reads, "wrong readOnlyHint for {}", tool["name"]);
     }
     let instructions = |answer: &Answer| answer.to_json()["result"]["instructions"].clone();

@@ -111,3 +111,28 @@ fn a_message_opens_its_chat_in_another_workspace_on_a_phone(cx: &mut TestAppCont
     phone.tap_starting("message-chat/");
     phone.wait("the receiving chat", |phone| phone.chat_shown().as_ref() == Some(&receiver));
 }
+
+#[gpui_kit::test]
+fn a_change_opens_its_chat_on_a_phone(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = a_workspace(&hub);
+    let (caller, receiver) = test_hub::starts::changing_chats(&hub, &source.id);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&source);
+    phone.wait("the calling chat", |phone| phone.chat_shown().as_ref() == Some(&caller));
+    phone.tap_starting("changed-chat/");
+    phone.wait("the changed chat", |phone| phone.chat_shown().as_ref() == Some(&receiver));
+}
+
+#[gpui_kit::test]
+fn a_restore_opens_its_workspace_on_a_phone(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = a_workspace(&hub);
+    let (caller, workspace) = test_hub::starts::changing_workspaces(&hub, &source.id);
+    let receiver = hub.chat(&workspace, SessionStatus::Idle, vec![]);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&source);
+    phone.wait("the calling chat", |phone| phone.chat_shown().as_ref() == Some(&caller));
+    phone.tap_starting("restored-workspace/");
+    phone.wait("the restored workspace", |phone| phone.chat_shown().as_ref() == Some(&receiver));
+}

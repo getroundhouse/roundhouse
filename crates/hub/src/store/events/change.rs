@@ -46,6 +46,8 @@ pub struct SessionChange {
     /// The settings the next launch starts with: what the person changed, or the approval mode the current run said
     /// it's in where that's another than the record's. What it leaves `None` stays as it is.
     pub settings: Option<Settings>,
+    /// A rename submitted with the settings. Both take effect together.
+    pub title: Option<protocol::model::Title>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +64,7 @@ impl SessionChange {
             && self.claims.is_none()
             && self.interaction.is_none()
             && self.settings.is_none()
+            && self.title.is_none()
     }
 }
 
@@ -113,7 +116,7 @@ pub(super) fn change_session(
         Some(Interaction::Unknown) | None => {}
     }
     if let Some(settings) = change.settings {
-        super::super::sessions::set_settings(tx, session_id, &settings)?;
+        super::super::sessions::set_settings(tx, session_id, &settings, change.title.as_ref())?;
     }
     if let Some(held) = change.queue_held {
         tx.execute("UPDATE sessions SET queue_held = ? WHERE id = ?", params![held, id])?;

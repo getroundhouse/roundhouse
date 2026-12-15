@@ -280,10 +280,15 @@ impl Store {
     }
 
     /// Changes the session's settings as [`set_settings`] says, where no event says they changed.
-    pub fn set_session_settings(&self, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
+    pub fn set_session_settings(
+        &self,
+        id: &SessionId,
+        change: &Settings,
+        title: Option<&Title>,
+    ) -> Result<(), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        set_settings(&tx, id, change)?;
+        set_settings(&tx, id, change, title)?;
         self.commit_rpc(tx, || Saved::Session(id.clone()))
     }
 
@@ -348,17 +353,25 @@ pub(in super::super) fn forgets_cache(before: Option<&AccountId>, account: &Acco
     before != Some(account)
 }
 
-/// Sets the session's model, mode and effort in one statement. One that's `None` is left as it is.
-pub(in super::super) fn set_settings(conn: &Connection, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
+/// Save settings and an optional explicit rename together. Leave omitted fields alone.
+pub(in super::super) fn set_settings(
+    conn: &Connection,
+    id: &SessionId,
+    change: &Settings,
+    title: Option<&Title>,
+) -> Result<(), StoreError> {
     let Settings { model, mode, effort, .. } = change;
     conn.execute(
         "UPDATE sessions
-             SET model = COALESCE(?, model), mode = COALESCE(?, mode), effort = COALESCE(?, effort)
+             SET model = COALESCE(?, model), mode = COALESCE(?, mode), effort = COALESCE(?, effort),
+                 title = COALESCE(?, title), title_source = COALESCE(?, title_source)
              WHERE id = ?",
         params![
             model.as_ref().map(ModelName::as_str),
             mode.as_ref().map(serde_json::to_string).transpose()?,
             effort.as_ref().map(text_of),
+            title.map(Title::as_str),
+            title.map(|_| text_of(&protocol::model::TitleSource::ByHand)),
             id.as_str()
         ],
     )?;

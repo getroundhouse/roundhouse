@@ -234,7 +234,7 @@ impl Hub {
         let session = self.live_session(&id).await?;
         // Not through the session's queue, because a prompt waiting on setup holds that. The choice
         // has to apply when that prompt finally starts the agent.
-        session.configure(change).await
+        session.configure(change, None).await
     }
 
     /// A chat nothing has been sent in has nothing to go back to, so closing it deletes it, before anything else, so
@@ -386,9 +386,6 @@ impl Hub {
     }
 
     pub(crate) async fn session_cancel(self: &Arc<Self>, id: SessionId) -> Result<(), ApiError> {
-        let session = self.live_session(&id).await?;
-        let (reply, done) = oneshot::channel();
-        session.command(Command::Cancel { reply }).await?;
-        done.await.map_err(|_| internal("the session has stopped"))?
+        self.live_session(&id).await?.cancel(protocol::model::StoppedBy::Person).await
     }
 }
