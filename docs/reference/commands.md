@@ -9,6 +9,7 @@ The galleries need Git LFS, which holds the gallery's screens, as `docs/decision
 A workspace in a microsandbox sandbox starts from a stock Ubuntu with none of this. Running `tools/sandbox/install.sh` there, as the sandbox's user, installs the packages CI's Linux jobs do, a C compiler, Rust, Zig, `gh` and Git LFS, and fetches the screens.
 
 ```sh
+cargo test --locked -p policy     # The repo's rules for code, dependencies and docs
 cargo test --locked -p PACKAGE FILTER   # Tests whose names contain FILTER
 cargo test --locked               # The backend, with a fake agent. Needs no GPUI
 cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
