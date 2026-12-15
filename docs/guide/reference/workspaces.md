@@ -38,6 +38,7 @@ Rest the pointer on a workspace's name in its header for a card that says where 
 - **The path of its worktree,** with a button that copies it.
 - **The version its agents run on, while it's another than the hub's,** and where they run.
 - **Its ten ports.**
+- **Its ID.** Hover over **Copy link** to see the full ID. Click to [copy a link to the workspace](../guides/link-to-a-workspace.md).
 
 ![The card a workspace's name opens](../../spec/screens/workspace-card.png)
 

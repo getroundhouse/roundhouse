@@ -52,6 +52,7 @@ impl Said {
         Self {
             warnings: warnings.to_vec(),
             details: WorkspaceDetails {
+                id: workspace.id.clone(),
                 name: workspace.name.clone().into(),
                 path: workspace.path.clone().map(SharedString::from),
                 version,

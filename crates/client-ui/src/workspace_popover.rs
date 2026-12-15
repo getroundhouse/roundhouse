@@ -1,9 +1,11 @@
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, ParentElement as _, Pixels, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
-use look::{CardKind, CardWidth, Region, Space, Type, Typeset as _};
+use look::{ButtonKind, CardKind, CardWidth, ControlSize, Region, Space, Type, Typeset as _};
+use protocol::model::WorkspaceId;
 
 // The widest label on the workspace card is "Runs on".
 const LABEL: Pixels = px(56.0);
@@ -11,6 +13,7 @@ const COPY_NAME: &str = "copy-workspace-name";
 const COPY_PATH: &str = "copy-workspace-path";
 
 pub struct WorkspaceDetails {
+    pub id: WorkspaceId,
     pub name: SharedString,
     pub path: Option<SharedString>,
     pub version: Option<SharedString>,
@@ -31,7 +34,7 @@ impl WorkspaceDetails {
         for warning in warnings {
             card = card.child(warning).rule();
         }
-        // Keep both tab stops visible when navigating by keyboard. Touch has no hover.
+        // Keep the copy buttons visible when navigating by keyboard. Touch has no hover.
         let copy = |id: &'static str, value: SharedString, label| {
             if !window.last_input_was_keyboard()
                 && let Some(button) = look::copy_button_shown_while_over(id, id, value.clone(), label, window, cx)
@@ -59,7 +62,23 @@ impl WorkspaceDetails {
                 .child(copy(COPY_PATH, path, "Copy path"))
                 .test_support()
         });
-        card.child(v_flex().gap(Space::XSmall).child(name).children(path)).rule().child(self.runtime(window, cx))
+        card.child(v_flex().gap(Space::XSmall).child(name).children(path))
+            .rule()
+            .child(self.runtime(window, cx))
+            .rule()
+            .child(self.link(window, cx))
+    }
+
+    fn link(&self, window: &Window, cx: &App) -> Div {
+        let id = self.id.clone();
+        let copy = look::button("copy-workspace-link", ButtonKind::Quiet, ControlSize::Small, "Copy link")
+            .icon(IconName::Link)
+            .accessibility_label("Copy workspace link")
+            .tooltip(id.as_str().to_owned())
+            .on_click(move |_, _, cx| crate::references::prompt_links::copy_workspace(&id, cx));
+        row("ID", window, cx)
+            .child(div().min_w_0().truncate().typeset_code(window, cx).child(short_id(self.id.as_str())))
+            .child(h_flex().flex_1().justify_end().child(copy))
     }
 
     fn runtime(&self, window: &Window, cx: &App) -> Div {
@@ -100,4 +119,24 @@ fn row(label: &'static str, window: &Window, cx: &App) -> Div {
         .typeset(Type::Detail, window)
         .text_color(colors.text_muted)
         .child(div().flex_none().w(LABEL).text_color(colors.text_faint).child(label))
+}
+
+fn short_id(id: &str) -> String {
+    match (id.char_indices().nth(8), id.char_indices().rev().nth(7)) {
+        (Some((end, _)), Some((start, _))) if end < start => format!("{}…{}", &id[..end], &id[start..]),
+        _ => id.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_ids_stay_whole_and_long_ones_keep_eight_characters_at_each_end() {
+        assert_eq!(short_id("ws-1"), "ws-1");
+        assert_eq!(short_id("abcdefgh12345678"), "abcdefgh12345678");
+        assert_eq!(short_id("0b7f7c3e-5d2a-4f43-9d1e-2a4c7e9b1f00"), "0b7f7c3e…7e9b1f00");
+        assert_eq!(short_id("abcdefg日-middle-本2345678"), "abcdefg日…本2345678");
+    }
 }

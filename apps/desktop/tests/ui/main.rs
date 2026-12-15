@@ -58,6 +58,7 @@ mod outline;
 mod pairing;
 mod palette;
 mod pickers;
+mod prompt_links;
 mod proposal_rounds;
 mod proposals;
 mod pull_requests;

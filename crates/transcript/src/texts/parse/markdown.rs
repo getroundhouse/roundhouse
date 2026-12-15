@@ -51,11 +51,11 @@ pub(in super::super) fn parse_shown(source: String, taken: Taken, shown: Option<
         if let Some(shown) = shown {
             read.retain(|block| block.span().is_none_or(|span| span.start < shown));
         }
-        more(read, 0, &mut blocks, &mut leaves, &mut starts);
+        more(read, 0, taken, &mut blocks, &mut leaves, &mut starts);
     } else {
         let mut paragraph = Paragraph::default();
         paragraph.push(InlineNode::new(&source[..shown.unwrap_or(source.len())]));
-        blocks.push(BlockNode::Paragraph(leaf(paragraph, &mut leaves)));
+        blocks.push(BlockNode::Paragraph(leaf(paragraph, &mut leaves, None)));
         starts = None;
     }
     if may_define(&source) {
@@ -119,7 +119,7 @@ pub(in super::super) fn joined(parsed: &Parsed, again: Again, source: String, re
     let Again { byte, block, leaf } = again;
     let (mut blocks, mut leaves) = (parsed.blocks[..block].to_vec(), parsed.leaves[..leaf].to_vec());
     let mut starts = parsed.starts.as_ref().map(|starts| starts[..block].to_vec());
-    more(rest, byte, &mut blocks, &mut leaves, &mut starts);
+    more(rest, byte, parsed.taken, &mut blocks, &mut leaves, &mut starts);
     // Parsed again from its start, it's parsed whole.
     let mut links = BTreeMap::new();
     defined(&blocks, &mut links);
@@ -148,6 +148,7 @@ fn may_define(text: &str) -> bool {
 fn more(
     parsed: Vec<BlockNode>,
     from: usize,
+    taken: Taken,
     blocks: &mut Vec<BlockNode>,
     leaves: &mut Vec<Leaf>,
     starts: &mut Option<Vec<Start>>,
@@ -159,7 +160,7 @@ fn more(
             (Some(_), None) => *starts = None,
             (None, _) => {}
         }
-        blocks.push(keyed(block, leaves));
+        blocks.push(keyed(block, leaves, (taken == Taken::Prompt).then_some(from)));
     }
 }
 
@@ -218,17 +219,17 @@ pub(crate) fn leaves(source: &str) -> Arc<[Leaf]> {
     parse(source.to_owned(), Taken::Standard).leaves
 }
 
-pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
+pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>, prompt: Option<usize>) -> BlockNode {
     let all = |children: Vec<BlockNode>, leaves: &mut Vec<Leaf>| -> Vec<BlockNode> {
-        children.into_iter().map(|child| keyed(child, leaves)).collect()
+        children.into_iter().map(|child| keyed(child, leaves, prompt)).collect()
     };
     match block {
         BlockNode::Root { children, align, indent, span } => {
             BlockNode::Root { children: all(children, leaves), align, indent, span }
         }
-        BlockNode::Paragraph(paragraph) => BlockNode::Paragraph(leaf(paragraph, leaves)),
+        BlockNode::Paragraph(paragraph) => BlockNode::Paragraph(leaf(paragraph, leaves, prompt)),
         BlockNode::Heading { level, children, span } => {
-            BlockNode::Heading { level, children: leaf(children, leaves), span }
+            BlockNode::Heading { level, children: leaf(children, leaves, prompt), span }
         }
         BlockNode::Blockquote { children, span } => BlockNode::Blockquote { children: all(children, leaves), span },
         BlockNode::List { children, ordered, start, span } => {
@@ -242,7 +243,7 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
             leaves.push(Leaf::text(code.code().to_string()));
             BlockNode::CodeBlock(code.with_leaf_key(key))
         }
-        BlockNode::Table(table) => BlockNode::Table(keyed_table(&table, leaves).0),
+        BlockNode::Table(table) => BlockNode::Table(keyed_table(&table, leaves, prompt).0),
         BlockNode::Custom { node, state } => {
             if let Some(code) = ClosedFence::leaf(&node, next_key(leaves)) {
                 leaves.push(Leaf::text(code));
@@ -262,7 +263,13 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
 /// Adds `paragraph`'s text to `leaves` and keys the paragraph to it, unless it's only images. The kit draws a keyed
 /// paragraph with an image in it as a flow of text, which doesn't grow when an image comes in after it's first laid
 /// out, and one that's only images as images, which do.
-fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>) -> Paragraph {
+fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>, prompt: Option<usize>) -> Paragraph {
+    let paragraph = match prompt {
+        Some(from) if paragraph.children().iter().any(|node| node.text().contains("://")) => {
+            references::prompt_links(paragraph, from)
+        }
+        _ => paragraph,
+    };
     let children = paragraph.children();
     if !children.is_empty() && children.iter().all(|node| node.as_image().is_some()) {
         return paragraph;
@@ -323,14 +330,18 @@ impl TableCell {
 }
 
 /// A cell can't be keyed in place, so the table is made again from its cells.
-pub(super) fn keyed_table(table: &Table, leaves: &mut Vec<Leaf>) -> (Table, Vec<Vec<Option<u64>>>) {
+pub(super) fn keyed_table(
+    table: &Table,
+    leaves: &mut Vec<Leaf>,
+    prompt: Option<usize>,
+) -> (Table, Vec<Vec<Option<u64>>>) {
     let mut keyed = Vec::new();
     let mut keys = Vec::new();
     for row in table.rows() {
         let (row, row_keys): (Vec<_>, Vec<_>) = row
             .map(|cell| {
                 let key = next_key(leaves);
-                let keyed = leaf(cell.clone(), leaves);
+                let keyed = leaf(cell.clone(), leaves, prompt);
                 (keyed, (next_key(leaves) != key).then_some(key))
             })
             .unzip();

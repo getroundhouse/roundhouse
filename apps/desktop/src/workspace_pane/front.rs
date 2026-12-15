@@ -59,8 +59,8 @@ impl WorkspacePane {
         if let Some(transcript) = self.subagents.transcript() {
             transcript.update(cx, |t, cx| t.set_shown(drawn && showing == Showing::Subagent, cx));
         }
-        // The queue is drawn under the chat.
-        if self.queue_references.set_shown(drawn && showing == Showing::Chat) {
+        // The composer and its queue are drawn under the chat.
+        if self.composer_references.set_shown(drawn && showing == Showing::Chat) {
             // What it draws next is what it shows.
             cx.notify();
         }

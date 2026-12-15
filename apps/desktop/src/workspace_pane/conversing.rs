@@ -113,7 +113,7 @@ impl WorkspacePane {
         self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, sent));
         if sent {
             self.sent_from_composer(said, true, cx);
-            self.composer.update(cx, |composer, cx| composer.set_value(before, window, cx));
+            self.set_composer(0, before, window, cx);
             self.keep_typed(true, cx);
         }
         if !typed.is_empty() {

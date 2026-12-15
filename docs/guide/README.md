@@ -30,6 +30,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Keep a server's hub up to date](guides/keep-a-servers-hub-up-to-date.md): it updates itself once nobody is using it
 - [Use your ChatGPT plan with Codex](guides/connect-codex.md) on this machine or another one
 - [Hand a task to an agent](guides/hand-a-task-to-an-agent.md): make a workspace, and say what to work on
+- [Point an agent to another workspace](guides/link-to-a-workspace.md) to share its chats or changes on the same hub
 - [Know when an agent needs you](guides/know-when-an-agent-needs-you.md): the mark, a bright title, and notifications
 - [Set a goal](guides/set-a-goal.md) to let Codex work toward an outcome across turns
 - [Steer or queue while it works](guides/steer-or-queue.md): send a prompt now, or for when the agent finishes

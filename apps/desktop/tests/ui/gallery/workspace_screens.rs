@@ -1,11 +1,13 @@
 #![cfg(test)]
 
+use gpui_kit::px;
 use look::Region;
 use protocol::client::ClientRequest;
 use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, SetupStatus, Title, WorkspaceStatus};
+use spec_screens::chats;
 use test_hub::TestHub;
 
-use super::frame::{Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
+use super::frame::{COMPOSER, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::unseen_screens::unseen;
@@ -170,6 +172,49 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(long_titled),
         frame: Frame::Exactly(Part::Region(Region::Header), &[]),
         steps: &[Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "workspace-link-menu",
+        hub: Some(|| {
+            let hub = some_titled();
+            let chat = hub.chat(&hub.find_workspace("alder").unwrap(), SessionStatus::Idle, chats::finished());
+            hub.read_reply(&chat);
+            hub
+        }),
+        frame: SIDEBAR_MENU,
+        steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-1")],
+    },
+    Screen {
+        name: "workspace-link-draft",
+        hub: Some(titled),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type("Check roundhouse://workspace/ws-1 for tests we can reuse."),
+        ],
+    },
+    Screen {
+        name: "workspace-link-wrapped",
+        hub: Some(titled),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type(
+                "Before you change how we handle redirects, check the work in roundhouse://workspace/ws-1 for tests we can reuse.",
+            ),
+        ],
+    },
+    Screen {
+        name: "workspace-link-missing",
+        hub: Some(titled),
+        frame: COMPOSER,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::WindowWidth(px(1320.0)),
+            Step::Type("Check roundhouse://workspace/missing for tests we can reuse."),
+        ],
     },
     Screen {
         name: "untitled-workspace-menu",

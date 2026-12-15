@@ -143,11 +143,7 @@ impl WorkspacePane {
                 cx.emit(PaneEvent::Error(problem));
             }
             t.attached = files;
-            let end = text.len();
-            t.composer.update(cx, |c, cx| {
-                c.set_value(text, window, cx);
-                c.set_selected_range(end..end, cx);
-            });
+            t.set_composer(text.len(), text, window, cx);
             // Only for what came with it, since the hub has the rest, and another client may have changed it since.
             if arrived {
                 t.keep_typed(true, cx);

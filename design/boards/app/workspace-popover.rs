@@ -4,7 +4,7 @@ use client_ui::on_boards::WorkspaceView;
 
 pub fn workspace_popover() -> Board {
     board("Workspace popover").status(Status::Ready).of([
-        says("Rest the pointer on the workspace title to copy the name or path and see where the workspace runs."),
+        says("Rest the pointer on the workspace title to copy its name, path or link and see where the workspace runs."),
         section("Under the workspace title").id("placement").of([
             says("The card stays open as the pointer moves from the title to a button."),
             holder("workspace", client_ui::on_boards::over_workspace()).of([screen("titles-in-the-sidebar").window()]),
@@ -30,7 +30,7 @@ pub fn workspace_popover() -> Board {
                 ]),
                 part("Warnings come first").width(380).of([
                     says("A triangle beside the title signals a warning. Its message and actions appear above Name."),
-                    screen("workspace-card-warning").cut(16, 0, 380, 255),
+                    screen("workspace-card-warning").cut(16, 0, 380, 450),
                 ]),
             ]),
         ]),

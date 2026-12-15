@@ -360,3 +360,24 @@ fn a_reference_link_goes_where_its_first_definition_says_even_inside_a_quote() {
     assert_eq!(links.get("docs").map(|link| link.url.as_ref()), Some("https://example.com/first"));
     assert_eq!(shows(&leaves(source)), ["See the docs."], "and a definition is no leaf");
 }
+
+#[test]
+fn pasted_workspace_links_in_prompts_keep_their_addresses_for_copying() {
+    let first = "roundhouse://workspace/w";
+    let second = "roundhouse://workspace/a%2Fb";
+    let words = format!("**See** {first}, then ({second}).");
+    let parsed = parse(words.clone(), Taken::Prompt);
+    assert_eq!(shows(&parsed.leaves), [format!("See {ATOM}, then ({ATOM}).")]);
+    assert_eq!(parsed.leaves[0].said(), format!("See {first}, then ({second})."));
+    let BlockNode::Paragraph(line) = &parsed.blocks[0] else { panic!("a paragraph") };
+    assert!(line.children()[0].mark_runs().iter().any(|(_, mark)| mark.bold));
+}
+
+#[test]
+fn pasting_does_not_change_inline_code_link_labels_or_an_explicit_workspace_link() {
+    let url = "roundhouse://workspace/w";
+    let words = format!("`{url}` [{url}](https://example.org) [Here]({url}) {url}.");
+    let parsed = parse(words, Taken::Prompt);
+    assert_eq!(shows(&parsed.leaves), [format!("{url} {url} {ATOM} {ATOM}.")]);
+    assert_eq!(parsed.leaves[0].said(), format!("{url} {url} Here {url}."));
+}

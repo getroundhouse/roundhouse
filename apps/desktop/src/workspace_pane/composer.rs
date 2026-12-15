@@ -1,5 +1,6 @@
+use client_ui::references::prompt_links;
 use client_ui::{Picked, model_picker, plan_mode};
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{InputEditsEvent, InputEvent, Textarea, TextareaState};
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -26,13 +27,19 @@ pub(super) enum Hub {
 }
 
 /// While the agent works, Enter steers it, and Cmd-Enter queues what's typed for after it finishes.
-pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) -> (Entity<TextareaState>, Subscription) {
+pub(super) fn new_input(
+    window: &mut Window,
+    cx: &mut Context<WorkspacePane>,
+) -> (Entity<TextareaState>, [Subscription; 2]) {
     let input = cx.new(|cx| {
         TextareaState::new(window, cx)
             // Room for a paragraph before it grows, so a longer prompt doesn't start out cramped.
             .auto_grow(1, 12)
             .submit_on_enter(true)
             .placeholder("Ask the agent to do something")
+    });
+    let on_edits = cx.subscribe(&input, |_, input, event: &InputEditsEvent, cx| {
+        input.update(cx, |input, cx| prompt_links::edited(input, event, cx));
     });
     let on_enter = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
         InputEvent::PressEnter { shift: false, secondary } => {
@@ -51,7 +58,7 @@ pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) ->
         }
         InputEvent::PressEnter { shift: true, .. } | InputEvent::Focus | InputEvent::Blur => {}
     });
-    (input, on_enter)
+    (input, [on_edits, on_enter])
 }
 
 impl WorkspacePane {
@@ -81,6 +88,14 @@ impl WorkspacePane {
             self.emptied_by_sending(window, cx);
         }
         cx.notify();
+    }
+
+    /// Replacing the whole draft emits no edit. Restore its links together with its text and caret.
+    pub(super) fn set_composer(&self, caret: usize, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.composer.update(cx, |input, cx| {
+            input.set_value(prompt_links::draft(text), window, cx);
+            input.set_selected_range(caret..caret, cx);
+        });
     }
 
     /// Empties the composer once what's in it is sent, and keeps it empty at once, so what was sent can't come back as
@@ -204,6 +219,8 @@ impl WorkspacePane {
     /// It's centred under the transcript's column and a little wider, so the transcript's text sits inside its edges.
     /// While the agent waits on a question or a tool's use, that's asked here instead.
     pub(super) fn composer_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Settle the links shown this frame, even when the queue and composer no longer show any.
+        self.composer_references.drawing(cx);
         let goal = self.goal_heading(window, cx);
         let tray = self.composer_tray(window, cx);
         let around = |inside: AnyElement| {
@@ -225,6 +242,9 @@ impl WorkspacePane {
         let this = cx.weak_entity();
         let textarea = Textarea::new(&self.composer)
             .on_paste(move |item, _, cx| this.update(cx, |t, cx| t.paste(item, cx)).unwrap_or(false));
+        let textarea = textarea.when(!self.composer.read(cx).tokens().is_empty(), |field| {
+            self.composer_references.with_chips(field, window, cx)
+        });
         let composer = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
         let composer = composing::place(composer, planning, look::Corner::Card, cx, Self::toggle_plan_mode);
         let composer = attached::takes_drops(composer, cx, |t: &mut Self, paths, cx| t.attach_paths(paths, cx))

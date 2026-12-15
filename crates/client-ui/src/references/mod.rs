@@ -5,6 +5,7 @@ mod book;
 mod card;
 mod chip;
 mod kept;
+pub mod prompt_links;
 mod roundhouse;
 #[cfg(test)]
 mod tests;

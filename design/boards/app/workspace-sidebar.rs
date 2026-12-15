@@ -99,8 +99,8 @@ fn rows() -> Part {
             ),
             example(
                 "Right-click",
-                "Mark a workspace read or unread, edit its title, ask for a new title or archive it.",
-                screen("workspace-menu").cut(0, 248, 314, 218),
+                "Mark a workspace read or unread, edit its title, ask for a new title, copy its link or archive it.",
+                screen("workspace-menu").cut(0, 248, 314, 254),
             ),
             example(
                 "Archiving",
