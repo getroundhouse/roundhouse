@@ -213,7 +213,7 @@ impl<'a> Phone<'a> {
         taken
     }
 
-    fn touch(&mut self, phase: TouchPhase, at: Point<Pixels>) {
+    pub(crate) fn touch(&mut self, phase: TouchPhase, at: Point<Pixels>) {
         let touch = TouchEvent { id: TouchId(1), phase, position: at, predicted_position: None, force: None };
         self.cx
             .update_window(self.handle, |_, window, cx| window.dispatch_event(touch.to_platform_input(), cx))

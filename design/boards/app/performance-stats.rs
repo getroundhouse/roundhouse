@@ -8,7 +8,7 @@ fn popover(id: &'static str, area: StatsArea, time: StatsTime) -> Part {
 
 fn overview() -> Part {
     section("From live readings to a moment").id("overview").of([
-        says("The three graphs cover the same five seconds. Open a row to see its graph in detail, or use the icons on the left. Hover over an icon for its name."),
+        says("The three graphs cover the same five seconds. Open a row to see its graph in detail, or use the icons on the left. Hover over an icon for its name. Click × below the icons to close the card."),
         across().align(Align::Start).gap(Space::XXLarge).of([
             part("Live").of([popover("live", StatsArea::Overview, StatsTime::Live)]),
             part("Paused at the spike").of([popover("paused", StatsArea::Overview, StatsTime::Paused)]),
@@ -81,17 +81,22 @@ pub fn performance_stats() -> Board {
         .name("Q2 · Text size on iPhone"),
         decided(
             "2026-12-14",
-            "Show Performance Stats in Settings and describe the four-finger double tap there. The chat menu stays focused on chats. The × on the card closes it.",
+            "Show Performance Stats in Settings and describe the four-finger double tap there. The gesture opens and closes the card. The chat menu stays focused on chats.",
         )
         .name("Q3 · Opening the card on iPhone"),
+        decided(
+            "2026-12-15",
+            "At 408 points the card leaves 12 points on either side in the usual 432-point right sidebar. The graphs get the extra room. The card keeps its width when the sidebar changes.",
+        )
+        .name("Q4 · Desktop width"),
         overview(),
         inspecting(),
         section("Opening the card on iPhone").id("phone-settings").of([
             says("Tap the gear in the workspace list. Under Developer, tap Show Performance Stats. Settings closes and the live overview opens over the workspace list. The card stays open when you enter a chat."),
             each([Combination::PHONE]).down([Width::Compact]).draws(from_settings),
         ]),
-        section("Opening stats without leaving the chat").id("phone-shortcut").of([
-            says("Double-tap with four fingers anywhere in Roundhouse. The live overview opens where you are. Neither tap activates a button or link beneath your fingers."),
+        section("Showing and hiding stats without leaving the chat").id("phone-shortcut").of([
+            says("Double-tap with four fingers anywhere in Roundhouse to open the live overview. Repeat the gesture to close the card. Neither tap activates a button or link beneath your fingers."),
             each([Combination::PHONE]).down([Width::Compact]).draws(shortcut),
         ]),
         section("In a chat on iPhone").id("phone").of([

@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use client_dial::PairedHub;
 use desktop::last_input::last_input_was;
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, point, px};
 use protocol::model::SessionStatus;
 use test_hub::TestHub;
 
+use crate::menus::choose;
 use crate::support::{Ui, direct_source, one_chat};
 
 const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" } else { "This computer" };
@@ -92,4 +93,30 @@ fn only_the_hub_on_screen_hears_that_the_app_is_in_use(cx: &mut TestAppContext) 
     ui.click("hub-switcher");
     ui.click_menu_item(THIS_MACHINE);
     ui.wait("this computer's hub to hear it's on screen again", |_| said() == Some(true));
+}
+
+#[gpui_kit::test]
+fn performance_stats_keep_the_tab_and_position_but_release_the_paused_sample_when_switching_hubs(
+    cx: &mut TestAppContext,
+) {
+    let hub = TestHub::new();
+    let (_dir, source) = direct_source(&hub);
+    save_hubs(&source.paths.data_dir, &[STUDIO]);
+    let mut ui = Ui::open_on_source(cx, source);
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    ui.click("Network");
+    ui.click("playback");
+    assert!(ui.shows_label("performance-stats", "Resume"));
+    let grip = ui.bounds("performance-header").center();
+    ui.drag(grip, grip - point(px(80.0), px(50.0)));
+    let moved = ui.bounds("performance-stats");
+
+    ui.pick_item("hub-switcher", STUDIO);
+    assert!(ui.has("traffic-chart"));
+    assert_eq!(ui.bounds("performance-stats"), moved);
+    assert!(ui.shows_label("performance-stats", "Pause"));
+
+    ui.click("hide-performance-stats");
+    choose(&mut ui, "Developer", "Show Performance Stats");
+    assert!(ui.has(("overview-row", 1_usize)));
 }

@@ -49,7 +49,7 @@ pub(crate) fn draw(view: &View, window: &mut Window, cx: &mut App) -> AnyElement
     let body = v_flex().flex_1().min_w_0().p(Space::Medium).gap(Space::Small);
     match Reach::of(window) {
         Reach::Desk => card
-            .w(px(320.0))
+            .w(px(408.0))
             .flex_row()
             .child(rail(view, ControlSize::Regular, cx))
             .child(body.child(header).child(readings::panel(view, window, cx)).child(process(view, cx))),
@@ -58,18 +58,10 @@ pub(crate) fn draw(view: &View, window: &mut Window, cx: &mut App) -> AnyElement
             let compact = view.clone();
             let panel = Reach::Desk.around(move |window, cx| readings::panel(&compact, window, cx));
             let body = body.child(panel).child(process(view, cx));
-            let close =
-                look::icon_button("hide-performance-stats", ButtonKind::Quiet, ControlSize::Large, IconName::Close)
-                    .accessibility_label("Hide Performance Stats")
-                    .on_click(|_, window, _| {
-                        window.set_frame_history(std::time::Duration::ZERO);
-                        window.refresh();
-                    });
-            let navigation = rail(view, ControlSize::Large, cx).child(div().flex_1()).child(close);
             card.w_full()
                 .flex_col()
                 .child(header.px(Space::Medium).py(Space::Small).line_under(cx))
-                .child(h_flex().items_stretch().child(navigation).child(body))
+                .child(h_flex().items_stretch().child(rail(view, ControlSize::Large, cx)).child(body))
         }
     }
     .into_any_element()
@@ -144,12 +136,24 @@ fn header(view: &View, window: &Window, cx: &App) -> Div {
 
 fn rail(view: &View, size: ControlSize, cx: &App) -> Div {
     let area = view.area;
-    v_flex().line_right(cx).gap(Space::Small).px(Space::XSmall).py(Space::Small).children(StatsArea::ALL.map(|page| {
+    let pages = StatsArea::ALL.map(|page| {
         let kind = if page == area { ButtonKind::Borderless } else { ButtonKind::Quiet };
         look::icon_button(page.name(), kind, size, page.icon())
             .on(page == area)
             .accessibility_label(page.name())
             .tooltip(page.name())
             .on_click(view.open(page))
-    }))
+    });
+    let close = look::icon_button("hide-performance-stats", ButtonKind::Quiet, size, IconName::Close)
+        .accessibility_label("Hide Performance Stats")
+        .tooltip("Hide Performance Stats")
+        .on_click(|_, window, _| card::hide(window));
+    v_flex()
+        .line_right(cx)
+        .gap(Space::Small)
+        .px(Space::XSmall)
+        .py(Space::Small)
+        .children(pages)
+        .child(div().flex_1())
+        .child(close)
 }

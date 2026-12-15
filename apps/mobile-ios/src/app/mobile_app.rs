@@ -150,7 +150,7 @@ impl MobileApp {
             link_input,
             error: None,
             left_at: None,
-            _performance: window.on_multi_finger_tap(4, 2, |window, _| client_ui::performance::show(window)),
+            _performance: window.on_multi_finger_tap(4, 2, |window, _| client_ui::performance::toggle(window)),
             _activation: activation,
             _visibility: visibility,
             _redraw: redraw,

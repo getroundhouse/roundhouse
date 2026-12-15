@@ -45,8 +45,7 @@ impl Render for AppView {
                 .root(div(), window, cx)
                 .child(page)
                 .children(corner::menus(self, window, cx))
-                .children(window_buttons::of_windows(window, cx))
-                .children(performance::panel(self, window, cx));
+                .children(window_buttons::of_windows(window, cx));
         }
         let main = self.beside_the_sidebar(home, window, cx);
         // Built only while some of it shows.
@@ -69,7 +68,6 @@ impl Render for AppView {
             .children(corner::menus(self, window, cx))
             .child(corner::corner(window, cx))
             .children(window_buttons::of_windows(window, cx))
-            .children(performance::panel(self, window, cx))
     }
 }
 

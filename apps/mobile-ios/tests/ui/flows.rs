@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use client_core::this_device::Preferences;
 use client_dial::PairedHub;
-use gpui_kit::{ElementId, TestAppContext};
+use gpui_kit::{ElementId, GestureTuning, TestAppContext, TouchPhase, point, px};
 use mobile::{MemoryVault, Vault as _};
 use protocol::capability::settings::Settings;
 use protocol::model::{AgentKind, GitFile, GitStatus, HubKey, WorkspaceId, WorkspaceStatus};
@@ -52,16 +52,25 @@ fn a_link_to_another_hub_adds_it_and_the_hub_switcher_shows_either_while_the_oth
     assert_eq!(keys, [&asleep().hub_key, &key]);
     assert_eq!(kept.shown().map(|hub| &hub.hub_key), Some(&key));
 
+    phone.tap("settings");
+    phone.tap("show-performance-stats");
+    phone.tap("Network");
+    phone.tap("playback");
+    assert!(phone.has_control("Resume"));
+
     phone.tap("hubs");
     phone.choose(&asleep().hub_name);
     assert_eq!(phone.hub_shown(), Some(asleep().hub_key));
     assert!(!phone.is_connected());
     assert_eq!(phone.vault.load().shown().map(|hub| &hub.hub_key), Some(&asleep().hub_key));
+    assert!(phone.has("traffic-chart"));
+    assert!(phone.has_control("Pause"));
 
     phone.tap("hubs");
     phone.choose(&paired.hub_name);
     assert_eq!(phone.hub_shown(), Some(key));
     assert!(phone.is_connected(), "connected while the other showed");
+    assert!(phone.has("traffic-chart"));
 }
 
 #[gpui_kit::test]
@@ -78,7 +87,7 @@ fn pairs_from_a_pasted_link(cx: &mut TestAppContext) {
 
 // Pair over iroh so that only a sample from the paired hub's path can make the graph respond.
 #[gpui_kit::test]
-fn performance_stats_can_pause_on_the_path_to_a_paired_hub(cx: &mut TestAppContext) {
+fn tapping_the_paired_hubs_rtt_pauses_performance_stats_and_dragging_keeps_the_playback_state(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     let mut phone = Phone::paired(cx, &daemon);
     phone.wait("the connection to catch up", |p| p.is_connected());
@@ -86,8 +95,28 @@ fn performance_stats_can_pause_on_the_path_to_a_paired_hub(cx: &mut TestAppConte
     phone.tap("show-performance-stats");
     phone.tap("Network");
     assert!(phone.has_control("Pause"));
-    phone.tap("performance-chart");
+
+    let at = phone.bounds("performance-chart").center();
+    phone.touch(TouchPhase::Started, at);
+    assert!(phone.has_control("Pause"));
+    phone.touch(TouchPhase::Ended, at);
     assert!(phone.has_control("Resume"));
+
+    let hold_and_drag = |phone: &mut Phone<'_>| {
+        let across = at + point(px(48.0), px(0.0));
+        phone.touch(TouchPhase::Started, at);
+        phone.cx.executor().advance_clock(GestureTuning::default().long_press_duration);
+        phone.frame();
+        phone.touch(TouchPhase::Moved, across);
+        phone.touch(TouchPhase::Ended, across);
+    };
+    hold_and_drag(&mut phone);
+    assert!(phone.has_control("Resume"));
+    phone.tap("playback");
+    hold_and_drag(&mut phone);
+    assert!(phone.has_control("Pause"));
+
+    phone.tap("playback");
     phone.tap("hide-performance-stats");
     phone.tap("settings");
     phone.tap("show-performance-stats");
