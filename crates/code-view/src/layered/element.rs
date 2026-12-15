@@ -346,6 +346,9 @@ impl Element for Layered {
         self.measure(bounds.size.width, self.gutter(cx), window, cx);
         let widths: Vec<Pixels> = sides.iter().map(|side| window.layout_bounds(*side).size.width).collect();
         self.prepaint_sides(&widths, window, cx);
+        if let Some(rows) = self.sides[self.leading].editor.read(cx).visible_row_range() {
+            self.layer.borrow_mut().showing(rows, cx);
+        }
         let gutter = self.gutter(cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| Placed {
             rows: self.place_rows(gutter, window, cx),

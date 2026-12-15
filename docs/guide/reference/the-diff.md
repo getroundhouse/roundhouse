@@ -2,6 +2,8 @@
 
 The sidebar of changes, the file tab, and comments for the agent.
 
+On an iPhone or iPad, [open Changes from a chat](../guides/review-its-changes.md#on-an-iphone-or-ipad) to read a diff. The rest of this page describes the desktop app.
+
 ## The sidebar of changes
 
 The sidebar on the right, under the pull request's bar. It's open from the start, and `Cmd-Shift-B`, or the button at the right end of the header, hides it and shows it again.

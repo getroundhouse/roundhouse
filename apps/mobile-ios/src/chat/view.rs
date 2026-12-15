@@ -14,10 +14,11 @@ use protocol::client::sessions::SessionEnsure;
 use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
 use transcript::{Transcript, TranscriptEvent};
 
+use super::changes::{Changes, ReturnToChat};
 use super::chats::chats_menu;
 use super::dictating::Dictation;
 use super::draft::Kept;
-use super::over::Over;
+use super::over::{Front, Over};
 use super::reading::ChatReading;
 use crate::chrome;
 use crate::hub_link::Ready;
@@ -41,6 +42,8 @@ pub(crate) struct ChatView {
     pub(super) agents: Agents,
     pub(super) shown: Option<Shown>,
     pub(super) over: Over,
+    pub(super) changes: Entity<Changes>,
+    _changes_events: Subscription,
     pub(super) pending_proposal: Option<(SessionId, client_ui::LinkedProposal)>,
     pub(super) composer: MessageEditor,
     pub(super) links: Links<()>,
@@ -94,7 +97,15 @@ impl ChatView {
         links.follow_records(feed.clone());
         let kept = Kept::new(hub.drafts());
         let agents = feed.snapshot().agents().clone();
+        let changes = cx.new(|cx| Changes::new(&workspace, hub.clone(), &feed, window, cx));
+        let changes_events = cx.subscribe(&changes, |chat, _, _: &ReturnToChat, cx| {
+            chat.over.put_behind();
+            chat.showing_changed(cx);
+            cx.notify();
+        });
         let mut chat = ChatView {
+            changes,
+            _changes_events: changes_events,
             workspace,
             round: hub.round(),
             hub,
@@ -126,7 +137,12 @@ impl ChatView {
     pub(crate) fn records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         self.links.records_changed(records, cx);
         let round = self.hub.round();
-        if std::mem::replace(&mut self.round, round) != round && self.shown.is_none() {
+        let reconnected = std::mem::replace(&mut self.round, round) != round;
+        let reviewing = self.over.front == Front::Changes;
+        if self.changes.update(cx, |changes, cx| changes.sync(records, reconnected, reviewing, cx)) {
+            cx.notify();
+        }
+        if reconnected && self.shown.is_none() {
             self.error = None;
             self.ensure_chat(cx);
         }
@@ -308,6 +324,7 @@ impl Render for ChatView {
             .child(body)
             .children(self.goal_heading(window, cx))
             .children(self.steps_tray(window, cx))
+            .children(self.changes_row(window, cx))
             .child(self.composer_row(crate::safe_area::insets(window, cx).effective().bottom, window, cx))
             .children(sheet)
             .into_any_element()

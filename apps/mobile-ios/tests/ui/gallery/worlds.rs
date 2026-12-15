@@ -9,7 +9,7 @@ use protocol::model::{
     WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::{chats, directed_chats, follow_chats, model_chats, proposal_chats, question_chats, subagent_chats};
-use test_hub::TestHub;
+use test_hub::{GithubAnswer, GithubPullRequests, GithubScript, TestHub};
 
 /// The fourth workspace made, which each screen about a chat opens.
 pub(super) const FOCUS_ROW: &str = "workspace-ws-4";
@@ -180,9 +180,26 @@ fn with_proposal(revision: protocol::model::ProposalRevision) -> TestHub {
     hub
 }
 
+/// Opening the workspace refreshes the pull requests. Keep the checks as the hub last saw them.
+fn reading_checks() -> (TestHub, WorkspaceId) {
+    let prs = GithubPullRequests::default();
+    prs.hold();
+    let script = GithubScript {
+        users: vec![("gallery", GithubAnswer::user(1, "ada", None))],
+        pull_requests: Some(prs),
+        ..GithubScript::default()
+    };
+    let hub = TestHub::builder().github_script(script).build();
+    let account = protocol::fixtures::github_account("ada");
+    hub.github().add_account_with_token(&account, "gallery");
+    hub.observe(observed::username(account.id.clone(), "ada"));
+    hub.github().set_default(&account.id);
+    workspaces_in(hub)
+}
+
 /// Idle once the agent fixed the check the hub told it had failed, as #182's new checks run.
 pub(super) fn following() -> TestHub {
-    let (hub, focus) = workspaces();
+    let (hub, focus) = reading_checks();
     let chat = hub.chat(&focus, SessionStatus::Idle, follow_chats::following());
     on_github(&hub, &focus, false);
     let follow = follow_chats::follow(chat.clone(), focus);
@@ -263,7 +280,7 @@ fn open() -> OwnPullRequest {
 }
 
 pub(super) fn several_follows() -> TestHub {
-    let (hub, focus) = workspaces();
+    let (hub, focus) = reading_checks();
     let chat = hub.chat(
         &focus,
         SessionStatus::Idle,

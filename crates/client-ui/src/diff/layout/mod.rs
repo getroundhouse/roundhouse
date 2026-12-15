@@ -13,4 +13,5 @@ use crate::patch::FilePatch;
 mod tests;
 
 mod shape;
-pub(super) use shape::{Band, Fold, Note, Old, Row, STEP, Shape, rows};
+pub use shape::{Band, Fold, Note, Row, STEP};
+pub(super) use shape::{Old, Shape, rows};

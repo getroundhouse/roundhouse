@@ -30,7 +30,8 @@ impl Hub {
         let worktree = self.ready_worktree(&id).await?;
         let (path, base_ref) = (worktree.path().to_owned(), worktree.workspace().base_ref.clone());
         // A worker from before `untracked` reads it as absent, so it answers with the tracked entry, as it always has.
-        worktree.link().call(worker::DiffFile { path, base_ref, file, untracked, from, first_line }).await
+        let diff = worker::DiffFile { path, base_ref, file, untracked, from, first_line };
+        worktree.link().call_within(READ_ANSWERED_WITHIN, diff).await?
     }
 
     pub(crate) async fn workspace_files(self: &Arc<Self>, id: WorkspaceId) -> Result<WorktreeFiles, ApiError> {
@@ -108,7 +109,7 @@ impl Hub {
     ) -> Result<FileOpened, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::FileOpenAt { path, commit, file }).await
+        worktree.link().call_within(READ_ANSWERED_WITHIN, worker::FileOpenAt { path, commit, file }).await?
     }
 
     pub(crate) async fn workspace_file_pages(
@@ -118,7 +119,8 @@ impl Hub {
         let files::WorkspaceFilePages { id, commit, path: file, page_lines, pages } = asked;
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::FilePages { path, commit, file, page_lines, pages }).await
+        let read = worker::FilePages { path, commit, file, page_lines, pages };
+        worktree.link().call_within(READ_ANSWERED_WITHIN, read).await?
     }
 }
 
@@ -126,7 +128,7 @@ impl Hub {
 mod tests {
     use std::sync::Arc;
 
-    use protocol::client::{ErrorCode, files};
+    use protocol::client::{ApiError, ErrorCode, files, workspaces};
     use protocol::model::{FilePatched, TextHash};
     use protocol::worker::{FilePatch, WorkerRequest, WorkerResponse};
 
@@ -160,24 +162,47 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_worker_that_never_answers_a_patch_or_a_read_of_a_file_or_a_folder_is_given_up_on() {
+    async fn worktree_reads_and_saves_time_out_when_the_worker_never_answers() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_with_worktree(dir.path());
         serving(&hub, &WorkerLink::answering(|_| None));
+        let diff = workspaces::WorkspaceFileDiff {
+            id: "w".into(),
+            path: "a.txt".into(),
+            untracked: false,
+            from: None,
+            first_line: 0,
+        };
+        let pages = files::WorkspaceFilePages {
+            id: "w".into(),
+            commit: "base".into(),
+            path: "a.txt".into(),
+            page_lines: 100,
+            pages: vec![0],
+        };
         let asked_at = tokio::time::Instant::now();
 
         let patching = hub.workspace_file_patch(asked()).await.unwrap_err();
-        let reading = hub.workspace_file_read("w".into(), "a.txt".into()).await.unwrap_err();
-        let listing = hub.workspace_folder_read("w".into(), "docs".into()).await.unwrap_err();
 
-        assert_eq!(
-            (patching.code, reading.code, listing.code),
-            (ErrorCode::Worker, ErrorCode::Worker, ErrorCode::Worker)
-        );
+        assert_eq!(patching.code, ErrorCode::Worker);
         assert_eq!(patching.message, "the worker didn't answer within 30s");
-        assert_eq!(reading.message, "the worker didn't answer within 120s");
-        assert_eq!(listing.message, reading.message);
-        assert_eq!(asked_at.elapsed(), SAVE_ANSWERED_WITHIN + READ_ANSWERED_WITHIN * 2);
+        assert_eq!(asked_at.elapsed(), SAVE_ANSWERED_WITHIN);
+        read_times_out(hub.workspace_file_read("w".into(), "a.txt".into())).await;
+        read_times_out(hub.workspace_folder_read("w".into(), "docs".into())).await;
+        read_times_out(hub.workspace_file_diff(diff)).await;
+        read_times_out(hub.workspace_file_open_at("w".into(), "base".into(), "a.txt".into())).await;
+        read_times_out(hub.workspace_file_pages(pages)).await;
+    }
+
+    async fn read_times_out<T: std::fmt::Debug>(read: impl Future<Output = Result<T, ApiError>>) {
+        let asked_at = tokio::time::Instant::now();
+
+        let error =
+            tokio::time::timeout(READ_ANSWERED_WITHIN * 2, read).await.expect("the hub kept waiting").unwrap_err();
+
+        assert_eq!(error.code, ErrorCode::Worker);
+        assert_eq!(error.message, "the worker didn't answer within 120s");
+        assert_eq!(asked_at.elapsed(), READ_ANSWERED_WITHIN);
     }
 
     #[tokio::test]

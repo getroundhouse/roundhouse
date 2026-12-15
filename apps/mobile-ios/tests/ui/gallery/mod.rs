@@ -4,6 +4,7 @@
 
 mod approved;
 mod capture;
+mod changes;
 mod components;
 mod screens;
 mod voice_screens;

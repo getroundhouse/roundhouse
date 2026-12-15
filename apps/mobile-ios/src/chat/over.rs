@@ -1,4 +1,4 @@
-//! Opening a screen over the chat replaces the one open, so following subagents leaves no trail to go back through.
+//! The chat keeps its last proposal or subagent while the workspace's changes are in front.
 
 use client_core::records::{Snapshot, subagent_named};
 use client_ui::LinkedProposal;
@@ -15,63 +15,48 @@ use super::view::{ChatEvent, ChatView, prose_lines, read};
 use crate::chrome;
 
 #[derive(Default)]
-pub(super) enum Over {
-    #[default]
-    Nothing,
-    InFront(Screen),
-    /// Kept behind the chat after going back to it, so it's as it was if it's opened again.
-    Behind(Screen),
+pub(super) struct Over {
+    pub(super) front: Front,
+    /// Keep the unsent answers and reading position when going back to chat or looking at changes.
+    screen: Option<Screen>,
 }
 
-pub(super) enum Screen {
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum Front {
+    #[default]
+    Chat,
+    Changes,
+    Linked,
+}
+
+enum Screen {
     Subagent(SubagentScreen),
     Proposal(ProposalScreen),
     Loading(LinkedProposal),
 }
 
-pub(super) struct SubagentScreen {
+struct SubagentScreen {
     subagent: SubagentId,
     title: String,
     transcript: Entity<Transcript>,
     _events: Subscription,
 }
 
-pub(super) struct ProposalScreen {
+struct ProposalScreen {
     view: Entity<ProposalView>,
     _answers: Subscription,
 }
 
 impl Over {
     pub(super) fn in_front(&self) -> bool {
-        matches!(self, Over::InFront(_))
+        self.front != Front::Chat
     }
 
-    fn screen(&self) -> Option<&Screen> {
-        match self {
-            Over::InFront(screen) | Over::Behind(screen) => Some(screen),
-            Over::Nothing => None,
+    pub(super) fn put_behind(&mut self) {
+        if matches!(self.screen, Some(Screen::Loading(_))) {
+            self.screen = None;
         }
-    }
-
-    fn screen_mut(&mut self) -> Option<&mut Screen> {
-        match self {
-            Over::InFront(screen) | Over::Behind(screen) => Some(screen),
-            Over::Nothing => None,
-        }
-    }
-
-    fn bring_in_front(&mut self) {
-        *self = match std::mem::take(self) {
-            Over::InFront(screen) | Over::Behind(screen) => Over::InFront(screen),
-            Over::Nothing => Over::Nothing,
-        };
-    }
-
-    fn put_behind(&mut self) {
-        *self = match std::mem::take(self) {
-            Over::Nothing | Over::InFront(Screen::Loading(_)) => Over::Nothing,
-            Over::InFront(screen) | Over::Behind(screen) => Over::Behind(screen),
-        };
+        self.front = Front::Chat;
     }
 }
 
@@ -88,22 +73,24 @@ impl ChatView {
             self.open_proposal(&proposal.id, cx);
             return;
         }
-        self.over = Over::InFront(Screen::Loading(proposal));
+        self.over.screen = Some(Screen::Loading(proposal));
+        self.over.front = Front::Linked;
         self.showing_changed(cx);
         cx.notify();
     }
 
     pub(super) fn show_links(&self, visible: bool, cx: &mut Context<Self>) {
         let over = self.over.in_front();
+        let linked = visible && self.over.front == Front::Linked;
         if self.links.set_shown(visible && !over) {
             cx.notify();
         }
         if let Some(shown) = &self.shown {
             shown.transcript.update(cx, |t, cx| t.set_shown(visible && !over, cx));
         }
-        match self.over.screen() {
-            Some(Screen::Subagent(screen)) => screen.transcript.update(cx, |t, cx| t.set_shown(visible && over, cx)),
-            Some(Screen::Proposal(screen)) => screen.view.update(cx, |v, cx| v.set_in_sight(visible && over, cx)),
+        match self.over.screen.as_ref() {
+            Some(Screen::Subagent(screen)) => screen.transcript.update(cx, |t, cx| t.set_shown(linked, cx)),
+            Some(Screen::Proposal(screen)) => screen.view.update(cx, |v, cx| v.set_in_sight(linked, cx)),
             Some(Screen::Loading(_)) | None => {}
         }
     }
@@ -114,7 +101,7 @@ impl ChatView {
         // One named by the call that started it is named as its record names it, once that's come.
         let subagent =
             subagent_named(records.subagents(&shown.session.id), &subagent).map_or(subagent, |named| named.id.clone());
-        let open = matches!(self.over.screen(), Some(Screen::Subagent(screen)) if screen.subagent == subagent);
+        let open = matches!(self.over.screen.as_ref(), Some(Screen::Subagent(screen)) if screen.subagent == subagent);
         if !open {
             let (hub, feed, session) = (self.hub.clone(), self.feed.clone(), shown.session.clone());
             let id = subagent.clone();
@@ -138,16 +125,16 @@ impl ChatView {
                 | TranscriptEvent::Asking { .. }
                 | TranscriptEvent::FindClosed => {}
             });
-            self.over = Over::Behind(Screen::Subagent(SubagentScreen { subagent, title, transcript, _events: events }));
+            self.over.screen = Some(Screen::Subagent(SubagentScreen { subagent, title, transcript, _events: events }));
         }
-        self.over.bring_in_front();
+        self.over.front = Front::Linked;
         self.showing_changed(cx);
         cx.notify();
     }
 
     pub(super) fn open_proposal(&mut self, proposal: &ProposalId, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
-        let open = matches!(self.over.screen(), Some(Screen::Proposal(screen)) if screen.view.read(cx).proposal().id == *proposal);
+        let open = matches!(self.over.screen.as_ref(), Some(Screen::Proposal(screen)) if screen.view.read(cx).proposal().id == *proposal);
         if !open {
             let Some(record) = self.feed.snapshot().proposal(&shown.session.id, proposal).cloned() else { return };
             let hub = self.hub.clone();
@@ -159,16 +146,16 @@ impl ChatView {
                     cx.emit(ChatEvent::GoTo(target.clone()));
                 }
             });
-            self.over = Over::Behind(Screen::Proposal(ProposalScreen { view, _answers: answers }));
+            self.over.screen = Some(Screen::Proposal(ProposalScreen { view, _answers: answers }));
         }
-        self.over.bring_in_front();
+        self.over.front = Front::Linked;
         self.showing_changed(cx);
         cx.notify();
     }
 
     pub(super) fn over_records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let Some(session) = self.session().cloned() else { return };
-        match self.over.screen_mut() {
+        match self.over.screen.as_mut() {
             Some(Screen::Loading(proposal)) => {
                 let id = proposal.id.clone();
                 self.open_proposal(&id, cx);
@@ -193,7 +180,11 @@ impl ChatView {
     }
 
     pub(super) fn over_screen(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let Over::InFront(screen) = &self.over else { return None };
+        let screen = match self.over.front {
+            Front::Chat => return None,
+            Front::Changes => return Some(self.changes.clone().into_any_element()),
+            Front::Linked => self.over.screen.as_ref()?,
+        };
         let back = chrome::back(cx, |chat, _, cx| {
             chat.over.put_behind();
             chat.showing_changed(cx);
@@ -241,9 +232,9 @@ impl ChatView {
 
     #[cfg(feature = "testing")]
     pub(crate) fn subagent_transcript(&self) -> Option<Entity<Transcript>> {
-        match &self.over {
-            Over::InFront(Screen::Subagent(screen)) => Some(screen.transcript.clone()),
-            Over::InFront(Screen::Proposal(_) | Screen::Loading(_)) | Over::Behind(_) | Over::Nothing => None,
+        match &self.over.screen {
+            Some(Screen::Subagent(screen)) if self.over.front == Front::Linked => Some(screen.transcript.clone()),
+            Some(_) | None => None,
         }
     }
 }

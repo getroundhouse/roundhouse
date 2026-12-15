@@ -47,6 +47,21 @@ fn a_written_proposal_answer_on_the_phone_leaves_the_other_question_undecided(cx
     phone.tap_starting("open-proposal/");
     phone.wait("the proposal", |phone| phone.has("proposal-written-0"));
     phone.type_into("proposal-written-0", "Ask dispatch.");
+    hub.set_diff(
+        &workspace.id,
+        protocol::model::GitDiff {
+            base_commit: "a7d378cf7011e611b1c610006e4b09a883d20c12".into(),
+            patch: "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n".into(),
+            truncated: false,
+        },
+    );
+    phone.tap("back");
+    phone.wait("the changes row", |phone| phone.has("changes"));
+    phone.tap("changes");
+    phone.wait("the diff", |phone| phone.has("diff-lines"));
+    phone.tap("diff-chat");
+    phone.tap_starting("open-proposal/");
+    phone.wait("the proposal again", |phone| phone.has("proposal-written-0"));
     phone.tap("send-proposal-answer");
     phone.wait("the reply", |phone| !phone.has("send-proposal-answer"));
     let response = hub.proposal(&proposal.id).unwrap().current.response;

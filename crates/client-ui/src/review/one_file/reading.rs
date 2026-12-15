@@ -1,11 +1,17 @@
 use gpui_kit::{AppContext as _, Context};
-use protocol::model::FileDiff;
 
 use super::file::{Key, OneFile, Read, Taken};
 use super::pages::{Unread, every_page, taken};
 use crate::review::{ChangedEntry, Review, ReviewEvent};
 
 impl Review {
+    /// The last read can have failed even when the previous patch is still available.
+    pub fn read_failed(&self) -> bool {
+        let Some(entry) = &self.diffed else { return false };
+        let file = self.listed.as_ref().and_then(|listed| listed.file.as_ref());
+        file.is_some_and(|file| file.of(entry) && matches!(file.read, Read::Failed { .. }))
+    }
+
     pub fn show_diff_of(&mut self, entry: Option<ChangedEntry>, cx: &mut Context<Self>) {
         self.diffed = entry;
         self.read_the_file_again_if_it_moved(cx);
@@ -39,12 +45,16 @@ impl Review {
         let at = key.as_ref().map_or_else(|| entry.at(), |key| key.at.clone());
         let from = key.as_ref().and_then(|key| key.from.clone());
         let listed = key.as_ref().and_then(|key| key.version.clone());
+        let status = key.as_ref().map(|key| key.status);
         let Some(summary) = &mut self.listed else { return };
         summary.file = Some(OneFile { entry: entry.clone(), key, read: Read::Reading { previous } });
         self.one_file_asks += 1;
         let (asked, hub, id) = (self.one_file_asks, self.hub.clone(), self.workspace_id.clone());
         cx.spawn(async move |this, cx| {
-            let read = cx.background_spawn(async move { every_page(&hub, &id, &at, from.as_deref(), listed.as_ref()) });
+            let read = cx.background_spawn(async move {
+                let diff = every_page(&hub, &id, &at, from.as_deref(), listed.as_ref())?;
+                taken(&entry.path, from, status, diff)
+            });
             let read = read.await;
             let _ = this.update(cx, |t, cx| t.took_one_file(asked, read, cx));
         })
@@ -52,15 +62,13 @@ impl Review {
     }
 
     /// Takes in the file's diff as read, unless another read has been asked for since.
-    fn took_one_file(&mut self, asked: u64, read: Result<FileDiff, Unread>, cx: &mut Context<Self>) {
+    fn took_one_file(&mut self, asked: u64, read: Result<Taken, Unread>, cx: &mut Context<Self>) {
         if asked != self.one_file_asks {
             return;
         }
         let Some(file) = self.listed.as_mut().and_then(|listed| listed.file.as_mut()) else { return };
-        let status = file.key.as_ref().map(|key| key.status);
-        let from = file.key.as_ref().and_then(|key| key.from.clone());
         let previous = file.shown().cloned();
-        match read.and_then(|diff| taken(&file.entry.path, from, status, diff)) {
+        match read {
             Ok(taken) => file.read = Read::Taken(taken),
             Err(unread) => {
                 file.read = Read::Failed { previous };

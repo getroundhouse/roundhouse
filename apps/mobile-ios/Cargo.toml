@@ -25,6 +25,7 @@ client-dial.workspace = true
 client-endpoint.workspace = true
 transcript.workspace = true
 client-ui.workspace = true
+code-view.workspace = true
 dictation.workspace = true
 dictation-ui.workspace = true
 gpui-kit.workspace = true

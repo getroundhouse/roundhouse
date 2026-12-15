@@ -1,4 +1,4 @@
-//! It draws nothing: the sidebar of changes lists its files, and the file tab shows one of them.
+//! The files a workspace changed and the patch of the one being read. Each app draws its own list and reader.
 
 mod comments;
 mod listed;

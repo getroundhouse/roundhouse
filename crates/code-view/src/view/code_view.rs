@@ -118,6 +118,16 @@ impl CodeView {
         self.sides[self.focused].editor.read(cx).scroll_offset()
     }
 
+    /// Bring a row to the top without moving the selection or marking it as a linked line.
+    pub fn scroll_to_row(&self, row: usize, cx: &mut Context<Self>) {
+        self.sides[self.focused].editor.update(cx, |editor, cx| editor.scroll_to_line_at(row, 0.0, cx));
+    }
+
+    /// Tell the host when scrolling or laying out the text changes which lines are visible.
+    pub fn on_visible_rows(&mut self, changed: impl Fn(Range<usize>, &mut App) + 'static) {
+        self.layer.borrow_mut().on_visible = Some(Rc::new(changed));
+    }
+
     /// The lines in view, as last drawn.
     pub fn in_view(&self, cx: &App) -> Option<Range<usize>> {
         self.sides[self.focused].editor.read(cx).visible_row_range()

@@ -47,6 +47,13 @@ impl Back {
         Back { id: id.into(), label: label.into(), ..self }
     }
 
+    pub(crate) fn labelled_button(&self, label: &'static str) -> look::Button {
+        let go = self.go.clone();
+        look::button(self.id.clone(), ButtonKind::Borderless, TAPPED, label)
+            .icon(IconName::ChevronLeft)
+            .on_click(move |_, window, cx| go(window, cx))
+    }
+
     fn button(&self) -> look::Button {
         let go = self.go.clone();
         icon_button(self.id.clone(), IconName::ChevronLeft, "Back")

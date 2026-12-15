@@ -3,6 +3,7 @@ extern crate gpui_kit as gpui;
 
 mod agent_selection;
 mod catching_up;
+mod changes;
 mod chat;
 // Only on a Mac, where they were written. Windows and Linux hear too, but these haven't been run there.
 #[cfg(target_os = "macos")]

@@ -17,7 +17,7 @@ path = "src/lib.rs"
 [features]
 # What only tests use: showing that updating failed, or that a check is under way, without an installed app, and
 # dictating to a stand-in for the model, from audio the test gives it.
-testing = ["conversation/testing", "dictation/testing", "dictation-ui/testing", "image-view/testing"]
+testing = ["client-ui/testing", "conversation/testing", "dictation/testing", "dictation-ui/testing", "image-view/testing"]
 
 [dependencies]
 protocol.workspace = true
@@ -123,7 +123,6 @@ image = { workspace = true, features = ["png"] }
 video = { workspace = true, features = ["testing"] }
 tokio.workspace = true
 proptest.workspace = true
-similar.workspace = true
 spec-screens.workspace = true
 test-hub.workspace = true
 waiting.workspace = true
