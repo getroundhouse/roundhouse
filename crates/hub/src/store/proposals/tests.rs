@@ -60,7 +60,10 @@ fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
         session.queued.iter().map(|queued| (queued.client_msg_id.to_string(), queued.from.clone())).collect()
     };
     let told_of_p = || {
-        vec![("m1".to_string(), PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST })]
+        vec![(
+            "m1".to_string(),
+            PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST },
+        )]
     };
     // The proposal it left, and whether it kept this answer: just now, from the same request before, or not at all.
     let answering = |request: &str, message: &str| {
@@ -175,7 +178,7 @@ fn only_the_newest_revision_can_be_answered() {
     let (revisions, _) = store.proposal_revisions(&"p".into(), RevisionNumber::FIRST, 8).unwrap();
     assert_eq!(revisions[0].response, None, "the one before is left as it was");
     let queued = store.get_session(&"s".into()).unwrap().session.queued;
-    let told_of = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber(2) };
+    let told_of = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber(2) };
     assert_eq!(queued.iter().map(|queued| &queued.from).collect::<Vec<_>>(), [&told_of], "it names the revision");
 }
 

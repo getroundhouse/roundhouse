@@ -10,9 +10,13 @@ use crate::model::{FollowId, FollowNews, ProposalId, RevisionNumber, SessionId};
 pub enum PromptFrom {
     #[default]
     Person,
-    /// The hub telling the agent the person's response to a proposal. The revision says its kind, so a prompt for any
-    /// kind is written alike.
-    ProposalResponse { proposal: ProposalId, revision: RevisionNumber },
+    /// The hub delivering a response. Only replies from another chat carry its ID.
+    ProposalResponse {
+        proposal: ProposalId,
+        revision: RevisionNumber,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<SessionId>,
+    },
     /// The hub telling the agent what happened on one of the chat's follows told through its queue.
     Follow { follow: FollowId, news: FollowNews },
     /// Another chat's agent wrote it, such as the prompt of a workspace that chat started. It's drawn as its text, as
@@ -87,7 +91,7 @@ mod tests {
         assert_eq!(brief.hidden_context().as_deref(), Some(told));
         assert_eq!((brief.is_person(), brief.is_written()), (false, true));
         let hubs = [
-            PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber(2) },
+            PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber(2) },
             PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } },
             PromptFrom::Unknown,
         ];
@@ -99,7 +103,7 @@ mod tests {
 
     #[test]
     fn the_hubs_answer_says_its_proposal_and_one_from_a_newer_hub_isnt_the_persons() {
-        let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber(2) };
+        let answer = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber(2) };
         let sent = serde_json::to_value(&answer).unwrap();
         let newer: PromptFrom = serde_json::from_value(serde_json::json!({ "from": "a_schedule", "at": 9 })).unwrap();
 

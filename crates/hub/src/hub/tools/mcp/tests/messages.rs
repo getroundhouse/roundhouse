@@ -13,12 +13,12 @@ use crate::attachment_files::FileFor;
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, the_agent_says};
 
 impl Working {
-    async fn given(&self, count: usize) -> Vec<Seq> {
+    pub(super) async fn given(&self, count: usize) -> Vec<Seq> {
         waiting::task::until(TIMEOUT, "delivery", || self.asked.prompts_given(&self.id).len() >= count).await;
         self.asked.prompts_given(&self.id)
     }
 
-    fn prompts(&self) -> Vec<(String, PromptFrom)> {
+    pub(super) fn prompts(&self) -> Vec<(String, PromptFrom)> {
         self.server
             .hub
             .store

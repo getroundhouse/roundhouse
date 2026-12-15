@@ -87,27 +87,12 @@ impl WorkspacePane {
     /// they wrote or another chat's agent wrote.
     fn queued_row(&self, prompt: &QueuedPrompt, row: Row, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = &prompt.client_msg_id;
-        let answered = |answers| {
-            let session = self.session()?;
-            self.shown.all().proposals(&session.id).iter().find(|p| &p.id == answers).cloned()
-        };
-        let answers = match &prompt.from {
-            PromptFrom::ProposalResponse { proposal, revision } => Some((answered(proposal), *revision)),
-            PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => None,
-        };
         let group = SharedString::from(format!("queued-{id}"));
         let colors = look::colors(cx);
         // Muted, so they don't compete with the prompt's text.
         let (text, muted, lit) = match row {
             Row::Queued { .. } => (colors.text, colors.text_muted, colors.inset),
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
-        };
-        let linked = |chip: &LiveChip| {
-            let pane = cx.weak_entity();
-            chip.chip(ElementId::Name(format!("queued-link/{id}").into()), move |target, cx| {
-                let _ = pane.update(cx, |_, cx| cx.emit(PaneEvent::GoTo(target)));
-            })
-            .gives_way()
         };
         h_flex()
             .id(ElementId::Name(group.clone()))
@@ -118,31 +103,56 @@ impl WorkspacePane {
             .p(look::Space::Small)
             .corners(look::Corner::Control)
             .hover(move |style| style.bg(lit))
-            .child(match (&answers, &prompt.from) {
-                (Some((proposal, revision)), _) => {
-                    answer_line(proposal.as_deref(), *revision, text, muted, window).into_any_element()
-                }
-                (None, PromptFrom::Follow { news, .. }) if let Some(words) = client_core::follows::words(news) => {
-                    let chip = |number: PullRequestNumber| {
-                        let name = format!("#{}/queued/{id}", number.get());
-                        references::pull_request(number, name, &self.composer_references, ())
-                    };
-                    let target = LiveChip::of_subject(self.shown.all(), &words.subject);
-                    news_line(news, words, chip, target.as_ref().map(linked), text, muted, window).into_any_element()
-                }
-                (None, PromptFrom::Session { session })
-                    if let Some(chip) = LiveChip::of_chat(self.shown.all(), session) =>
-                {
-                    sent_line(prompt, linked(&chip), text, muted, window).into_any_element()
-                }
-                (None, _) => match &prompt.compaction {
-                    Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
-                    None => queued_line(prompt, text, muted, window).into_any_element(),
-                },
-            })
+            .child(self.queued_content(prompt, text, muted, window, cx))
             .child(queued_buttons(prompt, row, prompt.from.is_written(), group, cx))
             .test_support()
             .into_any_element()
+    }
+
+    fn queued_content(
+        &self,
+        prompt: &QueuedPrompt,
+        text: Hsla,
+        muted: Hsla,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let id = &prompt.client_msg_id;
+        let records = self.shown.all();
+        let linked = |chip: &LiveChip| {
+            let pane = cx.weak_entity();
+            chip.chip(ElementId::Name(format!("queued-link/{id}").into()), move |target, cx| {
+                let _ = pane.update(cx, |_, cx| cx.emit(PaneEvent::GoTo(target)));
+            })
+            .gives_way()
+        };
+        match &prompt.from {
+            PromptFrom::ProposalResponse { proposal, revision, by } => {
+                let record = self
+                    .session()
+                    .and_then(|session| records.proposals(&session.id).iter().find(|p| &p.id == proposal));
+                let chip = by.as_ref().and_then(|chat| LiveChip::of_subject(records, &Subject::Chat(chat.clone())));
+                answer_line(record.map(AsRef::as_ref), *revision, chip.as_ref().map(linked), text, muted, window)
+                    .into_any_element()
+            }
+            PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
+                let chip = |number: PullRequestNumber| {
+                    let name = format!("#{}/queued/{id}", number.get());
+                    references::pull_request(number, name, &self.composer_references, ())
+                };
+                let target = LiveChip::of_subject(records, &words.subject);
+                news_line(news, words, chip, target.as_ref().map(linked), text, muted, window).into_any_element()
+            }
+            PromptFrom::Session { session } if let Some(chip) = LiveChip::of_chat(records, session) => {
+                sent_line(prompt, linked(&chip), text, muted, window).into_any_element()
+            }
+            PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => {
+                match &prompt.compaction {
+                    Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
+                    None => queued_line(prompt, text, muted, window).into_any_element(),
+                }
+            }
+        }
     }
 }
 
@@ -186,6 +196,7 @@ fn queued_buttons(
 fn answer_line(
     proposal: Option<&Proposal>,
     revision: RevisionNumber,
+    by: Option<look::Chip>,
     text: Hsla,
     muted: Hsla,
     window: &Window,
@@ -204,6 +215,9 @@ fn answer_line(
         .child(div().flex_none().text_color(text).child(verb))
         .children(title)
         .child(div().min_w_0().truncate().text_color(muted).child(said))
+        .when_some(by, |row, chip| {
+            row.child(div().flex_none().text_color(muted).child(format!("{APART}by"))).child(chip)
+        })
 }
 
 /// Says news of a follow as its line in the chat will once it's sent, with each pull request's `chip`.

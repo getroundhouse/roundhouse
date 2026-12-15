@@ -169,7 +169,7 @@ fn a_revision_in_short_has_what_was_chosen_and_the_start_of_the_note() {
 fn a_note_or_an_answer_is_enough_and_every_slot_names_its_question() {
     let proposed = proposed(2);
     let check = |answers, note: &str| {
-        proposed.check_response(&Response::Replied(ProposalResponse { answers, note: note.into(), at_ms: 0 }))
+        proposed.check_response(&Response::Replied(ProposalResponse { by: None, answers, note: note.into(), at_ms: 0 }))
     };
     let blank = vec![ProposalPart::Undecided; 2];
     assert_eq!(check(blank.clone(), " "), Err(AnswerProblem::Empty));

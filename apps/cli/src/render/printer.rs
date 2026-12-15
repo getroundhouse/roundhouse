@@ -384,15 +384,16 @@ pub(super) fn how_it_ended(outcome: TaskOutcome) -> &'static str {
 pub(super) fn prompted(records: &Snapshot, from: &PromptFrom, text: &str, attachments: &[Attachment]) -> String {
     let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
     let carried = if names.is_empty() { String::new() } else { format!(" [attached: {}]", names.join(", ")) };
+    let chat = |id: &SessionId| format!("chat {}", Subject::Chat(id.clone()).with_link(records));
     let who = match from {
         PromptFrom::Person => "you".to_string(),
-        PromptFrom::ProposalResponse { .. } => "hub, with your response".to_string(),
+        PromptFrom::ProposalResponse { by: Some(id), .. } => format!("hub, with a response from {}", chat(id)),
+        PromptFrom::ProposalResponse { by: None, .. } => "hub, with your response".to_string(),
         // In the app's words, which name what happened, rather than in what the hub told the agent.
         PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
             return format!("hub: {}{carried}", words.with_link(records));
         }
-        // The name and link of the chat the app draws a chip for.
-        PromptFrom::Session { session } => format!("chat {}", Subject::Chat(session.clone()).with_link(records)),
+        PromptFrom::Session { session } => chat(session),
         PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub".to_string(),
     };
     format!("{who}: {text}{carried}")

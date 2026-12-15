@@ -214,7 +214,7 @@ fn a_prompt_that_has_been_sent_cant_be_queued_or_changed() {
 fn a_prompt_the_hub_wrote_cant_be_changed() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     queue(&store, &QueuedPrompt { from, intent: None, ..queued("a", "I chose B") });
 
     let refused = change(&store, "a", "Also rename the table");

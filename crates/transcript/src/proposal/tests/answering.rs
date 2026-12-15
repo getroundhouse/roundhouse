@@ -155,6 +155,7 @@ fn a_partial_answer_and_a_note_alone_have_different_lines_even_after_a_revision(
     second.number = RevisionNumber(2);
     let reply = |answer| {
         Some(Response::Replied(ProposalResponse {
+            by: None,
             answers: vec![answer, ProposalPart::Undecided],
             note: "For discussion.".to_owned(),
             at_ms: 0,

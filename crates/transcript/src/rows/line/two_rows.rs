@@ -33,9 +33,20 @@ impl CallLine {
                 .child(element)
                 .into_any_element()
         };
-        let (parts, under) = rows_of(self.parts);
-        let rest: Vec<AnyElement> =
+        let (parts, mut under) = rows_of(self.parts);
+        // Keep the attribution with its chip so a long answer can't leave “· by” alone on a row.
+        let attribution = matches!(under.as_slice(), [.., Part::SetApart(_), Part::Chip(_)])
+            .then(|| under.split_off(under.len() - 2));
+        let mut rest: Vec<AnyElement> =
             grouped(under).into_iter().map(|run| on_a_row(on_rows(run, line_text, cx))).collect();
+        if let Some(attribution) = attribution {
+            let row = h_flex()
+                .w_full()
+                .min_h(height)
+                .gap(look::Space::Small)
+                .children(attribution.into_iter().map(|part| part.starting_a_row().render(line_text, cx)));
+            rest.push(row.into_any_element());
+        }
         let title = super::call_line::title(title, !parts.is_empty(), line_text);
         let first = h_flex()
             .h(height)

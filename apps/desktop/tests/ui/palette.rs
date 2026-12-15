@@ -138,7 +138,11 @@ fn a_response_drawn_as_an_answer_lands_on_the_answer_even_without_the_words(cx: 
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("signals"), "oak");
     let mut events = Vec::new();
-    let from = protocol::prompt::PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = protocol::prompt::PromptFrom::ProposalResponse {
+        by: None,
+        proposal: "p".into(),
+        revision: RevisionNumber::FIRST,
+    };
     let prompt = protocol::prompt::Prompt::new("I chose the left sidebar");
     let seq = turn(&mut events, EventBody::UserPrompt { client_msg_id: None, prompt, from }, [text("a", "Okay")]);
     turn(&mut events, user_prompt("Count."), (0..700).map(|i| text(&format!("m{i}"), "count")));

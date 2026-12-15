@@ -84,7 +84,7 @@ fn a_stop_holds_the_queue_until_the_person_sends_a_prompt() {
     assert_eq!(watch.held_after(&ended(TurnOutcome::Success), Running, Idle, false), None, "only a prompt lets it go");
     let compacting = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
     assert_eq!(watch.held_after(&compacting, Idle, Running, false), None, "asking to compact isn't asking to go on");
-    let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
     assert_eq!(watch.held_after(&answer, Idle, Running, false), None, "the hub's prompt isn't the person going on");
 

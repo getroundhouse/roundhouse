@@ -55,6 +55,7 @@ pub(in super::super) struct Around {
 }
 
 pub(in super::super) struct Answers {
+    pub(in super::super) by: Option<LiveChip>,
     pub(in super::super) id: ProposalId,
     pub(in super::super) revision: RevisionNumber,
     pub(in super::super) proposal: Option<Arc<Proposal>>,
@@ -211,9 +212,10 @@ impl Around {
 
     fn read_author(&mut self, m: &Model, seq: Seq, from: &PromptFrom) {
         match from {
-            PromptFrom::ProposalResponse { proposal: id, revision } => {
+            PromptFrom::ProposalResponse { proposal: id, revision, by } => {
                 let proposal = m.proposals_by_id.get(id).cloned();
-                self.answers = Some(Answers { id: id.clone(), revision: *revision, proposal });
+                let by = by.as_ref().and_then(|chat| m.live_chip(seq, None, &Subject::Chat(chat.clone())));
+                self.answers = Some(Answers { id: id.clone(), revision: *revision, proposal, by });
             }
             PromptFrom::Session { session } => {
                 // A missing sender keeps the ordinary prompt bubble.

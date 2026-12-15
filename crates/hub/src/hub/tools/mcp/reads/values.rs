@@ -16,7 +16,9 @@ pub(super) fn starter(s: &StartedBy) -> String {
 
 pub(super) fn sender(from: &PromptFrom) -> String {
     match from {
-        PromptFrom::Session { session } => Link::Session(session.clone()).to_string(),
+        PromptFrom::Session { session } | PromptFrom::ProposalResponse { by: Some(session), .. } => {
+            Link::Session(session.clone()).to_string()
+        }
         PromptFrom::Follow { .. } | PromptFrom::ProposalResponse { .. } => "roundhouse".into(),
         PromptFrom::Person => "person".into(),
         PromptFrom::Unknown => "unknown".into(),

@@ -23,7 +23,7 @@ impl Hub {
 
     pub(crate) async fn reply_to_proposal(self: &Arc<Self>, reply: ProposalReply) -> Result<Proposal, ApiError> {
         let ProposalReply { id, revision, answers, note, client_request_id } = reply;
-        let response = ProposalResponse { answers, note: note.trim().to_string(), at_ms: self.now_ms() };
+        let response = ProposalResponse { by: None, answers, note: note.trim().to_string(), at_ms: self.now_ms() };
         self.respond(id, revision, Response::Replied(response), client_request_id).await
     }
 
@@ -42,10 +42,19 @@ impl Hub {
         response: Response,
         request: ClientRequestId,
     ) -> Result<Proposal, ApiError> {
-        let lookup = id.clone();
-        let proposal = self.blocking(move |store| store.get_proposal(&lookup)).await?;
-        // The store checks it, against the revision as it keeps it, with whether it's answered already or revised
-        // since.
+        let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
+        self.record_response(proposal, revision, response, request).await
+    }
+
+    /// The store rechecks the revision and whether it can still take a reply in the same commit as the prompt.
+    pub(in crate::hub) async fn record_response(
+        self: &Arc<Self>,
+        proposal: Proposal,
+        revision: RevisionNumber,
+        response: Response,
+        request: ClientRequestId,
+    ) -> Result<Proposal, ApiError> {
+        let id = proposal.id;
         let session = self.live_session(&proposal.session_id).await?;
         let message = ClientMessageId::from(new_id());
         let (answering, _) = session
@@ -85,6 +94,13 @@ pub(super) fn told(proposal: &Proposal, response: &Response) -> String {
     } else {
         format!("your proposal \"{title}\" ({link})")
     };
+    if let Some(chat) = response.by() {
+        let sender = protocol::link::Link::Session(chat.clone());
+        return format!(
+            "The agent in {sender} replied to {which}. Read its answers and note with get_proposal for revision {}.",
+            proposal.current.number
+        );
+    }
     let reads = if proposal.revised() {
         format!("get_proposal reads, given revision {}", proposal.current.number)
     } else {

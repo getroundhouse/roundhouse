@@ -75,10 +75,11 @@ fn the_person_s_prompt_holds_its_words_and_the_one_telling_an_answer_doesnt() {
     let said = |from| EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
 
     assert!(needle("chose").is_in_event(&said(PromptFrom::Person)));
-    assert!(
-        !needle("chose")
-            .is_in_event(&said(PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST }))
-    );
+    assert!(!needle("chose").is_in_event(&said(PromptFrom::ProposalResponse {
+        by: None,
+        proposal: "p".into(),
+        revision: RevisionNumber::FIRST
+    })));
 }
 
 #[test]

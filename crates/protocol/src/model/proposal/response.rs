@@ -19,6 +19,10 @@ pub enum Response {
 }
 
 impl Response {
+    pub fn by(&self) -> Option<&crate::model::SessionId> {
+        if let Self::Replied(reply) = self { reply.by.as_ref() } else { None }
+    }
+
     pub fn choice(&self) -> Option<&Choice> {
         if let Response::Chose(choice) = self { Some(choice) } else { None }
     }
@@ -44,6 +48,9 @@ pub struct Round {
 /// One slot per question, including those left undecided.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProposalResponse {
+    /// The chat that answered. Only the hub sets this, from the authenticated caller.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<crate::model::SessionId>,
     pub answers: Vec<ProposalPart>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,

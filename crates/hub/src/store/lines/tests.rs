@@ -152,7 +152,7 @@ fn a_listed_line_is_the_line_its_event_makes() {
             PromptLine::of(&event).unwrap()
         })
         .collect();
-    let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("I chose B"), from };
     made.extend(PromptLine::of(&store.append(&"s".into(), None, &answer, None, None, None).unwrap().event));
 

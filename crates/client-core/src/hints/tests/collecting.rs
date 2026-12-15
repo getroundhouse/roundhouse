@@ -80,7 +80,7 @@ fn only_names_from_outside_the_workspace_are_spelled_as_hinted() {
 #[test]
 fn a_prompt_the_hub_wrote_gives_no_hints() {
     let mut log = SessionLog::new(Place::default());
-    let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
+    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
     let told = Prompt::new("I chose B, Kesslerbahn Platform, in your proposal \"Holding\" (p).");
     log.apply_event(fixtures::event(Seq::new(1), EventBody::UserPrompt { client_msg_id: None, prompt: told, from }));
     let said = Prompt::new("Ask Wollstonecraft about it.");

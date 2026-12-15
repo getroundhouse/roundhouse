@@ -4,6 +4,7 @@
 //! full-duplex in-memory stand-in workers (`test-worker`), and a cross-platform in-memory client pipe.
 
 mod agent;
+pub mod answers;
 mod asking;
 mod attachments;
 mod builder;

@@ -128,7 +128,8 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
         proposal.id
     );
     let [(message, from, said)] = told.as_slice() else { panic!("the agent is told once: {told:?}") };
-    let for_it = PromptFrom::ProposalResponse { proposal: proposal.id.clone(), revision: RevisionNumber::FIRST };
+    let for_it =
+        PromptFrom::ProposalResponse { by: None, proposal: proposal.id.clone(), revision: RevisionNumber::FIRST };
     assert_eq!(*from, &for_it, "by the hub, for the proposal's revision");
     assert_eq!(*said, expected);
     assert!(message.is_some_and(|message| message != "r1"), "an ID the hub made, not the request's: {message:?}");

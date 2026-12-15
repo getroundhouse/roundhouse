@@ -73,10 +73,19 @@ pub(in super::super) fn answered(
     let line = call_line(id, PROPOSAL_ICON, verb)
         .when_some(title, |line, title| line.chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title)))
         .note(said);
+    let (line, label, message) = if let Some(chip) = &answers.by {
+        let id = ElementId::Name(format!("proposal-by/{seq}").into());
+        let line = line.set_apart("by").chip(shared.chip(chip, id));
+        let message =
+            "The agent stopped before it read this reply. Ask it to read the proposal, which keeps the reply.";
+        (line, format!("{label} by {}", chip.name()), message)
+    } else {
+        (line, label, NEVER_GOT)
+    };
     // Its own ID, since the proposal's line has one too.
     let line = line.action(open(&answers.id, ElementId::Name(format!("open-response/{seq}").into()), shared));
     let line = line.opens(false).accessibility_label(label).placed_with(&shared.line_text);
-    let never_got = (ElementId::Name(format!("answer-never-got/{seq}").into()), NEVER_GOT);
+    let never_got = (ElementId::Name(format!("answer-never-got/{seq}").into()), message);
     hubs_prompt(line, state, never_got, window, cx).into_any_element()
 }
 
@@ -120,19 +129,60 @@ fn responded(proposal: &Proposal, revision: RevisionNumber) -> Option<(&'static 
         ResponseSummary::Chose { chosen, note, .. } => (format!("Chose {}", chosen_in_words(&chosen)), note),
         ResponseSummary::Replied { answers, note, .. } => {
             let count = answers.iter().filter(|answer| answer.answered()).count();
-            let said = match answers.as_slice() {
-                [NamedAnswer::Chosen(choice)] => format!("Chose {}, {}", choice.letter, choice.label),
-                [NamedAnswer::Written { .. }] => "Written answer".to_string(),
-                _ if count == 0 => return Some(("Replied", "Note only".to_string())),
-                _ => format!("{count} of {} questions", answers.len()),
+            let choice = match answers.as_slice() {
+                [NamedAnswer::Chosen(c)] => Some(format!("{}, {}", c.letter, c.label)),
+                _ => None,
             };
-            (said, note)
+            return Some(reply_words(answers.len(), count, choice, !note.is_empty()));
         }
         ResponseSummary::AnotherRound { .. } => return Some(("Replied", "Another round, with a note".to_string())),
         ResponseSummary::Unknown => return Some(("Answered", "Responded".to_string())),
     };
     let said = if note.is_empty() { said } else { format!("{said} · with a note") };
     Some(("Answered", said))
+}
+
+fn reply_words(total: usize, count: usize, choice: Option<String>, with_note: bool) -> (&'static str, String) {
+    if count == 0 {
+        return ("Replied", "Note only".into());
+    }
+    let mut words = match choice {
+        Some(option) => format!("Chose {option}"),
+        None if total == 1 => "Written answer".into(),
+        None => format!("{count} of {total} questions"),
+    };
+    if with_note {
+        words.push_str(" · with a note");
+    }
+    ("Answered", words)
+}
+
+/// The other chat's proposal lives outside this chat's subscription. Its receipt names the exact destination.
+pub(super) fn sent(
+    receipt: client_core::calls::ProposalReply,
+    input: &serde_json::Value,
+    answer: &super::Answer,
+    toggle: &Toggle,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
+    let (verb, said) = reply_words(receipt.questions, receipt.answers, receipt.choice, receipt.with_note);
+    let proposal = client_ui::LinkedProposal { id: receipt.proposal, title: receipt.title.clone() };
+    let target = client_ui::Destination::Proposal(receipt.workspace, receipt.chat, proposal);
+    let go = toggle.shared.go_to();
+    let button = open_button(toggle.key.element("open-answered-proposal")).on_click(move |_, _, cx| {
+        cx.stop_propagation();
+        go(target.clone(), cx);
+    });
+    let label = format!("{verb} {}: {said}", receipt.title);
+    let line = call_line(toggle.line_id(), PROPOSAL_ICON, verb)
+        .chip(look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, receipt.title))
+        .note(said)
+        .action(button)
+        .accessibility_label(label)
+        .shows_output(true);
+    let opened = || Some(super::other::opened(input, Some(answer), toggle, window, cx).into_any_element());
+    super::line::drawn(line, Some(answer), opened, toggle, window, cx)
 }
 
 /// The newest from the record in full, and an earlier one from its summary.

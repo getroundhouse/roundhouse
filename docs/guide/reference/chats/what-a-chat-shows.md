@@ -133,7 +133,8 @@ Use the note at the bottom for anything about the proposal as a whole. On deskto
 
 - **The tab shows what you sent.** The agent sees each answer with its question and the note separately. If it's working, it reads your reply at its next chance. If you stop the agent before it reads your reply, the line says so. You can ask it to read the reply on the proposal.
 - **The chat and outline say `Answered`** if you chose an option or wrote an answer, or `Replied` if you sent just a note. The line stays faint until the agent reads it. A chat's title never comes from a proposal reply.
-- **Each revision takes one reply.** To change your mind or decide something later, tell the agent in chat or ask it to revise the proposal. The next revision opens in the same tab.
+- **If another agent replies,** the line names its chat. Click the name to go there. In either chat, `Open` shows the proposal and the reply.
+- **Each revision takes one reply,** from you or another agent. To change an answer or decide something later, tell the agent in chat or ask it to revise the proposal. The next revision opens in the same tab.
 - **Closing the tab sends nothing.** You lose unsent choices and writing if you close the tab, open another proposal in it or quit the app. A new proposal from the agent waits while you have an unsent reply.
 
 ![Choosing an option in the proposal tab](../../../spec/screens/proposal-choosing.png)

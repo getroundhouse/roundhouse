@@ -22,7 +22,9 @@ enum Change {
     SendNow { chat: String, queued_prompt_id: ClientMessageId },
 }
 
-fn args<A: serde::de::DeserializeOwned>(params: &Map<String, Value>) -> Result<A, ApiError> {
+pub(in crate::hub::tools::mcp) fn args<A: serde::de::DeserializeOwned>(
+    params: &Map<String, Value>,
+) -> Result<A, ApiError> {
     serde_json::from_value(params.get("arguments").cloned().unwrap_or_default())
         .map_err(|error| ApiError::new(ErrorCode::InvalidRequest, error.to_string()))
 }

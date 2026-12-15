@@ -18,7 +18,7 @@ pub(in crate::hub::tools::mcp::reads) fn search() -> Value {
             "project":project_filter(),
             "workspace":workspace_input(),
             "chat":described(link("chat"),"Choose at most one of project, workspace or chat."),
-            "from":described(from.clone(),"Person includes proposal responses. Agent includes other chats’ prompts."),
+            "from":described(from.clone(),"Filter by who wrote the message. Other chats’ prompts and proposal replies count as agent."),
             "kind":kind,
             "since":described(date.clone(),"Include messages at or after this timestamp."),
             "until":described(date,"Include messages before this timestamp."),

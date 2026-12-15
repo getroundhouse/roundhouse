@@ -63,6 +63,11 @@ pub(in super::super) fn call(
     if let Some(made) = &drawing.proposal {
         return proposal::draw(made, toggle);
     }
+    if let Some(answer) = answer
+        && let Some(reply) = recorded.proposal_reply(answer.success())
+    {
+        return proposal::sent(reply, input, answer, toggle, window, cx);
+    }
     if let Some(directed) = &drawing.directed {
         return other::directed(directed, input, answer, toggle, window, cx);
     }
