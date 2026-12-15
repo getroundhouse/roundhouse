@@ -101,7 +101,7 @@ pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: 
 /// What [`opened`] shows.
 pub(super) fn shown_opened(input: &Value, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.inside(key, Fold::Output, |gather| {
-        gather.plain(key, Text::Input, block::code_text(&json(input)));
+        gather.plain(key, Text::Input, &json(input));
         if let Some(text) = came_back(answer).and_then(Answer::text_beside_images) {
             gather.plain(key, Text::Output, &block::output_text(text));
         }
@@ -122,7 +122,7 @@ pub(super) fn opened(input: &Value, answer: Option<&Answer>, toggle: &Toggle, wi
     let colors = look::colors(cx);
     block::frame(cx)
         .child(block::label("Input", window, cx))
-        .child(block::code(toggle, Text::Input, "json", "", &json(input), window, cx))
+        .child(block::input(toggle, "json", json(input), window, cx))
         .when_some(came_back(answer), |d, answer| {
             let color = if answer.failure().is_some() { colors.error } else { colors.text };
             let images = answer.images();
