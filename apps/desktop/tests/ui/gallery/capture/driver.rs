@@ -74,6 +74,7 @@ impl Driver {
 
     pub(super) fn step(&mut self, step: &Step) {
         match step {
+            Step::WindowWidth(width) => self.set_width(*width),
             Step::Select(name) => self.select(name),
             Step::OpenFile(path) => self.open_file(path),
             Step::AllFiles => self.all_files(),
@@ -364,12 +365,6 @@ impl Driver {
     pub(super) fn frame(&mut self) {
         self.cx.run_until_parked();
         self.cx.update_window(self.handle, |_, window, cx| window.render_frame(cx)).expect("draw the gallery frame");
-        self.cx.run_until_parked();
-    }
-
-    /// Closes the window before the hub goes, so the app doesn't see it go and try to reconnect.
-    pub(super) fn close(mut self) {
-        self.cx.update_window(self.handle, |_, window, _| window.remove_window()).unwrap();
         self.cx.run_until_parked();
     }
 }

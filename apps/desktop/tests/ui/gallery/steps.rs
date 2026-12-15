@@ -19,6 +19,7 @@ pub(crate) struct Screen {
 
 /// Each is done once the one before it has finished.
 pub(crate) enum Step {
+    WindowWidth(Pixels),
     /// Waits for its chat, its diff and its pull request to load.
     Select(&'static str),
     /// Opens this file from the sidebar of changes, and waits for the file tab to show it.
