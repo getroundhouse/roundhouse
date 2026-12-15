@@ -29,7 +29,7 @@ pub(super) fn workspace_row(
 ) -> AnyElement {
     // While Home shows, it's what's showing, rather than the workspace still selected under it.
     let selected = !app.home_showing() && app.selected() == Some(&workspace.id);
-    let id = workspace.id.clone();
+    let target = client_ui::Destination::Workspace(workspace.id.clone());
     let muted = look::colors(cx).text_muted;
     let Standing { signal: mark, work, needs_a_look } = standing(app, workspace, cx);
     let menu = row_menu(app, workspace, cx);
@@ -53,7 +53,7 @@ pub(super) fn workspace_row(
         .button(label.clone())
         .indent(MARK_INDENT.size())
         .chosen(selected)
-        .on_click(cx.listener(move |t, _, _, cx| t.open_workspace(id.clone(), cx)))
+        .on_click(cx.listener(move |t, _, window, cx| t.go_to(target.clone(), window, cx)))
         .child(
             h_flex()
                 .w_full()

@@ -99,7 +99,7 @@ You can also [ask the agent to archive its workspace](../guides/archive-and-rest
 
 ## Restoring
 
-Choose an archived workspace in the [palette](../guides/search.md) to read its chats. Choose **Restore workspace** there or click its row on Home to bring it back. Roundhouse makes the worktree again from its branch and runs setup again.
+Choose an archived workspace on Home or in the [palette](../guides/search.md) to read its chats while it stays archived. To bring it back, choose **Restore workspace** under its chats or **Restore** at the end of its row on Home. Roundhouse makes the worktree again from its branch and runs setup again.
 
 ## Home
 

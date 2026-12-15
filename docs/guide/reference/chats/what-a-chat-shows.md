@@ -243,7 +243,9 @@ A link to a folder opens it in All files, at the top of the list, and leaves the
 
 Click a project name to show it in the sidebar. Roundhouse expands the project and leaves your chat open. On iPhone, tap the name to go to the project in the workspace list.
 
-Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works. Paste a Roundhouse link to a project, [workspace](../../guides/link-to-a-workspace.md), chat or proposal into a prompt on desktop, iPhone or iPad to see its name. Links also work in the new-workspace dialog, queued prompts, answers to questions, tool feedback, [proposal answers and notes](#proposals) and diff comments. Secret answers stay masked. If you type the address, a space after it finishes the link. The agent gets the full address.
+Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works. On desktop, a link to an archived workspace or one of its chats opens its [read-only history](../../guides/search.md#read-an-archived-workspace). The workspace stays archived.
+
+Paste a Roundhouse link to a project, [workspace](../../guides/link-to-a-workspace.md), chat or proposal into a prompt on desktop, iPhone or iPad to see its name. Links also work in the new-workspace dialog, queued prompts, answers to questions, tool feedback, [proposal answers and notes](#proposals) and diff comments. Secret answers stay masked. If you type the address, a space after it finishes the link. The agent gets the full address.
 
 Click a proposal’s title to open it in its chat. The icon is blue while the proposal waits for you and gray once you’ve answered. A line through the title means the agent withdrew it.
 

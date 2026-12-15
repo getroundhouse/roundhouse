@@ -327,7 +327,10 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     assert!(ui.off(archive_button(&other)), "another row's can't be pressed either");
     ui.press("secondary-shift-a");
     ui.click("home");
+    assert!(ui.off(SharedString::from(format!("home-restore-{earlier}"))));
     ui.click(home_row(&earlier));
+    ui.wait("the archive to open while another workspace is being archived", |ui| ui.has("restore-workspace"));
+    assert!(ui.off("restore-workspace"));
     held.release();
 
     ui.wait_for_every_call();

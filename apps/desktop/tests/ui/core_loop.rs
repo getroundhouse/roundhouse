@@ -112,6 +112,9 @@ fn the_core_loop(cx: &mut TestAppContext) {
 
     ui.click("home");
     ui.click(home_row(&id));
+    ui.wait("the archived history", |ui| ui.has("restore-workspace"));
+    assert!(!worktree.exists(), "reading the chat leaves the worktree archived");
+    ui.click("restore-workspace");
     ui.wait("the workspace to come back", |ui| ui.transcript().is_some() && ui.view().busy == Busy::Free);
     ui.wait("the history to load", |ui| !ui.events().is_empty());
     assert!(worktree.join("a.txt").exists());

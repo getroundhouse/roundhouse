@@ -1,5 +1,6 @@
-//! Search opens archived history without starting a workspace pane. A live pane can reopen a closed
-//! chat, create one, follow the worktree or send a draft. None of those belongs to reading history.
+//! Reading history never starts a workspace pane. A live pane can reopen a closed chat, create one,
+//! follow the worktree or send a draft.
+use client_ui::{Destination, LinkedProposal};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::Tabs;
 use gpui_kit::component::input::Copy;
@@ -30,6 +31,17 @@ pub(super) struct Jump {
 }
 
 impl AppView {
+    pub(crate) fn go_to(&mut self, target: Destination, window: &mut Window, cx: &mut Context<Self>) {
+        let (id, chat) = match target {
+            Destination::Project(id) => return self.reveal_project(&id, cx),
+            Destination::Workspace(id) => (id, None),
+            Destination::Chat(id, chat) => (id, Some((chat, None))),
+            Destination::Proposal(id, chat, proposal) => (id, Some((chat, Some(proposal)))),
+        };
+        self.jump = None;
+        self.visit_workspace(id, chat, window, cx);
+    }
+
     pub(super) fn visit_result(
         &mut self,
         id: WorkspaceId,
@@ -37,30 +49,50 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(workspace) = self.records.workspace(&id) else { return };
         if !self.is_connected() {
             return;
         }
-        let chat = jump.as_ref().map(|j| j.chat.clone());
+        let chat = jump.as_ref().map(|j| (j.chat.clone(), None));
         self.jump = jump;
+        self.visit_workspace(id, chat, window, cx);
+    }
+
+    fn visit_workspace(
+        &mut self,
+        id: WorkspaceId,
+        chat: Option<(SessionId, Option<LinkedProposal>)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(workspace) = self.records.workspace(&id) else { return };
         if matches!(workspace.status, WorkspaceStatus::Archived | WorkspaceStatus::Restoring) {
+            if !self.is_connected() {
+                return;
+            }
             self.selection.choose(id.clone());
             self.close_home();
             self.archived = Some(History { id: id.clone(), reading: None });
             self.say_what_shows();
+            self.close_settings(window, cx);
             self.read_on_screen(window.is_window_active(), cx);
-            let chat = chat.or_else(|| Session::last_worked_in(self.records.sessions(&id)).map(|s| s.id.clone()));
+            let chat = chat
+                .map(|(chat, _)| chat)
+                .or_else(|| Session::last_worked_in(self.records.sessions(&id)).map(|s| s.id.clone()));
             window.focus(&self.focus, cx);
             if let Some(chat) = chat {
                 self.read_archived(&chat, window, cx);
             }
             cx.notify();
         } else if crate::sidebar::lists(workspace) {
-            if let Some(chat) = chat {
-                self.open_chat(id, chat, None, window, cx);
-            } else {
-                self.select(id, cx);
+            // Choose the chat first so no other chat is marked read on the way.
+            if let Some((chat, proposal)) = chat {
+                match self.panes.get(&id).cloned() {
+                    Some(pane) => pane.update(cx, |p, cx| p.go_to_chat(chat, proposal, cx)),
+                    None => self.chat_to_show = Some((id.clone(), chat, proposal)),
+                }
             }
+            self.select(id, cx);
+            self.close_settings(window, cx);
         }
     }
 
@@ -89,6 +121,9 @@ impl AppView {
         let Some(session) = self.records.session(id).filter(|s| s.workspace_id == history.id) else { return };
         let view = cx.new(|cx| Transcript::new(self.linked.clone(), &feed, session, cx).read_only());
         cx.subscribe_in(&view, window, |t, _, event, window, cx| {
+            if let TranscriptEvent::GoTo(target) = event {
+                t.go_to(target.clone(), window, cx);
+            }
             if let TranscriptEvent::Error(message) = event {
                 t.show_error(message.clone(), cx);
             }
