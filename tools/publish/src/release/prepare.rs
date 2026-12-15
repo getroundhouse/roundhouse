@@ -3,12 +3,14 @@
 use std::{fmt, fs};
 
 use anyhow::Context as _;
+use rayon::prelude::*;
 use serde_json::Value;
 
 use super::feed::{
-    assets_of, file_matches, file_name, files_of, newest_full, newest_of, of_version, parse_version, size_of,
+    assets_of, file_name, files_of, matches_bytes, newest_full, newest_of, of_version, parse_version, size_of,
 };
-use super::run::{Run, Signed, published, put_pair, reads_back, write, write_pair};
+use super::run::{Run, published};
+use crate::signed::{Signed, write, write_pair};
 use crate::store::Store;
 
 /// What a run found of its version.
@@ -73,9 +75,8 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
         let name = file_name(latest)?;
         let package =
             store.get(name)?.with_context(|| format!("the newest full package, {name}, isn't in the bucket"))?;
-        let path = run.releases().join(name);
-        write(&path, &package)?;
-        anyhow::ensure!(file_matches(&path, latest)?, "{name} in the bucket doesn't match the feed");
+        anyhow::ensure!(matches_bytes(&package, latest)?, "{name} in the bucket doesn't match the feed");
+        write(&run.releases().join(name), &package)?;
     }
     Ok(Found::New)
 }
@@ -97,15 +98,16 @@ fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, bool
 fn already_published(store: &dyn Store, run: &Run, base: &Signed, this_release_s: &[&Value]) -> anyhow::Result<Found> {
     let feed = run.channel.feed();
     write_pair(&run.feed(), &feed, base)?;
-    if !reads_back(store, &feed, base)? {
-        put_pair(store, &feed, &run.feed(), &feed)?;
-    }
-    for file in this_release_s.iter().copied().flat_map(files_of) {
+    this_release_s.par_iter().copied().flat_map(files_of).try_for_each(|file| -> anyhow::Result<()> {
         let name = file_name(file)?;
         anyhow::ensure!(
             store.size(name)? == Some(size_of(file)?),
             "{name} is published in the feed but missing from the bucket"
         );
+        Ok(())
+    })?;
+    if !base.reads_back(store, &feed)? {
+        base.put(store, &feed)?;
     }
     Ok(Found::Published)
 }

@@ -11,8 +11,8 @@ use super::bench::floors;
 use crate::channel::Channel;
 use crate::release::feed::{HUB, UPDATES_FROM, WORKER_VERSIONS, assets_of, described, feed_of, file_name, newest_full};
 use crate::release::record::signed_record;
-use crate::release::run::write;
 use crate::release::{Run, record};
+use crate::signed::write;
 
 const FEED: &str = "releases.macos-arm64.json";
 const RECORD: &str = "Roundhouse-0.1.1-macos-arm64-hub.json";

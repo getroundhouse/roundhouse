@@ -20,8 +20,8 @@ use crate::release::feed::{
     HUB, assets_of, described, feed_of, file_matches, file_name, files_of, full_of, is_full, text, version_of,
 };
 use crate::release::prepare::Found;
-use crate::release::run::{read_pair, write};
 use crate::release::{Floors, Run, bridge, check, merge, prepare, record, upload};
+use crate::signed::{read_pair, write};
 use crate::store::{Folder, Store};
 
 /// The worker versions a build's hub speaks, unless a test says others.

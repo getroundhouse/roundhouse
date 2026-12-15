@@ -8,8 +8,9 @@ use serde_json::Value;
 
 use super::feed::{HUB, assets_of, described, feed_of, file_matches, file_name, is_full, of_version, parse_version};
 use super::floors::{Floors, kept, steps_from};
-use super::run::{Run, read_pair, write};
+use super::run::Run;
 use crate::channel::PACK_ID;
+use crate::signed::{read_pair, write};
 
 /// Writes the feed to sign and returns its path: the feed in the run's `base` and the packages vpk made for `version`
 /// in `releases`, checked against their files, with `version`'s full package saying its two floors. On a channel that

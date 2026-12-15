@@ -2,13 +2,15 @@
 //! bucket.
 
 use anyhow::Context as _;
+use rayon::prelude::*;
 use serde_json::Value;
 
 use super::bridge::written;
 use super::feed::{HUB, assets_of, file_name, files_of, full_of, size_of, text, version_of};
 use super::record::{record_name, recorded, signed_record};
-use super::run::{Run, read_pair};
+use super::run::Run;
 use crate::checking::Host;
+use crate::signed::read_pair;
 
 /// Checks that `host`, where apps read the feed, serves the one this run signed, `version`'s full package and hub
 /// archive, the record of that archive, if this run published one, and the older channel's feed, if this run
@@ -46,12 +48,13 @@ pub(crate) fn check(host: &Host<'_>, run: &Run, version: &str) -> anyhow::Result
             offered.push(file);
         }
     }
-    for file in offered {
+    offered.into_par_iter().try_for_each(|file| -> anyhow::Result<()> {
         let (name, size) = (file_name(file)?, size_of(file)?);
         let found = host.size(name);
         let shown = found.map_or_else(|| "missing".to_owned(), |found| format!("{found} bytes"));
         anyhow::ensure!(found == Some(size), "{name} is {shown} at {}, not {size} bytes", host.url);
-    }
+        Ok(())
+    })?;
     let mut lines = Vec::new();
     for asset in &assets {
         let kinds = [text(asset, "Type")?, HUB];

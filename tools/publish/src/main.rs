@@ -57,10 +57,15 @@
 //!     Checks that URL, where hubs read the list, serves the one this run signed, and VERSION's providers.
 //! ```
 //!
-//! STORE is `s3://BUCKET`, with `S3_ENDPOINT`, `S3_REGION` and the AWS CLI's usual credentials, or a folder, to try a
-//! run without a bucket. A feed or a list and its signature are two uploads, so each run uploads the pair under
-//! `staging/` first, and whichever of the two matches its signature and is newer is where the next run starts. The
+//! STORE is `s3://BUCKET`, with `S3_ENDPOINT`, `S3_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`,
+//! or a folder to try a run without a bucket. A run uploads the feed or list and its signature under `staging/`
+//! first, and whichever of the two matches its signature and is newer is where the next run starts. The
 //! key a signature is checked against is the app's, which is built in, as `crates/update-feed` says.
+//!
+//! Each step shares one S3 client across up to four files and reports each object's transfer time on stderr.
+//! Large uploads send up to four 16 MiB parts at a time per file. Smaller files go in a single request.
+//! A release uploads the hub archive once. The bucket copies it to the name people download. Both names must be in
+//! place before the signed feed goes to staging, since a later run can recover from that feed.
 
 mod built;
 mod channel;
@@ -68,6 +73,8 @@ mod checking;
 mod cli;
 mod providers;
 mod release;
+mod s3;
+mod signed;
 mod store;
 #[cfg(test)]
 mod tests;

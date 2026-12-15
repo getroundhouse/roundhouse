@@ -1,11 +1,10 @@
 //! A feed's packages, as vpk writes them and as a release adds to them, and the files they describe.
 
-use std::fs::{self, File};
-use std::io::Read as _;
+use std::fs;
 use std::path::Path;
 
 use anyhow::Context as _;
-use ring::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256};
+use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
 use serde_json::{Map, Value, json};
 
 /// On a release's full package in the feed, as `{"oldest": 3, "newest": 4}`. Velopack ignores fields it doesn't know.
@@ -141,23 +140,12 @@ pub(crate) fn described(path: &Path) -> anyhow::Result<Value> {
     let reading = || format!("reading {}", path.display());
     let name = path.file_name().and_then(|name| name.to_str());
     let name = name.with_context(|| format!("{} has no name to publish it under", path.display()))?;
-    let mut file = File::open(path).with_context(reading)?;
-    let (mut sha1, mut sha256) = (Context::new(&SHA1_FOR_LEGACY_USE_ONLY), Context::new(&SHA256));
-    let mut block = vec![0; 1 << 20];
-    loop {
-        let read = file.read(&mut block).with_context(reading)?;
-        if read == 0 {
-            break;
-        }
-        sha1.update(&block[..read]);
-        sha256.update(&block[..read]);
-    }
-    let size = file.metadata().with_context(reading)?.len();
+    let data = fs::read(path).with_context(reading)?;
     Ok(json!({
         "FileName": name,
-        "Size": size,
-        "SHA1": hex(sha1.finish().as_ref()),
-        "SHA256": hex(sha256.finish().as_ref()),
+        "Size": data.len(),
+        "SHA1": hex(digest(&SHA1_FOR_LEGACY_USE_ONLY, &data).as_ref()),
+        "SHA256": hex(digest(&SHA256, &data).as_ref()),
     }))
 }
 
@@ -167,9 +155,15 @@ pub(crate) fn file_matches(path: &Path, file: &Value) -> anyhow::Result<bool> {
     if size.is_none() || size != size_of(file).ok() {
         return Ok(false);
     }
-    let found = described(path)?;
-    let checksum = |of: &Value, which: &str| of.get(which).and_then(Value::as_str).map(str::to_uppercase);
-    Ok(["SHA1", "SHA256"]
-        .iter()
-        .all(|which| checksum(file, which).is_some_and(|said| Some(said) == checksum(&found, which))))
+    matches_bytes(&fs::read(path).with_context(|| format!("reading {}", path.display()))?, file)
+}
+
+pub(crate) fn matches_bytes(data: &[u8], file: &Value) -> anyhow::Result<bool> {
+    if u64::try_from(data.len())? != size_of(file)? {
+        return Ok(false);
+    }
+    let matches = |field, algorithm| {
+        text(file, field).is_ok_and(|said| said.eq_ignore_ascii_case(&hex(digest(algorithm, data).as_ref())))
+    };
+    Ok(matches("SHA1", &SHA1_FOR_LEGACY_USE_ONLY) && matches("SHA256", &SHA256))
 }
