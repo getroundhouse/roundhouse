@@ -254,6 +254,7 @@ fn a_web_search_without_details_stays_still_and_shows_no_empty_frame(cx: &mut Te
             failed("ws-5", "Search backend returned HTTP 503."),
         ],
     );
+    ui.click_label("Search the web, 4 calls");
     let unavailable = ui.labelled("Search the web, Results not available");
     assert_eq!(unavailable.len(), 1);
     assert_eq!(unavailable[0].expanded(), None, "unavailable search is still, not expandable");

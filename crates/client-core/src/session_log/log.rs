@@ -205,6 +205,11 @@ impl SessionLog {
         self.events.values().map(Arc::as_ref)
     }
 
+    /// Loaded events from the given row onward, oldest first.
+    pub fn loaded_from(&self, row: usize) -> impl Iterator<Item = &SessionEvent> {
+        self.events.range(Position::of_row(row)..).map(|(_, event)| event.as_ref())
+    }
+
     /// A log that doesn't know yet how far its events go, as it doesn't until the hub says, holds none.
     pub fn holds_every_event(&self) -> bool {
         self.row_count() > 0 && self.events.len() == self.row_count()

@@ -5,7 +5,7 @@ use super::around::{Answer, Outcome, Reply, Subagent};
 
 mod advisor;
 pub(super) mod agent;
-pub(super) mod block;
+pub(crate) mod block;
 mod browser;
 mod change_asked;
 pub(super) mod command;

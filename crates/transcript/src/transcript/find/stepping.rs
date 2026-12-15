@@ -121,7 +121,7 @@ impl Transcript {
         {
             let mut m = self.model.borrow_mut();
             for (key, fold) in &found.opens {
-                m.folds.choose(key.clone(), *fold, true);
+                m.choose_fold(key.clone(), *fold, true, &self.list);
             }
             let mut find = FindLook::new(Some(needle), Some(spot), reveal.clone(), look::colors(cx));
             find.only_here = matches!(self.finding, Some(Finding::Message { .. }));

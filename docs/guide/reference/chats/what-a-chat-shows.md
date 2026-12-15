@@ -1,6 +1,6 @@
 # What a chat shows
 
-A chat shows your prompts, what the agent wrote, and everything it did on the way. Every tool call is one line that opens to its detail, so a long turn stays readable.
+A chat shows your prompts, what the agent wrote, and everything it did on the way. Open a tool call to see its details.
 
 Rest the pointer on a prompt for a button at its left that copies what it says.
 
@@ -52,7 +52,7 @@ Codex reports only the first reroute in each of its turns, so a different model 
 
 ## Tool calls
 
-Each call is a line: what it is, and what it's about. Click it to open it.
+A tool call shows what the agent did and what it worked on. Click the line to open it. Three or more calls to the same tool in a row share one line with a count. Open the group to [inspect the calls](../../guides/inspect-repeated-calls.md). Failed and denied calls stay separate.
 
 | Call | Its line says | Opened, it shows |
 |---|---|---|

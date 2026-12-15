@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use client_core::calls::Recorded;
 use client_core::follows::{NewsWords, Subject, words};
-use client_core::session_log::{PromptAt, PromptState, SessionLog};
+use client_core::session_log::{PromptState, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_core::{Approval, ToolUseAsked};
 use client_ui::LiveChip;
@@ -116,6 +116,7 @@ pub(in super::super) struct Asked {
 pub(in super::super) struct BlockAround {
     pub(in super::super) key: ItemKey,
     pub(in super::super) fold: Fold,
+    pub(in super::super) group: Option<(crate::rows::repeated::Member, bool)>,
     pub(in super::super) open: bool,
     /// For a result drawn on its own: itself.
     pub(in super::super) reply: Reply,
@@ -256,14 +257,20 @@ impl BlockAround {
     ) -> Self {
         let fold = Fold::of(block);
         let all = opening == Opening::All;
+        let group = m.groups.member(&key).map(|member| {
+            let open = all || m.folds.is_open(member.key(), Fold::Calls);
+            (member, open)
+        });
         let open = all || m.folds.is_open(&key, fold);
         // Drawn with its call when the call is close enough before it to have found it.
         let with_call = matches!(block, ContentBlock::CallResult { tool_use_id, .. }
-            if nearby::call_before(log, seq, tool_use_id, NEAR).is_some());
+            if drawn_with_its_call(log, seq, tool_use_id).is_some());
         let server = Recorded::of(block).and_then(|call| call.server());
         let server = server.map(|server| SharedString::from(m.tool_servers.shown(server).to_string()));
         let mut directed = None;
         let (reply, subagent, names, proposal) = match block {
+            // Finding reads every result. Drawing a closed group only needs its name and server.
+            ContentBlock::Call { .. } if matches!(group, Some((_, false))) => (Reply::Nothing, None, None, None),
             ContentBlock::Call { id, .. } => {
                 let recorded = Recorded::of(block);
                 let reply = Reply::to(log, m, seq, id);
@@ -286,18 +293,21 @@ impl BlockAround {
             | ContentBlock::Image { .. }
             | ContentBlock::Unknown => (Reply::Nothing, None, None, None),
         };
-        Self { key, fold, open, reply, subagent, names, server, proposal, directed, with_call, unheard_from: None }
+        Self {
+            key,
+            group,
+            fold,
+            open,
+            reply,
+            subagent,
+            names,
+            server,
+            proposal,
+            directed,
+            with_call,
+            unheard_from: None,
+        }
     }
-}
-
-/// The event, or the prompt it settled, or nothing for a prompt drawn in another row or at the end, as [`PromptAt`]
-/// says.
-pub(crate) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> Option<&'a SessionEvent> {
-    if let Some(prompt) = log.prompt_settled_in(event) {
-        return Some(prompt);
-    }
-    let elsewhere = matches!(event.body, EventBody::UserPrompt { .. }) && log.prompt_at(event.seq) != PromptAt::Own;
-    (!elsewhere).then_some(event)
 }
 
 /// The call's seq, if it's close enough before the result to have found it, as [`BlockAround`] says.

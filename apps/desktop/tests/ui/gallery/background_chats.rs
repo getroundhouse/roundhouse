@@ -12,12 +12,18 @@ use test_hub::events::{
 use super::frame::{CHAT, Frame, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::{chat_world, several_follows};
+use super::worlds::{calls_and_follows, chat_world, several_follows};
 
 /// The background tasks' lines, from the first to the last, without the calls above that started them.
 const LINES: Frame = Frame::Around(Part::Line("6 subagents"), &[Part::Line("2 monitors")]);
 
 pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "calls-and-follows-open",
+        hub: Some(calls_and_follows),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::Click("calls/event/3/0"), Step::Open("5 follows"), Step::MoveAway],
+    },
     Screen { name: "following-several", hub: Some(several_follows), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "following-several-open",
