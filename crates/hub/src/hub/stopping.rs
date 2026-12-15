@@ -23,10 +23,10 @@ impl Hub {
         self.request_shutdown();
     }
 
-    /// Waits for no request but the caller's `own`, since a request counts as under way until its reply has gone.
+    /// Waits for every request except the caller's `own`, which counts until its reply has gone.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the pace a restart looks again whether the setup scripts and requests it waits for have ended"
+        reason = "how often a restart checks for setup scripts, requests and prompts still on their way"
     )]
     pub(crate) fn request_restart(self: &Arc<Self>, own: u32) {
         if self.restarting.swap(true, Ordering::SeqCst) {
@@ -34,11 +34,39 @@ impl Hub {
         }
         let hub = self.clone();
         tokio::spawn(async move {
-            while !hub.setup_gates.lock().is_empty() || hub.requests.load(Ordering::SeqCst) > own {
+            while !hub.setup_gates.lock().is_empty()
+                || hub.requests.load(Ordering::SeqCst) > own
+                || !hub.close_prompts_for_restart()
+            {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
             hub.request_shutdown();
         });
+    }
+
+    /// The client gets its reply as soon as a prompt is recorded. Until the worker has it, a restart could leave
+    /// the next hub with no agent to ask whether the prompt arrived.
+    fn close_prompts_for_restart(&self) -> bool {
+        let Ok(mut closed) = self.prompts_closed.try_write() else { return false };
+        // A disconnected worker can stay away indefinitely. The next hub asks what it holds when it dials back.
+        if self
+            .sessions
+            .lock()
+            .live
+            .values()
+            .any(|session| session.has_prompt_to_deliver() && !self.is_disconnected(&session.workspace_id))
+        {
+            return false;
+        }
+        *closed = true;
+        true
+    }
+
+    /// Hold while recording a prompt and again while handing it over. Between the two, the session's list of
+    /// prompts waiting for delivery keeps the hub from restarting.
+    pub(crate) async fn prompt_guard(&self) -> Result<tokio::sync::RwLockReadGuard<'_, bool>, ApiError> {
+        let closed = self.prompts_closed.read().await;
+        if *closed { Err(shutting_down()) } else { Ok(closed) }
     }
 
     pub(crate) fn restarting(&self) -> bool {

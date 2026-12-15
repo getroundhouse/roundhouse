@@ -140,6 +140,7 @@ impl Hub {
             feed: Feed::new(),
             shutdown: Notify::new(),
             shutting_down: AtomicBool::new(false),
+            prompts_closed: tokio::sync::RwLock::new(false),
             restarting: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             clients: AtomicU32::new(0),

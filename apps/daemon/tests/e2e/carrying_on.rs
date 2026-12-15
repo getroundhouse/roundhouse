@@ -256,24 +256,27 @@ fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
     support::branches_once(&client, &workspace.id, "the next hub to hear of the branch", on(next_thing));
 }
 
-/// The restart waits, so it can't interrupt a setup that the next hub would only find failed.
 #[test]
-fn a_restart_waits_for_a_setup_script_to_finish() {
+fn a_restart_waits_for_setup_and_the_worker_gets_a_prompt_sent_meanwhile_once() {
     let mut daemon = TestDaemon::start();
     let setting_up = Gate::new(&daemon, "setting-up");
     // A literal string, which takes the backslashes of a path on Windows as they are, and on one line, since git there
     // can check a file out with a carriage return at the end of each.
     commit_settings(&daemon, &format!("[scripts]\nsetup = '''{}; touch ready.txt'''\n", setting_up.shell_wait()));
     let client = daemon.client();
-    let (workspace, _) = daemon.workspace(&client);
+    let (workspace, session) = daemon.workspace(&client);
     wait_until("the setup to start", || client.hub_status().unwrap().running_setups == 1);
-    drop(client);
 
-    // Asking says it's still finishing, rather than waiting for the setup.
-    restart_then(&mut daemon, Restart::Finishing, || setting_up.open());
+    restart_then(&mut daemon, Restart::Finishing, || {
+        client.session_prompt(&session.id, "say:ready", None).unwrap();
+        setting_up.open();
+    });
     assert!(PathBuf::from(workspace.path.clone().unwrap()).join("ready.txt").exists(), "it went once setup was done");
     daemon.start_hub();
-    assert_eq!(wait_for_setup(&daemon.client(), &workspace.id), SetupStatus::Succeeded);
+    let next = daemon.client();
+    assert_eq!(wait_for_setup(&next, &workspace.id), SetupStatus::Succeeded);
+    let events = wait_for_turn_end(&next, &session.id, 1);
+    assert_one_agent_said_it_all_once(&events, "ready");
 }
 
 /// `roundhouse hub stop` says it stops the agents, so it does, rather than leave them running with no hub.

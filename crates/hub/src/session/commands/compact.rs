@@ -101,16 +101,16 @@ impl LiveSession {
             unable = unable_to_compact(state);
             unable.map(Unable::error)
         };
-        let recorded = self.record_unless(Origin::Hub, asked, None, refused).await;
-        match (recorded, unable) {
-            (Ok((event, duplicate)), _) => Ok(Asked::Recorded { seq: event.seq, duplicate }),
-            (Err(_), Some(why)) => {
-                let Some(client_msg_id) = client_msg_id else { return Ok(Asked::Unable(why)) };
-                let id = self.id.clone();
-                let sent = hub.blocking(move |store| store.sent_at(&id, &client_msg_id)).await?;
-                Ok(sent.map_or(Asked::Unable(why), |seq| Asked::Recorded { seq, duplicate: true }))
-            }
-            (Err(e), None) => Err(e),
+        let recorded = match hub.prompt_guard().await {
+            Ok(_guard) => self.record_unless(Origin::Hub, asked, None, refused).await,
+            Err(e) => Err(e),
+        };
+        match recorded {
+            Ok((event, duplicate)) => Ok(Asked::Recorded { seq: event.seq, duplicate }),
+            Err(e) => match self.sent_before(hub, client_msg_id).await? {
+                Some(seq) => Ok(Asked::Recorded { seq, duplicate: true }),
+                None => unable.map(Asked::Unable).ok_or(e),
+            },
         }
     }
 

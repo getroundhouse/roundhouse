@@ -126,6 +126,7 @@ pub struct Hub {
     pub(super) started_at_ms: i64,
     pub(crate) shutdown: Notify,
     pub(super) shutting_down: AtomicBool,
+    pub(super) prompts_closed: tokio::sync::RwLock<bool>,
     /// Asked to restart, which leaves its workers running for the next hub, rather than to stop.
     pub(super) restarting: AtomicBool,
     /// Asked to stop, which stops its workers and their agents, even once it was asked to restart.
