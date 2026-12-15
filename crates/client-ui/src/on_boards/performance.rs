@@ -1,15 +1,15 @@
 use std::time::{Duration, Instant};
 
 use client_core::diagnostics::{Completed, Path, Pending};
-use gpui_kit::FrameSample;
+use gpui_kit::{AnyView, App, FrameSample, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
 use look::on_boards::Undecided;
 
+use crate::performance;
 use crate::performance::card::View;
 use crate::performance::history::{COLUMNS, Plot};
 use crate::performance::metrics::{Reading, Snapshot};
 pub use crate::performance::popover::StatsArea;
 use crate::performance::usage::Usage;
-use crate::performance::{self};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StatsTime {
@@ -23,8 +23,44 @@ pub fn performance_setting() -> Undecided {
 
 pub fn performance_stats(area: StatsArea, time: StatsTime) -> Undecided {
     Undecided::new(move |window, cx| {
-        let view = View::new(area, example(), (time == StatsTime::Paused).then_some(SELECTED), cx);
+        let view = View::new(area, example(Path::DirectV4), (time == StatsTime::Paused).then_some(SELECTED), cx);
         performance::popover::draw(&view, window, cx)
+    })
+}
+
+#[derive(Clone, Copy)]
+pub enum RelayUse {
+    Backup,
+    Active,
+}
+
+const RELAY_HOST: &str = "euc1.relay.getroundhouse.dev";
+
+pub fn network_relay(usage: RelayUse, expanded: bool) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let path = match usage {
+            RelayUse::Backup => Path::DirectV4,
+            RelayUse::Active => Path::Relay,
+        };
+        let view = View::new(StatsArea::Network, example(path), None, cx);
+        if expanded {
+            view.toggle_relay(cx);
+        }
+        performance::popover::draw(&view, window, cx)
+    })
+}
+
+type ShowTip = fn(&'static str, Option<&'static str>, &mut Window, &mut App) -> AnyView;
+
+pub fn relay_hover(usage: RelayUse, show: ShowTip) -> Undecided {
+    Undecided::new(move |window, cx| {
+        // Just below the code in the first line of the desktop card.
+        let left = match usage {
+            RelayUse::Backup => px(200.0),
+            RelayUse::Active => px(80.0),
+        };
+        let tip = div().absolute().top(px(55.0)).left(left).child(show(RELAY_HOST, None, window, cx));
+        div().relative().child(network_relay(usage, false)).child(tip).into_any_element()
     })
 }
 
@@ -46,13 +82,14 @@ const REQUEST_MS: [u16; 50] = [
     22, 0, 30, 52, 27, 19, 41, 34, 0, 42, 31, 20, 28, 56, 86, 34, 24, 0, 27, 18, 0, 0, 32, 23, 30, 34, 52, 42, 78, 186,
     112, 68, 42, 30, 29, 34, 0, 0, 21, 28, 35, 45, 0, 52, 28, 0, 43, 35, 18, 23,
 ];
-fn example() -> Snapshot {
+fn example(path: Path) -> Snapshot {
     let ms = Duration::from_millis;
     let readings = (0..usize::from(COLUMNS))
         .map(|i| {
             let (count, oldest) = if i == SELECTED { (7, 186) } else { (3, 124) };
             Some(Reading {
-                path: Some(Path::DirectV4),
+                path: Some(path),
+                relay: Some(RELAY_HOST.into()),
                 rtt: Some(ms(RTT_MS[i].into())),
                 down: Some(f32::from(DOWN_KB[i]) * 1000.0),
                 up: Some(f32::from(UP_KB[i]) * 1000.0),

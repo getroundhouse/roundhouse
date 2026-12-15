@@ -18,9 +18,11 @@ pub enum Path {
     Relay,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Network {
     pub path: Option<Path>,
+    /// The host and any nonstandard port of an open relay path to this hub, even when the selected path is direct.
+    pub relay: Option<Arc<str>>,
     pub rtt: Option<Duration>,
     /// The whole connection, including traffic on paths which have since closed.
     pub received: u64,

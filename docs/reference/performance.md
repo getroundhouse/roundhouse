@@ -75,6 +75,7 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 
 - The graphs keep each reading in its 100 ms interval as the window redraws. A missed interval or an unavailable reading leaves a gap.
 - The route and **RTT** come from the selected path to the hub. **Variation** averages the absolute difference between consecutive RTT samples on the same route. Reading the connection sends no probes.
+- **Relay** shows the region of an open relay path to this hub, or the hostname for a custom relay. Beside **Direct**, it identifies a backup. When the row starts with **Relay**, traffic goes through it. Tap **Relay** on iPhone or hover on desktop to see the full hostname. Pausing keeps the relay from the selected sample.
 - **Download** and **Upload** use the change in the connection's byte counters divided by elapsed time, including transport overhead. **TX loss** compares packets declared lost with packets sent during the sample window. Loss can be reported later than transmission. A reconnect starts new counters. **Reconnects** counts connections that caught up after the first while watching this hub.
 
 #### Requests

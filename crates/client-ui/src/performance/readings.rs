@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use client_core::diagnostics::Path;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Hsla, ParentElement as _, Styled as _, Window, div, px};
 use look::{Lined as _, RowSize, Space, Type, Typeset as _, Width};
@@ -9,6 +8,7 @@ use super::card::View;
 use super::charts::{Series, chart, ink, scroll_input, sparkline, times};
 use super::history::ms;
 use super::popover::StatsArea;
+use super::route;
 
 pub(super) fn panel(view: &View, window: &Window, cx: &App) -> Div {
     let readings = match view.area {
@@ -44,16 +44,6 @@ fn column(name: &'static str, text: Option<String>, ink: Hsla, window: &Window) 
     v_flex().child(name).child(div().typeset(Type::Body, window).emphasis().text_color(ink).child(show(text)))
 }
 
-fn route(path: Option<Path>) -> &'static str {
-    match path {
-        Some(Path::DirectV4) => "Direct · IPv4",
-        Some(Path::DirectV6) => "Direct · IPv6",
-        Some(Path::Loopback) => "Loopback",
-        Some(Path::Relay) => "Relay",
-        None => "—",
-    }
-}
-
 fn duration(d: Duration) -> String {
     if d.as_secs() > 0 {
         format!("{:.1} s", d.as_secs_f64())
@@ -82,7 +72,7 @@ fn overview(view: &View, window: &Window, cx: &App) -> Div {
     let p95 = plot.p95.map(|d| format!("{} p95", duration(d)));
     let rows = [
         (StatsArea::Frames, missed, Series::Frames, fps),
-        (StatsArea::Network, route(net.path).to_owned(), Series::Latency, rtt),
+        (StatsArea::Network, route::name(net.path).to_owned(), Series::Latency, rtt),
         (StatsArea::Requests, format!("{} pending", net.pending.count), Series::Requests, p95),
     ];
     let overview = v_flex().gap(Space::XSmall).children(rows.into_iter().enumerate().map(
@@ -180,19 +170,14 @@ fn traffic(view: &View, window: &Window, cx: &App) -> Div {
 fn network(view: &View, window: &Window, cx: &App) -> Div {
     let plot = &view.plot;
     let net = plot.reading(view.selected);
-    let route = h_flex().justify_between().child(route(net.path)).child(value(
-        "Reconnects",
-        Some(plot.reconnects.to_string()),
-        cx,
-    ));
     let latency = h_flex()
         .justify_between()
         .child(reading("RTT", net.rtt.map(duration), window, cx))
         .child(reading("Variation", plot.variation.map(duration), window, cx))
         .child(reading("TX loss", plot.loss.map(|n| format!("{n:.1}%")), window, cx));
     v_flex()
-        .gap(Space::Small)
-        .child(route)
+        .gap(Space::XSmall)
+        .child(route::line(view, &net, window, cx))
         .child(latency)
         .child(chart(Series::Latency, view))
         .child(traffic(view, window, cx))

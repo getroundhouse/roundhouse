@@ -124,6 +124,7 @@ fn tapping_the_paired_hubs_rtt_pauses_performance_stats_and_dragging_keeps_the_p
     phone.tap("show-performance-stats");
     phone.tap("Network");
     assert!(phone.has_control("Pause"));
+    assert!(!phone.has("network-relay"));
 
     let at = phone.bounds("performance-chart").center();
     phone.touch(TouchPhase::Started, at);

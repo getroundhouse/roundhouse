@@ -1,20 +1,22 @@
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use client_core::diagnostics::{Completed, Network, Path, Pending};
 
 use super::history::{COLUMNS, Plot, SPAN};
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Reading {
     pub(crate) path: Option<Path>,
+    pub(crate) relay: Option<Arc<str>>,
     pub(crate) rtt: Option<Duration>,
     pub(crate) down: Option<f32>,
     pub(crate) up: Option<f32>,
     pub(crate) pending: Pending,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct Sample {
     pub(super) at: Instant,
     pub(super) round: u64,
@@ -76,12 +78,13 @@ impl History {
             let before = previous.replace(sample);
             let Some(i) = column(now, *start) else { continue };
             let mut reading = Reading { pending: sample.pending, ..Reading::default() };
-            if let Some(net) = sample.network {
+            if let Some(net) = &sample.network {
+                reading.relay.clone_from(&net.relay);
                 reading.path = net.path;
                 reading.rtt = net.rtt;
                 // A reconnect starts new counters. A path switch keeps counters but starts a new RTT series.
                 if let Some(last) = before.filter(|s| s.round == sample.round)
-                    && let Some(old) = last.network
+                    && let Some(old) = &last.network
                     && let Some(elapsed) =
                         sample.at.checked_duration_since(last.at).filter(|d| !d.is_zero() && *d <= SPAN)
                 {
@@ -149,7 +152,7 @@ impl Snapshot {
 
     pub(super) fn reading(&self, selected: Option<usize>) -> Reading {
         let end = selected.unwrap_or(self.readings.len() - 1);
-        self.readings[..=end].iter().rev().flatten().next().copied().unwrap_or_default()
+        self.readings[..=end].iter().rev().flatten().next().cloned().unwrap_or_default()
     }
 }
 
@@ -171,14 +174,15 @@ mod tests {
         for i in 0..=49 {
             let at = start + ms(i * 101);
             network.received = i * 101;
-            let next = history.push(Sample { at, round: 1, network: Some(network), pending: Pending::default() });
+            let next =
+                history.push(Sample { at, round: 1, network: Some(network.clone()), pending: Pending::default() });
             assert_eq!(next, start + ms((i + 1) * 100));
         }
 
         for offset in 0..100 {
             let plot = history.snapshot(frames(), &[], start + ms(49 * 101 + offset));
             for (i, reading) in plot.readings[1..49].iter().enumerate() {
-                let reading = reading.unwrap_or_else(|| panic!("gap at column {} after {offset} ms", i + 1));
+                let reading = reading.as_ref().unwrap_or_else(|| panic!("gap at column {} after {offset} ms", i + 1));
                 assert_eq!(reading.rtt, network.rtt);
                 assert_eq!(reading.down.map(f32::round), Some(1000.0));
             }
@@ -190,10 +194,17 @@ mod tests {
         let mut history = History::default();
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let mut net =
-            Network { path: Some(Path::DirectV4), rtt: Some(ms(25)), received: 600, sent: 200, packets: 50, lost: 3 };
-        let mut sample = Sample { at: start, round: 2, network: Some(net), pending: Pending::default() };
-        history.push(sample);
+        let mut net = Network {
+            path: Some(Path::DirectV4),
+            relay: Some("first.example".into()),
+            rtt: Some(ms(25)),
+            received: 600,
+            sent: 200,
+            packets: 50,
+            lost: 3,
+        };
+        let mut sample = Sample { at: start, round: 2, network: Some(net.clone()), pending: Pending::default() };
+        history.push(sample.clone());
         net.received += 1200;
         net.sent += 300;
         net.packets += 100;
@@ -201,7 +212,7 @@ mod tests {
         net.rtt = Some(ms(31));
         sample.network = Some(net);
         sample.at += ms(250);
-        let deadline = history.push(sample);
+        let deadline = history.push(sample.clone());
         assert_eq!(deadline, start + ms(300));
         let plot = history.snapshot(frames(), &[], sample.at);
         assert!(plot.readings[48].is_none());
@@ -213,13 +224,21 @@ mod tests {
 
         sample.at += ms(100);
         sample.network = None;
-        history.push(sample);
+        history.push(sample.clone());
         sample.at += ms(100);
         sample.round += 1;
-        sample.network = Some(Network { path: Some(Path::Relay), rtt: Some(ms(90)), ..Network::default() });
-        history.push(sample);
+        sample.network = Some(Network {
+            path: Some(Path::Relay),
+            relay: Some("second.example".into()),
+            rtt: Some(ms(90)),
+            ..Network::default()
+        });
+        history.push(sample.clone());
         let plot = history.snapshot(frames(), &[], sample.at);
         assert_eq!(plot.reconnects, 1);
+        assert_eq!(plot.reading(None).relay.as_deref(), Some("second.example"));
+        assert_eq!(plot.reading(Some(48)).relay, None);
+        assert_eq!(plot.reading(Some(47)).relay.as_deref(), Some("first.example"));
         assert_eq!(plot.reading(None).down, None);
         assert_eq!(plot.reading(Some(48)).path, None);
         assert_eq!(plot.reading(Some(48)).rtt, None);
