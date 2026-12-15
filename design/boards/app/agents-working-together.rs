@@ -125,6 +125,57 @@ fn calls(width: u16) -> Part {
     ])
 }
 
+fn changes(width: u16) -> Part {
+    cases().id("changes").of([
+        labelled(
+            "Renaming a workspace",
+            chat(width).of([frame(
+                "rename-workspace",
+                transcript::call_line("rename-workspace", Lucide::AppWindow, "Renamed")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser errors").doing(Signal::Working, Work::NoPr))
+                    .action(transcript::open_button("open-renamed-workspace")),
+            )]),
+        ),
+        labelled(
+            "Renaming a chat",
+            chat(width).of([frame(
+                "rename-chat",
+                transcript::call_line("rename-chat", Lucide::MessagesSquare, "Renamed")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
+                    .action(transcript::open_button("open-renamed-chat")),
+            )]),
+        ),
+        labelled(
+            "Changing a chat’s model, effort and mode",
+            chat(width).of([frame(
+                "change-chat",
+                transcript::call_line("change-chat", Lucide::MessagesSquare, "Changed")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
+                    .summary("gpt-5.5 · high · plan")
+                    .action(transcript::open_button("open-changed-chat")),
+            )]),
+        ),
+        labelled(
+            "Reopening a chat",
+            chat(width).of([frame(
+                "reopen-chat",
+                transcript::call_line("reopen-chat", Lucide::MessagesSquare, "Reopened")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
+                    .action(transcript::open_button("open-reopened-chat")),
+            )]),
+        ),
+        labelled(
+            "Restoring a workspace while setup runs",
+            chat(width).of([frame(
+                "restore-workspace",
+                transcript::call_line("restore-workspace", Lucide::AppWindow, "Restored")
+                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser errors").doing(Signal::SettingUp, Work::NoPr))
+                    .action(transcript::open_button("open-restored-workspace")),
+            )]),
+        ),
+    ])
+}
+
 // An agent's reply, as the transcript sets a paragraph of one.
 fn reply(words: &str) -> Part {
     text(words).typeset(Type::Body).ink(Color::text())
@@ -491,6 +542,10 @@ fn calls_on_a_phone(_: Combination, _: Width) -> Part {
     calls(362)
 }
 
+fn changes_on_a_phone(_: Combination, _: Width) -> Part {
+    changes(362)
+}
+
 fn what_the_hub_tells_on_a_phone(_: Combination, _: Width) -> Part {
     what_the_hub_tells(362)
 }
@@ -519,6 +574,12 @@ pub fn agents_working_together() -> Board {
                         "Its icon says what it acts on: a window for a workspace, two speech bubbles for a chat and a bell for following, which the app doesn't use yet. The chip has the sidebar's mark, so a failure turns its centre red and a workspace's takes its pull request's colour. Working moves, so here it looks like waiting. As O2, O4 and O9 decided.",
                     )
                     .of([and_on_a_phone(calls(776), phone(calls_on_a_phone))]),
+                    explained(
+                        "Changing a workspace or chat",
+                        "The chip shows the current title. Changing only the title says Renamed. Changing any settings says Changed and shows just the settings requested, in the order model, effort, mode.",
+                    )
+                    .id("controls")
+                    .of([and_on_a_phone(changes(776), phone(changes_on_a_phone))]),
                     explained(
                         "On a phone, a line keeps to its column",
                         "Its Open is only its arrow and its chip gives way, as O7 decided, and what follows what it names goes on the rows under it, as O8 decided.",
