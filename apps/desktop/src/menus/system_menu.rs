@@ -70,10 +70,18 @@ pub(super) fn menus(system: System, says: Says) -> Vec<Menu> {
     let developer = Menu::new("Developer").items([MenuItem::action(stats, TogglePerformanceStats)]);
     match system {
         System::Mac => {
-            vec![app_menu(), file_menu(system, says), edit_menu(), view_menu(system, says), developer, window_menu()]
+            vec![
+                app_menu(),
+                file_menu(system, says),
+                edit_menu(),
+                view_menu(system, says),
+                developer,
+                window_menu(),
+                help_menu(system),
+            ]
         }
         System::Windows | System::Linux => {
-            vec![file_menu(system, says), edit_menu(), view_menu(system, says), developer, help_menu()]
+            vec![file_menu(system, says), edit_menu(), view_menu(system, says), developer, help_menu(system)]
         }
     }
 }
@@ -197,12 +205,17 @@ fn window_menu() -> Menu {
     ])
 }
 
-fn help_menu() -> Menu {
-    Menu::new("Help").items([
-        MenuItem::action("Check for Updates…", CheckForUpdates),
-        MenuItem::separator(),
-        MenuItem::action("About Roundhouse", About),
-    ])
+fn help_menu(system: System) -> Menu {
+    let mut items = vec![MenuItem::action("Keyboard Shortcuts…", crate::KeyboardShortcuts)];
+    if system != System::Mac {
+        items.extend([
+            MenuItem::separator(),
+            MenuItem::action("Check for Updates…", CheckForUpdates),
+            MenuItem::separator(),
+            MenuItem::action("About Roundhouse", About),
+        ]);
+    }
+    Menu::new("Help").items(items)
 }
 
 fn about(build_version: &str, cx: &mut App) {

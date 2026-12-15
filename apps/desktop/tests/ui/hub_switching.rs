@@ -120,3 +120,30 @@ fn performance_stats_keep_the_tab_and_position_but_release_the_paused_sample_whe
     choose(&mut ui, "Developer", "Show Performance Stats");
     assert!(ui.has(("overview-row", 1_usize)));
 }
+
+#[gpui_kit::test]
+fn the_palette_offers_cycling_and_other_hubs_by_name_including_after_the_tenth(cx: &mut TestAppContext) {
+    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (_dir, source) = direct_source(&hub);
+    save_hubs(
+        &source.paths.data_dir,
+        &[STUDIO, "Den", "Loft", "Lab", "Attic", "Desk", "Office", "Shed", "Hall", "Barn"],
+    );
+    let mut ui = Ui::open_on_source(cx, source);
+    ui.wait("the composer", |ui| ui.has(look::Region::Composer.id()));
+    ui.press("secondary-k");
+    ui.input("> hub");
+    let rows = ui.labels_in("command-palette");
+    for name in ["Next hub", "Previous hub", STUDIO] {
+        assert!(rows.iter().any(|r| r == name), "{rows:?}");
+    }
+    assert!(!rows.iter().any(|r| r == THIS_MACHINE));
+    ui.press("enter");
+    ui.wait("next hub", |ui| ui.labels_in("hub-switcher").iter().any(|s| s.starts_with("Switch hub: Studio")));
+    switch(&mut ui, "1", THIS_MACHINE);
+    ui.wait("the local composer", |ui| ui.has(look::Region::Composer.id()));
+    ui.press("secondary-k");
+    ui.input("> barn");
+    ui.press("enter");
+    ui.wait("the eleventh hub", |ui| ui.labels_in("hub-switcher").iter().any(|s| s.starts_with("Switch hub: Barn")));
+}

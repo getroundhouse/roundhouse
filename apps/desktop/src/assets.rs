@@ -13,6 +13,7 @@ gpui_kit::assets::icon_assets!(
         CodeXml,
         Columns2,
         House,
+        Image,
         Keyboard,
         KeyRound,
         Laptop,

@@ -2,6 +2,8 @@
 
 The app's keyboard shortcuts. They're written as a Mac's. On Windows and Linux, `Ctrl` takes the place of `Cmd`, so `Cmd-N` is `Ctrl-N` there.
 
+Choose **Keyboard shortcuts…** in Help from the sidebar or menu bar, or type `shortcuts` in the [palette](../guides/search.md). Search by action or key, such as `prompt` or `Cmd-F`. Results are grouped by where the shortcut works. Press Escape to close the list.
+
 ## Hubs
 
 Use `Ctrl` on a Mac and `Alt` on Windows and Linux. In a terminal these keys go to its program.

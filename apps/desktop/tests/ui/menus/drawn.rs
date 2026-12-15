@@ -170,3 +170,13 @@ fn a_click_anywhere_else_closes_the_menus(cx: &mut TestAppContext) {
 
     assert!(!open(&mut ui));
 }
+
+#[gpui_kit::test]
+fn help_opens_the_shortcut_reference_and_leaves_the_search_field_focused(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = with_a_repository_on_a_hub(cx);
+    choose(&mut ui, "Help", "Keyboard Shortcuts…");
+    ui.wait("shortcut reference", |ui| ui.has("keyboard-shortcuts"));
+    ui.input("next hub");
+    let labels = ui.labels_in("keyboard-shortcuts");
+    assert!(labels.iter().any(|label| label.starts_with("Next hub, Alt+Backtick")), "{labels:?}");
+}

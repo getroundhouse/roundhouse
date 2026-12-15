@@ -25,11 +25,13 @@ pub(super) fn nav(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> 
         .child(
             item("create", IconName::Plus, "Create", window, cx)
                 .off(!can_create)
+                .tooltip_with_action("New workspace", &crate::NewWorkspace)
                 .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
         )
         .child(
             item("search", IconName::Search, "Search", window, cx)
                 .off(!app.is_connected())
+                .tooltip_with_action("Search transcripts", &crate::SearchTranscripts)
                 .on_click(cx.listener(|t, _, window, cx| t.open_palette(true, window, cx))),
         )
 }

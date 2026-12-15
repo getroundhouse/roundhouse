@@ -124,6 +124,7 @@ actions!(
         ToggleMenus,
         TogglePerformanceStats,
         OpenPalette,
+        KeyboardShortcuts,
         ExpandPalette,
         LeavePalette,
         SearchTranscripts,

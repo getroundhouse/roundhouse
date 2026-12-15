@@ -12,6 +12,8 @@ Matching active workspaces come first. Within each set, an exact workspace name,
 
 Use the arrow keys to select a result. The footer tells you what Enter will do. Start with `>` to see only commands available where you are. Choose **Settings…** to open Settings.
 
+Type `> hub` to cycle through hubs or choose another hub by name. The key beside a command runs it directly next time. Choose **Keyboard shortcuts…** to [look up a shortcut](../reference/keys.md) without running a command.
+
 ## Read an archived workspace
 
 Choose an archived workspace in the palette to read it. Its history is read-only, and the workspace stays archived. You can find text with `Cmd-F` and copy what you need.

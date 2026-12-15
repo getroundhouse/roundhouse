@@ -16,12 +16,14 @@ pub(super) fn help() -> impl IntoElement {
     faint_button("help", Lucide::CircleQuestionMark, "Help").tooltip("Help").menu(
         Anchor::BottomRight,
         |menu: look::Menu, _: &mut Window, _| {
+            let shortcuts =
+                look::menu_row("Keyboard shortcuts…").icon(Lucide::Keyboard).on_choose(crate::app::open_shortcuts);
             let check = look::menu_row("Check for Updates")
                 .icon(Lucide::RefreshCw)
                 .on_choose(|_, cx| crate::updates::check_now(cx));
             let changelog =
                 look::menu_row("Changelog").icon(Lucide::ScrollText).on_choose(|_, cx| cx.open_url(CHANGELOG));
-            menu.row(check).row(changelog)
+            menu.row(shortcuts).separator().row(check).row(changelog)
         },
     )
 }

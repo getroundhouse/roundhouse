@@ -18,6 +18,16 @@ pub trait Tooltipped: StatefulInteractiveElement + Sized {
         }
     }
 
+    /// The key is resolved where the pointer rests, so the tooltip follows changes in focus.
+    #[must_use]
+    fn says_with_action(self, words: SharedString, action: Box<dyn gpui_kit::Action>, window: &Window) -> Self {
+        match Input::of(window) {
+            Input::Pointer => self
+                .tooltip(move |window, cx| Tooltip::new(words.clone()).action(action.as_ref(), None).build(window, cx)),
+            Input::Touch => self,
+        }
+    }
+
     /// Shows `preview` in a tooltip the pointer can move onto. Under touch it shows none, as with [`Tooltipped::says`].
     #[must_use]
     fn previews(self, preview: impl Fn(&mut Window, &mut App) -> AnyView + 'static, window: &Window) -> Self {
