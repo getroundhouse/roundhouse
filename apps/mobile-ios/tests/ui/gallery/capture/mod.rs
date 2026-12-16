@@ -12,9 +12,8 @@ use dictation::{DoesntRunHere, empty_model};
 use fetching::serving::{Reply, serve};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, Bounds, Edges, ElementId, Entity, GestureTuning, HeadlessAppContext, InputEvent as _, Pixels,
-    PlatformTextSystem, Point, SharedString, TouchEvent, TouchId, TouchPhase, WindowBounds, WindowOptions, point, px,
-    size,
+    AnyWindowHandle, Bounds, Edges, ElementId, Entity, HeadlessAppContext, PlatformTextSystem, SharedString,
+    WindowBounds, WindowOptions, point, px, size,
 };
 use image::RgbaImage;
 use mobile::{MemoryVault, MobileApp, PairedHubs, Vault as _};
@@ -26,7 +25,7 @@ use test_hub::TestHub;
 
 use super::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
-mod paste;
+mod pressing;
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -173,8 +172,8 @@ impl Phone {
                 self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
             }
             Step::WaitFor(id) => self.wait_for(&id_of(id)),
-            Step::PasteScreenshot => self.paste_screenshot(),
-            Step::PressLong(id) => self.press_long(id_of(id), MENU),
+            Step::PasteScreenshot { caption } => self.paste_screenshot(caption),
+            Step::PressLong(id) => self.press_long(id_of(id)),
             Step::PressLongNumbered(name) => {
                 let first = move |window: &gpui_kit::Window| {
                     let ids = window.elements().into_iter().filter_map(|e| e.path().last().cloned());
@@ -184,7 +183,7 @@ impl Phone {
                     phone.cx.update_window(phone.handle, |_, window, _| first(window).is_some()).unwrap()
                 });
                 let found = self.cx.update_window(self.handle, |_, window, _| first(window).unwrap()).unwrap();
-                self.press_long(found, MENU);
+                self.press_long(found);
             }
             Step::TapStarting(part) => self.tap_starting(part),
             Step::Choose(label) => self.choose(label),
@@ -242,16 +241,6 @@ impl Phone {
         });
     }
 
-    fn press_long(&mut self, id: ElementId, wait_for: &'static str) {
-        self.wait_for(&id);
-        let at = self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds().center()).unwrap();
-        self.touch(TouchPhase::Started, at);
-        // The app's clock is the test's, which moves only when it's told to.
-        self.cx.advance_clock(GestureTuning::default().long_press_duration + Duration::from_millis(1));
-        self.wait_for(&id_of(wait_for));
-        self.touch(TouchPhase::Ended, at);
-    }
-
     fn tap_starting(&mut self, part: &'static str) {
         let first = |window: &gpui_kit::Window| {
             let ids = window.elements().into_iter().filter_map(|e| e.path().last().cloned());
@@ -279,13 +268,6 @@ impl Phone {
             .unwrap();
         let scope = menu.clone();
         self.cx.update_window(self.handle, |_, window, cx| window.within(scope).within(place).click(row, cx)).unwrap();
-    }
-
-    fn touch(&mut self, phase: TouchPhase, at: Point<Pixels>) {
-        let touch = TouchEvent { id: TouchId(1), phase, position: at, predicted_position: None, force: None };
-        self.cx
-            .update_window(self.handle, |_, window, cx| window.dispatch_event(touch.to_platform_input(), cx))
-            .unwrap();
     }
 
     /// Something drawn from what's still loading can't be tapped until it's there.
