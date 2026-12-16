@@ -51,8 +51,18 @@ mod tests {
         let told = instructions(None);
 
         assert!(told.contains("Use the `roundhouse` tools when available"), "{told}");
+        assert!(told.contains("set `follow` to `true`"), "{told}");
+        assert!(told.contains("Stop following when you no longer need updates"), "{told}");
         assert!(told.contains("Start the follow and end your turn"), "{told}");
         assert!(told.contains("Leave the follow to the main agent"), "{told}");
+    }
+
+    #[test]
+    fn agents_are_told_which_decisions_to_leave_to_the_person() {
+        let told = instructions(None);
+
+        assert!(told.contains("Bring decisions outside the task to the person"), "{told}");
+        assert!(told.contains("only if the person explicitly agreed to lose that work"), "{told}");
     }
 
     #[test]

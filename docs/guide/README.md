@@ -17,6 +17,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 ## Concepts
 
 - [Workspaces, projects and chats](concepts/workspaces.md): what each one is, and what it owns
+- [Agents working together](concepts/orchestration.md) in workspaces and chats
 - [Projects](concepts/projects.md) with one or more repositories
 - [The hub](concepts/the-hub.md): why agents keep working with the app closed
 - [Full access and plan mode](concepts/full-access-and-plan-mode.md): what an agent does without asking
