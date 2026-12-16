@@ -48,10 +48,13 @@ pub(super) async fn launch(
             stdout: Output::new(raw.stdout),
             stderr,
         };
-        let checked = match &options.login {
-            Some(login) => login_check::verify(&mut launched.stdin, &mut launched.stdout, login).await,
-            None => Ok(()),
-        };
+        let checked = login_check::initialize(
+            &mut launched.stdin,
+            &mut launched.stdout,
+            options.login.as_ref(),
+            options.questions.enabled(),
+        )
+        .await;
         let error = match checked {
             Ok(()) => return Ok(launched),
             Err(error) => error,

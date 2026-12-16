@@ -294,6 +294,7 @@ fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) ->
         settings: claude_defaults(),
         env: vec![],
         tools_token,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,

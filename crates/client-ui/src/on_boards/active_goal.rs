@@ -1,17 +1,14 @@
 //! How the desktop composer groups a running goal, the agent’s steps and queued prompts.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, Styled as _, Window, div};
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, ScrollHandle, Styled as _, Window, div};
 use look::on_boards::Undecided;
-use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
+use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
-use protocol::capability::turns::GoalStatus;
 
 use super::goal_questions::questions;
-use super::goals::OBJECTIVE;
-use crate::goals::Indicator;
-use crate::satin;
+use super::goals::{GoalView, goal_heading};
 
 #[derive(Clone, Copy)]
 pub enum TrayContents {
@@ -38,38 +35,19 @@ pub fn active_goal(beside: TrayContents) -> Undecided {
         }
         let mut sections = Vec::new();
         if !matches!(beside, NoGoal | Single) {
-            sections.push(heading(window, cx).into_any_element());
+            sections.push(goal_heading(GoalView::Active).into_any_element());
         }
         if !matches!(beside, Nothing | Questions | Queue | Single) {
             sections.extend(steps(matches!(beside, OpenSteps), window, cx));
         }
         if !matches!(beside, Nothing | Questions | Steps | Both) {
-            sections.push(queue(beside, window, cx).into_any_element());
+            sections.push(queue(beside, window, cx));
         }
         column.children(crate::composer_tray(sections, window, cx)).into_any_element()
     })
 }
 
-fn heading(window: &Window, cx: &App) -> Div {
-    let colors = look::colors(cx);
-    let active = Indicator::Status(GoalStatus::Active);
-    let pause = look::button("pause-goal", ButtonKind::Borderless, ControlSize::Small, "Pause").icon(IconName::Pause);
-    let icon = active.icon(IconSize::Regular, window, cx);
-    let slot = h_flex().flex_none().size(look::Size::Inline.width(window)).justify_center().child(icon);
-    let label =
-        div().typeset(Type::Detail, window).emphasis().child(satin::label(active.title(), satin::Finish::Copper, cx));
-    let row = h_flex().w_full().px(Space::Medium).py(Space::Small).gap(Space::Small).typeset(Type::Body, window);
-    let objective = div().min_w_0().flex_1().truncate().emphasis().child(OBJECTIVE);
-    row.bg(colors.inset)
-        .child(slot)
-        .child(label)
-        .child(objective)
-        .child(pause)
-        .child(Icon::new(IconName::ChevronUp).sized(IconSize::Small, window).text_color(colors.text_faint))
-}
-
-fn queue(beside: TrayContents, window: &Window, cx: &App) -> Div {
-    let colors = look::colors(cx);
+fn queue(beside: TrayContents, window: &Window, cx: &App) -> AnyElement {
     let first = if matches!(beside, TrayContents::OverPrompt) {
         "Update the guide with the new sidebar shortcuts."
     } else {
@@ -80,27 +58,13 @@ fn queue(beside: TrayContents, window: &Window, cx: &App) -> Div {
     let waiting = if single { &prompts[..1] } else { &prompts[..] };
     let lines = waiting.iter().enumerate().map(|(index, &prompt)| {
         let pointing = matches!(beside, TrayContents::OverPrompt) && index == 0;
-        prompt_row(prompt, index, pointing, window, cx)
+        prompt_row(prompt, index, pointing, window, cx).into_any_element()
     });
-    let icon = Icon::new(IconName::MessageSquare).sized(IconSize::Regular, window).text_color(colors.text_muted);
-    let label = h_flex()
-        .flex_none()
-        .gap(Space::Small)
-        .pl(Space::Small)
-        .h(ControlSize::Small.height(window) + Space::Small.size())
-        .child(h_flex().flex_none().w(look::Size::Inline.width(window)).justify_center().child(icon))
-        .child(div().flex_none().typeset(Type::Detail, window).text_color(colors.text_muted).child("Queued"));
-    h_flex()
-        .w_full()
-        .items_start()
-        .p(Space::XSmall)
-        .gap(Space::XSmall)
-        .child(label)
-        .child(v_flex().min_w_0().flex_1().children(lines))
+    crate::queued_prompts(lines, false, &ScrollHandle::new(), window, cx)
 }
 
 fn prompt_row(prompt: &'static str, index: usize, pointing: bool, window: &Window, cx: &App) -> Div {
-    let row = h_flex().w_full().gap(Space::Small).px(Space::Small).py(Space::XSmall).corners(look::Corner::Control);
+    let row = crate::queued_prompt_row();
     let text = div().min_w_0().flex_1().truncate().typeset(Type::Body, window).child(prompt);
     let mut buttons = h_flex().flex_none().gap(Space::XSmall);
     for (name, icon) in [("Edit", IconName::Pencil), ("Remove", IconName::Trash), ("Steer", IconName::ArrowUp)] {

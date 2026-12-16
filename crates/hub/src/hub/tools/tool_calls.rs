@@ -101,7 +101,8 @@ impl Hub {
                 let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
                 Ok(AskReply::Proposal(protocol::worker::ProposalRecord { proposal, revision: None }))
             }
-            Saved::Comment(_)
+            Saved::Question(_)
+            | Saved::Comment(_)
             | Saved::Unconfirmed(_)
             | Saved::ArchiveAfterTurn(_)
             | Saved::NeedsForce(_)

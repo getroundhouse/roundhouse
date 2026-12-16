@@ -6,6 +6,7 @@ use protocol::capability::asking::Question;
 use protocol::capability::calls::call::PatchChange;
 use protocol::event::{EventBody, LineMark, SessionEvent};
 
+use super::super::questions::question;
 use super::super::{Printer, about};
 use crate::run::short;
 
@@ -37,7 +38,7 @@ pub(super) fn requested(event: &SessionEvent, approval: &Approval, servers: &Too
     let session = &event.session_id;
     match approval.asks() {
         Asks::Questions { questions } => {
-            let mut lines: Vec<String> = questions.iter().flat_map(question).collect();
+            let mut lines: Vec<String> = questions.iter().flat_map(|q| question(q, None)).collect();
             let first = questions.first().map_or("", |question| question.text.as_str());
             lines.push(format!("  roundhouse answer {session} {approval_id} {first:?} <answer>"));
             lines
@@ -122,19 +123,6 @@ fn patched(change: &PatchChange, marked: impl Fn(&str, &str) -> Vec<String>) -> 
         }
         PatchChange::Unknown => vec!["  a change this build doesn't know".to_string()],
     }
-}
-
-fn question(question: &Question) -> Vec<String> {
-    let header = question.header.as_ref().map_or_default(|header| format!("{header}: "));
-    let mut lines = vec![format!("QUESTION: {header}{}", question.text)];
-    for (number, option) in (1..).zip(&question.options) {
-        let means = option.description.as_ref().map_or_default(|description| format!(": {description}"));
-        lines.push(format!("  {number}. {}{means}", option.label));
-    }
-    if question.several() {
-        lines.push("  (any number of these)".to_string());
-    }
-    lines
 }
 
 /// `questions` are the ones it asked, if this printed it asking.

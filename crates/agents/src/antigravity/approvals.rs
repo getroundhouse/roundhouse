@@ -108,9 +108,10 @@ async fn elicitation_requested(
     Ok(())
 }
 
-pub(super) async fn ask_plan(shared: &Shared, plan: String, file: Option<String>) {
+pub(super) async fn ask_plan(shared: &Shared, plan: String, file: String) {
     let id = ApprovalId::from(format!("agy-plan-{}", uuid::Uuid::new_v4()));
-    let request = Request { asks: Asks::Plan { plan, file }, suggested: Vec::new(), always: false, why: None };
+    let request =
+        Request { asks: Asks::Plan { plan, file: Some(file) }, suggested: Vec::new(), always: false, why: None };
     ask(shared, id, request, NativeRequest::Plan, None, None).await;
 }
 

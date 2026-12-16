@@ -38,7 +38,7 @@ fn standing(s: &ChatStanding) -> Value {
     result
 }
 
-pub(super) fn chat(c: &ChatRead) -> Value {
+pub(super) fn chat(c: &ChatRead, can_answer: bool) -> Value {
     let mut body = standing(&c.standing);
     body["workspace"] = json!(Link::Workspace(c.workspace.clone()).to_string());
     body["started_by"] = json!(starter(&c.started_by));
@@ -46,7 +46,7 @@ pub(super) fn chat(c: &ChatRead) -> Value {
         body["failure"] = failure(f);
     }
     if !c.waiting.is_empty() {
-        body["waiting_on"] = Value::Array(c.waiting.iter().map(approval).collect());
+        body["waiting_on"] = Value::Array(c.waiting.iter().map(|a| approval(a, can_answer)).collect());
     }
     if !c.proposals.is_empty() {
         body["pending_proposals"] = Value::Array(c.proposals.iter().map(proposals::pending).collect());
@@ -103,6 +103,9 @@ fn queued(q: &QueuedRead) -> Value {
         return event;
     }
     let mut item = json!({"queued_prompt_id":q.id,"from":sender(&q.from)});
+    if let protocol::prompt::PromptFrom::QuestionReply { question_id, .. } = &q.from {
+        item["question_id"] = json!(question_id);
+    }
     if q.compaction {
         item["kind"] = json!("compaction");
     } else {
@@ -136,8 +139,11 @@ fn failure(f: &FailureRead) -> Value {
     item
 }
 
-fn approval(a: &ApprovalRead) -> Value {
+fn approval(a: &ApprovalRead, can_answer: bool) -> Value {
     match a {
+        ApprovalRead::ChatQuestions { id, questions } => {
+            json!({"kind":"questions","question_id":id,"questions":questions, "can_answer":can_answer})
+        }
         ApprovalRead::Questions { id, questions } => {
             json!({"kind":"questions","question_id":id,"questions":questions})
         }

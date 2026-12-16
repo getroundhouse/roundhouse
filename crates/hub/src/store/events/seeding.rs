@@ -112,6 +112,7 @@ fn insert_one(
         raw: None,
     };
     let _ = note_subagents(tx, &event)?;
+    let _ = super::super::questions::record(tx, &event)?;
     clear_decision_draft(tx, session_id, body)?;
     let _ = clear_claims(tx, session_id, None, body)?;
     Ok(event)

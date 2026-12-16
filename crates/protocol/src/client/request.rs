@@ -15,8 +15,8 @@ use crate::attachment::Attachment;
 use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
-    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Project,
-    Proposal, Session, Terminal, Workspace, WorktreeFiles,
+    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion,
+    Project, Proposal, Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
@@ -296,6 +296,10 @@ pub trait Client {
     fn session_draft(request: drafts::SessionDraft) -> Session;
     #[call(stream = independent, retry = durable)]
     fn session_decision_draft(request: drafts::SessionDecisionDraft) -> Session;
+    #[call(stream = independent, retry = durable)]
+    fn chat_question_draft(request: drafts::ChatQuestionDraft) -> OpenQuestion;
+    #[call(stream = independent, retry = durable)]
+    fn chat_question_answer(request: drafts::ChatQuestionAnswers) -> ();
     #[call(stream = independent, retry = durable)]
     fn workspace_comment_draft(request: drafts::WorkspaceCommentDraft) -> Workspace;
     #[call(stream = independent, retry = durable)]

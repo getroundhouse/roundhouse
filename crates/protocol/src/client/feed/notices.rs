@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{
     Account, ConfiguredProvider, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, HubUpdate,
-    ModelList, NewWorkspaceDraft, Observation, ObservationKey, Project, Proposal, Record, RecordKey, ReplyHeard,
-    Repository, Rev, Session, Subagent, Terminal, ToolServer, Workspace,
+    ModelList, NewWorkspaceDraft, Observation, ObservationKey, OpenQuestion, Project, Proposal, Record, RecordKey,
+    ReplyHeard, Repository, Rev, Session, Subagent, Terminal, ToolServer, Workspace,
 };
 
 /// Carries the whole record and its revision, so a client only ever replaces its copy with a newer one.
@@ -33,6 +33,7 @@ pub enum HubNotice {
     /// A client keeps those of the sessions it's showing.
     Proposal(Proposal),
     /// A client keeps those of the sessions it's showing.
+    OpenQuestion(OpenQuestion),
     ReplyHeard(ReplyHeard),
     Provider(ConfiguredProvider),
     HubUpdate(HubUpdate),
@@ -102,6 +103,7 @@ impl TryFrom<HubNotice> for RecordNotice {
             HubNotice::Terminal(terminal) => Record::Terminal(terminal),
             HubNotice::ModelList(list) => Record::ModelList(list),
             HubNotice::Proposal(proposal) => Record::Proposal(proposal),
+            HubNotice::OpenQuestion(q) => Record::OpenQuestion(q),
             HubNotice::ReplyHeard(heard) => Record::ReplyHeard(heard),
             HubNotice::Provider(p) => Record::Provider(p),
             HubNotice::HubUpdate(update) => Record::HubUpdate(update),
@@ -134,6 +136,7 @@ impl From<Record> for HubNotice {
             Record::Terminal(terminal) => HubNotice::Terminal(terminal),
             Record::ModelList(list) => HubNotice::ModelList(list),
             Record::Proposal(proposal) => HubNotice::Proposal(proposal),
+            Record::OpenQuestion(q) => HubNotice::OpenQuestion(q),
             Record::ReplyHeard(heard) => HubNotice::ReplyHeard(heard),
             Record::Provider(p) => HubNotice::Provider(p),
             Record::HubUpdate(update) => HubNotice::HubUpdate(update),

@@ -30,7 +30,7 @@ Everything the app does today, on one page, with where to read more. What's desi
 - **Queue.** `Cmd-Enter` holds a prompt for when the agent finishes. The hub keeps the queue, so it sends with the app closed.
 - **Stop means stop.** Stopping the agent holds the queue until you say go. See [Steer or queue while it works](../guides/steer-or-queue.md).
 - **Repeated tool calls can share one line.** Calls with individual descriptions stay visible. Open a group to [inspect the calls](../guides/inspect-repeated-calls.md) one at a time.
-- **A question takes the composer's place.** You answer where you'd type, with a number key. See [Answer its questions](../guides/answer-its-questions.md).
+- **Answer in the chat.** You can send a message while you think about a question. See [Answer its questions](../guides/answer-its-questions.md).
 - **Say a prompt or a written answer rather than type it,** by holding Space, heard by a model on your computer. See [Dictate a prompt](../guides/dictate-a-prompt.md).
 
 ## Review and merge

@@ -80,6 +80,7 @@ impl Harness {
             settings,
             env: Vec::new(),
             tools_token: None,
+            chat_questions: false,
             login: None,
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,
@@ -147,6 +148,16 @@ impl Harness {
 
 pub(super) fn update(payload: &Value) -> Value {
     json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": payload}})
+}
+
+pub(super) fn plan_written(path: &Path, content: &str) -> Value {
+    update(&json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "plan-1", "name": "write_file", "status": "completed",
+        "args": {
+            "Path": path, "Content": content,
+            "ArtifactMetadata": {"UserFacing": true, "RequestFeedback": true, "Summary": "Plan"}
+        }
+    }))
 }
 
 pub(super) fn thought_chunk(text: &str) -> Value {

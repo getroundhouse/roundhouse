@@ -32,7 +32,7 @@ const LONG_SENTENCES: &[(&str, usize)] = &[
     ("docs/guide/reference/pull-request-states.md", 1),
     ("docs/guide/reference/settings.md", 7),
     ("docs/guide/reference/where-data-is-kept.md", 3),
-    ("docs/reference/antigravity-cli.md", 17),
+    ("docs/reference/antigravity-cli.md", 16),
     ("docs/reference/claude-cli.md", 3),
     ("docs/reference/codex-cli.md", 3),
     ("docs/reference/commands.md", 2),

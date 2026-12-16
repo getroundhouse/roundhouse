@@ -41,6 +41,7 @@ pub(crate) mod older;
 mod prompts;
 mod proposals;
 mod providers;
+mod questions;
 mod queue;
 mod reading;
 mod records;
@@ -113,5 +114,6 @@ use database::{
 };
 #[cfg(any(test, feature = "testing"))]
 pub use migrated::{give_a_migrated_database, migrated_for_memory};
+pub(crate) use questions::QuestionChange;
 
 mod devices;

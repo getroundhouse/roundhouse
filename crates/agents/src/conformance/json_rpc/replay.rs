@@ -17,6 +17,10 @@ impl<A: JsonRpcAgent> Binding for A {
         JsonRpc::of(self.dialect())
     }
 
+    fn scrub_launch(&self, args: &mut [String]) {
+        JsonRpcAgent::scrub_launch(self, args);
+    }
+
     async fn spawn(
         &self,
         launch: Launch<'_>,

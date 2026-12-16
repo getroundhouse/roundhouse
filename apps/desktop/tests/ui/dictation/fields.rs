@@ -91,6 +91,45 @@ fn a_dictated_answer_is_selected_kept_and_sent_with_its_last_words(cx: &mut Test
 }
 
 #[gpui_kit::test]
+fn dictating_on_a_chat_card_keeps_the_answer_separate_from_the_composer(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![crate::chat_questions::ask("branch")]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let engine = ready(&mut ui);
+    ui.wait("the question", |ui| ui.visible("write"));
+    ui.click("write");
+
+    hold_option_space(&mut ui);
+    say(&mut ui, &engine, "fix the test. / in hub");
+    hearing(&mut ui, "in");
+    let_go(&mut ui);
+
+    ui.wait("the complete answer to reach the hub", |_| {
+        hub.asked()
+            .last("chat_question_draft")
+            .is_some_and(|draft| draft["answers"][0]["typed"] == "Fix the test. In hub.")
+    });
+    assert_eq!(ui.composer_text(), "");
+}
+
+#[gpui_kit::test]
+fn the_last_live_words_stay_visible_below_a_multiline_answer(cx: &mut TestAppContext) {
+    let choices = ["Sidebar", "Home", "Tabs", "Header", "Search", "Files", "Queue"];
+    let (_hub, mut ui, _, _) = open_asking(cx, asking(vec![question("Where?", &choices, true)]));
+    let script =
+        "and keep the branch name readable even when the sidebar is narrow and several workspaces have pull requests";
+    let engine = ready_with(&mut ui, FakeEngine::new(&script.split_whitespace().collect::<Vec<_>>()));
+    ui.click("question-other");
+    ui.input("Only for open pull requests.\nUse the same colours.\nKeep the title visible.\n");
+    hold_option_space(&mut ui);
+    say(&mut ui, &engine, script);
+    ui.wait("the live answer to wrap", |ui| live(ui).is_some_and(|s| s.contains("workspaces")));
+    let words = ui.bounds(dictation_ui::LIVE_LINE);
+    let list = ui.bounds("question-options");
+    assert!(words.size.height > ui.bounds("question-text").size.height, "the live words should wrap");
+    assert!(words.bottom() <= list.bottom(), "live words {words:?} extend below the list {list:?}");
+}
+
+#[gpui_kit::test]
 fn cancelling_an_answer_restores_its_text_without_leaving_the_input(cx: &mut TestAppContext) {
     let (_fake, mut ui, _, _) = open_asking(cx, asking(vec![question("What next?", &["One", "Two"], false)]));
     let engine = ready(&mut ui);

@@ -5,7 +5,8 @@ use std::sync::Arc;
 use protocol::client::listed::{ProposalListing, ReferenceObservations, SessionRecords, WorkspaceObservations};
 use protocol::client::{HubNotice, ObservationNotice, RecordNotice};
 use protocol::model::{
-    Level, Observation, Proposal, ProposalId, Record, RecordKey, Records, ReplyHeard, Rev, SessionId, Subagent,
+    Level, Observation, OpenQuestion, Proposal, ProposalId, Record, RecordKey, Records, ReplyHeard, Rev, SessionId,
+    Subagent,
 };
 
 use super::by_revision::ByRevision;
@@ -21,6 +22,7 @@ pub struct HubRecords {
     pub(super) observations: ByRevision<Observation>,
     pub(super) subagents: BySession<Subagent>,
     pub(super) proposals: BySession<Proposal>,
+    pub(super) open_questions: BySession<OpenQuestion>,
     pub(super) replies_heard: BySession<ReplyHeard>,
     pub(super) taken: Taken,
     /// Made when a view next looks after a change.
@@ -91,6 +93,7 @@ impl HubRecords {
             // of them.
             Record::Subagent(subagent) => self.subagents.apply(subagent),
             Record::Proposal(proposal) => self.proposals.apply(proposal),
+            Record::OpenQuestion(q) => self.open_questions.apply(q),
             Record::ReplyHeard(heard) => self.replies_heard.apply(heard),
             listed @ (Record::Project(_)
             | Record::Provider(_)
@@ -122,6 +125,9 @@ impl HubRecords {
     pub(super) fn remove(&mut self, key: &RecordKey, rev: Rev) -> bool {
         match key {
             RecordKey::Subagent { session_id, subagent } => self.subagents.remove(session_id, subagent.clone(), rev),
+            RecordKey::OpenQuestion { session_id, question_id } => {
+                self.open_questions.remove(session_id, question_id.clone(), rev)
+            }
             RecordKey::ReplyHeard { session_id, message } => {
                 self.replies_heard.remove(session_id, message.clone(), rev)
             }
@@ -171,27 +177,30 @@ impl HubRecords {
             });
             Arc::new(ObservationsListed::of(held, workspaces_listed.collect()))
         });
-        Snapshot::new(
-            records.clone(),
-            observations.clone(),
-            self.subagents.listed(),
-            self.proposals.listed(),
-            self.replies_heard.listed(),
-            self.agents.clone(),
-            self.shown_proposals
+        Snapshot {
+            records: records.clone(),
+            observations: observations.clone(),
+            subagents: self.subagents.listed(),
+            proposals: self.proposals.listed(),
+            open_questions: self.open_questions.listed(),
+            replies_heard: self.replies_heard.listed(),
+            agents: self.agents.clone(),
+            proposal_listings: self
+                .shown_proposals
                 .get_or_init(|| {
                     Arc::new(
                         self.proposal_listings.held.iter().map(|(id, kept)| (id.clone(), kept.copy.clone())).collect(),
                     )
                 })
                 .clone(),
-        )
+        }
     }
 
     /// One more follower of `session`, whose records are kept while any follows it.
     pub(crate) fn want_session(&mut self, session: &SessionId) {
         self.subagents.want(session.clone());
         self.proposals.want(session.clone());
+        self.open_questions.want(session.clone());
         self.replies_heard.want(session.clone());
     }
 
@@ -202,11 +211,12 @@ impl HubRecords {
         let proposals = self.proposals.forget(session);
         let heard = self.replies_heard.forget(session);
         let observed = !self.subagents.follows(session) && self.let_go_of(&Level::Session { id: session.clone() });
-        heard || subagents || proposals || observed
+        self.open_questions.forget(session) || heard || subagents || proposals || observed
     }
 
     pub(crate) fn apply_session_list(&mut self, listed: SessionRecords) -> bool {
-        let SessionRecords { session_id, subagents, proposals, replies_heard, observations, rev } = listed;
+        let SessionRecords { session_id, subagents, proposals, open_questions, replies_heard, observations, rev } =
+            listed;
         let observed = self.subagents.follows(&session_id)
             && self.observations.apply_list(
                 &Level::Session { id: session_id.clone() },
@@ -219,7 +229,12 @@ impl HubRecords {
         }
         let subagents = self.subagents.apply_list(&session_id, subagents, rev);
         let proposals = self.proposals.apply_list(&session_id, proposals, rev);
-        self.replies_heard.apply_list(&session_id, replies_heard, rev) || subagents || proposals || observed
+        let questions = self.open_questions.apply_list(&session_id, open_questions, rev);
+        self.replies_heard.apply_list(&session_id, replies_heard, rev)
+            || questions
+            || subagents
+            || proposals
+            || observed
     }
 
     /// Lets go of the observations held only through `level`, since nothing tells the client of them once it stops
@@ -277,6 +292,7 @@ impl HubRecords {
         self.subagents.connected_again();
         self.proposals.connected_again();
         self.proposal_listings.connected_again(&mut self.taken);
+        self.open_questions.connected_again();
         self.replies_heard.connected_again();
     }
 

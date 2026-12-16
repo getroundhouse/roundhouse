@@ -47,6 +47,7 @@ pub(crate) enum Saved {
     FollowedChat(SessionId, FollowId),
     FollowedMessage(protocol::model::ClientMessageId, FollowId),
     Message(protocol::model::ClientMessageId),
+    Question(protocol::model::ApprovalId),
     Proposal(ProposalId),
     Follow(FollowId),
 }

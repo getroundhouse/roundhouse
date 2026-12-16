@@ -20,7 +20,7 @@ pub enum Response {
 #[derive(IntoElement)]
 pub struct TranscriptCard {
     pub icon: IconName,
-    pub title: &'static str,
+    pub title: SharedString,
     pub body: Div,
     pub response: Response,
 }
@@ -35,17 +35,17 @@ impl TranscriptCard {
     pub fn review(
         id: &'static str,
         mark: AnyElement,
-        title: &'static str,
+        title: impl Into<SharedString>,
         detail: impl Into<SharedString>,
         location: CardLocation,
     ) -> CardReview {
         let button = look::button(id, ButtonKind::Outlined, ControlSize::Regular, "Review").icon(location.arrow());
-        CardReview { mark, title, detail: detail.into(), button, actions: None }
+        CardReview { mark, title: title.into(), detail: detail.into(), button, actions: None }
     }
 
     pub(crate) fn with_mark(
         mark: AnyElement,
-        title: &'static str,
+        title: impl Into<SharedString>,
         body: Div,
         response: Response,
         end: Option<look::Button>,
@@ -54,7 +54,7 @@ impl TranscriptCard {
         let heading = h_flex()
             .gap(Space::Small)
             .child(mark)
-            .child(div().flex_1().min_w_0().typeset(Type::Heading, window).child(title))
+            .child(div().flex_1().min_w_0().typeset(Type::Heading, window).child(title.into()))
             .children(end);
         let card = look::transcript_card();
         match response {
@@ -79,7 +79,7 @@ impl RenderOnce for TranscriptCard {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardLocation {
     Above,
     Below,
@@ -154,8 +154,8 @@ impl CardLocation {
 #[derive(IntoElement)]
 #[must_use]
 pub struct CardReview {
-    mark: AnyElement,
-    title: &'static str,
+    pub(super) mark: AnyElement,
+    pub(super) title: SharedString,
     detail: SharedString,
     button: look::Button,
     actions: Option<Div>,
@@ -169,7 +169,7 @@ impl CardReview {
         button: look::Button,
         actions: Div,
     ) -> Self {
-        Self { mark, title, detail, button, actions: Some(actions) }
+        Self { mark, title: title.into(), detail, button, actions: Some(actions) }
     }
 
     pub fn in_card(self) -> look::Card {

@@ -237,17 +237,21 @@ fn a_branch_keeps_its_form_in_what_a_hub_and_its_worker_send() {
 }
 
 #[test]
-fn the_worker_relays_mcp_without_interpreting_the_tool_name() {
+fn the_worker_relays_the_original_mcp_request_with_optional_question_authority() {
     use protocol::mcp::{Headers, Response, Said};
     use protocol::worker::{ForwardMcp, ReadToolFiles, ToolFileKind, ToolFiles};
 
     use super::worker_calls::{answered, asked};
 
     let headers = Headers { version: Said::Value("v".into()), method: Said::Nothing, name: Said::Unreadable };
-    let request = ForwardMcp { key: "k".into(), headers, body: "{}".into() };
+    let request = ForwardMcp { question_run: None, key: "k".into(), headers, body: "{}".into() };
     super::keeps_its_form(
-        &WorkerAsk::ForwardMcp(request),
+        &WorkerAsk::ForwardMcp(request.clone()),
         r#"{"method":"forward_mcp","key":"k","headers":{"version":{"value":"v"},"method":"nothing","name":"unreadable"},"body":"{}"}"#,
+    );
+    super::keeps_its_form(
+        &WorkerAsk::ForwardMcp(ForwardMcp { question_run: Some(protocol::model::RunId::new(4)), ..request }),
+        r#"{"method":"forward_mcp","key":"k","headers":{"version":{"value":"v"},"method":"nothing","name":"unreadable"},"question_run":4,"body":"{}"}"#,
     );
     super::keeps_its_form(&AskReply::Mcp(Response { status: 202, body: None }), r#"{"result":"mcp","status":202}"#);
     let files = |kind| {

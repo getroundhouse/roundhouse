@@ -2,16 +2,20 @@
 use serde_json::{Map, Value};
 
 use super::{
-    Called, Caller, controls, diff_comments, follows, messages, project, proposals, pull_request, pull_requests, reads,
-    workspaces,
+    Called, Caller, controls, diff_comments, follows, messages, project, proposals, pull_request, pull_requests,
+    questions, reads, workspaces,
 };
 
 /// Every tool after `reading`, the tool that reads pull requests, which differs between the versions of MCP.
-pub(super) fn listed(reading: Value) -> Vec<Value> {
+pub(super) fn listed(reading: Value, can_ask: bool) -> Vec<Value> {
     let mut tools = vec![reading];
     tools.extend(follows::definitions());
     tools.push(diff_comments::definition());
     tools.extend(proposals::definitions());
+    if can_ask {
+        tools.push(questions::asking());
+    }
+    tools.push(questions::answering());
     tools.push(project::definition());
     tools.push(project::change());
     tools.extend(reads::definitions());
@@ -35,6 +39,8 @@ pub(super) enum Tool {
     Withdraw,
     GetProposal,
     AnswerProposal,
+    AskQuestion,
+    AnswerQuestion,
     GetProject,
     UpdateProject,
     StartWorkspace,
@@ -58,6 +64,8 @@ impl Tool {
             proposals::REVISE => Some(Tool::Revise),
             proposals::WITHDRAW => Some(Tool::Withdraw),
             proposals::GET => Some(Tool::GetProposal),
+            protocol::worker::ASK_QUESTION => Some(Tool::AskQuestion),
+            questions::ANSWER => Some(Tool::AnswerQuestion),
             proposals::ANSWER => Some(Tool::AnswerProposal),
             project::UPDATE => Some(Tool::UpdateProject),
             project::NAME => Some(Tool::GetProject),
@@ -81,6 +89,8 @@ impl Tool {
             Tool::Revise => proposals::revise(caller, params).await,
             Tool::Withdraw => proposals::withdraw(caller, params).await,
             Tool::GetProposal => proposals::get(caller, params).await,
+            Tool::AskQuestion => messages::answer(questions::ask(caller, params).await),
+            Tool::AnswerQuestion => messages::answer(questions::answer(caller, params).await),
             Tool::AnswerProposal => messages::answer(proposals::answer(caller, params).await),
             Tool::Control(control) => control.call(caller, params).await,
             Tool::Read(read) => read.call(caller, params).await,

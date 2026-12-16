@@ -21,7 +21,7 @@ An agent can hand out work in three ways, and which it picks decides what the wo
 
 - **A new workspace** has its own worktree and branch, and ends as its own pull request. It's for work that should land on its own, or that changes files while other agents change theirs.
 - **A chat in the same workspace** shares its files and branch. It's for work on the same change: a review, a second opinion from another model, something to look into, or the next step once this one is done.
-- **A subagent** works inside the turn of the agent that started it. It's for a quick search, or a read that reports back.
+- **A subagent** works inside the turn of the Claude or Codex agent that started it. It’s useful for a quick search or a second opinion.
 
 Work that needs a separate checkout is always a workspace, so you can see its chat, its diff and its pull request. Agents don't make other worktrees: Roundhouse refuses a Claude subagent that would start in a separate worktree, and tells Claude to start a workspace instead.
 

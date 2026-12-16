@@ -32,15 +32,12 @@ pub(in crate::rows) fn hubs_prompt(
     cx: &App,
 ) -> Div {
     let line = div().when(state != PromptState::Taken, |d| d.opacity(0.6)).child(line);
-    let never_got = (state == PromptState::Dropped).then(|| {
-        div()
-            .id(id)
-            .typeset(look::Type::Detail, window)
-            .text_color(look::colors(cx).text_faint)
-            .child(why)
-            .test_support()
-    });
-    crate::rows::row().pb(look::Space::Small).child(line).children(never_got)
+    let missed = (state == PromptState::Dropped).then(|| missed_prompt(id, why, window, cx));
+    crate::rows::row().pb(look::Space::Small).child(line).children(missed)
+}
+
+pub(in crate::rows) fn missed_prompt(id: ElementId, why: &'static str, window: &Window, cx: &App) -> impl IntoElement {
+    div().id(id).typeset(look::Type::Detail, window).text_color(look::colors(cx).text_faint).child(why).test_support()
 }
 
 /// `opened` is asked only while the call's open, after what went wrong is made, since a call nested in another's row

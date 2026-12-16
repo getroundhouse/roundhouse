@@ -81,7 +81,7 @@ pub fn badge_reminder(location: client_ui::CardLocation) -> Undecided {
 
 fn failure() -> TranscriptCard {
     TranscriptCard {
-        title: "Claude lost the connection",
+        title: "Claude lost the connection".into(),
         icon: Lucide::CircleX,
         body: div().child("The request timed out while Claude was reading the build log."),
         response: Response::Retry(

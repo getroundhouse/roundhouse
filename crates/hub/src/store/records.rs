@@ -96,6 +96,7 @@ impl Store {
             session_id: session_id.clone(),
             subagents: subagents_of(&tx, session_id)?,
             proposals: proposals_of(&tx, session_id)?,
+            open_questions: super::questions::open_questions(&tx, session_id)?,
             replies_heard: replies_heard_of(&tx, session_id)?,
             // Observations, which the hub keeps, and lists with these.
             observations: Vec::new(),

@@ -68,7 +68,7 @@ impl Bar {
     }
 }
 
-pub fn above_composer(card: look::Card, window: &Window) -> Div {
+pub fn above_composer(card: impl IntoElement, window: &Window) -> Div {
     div()
         .w_full()
         .flex_none()

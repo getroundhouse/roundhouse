@@ -143,6 +143,7 @@ macro_rules! no_line {
     () => {
         EventBody::GoalBlocked { resolution: None, .. }
             | EventBody::GoalResolved { .. }
+            | EventBody::UserPrompt { from: PromptFrom::QuestionReply { .. }, .. }
             | EventBody::PromptTaken { .. }
             | EventBody::PromptDropped { .. }
             | EventBody::ToolCallDropped { .. }
@@ -173,11 +174,9 @@ macro_rules! no_line {
 
 /// A prompt can take the row of a settlement that otherwise draws nothing.
 pub(super) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> Option<&'a SessionEvent> {
-    if let Some(prompt) = log.prompt_settled_in(event) {
-        return Some(prompt);
-    }
     let elsewhere = matches!(event.body, EventBody::UserPrompt { .. }) && log.prompt_at(event.seq) != PromptAt::Own;
-    (!elsewhere && !matches!(event.body, no_line!())).then_some(event)
+    let drawn = log.prompt_settled_in(event).unwrap_or(event);
+    (!elsewhere && !matches!(drawn.body, no_line!())).then_some(drawn)
 }
 
 impl<'a> Shown<'a> {
@@ -281,6 +280,8 @@ pub(super) fn render_event(
     match body {
         // Said in a later failure's card, which hosts the failures in a row.
         _ if around.failures.in_a_later_card() => empty(),
+        no_line!() => empty(),
+        EventBody::QuestionAsked { .. } => asked::draw(seq, around, shared, window, cx),
         EventBody::ApprovalRequested { .. } => approval(event, around, shared, window, cx),
         // The compaction says all there is of what asked for it, and of a turn that was only it, and a failed
         // request's card all there is of the turn that failed on it.
@@ -321,18 +322,13 @@ pub(super) fn render_event(
         EventBody::AgentExited { reason, stderr_tail, .. } => agent_exited(seq, *reason, stderr_tail, find, window, cx),
         EventBody::Notice { level, message, .. } => notice(seq, *level, message, shared, find, window, cx),
         EventBody::OwnTurn(OwnTurn::TaskEnded { ended }) => own_turn::lines(event, ended, around, shared, cx),
-        no_line!() => empty(),
     }
 }
 
 fn approval(event: &SessionEvent, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let (seq, body) = (event.seq, &event.body);
     if asks_questions(body) {
-        // The question takes the composer's place until it's answered.
-        return match &around.asked {
-            Some(asked) => asked::draw(seq, asked, shared, window, cx),
-            None => empty(),
-        };
+        return asked::draw(seq, around, shared, window, cx);
     }
     if super::image_request(body) {
         return super::project_change::card(seq, body, around.approval_open, shared, window, cx);

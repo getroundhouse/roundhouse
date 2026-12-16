@@ -14,7 +14,7 @@ fn codex() -> (TestHub, SessionId) {
     codex_with(chats::finished())
 }
 
-fn codex_with(events: Vec<protocol::event::EventBody>) -> (TestHub, SessionId) {
+pub(super) fn codex_with(events: Vec<protocol::event::EventBody>) -> (TestHub, SessionId) {
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let agent = agents::descriptions().into_iter().find(|a| a.kind == AgentKind::Codex).unwrap();
     hub.update_session(&chat, |session| {

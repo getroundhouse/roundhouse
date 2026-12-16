@@ -4,19 +4,7 @@ use protocol::model::SessionId;
 use super::WorkspacePane;
 
 impl WorkspacePane {
-    /// The steps on top, then queued prompts against the composer, sharing one tray frame when both are active.
-    pub(super) fn composer_tray(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let mut sections = Vec::new();
-        if let Some(steps) = self.steps_section(window, cx) {
-            sections.push(steps);
-        }
-        if let Some(queue) = self.queue_card(window, cx) {
-            sections.push(queue);
-        }
-        client_ui::composer_tray(sections, window, cx)
-    }
-
-    fn steps_section(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn steps_section(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let todos = self.shown.all().todos(session)?;
         let open = self.chats.get(&session.id).is_some_and(|chat| chat.steps.is_open());

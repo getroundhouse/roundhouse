@@ -43,6 +43,7 @@ fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin
         binary: binary(state, agent),
         pid_file: Some(state.config.state_dir.join(AGENTS_DIR).join(format!("{what}-{call}.pid"))),
         tools: None,
+        questions: agents::ChatQuestions::default(),
         instructions: None,
         login,
         renewal: None,
@@ -111,10 +112,12 @@ pub(crate) async fn start_agent(
         state.config.state_dir.join(AGENTS_DIR).join(run_file_name(&worktree, &session_id, run, extension))
     };
     let given = state.workspace_environment(&worktree, &state.git_environment.current()).await?;
+    let questions = agents::ChatQuestions::for_launch(&spec);
     let options = AgentOptions {
         binary: binary(state, spec.agent),
         pid_file: Some(agent_file("pid")),
-        tools: tools_for(state, &mut spec, agent_file("mcp.json"), listings).await?,
+        tools: tools_for(state, &mut spec, agent_file("mcp.json"), listings, questions.clone()).await?,
+        questions,
         instructions: Some(Instructions {
             text: instructions(spec.repository.as_ref()),
             file: agent_file("instructions.txt"),
@@ -160,6 +163,7 @@ async fn tools_for(
     spec: &mut AgentSpec,
     config: PathBuf,
     listings: mpsc::Sender<crate::tools::Listing>,
+    questions: agents::ChatQuestions,
 ) -> Result<Option<ToolServers>, ApiError> {
     let Some(token) = spec.tools_token.take() else { return Ok(None) };
     let Some(crate::tools::Addresses { tools: tools_url, browser, computer, servers: hubs }) =
@@ -168,8 +172,12 @@ async fn tools_for(
         let why = "the worker doesn't serve Roundhouse's tools, so it starts no agent that was given a token for them";
         return Err(ApiError::new(ErrorCode::Worker, why));
     };
-    let caller =
-        crate::tools::Caller { listings, session_id: spec.session_id.clone(), worktree: PathBuf::from(&spec.cwd) };
+    let caller = crate::tools::Caller {
+        questions,
+        listings,
+        session_id: spec.session_id.clone(),
+        worktree: PathBuf::from(&spec.cwd),
+    };
     state.tools.admit(token.clone(), caller);
     let (browser_url, computer_url) = (spec.browser.then_some(browser), spec.computer.then_some(computer));
     Ok(Some(ToolServers { tools_url, browser_url, computer_url, hubs, token, config }))

@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Observation, Proposal, ProposalId, Records, ReferenceAsk, ReplyHeard, Rev, RevisionStanding, SessionId, Subagent,
-    WorkspaceId,
+    Observation, OpenQuestion, Proposal, ProposalId, Records, ReferenceAsk, ReplyHeard, Rev, RevisionStanding,
+    SessionId, Subagent, WorkspaceId,
 };
 
 /// Read at one moment. Sent as a subscription starts, and again whenever it has fallen behind, or, where the hub can't
@@ -33,6 +33,9 @@ pub struct SessionRecords {
     pub subagents: Vec<Subagent>,
     /// Oldest first.
     pub proposals: Vec<Proposal>,
+    /// Only groups still awaiting delivery, in the order asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_questions: Vec<OpenQuestion>,
     /// In no order, since each is read by its reply.
     pub replies_heard: Vec<ReplyHeard>,
     /// In no order. A kind it lacks is not known. Empty to a client of a version that reads none at it.

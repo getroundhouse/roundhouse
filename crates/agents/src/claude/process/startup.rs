@@ -38,6 +38,7 @@ pub(super) async fn begin(
     )
     .await?;
     let shared = Arc::new(Shared {
+        questions: options.questions.clone(),
         stdin: tokio::sync::Mutex::new(Some(launched.stdin)),
         // Its record goes with the run's other files, which a start cancelled before there's a run removes too.
         run: Run::new(launched.pid, None, output.clone()),

@@ -65,6 +65,7 @@ fn spec(model: Option<&'static str>, mode: ApprovalMode) -> AgentSpec {
         },
         env: vec![],
         tools_token: None,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,

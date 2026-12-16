@@ -10,6 +10,7 @@ mod images;
 mod items;
 mod lifecycle;
 mod notices;
+mod plans;
 mod reports;
 mod retries;
 mod script;

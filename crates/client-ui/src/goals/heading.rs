@@ -77,6 +77,14 @@ impl Controls {
 }
 
 impl Bar {
+    pub fn running(&self) -> bool {
+        self.status() == Some(GoalStatus::Active)
+    }
+
+    pub fn in_tray(&self, window: &Window) -> bool {
+        Reach::of(window) == Reach::Desk && self.running()
+    }
+
     fn starting(&self) -> bool {
         matches!(self.pending, Some(GoalChange::Start { .. })) && self.goal.is_none()
     }
@@ -120,15 +128,15 @@ impl Bar {
             checking: !connected && self.goal.is_some(),
             ..Controls::new(press, self.pending.is_some() || !connected, window)
         };
-        let row = self.row(&controls, window, cx);
-        let mut heading = v_flex()
-            .region(Region::Goal)
-            .w_full()
-            .flex_none()
-            .px(if controls.handheld { Space::Large } else { Space::XLarge })
-            .py(Space::Medium)
-            .gap(Space::XSmall)
-            .child(row);
+        let tray = self.in_tray(window);
+        let heading = v_flex().region(Region::Goal).w_full().flex_none().gap(Space::XSmall);
+        let heading = if tray {
+            heading.px(Space::Medium).py(Space::Small).bg(look::colors(cx).inset)
+        } else {
+            heading.px(if controls.handheld { Space::Large } else { Space::XLarge }).py(Space::Medium)
+        };
+        let size = if tray { IconSize::Regular } else { IconSize::Large };
+        let mut heading = heading.child(self.row(&controls, size, window, cx));
         if controls.checking {
             return Some(heading.into_any_element());
         }
@@ -155,9 +163,9 @@ impl Bar {
         Some(heading.into_any_element())
     }
 
-    fn row(&self, controls: &Controls, window: &Window, cx: &App) -> gpui_kit::Div {
+    fn row(&self, controls: &Controls, size: IconSize, window: &Window, cx: &App) -> gpui_kit::Div {
         let indicator = self.indicator(controls.checking);
-        let icon = indicator.icon(IconSize::Large, window, cx);
+        let icon = indicator.icon(size, window, cx);
         let toggle = !controls.waiting
             && self
                 .status()

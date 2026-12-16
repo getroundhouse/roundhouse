@@ -119,7 +119,12 @@ async fn a_batch_can_only_read_for_the_pending_call_and_media_that_cannot_be_sho
     std::fs::write(dir.path().join("outside.png"), PNG).unwrap();
     let (frames, mut sent) = tokio::sync::mpsc::channel(1);
     let tools = Tools::for_a_test(std::sync::Arc::new(crate::asks::Asks::new(frames)));
-    let request = ForwardMcp { key: "key".into(), headers: protocol::fixtures::mcp::said(), body: "{}".into() };
+    let request = ForwardMcp {
+        question_run: None,
+        key: "key".into(),
+        headers: protocol::fixtures::mcp::said(),
+        body: "{}".into(),
+    };
     let pending = tools.asks.forward("s".into(), &worktree, request);
     let batch = |session: &str, key: &str| ReadToolFiles {
         session_id: session.into(),

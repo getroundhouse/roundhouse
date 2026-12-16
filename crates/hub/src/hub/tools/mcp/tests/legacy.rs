@@ -25,6 +25,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         proposals::WITHDRAW,
         proposals::GET,
         proposals::ANSWER,
+        questions::ANSWER,
         project::NAME,
         project::UPDATE,
         "list_projects",

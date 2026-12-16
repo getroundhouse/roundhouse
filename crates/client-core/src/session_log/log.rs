@@ -7,6 +7,7 @@ use position::Position;
 use prompts::Settled;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, Place, QueuedPrompt, Seq, SettledAt};
+use protocol::prompt::PromptFrom;
 use protocol::tail::{StreamDelta, Tail};
 
 use super::{approvals, outline, pages, position, prompts};
@@ -121,6 +122,15 @@ impl SessionLog {
         | EventBody::CompactionAsked { client_msg_id: Some(id), .. } = &event.body
         {
             self.pending.retain(|prompt| prompt.client_msg_id != *id);
+        }
+        if let EventBody::UserPrompt { from: PromptFrom::QuestionReply { asked, reply, .. }, .. } = &event.body
+            && let Some(position) = self.position_of(*asked)
+            && let Some(index) = position.row()
+            && let Some(original) = self.events.get_mut(&position)
+            && let EventBody::QuestionAsked { reply: sent, .. } = &mut Arc::make_mut(original).body
+        {
+            *sent = Some(Box::new(protocol::model::SentQuestionReply { prompt: event.seq, reply: *reply.clone() }));
+            self.touched(index..index + 1);
         }
         // Page reads already carry the outcome. A live decision also changes the row under the original reply.
         if let EventBody::GoalResolved { blocked, resolution } = &event.body

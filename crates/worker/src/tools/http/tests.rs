@@ -28,7 +28,12 @@ fn connected() -> (Tools, mpsc::Receiver<Listing>, mpsc::Receiver<crate::asks::Q
     let (listings, received) = mpsc::channel(1);
     let (frames, sent) = mpsc::channel(8);
     let tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
-    let caller = crate::tools::Caller { listings, session_id: "s".into(), worktree: "/no/worktree".into() };
+    let caller = crate::tools::Caller {
+        questions: agents::ChatQuestions::default(),
+        listings,
+        session_id: "s".into(),
+        worktree: "/no/worktree".into(),
+    };
     tools.admit(ToolsToken::new("token-s"), caller);
     (tools, received, sent)
 }

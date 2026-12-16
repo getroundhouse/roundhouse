@@ -57,7 +57,7 @@ fn matching(
     messages(conn, None, workspace, None, indexed.as_deref(), |id, chat, message| {
         let hit = SearchPosition { chat, at_ms: message.at_ms, seq: message.seq };
         if needle.ranges(&message.text).next().is_some()
-            && (message.kind == MessageKind::Reply || !dropped(conn, &hit)?)
+            && (message.kind == MessageKind::Reply || !dropped(conn, &hit, &message)?)
         {
             visit(id, hit);
         }
@@ -87,7 +87,8 @@ fn exchange(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> rusqlit
         } else {
             following_reply(conn, hit, hit.seq)?
         };
-        (hit.seq, place, Some(message), reply)
+        let (seq, drawn) = message.question.unwrap_or((hit.seq, place));
+        (seq, drawn, Some(message), reply)
     };
     let excerpt = |m: Message| {
         let range = needle.ranges(&m.text).next().unwrap_or(0..0);
@@ -159,7 +160,7 @@ fn previous_prompt(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<
         if kind == "user_prompt" && (waiting(conn, &prompt)? || taken(conn, &prompt)?.is_some()) {
             continue;
         }
-        if !dropped(conn, &prompt)? {
+        if !dropped(conn, &prompt, &message)? {
             return Ok(Some(message));
         }
     }

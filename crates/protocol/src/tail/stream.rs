@@ -224,6 +224,7 @@ impl Tail {
             | EventBody::SubagentContext { .. }
             | EventBody::TaskChanged { .. }
             | EventBody::AgentOther { .. }
+            | EventBody::QuestionAsked { .. }
             | EventBody::GoalBlocked { .. }
             | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)

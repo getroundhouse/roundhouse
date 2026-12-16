@@ -140,6 +140,18 @@ pub(super) fn working_with_steps() -> TestHub {
     hub
 }
 
+pub(super) fn question_in_chat() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, question_chats::in_chat());
+    hub
+}
+
+pub(super) fn questions_further_up() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Running, question_chats::further_up());
+    hub
+}
+
 pub(super) fn asking() -> TestHub {
     let (hub, focus) = workspaces();
     hub.chat(&focus, SessionStatus::WaitingApproval, question_chats::question());

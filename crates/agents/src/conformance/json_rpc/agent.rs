@@ -43,6 +43,9 @@ pub(crate) trait JsonRpcAgent: Send + Sync {
     /// `room` as it's given and as it resolves, in the order a fixture's strings are replaced.
     fn named(&self, room: &Path) -> Vec<(String, String)>;
 
+    /// Replace per-process values the CLI gets afresh on every launch, in both captures and replays.
+    fn scrub_launch(&self, _args: &mut [String]) {}
+
     fn scrub(&self, _entry: &mut Entry) {}
 
     async fn forget(&self, options: &Options, work: &Path, id: &AgentSessionId) -> Result<(), Failed>;
@@ -67,6 +70,7 @@ pub(super) fn spec(
         settings,
         env,
         tools_token: None,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: InteractionMode::Typing,

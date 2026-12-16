@@ -171,6 +171,7 @@ impl AgentTurn {
 
         let params = serde_json::json!({"name":name, "arguments":arguments});
         let request = protocol::worker::ForwardMcp {
+            question_run: None,
             key: self.next_id("mcp").into(),
             headers: mcp::headers("tools/call", Some(name)),
             body: String::from_utf8(mcp::request("tools/call", &params))

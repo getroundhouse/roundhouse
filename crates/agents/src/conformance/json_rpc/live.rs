@@ -80,6 +80,9 @@ async fn play(
     };
     let mut entries = Vec::new();
     while let Ok(mut entry) = captured.try_recv() {
+        if let Entry::Launch { args, .. } = &mut entry {
+            agent.scrub_launch(args);
+        }
         agent.scrub(&mut entry);
         entries.push(entry);
     }

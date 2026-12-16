@@ -24,6 +24,7 @@ fn sent_by_the_person(body: &EventBody) -> bool {
 pub(super) fn queued_by_the_person(from: &PromptFrom) -> bool {
     match from {
         PromptFrom::Person => true,
+        PromptFrom::QuestionReply { reply, .. } => reply.by.is_none(),
         PromptFrom::ProposalResponse { by, .. } => by.is_none(),
         PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => false,
     }

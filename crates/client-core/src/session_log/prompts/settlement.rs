@@ -94,6 +94,9 @@ impl SessionLog {
         if !self.outline.is_prompt(seq) {
             return self.row_of(seq);
         }
+        if let Some(place) = self.outline.question_place(seq) {
+            return Some(Self::row_at(place));
+        }
         match self.prompt_at(seq) {
             PromptAt::Own => self.row_of(seq),
             PromptAt::Settled(row) => Some(row),
@@ -166,7 +169,8 @@ impl SessionLog {
     /// anyway.
     pub(in super::super) fn prompt_moved(&mut self, seq: Seq, left: Option<SettledAt>) {
         let settled = [left, self.settled.at(seq)].into_iter().flatten().map(|at| Self::row_at(at.place));
-        let rows: Vec<usize> = self.row_of(seq).into_iter().chain(settled).collect();
+        let question = self.outline.question_place(seq).map(Self::row_at);
+        let rows: Vec<usize> = self.row_of(seq).into_iter().chain(settled).chain(question).collect();
         for row in rows {
             if matches!(self.row(row), Row::Event(_)) {
                 self.touched(row..row + 1);

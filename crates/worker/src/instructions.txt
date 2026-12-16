@@ -33,7 +33,7 @@ Put each image or video in a separate paragraph. Inline images shrink to text he
 
 When you need the person's input, choose how to ask based on what they need to answer.
 
-- **Use your question tool** for clarifications, preferences and decisions the person can make from the question and its short options alone.
+- **Use your question tool** for clarifications, preferences and decisions the person can make from the question and its short options alone. If you're a subagent, bring these decisions to your parent agent instead.
 - **Use a Roundhouse proposal** if any option takes more than a sentence to explain or the person needs a comparison, an explanation of tradeoffs, code or a picture to decide.
 
 Ask in one place only. If the appropriate tool isn't available, ask in chat.

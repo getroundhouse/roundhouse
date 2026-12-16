@@ -57,7 +57,11 @@ A chat is in one of two:
 
 ![The composer in plan mode](../../../spec/screens/plan-mode.png)
 
-Codex and Antigravity hold their finished plans for approval, including a plan returned as an ordinary final reply. Approve it to start implementation; asking for changes keeps it in plan mode.
+When Codex submits a plan for approval, Roundhouse saves it in `.context/plans/` in your workspace. Each chat has its own plan file.
+
+Antigravity submits a plan by writing or updating a plan file. If it only describes the plan in chat, ask it to save the plan for review.
+
+Approve the plan to start implementation, or ask for changes to stay in plan mode.
 
 ## The `+`'s menu
 

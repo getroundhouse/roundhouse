@@ -194,9 +194,7 @@ impl HintCollector {
                 self.add_blocks(blocks, text_messages, tool_events);
             }
             EventBody::UserPrompt { prompt, from, .. } if from.is_person() && *text_messages < MAX_TEXT_MESSAGES => {
-                for file in &prompt.files {
-                    self.add_path(&file.name);
-                }
+                self.add_paths(prompt.files.iter().map(|file| &file.name));
                 self.add_prose(&prompt.text);
                 *text_messages += 1;
             }
@@ -241,6 +239,7 @@ impl HintCollector {
             | EventBody::AgentCompacting { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
+            | EventBody::QuestionAsked { .. }
             | EventBody::GoalBlocked { .. }
             | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)

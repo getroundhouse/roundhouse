@@ -177,3 +177,26 @@ async fn a_task_that_isnt_the_chats_is_unknown() {
     let unknown = answered(&server, &headers("tasks/get", Some("w9")), &get).await;
     assert_eq!(code(&unknown), Code::InvalidParams);
 }
+
+#[tokio::test]
+async fn an_unverified_chat_question_is_refused_before_reading_the_arguments() {
+    use protocol::capability::{Capabilities, Claimed};
+    use protocol::model::{RunCapabilities, RunId};
+
+    let server = Server::new();
+    let name = protocol::worker::ASK_QUESTION;
+    let args = json!({"name":name,"arguments":{"question_run":1,"threadId":"main"}});
+    let head = headers("tools/call", Some(name));
+    let bytes = request("tools/call", &args);
+    let mut session = server.hub.session_get("s".into()).await.unwrap();
+    let run = RunId::new(1);
+    for (claimed, asserted) in [(false, Some(run)), (true, None), (true, Some(RunId::new(2)))] {
+        let mut claims = Capabilities::default();
+        claims.asking.chat_questions = claimed.then_some(Claimed {});
+        session.agent_capabilities = Some(RunCapabilities::new(run, claims));
+        let caller = Caller { hub: &server.hub, link: &server.link, session: &session, key: "call".into() };
+        let Reply::Answer(result) = wire::serve(&caller, &head, &bytes, asserted).await else { panic!() };
+        let error = super::support::problem(&result.outcome.unwrap());
+        assert_eq!(error["message"], protocol::worker::ASK_PARENT);
+    }
+}

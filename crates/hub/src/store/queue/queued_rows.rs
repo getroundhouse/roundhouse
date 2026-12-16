@@ -310,7 +310,7 @@ fn sent_at(conn: &Connection, id: &SessionId, client_msg_id: &ClientMessageId) -
     Ok(sent)
 }
 
-fn read_queue(conn: &Connection, id: &SessionId) -> Result<Vec<QueuedPrompt>, StoreError> {
+pub(in super::super) fn read_queue(conn: &Connection, id: &SessionId) -> Result<Vec<QueuedPrompt>, StoreError> {
     let queue = conn
         .query_row("SELECT queued FROM sessions WHERE id = ?", [id.as_str()], |row| required_json_at(row, OneValue))
         .optional()?;

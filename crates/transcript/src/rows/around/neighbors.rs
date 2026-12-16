@@ -32,6 +32,7 @@ pub(in super::super) struct Around {
     pub(in super::super) blocks: Vec<BlockAround>,
     pub(in super::super) approval_open: bool,
     pub(in super::super) asked: Option<Asked>,
+    pub(in super::super) card: Option<gpui_kit::Entity<crate::QuestionCard>>,
     pub(in super::super) closes: Closes,
     pub(in super::super) carried: Vec<Carried>,
     pub(in super::super) prompt: PromptState,
@@ -108,6 +109,7 @@ impl Closes {
 
 pub(in super::super) struct Asked {
     pub(in super::super) questions: Vec<Question>,
+    pub(in super::super) by: Option<LiveChip>,
     pub(in super::super) key: ItemKey,
     pub(in super::super) open: bool,
     pub(in super::super) settled: Settled,
@@ -167,6 +169,7 @@ impl Around {
             blocks,
             approval_open: false,
             asked: None,
+            card: None,
             closes: Closes::Unsaid,
             carried: Vec::new(),
             prompt: PromptState::Taken,
@@ -202,13 +205,54 @@ impl Around {
             if let Some(questions) = questions.filter(|_| !around.approval_open) {
                 let key = ItemKey::Event(seq, 0);
                 let open = m.folds.is_open(&key, Fold::Output);
-                around.asked = Some(Asked { questions, key, open, settled: Settled::read(log, seq, approval_id) });
+                around.asked =
+                    Some(Asked { questions, by: None, key, open, settled: Settled::read(log, seq, approval_id) });
             }
         }
+        around.read_question(log, m, seq, body);
         if let EventBody::ApprovalResolved { approval_id, .. } = body {
             around.closes = Closes::read(log, m, seq, approval_id, denied(body));
         }
         around
+    }
+
+    fn read_question(&mut self, log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) {
+        if let EventBody::QuestionAsked { questions, reply, .. } = body {
+            let delivery = reply.as_ref().map(|sent| log.prompt_state(sent.prompt));
+            let reply = if let Some(group) = m.questions.group(seq) {
+                // A queued replacement or a reopened editor takes precedence over the earlier attempt.
+                let Some(queued) = &group.queued else {
+                    self.card.clone_from(&group.card);
+                    if delivery == Some(PromptState::Dropped) {
+                        self.prompt = PromptState::Dropped;
+                    }
+                    return;
+                };
+                self.prompt = PromptState::Waiting;
+                Some(queued)
+            } else {
+                self.prompt = delivery.unwrap_or(PromptState::Taken);
+                reply.as_ref().filter(|_| self.prompt != PromptState::Dropped).map(|sent| &sent.reply)
+            };
+            let key = ItemKey::Event(seq, 0);
+            let open = m.folds.is_open(&key, Fold::Output);
+            let by =
+                reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, None, &Subject::Chat(id.clone())));
+            let settled =
+                reply.map_or(Settled::NotAnswered, |r| Settled::Answered(client_core::Answered(r.answers.clone())));
+            let questions = questions
+                .iter()
+                .map(|q| {
+                    let mut question = q.question.clone();
+                    if open && let Some(context) = &q.context {
+                        question.text.push('\n');
+                        question.text.push_str(context);
+                    }
+                    question
+                })
+                .collect();
+            self.asked = Some(Asked { questions, by, key, open, settled });
+        }
     }
 
     fn read_author(&mut self, m: &Model, seq: Seq, from: &PromptFrom) {
@@ -230,7 +274,7 @@ impl Around {
                     (words, label)
                 });
             }
-            PromptFrom::Person | PromptFrom::Unknown => {}
+            PromptFrom::QuestionReply { .. } | PromptFrom::Person | PromptFrom::Unknown => {}
         }
     }
 

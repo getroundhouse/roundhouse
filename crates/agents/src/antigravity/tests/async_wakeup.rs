@@ -11,7 +11,7 @@ use protocol::model::{ApprovalId, RunId, Seq, ToolUseId};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
-use super::harness::{Harness, append_transcript, msg_chunk, update};
+use super::harness::{Harness, append_transcript, msg_chunk, plan_written, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
@@ -117,7 +117,7 @@ async fn streams_idle_wakeup_and_settles_own_turn_without_extra_prompt() {
     assert_eq!(prompt_count(h.room.path()), 1, "must not send DRAIN_PROMPT");
 }
 
-fn plan_wakeup_script() -> Value {
+fn plan_wakeup_script(path: &std::path::Path) -> Value {
     let step2_args = json!({"CommandLine": "echo step2", "toolSummary": "Step 2", "WaitMsBeforeAsync": 5000});
     let perm = json!({
         "jsonrpc": "2.0", "id": "perm-idle", "method": "session/request_permission",
@@ -143,7 +143,8 @@ fn plan_wakeup_script() -> Value {
             "on": "", "at": 1,
             "actions": [
                 bg_tool("tool_call_update", "step-2", "completed", Some(json!({"exit_code": 0, "output": "step2\n"}))),
-                msg_chunk("\n\n1. Final plan")
+                plan_written(path, "1. Final plan"),
+                msg_chunk("Ready for review.")
             ]
         }
     ])
@@ -151,7 +152,9 @@ fn plan_wakeup_script() -> Value {
 
 #[tokio::test]
 async fn idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
-    let mut h = Harness::new(&plan_wakeup_script(), super::super::claims::plan(), Start::New { conversation: None });
+    let dir = tempfile::tempdir().unwrap();
+    let script = plan_wakeup_script(&dir.path().join("plan.md"));
+    let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("draft")).await.unwrap();
 
@@ -166,7 +169,7 @@ async fn idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
     let allow = Decision::Allow { remember: Remember::Once };
     agent.control(&Control::Decide { approval: perm_id, decision: allow }).await.unwrap();
     while !matches!(h.next().await, AgentOutput::Delta(_)) {}
-    append_wakeup_done(h.room.path(), "1. Final plan");
+    append_wakeup_done(h.room.path(), "Ready for review.");
 
     let plan = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { request, .. }, .. } = h.next().await

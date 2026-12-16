@@ -1,5 +1,5 @@
 use client_ui::goals::Effect;
-use gpui_kit::{AnyElement, Context, Window};
+use gpui_kit::{Context, Window};
 use protocol::client::agent::SessionGoal;
 use protocol::model::SessionId;
 use transcript::Transcript;
@@ -7,11 +7,11 @@ use transcript::Transcript;
 use super::{PaneEvent, WorkspacePane};
 
 impl WorkspacePane {
-    pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<transcript::Headings> {
         let id = self.active.as_ref()?;
         let bar = &self.chats.get(id)?.goal;
         let (id, this) = (id.clone(), cx.weak_entity());
-        Transcript::goal_heading(
+        Some(Transcript::headings(
             &self.transcript()?,
             bar,
             &self.composer.input.read(cx).value(),
@@ -27,7 +27,7 @@ impl WorkspacePane {
             },
             window,
             cx,
-        )
+        ))
     }
 
     pub(super) fn submit_goal(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {

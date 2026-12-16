@@ -20,6 +20,9 @@ pub(super) fn sender(from: &PromptFrom) -> String {
             Link::Session(session.clone()).to_string()
         }
         PromptFrom::Follow { .. } | PromptFrom::ProposalResponse { .. } => "roundhouse".into(),
+        PromptFrom::QuestionReply { reply, .. } => {
+            reply.by.as_ref().map_or_else(|| "person".to_owned(), |id| Link::Session(id.clone()).to_string())
+        }
         PromptFrom::Person => "person".into(),
         PromptFrom::Unknown => "unknown".into(),
     }

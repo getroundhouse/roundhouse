@@ -26,7 +26,7 @@ A chat that's planning when its agent stops is still planning when the agent com
 
 ## What an agent with full access still asks
 
-An agent with full access can still ask you something, when it needs a decision only you can make. A question takes the composer's place until it's answered.
+An agent with full access can still ask for a decision. You can answer in the chat and keep using the composer.
 
 Claude also asks about what its CLI won't do unasked in any mode. It asks before a command that removes something it can't check, such as an `rm -rf` whose target is only known once the command runs, and says why. One of its subagents' commands is asked about the same way.
 

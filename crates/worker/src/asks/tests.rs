@@ -26,7 +26,8 @@ fn either_mcp_version_leaves_time_for_a_person_to_review_a_project_change() {
             (mcp::said(), mcp::body("tools/call", &params)),
             (mcp::headers("tools/call", Some(name)), mcp::request("tools/call", &params)),
         ] {
-            let call = ForwardMcp { headers, body: String::from_utf8(body).unwrap(), key: "tool".into() };
+            let call =
+                ForwardMcp { question_run: None, headers, body: String::from_utf8(body).unwrap(), key: "tool".into() };
             let wait = asks.patience_for(&WorkerAsk::ForwardMcp(call));
             assert_eq!(wait, if name == "update_project" { asks.patience + PROJECT_REVIEW } else { asks.patience });
         }
@@ -281,7 +282,12 @@ async fn only_the_call_transferring_files_gets_more_time_and_a_reconnect_cannot_
     let (asks, mut sent) = asks();
     let start = tokio::time::Instant::now();
     let call = async |key: &str| {
-        let request = ForwardMcp { headers: protocol::fixtures::mcp::said(), body: "{}".into(), key: key.into() };
+        let request = ForwardMcp {
+            question_run: None,
+            headers: protocol::fixtures::mcp::said(),
+            body: "{}".into(),
+            key: key.into(),
+        };
         let result = asks.forward("s".into(), Path::new("/worktree"), request).await;
         assert!(matches!(result, Err(pending::Unheard::Late(_))));
         start.elapsed()

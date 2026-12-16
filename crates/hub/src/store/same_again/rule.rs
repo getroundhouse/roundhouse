@@ -57,6 +57,8 @@ const ROWS: &[Row] = &[
     row("sessions", "marked unread", sessions::replied_and_read, sessions::unread, sessions::session),
     row("sessions", "a draft", nothing, sessions::draft, sessions::session),
     row("sessions", "its draft cleared", sessions::drafted, sessions::no_draft, sessions::session),
+    row("chat_questions", "an answer draft", sessions::asked, sessions::answer_draft, sessions::question),
+    row("chat_questions", "its draft cleared", sessions::answer_drafted, sessions::no_answer_draft, sessions::question),
     row("sessions", "a prompt queued", nothing, sessions::queue, sessions::session),
     row("sessions", "a prompt taken out", sessions::queued, sessions::unqueue, sessions::session),
     row("hub_settings", "keeping awake", nothing, hub::awake, hub::settings),

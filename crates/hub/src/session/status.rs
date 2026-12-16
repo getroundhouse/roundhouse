@@ -71,13 +71,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         EventBody::AgentState { state: AgentRunState::Idle } | EventBody::TurnEnded { .. } => between,
         // Between turns. During one, its end decides. With no agent running, as when the hub takes a wait off the list
         // for one that's gone, nothing will pick up.
-        EventBody::AgentTasks { .. } if current.between_turns() => {
-            if open.tasks > 0 || !open.agent {
-                between
-            } else {
-                current
-            }
-        }
+        EventBody::AgentTasks { .. } if current.between_turns() && (open.tasks > 0 || !open.agent) => between,
         EventBody::ApprovalResolved { .. } if current == SessionStatus::WaitingApproval && open.approvals == 0 => {
             SessionStatus::Running
         }
@@ -105,6 +99,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::QuestionAsked { .. }
         | EventBody::GoalBlocked { .. }
         | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)

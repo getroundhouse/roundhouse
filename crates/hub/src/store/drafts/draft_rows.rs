@@ -114,7 +114,11 @@ impl Store {
 
 /// Inside the change that closes the session, once its draft has gone with its composer, with any decision being
 /// drafted on its request. Returns the files let go of.
-pub(in super::super) fn forget_drafts(conn: &Connection, id: &SessionId) -> Result<Vec<AttachmentId>, StoreError> {
+pub(in super::super) fn forget_drafts(
+    conn: &Connection,
+    id: &SessionId,
+    at_ms: i64,
+) -> Result<Vec<AttachmentId>, StoreError> {
     let mut named = conn.prepare(
         "SELECT json_extract(named.value, '$.id') FROM sessions, json_each(sessions.draft, '$.files') AS named
              WHERE sessions.id = ?",
@@ -124,6 +128,10 @@ pub(in super::super) fn forget_drafts(conn: &Connection, id: &SessionId) -> Resu
         .map(|file| file.map(Into::into))
         .collect::<Result<_, _>>()?;
     conn.execute("UPDATE sessions SET draft = NULL, decision_draft = NULL WHERE id = ?", [id.as_str()])?;
+    conn.execute(
+        "UPDATE chat_questions SET draft = NULL, draft_typed_at_ms = ? WHERE session_id = ? AND (replied IS NULL OR dropped)",
+        params![at_ms, id.as_str()],
+    )?;
     let mut let_go_of = Vec::new();
     for file in files {
         if let_go(conn, id, &file)? {

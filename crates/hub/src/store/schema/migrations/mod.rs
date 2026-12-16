@@ -14,6 +14,7 @@ mod github_accounts;
 mod instances;
 mod proposals;
 mod providers;
+mod questions;
 mod repos;
 mod session_accounts;
 mod sessions;

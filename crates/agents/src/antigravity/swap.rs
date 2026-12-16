@@ -46,13 +46,13 @@ async fn spawn_swapped_child(
     session_id: &AgentSessionId,
     target_mode: ApprovalMode,
 ) -> Result<(), AgentError> {
-    let args = shared.context.purpose.args(target_mode);
+    let args = shared.context.args(target_mode)?;
     if let Some(tap) = &shared.tap {
         let owned: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
         tap.launched(true, Some(session_id), &owned);
     }
     let context = &shared.context;
-    let launched = match start_piped("Antigravity", &context.bin, args, &context.cwd, &context.env, &context.options) {
+    let launched = match start_piped("Antigravity", &context.bin, &args, &context.cwd, &context.env, &context.options) {
         Ok(launched) => launched,
         Err(error) => {
             fail_unspawned_swap(shared, &error).await;

@@ -1,5 +1,4 @@
-//! Each comes as a request for approval, and is answered with a [`Decision`](super::approvals::Decision), so a chat
-//! waits on the person the same way whatever is asked.
+//! Approvals wait for a [`Decision`](super::approvals::Decision). A chat question can outlive its turn.
 
 use std::collections::BTreeMap;
 
@@ -11,10 +10,14 @@ use super::area::area;
 use super::setup::ServerName;
 
 area! { "asking the person";
-    /// The agent asks questions, in every approval mode, and waits for every answer. Answers come back by position,
-    /// and the agent is told of a question left unanswered. A secret answer, such as a password, reaches only the
-    /// agent: the hub records that it was answered, not what with, and keeps no draft.
+    /// The adapter handles native question requests in every mode, even when the model's ordinary question tool
+    /// is disabled. They wait for an answer by position or a skip. If a native request asks for a secret, only
+    /// the agent receives it. The hub records that it was answered and keeps no draft.
     Questions => questions: Claimed,
+    /// Ordinary questions go through Roundhouse. Only the main agent can open one. It gets a receipt
+    /// immediately and the chat receives the answer as a prompt, even after the asking turn ends.
+    /// Native approvals, secret input and server forms keep their own contracts.
+    ChatQuestions => chat_questions: Claimed,
     /// In plan mode, the agent asks to have its plan approved before it changes anything, and starts on it in the same
     /// turn once it's approved. Not approving it keeps it planning. A turn ends only once its plan is decided, so an
     /// adapter whose agent ends its turn on a plan, as Codex does, holds that end back.

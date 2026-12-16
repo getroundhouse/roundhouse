@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::link::Link;
-use crate::model::{FollowId, FollowNews, ProposalId, RevisionNumber, SessionId};
+use crate::model::{
+    ApprovalId, FollowId, FollowNews, Place, ProposalId, QuestionReply, RevisionNumber, Seq, SessionId,
+};
 
 /// A client draws a prompt the hub wrote for what it is, and the hub doesn't count it as the person's words, such as
 /// when it names a chat. The person's prompts are sent without it, so a prompt from before it was said is theirs.
@@ -16,6 +18,13 @@ pub enum PromptFrom {
         revision: RevisionNumber,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<SessionId>,
+    },
+    QuestionReply {
+        question_id: ApprovalId,
+        asked: Seq,
+        /// Where the answer is drawn, including when the page containing the question isn't loaded.
+        asked_at: Place,
+        reply: Box<QuestionReply>,
     },
     /// The hub telling the agent what happened on one of the chat's follows told through its queue.
     Follow { follow: FollowId, news: FollowNews },
@@ -36,7 +45,10 @@ impl PromptFrom {
     pub fn is_written(&self) -> bool {
         match self {
             PromptFrom::Person | PromptFrom::Session { .. } => true,
-            PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } | PromptFrom::Unknown => false,
+            PromptFrom::QuestionReply { .. }
+            | PromptFrom::ProposalResponse { .. }
+            | PromptFrom::Follow { .. }
+            | PromptFrom::Unknown => false,
         }
     }
 
@@ -53,6 +65,7 @@ impl PromptFrom {
                 Link::Session(session.clone())
             )),
             PromptFrom::Person
+            | PromptFrom::QuestionReply { .. }
             | PromptFrom::ProposalResponse { .. }
             | PromptFrom::Follow { .. }
             | PromptFrom::Unknown => None,

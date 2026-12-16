@@ -20,11 +20,6 @@ async fn the_tools_listed_are_the_ones_it_answers() {
 
     let answer = answered(&server, &headers("tools/list", None), &offering_tasks("tools/list", &json!({}))).await;
     let without_tasks = answered(&server, &headers("tools/list", None), &request("tools/list", &json!({}))).await;
-    let discover_with =
-        answered(&server, &headers("server/discover", None), &offering_tasks("server/discover", &json!({}))).await;
-    let discover_without =
-        answered(&server, &headers("server/discover", None), &request("server/discover", &json!({}))).await;
-
     let mut all = vec![
         pull_requests::READ,
         follows::CHAT,
@@ -36,6 +31,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         proposals::WITHDRAW,
         proposals::GET,
         proposals::ANSWER,
+        questions::ANSWER,
         project::NAME,
         project::UPDATE,
         "list_projects",
@@ -66,6 +62,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
             proposals::REVISE,
             proposals::WITHDRAW,
             proposals::ANSWER,
+            questions::ANSWER,
             project::UPDATE,
             workspaces::START,
             workspaces::chat::NAME,
@@ -75,6 +72,16 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         let reads = !changes.into_iter().chain(CONTROLS).any(|name| tool["name"] == *name);
         assert_eq!(tool["annotations"]["readOnlyHint"], reads, "wrong readOnlyHint for {}", tool["name"]);
     }
+}
+
+#[tokio::test]
+async fn instructions_are_the_same_with_and_without_tasks() {
+    let server = Server::new();
+    let discover_with =
+        answered(&server, &headers("server/discover", None), &offering_tasks("server/discover", &json!({}))).await;
+    let discover_without =
+        answered(&server, &headers("server/discover", None), &request("server/discover", &json!({}))).await;
+
     let instructions = |answer: &Answer| answer.to_json()["result"]["instructions"].clone();
     assert_eq!(instructions(&discover_with), instructions(&discover_without));
     assert!(instructions(&discover_with).as_str().unwrap_or_default().contains("following them"));

@@ -63,7 +63,12 @@ pub(super) fn card(seq: Seq, body: &EventBody, open: bool, shared: &Shared, wind
         "Save this script and rebuild the base image?"
     };
     row()
-        .child(TranscriptCard { icon: IconName::FilePen, title, body, response: Response::Waiting(controls) })
+        .child(TranscriptCard {
+            icon: IconName::FilePen,
+            title: title.into(),
+            body,
+            response: Response::Waiting(controls),
+        })
         .into_any_element()
 }
 

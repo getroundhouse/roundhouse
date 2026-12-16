@@ -6,6 +6,7 @@ use crate::{ClientError, Connection, Prepared, Result};
 pub(super) enum Save {
     Composer(Edit<drafts::SessionDraft>),
     Decision(Edit<drafts::SessionDecisionDraft>),
+    Question(Edit<drafts::ChatQuestionDraft>),
     Comment(Edit<drafts::WorkspaceCommentDraft>),
     NewWorkspace(Edit<drafts::NewWorkspaceDraftKeep>),
 }
@@ -16,6 +17,7 @@ impl Save {
             DraftChange::Composer(id, draft) => {
                 Self::Composer(Edit::new(drafts::SessionDraft { id, draft, typed_at_ms: Some(typed_at_ms) }))
             }
+            DraftChange::Question(q) => Self::Question(Edit::new(drafts::ChatQuestionDraft { change: q, typed_at_ms })),
             DraftChange::Decision(id, draft) => Self::Decision(Edit::new(drafts::SessionDecisionDraft { id, draft })),
             DraftChange::Comment(id, draft) => Self::Comment(Edit::new(drafts::WorkspaceCommentDraft { id, draft })),
             DraftChange::NewWorkspace(draft) => Self::NewWorkspace(Edit::new(drafts::NewWorkspaceDraftKeep { draft })),
@@ -32,6 +34,11 @@ impl Save {
                         && sent.draft.files.iter().eq(session.draft.files.iter().map(|file| &file.id))
                 },
                 |session| Agreed { rev: session.rev, said: Said::Composer(session.draft) },
+            ),
+            Self::Question(edit) => edit.send(
+                connection,
+                |sent, q| sent.change.answers == q.draft,
+                |q| Agreed { rev: q.rev, said: Said::Question(q.draft) },
             ),
             Self::Decision(edit) => edit.send(
                 connection,

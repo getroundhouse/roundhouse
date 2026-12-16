@@ -12,6 +12,7 @@ mod project;
 mod proposals;
 mod pull_request;
 mod pull_requests;
+mod questions;
 mod reads;
 mod roundhouse;
 mod schema;

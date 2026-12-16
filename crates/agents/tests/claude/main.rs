@@ -7,6 +7,7 @@ mod contract;
 mod controls;
 mod covering;
 mod process;
+mod questions;
 mod results;
 mod run_files;
 mod told;

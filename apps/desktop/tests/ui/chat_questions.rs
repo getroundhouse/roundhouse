@@ -1,0 +1,105 @@
+#![cfg(test)]
+
+use gpui_kit::TestAppContext;
+use protocol::event::EventBody;
+use protocol::fixtures::events::text;
+use protocol::fixtures::question;
+use protocol::model::{ChatQuestion, SessionStatus};
+use protocol::prompt::PromptFrom;
+
+use crate::queue::{id, queued};
+use crate::support::{one_chat, open_on_the_chat};
+
+pub(crate) fn ask(key: &str) -> EventBody {
+    let q = ChatQuestion {
+        question: question("Which branch?", &["Main", "Release"], false),
+        context: Some("Choose a base.".into()),
+    };
+    EventBody::QuestionAsked { question_id: key.into(), questions: vec![q], reply: None }
+}
+
+#[gpui_kit::test]
+fn removing_a_held_answer_reopens_the_card_and_leaves_the_composer_alone(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![ask("branch")]);
+    hub.update_session(&chat, |s| s.queue_held = true);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the open card", |ui| ui.visible("skip"));
+    ui.input("Keep this in the composer.");
+    ui.click(("choice", 1usize));
+    ui.click("write");
+    ui.input("After tests.");
+    ui.wait("a shared draft", |_| hub.asked().count("chat_question_draft") > 0);
+    ui.click("answer");
+    ui.wait("one reply waiting to be sent", |ui| queued(ui).len() == 1 && !ui.visible("skip"));
+    let prompt = queued(&ui).pop().unwrap();
+    let PromptFrom::QuestionReply { question_id, reply, .. } = &prompt.from else { panic!("wrong prompt") };
+    assert_eq!(question_id.as_str(), "branch");
+    assert_eq!(reply.by, None);
+    assert_eq!(reply.answers[0].picked, [1]);
+    assert_eq!(reply.answers[0].typed.as_deref(), Some("After tests."));
+    ui.hover(id("queued", &prompt));
+    ui.click(id("remove-queued", &prompt));
+    ui.wait("the original card with no draft", |ui| queued(ui).is_empty() && ui.visible("skip") && !ui.on("answer"));
+    assert_eq!(ui.composer_text(), "Keep this in the composer.");
+}
+
+#[gpui_kit::test]
+fn a_question_outside_the_current_page_can_be_reached_from_the_composer(cx: &mut TestAppContext) {
+    let mut events = vec![ask("branch")];
+    events.extend((0..650).map(|i| text(&format!("m-{i}"), "Still checking.")));
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the shortcut above the composer", |ui| ui.visible("questions") && !ui.visible("skip"));
+    ui.click("questions");
+    ui.wait("the controls on the earlier page", |ui| ui.visible("skip") && !ui.visible("questions"));
+}
+
+#[gpui_kit::test]
+fn a_question_and_a_blocked_goal_can_both_be_reviewed(cx: &mut TestAppContext) {
+    let (mut events, goal) = spec_screens::chats::goal_to_review();
+    events.insert(0, ask("branch"));
+    events.insert(1, text("between", &"Looking at the sidebar.\n\n".repeat(40)));
+    let (hub, chat) = crate::goals::codex_with(events);
+    hub.observe(protocol::fixtures::observed::goal(chat.clone(), Some(goal)));
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("both reminders", |ui| ui.visible("questions") && ui.visible("review-goal"));
+    ui.click("questions");
+    ui.wait("the question, with the goal still below", |ui| ui.visible("skip") && ui.visible("review-goal"));
+    ui.click("review-goal");
+    ui.wait("the goal, with the question still above", |ui| ui.visible("goal-card") && ui.visible("questions"));
+}
+
+#[gpui_kit::test]
+fn a_dropped_answer_brings_back_review_and_the_original_choices_and_note(cx: &mut TestAppContext) {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::model::{Place, QuestionReply, Seq};
+    use protocol::prompt::Prompt;
+
+    let mut events = vec![ask("branch")];
+    events.extend((0..650).map(|i| text(&format!("m-{i}"), "Still checking.")));
+    let reply = QuestionReply {
+        by: None,
+        answers: vec![QuestionAnswer { picked: vec![1], typed: Some("After tests.".into()) }],
+    };
+    let from = PromptFrom::QuestionReply {
+        question_id: "branch".into(),
+        asked: Seq::FIRST,
+        asked_at: Place::new(1),
+        reply: Box::new(reply.clone()),
+    };
+    events.push(EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Release"), from });
+    events.push(EventBody::PromptDropped { prompt: Seq::new(652) });
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    hub.update_session(&chat, |s| s.queue_held = true);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the reminder at the bottom", |ui| ui.visible("questions") && !ui.visible("skip"));
+    ui.click("questions");
+    ui.wait("the answer ready to send again", |ui| {
+        ui.visible("answer") && ui.on("answer") && ui.visible("answer-dropped/event/1/0")
+    });
+    ui.click("answer");
+    ui.wait("the replacement to enter the queue", |ui| queued(ui).len() == 1 && !ui.visible("skip"));
+    let sent = queued(&ui).pop().unwrap();
+    assert!(matches!(sent.from, PromptFrom::QuestionReply { reply: retry, .. } if *retry == reply));
+    assert!(!ui.visible("questions"));
+}

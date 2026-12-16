@@ -53,6 +53,7 @@ pub struct Appended {
     /// Oldest first, if the event changed them.
     pub approvals: Option<Vec<OpenApproval>>,
     pub subagents: Vec<SubagentId>,
+    pub(crate) question: Option<super::QuestionChange>,
     /// The run whose claims the event, its exit, took off the session's record.
     pub claims_taken_off: Option<RunId>,
     /// What the follow of a start told, if the event settled the start's prompt.

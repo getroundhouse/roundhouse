@@ -354,3 +354,34 @@ fn a_copy_shares_what_it_holds_until_one_of_them_changes_it() {
     assert_eq!((log.row_count(), copy.row_count()), (4, 3), "the copy stays as it was");
     assert_eq!((log.prompt_lines().len(), copy.prompt_lines().len()), (2, 1));
 }
+
+#[test]
+fn a_question_on_an_older_page_is_updated_when_the_answer_arrives() {
+    use protocol::model::QuestionReply;
+    let mut log = SessionLog::new(Place::new(1000));
+    log.focus_on(0..1, Some(0));
+    let mut old = page(1..251);
+    let questions = serde_json::from_str(r#"[{"text":"Where?"}]"#).unwrap();
+    old[0].body = EventBody::QuestionAsked { question_id: "q".into(), questions, reply: None };
+    log.install_page(Position::of_place(Place::new(1)), old);
+    let reply = Box::new(QuestionReply {
+        by: Some("other".into()),
+        answers: vec![protocol::capability::asking::QuestionAnswer::default()],
+    });
+    let from = PromptFrom::QuestionReply {
+        question_id: "q".into(),
+        asked: Seq::new(1),
+        asked_at: Place::new(1),
+        reply: reply.clone(),
+    };
+    let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Skipped"), from };
+    log.apply_event(event(Seq::new(1001), answer));
+    let Row::Event(original) = log.row(0) else { panic!("question disappeared") };
+    assert!(matches!(&original.body, EventBody::QuestionAsked { reply: Some(sent), .. }
+        if sent.prompt == Seq::new(1001) && sent.reply == *reply));
+    let _ = log.take_changes();
+    log.apply_event(event(Seq::new(1002), EventBody::PromptDropped { prompt: Seq::new(1001) }));
+    assert_eq!(log.take_changes().rows.unwrap().start, 0, "the original question needs to redraw");
+    log.apply_event(event(Seq::new(1003), EventBody::PromptTaken { prompt: Seq::new(1001) }));
+    assert_eq!(log.take_changes().rows.unwrap().start, 0, "the worker took it after all");
+}

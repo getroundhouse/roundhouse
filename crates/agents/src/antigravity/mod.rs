@@ -11,6 +11,7 @@ mod given;
 mod launch;
 mod notifications;
 mod one_off;
+mod primary;
 mod running;
 mod state;
 mod supervise;

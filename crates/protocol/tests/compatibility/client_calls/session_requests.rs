@@ -347,3 +347,20 @@ fn transcript_search_returns_counts_and_only_the_selected_exchange() {
         r#"{"result":"preview","exchange":{"chat":"s","seq":7,"place":4,"at_ms":9,"prompt":"login","from_agent":false,"reply":null,"matched_reply":false}}"#,
     );
 }
+
+#[test]
+fn a_question_draft_and_its_answer_name_the_group_in_the_chat() {
+    let answer = drafts::ChatQuestionAnswers {
+        id: "s".into(),
+        question_id: "q".into(),
+        answers: vec![protocol::capability::asking::QuestionAnswer::default()],
+    };
+    asked(
+        ClientRequest::ChatQuestionDraft(drafts::ChatQuestionDraft { change: answer.clone(), typed_at_ms: 42 }),
+        r#"{"method":"chat_question_draft","id":"s","question_id":"q","answers":[{}],"typed_at_ms":42}"#,
+    );
+    asked(
+        ClientRequest::ChatQuestionAnswer(answer),
+        r#"{"method":"chat_question_answer","id":"s","question_id":"q","answers":[{}]}"#,
+    );
+}

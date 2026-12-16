@@ -1,8 +1,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use process::Program;
-use protocol::Build;
 use protocol::client::ApiError;
 use protocol::model::BranchName;
 use protocol::worker::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, RemoveWorkspace, RepoSource, WorkerFrame};
@@ -12,8 +10,8 @@ use tokio::task::AbortHandle;
 use crate::branch_watch::Whose;
 use crate::branch_watch::tests::PATIENCE;
 use crate::git::tests::{new_repo, prepare, run};
+pub(super) use crate::serve::tests::config;
 use crate::serve::{Outgoing, Worker};
-use crate::{Config, CredentialHelper, Deleter};
 
 pub(super) fn watch() -> AbortHandle {
     tokio::spawn(std::future::pending::<()>()).abort_handle()
@@ -37,32 +35,6 @@ pub(super) async fn next_frame<T>(
         }
     };
     tokio::time::timeout(PATIENCE, found).await.expect("no such frame came")
-}
-
-pub(super) fn config(dir: &Path) -> Config {
-    std::fs::create_dir_all(dir.join("state")).unwrap();
-    Config {
-        build: Build::UNSTAMPED,
-        workspaces_root: dir.join("ws"),
-        state_dir: dir.join("state"),
-        clones_dir: dir.join("clones"),
-        home: None,
-        path: None,
-        claude_bin: None,
-        codex_bin: None,
-        antigravity_bin: None,
-        scratch_dir: dir.to_path_buf(),
-        deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
-        // Never run here, since nothing these start asks git for a credential.
-        credential_helper: CredentialHelper(Program::new("/bin/false", ["--"])),
-        // Never run here, since nothing these start opens a terminal.
-        pty_starter: "/bin/false".into(),
-        // Never run here, since nothing these start uses apps.
-        computer_helper: crate::ComputerHelper(Program::new("/bin/false", Vec::<String>::new())),
-        machine: crate::testing::given(),
-        refused: None,
-        timers: crate::Timers::DEFAULT,
-    }
 }
 
 /// A worker for the workspace `alder`, whose own worktree is made, in a repository with an ignored `.env` in its main

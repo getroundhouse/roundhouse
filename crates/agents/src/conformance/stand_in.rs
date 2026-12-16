@@ -17,6 +17,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::capture::Entry;
 use super::lines::{Lines, asked_by_itself, ids_in};
 use super::quoted;
+use super::replay::Binding;
 
 /// The copy of stdin ignores SIGTERM, which stopping the agent sends its whole group, so what the adapter wrote just
 /// before is still heard. It reads from a copy of stdin since a background list's stdin is otherwise `/dev/null`.
@@ -46,7 +47,7 @@ impl StandIn {
     pub fn start(
         dir: &Path,
         process: Vec<Entry>,
-        lines: &'static dyn Lines,
+        binding: &'static dyn Binding,
         saw: UnboundedSender<String>,
     ) -> io::Result<StandIn> {
         let to_cli = dir.join("to-cli");
@@ -59,7 +60,7 @@ impl StandIn {
         let program = dir.join("stand-in");
         process::testing::write_program(&program, format!("#!/bin/sh\nDIR={}\n{SCRIPT}", quoted(dir)))?;
         let opened = Arc::new(AtomicBool::new(false));
-        let replay = Replay { dir: dir.to_path_buf(), lines, saw, opened: opened.clone() };
+        let replay = Replay { dir: dir.to_path_buf(), binding, saw, opened: opened.clone() };
         let replayer = std::thread::spawn(move || replay.run(process));
         Ok(StandIn { program, to_cli, from_cli, opened, replayer })
     }
@@ -81,7 +82,7 @@ impl StandIn {
 
 struct Replay {
     dir: PathBuf,
-    lines: &'static dyn Lines,
+    binding: &'static dyn Binding,
     saw: UnboundedSender<String>,
     opened: Arc<AtomicBool>,
 }
@@ -107,14 +108,15 @@ impl Replay {
                 }
             }
         });
-        let mut replayer = Replayer::new(&process, self.lines, cli, heard);
+        let lines = self.binding.lines();
+        let mut replayer = Replayer::new(&process, lines, cli, heard);
         for entry in process {
             match entry {
-                Entry::Launch { args, .. } => replayer.launched_with(&args, &self.dir.join("args")),
+                Entry::Launch { args, .. } => replayer.launched_with(&args, &self.dir.join("args"), self.binding),
                 Entry::FromCli(line) if replayer.answered_by_itself(&line) => {}
                 Entry::FromCli(line) => replayer.write(&line.to_string()),
                 Entry::FromCliText(text) => replayer.write(&text),
-                Entry::ToCli(line) if self.lines.by_itself(&line) => {}
+                Entry::ToCli(line) if lines.by_itself(&line) => {}
                 Entry::ToCli(line) => replayer.expect(&line),
                 Entry::Saw(name) => {
                     // The driver may have stopped waiting, as when a step failed, and then nobody's listening.
@@ -175,10 +177,11 @@ impl Replayer {
         replayer
     }
 
-    fn launched_with(&mut self, captured: &[String], file: &Path) {
+    fn launched_with(&mut self, captured: &[String], file: &Path, binding: &dyn Binding) {
         let now = std::fs::read(file).unwrap_or_default();
-        let now: Vec<_> =
+        let mut now: Vec<_> =
             String::from_utf8_lossy(&now).split('\0').filter(|arg| !arg.is_empty()).map(String::from).collect();
+        binding.scrub_launch(&mut now);
         if now != captured {
             self.problems
                 .push(format!("the adapter launched the CLI with {now:?}, and in the capture with {captured:?}"));

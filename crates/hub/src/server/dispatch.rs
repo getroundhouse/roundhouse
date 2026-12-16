@@ -350,6 +350,11 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionDraft(drafts::SessionDraft { id, draft, typed_at_ms }, reply) => {
             reply(hub.session_draft(id, draft, typed_at_ms).await?)
         }
+        R::ChatQuestionDraft(draft, reply) => reply(hub.draft_question(draft).await?),
+        R::ChatQuestionAnswer(change, reply) => {
+            hub.answer_question(change, None).await?;
+            reply(())
+        }
         R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }, reply) => {
             reply(hub.session_decision_draft(id, draft).await?)
         }

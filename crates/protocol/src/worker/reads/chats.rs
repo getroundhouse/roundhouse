@@ -137,6 +137,10 @@ pub struct ChatRead {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ApprovalRead {
+    ChatQuestions {
+        id: ApprovalId,
+        questions: Vec<crate::model::ChatQuestion>,
+    },
     Questions {
         id: ApprovalId,
         questions: Vec<Question>,

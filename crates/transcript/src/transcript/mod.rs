@@ -1,11 +1,13 @@
 pub use events::TranscriptEvent;
 
 mod answers;
+mod chat_questions;
 mod drawing;
 mod events;
 mod find;
 mod goals;
 pub(crate) use goals::GoalInChat;
+pub use goals::Headings;
 mod heard;
 mod model;
 mod outline;

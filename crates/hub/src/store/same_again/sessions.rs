@@ -1,10 +1,11 @@
 use protocol::capability::Capabilities;
+use protocol::capability::asking::QuestionAnswer;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
 use protocol::model::{DraftToKeep, Ending, QueuedPrompt, Rev, RunCapabilities, RunId, Seq, SessionStatus, SettledBy};
 use protocol::prompt::{Prompt, PromptFrom};
 
-use super::super::tests::notice;
+use super::super::tests::{ask_question, notice};
 use super::super::{Queued, StatusChange, Store, TurnEdge};
 use super::rule::Said;
 
@@ -45,6 +46,28 @@ pub(super) fn drafted(store: &Store) {
 
 pub(super) fn no_draft(store: &Store) -> Said {
     Said::Changed(store.set_draft(&"s".into(), &DraftToKeep::default(), None).unwrap().changed)
+}
+
+pub(super) fn asked(store: &Store) {
+    ask_question(store, "q");
+}
+
+pub(super) fn question(store: &Store) -> Rev {
+    store.open_question(&"s".into(), &"q".into()).unwrap().rev
+}
+
+pub(super) fn answer_draft(store: &Store) -> Said {
+    let answer = QuestionAnswer { typed: Some("On main".into()), picked: Vec::new() };
+    Said::record(&store.draft_question(&"s".into(), &"q".into(), &[answer], 1).unwrap())
+}
+
+pub(super) fn answer_drafted(store: &Store) {
+    asked(store);
+    answer_draft(store);
+}
+
+pub(super) fn no_answer_draft(store: &Store) -> Said {
+    Said::record(&store.draft_question(&"s".into(), &"q".into(), &[], 2).unwrap())
 }
 
 pub(super) fn queue(store: &Store) -> Said {

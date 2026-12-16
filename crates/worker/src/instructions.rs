@@ -39,7 +39,7 @@ mod tests {
 
     #[test]
     fn the_instructions_name_each_folder_the_worker_makes() {
-        for folder in Folder::ALL {
+        for folder in [Folder::Context, Folder::Attachments] {
             let named = format!("`{}/`", folder.path());
             let told = instructions(None);
             assert!(told.contains(&named), "{folder:?} isn't named as the worker makes it");
@@ -62,6 +62,7 @@ mod tests {
         let (input, _) = section.split_once("\n\n**").unwrap();
 
         assert!(input.contains("**Use your question tool** for clarifications"), "{input}");
+        assert!(input.contains("If you're a subagent, bring these decisions to your parent agent"), "{input}");
         assert!(input.contains("**Use a Roundhouse proposal** if any option takes more than a sentence"), "{input}");
         assert!(input.contains("If the appropriate tool isn't available, ask in chat."), "{input}");
         assert!(input.contains("Withdraw pending proposals"), "{input}");

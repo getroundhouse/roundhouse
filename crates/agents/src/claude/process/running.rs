@@ -36,6 +36,7 @@ use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(super) struct Shared {
+    pub(super) questions: crate::ChatQuestions,
     /// Held while a prompt is noted and written, and while a relaunch swaps this and replays, so either a prompt is on
     /// the list before the swap or it's written after, never both.
     pub(super) stdin: tokio::sync::Mutex<Option<ChildStdin>>,
@@ -293,7 +294,7 @@ impl ClaudeProcess {
 #[async_trait]
 impl AgentProcess for ClaudeProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
-        super::super::claims::claims()
+        self.shared.questions.claims(super::super::claims::claims())
     }
 
     async fn control(&self, control: &protocol::capability::Control) -> Result<(), AgentError> {

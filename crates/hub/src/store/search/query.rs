@@ -101,7 +101,7 @@ impl Search<'_> {
         }
         let Some(range) = self.needle.ranges(&message.text).next() else { return Ok(()) };
         // A prompt can be dropped after it has been indexed.
-        if message.kind != MessageKind::Reply && dropped(conn, &position)? {
+        if message.kind != MessageKind::Reply && dropped(conn, &position, message)? {
             return Ok(());
         }
         hits.insert(
@@ -149,7 +149,15 @@ pub(super) fn messages(
     Ok(())
 }
 
-pub(super) fn dropped(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<bool> {
+pub(super) fn dropped(conn: &Connection, p: &SearchPosition, message: &Message) -> rusqlite::Result<bool> {
+    if message.question.is_some() {
+        // Only the current answer appears on the card, even if an older attempt was taken late.
+        return conn
+            .prepare_cached(
+                "SELECT NOT EXISTS(SELECT 1 FROM chat_questions WHERE session_id=?1 AND replied=?2 AND NOT dropped)",
+            )?
+            .query_row(params![p.chat.as_str(), seq_column(p.seq)], OneValue::read);
+    }
     conn.prepare_cached(
         "SELECT EXISTS(SELECT 1 FROM events WHERE session_id=?1 AND kind='prompt_dropped'
                        AND seq>?2 AND json_extract(body,'$.prompt')=?2)",

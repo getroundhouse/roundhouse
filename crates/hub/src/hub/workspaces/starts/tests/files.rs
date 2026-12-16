@@ -182,6 +182,7 @@ async fn a_forwarded_start_finds_the_older_workers_start_even_if_the_files_are_g
     let params =
         json!({"name":"start_workspace","arguments":{"prompt":"Fix the parser","files":["error.png","parser.log"]}});
     let retry = ForwardMcp {
+        question_run: None,
         headers: headers("tools/call", Some("start_workspace")),
         body: String::from_utf8(offering_tasks("tools/call", &params)).unwrap(),
         key: "new-request".into(),

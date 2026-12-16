@@ -81,8 +81,19 @@ async fn ingest_event(
     }
 }
 
-/// Keep the worker's event number in the log, but never let it open or resolve a hub approval.
+/// Keep the worker's event number in the log. Only the hub can record a chat question or its answer.
 pub(super) fn from_worker(body: EventBody) -> EventBody {
+    if matches!(
+        body,
+        EventBody::QuestionAsked { .. }
+            | EventBody::UserPrompt { from: protocol::prompt::PromptFrom::QuestionReply { .. }, .. }
+    ) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker event for a chat question.".into(),
+            subagent: None,
+        };
+    }
     if let EventBody::ApprovalRequested { approval_id, .. } | EventBody::ApprovalResolved { approval_id, .. } = &body
         && approval_id.is_project_change()
     {
@@ -190,6 +201,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
+        | EventBody::QuestionAsked { .. }
         | EventBody::GoalBlocked { .. }
         | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)

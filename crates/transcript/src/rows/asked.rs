@@ -1,6 +1,6 @@
-//! A question the agent asked, once it's no longer waiting, drawn as a call's line. While it waits it's asked in the
-//! composer's place, by `questions::QuestionPanel`.
+//! Once settled, both chat questions and native requests open from a single line in the transcript.
 
+use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,14 +12,15 @@ use look::{IconSizing as _, Typeset as _};
 use protocol::capability::asking::Question;
 use protocol::model::Seq;
 
-use super::around::{AnswerTo, Asked, Settled};
+use super::around::{AnswerTo, Around, Asked, Settled};
 use super::line::{self, CallLine, call_line};
 use super::text::place;
 use super::tools::{Toggle, block};
-use super::{InRow, Shared, row};
+use super::{InRow, Shared, empty, row};
 use crate::calls::first_line;
 use crate::find::{self, FindLook, Part as Text};
 use crate::folds::Fold;
+use crate::item_key::ItemKey;
 use crate::selection::Pieces;
 use crate::texts::Plain;
 
@@ -29,7 +30,27 @@ const BETWEEN: &str = " · ";
 /// Puts the arrow beside the first line of an answer at body size.
 const ARROW_DROP: f32 = 3.0;
 
-pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn draw(seq: Seq, around: &Around, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
+    if let Some(card) = &around.card {
+        return row()
+            .child(card.clone())
+            .when(around.prompt == PromptState::Dropped, |d| {
+                let id = ItemKey::Event(seq, 0).element("answer-dropped");
+                d.child(line::missed_prompt(
+                    id,
+                    "The agent didn’t receive this answer. You can send it again.",
+                    window,
+                    cx,
+                ))
+            })
+            .into_any_element();
+    }
+    let Some(asked) = &around.asked else { return empty() };
+    let line = question_line(seq, asked, shared, window, cx);
+    if around.prompt == PromptState::Waiting { div().opacity(0.6).child(line).into_any_element() } else { line }
+}
+
+fn question_line(seq: Seq, asked: &Asked, shared: &Shared, window: &Window, cx: &App) -> AnyElement {
     let questions = &asked.questions;
     // Nothing's found in a question, so nothing it draws is marked.
     let find = FindLook::default();
@@ -39,6 +60,9 @@ pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, window: &Window, cx
     let toggle = Toggle { seq, key, fold: Fold::Output, open, shared, find: &find, in_row: InRow::Own(0) };
     let title = if questions.len() > 1 { format!("Asked {} questions", questions.len()) } else { "Asked".to_string() };
     let mut line = call_line(toggle.line_id(), ICON, title);
+    if let Some(by) = &asked.by {
+        line = line.chip(shared.chip(by, key.element("answered-by")));
+    }
     for header in questions.iter().filter_map(|question| question.header.clone()) {
         line = line.badge(look::badge(look::BadgeKind::Plain, header));
     }

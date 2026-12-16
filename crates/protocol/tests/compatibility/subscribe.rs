@@ -97,6 +97,7 @@ fn where_each_level_stands_keeps_its_form() {
         session_id: "s".into(),
         subagents: Vec::new(),
         proposals: Vec::new(),
+        open_questions: Vec::new(),
         replies_heard: Vec::new(),
         observations: Vec::new(),
         rev: Rev::new(10),

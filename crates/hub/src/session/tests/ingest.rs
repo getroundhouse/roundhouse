@@ -259,3 +259,26 @@ fn only_the_hub_can_issue_or_resolve_a_project_approval() {
     assert!(matches!(from_worker(ask("ordinary")), EventBody::ApprovalRequested { .. }));
     assert!(matches!(from_worker(cancelled("ordinary")), EventBody::ApprovalResolved { .. }));
 }
+
+#[test]
+fn a_worker_event_cannot_open_or_answer_a_chat_question() {
+    use protocol::event::EventBody;
+    use protocol::model::QuestionReply;
+    use protocol::prompt::{Prompt, PromptFrom};
+
+    use super::super::ingest::from_worker;
+    let questions = serde_json::from_str(r#"[{"text":"Where?"}]"#).unwrap();
+    let ask = EventBody::QuestionAsked { question_id: "q".into(), questions, reply: None };
+    let reply =
+        Box::new(QuestionReply { by: None, answers: vec![protocol::capability::asking::QuestionAnswer::default()] });
+    let from = PromptFrom::QuestionReply {
+        question_id: "q".into(),
+        asked: protocol::model::Seq::FIRST,
+        asked_at: protocol::model::Place::new(1),
+        reply,
+    };
+    let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Skipped"), from };
+    for event in [ask, answer] {
+        assert!(matches!(from_worker(event), EventBody::Notice { .. }));
+    }
+}

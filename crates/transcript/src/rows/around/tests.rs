@@ -36,6 +36,18 @@ fn a_recorded_block_is_known_by_its_place_in_its_message() {
 }
 
 #[test]
+fn read_only_history_keeps_the_question_when_there_is_no_editor() {
+    let question = protocol::model::ChatQuestion { question: asked_as("Where?", &[], false), context: None };
+    let body = EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None };
+    let history = log([event(Seq::FIRST, body.clone())]);
+    let row = Around::read(&history, &Model::default(), Seq::FIRST, &body);
+    assert!(row.card.is_none());
+    let asked = row.asked.unwrap();
+    assert_eq!(asked.questions[0].text, "Where?");
+    assert_eq!(asked.settled, Settled::NotAnswered);
+}
+
+#[test]
 fn a_question_is_drawn_only_once_it_s_no_longer_waiting() {
     let question = asked_a_question("q");
     let open = vec![OpenApproval { seq: Seq::new(1), approval_id: "q".into() }];

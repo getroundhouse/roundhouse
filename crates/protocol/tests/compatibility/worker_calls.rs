@@ -221,6 +221,7 @@ fn every_request_about_an_agent_keeps_its_form() {
         settings,
         env: vec![],
         tools_token: Some(ToolsToken::new("t")),
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
@@ -245,6 +246,7 @@ fn every_request_about_an_agent_keeps_its_form() {
         start: protocol::capability::conversation::Start::New { conversation: None },
         settings: Settings { model: Some(ModelName::named("opus")), ..Settings::default() },
         tools_token: None,
+        chat_questions: false,
         login: Some(login()),
         ..spec
     };

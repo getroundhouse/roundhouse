@@ -5,6 +5,7 @@ use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
 use super::notices::TurnError;
+use super::plans::Plan;
 use super::running::Shared;
 use super::state::{NativeRequest, Terminal, Waiting};
 use super::{control, notifications};
@@ -64,9 +65,10 @@ pub(super) async fn requested(
     Ok(())
 }
 
-pub(super) async fn plan(shared: &Shared, plan: String) {
+pub(super) async fn plan(shared: &Shared, Plan { text, file }: Plan) {
     let id = ApprovalId::from(format!("codex-plan-{}", uuid::Uuid::new_v4()));
-    let request = Request { asks: Asks::Plan { plan, file: None }, suggested: Vec::new(), always: false, why: None };
+    let request =
+        Request { asks: Asks::Plan { plan: text, file: Some(file) }, suggested: Vec::new(), always: false, why: None };
     ask(shared, id, Waiting { request, native: NativeRequest::Plan, parent: None }, None, None).await;
 }
 
@@ -140,10 +142,13 @@ pub(super) fn can_answer(native: &NativeRequest, decision: &Decision) -> bool {
 async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Result<(), AgentError> {
     match (&waiting.native, decision) {
         (NativeRequest::Plan, Decision::ApprovePlan { context: PlanContext::Kept, .. }) => {
+            let Asks::Plan { file: Some(file), .. } = &waiting.request.asks else {
+                return Err(unsupported_decision());
+            };
+            let text = format!("Implement the approved plan in {file}.");
             shared.state.lock().settings.mode = super::claims::full_access();
             shared.run.event(EventBody::AgentMode { mode: super::claims::full_access() }, None).await;
-            control::turn(shared, vec![json!({"type":"text","text":"Implement the approved plan.","text_elements":[]})])
-                .await
+            control::turn(shared, vec![json!({"type":"text","text":text,"text_elements":[]})]).await
         }
         (NativeRequest::Plan, Decision::KeepPlanning { words }) => {
             shared.state.lock().settings.mode = super::claims::plan();

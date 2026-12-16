@@ -1,10 +1,26 @@
 # Answer its questions
 
-An agent asks you something when it needs a decision only you can make, when it's in plan mode and wants to do something, and before the few things its own CLI asks about whatever the mode. Each time, its workspace's title turns bright until you've answered.
+An agent can ask you a question and keep working. Answer where it asked, or send a separate message in the composer. Your message leaves the question open.
 
-## A question
+![Two questions in the chat, with the composer below](../../spec/screens/question-in-chat.png)
 
-A question takes the composer's place, so you answer where you'd have typed.
+## Answer now or later
+
+Choose an option or write your own answer. You can add a note to a choice. On desktop, click the answer field and hold Space to [dictate](dictate-a-prompt.md). Your draft in the composer stays separate.
+
+When several questions share a card, use the arrows to move between them. **Send answers** submits the whole card and skips the questions you left blank. You can answer separate cards in any order.
+
+If a question scrolls out of view, choose **Review** above the composer to return to it. On a phone, if a blocked goal covers the questions, tap their title to bring them forward.
+
+## After you send
+
+If the agent has finished its turn, your answer can start another one. Open **Asked** in the chat to see what you answered.
+
+You can also tell another agent which questions to answer for you. Follow its name beside the answer to open its chat. Only you can approve a plan or give an agent permission.
+
+## In the composer’s place
+
+Some tools need an answer before they can continue. When a question takes the composer’s place, your message waits behind it.
 
 ![A question from the agent, with choices](../../spec/screens/question.png)
 
@@ -22,7 +38,7 @@ What you were typing in the composer isn't lost. It waits behind the question, a
 
 ## An approval
 
-In plan mode, an agent asks before a tool needs permission, such as a command that changes files. The request takes the composer's place, as a question does, with the command itself under what the agent says it's for.
+In plan mode, an agent asks before a tool needs permission, such as a command that changes files. The request takes the composer’s place. The command appears below the reason for running it.
 
 ![A command waiting to be allowed, in a chat that's planning](../../spec/screens/approval.png)
 
@@ -41,12 +57,8 @@ When the agent has worked out its plan, it asks you to approve it, on a card in 
 
 ## While it waits
 
-An agent waiting on you holds still, and so does its mark. Nothing else is held up: other chats and workspaces carry on.
+While a tool waits, the workspace title stays bright and the agent’s mark holds still. Other chats and workspaces carry on.
 
 An ordinary answer you've started is kept by the hub, so it's there if you quit the app and come back, and wherever else the chat is open. A secret answer is masked, stays only in this window until submitted, and is omitted from the chat log.
 
-## Afterwards
-
-Once answered, a question is a line in the chat where the agent asked it, saying `Asked` and what you answered. Click it to see the whole question again.
-
-[Questions and approvals](../reference/chats/questions-and-approvals.md) has every key.
+[Questions and approvals](../reference/chats/questions-and-approvals.md) lists the keyboard shortcuts.

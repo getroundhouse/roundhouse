@@ -170,6 +170,13 @@ pub enum EventBody {
     },
     /// A request went to another model. The agent might make more requests in this turn.
     ModelRerouted(ModelReroute),
+    /// A page read fills in the answer from the prompt that delivered it.
+    QuestionAsked {
+        question_id: ApprovalId,
+        questions: Vec<crate::model::ChatQuestion>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply: Option<Box<crate::model::SentQuestionReply>>,
+    },
     /// Recorded beside the reply. A page read can include the later decision even if it's on another page.
     GoalBlocked {
         goal: Box<crate::capability::turns::Goal>,

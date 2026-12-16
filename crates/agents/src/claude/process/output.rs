@@ -60,6 +60,11 @@ pub(super) async fn read_stdout(
             Parsed::Prompt { uuid, progress } => answering.took(prompt_progress(&shared, &uuid, progress), line),
             Parsed::Request(request) => AgentOutput::Report(Report::Cache { request: answering.name(request) }),
             Parsed::Limits(limits) => usage::said(&shared, &limits),
+            Parsed::QuestionCheck { request_id, main_call } => {
+                let checked = main_call.is_some_and(|id| shared.questions.checked_call(id));
+                answer_question_check(&shared, &request_id, checked).await;
+                continue;
+            }
             Parsed::UnsupportedControl { request_id, subtype } => {
                 refuse_control(&shared, &request_id, &subtype).await;
                 let kind = format!("control_request/{subtype}");
@@ -249,6 +254,22 @@ fn prompt_progress(shared: &Shared, uuid: &str, progress: PromptProgress) -> Eve
     }
 }
 
+async fn answer_question_check(shared: &Shared, request_id: &str, checked: bool) {
+    let response = if checked {
+        // Leave the CLI's permission checks in place.
+        json!({})
+    } else {
+        json!({"hookSpecificOutput":{
+            "hookEventName":"PreToolUse", "permissionDecision":"deny",
+            "permissionDecisionReason":protocol::worker::ASK_PARENT
+        }})
+    };
+    let reply = json!({"type":"control_response","response":{
+        "subtype":"success","request_id":request_id,"response":response,
+    }});
+    send_control_reply(shared, &reply).await;
+}
+
 async fn refuse_control(shared: &Shared, request_id: &str, subtype: &str) {
     warn!(
         name: "claude.control_request_unsupported",
@@ -258,12 +279,19 @@ async fn refuse_control(shared: &Shared, request_id: &str, subtype: &str) {
     let reply = json!({"type":"control_response","response":{
         "subtype":"error","request_id":request_id,"error":format!("{subtype} is not supported by this host"),
     }});
-    if let Err(e) = write_line(shared, &reply).await {
+    send_control_reply(shared, &reply).await;
+}
+
+async fn send_control_reply(shared: &Shared, reply: &serde_json::Value) {
+    if let Err(e) = write_line(shared, reply).await {
         warn!(name: "claude.control_request_unanswered", error = format!("{e:#}"), "Couldn't answer a control request");
     }
 }
 
 fn note(shared: &Shared, body: &mut EventBody, line: &str) {
+    if matches!(body, EventBody::TurnEnded { .. }) {
+        shared.questions.turn_ended();
+    }
     shared.compacts.lock().answer(body);
     track_approval(shared, body, line);
 }

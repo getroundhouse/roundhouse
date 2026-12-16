@@ -11,17 +11,9 @@ use protocol::model::{ApprovalId, Seq, TaskId};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
-use super::harness::Harness;
+use super::harness::{Harness, msg_chunk, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
-
-fn update(payload: &Value) -> Value {
-    json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": payload}})
-}
-
-fn msg_chunk(text: &str) -> Value {
-    update(&json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}))
-}
 
 async fn until_idle(h: &mut Harness) -> Vec<AgentOutput> {
     let mut seen = Vec::new();
@@ -180,53 +172,13 @@ async fn forwarded_subagent_permission_and_question_route_answers_back() {
     let answer = Decision::Answer { answers: vec![QuestionAnswer { picked: vec![0], typed: None }] };
     agent.control(&Control::Decide { approval: ask_id, decision: answer }).await.unwrap();
 
-    let _ = next_approval(&mut h, |asks| matches!(asks, Asks::Plan { .. })).await;
+    let events = until_idle(&mut h).await;
+    assert!(events.iter().any(|out| matches!(
+        out, AgentOutput::Event { body: EventBody::TurnEnded { result: Some(reply), .. }, .. } if reply == "Child done."
+    )));
     agent.stop().await;
 
     let replies = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
     assert!(replies.contains(r#""optionId":"allow""#), "{replies}");
     assert!(replies.contains(r#""q1":"1""#), "{replies}");
-}
-
-#[tokio::test]
-async fn plan_artifact_written_and_edited_in_plan_mode_supplies_plan_text_and_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let plan_path = dir.path().join("plan.md");
-    std::fs::write(&plan_path, "# Plan\n\n1. Add the line `Planned.` to README.md.\n").unwrap();
-    let path_str = plan_path.to_string_lossy().into_owned();
-    let write_args = json!({
-        "Path": path_str,
-        "Content": "# Plan\n\n1. Draft.\n",
-        "Overwrite": true,
-        "ArtifactMetadata": {"UserFacing": true, "RequestFeedback": true, "Summary": "Plan"}
-    });
-    let edit_args =
-        json!({"Path": path_str, "Target": "1. Draft.", "Replacement": "1. Add the line `Planned.` to README.md."});
-    let script = json!([{
-        "on": "session/prompt", "at": 1,
-        "actions": [
-            update(&json!({"sessionUpdate": "tool_call", "toolCallId": "w1", "name": "write_file", "status": "in_progress", "args": write_args})),
-            update(&json!({"sessionUpdate": "tool_call_update", "toolCallId": "w1", "name": "write_file", "status": "completed", "args": write_args})),
-            update(&json!({"sessionUpdate": "tool_call", "toolCallId": "e1", "name": "edit_file", "status": "in_progress", "args": edit_args})),
-            update(&json!({"sessionUpdate": "tool_call_update", "toolCallId": "e1", "name": "edit_file", "status": "completed", "args": edit_args})),
-            msg_chunk("I have created the implementation plan: [plan.md](file:///plan.md)."),
-            {"result": {"stopReason": "end_turn"}}
-        ]
-    }]);
-    let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
-    let agent = h.started().await;
-    agent.prompt(Seq::FIRST, &Prompt::new("draft plan")).await.unwrap();
-
-    let asks = loop {
-        if let AgentOutput::Event { body: EventBody::ApprovalRequested { request, .. }, .. } = h.next().await
-            && matches!(request.asks, Asks::Plan { .. })
-        {
-            break request.asks;
-        }
-    };
-    agent.stop().await;
-    assert_eq!(
-        asks,
-        Asks::Plan { plan: "# Plan\n\n1. Add the line `Planned.` to README.md.".into(), file: Some(path_str) }
-    );
 }

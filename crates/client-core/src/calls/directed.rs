@@ -9,6 +9,7 @@ use crate::follows::Subject;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Message,
+    AnswerQuestion,
     Follow,
     Unfollow,
     RenameChat,
@@ -24,6 +25,7 @@ pub enum Action {
 impl Action {
     pub fn title(self) -> &'static str {
         match self {
+            Self::AnswerQuestion => "Answered",
             Self::Message => "Message",
             Self::Follow => "Following",
             Self::Unfollow => "Stopped following",
@@ -55,6 +57,7 @@ impl Recorded<'_> {
             Some((Subject::Workspace(id), action))
         };
         match tool.as_str() {
+            "answer_chat_question" => chat(&serde_json::from_str(answer?).ok()?, Action::AnswerQuestion),
             "prompt_chat" => chat(input, Action::Message),
             "follow_chat" => chat(input, Action::Follow),
             "stop_following" => chat(&serde_json::from_str(answer?).ok()?, Action::Unfollow),
@@ -94,6 +97,13 @@ pub struct ProposalReply {
 }
 
 impl Recorded<'_> {
+    pub fn opened_question(&self, answer: Option<&str>) -> bool {
+        matches!(*self,Self::Typed(Call::Mcp {server,tool,..}) if server.as_str()==protocol::worker::TOOLS_SERVER && tool==protocol::worker::ASK_QUESTION)
+            && answer
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+                .is_some_and(|record| record["question_id"].is_string())
+    }
+
     pub fn proposal_reply(&self, answer: Option<&str>) -> Option<ProposalReply> {
         let Self::Typed(Call::Mcp { server, tool, .. }) = *self else { return None };
         if server.as_str() != protocol::worker::TOOLS_SERVER || tool != "answer_chat_proposal" {

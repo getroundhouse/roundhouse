@@ -32,12 +32,8 @@ impl Reader<'_> {
         }
         match item {
             Item::UserMessage {} => self.user_message(completed, params, raw).await,
-            Item::AgentMessage { id, text } | Item::Plan { id, text } => {
-                if completed {
-                    self.note_reply(&text, &id, params);
-                }
-                self.message(id, text, false, completed, raw).await;
-            }
+            Item::AgentMessage { id, text } => self.reply(id, text, params, completed, raw).await,
+            Item::Plan { id, text } => self.plan(id, text, params, completed, raw).await,
             Item::Reasoning { id, summary } => {
                 self.message(id, summary.join("\n\n"), true, completed, raw).await;
             }
@@ -119,28 +115,36 @@ impl Reader<'_> {
         Some(asked.asked)
     }
 
-    fn note_reply(&self, text: &str, id: &str, params: &Value) {
-        let plan = params["item"]["type"] == "plan";
-        let mut state = self.shared.state.lock();
-        if let Some(parent) = &self.scope.parent {
-            if !plan
-                && let Some(run) = state.subagents.runs.get_mut(parent)
-                && !run.ended
-            {
-                run.reply = Some(text.to_owned());
+    async fn plan(&self, id: String, text: String, params: &Value, completed: bool, raw: String) {
+        if completed && self.scope.parent.is_none() {
+            let mut state = self.shared.state.lock();
+            if state.is_current_turn(None, params) {
+                state.usage.answered();
+                state.plan = Some(text.clone());
             }
-        } else {
-            state.usage.answered();
-            if plan {
-                state.plan = Some(text.to_owned());
+        }
+        self.message(id, text, false, completed, raw).await;
+    }
+
+    async fn reply(&self, id: String, text: String, params: &Value, completed: bool, raw: String) {
+        if completed {
+            let mut state = self.shared.state.lock();
+            if let Some(parent) = &self.scope.parent {
+                if let Some(run) = state.subagents.runs.get_mut(parent)
+                    && !run.ended
+                {
+                    run.reply = Some(text.clone());
+                }
             } else {
-                state.reply = Some(text.to_owned());
+                state.usage.answered();
+                state.reply = Some(text.clone());
                 state.reply_id = (params["item"]["phase"] != "commentary"
                     && !text.trim().is_empty()
                     && state.is_current_turn(None, params))
-                .then(|| id.into());
+                .then(|| id.as_str().into());
             }
         }
+        self.message(id, text, false, completed, raw).await;
     }
 
     async fn command_item(&self, command: super::native::CommandExecution, completed: bool, raw: String) {

@@ -14,13 +14,18 @@ pub(in super::super) async fn answer(
     hub: &Arc<Hub>,
     link: &WorkerLink,
     session: &Session,
-    ForwardMcp { headers, body, key }: ForwardMcp,
+    ForwardMcp { headers, body, key, question_run }: ForwardMcp,
 ) -> Response {
     let caller = Caller { hub, session, link, key };
-    serve(&caller, &headers, body.as_bytes()).await.into()
+    serve(&caller, &headers, body.as_bytes(), question_run).await.into()
 }
 
-pub(super) async fn serve(caller: &Caller<'_>, headers: &Headers, body: &[u8]) -> Reply {
+pub(super) async fn serve(
+    caller: &Caller<'_>,
+    headers: &Headers,
+    body: &[u8],
+    question_run: Option<protocol::model::RunId>,
+) -> Reply {
     let Request { id, method, mut params, legacy } = match Request::read(headers, body) {
         Ok(request) => request,
         Err(reply) => return *reply,
@@ -32,7 +37,18 @@ pub(super) async fn serve(caller: &Caller<'_>, headers: &Headers, body: &[u8]) -
     {
         args.remove("toolSummary");
     }
-    let outcome = request(caller, &method, &params, legacy).await;
+    if method == "tools/call"
+        && params.get("name").and_then(Value::as_str) == Some(protocol::worker::ASK_QUESTION)
+        && !caller
+            .session
+            .agent_capabilities
+            .as_ref()
+            .is_some_and(|current| Some(current.run) == question_run && current.claims.asking.chat_questions.is_some())
+    {
+        let denied = super::Called::error("refused", protocol::worker::ASK_PARENT);
+        return Reply::Answer(Answer { id, outcome: Ok(denied.result(legacy)) });
+    }
+    let outcome = request(caller, &method, &params, legacy, question_run.is_some()).await;
     Reply::Answer(Answer { id, outcome })
 }
 
@@ -41,6 +57,7 @@ async fn request(
     method: &str,
     params: &Map<String, Value>,
     legacy: bool,
+    can_ask: bool,
 ) -> Result<Value, RpcError> {
     let server = Server {
         name: TOOLS_SERVER,
@@ -60,12 +77,12 @@ async fn request(
             Ok(json!({"resultType":"complete"}))
         }
         "tasks/cancel" if !legacy => wait::cancel(caller, task_in(params, method)?).await,
-        _ => server.describe(method, legacy, || definitions(legacy)),
+        _ => server.describe(method, legacy, || definitions(legacy, can_ask)),
     }
 }
 
-fn definitions(legacy: bool) -> Vec<Value> {
-    roundhouse::listed(if legacy { pull_request::definition() } else { pull_requests::definition() })
+fn definitions(legacy: bool, can_ask: bool) -> Vec<Value> {
+    roundhouse::listed(if legacy { pull_request::definition() } else { pull_requests::definition() }, can_ask)
 }
 
 fn named(name: Option<&str>, legacy: bool) -> Result<Tool, RpcError> {
@@ -75,7 +92,7 @@ fn named(name: Option<&str>, legacy: bool) -> Result<Tool, RpcError> {
         return Ok(tool);
     }
     let why = if legacy {
-        let tools = definitions(true);
+        let tools = definitions(true, false);
         let offered: Vec<_> = tools.iter().filter_map(|tool| tool["name"].as_str()).collect();
         format!("this protocol offers only {}", offered.join(", "))
     } else if let Some(name) = name {

@@ -32,7 +32,8 @@ use crate::{AgentOutput, AgentProcess};
 async fn keeping_a_plan_restores_read_only_even_after_settings_changed() {
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"result":{"turn":{"id":"planning"}}}]}]));
     let agent = h.started().await;
-    crate::codex::approvals::plan(&agent.shared, "Make the change".into()).await;
+    let saved = crate::codex::plans::Plan::save(&agent.shared, "Make the change".into()).await.unwrap();
+    crate::codex::approvals::plan(&agent.shared, saved).await;
     let id = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = h.next().await {
             break approval_id;
@@ -110,7 +111,8 @@ async fn codex_refusing_the_turn_after_an_approved_plan_ends_the_plans_turn_and_
     use protocol::capability::asking::PlanContext;
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"error":{"code":-32600,"message":"busy"}}]}]));
     let agent = h.started().await;
-    crate::codex::approvals::plan(&agent.shared, "Make the change".into()).await;
+    let saved = crate::codex::plans::Plan::save(&agent.shared, "Make the change".into()).await.unwrap();
+    crate::codex::approvals::plan(&agent.shared, saved).await;
     let id = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = h.next().await {
             break approval_id;

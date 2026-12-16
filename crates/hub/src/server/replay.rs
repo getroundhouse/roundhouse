@@ -12,6 +12,11 @@ pub(super) async fn replay(
     use crate::store::operations::Saved;
     Ok(match saved {
         Saved::Comment(id) => ClientResponse::Comment(hub.blocking(move |store| store.get_comment(&id)).await?),
+        Saved::Question(question) => {
+            let ClientRequest::ChatQuestionDraft(draft) = request else { return Ok(ClientResponse::Ok) };
+            let id = draft.change.id.clone();
+            ClientResponse::OpenQuestion(hub.blocking(move |store| store.open_question(&id, &question)).await?)
+        }
         Saved::Deleted => ClientResponse::Ok,
         Saved::Sent(_) | Saved::Queued(_) if matches!(request, ClientRequest::SessionCompact(_)) => ClientResponse::Ok,
         Saved::Sent(seq) if matches!(request, ClientRequest::SessionPrompt(_)) => {

@@ -61,6 +61,7 @@ pub async fn title_for(
         settings: Settings { model: Some(ONE_OFF_MODEL), ..Settings::default() },
         env: Vec::new(),
         tools_token: None,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,

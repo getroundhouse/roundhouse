@@ -12,8 +12,8 @@ use crate::event::SessionEvent;
 use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
-    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, Project,
-    Proposal, Record, Session, Terminal, Workspace, WorktreeFiles,
+    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion,
+    Project, Proposal, Record, Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{
@@ -105,6 +105,7 @@ crate::rpc::shared_responses! {
     Sessions(sessions::Sessions),
     Events(log::Events),
     References(super::references::References),
+    OpenQuestion(OpenQuestion) => |value| vec![Record::OpenQuestion(value.clone())],
     Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
     ProposalRevisions(proposals::ProposalRevisions),
     PlacedEvents(log::PlacedEvents),
