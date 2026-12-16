@@ -60,7 +60,7 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 - **A compaction waits here too,** typed as `/compact` or from `Compact` on the context's card, as `Compact` and what to keep, and the agent compacts when its turn comes. It can be changed or taken out like a prompt. Its arrow can't steer the agent, since the agent compacts only between turns.
 - **Your reply to a proposal waits here too** while the queue is held. It says `Answered` if you chose an option or wrote an answer, or `Replied` if you sent just a note. You can send it now. To change it, take it out of the queue. That takes your reply back and lets you answer the proposal again.
 
-An agent can steer or queue a prompt in another chat on the same hub. Open the receiving chat from `Message`, or go back to the sender from `From`. The prompt waits if the receiving agent needs approval.
+An agent can steer or queue a prompt in another chat on the same hub. Click the chat name beside `Message` to open the receiving chat, or the name beside `From` to go back to the sender. The prompt waits if the receiving agent needs approval.
 
 You and agents in other chats on the hub can edit, remove or send any queued prompt that you or an agent wrote. The chat shows whoever last changed the text as the sender.
 

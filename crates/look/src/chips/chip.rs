@@ -15,7 +15,7 @@ use crate::icon_sizes::IconSizing as _;
 use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
-use crate::{Hand as _, Moving, MovingMarks, Signal, Tooltipped as _, Work};
+use crate::{Hand as _, Input, Moving, MovingMarks, Signal, Tooltipped as _, Work};
 
 /// A chip's gap and padding, set for chips rather than taken from the spaces: more than the smallest space, which
 /// crowded its mark and its name, and less than the next.
@@ -303,13 +303,18 @@ impl RenderOnce for Chip {
             .children(changed)
             .children(title);
         let Some((id, action)) = self.action else { return chip.into_any_element() };
-        action.attach(chip, id, window)
+        action.attach(chip, id, window, colors.raised_hover)
     }
 }
 
 impl Action {
-    fn attach(self, chip: Div, id: ElementId, window: &Window) -> AnyElement {
-        let chip = chip.id(id).test_support();
+    fn attach(self, chip: Div, id: ElementId, window: &Window, hover: Hsla) -> AnyElement {
+        // The row behind a link has its own hover and click, even when the link can only explain why it's broken.
+        let chip = chip
+            .id(id)
+            .block_mouse_except_scroll()
+            .when(Input::of(window) == Input::Pointer, |chip| chip.hover(move |style| style.bg(hover)))
+            .test_support();
         match self {
             Action::Open(open) => chip.hand().role(Role::Link).on_click(move |_, _, cx| {
                 cx.stop_propagation();

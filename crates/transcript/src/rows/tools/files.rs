@@ -3,7 +3,7 @@ use std::rc::Rc;
 use client_core::calls::{EditFile, ReadFile, WriteFile, count, files};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, AppContext as _, Context, ElementId, IntoElement, ParentElement, Render, Window};
+use gpui_kit::{AnyElement, App, AppContext as _, Context, IntoElement, ParentElement, Render, Window};
 use look::language;
 
 use super::line::{CallLine, Preview, call_line};
@@ -20,8 +20,10 @@ pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, wi
     let read = Read::of(answer);
     let title = amount(read.lines.len(), read.images.len()).map_or_else(|| "Read".to_string(), |n| format!("Read {n}"));
     // The lines it asked for, where it named them, as an editor writes a place in a file.
-    let named = file.lines.map(|lines| (lines.first, lines.count.map(|count| lines.first + count.saturating_sub(1))));
-    let file_chip = look::chip(look::ChipKind::File, look::ChipSize::Regular, file.path.to_string());
+    let named = file
+        .lines
+        .map(|lines| (lines.first, lines.count.map(|count| lines.first.saturating_add(count.saturating_sub(1)))));
+    let file_chip = path_chip(toggle, look::ChipKind::File, file.path, named.map(|(first, _)| first));
     let file_chip = match named {
         Some((first, last)) => file_chip.lines(first, last),
         None => file_chip,
@@ -98,7 +100,7 @@ pub(super) fn write(
     cx: &App,
 ) -> AnyElement {
     let replaced = answer.and_then(Answer::hunks).map(diff::change_counts);
-    let line = write_line(toggle.line_id(), file.path, file.content.lines().count(), replaced);
+    let line = write_line(toggle, file.path, file.content.lines().count(), replaced);
     let opened = || Some(shown_file(toggle, file.path, &marks::marked(&Rc::new(written(file, answer))), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
@@ -112,33 +114,33 @@ pub(super) fn written(file: &WriteFile, answer: Option<&Answer>) -> Vec<Section>
 }
 
 /// One over a file that was there is a change, counted like an edit, with what it `replaced`.
-pub(super) fn write_line(id: ElementId, path: &str, lines: usize, replaced: Option<Counts>) -> CallLine {
+pub(super) fn write_line(toggle: &Toggle, path: &str, lines: usize, replaced: Option<Counts>) -> CallLine {
     let icon = if replaced.is_some() { IconName::FilePen } else { IconName::FilePlus };
-    call_line(id, icon, format!("Write {}", count(lines, "line", "lines")))
-        .chip(changed(path, replaced))
+    call_line(toggle.line_id(), icon, format!("Write {}", count(lines, "line", "lines")))
+        .chip(changed(toggle, path, replaced))
         .copies(path.to_string())
 }
 
 pub(super) fn edit(file: &EditFile, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let sections = Rc::new(edited(file, answer));
-    let line = edit_line(toggle.line_id(), "Edit", file.path, file.path, &sections);
+    let line = edit_line(toggle, "Edit", file.path, file.path, &sections);
     let opened = || Some(shown_file(toggle, file.path, &marks::marked(&sections), window, cx));
     line::drawn(line, answer, opened, toggle, window, cx)
 }
 
 /// `named` is where it went if it moved. A change with no lines, as a file only moved has, has no counts or diff.
 pub(super) fn edit_line(
-    id: ElementId,
+    toggle: &Toggle,
     title: &'static str,
     path: &str,
     named: &str,
     sections: &Rc<Vec<Section>>,
 ) -> CallLine {
-    let line = call_line(id, IconName::FilePen, title).copies(named.to_string());
+    let line = call_line(toggle.line_id(), IconName::FilePen, title).copies(named.to_string());
     if sections.iter().all(Vec::is_empty) {
-        return line.chip(chip(named));
+        return line.chip(chip(toggle, named));
     }
-    line.chip(changed(named, Some(diff::counts(sections)))).preview(preview(language(path), sections.clone()))
+    line.chip(changed(toggle, named, Some(diff::counts(sections)))).preview(preview(language(path), sections.clone()))
 }
 
 pub(super) fn shown_edit(file: &EditFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
@@ -173,12 +175,21 @@ pub(super) fn shown_lines(
     });
 }
 
-pub(super) fn chip(path: &str) -> look::Chip {
-    look::chip(look::ChipKind::File, look::ChipSize::Regular, path.to_string())
+pub(super) fn chip(toggle: &Toggle, path: &str) -> look::Chip {
+    path_chip(toggle, look::ChipKind::File, path, None)
 }
 
-fn changed(path: &str, counts: Option<Counts>) -> look::Chip {
-    let file = chip(path);
+/// Only a client with a file tab supplies a way to open the current file. The row shows the recorded result.
+pub(super) fn path_chip(toggle: &Toggle, kind: look::ChipKind, path: &str, first: Option<u32>) -> look::Chip {
+    let chip = look::chip(kind, look::ChipSize::Regular, path.to_string());
+    match &toggle.shared.selection.file_links {
+        Some(links) => chip.on_click(toggle.key.element("call-file"), links.open_from_call(path, first)),
+        None => chip,
+    }
+}
+
+fn changed(toggle: &Toggle, path: &str, counts: Option<Counts>) -> look::Chip {
+    let file = chip(toggle, path);
     match counts {
         Some(Counts { added, removed }) => file.changed(added, removed),
         None => file,

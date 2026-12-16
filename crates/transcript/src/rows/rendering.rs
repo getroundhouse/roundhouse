@@ -59,14 +59,10 @@ impl Shared {
         }
     }
 
-    pub(super) fn open_button(&self, chip: &client_ui::LiveChip, id: ElementId) -> look::Button {
-        let open = super::line::open_button(id);
-        let Some(target) = chip.destination().cloned() else { return open.off(true) };
-        let go = self.go_to();
-        open.on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            go(target.clone(), cx);
-        })
+    /// An unavailable sender still needs to be distinct from the person who answered.
+    pub(super) fn sender(&self, chat: &client_ui::LiveChip, id: ElementId) -> look::Chip {
+        let chip = self.chip(chat, id);
+        if chat.destination().is_some() { chip } else { chip.label("Another chat") }
     }
 
     pub(super) fn chip(&self, live: &client_ui::LiveChip, id: ElementId) -> look::Chip {

@@ -22,7 +22,7 @@ pub(super) fn draw(
     cx: &App,
 ) -> AnyElement {
     let line = call_line(toggle.line_id(), IconName::NotebookPen, typed::notebook_title(edit))
-        .chip(chip(&edit.path))
+        .chip(chip(toggle, &edit.path))
         .copies(edit.path.clone());
     let sections = Rc::new(source(edit));
     let opened =

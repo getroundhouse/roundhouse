@@ -19,7 +19,6 @@ gpui_kit::assets::icon_assets!(
         Laptop,
         ListTree,
         Lock,
-        MessageSquarePlus,
         Paperclip,
         QrCode,
         RotateCcw,

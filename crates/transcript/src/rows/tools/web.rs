@@ -20,9 +20,12 @@ use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
 pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
-    let line = call_line(toggle.line_id(), IconName::Globe, Fetch::TITLE)
-        .copies(fetch.url.to_string())
-        .chip(look::chip(look::ChipKind::Site, look::ChipSize::Regular, site(fetch.url).to_string()));
+    let mut chip = look::chip(look::ChipKind::Site, look::ChipSize::Regular, site(fetch.url).to_string());
+    if protocol::model::web_site(fetch.url).is_some() {
+        let url = fetch.url.trim().to_string();
+        chip = chip.on_click(toggle.key.element("call-site"), move |cx| cx.open_url(&url));
+    }
+    let line = call_line(toggle.line_id(), IconName::Globe, Fetch::TITLE).copies(fetch.url.to_string()).chip(chip);
     let opened = || Some(fetched(fetch, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)
 }

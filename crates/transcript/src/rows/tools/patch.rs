@@ -6,7 +6,7 @@ use std::rc::Rc;
 use client_core::calls::files::file_name;
 use client_core::calls::{count, typed};
 use gpui_kit::assets::IconName;
-use gpui_kit::{AnyElement, App, ElementId, IntoElement, ParentElement, Window};
+use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use look::language;
 use protocol::capability::calls::call::{FilePatch, Patch, PatchChange};
 use protocol::capability::calls::output::FileOutcome;
@@ -25,7 +25,7 @@ use crate::rows::shown::Gather;
 pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let files = patched(patch, answer);
     let line = if let [file] = files.as_slice() {
-        file.line(toggle.line_id())
+        file.line(toggle)
     } else {
         let Counts { added, removed } = files.iter().map(|file| diff::counts(&file.sections)).sum();
         call_line(toggle.line_id(), IconName::Files, format!("Edit {}", count(files.len(), "file", "files")))
@@ -85,17 +85,17 @@ enum Does {
 }
 
 impl Patched<'_> {
-    fn line(&self, id: ElementId) -> CallLine {
+    fn line(&self, toggle: &Toggle) -> CallLine {
         match self.does {
             Does::Adds { lines, replaced } => {
-                write_line(id, self.path, lines, replaced.then(|| diff::counts(&self.sections)))
+                write_line(toggle, self.path, lines, replaced.then(|| diff::counts(&self.sections)))
             }
-            Does::Deletes => {
-                call_line(id, IconName::Trash, "Delete").copies(self.path.to_string()).chip(chip(self.path).gone(true))
-            }
+            Does::Deletes => call_line(toggle.line_id(), IconName::Trash, "Delete")
+                .copies(self.path.to_string())
+                .chip(chip(toggle, self.path).gone(true)),
             Does::Changes => {
                 let title = if self.moved_to.is_some() { "Move" } else { "Edit" };
-                edit_line(id, title, self.path, self.moved_to.unwrap_or(self.path), &self.sections)
+                edit_line(toggle, title, self.path, self.moved_to.unwrap_or(self.path), &self.sections)
             }
         }
     }

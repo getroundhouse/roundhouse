@@ -152,6 +152,18 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::Open("Edit")],
     },
     Screen {
+        name: "tool-edit-hovered",
+        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
+        frame: Frame::Exactly(Part::Line("Edit"), &[]),
+        steps: &[Step::Select(FOCUS), Step::Point("call/event/7/0")],
+    },
+    Screen {
+        name: "tool-file-chip-hovered",
+        hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
+        frame: Frame::Exactly(Part::Line("Edit"), &[]),
+        steps: &[Step::Select(FOCUS), Step::Point("call-file/event/7/0")],
+    },
+    Screen {
         name: "tool-edit-preview",
         hub: Some(|| chat_world(SessionStatus::Idle, file_chats::files())),
         // The preview reaches past the chat, over the sidebar of changes.

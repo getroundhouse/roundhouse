@@ -76,15 +76,12 @@ fn a_workspace_start_follows_progress_and_opens_the_workspace(cx: &mut TestAppCo
     let progress = |ui: &mut Ui<'_>, stage: &str| {
         ui.shows_label("follow-text/parser", &format!("Following the start of lisbon, {stage}"))
     };
-    ui.wait("creation", |ui| {
-        progress(ui, "creating workspace") && ui.has(stop) && !ui.shown("open-workspace/").is_empty()
-    });
-    let open = ui.shown("open-workspace/").remove(0);
-    assert!(ui.off(open.clone()));
+    ui.wait("creation", |ui| progress(ui, "creating workspace") && ui.has(stop));
     assert!(ui.shown("started-workspace/").is_empty() && !ui.has(link));
+    assert!(ui.shown("open-workspace/").is_empty());
     hub.update_workspace(&target, |w| w.status = WorkspaceStatus::Ready);
-    ui.wait("setup", |ui| progress(ui, "setting up") && ui.has(link) && ui.on(open.clone()));
-    assert_eq!(ui.shown("started-workspace/").len(), 1);
+    ui.wait("setup", |ui| progress(ui, "setting up") && ui.has(link) && ui.shown("started-workspace/").len() == 1);
+    assert!(ui.shown("open-workspace/").is_empty());
     hub.update_workspace(&target, |w| w.setup = SetupStatus::Succeeded);
     ui.wait("the chat to start", |ui| progress(ui, "starting chat"));
     let chat = hub.chat(&target, SessionStatus::Idle, vec![]);
@@ -168,7 +165,7 @@ fn stopping_a_workspace_start_follow_leaves_setup_running(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn the_started_line_expands_the_call_and_its_button_opens_the_workspace(cx: &mut TestAppContext) {
+fn the_started_line_expands_the_call_and_its_chip_opens_the_workspace(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let source = hub.workspace(&hub.project("signals"), "ledger");
     let (caller, workspace) = test_hub::starts::starting(&hub, &source);
@@ -180,13 +177,13 @@ fn the_started_line_expands_the_call_and_its_button_opens_the_workspace(cx: &mut
     ui.click_labelled(label, 0);
     ui.wait("the input and output", |ui| ui.labelled(label).iter().any(|line| line.expanded() == Some(true)));
     assert_eq!(ui.active_chat(), caller);
-    let open = ui.shown("open-workspace/").remove(0);
+    let open = ui.shown("started-workspace/").remove(0);
     ui.click(open);
     ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
 }
 
 #[gpui_kit::test]
-fn a_started_chat_tracks_its_title_and_open_selects_it_in_this_workspace(cx: &mut TestAppContext) {
+fn a_started_chat_tracks_its_title_and_its_chip_selects_it_in_this_workspace(cx: &mut TestAppContext) {
     let hub = test_hub::starts::with_reviewer();
     let source = hub.workspace(&hub.project("signals"), "ledger");
     let (caller, receiver) = test_hub::starts::reviewing(&hub, &source);
@@ -194,7 +191,7 @@ fn a_started_chat_tracks_its_title_and_open_selects_it_in_this_workspace(cx: &mu
     ui.wait("the started chat", |ui| !ui.labelled("Started Review the parsers").is_empty());
     hub.update_session(&receiver, |chat| chat.title = Title::tidied("Review empty arrays"));
     ui.wait("the new title", |ui| !ui.labelled("Started Review empty arrays").is_empty());
-    let open = ui.shown("open-chat/").remove(0);
+    let open = ui.shown("started-chat/").remove(0);
     ui.click(open);
     ui.wait("the receiving chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
@@ -208,7 +205,7 @@ fn a_message_tracks_the_receiving_chats_title_and_opens_it(cx: &mut TestAppConte
     ui.wait("the message", |ui| !ui.labelled("Message Fix the JSON parser").is_empty());
     hub.update_session(&receiver, |chat| chat.title = Title::tidied("Fix empty arrays"));
     ui.wait("the new title", |ui| !ui.labelled("Message Fix empty arrays").is_empty());
-    let open = ui.shown("open-message/").remove(0);
+    let open = ui.shown("message-chat/").remove(0);
     ui.click(open);
     ui.wait("the receiving chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
@@ -225,7 +222,7 @@ fn stopping_a_chat_follow_leaves_the_other_agent_running_and_the_call_still_open
     ui.wait("the follow to end", |ui| !ui.has(stop));
     assert!(hub.session(&caller).unwrap().follows.is_empty());
     assert_eq!(hub.session(&receiver).unwrap().status, SessionStatus::Running);
-    let open = ui.shown("open-followed-chat/").remove(0);
+    let open = ui.shown("followed-chat/").remove(0);
     ui.click(open);
     ui.wait("the followed chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
@@ -237,9 +234,9 @@ fn the_question_and_stop_both_open_the_chat_after_the_follow_is_gone(cx: &mut Te
     let (caller, receiver) = test_hub::starts::stopped_following_chat(&hub, &source);
     let mut ui = open_on_the_chat(cx, &hub, &caller);
     ui.wait("the stop and the question", |ui| {
-        !ui.shown("open-unfollowed-chat/").is_empty() && !ui.shown("open-news-chat/").is_empty()
+        !ui.shown("unfollowed-chat/").is_empty() && !ui.shown("news-subject/").is_empty()
     });
-    let open = ui.shown("open-news-chat/").remove(0);
+    let open = ui.shown("news-subject/").remove(0);
     ui.click(open);
     ui.wait("the chat asking", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
@@ -253,7 +250,7 @@ fn a_changed_chat_still_opens_by_its_new_title(cx: &mut TestAppContext) {
     ui.wait("the change", |ui| !ui.labelled("Changed Review the parsers").is_empty());
     hub.update_session(&receiver, |chat| chat.title = Title::tidied("Review empty arrays"));
     ui.wait("the new title", |ui| !ui.labelled("Changed Review empty arrays").is_empty());
-    let open = ui.shown("open-changed-chat/").remove(0);
+    let open = ui.shown("changed-chat/").remove(0);
     ui.click(open);
     ui.wait("the changed chat", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
@@ -267,7 +264,7 @@ fn restoring_a_workspace_offers_open_and_archiving_doesnt(cx: &mut TestAppContex
     let receiver = hub.chat(&workspace, SessionStatus::Idle, vec![]);
     ui.wait("the archive", |ui| !ui.labelled("Archived Move the JSON parser").is_empty());
     assert!(ui.shown("open-archived-workspace/").is_empty());
-    let open = ui.shown("open-restored-workspace/").remove(0);
+    let open = ui.shown("restored-workspace/").remove(0);
     ui.click(open);
     ui.wait("the restored workspace", |ui| ui.transcript().is_some() && ui.active_chat() == receiver);
 }
@@ -293,9 +290,24 @@ fn a_proposal_answer_tracks_the_answering_chat_and_opens_it(cx: &mut TestAppCont
     ui.wait("who answered", |ui| !ui.shown("proposal-by/").is_empty());
     hub.update_session(&source, |chat| chat.title = Title::tidied("Search planning"));
     ui.wait("the current name", |ui| {
-        !ui.labelled("Answered Search: Chose A, On the hub · with a note by Search planning").is_empty()
+        !ui.labelled("Search planning answered Search: A · On the hub · with a note").is_empty()
     });
     let chip = ui.shown("proposal-by/").remove(0);
     ui.click(chip);
     ui.wait("the source chat", |ui| ui.active_chat() == source);
+}
+
+#[gpui_kit::test]
+fn a_stopped_turn_links_both_chats_and_keeps_the_stopping_chats_name_current(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let source = hub.workspace(&hub.project("signals"), "ledger");
+    let (caller, by) = test_hub::starts::stopped_turn(&hub, &source);
+    let mut ui = open_on_the_chat(cx, &hub, &caller);
+    ui.wait("the two chats", |ui| !ui.labelled("Review the parser changes stopped Fix the JSON parser").is_empty());
+    assert_eq!(ui.shown("news-subject/").len(), 1);
+    hub.update_session(&by, |chat| chat.title = Title::tidied("Parser review"));
+    ui.wait("the renamed chat", |ui| !ui.labelled("Parser review stopped Fix the JSON parser").is_empty());
+    let link = ui.shown("news-stopped-by/").remove(0);
+    ui.click(link);
+    ui.wait("the chat that stopped the turn", |ui| ui.active_chat() == by);
 }

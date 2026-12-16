@@ -46,31 +46,28 @@ pub(super) fn directed(
     cx: &App,
 ) -> AnyElement {
     use crate::transcript::DirectedKind;
-    let (title, icon, chip_id, button_id) = match target.kind {
-        DirectedKind::StartedChat(_) => ("Started", IconName::MessagesSquare, "started-chat", "open-chat"),
-        DirectedKind::StartedWorkspace => ("Started", IconName::AppWindow, "started-workspace", "open-workspace"),
+    let (title, icon, chip_id) = match target.kind {
+        DirectedKind::StartedChat(_) => ("Started", IconName::MessagesSquare, "started-chat"),
+        DirectedKind::StartedWorkspace => ("Started", IconName::AppWindow, "started-workspace"),
         DirectedKind::Action(action) => {
-            let (icon, chip, open) = match action {
-                Action::Stop => (IconName::MessagesSquare, "stopped-chat", "open-stopped-chat"),
-                Action::Close => (IconName::MessagesSquare, "closed-chat", "open-closed-chat"),
-                Action::Reopen => (IconName::MessagesSquare, "reopened-chat", "open-reopened-chat"),
-                Action::RenameChat => (IconName::MessagesSquare, "renamed-chat", "open-renamed-chat"),
-                Action::ChangeChat => (IconName::MessagesSquare, "changed-chat", "open-changed-chat"),
-                Action::RenameWorkspace => (IconName::AppWindow, "renamed-workspace", "open-renamed-workspace"),
-                Action::Archive => (IconName::AppWindow, "archived-workspace", "open-archived-workspace"),
-                Action::Restore => (IconName::AppWindow, "restored-workspace", "open-restored-workspace"),
-                Action::AnswerQuestion => {
-                    (IconName::MessageCircleQuestionMark, "answered-question", "open-answered-chat")
-                }
-                Action::Message => (IconName::MessagesSquare, "message-chat", "open-message"),
-                Action::Follow => (IconName::Bell, "followed-chat", "open-followed-chat"),
-                Action::Unfollow => (IconName::BellOff, "unfollowed-chat", "open-unfollowed-chat"),
+            let (icon, chip) = match action {
+                Action::Stop => (IconName::MessagesSquare, "stopped-chat"),
+                Action::Close => (IconName::MessagesSquare, "closed-chat"),
+                Action::Reopen => (IconName::MessagesSquare, "reopened-chat"),
+                Action::RenameChat => (IconName::MessagesSquare, "renamed-chat"),
+                Action::ChangeChat => (IconName::MessagesSquare, "changed-chat"),
+                Action::RenameWorkspace => (IconName::AppWindow, "renamed-workspace"),
+                Action::Archive => (IconName::AppWindow, "archived-workspace"),
+                Action::Restore => (IconName::AppWindow, "restored-workspace"),
+                Action::AnswerQuestion => (IconName::MessageCircleQuestionMark, "answered-question"),
+                Action::Message => (IconName::MessagesSquare, "message-chat"),
+                Action::Follow => (IconName::Bell, "followed-chat"),
+                Action::Unfollow => (IconName::BellOff, "unfollowed-chat"),
             };
-            (action.title(), icon, chip, open)
+            (action.title(), icon, chip)
         }
     };
     let chip = toggle.shared.chip(&target.chip, toggle.key.element(chip_id));
-    let opens = target.kind != DirectedKind::Action(Action::Archive);
     let preview = |field: &str| line::start_while_closed(input.get(field)?.as_str()?, toggle.open);
     let summary = match &target.kind {
         DirectedKind::StartedChat(agent) => preview("prompt").map(|prompt| format!("{agent} · {prompt}")),
@@ -89,7 +86,6 @@ pub(super) fn directed(
         .chip(chip)
         .when_some(summary, CallLine::summary)
         .accessibility_label(format!("{title} {}", target.chip.name()))
-        .when(opens, |line| line.action(toggle.shared.open_button(&target.chip, toggle.key.element(button_id))))
         .shows_output(true);
     let opened = || Some(opened(input, answer, toggle, window, cx).into_any_element());
     line::drawn(line, answer, opened, toggle, window, cx)

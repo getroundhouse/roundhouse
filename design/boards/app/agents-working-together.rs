@@ -196,7 +196,7 @@ fn prompts_with_who_inside_outlined(width: u16) -> Part {
 fn news(id: &'static str, chat: &'static str, signal: Signal, work: Work, verb: &'static str, detail: Option<&'static str>) -> Part {
     frame(
         id,
-        transcript::on_boards::incoming(Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, chat).doing(signal, work)), verb, None, detail),
+        transcript::incoming(Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, chat).doing(signal, work)), verb, None, detail),
     )
 }
 
@@ -325,7 +325,7 @@ fn answering_a_proposal(width: u16) -> Part {
 fn received(id: &'static str, chat: &'static str, verb: &'static str, title: &'static str, detail: &'static str) -> Part {
     frame(
         id,
-        transcript::on_boards::incoming(
+        transcript::incoming(
             Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, chat).doing(Signal::Working, Work::NoPr)),
             verb,
             Some(look::chip(ChipKind::Proposal, ChipSize::Regular, title)),
@@ -453,7 +453,7 @@ fn stopped(width: u16) -> Part {
             "Stopped by you",
             chat(width).of([frame(
                 "by-you",
-                transcript::on_boards::incoming(
+                transcript::incoming(
                     None,
                     "You stopped",
                     Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
@@ -465,7 +465,7 @@ fn stopped(width: u16) -> Part {
             "Stopped by another chat's agent",
             chat(width).of([frame(
                 "by-a-chat",
-                transcript::on_boards::incoming(
+                transcript::incoming(
                     Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr)),
                     "stopped",
                     Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),

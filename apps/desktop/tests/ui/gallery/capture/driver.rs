@@ -308,20 +308,6 @@ impl Driver {
         });
     }
 
-    pub(super) fn open(&mut self, label: &'static str) {
-        let id = self.find(Target::Label(label));
-        self.cx.update_window(self.handle, |_, window, cx| window.click(id, cx)).unwrap();
-        self.update_pane(|pane, cx| {
-            if let Some(chat) = pane.transcript() {
-                chat.update(cx, |chat, cx| {
-                    chat.list().go_to_latest();
-                    cx.notify();
-                });
-            }
-        });
-        self.move_away();
-    }
-
     pub(super) fn move_away(&mut self) {
         self.cx.update_window(self.handle, |_, window, cx| window.hover(AWAY, cx)).unwrap();
     }

@@ -22,6 +22,12 @@ impl FileLinks {
         Self { open: self.open.clone(), folder: Some(folder.to_string().into()) }
     }
 
+    pub(crate) fn open_from_call(&self, path: &str, first: Option<u32>) -> impl Fn(&mut App) + use<> {
+        let link = FileLink::from_call(path, first);
+        let open = self.open.clone();
+        move |cx| open(&link, None, cx)
+    }
+
     pub(crate) fn follow(&self, url: &str, cx: &mut App) {
         match Address::read(url) {
             Address::File(link) => (self.open)(&link, self.folder.as_deref(), cx),

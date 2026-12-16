@@ -167,7 +167,7 @@ impl Transcript {
             m.records = records.clone();
             let mut drawn = m.chips_drawn.borrow_mut();
             let mut changed = Vec::new();
-            for ((seq, _), (subject, chip)) in drawn.iter_mut() {
+            for ((seq, subject), chip) in drawn.iter_mut() {
                 let now = LiveChip::of_subject(records, subject);
                 if now != *chip {
                     *chip = now;

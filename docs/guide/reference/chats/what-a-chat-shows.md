@@ -52,7 +52,13 @@ Codex reports only the first reroute in each of its turns, so a different model 
 
 ## Tool calls
 
-A tool call shows what the agent did and what it worked on. Click the line to open it. Three or more calls to the same tool in a row can share one line with a count. Open the group to [inspect the calls](../../guides/inspect-repeated-calls.md). Calls with individual descriptions, failed calls and denied calls stay separate.
+An icon and a verb show what the agent did. A short line in the margin marks a proposal reply or an update from another chat. It stays faint until the agent reads it.
+
+**Click a chip to open what it names.** Click elsewhere on a call to show or hide its details. A chevron appears under the pointer when there’s more to see.
+
+On desktop, click the filename beside `Read 1 image` to open the current file. Click `Read 1 image` to see the image the agent saw, even if the file has changed. Click that image to enlarge it. A filename with line numbers opens at the first line shown on the chip.
+
+Three or more calls to the same tool in a row can share one line with a count. Open the group to [inspect the calls](../../guides/inspect-repeated-calls.md). Calls with individual descriptions, failed calls and denied calls stay separate.
 
 | Call | Its line says | Opened, it shows |
 |---|---|---|
@@ -62,7 +68,7 @@ A tool call shows what the agent did and what it worked on. Click the line to op
 | A patch of several files, as Codex makes | How many files, such as `Edit 2 files`, the lines added and removed, and the files' names | Each file's path, then its diff |
 | A search | Its pattern, where it looked, and how much it found | The matching lines, under their files |
 | A web search | What it looked for, and how many pages it found, where its agent says which | The pages, which open in the browser, then what was made of them |
-| A fetch | The site | The address, what was asked of it, and the answer |
+| A fetch | The site, which opens the page in your browser | The address, what was asked of it, and the answer |
 | Making an image, as Codex can | What it was asked for, once it's made | All of what it was asked for, then the image |
 | A call of [the browser](../../concepts/the-browser.md) | What it did, such as `Clicked Next page on shop.example`, once it's done | Its input, then what came back, and a screenshot it took |
 | Any other tool | Its name made readable, and the MCP server it's from, by the name you gave it if it's one of Roundhouse's | Its input, then what came back |
@@ -97,8 +103,8 @@ What the agent thought is a line like a call's, saying `Thinking`, with the star
 An agent can hand part of its work to a subagent. Its call says what the subagent is for, its kind, the model it runs on, and how many calls it's made, such as `Haiku 5.5 · 3 calls`.
 
 - **Opened, the call shows what the subagent was asked,** what it's done lately while it works, and its report once it's done.
-- **`Open`, at the end of the line, opens the subagent tab,** with everything the subagent did, in order.
-- **A call that sends a subagent a message, waits for it or stops it names it,** as `Message`, `Wait for` or `Stop` and what the subagent is for, and has `Open` too. Opened, a message shows what it asked.
+- **Click the subagent’s chip to open its tab** and see everything it did in order. If the call has no chip, use `Open` at the end of the line.
+- **A call that sends a subagent a message, waits for it or stops it names it,** as `Message`, `Wait for` or `Stop` and what the subagent is for. If a call names several subagents, each chip opens its own work. Open the message itself to see what it asked.
 - **The band at the top of the tab says where the subagent stands,** such as `Working · Opus 5.5 · 3 calls · 24k context`. Its context is how many tokens its conversation holds, not what it has used in all, so it can fall when the subagent compacts.
 - **A workspace has one subagent tab.** Opening another subagent shows that one in the same tab. `Cmd-W` closes it.
 
@@ -112,7 +118,7 @@ Roundhouse turns off Antigravity’s built-in subagents and Dynamic Workflows. Y
 
 An agent can write a proposal for a bigger decision, such as which design to build. It explains what’s at stake and gives you questions with options, tradeoffs and a recommendation. Look for `Proposed` and the title in the chat.
 
-- **The proposal opens in the proposal tab,** beside the chats, by itself the first time, without taking you from what you're doing, and from `Open` at the end of its line.
+- **Click the proposal title to open its tab.** The first time, the tab appears beside the chats without taking you away from what you’re doing.
 - **The tab has an outline of the proposal on the left.** Click a part to go to it.
 - **Each option is a card,** with its letter, its title, and `Recommended` on the one the agent recommends.
 - **The images and videos the agent points to show on the page,** such as a diagram, a screenshot or a recording in the workspace, as they were when it proposed, and so do the diagrams it writes in Mermaid. A video plays where it is if it's a WebM, as one in a reply does. A click on an image opens it, where it [zooms and moves](#an-opened-image).
@@ -125,7 +131,7 @@ The agent can revise a proposal before or after you reply.
 
 - **The tab shows the newest revision,** with what changed since the one before at the top. Options the agent kept keep their letters, so dropping B leaves C as C.
 - **The call that revised it has its own line,** `Revised`, and each line says which revision it wrote, how you replied or which revision replaced it.
-- **If it's revised while you're reading it, or part way through answering,** the tab stays as it is, with what you'd chosen and written, and a banner says the newer revision is there. Nothing can be sent until you click `Show revision 2`, or `Open` on one of its lines in the chat. Your note comes with you. Check your answers again, since a change to a question or its options can clear an answer.
+- **If it's revised while you're reading it, or part way through answering,** the tab stays as it is, with what you'd chosen and written, and a banner says the newer revision is there. Nothing can be sent until you click `Show revision 2` or the proposal title in the chat. Your note comes with you. Check your answers again, since a change to a question or its options can clear an answer.
 
 ![A revised proposal in the proposal tab](../../../spec/screens/proposal-revised.png)
 
@@ -136,8 +142,8 @@ Use the note at the bottom for anything about the proposal as a whole. On deskto
 **Click `Send` or press `Enter` in the note** to send your answers and note together. You can send just a note. Questions you leave blank stay undecided, even when the agent recommends an option.
 
 - **The tab shows what you sent.** The agent sees each answer with its question and the note separately. If it's working, it reads your reply at its next chance. If you stop the agent before it reads your reply, the line says so. You can ask it to read the reply on the proposal.
-- **The chat and outline say `Answered`** if you chose an option or wrote an answer, or `Replied` if you sent just a note. The line stays faint until the agent reads it. A chat's title never comes from a proposal reply.
-- **If another agent replies,** the line names its chat. Click the name to go there. In either chat, `Open` shows the proposal and the reply.
+- **The chat says `You answered`** if you chose an option or wrote an answer, or `You replied to` if you sent just a note. The outline marks the reply as `Answered` or `Replied`. A chat’s title never comes from a proposal reply.
+- **If another agent replies,** its chat’s name comes first. Click the name to go there. In either chat, click the proposal title to see the proposal and the reply.
 - **Each revision takes one reply,** from you or another agent. To change an answer or decide something later, tell the agent in chat or ask it to revise the proposal. The next revision opens in the same tab.
 - **Closing the tab sends nothing.** You lose unsent choices and writing if you close the tab, open another proposal in it or quit the app. A new proposal from the agent waits while you have an unsent reply.
 
