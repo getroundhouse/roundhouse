@@ -6,6 +6,8 @@
     'security:minimumReleaseAgeCrate',
   ],
   semanticCommits: 'disabled',
+  // Let Renovate replace a superseded release even after the App has refreshed its checksums.
+  gitIgnoredAuthors: ['/^\\d+\\+roundhouse-bot\\[bot\\]@users\\.noreply\\.github\\.com$/'],
   schedule: [
     '* * * * 1',
   ],
@@ -33,10 +35,21 @@
   },
   packageRules: [
     {
-      description: "Each worker downloads the agent CLI its adapter pins. Its package checksums move with it.",
+      description: [
+        'Propose new agent CLIs on the next run. Workers use the pinned versions until Roundhouse ships an update.',
+        'Renovate checks npm for Claude and Codex releases. Workers download the binaries directly from the publishers.',
+      ],
+      matchManagers: ['custom.regex'],
       matchFileNames: ['crates/agents/src/*/package.json'],
+      additionalBranchPrefix: 'agent-cli-',
+      schedule: ['* * * * *'],
+      minimumReleaseAge: null,
+      prPriority: 1,
+      automerge: true,
+      automergeType: 'pr',
+      platformAutomerge: true,
       prBodyNotes: [
-        '> [!WARNING]\n> Run `cargo run --locked -p agents-managed --example refresh -- <agent>` with `claude`, `codex` or `antigravity` to refresh every platform before merging. Review the package URLs and checksums and run `cargo test --locked -p agents-managed --all-targets`.',
+        'The agent update workflow refreshes the packages for every platform. GitHub queues the updated PR after CI passes. If the publisher is still rolling out the release, retry the refresh once all platforms are available.',
       ],
     },
     {

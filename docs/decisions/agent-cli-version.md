@@ -11,9 +11,9 @@ A [worker can outlive a hub update](../principles/versions.md). If two workspace
 
 ## Changing a pin
 
-Run `cargo run --locked -p agents-managed --example refresh -- codex 0.177.4` from the repository root, with the agent (`claude`, `codex` or `antigravity`) and release you want. Omit the version if Renovate has already changed it. Review the URLs and hashes in the adapter’s `package.json` and run `cargo test --locked -p agents-managed --all-targets`.
+Run `cargo run --locked -p agents-managed-sync -- codex 0.177.4` from the repository root, with the agent (`claude`, `codex` or `antigravity`) and release you want. Omit the version if Renovate has already changed it. Review the URLs and hashes in the adapter’s `package.json` and run `cargo test --locked -p agents-managed -p agents-managed-sync`.
 
-The [refresh tool](../../crates/agents-managed/examples/refresh/) reads Anthropic’s manifest or downloads the other publishers’ packages and checks them against [their release metadata](../reference/conformance.md#choosing-a-cli-package). Google publishes only its current manifest for each platform. Wait for all platforms to reach the same version before updating Antigravity.
+The [refresh tool](../../tools/agents-managed-sync/) reads Anthropic’s manifest or downloads the other publishers’ packages and checks them against [their release metadata](../reference/conformance.md#choosing-a-cli-package). Google publishes only its current manifest for each platform. Wait for all platforms to reach the same version before updating Antigravity.
 
 ## Chosen over
 

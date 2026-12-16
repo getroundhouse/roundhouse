@@ -21,7 +21,6 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-anyhow.workspace = true
 fetching = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 

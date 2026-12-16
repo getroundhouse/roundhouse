@@ -242,7 +242,6 @@ name = "agents-managed"
 version = "0.1.0"
 dependencies = [
  "agents",
- "anyhow",
  "fetching",
  "flate2",
  "private-files",
@@ -255,6 +254,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "agents-managed-sync"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "agents-managed",
+ "anyhow",
+ "fetching",
+ "protocol",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

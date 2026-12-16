@@ -38,7 +38,7 @@ locals {
 # Only main's runs can enter any of them, so a workflow a pull request changes can't read their secrets, or take the
 # role ci-image.tf gives the last.
 resource "github_repository_environment" "main_only" {
-  for_each = toset(["release", "github-pages", local.ci_image_environment])
+  for_each = toset(["release", "github-pages", "roundhouse-bot", local.ci_image_environment])
 
   repository  = local.repository
   environment = each.key
@@ -62,6 +62,16 @@ resource "github_actions_environment_secret" "release" {
 
   repository  = local.repository
   environment = github_repository_environment.main_only["release"].environment
+  secret_name = each.key
+  value       = local.secrets[lower(each.key)]
+}
+
+resource "github_actions_environment_secret" "roundhouse_bot" {
+  for_each = toset(["ROUNDHOUSE_BOT_CLIENT_ID", "ROUNDHOUSE_BOT_PRIVATE_KEY"])
+
+  # Restrict the environment to main before putting the App's credentials in it.
+  repository  = local.repository
+  environment = github_repository_environment_deployment_policy.main["roundhouse-bot"].environment
   secret_name = each.key
   value       = local.secrets[lower(each.key)]
 }

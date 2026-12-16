@@ -69,4 +69,10 @@ Scripted trials use a scratch project, a scratch `HOME`, `GOOGLE_GEMINI_BASE_URL
 
 ## After a CLI upgrade
 
+Renovate can propose a new Claude Code, Codex or Antigravity release on any run. The [refresh workflow](../../.github/workflows/agent-update.yml) uses [`agents-managed-sync`](../../tools/agents-managed-sync/) to read the proposed version and regenerate the platform entries from the publisher. It runs the tests for both the tool and [`agents-managed`](../../crates/agents-managed/). [Roundhouse Bot](../../infra/README.md#roundhouse-bot) commits the result to the same branch. GitHub queues the PR once the required checks pass.
+
+If the publisher hasn't released every platform yet, rerun the failed refresh when they're available. If the update needs a fix, push it to the same PR. Turn off auto-merge first if you want to review the result before it queues. The refresh workflow skips pushes by people, so [refresh the packages locally](../decisions/agent-cli-version.md#changing-a-pin) if the manifest still needs updating.
+
+CI replays existing fixtures. It doesn't run the new CLI through these scenarios before merging.
+
 Play the upgraded agent's scenarios against its scripted and real model with `--agent claude`, `--agent codex` or `--agent antigravity`. Record native behavior changes in `docs/reference/claude-cli.md`, `docs/reference/codex-cli.md` or `docs/reference/antigravity-cli.md`, and adapt the binding when Roundhouse should follow them. For a Claude upgrade, also run `tools/smoke/capture_claude_fixture.py`, since its other fixtures come from that tool. Once the scenarios pass, `--save` refreshes synthetic conformance fixtures, and `cargo test -p agents` checks all three adapters without a paid model.

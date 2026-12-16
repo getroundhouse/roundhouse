@@ -2,7 +2,7 @@
 
 Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https://runs-on.com)'s stack, which launches an EC2 instance for each CI job that names one of its runners, the bucket this root's state is kept in, and the key its secrets are encrypted with. Nothing applies it but a person, by hand.
 
-It also sets what the repository's workflows read from GitHub: the `release` and `github-pages` environments, and their secrets and variables, in `github.tf`. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. A secret's value is in `secrets.enc.yaml`, as "Secrets" says.
+[`github.tf`](github.tf) sets the repository's Actions environments, secrets and variables. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. A secret's value is in `secrets.enc.yaml`, as "Secrets" says.
 
 `relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes.
 
@@ -97,6 +97,14 @@ sops edit secrets.enc.yaml
 ```
 
 To change a value, edit it the same way, and apply. A variable, whose value the logs show, is in `github.tf` itself.
+
+### Roundhouse Bot
+
+Roundhouse Bot is the repository's GitHub App for automation. Each workflow requests a short-lived installation token with the permissions it needs. The [agent package refresh](../.github/workflows/agent-update.yml) uses **Contents** write access to commit new checksums to Renovate's branch. With GitHub's built-in token, [the PR checks would wait for approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
+
+The [private App](https://github.com/organizations/getroundhouse/settings/apps/roundhouse-bot) has webhooks off and is installed only on `getroundhouse/roundhouse`. Terraform restricts the `roundhouse-bot` environment to `main` before setting its secrets. [Renovate](../.github/renovate.json5) recognizes the bot's commits so it can still update those branches.
+
+To rotate the key, generate a new one in the App's [key pairs](https://github.com/organizations/getroundhouse/settings/apps/roundhouse-bot/key_pairs). Use `sops edit secrets.enc.yaml` to replace `roundhouse_bot_private_key` with the whole PEM as a block. The `roundhouse_bot_client_id` stays the same. Plan and apply as above, then verify that a workflow can get a token before revoking the old key.
 
 ## Setting it up
 
