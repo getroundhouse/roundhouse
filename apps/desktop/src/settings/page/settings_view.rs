@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 
 use super::panel::OpenPanel;
-use super::{agents, general, git, layout, notifications, permissions, providers, rows, sidebar, tool_servers, voice};
+use super::{agents, general, git, layout, notifications, permissions, providers, rows, sidebar, voice};
 use crate::app::TOP_STRIP;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::{CloseSettingsPanel, FindSetting};
@@ -219,7 +219,7 @@ pub(crate) enum PageId {
     Agents,
     Git,
     Providers,
-    ToolServers,
+    ToolServers(protocol::model::ProjectId),
     ProjectGeneral(protocol::model::ProjectId),
     Repositories(protocol::model::ProjectId),
     Machines(protocol::model::ProjectId),
@@ -228,7 +228,7 @@ pub(crate) enum PageId {
 impl PageId {
     pub(super) fn row_id(&self) -> SharedString {
         match self {
-            PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) => {
+            PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) | PageId::ToolServers(id) => {
                 return format!("settings-page-project-{id}").into();
             }
             PageId::HubGeneral => "settings-page-hub-general",
@@ -239,7 +239,6 @@ impl PageId {
             PageId::Agents => "settings-page-agents",
             PageId::Git => "settings-page-git",
             PageId::Providers => "settings-page-providers",
-            PageId::ToolServers => "settings-page-mcp",
         }
         .into()
     }
@@ -321,8 +320,7 @@ pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     pages.push(notifications::page());
     pages.extend(permissions::page());
     let mut sections = vec![Section { heading: "App settings", pages }];
-    let pages =
-        vec![general::hub(hub), agents::page(hub), git::page(hub), providers::page(hub), tool_servers::page(hub)];
+    let pages = vec![general::hub(hub), agents::page(hub), git::page(hub), providers::page(hub)];
     sections.push(Section { heading: "Hub settings", pages });
     let pages = super::project::pages(hub);
     if !pages.is_empty() {

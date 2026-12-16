@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::tool_server_checks::{NoToolList, ToolServerCheck, ToolServerChecked};
+use protocol::client::tool_server_checks::{NoToolList, ToolServerCheck, ToolServerChecked, ToolServerToCheck};
 use protocol::client::{ApiError, ErrorCode};
 use tokio::sync::{Semaphore, SemaphorePermit};
 use tracing::{field, info};
@@ -31,6 +31,9 @@ impl Checks {
 impl Hub {
     /// Checks a tool server, on its request's own task, which goes on if its client goes.
     pub(crate) async fn tool_server_check(&self, asked: ToolServerCheck) -> Result<ToolServerChecked, ApiError> {
+        if matches!(asked.of, ToolServerToCheck::Add(_)) {
+            return Err(crate::tool_servers::needs_project());
+        }
         let servers = Arc::clone(&self.tool_servers);
         let to_ask = match off_thread(move || servers.checking(asked)).await? {
             Checking::Nothing => return Ok(ToolServerChecked::NothingToAsk),

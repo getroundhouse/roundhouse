@@ -151,9 +151,15 @@ fn handle_hub_line(
     flush_tx: &mpsc::UnboundedSender<u64>,
     held_hub_sub: &mut Option<(u64, Vec<Vec<u8>>)>,
 ) -> bool {
-    let Ok(frame) = frame::decode::<HubFrame>(line.as_bytes()) else {
+    let Ok(mut frame) = frame::decode::<HubFrame>(line.as_bytes()) else {
         return out_tx.send(format!("{line}\n").into_bytes()).is_ok();
     };
+    if let HubFrame::Listed { listed: Listed::Hub(records), .. } = &mut frame
+        && rules.older_tool_servers.load(std::sync::atomic::Ordering::Relaxed)
+        && let Some(settings) = &mut records.hub_settings
+    {
+        settings.project_tool_servers = false;
+    }
     let Ok(encoded) = frame::encode(&frame) else { return true };
 
     if matches!(frame, HubFrame::Reply { .. }) && rules.held_replies.holds_back() {

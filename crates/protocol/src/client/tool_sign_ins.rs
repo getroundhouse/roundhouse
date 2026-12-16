@@ -47,14 +47,10 @@ pub struct ToolSignInStart {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolSignInTo {
-    /// A new server every project has. The hub checks the name and the URL as the sign-in starts and again as it's
-    /// finished.
+    /// Older clients request a global server here. The hub returns `Unsupported`.
     New { id: ToolServerId, name: String, url: String },
-    /// A new server `project` alone has, checked as [`ToolSignInTo::New`] is, with the project. It's another kind,
-    /// which a hub from before projects had theirs refuses, as
-    /// [`ProjectToolServerAdd`](super::project_tool_servers::ProjectToolServerAdd) says.
-    ///
-    /// *Not built:* a client that sends it, as `docs/decisions/project-tool-servers.md` says.
+    /// A new server for one project. The hub checks the project, name and URL at both start and finish.
+    /// The distinct variant lets older hubs refuse it without adding a global server.
     NewInProject { id: ToolServerId, name: String, url: String, project: ProjectId },
     /// Keeps its ID, its name and its URL.
     Again { id: ToolServerId },

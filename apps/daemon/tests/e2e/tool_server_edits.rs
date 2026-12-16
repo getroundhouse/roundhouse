@@ -36,8 +36,8 @@ fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is
     let (url, heard) = stand_in();
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    add(&client, url.clone());
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    add(&client, workspace.project_id, url.clone());
     let works = [("Found issue 7".to_string(), false)];
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
     assert!(heard.try_iter().all(|took| took.key == KEY));
@@ -61,8 +61,8 @@ fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_on
     let (moved, heard_moved) = stand_in();
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    add(&client, url.clone());
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    add(&client, workspace.project_id, url.clone());
     let works = [("Found issue 7".to_string(), false)];
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
     let gate = Gate::new(&daemon, "moved");
@@ -100,8 +100,8 @@ fn a_running_agent_is_connected_to_a_failed_server_once_its_key_is_corrected() {
     let client = daemon.client();
     let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new("made-up-wrong-key") };
     let adding = ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url: url.clone(), auth };
-    client.call(adding).unwrap();
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    crate::tool_servers::add_to(&client, adding, workspace.project_id);
     assert!(calls::run(&client, &chat.id, CALL, 1)[0].1);
     wait_until("it to have failed", || said(&client, &chat.id).state == ServerState::Failed);
 

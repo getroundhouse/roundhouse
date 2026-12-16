@@ -56,6 +56,45 @@ fn add(id: &str, name: &str, auth: ToolServerAuthGiven) -> ToolServerAdd {
     ToolServerAdd { id: id.into(), name: name.into(), url: "https://mcp.example.com/mcp".into(), auth }
 }
 
+fn in_project(add: ToolServerAdd) -> ToolServerToCheck {
+    ToolServerToCheck::AddToProject(ProjectToolServerAdd { project: "r".into(), add })
+}
+
+async fn save_in_project(client: &mut Connection, id: u64, add: ToolServerAdd) -> ToolServer {
+    let save = ToolServerSave { id: id.to_string().into(), of: in_project(add), when: SaveWhen::Anyway };
+    let reply = client.reply(id, &save.into_request()).await;
+    let ReplyOutcome::Response(ClientResponse::ToolServerSaved(ToolServerSaved::Saved { server })) = reply else {
+        panic!("{reply:?}")
+    };
+    server
+}
+
+#[tokio::test]
+async fn an_older_app_cannot_check_save_or_sign_in_to_a_global_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let mut client = client(&hub).await;
+    let adding = || add("t", "Linear", a_key());
+    let of = || ToolServerToCheck::Add(adding());
+    let ToolServerAdd { id, name, url, .. } = adding();
+    let to = ToolSignInTo::New { id, name, url };
+    let requests = [
+        adding().into_request(),
+        ToolServerCheck { of: of() }.into_request(),
+        ToolServerSave { id: "s".into(), of: of(), when: SaveWhen::Listed }.into_request(),
+        ToolServerSave { id: "a".into(), of: of(), when: SaveWhen::Anyway }.into_request(),
+        ToolSignInStart { id: "i".into(), to, redirect: redirect(REDIRECT_PORTS[0]) }.into_request(),
+    ];
+    for (id, request) in (2..).zip(requests) {
+        let reply = client.reply(id, &request).await;
+        assert!(
+            matches!(&reply, ReplyOutcome::Error(e) if e.code == ErrorCode::Unsupported && e.message.contains("Update Roundhouse")),
+            "{reply:?}"
+        );
+    }
+    assert!(following(&hub).await.1.is_empty());
+}
+
 fn a_key() -> ToolServerAuthGiven {
     ToolServerAuthGiven::Key { header: "Authorization".into(), key: ToolServerKey::new("made-up") }
 }
@@ -113,7 +152,7 @@ async fn a_client_is_answered_with_what_a_check_comes_to_and_nothing_is_added() 
     let (hub, stand_in) = (hub_in(dir.path()), StandIn::with(script).await);
     let mut client = client(&hub).await;
     let url = stand_in.server().as_str().to_string();
-    let of = ToolServerToCheck::Add(ToolServerAdd { url, ..add("t", "Linear", a_key()) });
+    let of = in_project(ToolServerAdd { url, ..add("t", "Linear", a_key()) });
 
     let reply = client.reply(2, &ToolServerCheck { of }.into_request()).await;
 
@@ -124,7 +163,7 @@ async fn a_client_is_answered_with_what_a_check_comes_to_and_nothing_is_added() 
 
 fn save(id: &str, stand_in: &StandIn) -> ClientRequest {
     let url = stand_in.server().as_str().to_string();
-    let of = ToolServerToCheck::Add(ToolServerAdd { url, ..add("t", "Linear", ToolServerAuthGiven::Neither) });
+    let of = in_project(ToolServerAdd { url, ..add("t", "Linear", ToolServerAuthGiven::Neither) });
     ToolServerSave { id: id.into(), of, when: SaveWhen::Listed }.into_request()
 }
 
@@ -211,7 +250,7 @@ async fn a_server_one_client_signs_in_to_reaches_another_and_a_cancelled_sign_in
     let (mut second, _) = following(&hub).await;
     let start = |id: &str, server: &str| {
         let url = stand_in.server().as_str().to_string();
-        let to = ToolSignInTo::New { id: server.into(), name: server.into(), url };
+        let to = ToolSignInTo::NewInProject { project: "r".into(), id: server.into(), name: server.into(), url };
         ToolSignInStart { id: id.into(), to, redirect: redirect(REDIRECT_PORTS[0]) }
     };
 
@@ -236,8 +275,8 @@ async fn servers_are_there_after_the_hub_restarts_with_a_key_and_with_neither() 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let mut adds = client(&hub).await;
-    let key = ask(&mut adds, 2, add("k", "Linear", a_key())).await;
-    let neither = ask(&mut adds, 3, add("n", "Docs", ToolServerAuthGiven::Neither)).await;
+    let key = save_in_project(&mut adds, 2, add("k", "Linear", a_key())).await;
+    let neither = save_in_project(&mut adds, 3, add("n", "Docs", ToolServerAuthGiven::Neither)).await;
     drop((adds, hub));
 
     let again = hub_in_again(dir.path());
@@ -255,7 +294,7 @@ async fn a_server_removed_leaves_no_key_behind_and_neither_does_one_the_hub_stop
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let mut client = client(&hub).await;
-    ask(&mut client, 2, add("k", "Linear", a_key())).await;
+    save_in_project(&mut client, 2, add("k", "Linear", a_key())).await;
     let kept = files_in(dir.path());
 
     ask(&mut client, 3, ToolServerRemove { id: "k".into() }).await;

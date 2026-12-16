@@ -12,8 +12,6 @@ use crate::model::ProjectId;
 ///
 /// Refused as [`ToolServerAdd`] says, and with `NotFound` when the hub has no such project. Sending the same `id` again
 /// answers with that server's record, and leaves it in the project it was added to.
-///
-/// *Not built:* a client that sends it, as `docs/decisions/project-tool-servers.md` says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProjectToolServerAdd {
     pub project: ProjectId,

@@ -109,6 +109,7 @@ impl ToolServers {
 
     /// One of its ID is that server again, whatever else is asked, so it's looked for before anything is checked. The
     /// key is kept before the row is written, as [`Locked::connect`](crate::login_files::Locked::connect) says.
+    #[cfg(test)]
     pub(crate) fn add(&self, asked: ToolServerAdd) -> Result<ToolServerChange, ApiError> {
         self.changing(|files| self.add_to(files, asked, None))
     }
@@ -218,4 +219,8 @@ impl ToolServers {
 
 pub(super) fn gone(id: &ToolServerId) -> StoreError {
     StoreError::NotFound { kind: "MCP server", id: id.to_string() }
+}
+
+pub(crate) fn needs_project() -> ApiError {
+    ApiError::new(ErrorCode::Unsupported, "Update Roundhouse to add an MCP server to a project.")
 }

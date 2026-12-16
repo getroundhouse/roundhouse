@@ -24,7 +24,8 @@ pub(super) const MOST_HEIGHT: Pixels = px(360.0);
 impl WorkspacePane {
     /// It's one of Tab's stops, since its card has buttons.
     pub(in crate::workspace_pane) fn plug(&self, window: &Window, cx: &mut Context<Self>) -> Option<Slot> {
-        let sign_in = self.tool_sign_in.read(cx).under_way().and_then(UnderWay::of_a_server);
+        let signing_in = self.tool_sign_in.read(cx);
+        let sign_in = signing_in.under_way().and_then(UnderWay::of_a_server);
         let session = self.session()?;
         let servers = ChatToolServers::of(self.shown.all(), session, sign_in.as_ref(), self.reload_request)?;
         let id = session.id.clone();
@@ -41,6 +42,7 @@ impl WorkspacePane {
         let offers = Offers {
             pane: cx.weak_entity(),
             signing_in: self.tool_sign_in.downgrade(),
+            why_wait: signing_in.blocking().map(|current| current.why_wait(self.shown.all())),
             off: self.hub == Hub::Away,
             records: self.shown.all().clone(),
             agent_name: self.agent().map(|agent| agent.name),
@@ -87,6 +89,7 @@ impl WorkspacePane {
 pub(super) struct Offers {
     pane: WeakEntity<WorkspacePane>,
     signing_in: WeakEntity<ToolSigningIn>,
+    why_wait: Option<SharedString>,
     off: bool,
     pub(super) records: Snapshot,
     pub(super) agent_name: Option<String>,
@@ -101,12 +104,13 @@ impl Offers {
     pub(super) fn sign_in(&self, server: &ToolServerId, name: &str) -> look::Button {
         let (pane, to) = (self.pane.clone(), server.clone());
         let id = SharedString::from(format!("mcp-sign-in-{server}"));
-        look::button(id, ButtonKind::Outlined, ControlSize::Small, "Sign in")
-            .accessibility_label(format!("Sign in to {name}"))
-            .off(self.off)
-            .on_click(move |_, _, cx| {
-                let _ = pane.update(cx, |pane, cx| pane.sign_in_to(&to, cx));
-            })
+        let button = look::button(id, ButtonKind::Outlined, ControlSize::Small, "Sign in");
+        if let Some(why) = &self.why_wait {
+            return button.off(true).tooltip(why.clone()).accessibility_label(format!("Sign in to {name}. {why}"));
+        }
+        button.accessibility_label(format!("Sign in to {name}")).off(self.off).on_click(move |_, _, cx| {
+            let _ = pane.update(cx, |pane, cx| pane.sign_in_to(&to, cx));
+        })
     }
 
     pub(super) fn signing_in(

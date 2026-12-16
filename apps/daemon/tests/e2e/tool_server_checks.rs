@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::{NoToolList, ToolServerCheck, ToolServerChecked, ToolServerToCheck};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
@@ -20,9 +21,11 @@ fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_
     let (url, heard) = stand_in();
     let daemon = TestDaemon::start();
     let client = daemon.client();
+    let (workspace, chat) = daemon.workspace(&client);
     let to_add = |key: &str| {
         let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(key) };
-        ToolServerToCheck::Add(ToolServerAdd { id: "t".into(), name: "Linear".into(), url: url.clone(), auth })
+        let add = ToolServerAdd { id: "t".into(), name: "Linear".into(), url: url.clone(), auth };
+        ToolServerToCheck::AddToProject(ProjectToolServerAdd { project: workspace.project_id.clone(), add })
     };
     let to_edit = |key: Option<&str>| {
         let key = key.map(ToolServerKey::new);
@@ -44,13 +47,12 @@ fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_
     assert_eq!(client.records().unwrap().tool_servers, []);
     assert_eq!(holding(&daemon.path(""), KEY), Vec::<PathBuf>::new());
 
-    add(&client, url.clone());
+    add(&client, workspace.project_id, url.clone());
     assert_eq!(client.call(ToolServerCheck { of: to_edit(Some(WRONG)) }).unwrap(), REFUSED);
     assert_eq!(client.call(ToolServerCheck { of: to_edit(Some(ANOTHER)) }).unwrap(), LISTED);
     assert!(heard.try_iter().all(|took| took.key == ANOTHER));
     assert_eq!(client.call(ToolServerCheck { of: to_edit(None) }).unwrap(), LISTED, "with the one it keeps");
 
-    let (_, chat) = daemon.workspace(&client);
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
     assert!(heard.try_iter().all(|took| took.key == KEY), "which is what its agents have");
     for checked in [WRONG, ANOTHER] {
@@ -67,7 +69,11 @@ fn without_certificates_the_hub_can_check_an_http_server_and_the_worker_can_call
         ("SSL_CERT_DIR", "missing-certs".to_owned()),
     ]);
     let client = daemon.client();
-    let of = ToolServerToCheck::Add(crate::tool_servers::adding(url.clone()));
+    let (workspace, chat) = daemon.workspace(&client);
+    let of = ToolServerToCheck::AddToProject(ProjectToolServerAdd {
+        project: workspace.project_id.clone(),
+        add: crate::tool_servers::adding(url.clone()),
+    });
     assert_eq!(client.call(ToolServerCheck { of }).unwrap(), LISTED);
     let https = ToolServerAdd {
         id: "secure".into(),
@@ -75,9 +81,8 @@ fn without_certificates_the_hub_can_check_an_http_server_and_the_worker_can_call
         url: url.replacen("http:", "https:", 1),
         auth: ToolServerAuthGiven::Neither,
     };
-    client.call(https).unwrap();
-    add(&client, url);
-    let (_, chat) = daemon.workspace(&client);
+    crate::tool_servers::add_to(&client, https, workspace.project_id.clone());
+    add(&client, workspace.project_id, url);
 
     let script = format!("{CALL}; mcp:Secure/find_issue {{}}; {CALL}");
     let replies = calls::run(&client, &chat.id, &script, 1);

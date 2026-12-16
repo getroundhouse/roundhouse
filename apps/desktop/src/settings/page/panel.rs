@@ -8,7 +8,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Bounds, ClickEvent, Div, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
     Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
-    Window, div, px, size,
+    Window, div,
 };
 use look::{IconSizing as _, Lined as _, Typeset as _};
 
@@ -16,22 +16,12 @@ use super::redraw::bring_into_sight;
 
 pub(super) struct Place {
     focus: FocusHandle,
-    reveal: Option<Reveal>,
-}
-
-enum Reveal {
-    Whole,
-    /// Its end, where its buttons are, once there's more at it.
-    End,
+    reveal: bool,
 }
 
 impl Place {
     pub(super) fn opening(cx: &App) -> Place {
-        Place { focus: cx.focus_handle(), reveal: Some(Reveal::Whole) }
-    }
-
-    pub(super) fn end_changed(&mut self) {
-        self.reveal.get_or_insert(Reveal::End);
+        Place { focus: cx.focus_handle(), reveal: true }
     }
 
     pub(super) fn keep_focus(&self, window: &mut Window, cx: &mut App) {
@@ -48,12 +38,7 @@ impl Place {
     /// This is during a draw, so the scroll shows in the frame after, which is asked for once this one is done, since
     /// the window can't be marked for drawing again while it draws.
     pub(super) fn laid_out(&mut self, bounds: Bounds<Pixels>, scroll: &ScrollHandle, window: &mut Window) {
-        let revealed = match self.reveal.take() {
-            Some(Reveal::Whole) => bounds,
-            Some(Reveal::End) => Bounds::new(bounds.bottom_left(), size(bounds.size.width, px(0.0))),
-            None => return,
-        };
-        if bring_into_sight(scroll, revealed) {
+        if std::mem::take(&mut self.reveal) && bring_into_sight(scroll, bounds) {
             window.on_next_frame(|window, _| window.refresh());
         }
     }

@@ -1,10 +1,10 @@
 use super::{Asking, Body, OfHub, Page, PageId, Within};
 
 mod added;
+mod dialog;
 mod form;
 mod going;
 mod kept;
-mod panels;
 mod server_menu;
 mod servers_page;
 mod sign_in;

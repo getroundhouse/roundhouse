@@ -22,6 +22,7 @@ mod tool_server_edit;
 mod tool_server_saves;
 mod tool_servers;
 mod tool_sign_in;
+pub(crate) use tool_sign_in::signed_in_elsewhere;
 
 mod changing;
 pub(crate) use changing::open_settings;

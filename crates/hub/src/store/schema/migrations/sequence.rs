@@ -86,4 +86,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql("ALTER TABLE projects ADD COLUMN github_account TEXT;"),
     Rust(super::transcripts::chat_questions),
     Sql(super::sessions::ARCHIVE_STOPS),
+    Sql(super::tool_servers::REMOVE_GLOBAL_SERVERS),
 ];

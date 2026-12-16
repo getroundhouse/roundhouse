@@ -65,29 +65,11 @@ impl Field {
     }
 }
 
-pub(super) enum Says {
-    Plain(SharedString),
-    /// A warning, for what's typed that may not be meant, which stops nothing.
-    Warning(SharedString),
-}
-
-impl From<&'static str> for Says {
-    fn from(said: &'static str) -> Self {
-        Says::Plain(said.into())
-    }
-}
-
-impl From<SharedString> for Says {
-    fn from(said: SharedString) -> Self {
-        Says::Plain(said)
-    }
-}
-
 pub(super) fn labelled(
     called: &'static str,
     id: &'static str,
     input: &Entity<InputState>,
-    says: impl Into<Says>,
+    says: impl Into<SharedString>,
     window: &Window,
     cx: &App,
 ) -> Div {
@@ -104,15 +86,12 @@ pub(super) fn captioned(
     called: &'static str,
     id: &'static str,
     control: impl IntoElement,
-    says: impl Into<Says>,
+    says: impl Into<SharedString>,
     window: &Window,
     cx: &App,
 ) -> Div {
     let colors = look::colors(cx);
-    let (said, color) = match says.into() {
-        Says::Plain(said) => (said, colors.text_faint),
-        Says::Warning(said) => (said, colors.warning),
-    };
+    let said = says.into();
     let says = div().id(SharedString::from(format!("{id}-says"))).role(Role::Label).aria_label(said.clone());
     v_flex()
         .w_full()
@@ -120,5 +99,5 @@ pub(super) fn captioned(
         .gap(look::Space::Small)
         .child(div().emphasis().child(called))
         .child(control)
-        .child(says.typeset(look::Type::Detail, window).text_color(color).child(said).test_support())
+        .child(says.typeset(look::Type::Detail, window).text_color(colors.text_faint).child(said).test_support())
 }

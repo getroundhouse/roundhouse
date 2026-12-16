@@ -51,3 +51,6 @@ pub(super) const PROJECT_TOOL_SERVERS: &str = r"
         UPDATE repos SET rev = (SELECT value FROM counters WHERE name = 'rev');
     END;
 ";
+
+/// Startup removes the credential files that no remaining server uses.
+pub(super) const REMOVE_GLOBAL_SERVERS: &str = "DELETE FROM tool_servers WHERE projects = 'every';";

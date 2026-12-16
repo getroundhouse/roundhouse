@@ -42,6 +42,7 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
             allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),
             browser_on: Some(row.at(c.browser_on)?),
             computer_on: Some(row.at(c.computer_on)?),
+            project_tool_servers: true,
             auto_update: Some(row.at(c.auto_update)?),
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),

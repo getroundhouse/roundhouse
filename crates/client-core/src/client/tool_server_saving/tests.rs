@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSaved};
 use protocol::client::tool_servers::ToolServerAdd;
@@ -22,7 +23,8 @@ fn answers(response: ClientResponse) -> Does {
 
 fn add() -> ToolServerToCheck {
     let auth = ToolServerAuthGiven::Neither;
-    ToolServerToCheck::Add(ToolServerAdd { id: "t".into(), name: "Runbooks".into(), url: URL.into(), auth })
+    let add = ToolServerAdd { id: "t".into(), name: "Runbooks".into(), url: URL.into(), auth };
+    ToolServerToCheck::AddToProject(ProjectToolServerAdd { project: "r".into(), add })
 }
 
 fn said(request: &ClientRequest) -> Option<String> {

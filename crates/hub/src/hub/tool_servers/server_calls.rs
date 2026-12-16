@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
+use protocol::client::tool_servers::ToolServerEdit;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{Project, RecordKey, ToolServer, ToolServerId};
 use tokio::sync::watch;
@@ -10,7 +10,11 @@ use super::super::{Hub, off_thread};
 use crate::tool_servers::{SentToolServers, ToolServerChange, ToolServerRemoved};
 
 impl Hub {
-    pub(crate) async fn tool_server_add(&self, asked: ToolServerAdd) -> Result<ToolServer, ApiError> {
+    #[cfg(test)]
+    pub(crate) async fn tool_server_add(
+        &self,
+        asked: protocol::client::tool_servers::ToolServerAdd,
+    ) -> Result<ToolServer, ApiError> {
         let servers = Arc::clone(&self.tool_servers);
         Ok(self.announce_tool_server(off_thread(move || servers.add(asked)).await?))
     }

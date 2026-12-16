@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInFinish, ToolSignInPage, ToolSignInStart};
+use protocol::client::tool_sign_ins::{
+    ToolSignInBegun, ToolSignInFinish, ToolSignInPage, ToolSignInStart, ToolSignInTo,
+};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ToolServer, ToolServerId, ToolSignInId};
 use tool_sign_in::{Failure, Found, Pending, RedirectUri, Registration, Returned, Started, TakenAs, Way};
@@ -14,6 +16,9 @@ use crate::tool_servers::SigningIn;
 impl Hub {
     /// It waits from before its server is asked how to sign in to it, so one cancelled meanwhile has no page.
     pub(crate) async fn tool_sign_in_start(&self, asked: ToolSignInStart) -> Result<ToolSignInBegun, ApiError> {
+        if matches!(asked.to, ToolSignInTo::New { .. }) {
+            return Err(crate::tool_servers::needs_project());
+        }
         let ToolSignInStart { id, to, redirect } = asked;
         let servers = Arc::clone(&self.tool_servers);
         let to = off_thread(move || servers.signing_in(to)).await?;

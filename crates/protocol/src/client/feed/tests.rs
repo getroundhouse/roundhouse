@@ -5,6 +5,21 @@ use crate::model::{
     Rev, SettledBy, Subagent, Terminal,
 };
 
+fn hub_settings(rev: u64) -> HubSettings {
+    HubSettings {
+        clones: None,
+        account_defaults: None,
+        keep_awake: true,
+        allow_asked_in_full_access: Some(true),
+        browser_on: Some(false),
+        computer_on: None,
+        project_tool_servers: false,
+        auto_update: None,
+        github: None,
+        rev: Rev::new(rev),
+    }
+}
+
 fn subagent(rev: u64) -> Subagent {
     Subagent { rev: Rev::new(rev), ..crate::fixtures::subagent("c") }
 }
@@ -37,21 +52,7 @@ fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
         (HubNotice::Provider(provider), RecordKey::Provider { name: "cloud".into() }, Rev::new(1)),
         (HubNotice::Project(project), RecordKey::Project { id: "r".into() }, Rev::new(2)),
         (HubNotice::Comment(comment), RecordKey::Comment { id: "c".into() }, Rev::new(3)),
-        (
-            HubNotice::HubSettings(HubSettings {
-                clones: None,
-                account_defaults: None,
-                keep_awake: true,
-                allow_asked_in_full_access: Some(true),
-                browser_on: Some(false),
-                computer_on: None,
-                auto_update: None,
-                github: None,
-                rev: Rev::new(4),
-            }),
-            RecordKey::HubSettings,
-            Rev::new(4),
-        ),
+        (HubNotice::HubSettings(hub_settings(4)), RecordKey::HubSettings, Rev::new(4)),
         (HubNotice::NewWorkspaceDraft(draft), RecordKey::NewWorkspaceDraft, Rev::new(5)),
         (
             HubNotice::Subagent(subagent(6)),

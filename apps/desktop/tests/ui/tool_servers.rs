@@ -3,17 +3,16 @@
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::setup::{ServerState, ToolServerState};
-use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInReturned, ToolSignInTo, redirect};
 use protocol::event::{EventBody, TaskKind, TaskTool};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
-use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerId, ToolServerName};
+use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerName};
 use test_hub::events::{first_turn, replied, task, text, user_prompt};
 use test_hub::{
     Asked, TestHub, ToolServerAsks, ToolServerPage, ToolServerPerson, ToolServerRefreshing, ToolServerScript,
     ToolServerStandIn,
 };
 
-use crate::settings::open_settings;
+use crate::settings::{open_settings, signed_in_elsewhere};
 use crate::support::{SentBack, Ui, one_chat, open_on_the_chat, redirect_of, sidebar_row, with_a_chat};
 
 pub(crate) fn plug_says(ui: &mut Ui<'_>, said: &str) -> bool {
@@ -139,15 +138,6 @@ fn sent_back_to(stand_in: &ToolServerStandIn, page: &str) -> SentBack {
     SentBack { to: redirect_of(page), query: stand_in.visit(&ToolServerPage::new(page)) }
 }
 
-fn signed_in_elsewhere(hub: &TestHub, stand_in: &ToolServerStandIn) -> ToolServerId {
-    let (client, id) = (hub.connect("elsewhere").unwrap(), client_core::new_tool_sign_in_id());
-    let to = ToolSignInTo::New { id: "t".into(), name: "Linear".into(), url: stand_in.server().as_str().to_string() };
-    let begun = client.tool_sign_in_start(&id, to, redirect(17867)).unwrap();
-    let ToolSignInBegun::Page { page } = begun else { panic!("{begun:?}") };
-    let returned = stand_in.visit(&ToolServerPage::new(page.as_str()));
-    client.tool_sign_in_finish(&id, ToolSignInReturned::new(returned)).unwrap().id
-}
-
 #[gpui_kit::test]
 fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_says_it_works(cx: &mut TestAppContext) {
     let hub = TestHub::new();
@@ -219,7 +209,7 @@ fn two_to_sign_in_to(script: ToolServerScript) -> (TestHub, ToolServerStandIn, S
 }
 
 #[gpui_kit::test]
-fn the_button_signs_in_to_its_own_server_and_starting_another_takes_its_place(cx: &mut TestAppContext) {
+fn the_card_waits_for_the_first_sign_in_to_end_before_starting_another(cx: &mut TestAppContext) {
     let (hub, serving, chat) = two_to_sign_in_to(ToolServerScript::default());
     let asked: Asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -231,13 +221,16 @@ fn the_button_signs_in_to_its_own_server_and_starting_another_takes_its_place(cx
     let opened = page_opened(&mut ui, None);
     assert!(opened.starts_with(&format!("{}/authorize?", serving.issuer())), "{opened}");
     assert!(ui.shows_label("mcp-card", "Notion, Signing in"));
-    assert!(ui.on("mcp-sign-in-linear") && ui.shows_label("mcp-card", "Linear, Needs you to sign in"));
+    assert!(ui.off("mcp-sign-in-linear") && ui.shows_label("mcp-card", "Linear, Needs you to sign in"));
+    ui.click("mcp-end-sign-in");
+    assert!(ui.on("mcp-sign-in-linear"));
     ui.click("mcp-sign-in-linear");
-    ui.wait("the other", |ui| ui.shows_label("mcp-card", "Linear, Signing in"));
-    assert!(ui.on("mcp-sign-in-notion") && ui.shows_label("mcp-card", "Notion, Needs you to sign in"));
-    // It's asked on a separate thread, so the hub may not have it yet as the card says it's signing in.
-    crate::support::wait_until("the hub to be asked to start the second", || asked.count("tool_sign_in_start") >= 2);
+    page_opened(&mut ui, Some(&opened));
+    assert!(ui.shows_label("mcp-card", "Linear, Signing in") && ui.off("mcp-sign-in-notion"));
     assert_eq!(asked.count("tool_sign_in_start"), 2);
+    hub.tool_servers().remove(&"linear".into());
+    ui.wait("the server removed elsewhere to release the sign-in", |ui| ui.on("mcp-sign-in-notion"));
+    ui.wait("both cancellations", |_| asked.count("tool_sign_in_cancel") == 2);
 }
 
 #[gpui_kit::test]
@@ -276,6 +269,7 @@ fn a_server_that_wants_more_access_is_signed_in_to_again_from_the_card_or_from_s
     page_opened(&mut ui, None);
     assert!(ui.shows_label("mcp-card", "Linear, Signing in"));
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     assert!(ui.shows_label("mcp-server-linear", "Sign in for more access"));
     ui.wait("the sign-in from the card", |ui| ui.has("mcp-cancel"));

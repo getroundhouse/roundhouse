@@ -18,7 +18,7 @@ use crate::hub::{Hub, Notices};
 
 pub(super) fn new(id: &str, stand_in: &StandIn) -> ToolSignInStart {
     let url = stand_in.server().as_str().to_string();
-    start(id, ToolSignInTo::New { id: "t".into(), name: "Linear".into(), url })
+    start(id, ToolSignInTo::NewInProject { project: "r".into(), id: "t".into(), name: "Linear".into(), url })
 }
 
 pub(super) fn start(id: &str, to: ToolSignInTo) -> ToolSignInStart {
@@ -87,4 +87,9 @@ pub(super) fn save(hub: &Arc<Hub>, id: &str, of: ToolServerToCheck, when: SaveWh
     let (closing, closed) = watch::channel(false);
     let saving = hub.tool_server_save(ToolServerSave { id: id.into(), of, when }, closed)?;
     Ok(Saving { closing, saved: tokio::spawn(saving) })
+}
+
+pub(super) fn in_project(add: protocol::client::tool_servers::ToolServerAdd) -> ToolServerToCheck {
+    use protocol::client::project_tool_servers::ProjectToolServerAdd;
+    ToolServerToCheck::AddToProject(ProjectToolServerAdd { project: "r".into(), add })
 }

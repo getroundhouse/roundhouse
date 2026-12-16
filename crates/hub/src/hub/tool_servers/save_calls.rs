@@ -19,6 +19,9 @@ impl Hub {
         closed: watch::Receiver<bool>,
     ) -> Result<impl Future<Output = Result<ToolServerSaved, ApiError>> + Send + 'static, ApiError> {
         let ToolServerSave { id, of, when } = asked;
+        if matches!(of, ToolServerToCheck::Add(_)) {
+            return Err(crate::tool_servers::needs_project());
+        }
         let save = self.tool_sign_ins.saves.begin(&id)?;
         let under_way = UnderWay { hub: Arc::clone(self), id, save };
         Ok(async move { Arc::clone(&under_way.hub).save_tool_server(of, when, under_way, closed).await })

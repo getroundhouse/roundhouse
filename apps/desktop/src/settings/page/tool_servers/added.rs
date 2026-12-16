@@ -1,56 +1,72 @@
-use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
-use gpui_kit::{AnyElement, App, Div, ParentElement as _, SharedString, Styled as _, Window};
-use look::Typeset as _;
+use gpui_kit::{AnyElement, App, Div, ParentElement as _, SharedString, Styled as _, Window, div, px};
+use look::{Space, Typeset as _};
 use protocol::model::ToolServer;
 
-use super::super::account_row::{self, Detail, Picture, Row};
+use super::super::account_row::{self, Columns, Detail, Picture, Row};
 use super::super::layout;
 use super::super::lists::{list as rows_of, said_in_the_list};
 use super::kept::Kept;
-use super::servers_page::COLUMNS;
-use super::{Drawing, panels, server_menu, words};
+use super::{Drawing, server_menu, sign_in_panel, words};
 
-pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
+const COLUMNS: Columns = Columns { how: px(208.0), detail: px(160.0) };
+
+pub(super) fn list(drawing: &Drawing<'_>, window: &mut Window, cx: &mut App) -> Div {
     let kept = drawing.kept.read(cx);
     let opening = drawing.kept.clone();
     let add = look::button("mcp-add", look::ButtonKind::Main, look::ControlSize::Regular, "Add server")
         .icon(IconName::Plus)
-        .off(!drawing.can_ask(cx) || kept.panel.is_some())
+        .off(!drawing.can_ask(cx) || kept.form.is_some() || kept.signing_in_here(cx).is_some())
         .on_click(move |_, window, cx| opening.update(cx, |kept: &mut Kept, cx| kept.open_add(window, cx)));
-    let servers = drawing.records.tool_servers();
-    let panel = kept.panel.as_ref().map(|panel| panels::draw(drawing, panel, window, cx));
-    let none = (drawing.arrived() && servers.is_empty())
-        .then(|| said_in_the_list("mcp-none-added", words::NONE_ADDED.into(), window, cx));
-    let rows = servers.iter().map(|server| server_row(drawing, server, window, cx));
-    let headings = (!servers.is_empty() && !drawing.layout.compact)
+    let mut page = layout::page(layout::RECORDS).child(layout::header("MCP servers", add, window));
+    if !kept.supported() {
+        return page.child(look::banner(look::BannerKind::Note)
+            .child("Update this hub to add servers to a project. Updating removes servers added for every project and their saved keys and sign-ins."));
+    }
+    if let Some(under_way) = kept.signing_in_here(cx) {
+        page = page.child(sign_in_panel::sign_in(drawing, under_way, cx));
+    }
+    let mut servers = drawing.records.tool_servers_in(drawing.project).peekable();
+    let empty = servers.peek().is_none();
+    let project = &drawing.project.name;
+    let intro = if empty {
+        format!("Add a server to give every workspace in {project} its tools.")
+    } else {
+        format!("Only workspaces in {project} get these servers.")
+    };
+    let heading = div().typeset(look::Type::Body, window).text_color(look::colors(cx).text_muted).child(intro);
+    let none = empty.then(|| said_in_the_list("mcp-none-added", "No servers added".into(), window, cx));
+    let headings = (!empty && !drawing.layout.compact)
         .then(|| account_row::headings(["Server", "Host", "Authentication"], COLUMNS, window, cx));
-    let list = v_flex().children(headings).child(rows_of(cx).children(none).children(rows));
-    let header = v_flex().gap(look::Space::Small).child(layout::header("MCP servers", add, window)).child(
-        gpui_kit::div()
-            .max_w(layout::HELP)
-            .typeset(look::Type::Detail, window)
-            .text_color(look::colors(cx).text_muted)
-            .child(words::ADDED_SAYS),
-    );
-    layout::page(layout::RECORDS).child(header).child(drawing.layout.show(list, panel, cx))
+    let icons = drawing.records.tool_server_icons(drawing.project);
+    let mut list = rows_of(cx).children(none);
+    for server in servers {
+        let artwork = icons.get(&server.id).cloned().unwrap_or_default();
+        let mark = client_ui::ToolServerIcon::Saved(&server.url).draw(
+            &format!("settings-{}", server.id),
+            &artwork,
+            window,
+            cx,
+        );
+        list = list.child(server_row(drawing, server, mark, window, cx));
+    }
+    page.child(v_flex().gap(Space::Small).child(heading).child(v_flex().children(headings).child(list)))
 }
 
-fn server_row(drawing: &Drawing<'_>, server: &ToolServer, window: &Window, cx: &App) -> AnyElement {
+fn server_row(drawing: &Drawing<'_>, server: &ToolServer, mark: Div, window: &Window, cx: &App) -> AnyElement {
     let id = SharedString::from(format!("mcp-server-{}", server.id));
     let failed = drawing.kept.read(cx).failed(&server.id).map(|said| account_row::failed_line(&id, said, window, cx));
-    let selected = drawing.kept.read(cx).editing(cx) == Some(&server.id);
     let shown = Row {
         id,
-        picture: Picture::Mark(Lucide::Plug),
+        picture: Picture::Artwork(Box::new(mark)),
         name: server.name.to_string(),
         dim: false,
         default: false,
         how: Some(server.url.host().to_string().into()),
-        detail: words::known_by(&server.auth).map(|(said, tone)| Detail::Said(said.to_string(), tone)),
+        detail: words::known_by(&server.auth).map(|(said, tone)| Detail::Beside(said.to_string(), tone)),
         menu: Some(server_menu::menu(drawing, server, cx)),
         card: None,
         under: failed.into_iter().collect(),
     };
-    account_row::record(shown, COLUMNS, drawing.layout.compact, selected, window, cx)
+    account_row::record(shown, COLUMNS, drawing.layout.compact, false, window, cx)
 }

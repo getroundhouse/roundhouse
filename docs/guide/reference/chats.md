@@ -55,7 +55,7 @@ What's typed and attached is kept by the hub until it's sent. It's there when th
 While the chat has an MCP server, a plug sits before the limits' bars. Rest the pointer on it or Tab to it to see the chat's servers.
 
 - **Built in** lists the servers Roundhouse gives the agent, such as `browser` when browsing is on.
-- **Added in Roundhouse** lists the servers you added in [Settings](settings.md#mcp-servers), by the names you gave them.
+- **Added in Roundhouse** lists the servers you added to this workspace’s project in [Settings](settings.md#mcp-servers), by the names you gave them.
 - **From Claude Code**, **From Codex** or another agent's name lists servers set up in its CLI.
 
 A server can supply its own icon. If it doesn't, Roundhouse can recognize some services by the address you saved. A server known only by name gets a plug.
@@ -82,7 +82,7 @@ Choose the right arrow (→) to connect sooner or the circular arrow to try agai
 | `Updates after this turn` | The agent can still use the current tools. Open the list and choose **Reload** to apply a saved change now |
 | `Connecting…` | The agent is connecting to the server |
 | `Couldn’t connect` | The reason appears under the name when the agent gives one. Choose the circular arrow to try again |
-| **Sign in** | It's one of the hub's that needs you to sign in to it, and the plug is amber until you do. The button opens its page in your browser, and signs in for every chat |
+| **Sign in** | It's one of the hub's that needs you to sign in to it, and the plug is amber until you do. The button opens its page in your browser, and signs in for every chat in this project |
 | `Wants more access`, with **Sign in** | It's one of the hub's that works, and refused a call that needs more than you allowed. Signing in again asks to be allowed that too |
 | `Signing in` | Approve the sign-in in your browser. If you closed the page, choose the link icon beside `Signing in` to reopen it |
 | `Sign in from its CLI` | Sign in there, for example with `codex mcp login`, then choose the circular arrow here |
@@ -100,7 +100,9 @@ Antigravity tries a failed server again at your next prompt.
 
 Once you've signed in, an agent that was started with the server connects to it once its turn ends, or at once if it's on none. Antigravity does at your next prompt. An agent connects again by itself to a server you edit, too, as [Settings](settings.md#edit) says.
 
-Closing the card leaves the sign-in running. To start over, choose **Cancel**, then **Sign in** on the same row. [Settings › MCP servers](settings.md#sign-in) and every chat on this device share the same sign-in.
+Closing the card leaves the sign-in running. To start over, choose **Cancel**, then **Sign in** on the same row. You can also finish signing in from [MCP servers in project settings](settings.md#sign-in). The account applies to all chats in this project.
+
+If **Sign in** is dimmed, hover over it to see whether another project has a sign-in open. Finish or cancel that sign-in before starting another on the same hub in this window.
 
 If the sign-in fails, the reason appears under the server name. Choose **Sign in** to try again.
 

@@ -63,7 +63,7 @@ fn stand_in(
 
 fn linear() -> SignInTo {
     let url = "https://mcp.example.com/mcp".to_string();
-    SignInTo::New(NewServer { id: "t".into(), name: "Linear".into(), url })
+    SignInTo::New(NewServer { project: "r".into(), id: "t".into(), name: "Linear".into(), url })
 }
 
 fn signing_in(cx: &mut TestAppContext, hub: &Hub) -> Entity<ToolSigningIn> {
@@ -101,6 +101,11 @@ fn one_put_away_before_the_hub_answers_its_start_is_cancelled_once_it_has_and_op
     };
     assert!(signing_in.read_with(cx, stands), "under way, while the hub finds out how");
 
+    // A click from a card drawn before the first sign-in started must leave that sign-in alone.
+    signing_in.update(cx, |signing_in, cx| {
+        signing_in.start(SignInTo::again(&tool_server("other")), cx);
+        assert_eq!(signing_in.under_way().unwrap().to(), &linear());
+    });
     signing_in.update(cx, ToolSigningIn::put_away);
 
     until(cx, "the cancel", |_| heard.what() == ["start", "cancel"]);
@@ -131,6 +136,7 @@ fn what_the_person_was_sent_back_with_is_sent_again_on_the_next_connection_once_
     hub.carry_on_to(&second);
     signing_in.update(cx, |signing_in, cx| {
         signing_in.hub_is(None, cx);
+        assert!(!signing_in.start(SignInTo::again(&tool_server("other")), cx), "still finishing the first sign-in");
         signing_in.hub_is(Some(hub.clone()), cx);
         // As each change of what the window shows of the hub tells it.
         signing_in.hub_is(Some(hub.clone()), cx);

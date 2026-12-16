@@ -102,9 +102,8 @@ fn a_projects_record_lists_the_servers_it_has_and_gets_a_new_revision_only_as_th
     );
 }
 
-/// A build from before projects had theirs kept each server for every agent, so every project has each it kept.
 #[test]
-fn a_server_kept_before_projects_had_theirs_is_one_every_project_has() {
+fn upgrading_from_before_projects_had_their_servers_removes_the_old_servers() {
     let dir = tempfile::tempdir().unwrap();
     let rows = r#"
         INSERT INTO repos (id, name, path, created_at_ms) VALUES ('r2', 'other', '/other', 0);
@@ -113,8 +112,46 @@ fn a_server_kept_before_projects_had_theirs_is_one_every_project_has() {
 
     let store = older::store_from_before(dir.path(), schema::BEFORE_PROJECT_TOOL_SERVERS, rows);
 
-    assert_eq!(projects_of(&store, &"t".into()), InProjects::Every);
-    assert_eq!([listed(&store, "r").0, listed(&store, "r2").0], [["t"], ["t"]]);
+    assert_eq!(store.tool_server(&"t".into()).unwrap(), None);
+    assert!(listed(&store, "r").0.is_empty() && listed(&store, "r2").0.is_empty());
+}
+
+#[test]
+fn upgrading_a_hub_with_one_project_keeps_only_its_project_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = dir.path().join("tool-servers");
+    std::fs::create_dir(&secrets).unwrap();
+    let [key, login, kept] = std::array::from_fn(|_| LoginFile::new());
+    for file in [&key, &login, &kept] {
+        std::fs::write(secrets.join(file.as_str()), r#"{"format":"key","key":"Bearer made-up"}"#).unwrap();
+    }
+    let path = dir.path().join("hub.db");
+    let mut conn = schema::open_connection(&path).unwrap();
+    schema::migrate_to(&mut conn, None, schema::BEFORE_REMOVING_GLOBAL_SERVERS).unwrap();
+    conn.execute("INSERT INTO projects (id, name, created_at_ms) VALUES ('r', 'project', 0)", []).unwrap();
+    conn.execute(
+        r#"INSERT INTO tool_servers (id, name, url, auth, projects, secret_file) VALUES
+            ('g', 'Global', 'https://example.com', '{"kind":"key","header":"Authorization"}', 'every', ?),
+            ('s', 'Login', 'https://example.com', '{"kind":"sign_in","status":"works"}', 'every', ?),
+            ('p', 'Local', 'https://example.com', '{"kind":"key","header":"Authorization"}', 'only', ?)"#,
+        [key.as_str(), login.as_str(), kept.as_str()],
+    )
+    .unwrap();
+    conn.execute("INSERT INTO project_tool_servers (project_id, server_id) VALUES ('r', 'p')", []).unwrap();
+    let before: i64 = conn.query_row("SELECT rev FROM projects WHERE id = 'r'", [], OneValue::read).unwrap();
+    drop(conn);
+    let store = std::sync::Arc::new(Store::open(&path, &dir.path().join("backups")).unwrap());
+    crate::tool_servers::ToolServers::new(store.clone(), dir.path()).tidy().unwrap();
+
+    assert!(!secrets.join(key.as_str()).exists() && !secrets.join(login.as_str()).exists());
+    assert!(secrets.join(kept.as_str()).is_file());
+    let after: i64 =
+        lock(&store.reader).query_row("SELECT rev FROM projects WHERE id = 'r'", [], OneValue::read).unwrap();
+    assert!(after > before);
+    assert_eq!(store.tool_server(&"g".into()).unwrap(), None);
+    assert_eq!(store.tool_server(&"s".into()).unwrap(), None);
+    assert_eq!(projects_of(&store, &"p".into()), only(&["r"]));
+    assert_eq!(listed(&store, "r").0, ["p"]);
 }
 
 /// No request removes a project yet, so its row is deleted here.

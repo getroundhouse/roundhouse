@@ -2,10 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerId};
 
-/// Adds a server every project has, those added later too.
-/// [`ProjectToolServerAdd`](super::project_tool_servers::ProjectToolServerAdd) adds one to one project. The hub never
-/// sends its key to a client, and asks the server nothing as it's added:
-/// [`ToolServerSave`](super::tool_server_saves::ToolServerSave) adds one once it has. Sending the same `id` again
+/// The fields of a new server. Send them in a
+/// [project add](super::project_tool_servers::ProjectToolServerAdd) with
+/// [a save](super::tool_server_saves::ToolServerSave). The old standalone request to add a global server now
+/// returns `Unsupported`. The hub never sends the key to a client. Sending the same `id` again
 /// answers with that server's record, however the rest of the request differs.
 ///
 /// Refused with `InvalidRequest` when the name, the URL or the header can't be one, as

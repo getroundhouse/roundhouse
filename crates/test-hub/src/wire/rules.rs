@@ -24,6 +24,7 @@ pub type WireRule = Arc<dyn Fn(&ClientRequest) -> Option<WireAction> + Send + Sy
 #[derive(Clone, Default)]
 pub struct WireRules {
     pub asked: Asked,
+    pub(super) older_tool_servers: Arc<std::sync::atomic::AtomicBool>,
     pub held_list: HeldList,
     pub held_replies: HeldList,
     pub hangs_up_reading: HangsUp,
@@ -34,6 +35,11 @@ pub struct WireRules {
 }
 
 impl WireRules {
+    /// A hub whose project records include global servers.
+    pub fn before_project_server_settings(&self) {
+        self.older_tool_servers.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Appends a custom rule evaluated in insertion order before forwarding to the hub.
     pub fn add_rule(&self, rule: impl Fn(&ClientRequest) -> Option<WireAction> + Send + Sync + 'static) {
         self.rules.lock().push(Arc::new(rule));

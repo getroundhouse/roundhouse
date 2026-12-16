@@ -1,58 +1,56 @@
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, Styled as _};
+use gpui_kit::{
+    App, InteractiveElement as _, ParentElement as _, Role, StatefulInteractiveElement as _, TestSupportExt as _, div,
+};
+use look::{BannerKind, ButtonKind, ControlSize};
 
-use super::super::panel::{Closes, Framed, button, buttons};
+use super::Drawing;
 use super::kept::Kept;
-use super::{Drawing, words};
-use crate::tool_sign_in::{Stands, UnderWay};
-use crate::waiting_line::waiting_line;
+use crate::tool_sign_in::{SignInTo, Stands, UnderWay};
 
-pub(super) fn sign_in(drawing: &Drawing<'_>, under_way: &UnderWay, cx: &App) -> Framed {
+pub(super) fn sign_in(drawing: &Drawing<'_>, under_way: &UnderWay, cx: &App) -> look::Banner {
     let (to, stands) = (under_way.to(), under_way.stands());
-    let (lead, body) = match stands {
-        Stands::Starting(_) => (words::sign_in(to).to_string(), Some(waits(words::starting(&to.host()), cx))),
+    let project = &drawing.project.name;
+    let (name, host) = (to.name(), to.host());
+    let said = match stands {
+        Stands::Starting(_) => format!("Asking {host} how to sign in to {name} for {project}."),
         Stands::Waiting(waiting) => {
-            let open = button("mcp-open-page", "Open it again", false, false, drawing.act(Kept::open_sign_in_page))
-                .icon(Lucide::ExternalLink);
-            let line = waiting_line(words::WAITING, cx);
-            let body = v_flex().gap(look::Space::Large).child(h_flex().child(open)).child(line).into_any_element();
-            (words::approve_on(waiting.host(), to), Some(body))
+            let action = match to {
+                SignInTo::New(_) => "adding it to",
+                SignInTo::Again { .. } => "signing in for",
+                SignInTo::Edited(_) => "saving it for",
+            };
+            format!("Approve {name} at {} for {host} to finish {action} {project}.", waiting.host())
         }
-        Stands::Finishing(_) => (words::sign_in(to).to_string(), Some(waits(words::FINISHING.to_string(), cx))),
-        Stands::NoWay(no_page) => (no_page.why().to_string(), None),
-        Stands::Failed(_) => (words::sign_in(to).to_string(), None),
+        Stands::Finishing(_) => format!("Finishing sign-in to {name} for {project}."),
+        Stands::NoWay(no_page) => no_page.why().to_owned(),
+        Stands::Failed(why) => why.clone(),
     };
-    let refused = match stands {
-        Stands::Failed(why) => Some(why.clone()),
-        Stands::Starting(_) | Stands::Waiting(_) | Stands::Finishing(_) | Stands::NoWay(_) => None,
-    };
-    let closes = Closes::new(drawing.act(Kept::put_away_sign_in));
-    Framed {
-        title: words::sign_in_title(&to.name()).into(),
-        lead: lead.into(),
-        body,
-        refused,
-        buttons: buttons_for(drawing, under_way, &closes, cx),
-        closes,
-    }
-}
-
-fn buttons_for(drawing: &Drawing<'_>, under_way: &UnderWay, closes: &Closes, cx: &App) -> Div {
-    let off = !drawing.can_ask(cx);
-    let go_on = match under_way.stands() {
-        Stands::Starting(_) | Stands::Waiting(_) | Stands::Finishing(_) => {
-            return buttons().child(closes.button("mcp-cancel", "Cancel", false));
+    let failed = matches!(stands, Stands::NoWay(_) | Stands::Failed(_));
+    let kind = if failed { BannerKind::Error } else { BannerKind::Note };
+    let (id, label) = if failed { ("mcp-close", "Close") } else { ("mcp-cancel", "Cancel") };
+    let cancel = drawing.act(Kept::put_away_sign_in);
+    let message = if matches!(stands, Stands::Failed(_)) { "mcp-refused" } else { "mcp-panel-says" };
+    let text = div().id(message).role(Role::Status).aria_label(said.clone()).child(said).test_support();
+    let banner = look::banner(kind).child(text).answer(
+        look::button(id, ButtonKind::Quiet, ControlSize::Small, label)
+            .on_click(move |_, window, cx| cancel(window, cx)),
+    );
+    match stands {
+        Stands::Waiting(_) => {
+            let open = drawing.act(Kept::open_sign_in_page);
+            banner.answer(
+                look::button("mcp-open-page", ButtonKind::Borderless, ControlSize::Small, "Reopen browser")
+                    .on_click(move |_, window, cx| open(window, cx)),
+            )
         }
-        // It would come to the same, and the hub has the server already, which a key can't be given to.
-        Stands::NoWay(_) => None,
         Stands::Failed(_) => {
-            Some(button("mcp-try-again", words::TRY_AGAIN, true, off, drawing.act(Kept::try_sign_in_again)))
+            let retry = drawing.act(Kept::try_sign_in_again);
+            banner.answer(
+                look::button("mcp-try-again", ButtonKind::Borderless, ControlSize::Small, "Try again")
+                    .off(!drawing.can_ask(cx))
+                    .on_click(move |_, window, cx| retry(window, cx)),
+            )
         }
-    };
-    buttons().child(closes.button("mcp-close", "Close", false)).children(go_on)
-}
-
-fn waits(said: String, cx: &App) -> AnyElement {
-    waiting_line(said, cx).into_any_element()
+        _ => banner,
+    }
 }
