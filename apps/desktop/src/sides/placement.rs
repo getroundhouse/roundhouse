@@ -41,8 +41,7 @@ pub(crate) struct Chosen {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Beside {
-    /// A workspace is showing, with changes to list. Otherwise the right sidebar takes none of the window, whatever's
-    /// chosen for it.
+    /// The workspace has changes to list, including while Settings covers it.
     pub(crate) changes: bool,
     /// Something fills the strip above the header, as an error does.
     pub(crate) above_the_header: bool,

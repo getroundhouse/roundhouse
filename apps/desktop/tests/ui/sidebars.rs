@@ -223,6 +223,11 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
     narrow_the_window(&mut ui);
     assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(240.0), px(300.0)));
 
+    let switcher = ui.bounds("hub-switcher");
+    ui.press("secondary-,");
+    assert_eq!(ui.bounds("hub-switcher"), switcher, "Settings keeps the width that fit beside the changes");
+    ui.click("settings-back");
+
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
 

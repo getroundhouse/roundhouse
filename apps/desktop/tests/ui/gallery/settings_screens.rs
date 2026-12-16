@@ -6,7 +6,7 @@ use protocol::fixtures::claude_default;
 use protocol::model::AccountId;
 use test_hub::{HOUR_MS, TestHub};
 
-use super::frame::Frame;
+use super::frame::{Frame, SIDEBAR};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step, Target};
 use super::worlds::{accounts, automatic, conversation, none_found, reserves, updates_itself};
@@ -77,6 +77,17 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(super::worlds::plan_usage),
         frame: Frame::Layout,
         steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id("context"), shows: "account" }],
+    },
+    Screen {
+        name: "settings-sidebar-narrow",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::LeftSidebarWidth(gpui_kit::px(220.0)),
+            Step::OnAPairedHub,
+            Step::OpenSettings,
+        ],
     },
     Screen {
         name: "settings-hub-general",
