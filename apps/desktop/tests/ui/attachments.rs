@@ -10,11 +10,13 @@ use gpui_kit::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, TestAppContext, point, px, size,
 };
 use protocol::attachment::{Attachment, MediaType};
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{AttachmentId, SessionStatus};
+use protocol::model::{AttachmentId, FileContents, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
+use protocol::worker::{AttachmentWritten, WorkerRequest, WorkerResponse};
 use test_hub::events::{finished_turn, first_turn, text};
-use test_hub::{AgentTurn, TestHub};
+use test_hub::{AgentTurn, TestHub, WorkerAnswer};
 use transcript::TranscriptEvent;
 
 use crate::support::{Ui, scripted_workspace};
@@ -209,6 +211,90 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     second_transcript.update(ui.cx, |_, cx| cx.emit(not_sent("look")));
     ui.wait("the prompt back", |ui| ui.composer_text() == "look\n\nand this");
     assert_eq!(ui.attached(), ["build.log"]);
+}
+
+#[gpui_kit::test]
+fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_chose(cx: &mut TestAppContext) {
+    let (hub, mut ui) = scripted_workspace(cx);
+    let path = ".context/attachments/layout #1 (2).log";
+    hub.on_worker_request(move |request| {
+        let WorkerRequest::AttachmentWrite(write) = request else { return None };
+        let written = AttachmentWritten { path: format!("{}/{path}", write.path) };
+        Some(WorkerAnswer::Now(Ok(WorkerResponse::AttachmentWritten(written))))
+    });
+    hub.on_prompt(|mut turn| async move {
+        turn.say("Seen.");
+    });
+    ui.attach_a_file("layout #1.log", "as sent");
+    ui.press("enter");
+    ui.wait_idle_with("the attached log to reach the agent", |text| text == "Seen.");
+    hub.set_worktree_file(path, FileContents::Text { text: "since edited".into(), version: None });
+    assert_eq!(hub.asked().count("attachment_locate"), 0, "drawing a prompt needs no path lookup");
+
+    click_only_attachment(&mut ui);
+
+    ui.wait("the log in the file tab", |ui| crate::all_files::shown_text(ui).as_deref() == Some("since edited"));
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()).as_deref(), Some(path));
+    assert_eq!(ui.cx.opened_url(), None);
+}
+
+#[gpui_kit::test]
+fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let file = Attachment { id: "log".into(), name: "build.log".into(), media_type: MediaType::Text, size_bytes: 3 };
+    hub.attachments().add(file.id.clone(), b"one".to_vec());
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let prompt = EventBody::UserPrompt {
+        client_msg_id: None,
+        prompt: Prompt::carrying(String::new(), vec![file]),
+        from: PromptFrom::Person,
+    };
+    hub.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
+    hub.set_worktree_file(".context/attachments/build.log", FileContents::Text { text: "two".into(), version: None });
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the recorded prompt", |ui| ui.shown("bubble/").len() == 1);
+
+    click_only_attachment(&mut ui);
+
+    ui.wait("why the file can't open", |ui| {
+        ui.view().error.as_deref() == Some("build.log hasn't been saved in this workspace")
+    });
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+}
+
+#[gpui_kit::test]
+fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx: &mut TestAppContext) {
+    let (hub, mut ui) = open_scripted_attached_chat(cx);
+    hub.wire().refuse(
+        |request| matches!(request, ClientRequest::AttachmentLocate(_)),
+        ApiError::new(ErrorCode::Unsupported, "unknown request"),
+    );
+    ui.attach_a_file("notes.txt", "the plan");
+    ui.press("enter");
+    ui.wait_idle_with("the notes to reach the agent", |text| text == "attached: notes.txt: the plan");
+
+    click_only_attachment(&mut ui);
+
+    let why = "Couldn't open notes.txt: this hub can't do that until it's updated";
+    ui.wait("why the file can't open", |ui| ui.view().error.as_deref() == Some(why));
+    assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
+    click_only_attachment(&mut ui);
+    crate::catching_up::throughout(&mut ui, "the card stays off", |_| hub.asked().count("attachment_locate") == 1);
+
+    let before = ui.view().hub().round();
+    crate::catching_up::connect_again(&mut ui);
+    ui.wait("the new connection to catch up", |ui| {
+        ui.view().hub().round() != before && matches!(ui.view().linking(), desktop::app::Linking::Ready)
+    });
+    click_only_attachment(&mut ui);
+    ui.wait("the new hub to be asked", |_| hub.asked().count("attachment_locate") == 2);
+}
+
+/// The kit doesn't expose the card to tests. It's the only thing in this prompt.
+fn click_only_attachment(ui: &mut Ui<'_>) {
+    let [bubble] = &ui.shown("bubble/")[..] else { panic!("one prompt") };
+    ui.click(bubble.clone());
 }
 
 /// A prompt's image opens over the window rather than in the chat, so nothing in the chat moves, and it shows even when

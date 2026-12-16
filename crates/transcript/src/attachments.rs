@@ -15,8 +15,8 @@ use gpui_kit::{
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
 use image_view::PixelSize;
-use look::{Shaped as _, Typeset as _};
-use protocol::attachment::{Attachment, Bitmap};
+use look::{Hand as _, Shaped as _, Typeset as _};
+use protocol::attachment::{Attachment, Bitmap, MediaType};
 use protocol::model::Seq;
 
 use crate::images_that_open::{self, Drawable, Picture};
@@ -120,15 +120,29 @@ pub(crate) fn fetch_missing<'a>(
 }
 
 /// A drawing is a chip, as the agent is given it as text.
-pub(crate) fn view(carried: &[Carried], window: &Window, cx: &App) -> Option<AnyElement> {
+pub(crate) fn view(
+    carried: &[Carried],
+    links: Option<&crate::FileLinks>,
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
     if carried.is_empty() {
         return None;
     }
     let (images, files): (Vec<&Carried>, Vec<&Carried>) =
         carried.iter().partition(|file| file.attachment.media_type.is_bitmap());
     let images = images.into_iter().map(|file| thumbnail(file, window, cx));
-    let files =
-        files.into_iter().map(|file| file_card(file.key.element("file"), &file.attachment, window).into_any_element());
+    let files = files.into_iter().map(|file| {
+        let card = file_card(file.key.element("file"), &file.attachment, window);
+        if file.attachment.media_type == MediaType::Text
+            && let Some(open) = links.and_then(|links| links.attachment.clone())
+        {
+            let attachment = file.attachment.clone();
+            card.hand().on_click(move |_, _, cx| open(&attachment, cx))
+        } else {
+            card
+        }
+    });
     Some(
         h_flex()
             .w_full()

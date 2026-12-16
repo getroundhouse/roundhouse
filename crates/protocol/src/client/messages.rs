@@ -121,6 +121,7 @@ crate::rpc::shared_responses! {
     },
     Attachment(Attachment),
     AttachmentData(attachments::AttachmentData),
+    AttachmentLocation(attachments::AttachmentLocation),
     Account(Account) => |value| vec![Record::Account(value.clone())],
     AccountSignInBegun(super::account_sign_ins::AccountSignInBegun),
     AccountSignInEnded(super::account_sign_ins::AccountSignInEnded) => |value| match value {

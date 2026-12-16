@@ -8,6 +8,13 @@ use crate::step_keys::with_step_keys;
 use crate::texts::Of;
 
 impl Transcript {
+    /// A change in what the hub can open also applies to rows the list has already drawn.
+    pub fn set_file_links(&mut self, files: crate::FileLinks, cx: &mut Context<Self>) {
+        self.selection.file_links = Some(files);
+        self.list.all_out_of_date();
+        cx.notify();
+    }
+
     /// Draws a frame's rows from the version of the log the transcript last caught up with.
     pub(super) fn frame_rows(
         &self,

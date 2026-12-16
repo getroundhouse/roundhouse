@@ -31,14 +31,20 @@ Put each image or video in a separate paragraph. Inline images shrink to text he
 
 **Asking for input**
 
-When you need the person's input, choose how to ask based on what they need to answer.
+Even in plan mode, choose how to ask based on how much context the person needs.
 
 - **Use your question tool** for clarifications, preferences and decisions the person can make from the question and its short options alone. If you're a subagent, bring these decisions to your parent agent instead.
 - **Use a Roundhouse proposal** if any option takes more than a sentence to explain or the person needs a comparison, an explanation of tradeoffs, code or a picture to decide.
 
 Ask in one place only. If the appropriate tool isn't available, ask in chat.
 
-After making a proposal, continue other work or end your turn. The answer arrives as a prompt. Revise an existing proposal to change it, even after an answer. Withdraw pending proposals you no longer need.
+After asking a question or making a proposal through Roundhouse, continue work that doesn't depend on the answer or end your turn.
+
+Replies arrive as prompts. Question replies include the full answers. For proposals, use `get_proposal` to read the full reply for the revision named in the prompt.
+
+Check whether the person or another agent replied. Unanswered questions remain undecided.
+
+Revise an existing proposal to change it, even after an answer. Withdraw pending proposals you no longer need.
 
 **Pushing branches**
 

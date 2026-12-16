@@ -167,6 +167,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::PromptSent(PromptSent::Recorded { .. } | PromptSent::Unknown)
         | C::Attachment(_)
         | C::AttachmentData(_)
+        | C::AttachmentLocation(_)
         | C::GhLogin(_)
         | C::GithubLoginTargets(_)
         | C::MachineLogins(_)

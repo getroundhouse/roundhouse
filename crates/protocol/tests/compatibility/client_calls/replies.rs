@@ -293,6 +293,10 @@ fn every_reply_about_a_prompt_or_a_file_keeps_its_form() {
         ClientResponse::AttachmentData(attachments::AttachmentData { data: AttachmentBytes::new(b"ok".to_vec()) }),
         r#"{"result":"attachment_data","data":"b2s="}"#,
     );
+    answered(
+        ClientResponse::AttachmentLocation(attachments::AttachmentLocation { path: Some("/w/build (2).log".into()) }),
+        r#"{"result":"attachment_location","path":"/w/build (2).log"}"#,
+    );
 }
 
 /// A reply that holds a model type goes by its variant's name, not the type's, so a variant renamed would fail

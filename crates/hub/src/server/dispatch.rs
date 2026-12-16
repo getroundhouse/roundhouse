@@ -225,6 +225,9 @@ async fn perform<T: protocol::client::Respond>(
         R::AttachmentRead(attachments::AttachmentRead { session_id, id }, reply) => {
             reply(attachments::AttachmentData { data: hub.file_read(FileFor::Session(session_id), id).await? })
         }
+        R::AttachmentLocate(attachments::AttachmentLocate { session_id, id }, reply) => {
+            reply(attachments::AttachmentLocation { path: hub.attachment_path(session_id, id).await? })
+        }
         R::AttachmentReadRange(attachments::AttachmentReadRange { session_id, id, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;
             reply(hub.file_read_range(FileFor::Session(session_id), id, range).await?)
