@@ -1,0 +1,140 @@
+#![cfg(test)]
+
+use std::time::Instant;
+
+use client_endpoint::{ClientEndpoint, Dialed};
+use protocol::client::projects::{ClientToHub, ProjectsClient, Rename, RenameOutcome};
+use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, Hello, HubFrame, Outcome};
+use protocol::model::Rev;
+use rrpc::{Error, Reply};
+use rrpc_runtime::{Limits, Pipe, Session, Transport};
+use tokio::io::AsyncReadExt as _;
+
+use crate::support::{TIMEOUT, TestDaemon, wait_until};
+
+/// Consume the start of the reply on the QUIC stream and close it without forwarding any bytes.
+struct LoseReply(connection_iroh::Connection, tokio::sync::mpsc::Sender<u8>);
+
+impl Transport for LoseReply {
+    fn peer(&self) -> Vec<u8> {
+        self.0.remote_id().as_bytes().to_vec()
+    }
+
+    fn open(&self) -> rrpc::Task<'_, Pipe> {
+        Box::pin(async {
+            let (mut send, mut recv) = self.0.open_bi().await.unwrap();
+            let prefix = rrpc_iroh::PREFIX;
+            send.write_all(&prefix[..1]).await.unwrap();
+            tokio::task::yield_now().await;
+            send.write_all(&prefix[1..]).await.unwrap();
+            let (discard, read) = tokio::io::duplex(1);
+            let heard = self.1.clone();
+            tokio::spawn(async move {
+                heard.send(recv.read_u8().await.unwrap()).await.unwrap();
+                drop(discard);
+            });
+            Ok(Pipe::new(send, read))
+        })
+    }
+}
+
+async fn dial(daemon: &TestDaemon, endpoint: &ClientEndpoint, pilot: bool) -> Dialed {
+    let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
+    let mut peer = endpoint.dial(&address).await.unwrap();
+    let request = ClientRequest::Hello(Hello {
+        rrpc_projects_v1: pilot,
+        durable_retries_v1: true,
+        streams: true,
+        protocol_version: CLIENT_PROTOCOL_VERSION,
+        client: "test".into(),
+        oldest_protocol_version: None,
+        device: None,
+    });
+    connection_iroh::write_frame(&mut peer.send, &ClientFrame { id: 1, request }).await.unwrap();
+    let reply: HubFrame = connection_iroh::read_frame(&mut peer.recv).await.unwrap();
+    let HubFrame::Reply { outcome: Outcome::Response(ClientResponse::Hello(answer)), .. } = reply else { panic!() };
+    assert!(answer.streams && answer.durable_retries_v1);
+    assert_eq!(answer.rrpc_projects_v1, pilot);
+    peer
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_restart() {
+    let mut daemon = TestDaemon::start();
+    let cli = daemon.client();
+    let project = cli.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let app = daemon.hub();
+    let hub = app.hub();
+    let watch = hub.watch_projects();
+    let first = watch.wait_through(project.rev, Instant::now() + TIMEOUT).unwrap();
+    assert_eq!(first.projects[0].id, project.id);
+
+    let request = Rename { project: project.id.clone(), name: " Alpha ".into() };
+    let prepared = cli.prepare_project_rename(request.clone()).unwrap();
+    let endpoint = ClientEndpoint::bind(&local_hub::paired_key().unwrap()).await.unwrap();
+    let peer = dial(&daemon, &endpoint, true).await;
+    let (heard, mut observed) = tokio::sync::mpsc::channel(1);
+    let losing = Session::new(LoseReply(peer.connection.clone(), heard), Limits::default());
+    let api = ProjectsClient::new(ClientToHub::client(losing));
+    let call = api.prepare_rename_with(prepared.id().clone(), request).unwrap();
+    assert_eq!(call.send().await, Err(Error::Disconnected));
+    assert!(observed.try_recv().is_ok(), "the server wrote a reply before it was lost");
+    let alpha = watch.wait_through(Rev::new(first.through.get() + 1), Instant::now() + TIMEOUT).unwrap();
+    assert_eq!(alpha.projects[0].name, "Alpha");
+    let receipt = alpha.projects[0].revision;
+
+    let normal = Session::new(rrpc_iroh::Iroh::new(peer.connection.clone()), Limits::default());
+    let api = ProjectsClient::new(ClientToHub::client(normal));
+    assert_eq!(api.summaries().snapshot().await.unwrap().projects, alpha.projects);
+    let changed = Rename { project: project.id.clone(), name: "Alpha".into() };
+    let conflict = api.prepare_rename_with(prepared.id().clone(), changed).unwrap();
+    assert_eq!(conflict.send().await, Err(Error::Conflict));
+
+    hub.rename_project(project.id.clone(), "Beta".into()).wait().unwrap();
+    let beta = watch.wait_through(Rev::new(alpha.through.get() + 1), Instant::now() + TIMEOUT).unwrap();
+    assert_eq!(beta.projects[0].name, "Beta");
+    let round = hub.round();
+    daemon.restart_hub();
+    wait_until("the app to reconnect", || hub.caught_up() && hub.round() != round);
+
+    let fresh = daemon.client();
+    let replay = fresh.send_project_rename(&prepared).unwrap();
+    assert_eq!(replay, Reply::committed(RenameOutcome::Renamed { name: "Alpha".into() }, receipt.get()));
+    let snapshot = fresh.project_summaries(receipt).unwrap();
+    assert_eq!(snapshot.projects, beta.projects);
+    assert_eq!(watch.wait_through(beta.through, Instant::now() + TIMEOUT).unwrap().projects, beta.projects);
+    assert_eq!(fresh.project_list().unwrap()[0].name, "Beta");
+    assert_eq!(fresh.project_summaries(Rev::new(u64::MAX)), Err(Error::Lagged));
+    assert_eq!(watch.wait_through(Rev::new(u64::MAX), Instant::now()), Err(Error::Timeout));
+    let gamma = fresh.prepare_project_rename(Rename { project: project.id, name: "Gamma".into() }).unwrap();
+    let revision = Rev::new(fresh.send_project_rename(&gamma).unwrap().revision.unwrap());
+    let caught_up = watch.wait_through(revision, Instant::now() + TIMEOUT).unwrap();
+    assert_eq!(caught_up.projects[0].name, "Gamma");
+    assert_eq!(caught_up.projects[0].revision, revision);
+}
+
+#[test]
+fn a_client_without_the_offer_still_renames_over_json() {
+    use protocol::client::records::ProjectRename;
+
+    use crate::support::RawConnection;
+
+    let daemon = TestDaemon::start();
+    let cli = daemon.client();
+    let project = cli.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let mut old = RawConnection::open(&daemon);
+    let hello = ClientRequest::Hello(Hello {
+        rrpc_projects_v1: false,
+        durable_retries_v1: true,
+        streams: true,
+        protocol_version: CLIENT_PROTOCOL_VERSION,
+        client: "old".into(),
+        oldest_protocol_version: None,
+        device: None,
+    });
+    let Outcome::Response(ClientResponse::Hello(answer)) = old.call(1, &hello) else { panic!() };
+    assert!(answer.streams && !answer.rrpc_projects_v1);
+    let request = ClientRequest::ProjectRename(ProjectRename { id: project.id, name: "Older".into() });
+    assert!(matches!(old.call(2, &request), Outcome::Response(_)));
+    assert_eq!(cli.project_summaries(project.rev).unwrap().projects[0].name, "Older");
+}

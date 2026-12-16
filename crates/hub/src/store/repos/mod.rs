@@ -4,8 +4,12 @@ mod tests;
 mod links;
 pub use links::RepoToLink;
 mod rows;
+mod summaries;
 pub use rows::RepoToRead;
 pub(super) use rows::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
 
 mod add;
 pub(crate) use add::AddedProject;
+
+mod rename;
+pub(crate) use rename::{RenameKey, Renaming, SavedRename, checked_name};

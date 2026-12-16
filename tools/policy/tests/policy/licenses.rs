@@ -15,6 +15,7 @@ const ALLOWED: &[&str] = &[
     "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
+    "BlueOak-1.0.0",
     "CC0-1.0",
     // A license for data, which only `webpki-roots` uses here. Its one condition is shipping its text with the data.
     "CDLA-Permissive-2.0",

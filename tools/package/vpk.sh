@@ -41,6 +41,11 @@ full_package() {
   echo "$full"
 }
 
+# The standalone CLI, daemon and provider carry this same notice in their help.
+stage_notice() {
+  cp "$HERE/minicbor.txt" "$1/minicbor.txt"
+}
+
 # Puts ONNX Runtime's files for NuGet's runtime ID `rid` in `bins`, beside `roundhouse-desktop`, where dictation's
 # encoder loads `library` from. Its licence and notices are named for it, so they aren't read as the app's. The files in
 # `onnxruntime/` go with them, to say where the source of the Eigen inside it is, as

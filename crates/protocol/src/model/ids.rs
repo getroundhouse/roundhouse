@@ -40,6 +40,7 @@ ids!(
     AccountId,
     /// Chosen by the desktop for one attempt, known only to it and its hub.
     AccountSignInId,
+    #[rrpc::message(transparent)]
     ProjectId,
     RepositoryId,
     WorkspaceId,

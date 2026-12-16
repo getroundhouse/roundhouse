@@ -57,6 +57,7 @@ mod new_workspace;
 mod other_builds;
 #[cfg(unix)]
 mod processes_going_away;
+mod projects;
 mod proposals;
 mod providers;
 mod pull_requests;

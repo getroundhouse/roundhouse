@@ -54,6 +54,10 @@ static SHARED: tokio::sync::Mutex<BTreeMap<String, Weak<Endpoint>>> = tokio::syn
 pub struct Closer(Arc<Endpoint>);
 
 impl Closer {
+    pub fn key(&self) -> String {
+        self.0.id().to_string()
+    }
+
     pub async fn close(self) {
         if let Some(endpoint) = Arc::into_inner(self.0) {
             endpoint.close().await;

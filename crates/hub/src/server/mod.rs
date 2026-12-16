@@ -1,4 +1,5 @@
 mod in_order;
+mod projects;
 mod pump;
 mod streams;
 mod subscribe;

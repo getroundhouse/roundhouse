@@ -51,6 +51,7 @@ pub struct AppView {
     pub(super) link: Link<HubSource>,
     /// Kept over every connection.
     pub(super) linked: Hub,
+    pub(crate) project_names: Option<client_core::ProjectWatch>,
     /// Shows in each pane a draft made elsewhere once one typed here has reached the hub.
     pub(super) following_drafts: Option<Task<()>>,
     /// Set by [`Self::set_linking`], so the panes are told, and by `link_changed` once a new connection is ready.
@@ -139,6 +140,7 @@ impl AppView {
         let mut this = Self {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
+            project_names: None,
             linked,
             following_drafts: None,
             link,
@@ -191,6 +193,27 @@ impl AppView {
         quitting::wait_for(&this.linked, cx);
         this.follow_link(cx);
         this
+    }
+
+    pub(super) fn follow_projects(&mut self, cx: &mut Context<Self>) {
+        if self.project_names.is_some() {
+            return;
+        }
+        let names = self.linked.watch_projects();
+        // An older hub already supplies the names in its records. Try again on the next connection.
+        if names.current().is_err() {
+            return;
+        }
+        let changed = names.changed().clone();
+        cx.spawn(async move |this, cx| {
+            while changed.recv_async().await.is_ok() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        self.project_names = Some(names);
     }
 
     fn tool_sign_in(cx: &mut Context<Self>) -> Entity<ToolSigningIn> {

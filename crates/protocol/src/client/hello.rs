@@ -13,6 +13,10 @@ pub struct Hello {
     /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
+    /// Goes at client protocol 8 if 7 requires the Projects service. Only a mutual offer over
+    /// authenticated streams enables its binary prefix and replay contract.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rrpc_projects_v1: bool,
     pub client: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
@@ -39,5 +43,9 @@ pub struct HelloReply {
     /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
+    /// Goes at client protocol 8 if 7 requires the Projects service. Only a mutual offer over
+    /// authenticated streams enables its binary prefix and replay contract.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rrpc_projects_v1: bool,
     pub hub_version: String,
 }

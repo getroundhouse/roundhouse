@@ -27,7 +27,7 @@ mod sandbox;
 const NAME: &str = "microsandbox";
 
 #[derive(Parser)]
-#[command(version)]
+#[command(version, after_help = include_str!("../../../tools/package/minicbor.txt"))]
 struct Args {
     /// The `msb` that runs the VMs, signed to use the hypervisor, with its `libkrunfw` beside it. Without it, the
     /// provider fetches the pair microsandbox released with its library's version.

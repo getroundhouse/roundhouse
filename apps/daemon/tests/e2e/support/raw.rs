@@ -87,6 +87,7 @@ pub(crate) fn read_frames(reader: impl std::io::Read + Send + 'static) -> mpsc::
 pub(crate) fn following(daemon: &TestDaemon, subjects: Vec<Subject>) -> RawConnection {
     let mut connection = RawConnection::open(daemon);
     let hello = Hello {
+        rrpc_projects_v1: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: HUB_SPEAKS.newest,

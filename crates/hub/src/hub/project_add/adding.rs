@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::records::{
-    AddTo, ProjectAdd, ProjectAddition, ProjectProgress, ProjectRename, RepositoryChoice, RepositoryStep,
+    AddTo, ProjectAdd, ProjectAddition, ProjectProgress, RepositoryChoice, RepositoryStep,
 };
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{ClientRequestId, Project, ProjectId};
+use protocol::model::{ClientRequestId, ProjectId};
 use tokio::sync::{OnceCell, watch};
 
 use super::checking::{self, Checked};
@@ -65,21 +65,7 @@ pub(super) fn invalid(message: impl Into<String>) -> ApiError {
     ApiError::new(ErrorCode::InvalidRequest, message)
 }
 
-fn check_name(name: &str) -> Result<(), ApiError> {
-    if name.trim().is_empty() || name.chars().any(char::is_control) {
-        return Err(invalid("Give the project a name."));
-    }
-    Ok(())
-}
-
 impl Hub {
-    pub(crate) async fn rename_project(&self, asked: ProjectRename) -> Result<Project, ApiError> {
-        check_name(&asked.name)?;
-        let project = self.committing(move |store| store.rename_project(&asked.id, asked.name.trim())).await?;
-        self.notify(HubNotice::Project(project.clone()));
-        Ok(project)
-    }
-
     pub(crate) fn project_progress(&self, asked: &ProjectProgress) -> ProjectAddition {
         let Some(attempt) = self.additions.lock().get(&asked.client_request_id).cloned() else {
             return ProjectAddition::default();
@@ -95,7 +81,7 @@ impl Hub {
             return Err(invalid("Choose a repository."));
         }
         if let AddTo::New { name } = &plan.project {
-            check_name(name)?;
+            crate::store::checked_name(name).map_err(|_| invalid("Give the project a name."))?;
         }
         let attempt = match self.additions.lock().entry(plan.client_request_id.clone()) {
             Entry::Vacant(entry) => Arc::clone(entry.insert(Arc::new(Attempt::new(plan)))),

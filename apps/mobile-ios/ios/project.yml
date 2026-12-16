@@ -11,6 +11,8 @@ targets:
     sources:
       - path: Stub.swift
       - path: Assets.xcassets
+      - path: ../../../tools/package/minicbor.txt
+        buildPhase: resources
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:

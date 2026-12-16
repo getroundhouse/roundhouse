@@ -30,6 +30,7 @@ impl Store {
                 params![format!("repo-{}", project.id), project.id.as_str(), project.name, path, url, link],
             )?;
             tx.commit()?;
+            self.project_changes.send_replace(());
         }
         self.get_project(&project.id)
     }

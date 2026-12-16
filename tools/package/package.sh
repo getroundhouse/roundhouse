@@ -118,6 +118,7 @@ check_hub_bundle() {
 check() {
   local app=$1 signed=$2 notarized=$3 bins=$1/Contents/MacOS file value
   check_versions "$app"
+  cmp "$HERE/minicbor.txt" "$bins/minicbor.txt" || die "the app is missing the minicbor notice"
   [ ! -e "$bins/roundhoused" ] || die "the app holds roundhoused beside $HUB_BUNDLE, which holds it too"
   for file in roundhouse-desktop roundhouse "$NOW_PLAYING"; do
     check_arm64 "$bins/$file"
@@ -198,6 +199,7 @@ package() {
   staging="$(mktemp -d)"
   trap 'rm -rf "$staging"' EXIT
   stage "$staging" "$prebuilt"
+  stage_notice "$staging/bins"
   if [ -n "$sign" ]; then
     signing+=(--signAppIdentity "$sign")
     [ -z "$keychain" ] || signing+=(--keychain "$keychain")

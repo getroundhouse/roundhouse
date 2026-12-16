@@ -1,6 +1,6 @@
 //! One receipt per committed operation. The primary key also rules out a second commit if the first task
-//! was cancelled while its blocking write was still running. Keep record IDs so a retry sees later edits
-//! and deletions, and so deleting a comment or a draft leaves no copy of its text here.
+//! was cancelled while its blocking write was still running. Keep only record IDs where a retry reads
+//! current state, so deleting a comment or a draft leaves no copy of its text here.
 
 use protocol::model::{CommentId, FollowId, ProjectId, ProposalId, SessionId, WorkspaceId};
 use rusqlite::{OptionalExtension as _, Transaction, params};
@@ -17,6 +17,7 @@ pub(crate) struct Operation {
     id: [u8; 32],
     input: [u8; 32],
     confirming: Option<Pending>,
+    issued_ms: Option<i64>,
 }
 
 /// What a retry can safely say while part of an operation is outside the database.
@@ -36,6 +37,7 @@ pub(crate) enum Saved {
     NeedsForce(String),
     ArchiveAfterTurn(WorkspaceId),
     Project(ProjectId),
+    Rename(super::SavedRename),
     Added(ProjectId),
     /// External creations that survived a failed add have no project record to read back.
     Prepared(protocol::client::records::ProjectAddition),
@@ -65,7 +67,17 @@ tokio::task_local! {
 
 impl Operation {
     pub(crate) fn new(id: [u8; 32], input: [u8; 32]) -> Self {
-        Self { id, input, confirming: None }
+        Self { id, input, confirming: None, issued_ms: None }
+    }
+
+    /// A sender clock slightly ahead of the hub can keep retrying until seven days after issue.
+    pub(crate) fn issued(mut self, issued_ms: u64) -> Self {
+        self.issued_ms = Some(i64::try_from(issued_ms).unwrap_or(i64::MAX));
+        self
+    }
+
+    pub(super) fn issued_ms(self) -> Option<i64> {
+        self.issued_ms
     }
 
     /// The next commit can only finish the receipt saved before asking the worker.
@@ -100,12 +112,15 @@ pub(crate) fn on_writer<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
 }
 
 impl Store {
-    fn cutoff(&self) -> i64 {
+    pub(super) fn cutoff(&self) -> i64 {
         self.clock.now_ms().saturating_sub(i64::try_from(protocol::rpc::RETRY_WINDOW.as_millis()).unwrap_or(i64::MAX))
     }
 
     pub(crate) fn previous(&self, op: Operation) -> Result<Previous, StoreError> {
-        let conn = lock(&self.reader);
+        self.previous_on(&lock(&self.reader), op)
+    }
+
+    pub(super) fn previous_on(&self, conn: &rusqlite::Connection, op: Operation) -> Result<Previous, StoreError> {
         let columns = Receipt::at(0);
         let entry = conn
             .query_row(
@@ -130,9 +145,18 @@ impl Store {
 
     /// Only the transaction that makes the change calls this. A failed insert or confirmation rolls it back.
     pub(super) fn commit_rpc(&self, tx: Transaction<'_>, saved: impl FnOnce() -> Saved) -> Result<(), StoreError> {
-        if let Some(op) = Operation::current() {
+        self.commit_operation(tx, Operation::current(), saved)
+    }
+
+    pub(super) fn commit_operation(
+        &self,
+        tx: Transaction<'_>,
+        operation: Option<Operation>,
+        saved: impl FnOnce() -> Saved,
+    ) -> Result<(), StoreError> {
+        if let Some(op) = operation {
             let result = serde_json::to_string(&saved())?;
-            let now = self.clock.now_ms();
+            let now = self.clock.now_ms().max(op.issued_ms.unwrap_or(i64::MIN));
             if let Some(pending) = op.confirming {
                 let previous = serde_json::to_string(&Saved::Unconfirmed(pending))?;
                 let changed = tx.execute(
@@ -169,9 +193,14 @@ mod tests {
         store.clock = clock.clone();
         let op = Operation::new([1; 32], [2; 32]);
         let project = "r".into();
-        let change = |name| CURRENT.sync_scope(op, || store.rename_project(&project, name));
+        let change = |name| {
+            let mut writer = lock(&store.writer);
+            store.write_rename(writer.transaction().unwrap(), &project, name, Some(op))
+        };
         change("first").unwrap();
+        let waiting = store.project_changes();
         assert!(change("second").is_err());
+        assert!(!waiting.has_changed().unwrap());
         assert_eq!(store.get_project(&project).unwrap().name, "first");
         clock.advance(7 * 24 * 60 * 60 * 1000 - 1);
         assert!(matches!(store.previous(op).unwrap(), Previous::Same(Saved::Project(_))));
@@ -179,6 +208,22 @@ mod tests {
         assert!(matches!(store.previous(op).unwrap(), Previous::New));
         change("second").unwrap();
         assert_eq!(store.get_project(&project).unwrap().name, "second");
+    }
+
+    #[test]
+    fn a_sender_clock_ahead_of_the_hub_keeps_the_typed_receipt_through_its_retry_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store_with_session(dir.path());
+        let clock = Clock::fixed(1);
+        store.clock = clock.clone();
+        let op = Operation::new([1; 32], [2; 32]).issued(60_001);
+        let mut writer = lock(&store.writer);
+        let project = store.write_rename(writer.transaction().unwrap(), &"r".into(), "Alpha", Some(op)).unwrap();
+        clock.advance(7 * 24 * 60 * 60 * 1000 + 59_999);
+        let Previous::Same(Saved::Rename(saved)) = store.previous(op).unwrap() else { panic!() };
+        assert_eq!(saved, crate::store::SavedRename::Renamed { name: "Alpha".into(), revision: project.rev });
+        clock.advance(1);
+        assert!(matches!(store.previous(op).unwrap(), Previous::New));
     }
 
     #[test]

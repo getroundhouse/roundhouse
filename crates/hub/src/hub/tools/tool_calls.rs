@@ -108,6 +108,7 @@ impl Hub {
             | Saved::NeedsForce(_)
             | Saved::Deleted
             | Saved::Project(_)
+            | Saved::Rename(_)
             | Saved::Added(_)
             | Saved::Prepared(_)
             | Saved::Workspace(_)

@@ -6,7 +6,6 @@ use client_core::Hub;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, px};
-use protocol::client::records::ProjectRename;
 use protocol::model::{Project, ProjectId};
 
 use super::account_row::{self, Columns, Picture, Row};
@@ -96,7 +95,7 @@ impl General {
                 saving.pending = true;
                 saving.failure = None;
                 cx.notify();
-                let reply = hub.ask(ProjectRename { id: project.id.clone(), name });
+                let reply = hub.rename_project(project.id.clone(), name);
                 cx.spawn(async move |this, cx| {
                     let failure = reply.recv().await.err().map(|e| e.to_string());
                     let _ = this.update(cx, |saving, cx| {

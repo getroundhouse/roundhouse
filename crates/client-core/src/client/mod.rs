@@ -23,6 +23,8 @@ mod outline;
 #[cfg(any(test, feature = "testing"))]
 mod pipe;
 mod places;
+mod projects;
+pub use projects::{PreparedRename, ProjectLink, ProjectWatch, Scheduled, Work};
 mod prompts;
 mod queueing;
 mod sent_call;

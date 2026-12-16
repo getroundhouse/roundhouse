@@ -50,6 +50,7 @@ impl Asking {
     async fn hello(dialed: Dialed, device: Option<protocol::model::ClientDevice>) -> Self {
         let mut asking = Self { dialed, next: 1 };
         let hello = Hello {
+            rrpc_projects_v1: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: CLIENT_PROTOCOL_VERSION,
@@ -306,6 +307,7 @@ async fn an_incomplete_call_doesnt_hold_up_another_call_or_control() {
     device.pair(pairing.code.as_str(), "phone").await.unwrap();
     let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
     let hello = Hello {
+        rrpc_projects_v1: false,
         durable_retries_v1: false,
         streams: true,
         protocol_version: CLIENT_PROTOCOL_VERSION,

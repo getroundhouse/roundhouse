@@ -10,6 +10,7 @@ use protocol::worker::{Hello, HelloReply, WorkerRequest, WorkerResponse};
 #[test]
 fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     let ranges = ClientRequest::Hello(client::Hello {
+        rrpc_projects_v1: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: 4,
@@ -25,6 +26,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(
         before_ranges,
         ClientRequest::Hello(client::Hello {
+            rrpc_projects_v1: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: 3,
@@ -38,6 +40,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(
         reply,
         ClientResponse::Hello(client::HelloReply {
+            rrpc_projects_v1: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: 3,
@@ -50,6 +53,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
 #[test]
 fn a_clients_hello_that_says_its_device_keeps_the_rest_of_its_form() {
     let hello = ClientRequest::Hello(client::Hello {
+        rrpc_projects_v1: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: 4,

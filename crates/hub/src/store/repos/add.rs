@@ -25,7 +25,7 @@ fn already_added(conn: &Connection, request: &ClientRequestId) -> rusqlite::Resu
     .map(|id| id.map(Into::into))
 }
 
-fn project(conn: &Connection, id: &ProjectId) -> Result<Project, StoreError> {
+pub(super) fn project(conn: &Connection, id: &ProjectId) -> Result<Project, StoreError> {
     conn.query_row(
         &format!("SELECT {} FROM projects WHERE id = ?", ProjectColumns::LIST),
         [id.as_str()],
@@ -38,15 +38,6 @@ fn project(conn: &Connection, id: &ProjectId) -> Result<Project, StoreError> {
 impl Store {
     pub(crate) fn project_added(&self, request: &ClientRequestId) -> Result<Option<ProjectId>, StoreError> {
         Ok(already_added(&lock(&self.reader), request)?)
-    }
-
-    pub(crate) fn rename_project(&self, id: &ProjectId, name: &str) -> Result<Project, StoreError> {
-        let mut writer = lock(&self.writer);
-        let conn = writer.transaction()?;
-        conn.execute("UPDATE projects SET name = ?2 WHERE id = ?1 AND name != ?2", params![id.as_str(), name])?;
-        let result = project(&conn, id)?;
-        self.commit_rpc(conn, || Saved::Project(id.clone()))?;
-        Ok(result)
     }
 
     /// A new project's request goes on its record. For an addition to an existing one the first new repository
@@ -88,6 +79,9 @@ impl Store {
         let repositories = project_repositories(&tx, project_id)?;
         let settings = hub_settings(&tx)?;
         self.commit_rpc(tx, || Saved::Added(project_id.clone()))?;
+        if earlier.is_none() && matches!(plan.project, AddTo::New { .. }) {
+            self.project_changes.send_replace(());
+        }
         Ok(AddedProject { project, repositories, settings })
     }
 }

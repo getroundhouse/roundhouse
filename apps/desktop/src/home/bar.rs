@@ -1,6 +1,9 @@
+use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::{Context, InteractiveElement as _, IntoElement, ParentElement, Styled, WeakEntity, Window, div};
+use protocol::client::projects::ProjectList;
+use protocol::model::ProjectId;
 
 use super::{ArchiveFilter, SORTS};
 use crate::app::AppView;
@@ -39,11 +42,28 @@ fn filter(id: &'static str, icon: impl Into<Icon>, label: String) -> look::Butto
     look::button(id, look::ButtonKind::Quiet, look::ControlSize::Regular, label).icon(icon)
 }
 
+fn project_choices(records: &Snapshot, names: Option<&ProjectList>) -> Vec<(ProjectId, String)> {
+    match names {
+        // The names can arrive before Create has the project it needs for the dialog.
+        Some(list) => list
+            .projects
+            .iter()
+            .filter(|row| records.project(&row.id).is_some())
+            .map(|row| (row.id.clone(), row.name.clone()))
+            .collect(),
+        None => records.projects().iter().map(|r| (r.id.clone(), r.name.clone())).collect(),
+    }
+}
+
 fn projects(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let current = app.home_project().cloned();
-    let name = current.as_ref().and_then(|id| app.project(id)).map(|r| r.name.clone());
+    let names = app.project_names.as_ref().and_then(|watch| watch.current().ok().flatten());
+    let choices = project_choices(app.records(), names.as_deref());
+    let name = current.as_ref().and_then(|id| {
+        // A filter picked before the watch opened can already have a record.
+        choices.iter().find(|(key, _)| key == id).map(|(_, name)| name).or_else(|| app.project(id).map(|p| &p.name))
+    });
     let label = name.map_or_else(|| "All projects".to_string(), |name| format!("In {name}"));
-    let choices: Vec<_> = app.records().projects().iter().map(|r| (r.id.clone(), r.name.clone())).collect();
     let this = cx.weak_entity();
     filter("home-repos", IconName::Folder, label).menu(
         gpui_kit::Anchor::TopLeft,
@@ -96,4 +116,36 @@ fn menu_item(
     look::menu_row(label.to_string()).chosen(checked).on_choose(move |_, cx| {
         let _ = this.update(cx, |t, cx| pick(t, cx));
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use client_core::records::HubRecords;
+    use protocol::client::HubNotice;
+    use protocol::client::projects::Summary;
+    use protocol::model::Rev;
+
+    use super::*;
+
+    #[test]
+    fn home_only_offers_projects_create_can_select_in_either_arrival_order() {
+        let mut records = HubRecords::default();
+        let mut names = ProjectList { through: Rev::new(2), projects: Vec::new() };
+        let mut a = protocol::fixtures::project("a");
+        a.rev = Rev::new(1);
+        let mut b = protocol::fixtures::project("b");
+        b.rev = Rev::new(2);
+        records.apply_notice(HubNotice::Project(a.clone()));
+        let only_a = records.snapshot();
+        records.apply_notice(HubNotice::Project(b.clone()));
+        let both = records.snapshot();
+        names.projects.push(Summary { id: a.id.clone(), name: "Alpha".into(), revision: a.rev });
+        let first = (a.id, "Alpha".to_string());
+        assert_eq!(project_choices(&both, Some(&names)), std::slice::from_ref(&first));
+        names.projects.push(Summary { id: b.id.clone(), name: "Beta".into(), revision: b.rev });
+        assert_eq!(project_choices(&only_a, Some(&names)), std::slice::from_ref(&first));
+        let offered = project_choices(&both, Some(&names));
+        assert_eq!(offered, [first, (b.id.clone(), "Beta".into())]);
+        assert_eq!(both.project(&offered[1].0), Some(&b));
+    }
 }

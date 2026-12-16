@@ -182,6 +182,8 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
                 "hint-words",
                 "written-counts",
                 "patching",
+                "rrpc",
+                "rrpc-core",
                 "speaking",
                 "phonon",
                 "sound",

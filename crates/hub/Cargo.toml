@@ -18,6 +18,9 @@ testing = [
 ]
 
 [dependencies]
+rrpc.workspace = true
+rrpc-runtime.workspace = true
+rrpc-iroh.workspace = true
 base64.workspace = true
 browser.workspace = true
 ring.workspace = true
