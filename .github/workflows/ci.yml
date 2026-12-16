@@ -73,8 +73,7 @@ jobs:
               p === 'Cargo.lock' || p === 'Cargo.toml' || p.endsWith('/Cargo.toml') ||
               p === 'rust-toolchain.toml' || p === '.cargo/config.toml' ||
               p === '.github/workflows/ci.yml' || under(p, '.github/actions/zig') ||
-              under(p, '.github/actions/mac-tools') || p === '.github/install-mac-tools.sh' ||
-              p === 'tools/ci/pinned-zig.sh';
+              under(p, '.github/mac-tools') || p === 'tools/ci/pinned-zig.sh';
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
@@ -532,7 +531,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - uses: ./.github/actions/mac-tools
+      - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+        with:
+          sticky_cache: |
+            rustup
+            zig
+      - run: .github/mac-tools/rust.sh
+      - run: .github/mac-tools/zig.sh
+      - run: .github/mac-tools/nextest.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # `chrome_for_tests` to refresh Chrome below, and `mac-tests`, which picks the tests to run.

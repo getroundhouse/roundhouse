@@ -49,7 +49,7 @@ pub(crate) enum Command {
         #[arg(long)]
         notes: Option<PathBuf>,
     },
-    /// Exits 0 if what the app is built from changed between COMMIT and HEAD, and 1 if not
+    /// Prints `true` if what the app is built from changed between COMMIT and HEAD, or `false` if unchanged
     ChangedSince { commit: String },
     /// Prints what `TestFlight` should tell testers to try: HEAD, and the titles of the commits since COMMIT that
     /// changed what the app is built from

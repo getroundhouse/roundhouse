@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Zig CI pins, for whatever else builds on Linux: its version, or the release itself, unpacked into a directory.
+# Print CI's pinned Zig version or unpack that release for the host.
 #
 #   tools/ci/pinned-zig.sh version
 #   tools/ci/pinned-zig.sh install <directory>
@@ -20,20 +20,32 @@ case "${1:-}" in
     ;;
   install)
     home="${2:?the directory to unpack Zig into}"
+    arch="$(uname -m)"
+    case "$(uname -s)" in
+      Darwin)
+        target="${arch/arm64/aarch64}-macos"
+        checksum=(shasum -a 256)
+        ;;
+      Linux)
+        target="$arch-linux"
+        checksum=(sha256sum)
+        ;;
+      *) echo "error: unsupported Zig host $(uname -sm)" >&2; exit 1 ;;
+    esac
     # The checksum comes from ziglang.org's index of the same releases, so it catches a broken download rather than a
     # forged one.
-    release="$(curl -fsSL https://ziglang.org/download/index.json |
-      jq -c --arg v "$version" --arg target "$(uname -m)-linux" '.[$v][$target]')"
+    release="$(curl -fsSL --retry 3 https://ziglang.org/download/index.json |
+      jq -c --arg v "$version" --arg target "$target" '.[$v][$target]')"
     if [ "$release" = null ]; then
-      echo "error: ziglang.org lists no Zig $version for $(uname -m)-linux" >&2
+      echo "error: ziglang.org lists no Zig $version for $target" >&2
       exit 1
     fi
     tarball="$(mktemp)"
-    curl -fsSL -o "$tarball" "$(jq -r .tarball <<<"$release")"
-    echo "$(jq -r .shasum <<<"$release")  $tarball" | sha256sum -c - >/dev/null
+    trap 'rm -f "$tarball"' EXIT
+    curl -fsSL --retry 3 -o "$tarball" "$(jq -r .tarball <<<"$release")"
+    echo "$(jq -r .shasum <<<"$release")  $tarball" | "${checksum[@]}" -c - >/dev/null
     rm -rf "$home" && mkdir -p "$home"
     tar -xJf "$tarball" -C "$home" --strip-components 1
-    rm "$tarball"
     ;;
   *)
     echo "usage: $0 version | install <directory>" >&2

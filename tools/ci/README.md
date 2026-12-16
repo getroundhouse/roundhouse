@@ -26,13 +26,23 @@ When adding a tool that affects compiled output, include its version in the scri
 
 ## Measuring macOS CI
 
+Each Studio job maps its caches once and runs the [installers](../../.github/mac-tools/) it needs. All three install Rust. CI and Release also install Zig for Ghostty, and CI alone installs nextest. When checking a warm run, look for downloads in each tool's step. The cache action removes old Zig versions after 14 days without use.
+
+### Timing a TestFlight build
+
+Build the commits from two consecutive [TestFlight](../../.github/workflows/testflight.yml) uploads in order on each runner. In a fresh checkout with the iOS target installed, set `CARGO_TARGET_DIR` to a directory outside the checkout for the app. Time `cargo build --locked -p iphone --target-dir target`, `target/debug/iphone compile OUT` and `target/debug/iphone what-to-test --since PREVIOUS`. Keep both directories when checking out the second commit. Building the same commit twice measures how quickly Cargo can skip the work.
+
+To check pruning on the Studio's `testflight` disk, run an unchanged scheduled check between builds. The cache action should prune the helper's `target/` and keep all the app's build units in `cargo-target`. Check the action's post step for both counts.
+
+Measure the wait for testers from workflow creation to the upload job's `App Store Connect processed it` line. The earlier `Uploaded` line marks the start of the processing wait. Use existing logs for both times. Running `iphone upload` publishes a build.
+
 ### What a refresh buys
 
 Count PR and merge group jobs completed per hour while both VMs have work waiting. Check queue waits at the median and 95th percentile, since main has priority.
 
-Count [Release's `build-macos`](../../.github/workflows/release.yml) jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
+Count [Release's `build-macos`](../../.github/workflows/release.yml) and TestFlight's `build` jobs alongside CI's `macos` jobs, including failures. They share the Studio's two slots. Only one main release build runs at a time. PRs that change packaging or build tools can take the other slot.
 
-The two jobs keep separate disks. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
+Each job keeps a separate disk. Each PR starts with a copy of the corresponding main disk, so a release build on main warms the next PR's packaging build while CI on main warms its tests.
 
 For `build-macos`, check the `setup-dotnet` log for `Skipping download`. Each build checks which SDK patch the channel offers. The release disk keeps a separate install per patch, so a new patch costs a download even on a warm disk.
 

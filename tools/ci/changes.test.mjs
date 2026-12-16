@@ -94,7 +94,8 @@ test('only the extra main builds depend on cache history', async () => {
   for (const [options, expected] of [
     [{ files: ['Cargo.lock'] }, 'true'], [{ files: ['crates/hub/Cargo.toml'] }, 'true'],
     [{ files: ['rust-toolchain.toml'] }, 'true'], [{ files: ['.github/workflows/ci.yml'] }, 'true'],
-    [{ files: ['.github/actions/mac-tools/action.yml'] }, 'true'], [{ files: ['tools/ci/pinned-zig.sh'] }, 'true'],
+    [{ files: ['.github/mac-tools/rust.sh'] }, 'true'], [{ files: ['.github/mac-tools/zig.sh'] }, 'true'],
+    [{ files: ['.github/mac-tools/nextest.sh'] }, 'true'], [{ files: ['tools/ci/pinned-zig.sh'] }, 'true'],
     [{ files: ['README.md'] }, 'false'], [{ files: ['site/page.rs'] }, 'false'],
     [{ attempt: '2' }, 'false'], [{ attempt: '2', files: ['Cargo.toml'] }, 'true'],
     [{ eventName: 'pull_request' }, 'true'], [{ eventName: 'merge_group' }, 'true'],
