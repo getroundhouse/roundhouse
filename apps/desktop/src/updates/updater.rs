@@ -9,7 +9,7 @@ use source::{Heard, Kept, SignedSource, ToKeep};
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackApp};
 
 use super::report::Found;
-use super::{Download, Report, answer, location, problem, source};
+use super::{Report, answer, location, problem, source};
 use crate::appimage;
 
 /// Often enough that a release shows within minutes of being published.
@@ -210,7 +210,7 @@ pub fn show_checking(cx: &mut App) {
 }
 
 #[cfg(any(test, feature = "testing"))]
-pub fn show_download(step: Download, cx: &mut App) {
+pub fn show_download(step: super::Download, cx: &mut App) {
     cx.set_global(Shown { download: Some(step), ..Shown::default() });
 }
 
