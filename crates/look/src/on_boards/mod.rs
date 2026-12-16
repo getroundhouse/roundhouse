@@ -12,7 +12,13 @@ mod well;
 pub use brand::{Lockup, lockup};
 pub use rows::{Pictured, Slot, checkbox, doing_row, owned_by, row_failed, row_of, row_warned};
 pub use select::select;
-pub use surfaces::{Surfaces, action_values, choice_values, field_focus, main_action, panel, surface_values};
+#[cfg(any(test, feature = "testing"))]
+pub use surfaces::dialog_sample;
+pub use surfaces::{
+    ButtonState, Choice, FieldState, Segment, Setting, Surfaces, ToggleValue, action_values, button_sample,
+    checkbox_row, choice_values, field_focus, field_sample, main_action, name_field, panel, stop, surface_values,
+    switch_sample, toggle_sample,
+};
 pub use undecided::Undecided;
 pub use well::{captioned, search_row, well, well_rows, well_rule};
 

@@ -28,6 +28,16 @@ impl QuestionCard {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> TranscriptCard {
+        self.draw_with(recording, std::convert::identity, window, cx)
+    }
+
+    pub(crate) fn draw_with<E: IntoElement>(
+        &self,
+        recording: Option<(Div, Div)>,
+        send_button: impl FnOnce(look::Button) -> E,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> TranscriptCard {
         let page = &self.pages[self.showing];
         let mut body = v_flex().gap(Space::Medium);
         if Reach::of(window) == Reach::Desk {
@@ -63,7 +73,7 @@ impl QuestionCard {
             if self.pages.len() > 1 {
                 body = body.child(self.pager(answered, window, cx));
             }
-            self.footer(answered, window, cx)
+            self.footer(answered, send_button, window, cx)
         };
         TranscriptCard {
             title: question.text.clone().into(),
@@ -172,7 +182,13 @@ impl QuestionCard {
             .child(div().text_color(look::colors(cx).text_muted).child(hint))
     }
 
-    fn footer(&self, answered: usize, window: &Window, cx: &Context<Self>) -> Div {
+    fn footer<E: IntoElement>(
+        &self,
+        answered: usize,
+        send_button: impl FnOnce(look::Button) -> E,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Div {
         let page = &self.pages[self.showing];
         let size = ControlSize::Regular;
         let free = (page.can_write() && page.writing.is_none()).then(|| {
@@ -206,7 +222,7 @@ impl QuestionCard {
                     .off(self.sending)
                     .on_click(cx.listener(|card, _, _, cx| card.submit(true, cx))),
             )
-            .child(button)
+            .child(send_button(button))
     }
 }
 

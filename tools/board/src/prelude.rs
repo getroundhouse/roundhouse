@@ -9,8 +9,8 @@ pub use gpui_kit::assets::IconName as Lucide;
 pub use look;
 pub use look::{
     BadgeKind, BannerKind, ButtonKind, CardKind, CardWidth, ChipKind, ChipSize, Color, Combination, ControlSize,
-    Corner, CountKind, DialogWidth, IconSize, Input, IssueState, KeyKind, PillKind, PullRequestState, Reach, RowSize,
-    Signal, Size, Space, Strength, Type, Width, Work,
+    Corner, CountKind, DialogWidth, FieldKind, IconSize, Input, IssueState, KeyKind, PillKind, PullRequestState, Reach,
+    RowSize, Signal, Size, Space, Strength, SwitchKind, Type, Width, Work,
 };
 // And `transcript` for the transcript's, such as `transcript::call_line(…)`.
 pub use transcript;
@@ -18,7 +18,7 @@ pub use transcript;
 // A board names `values` for a foundation's values drawn from `look`, such as `values::greys()`.
 pub use crate::model::{Align, Arrange, Canvas, Flex, Justify, Length, Sides, Status};
 pub use crate::outline::{
-    Board, Part, Shape, across, board, cost, decided, each, explained, frame, grid, holder, icon, mark, note, option,
-    panel, part, question, rail, recommend, reuse, says, screen, section, shape, stack, text, words,
+    Board, Part, Shape, Variant, across, board, cost, decided, each, explained, frame, grid, holder, icon, mark, note,
+    option, panel, part, question, rail, recommend, reuse, says, screen, section, shape, stack, text, variants, words,
 };
 pub use crate::values;

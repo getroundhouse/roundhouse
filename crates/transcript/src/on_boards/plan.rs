@@ -161,5 +161,10 @@ fn decision(window: &Window, cx: &App) -> Div {
         .gap(Space::Small)
         .child(effect)
         .child(look::button("revise", ButtonKind::Outlined, ControlSize::Regular, "Keep planning"))
-        .child(look::button("approve", ButtonKind::Main, ControlSize::Regular, "Approve plan"))
+        .child(look::on_boards::main_action(look::button(
+            "approve",
+            ButtonKind::Main,
+            ControlSize::Regular,
+            "Approve plan",
+        )))
 }

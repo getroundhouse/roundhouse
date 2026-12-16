@@ -31,3 +31,42 @@ pub fn field_focus() -> Undecided {
             .into_any_element()
     })
 }
+
+#[derive(Clone, Copy, Debug)]
+pub enum FieldState {
+    Empty,
+    Filled,
+    Focus,
+    Disabled,
+}
+
+pub fn field_sample(kind: FieldKind, size: ControlSize, state: FieldState) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let s = Surfaces::from(colors(cx));
+        let search = cx.new(|cx| {
+            let input = InputState::new(window, cx).placeholder("Search");
+            match state {
+                FieldState::Empty => input,
+                FieldState::Filled | FieldState::Focus | FieldState::Disabled => input.default_value("Projects"),
+            }
+        });
+        let control =
+            field("search", &search, kind, size).icon(IconName::Search).off(matches!(state, FieldState::Disabled));
+        if kind == FieldKind::Bare {
+            return control.into_any_element();
+        }
+        let control = s.boxed(control, window, cx);
+        let control = if size == ControlSize::Small { control.px(size.padding()) } else { control };
+        let control = if matches!(state, FieldState::Focus) { control.border_color(s.field_focus) } else { control };
+        control.into_any_element()
+    })
+}
+
+pub fn name_field(value: &'static str) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let s = Surfaces::from(colors(cx));
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        let name = field("project", &input, FieldKind::Boxed, ControlSize::Regular);
+        s.boxed(name, window, cx).into_any_element()
+    })
+}

@@ -11,33 +11,12 @@ fn change(id: &'static str) -> Part {
     frame(id, client_ui::on_boards::project_image_approval(ImageChange::Fix, Reason::InReview))
 }
 
-fn family() -> Part {
-    section("Five moments in one conversation").id("family").of([
-        says("A question, command or script change asks for an answer here. A plan opens for review in its own tab. A failure offers a way to recover. Only one request waits at a time in these examples."),
-        across()
-            .id("examples")
-            .fill(Color::pane())
-            .ink(Color::text())
-            .pad(Space::XLarge)
-            .gap(Space::XLarge)
-            .align(Align::Start)
-            .of([
-                stack()
-                    .id("requests")
-                    .width(584)
-                    .gap(Space::Large)
-                    .of([live("question", Entry::Question), live("run", Entry::Command), live("plan", Entry::Plan)]),
-                stack().id("context").width(584).gap(Space::Large).of([change("script"), live("retry", Entry::Failure)]),
-            ]),
-    ])
-}
-
 fn question_in_chat() -> Part {
     section("A question in the conversation").id("asking").of([
         says("The question keeps its answer choices in the chat. The composer is free for a separate message."),
         holder("ask", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
             stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                frame("ask-prompt", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
+                frame("ask-prompt", transcript::on_boards::sent_prompt("Can you work out why the Linux image stopped building?")),
                 frame("ask-read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
             ]),
             live("choice", Entry::Question),
@@ -52,7 +31,7 @@ fn review() -> Part {
         across().gap(Space::XLarge).align(Align::Start).of([
             part("While you look back").of([holder("away", transcript::on_boards::approval_chat(Placement::AboveComposer, 514)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("request", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
+                    frame("request", transcript::on_boards::sent_prompt("Can you work out why the Linux image stopped building?")),
                     frame("agreed", transcript::on_boards::history(History::BeforeChange)),
                 ]),
                 holder("indicator", look::on_boards::transcript_card()).of([frame("waiting", transcript::on_boards::waiting_to_review("Approval needed", "Save the base image script and rebuild"))]),
@@ -60,7 +39,7 @@ fn review() -> Part {
             ])]),
             part("Back at the change").of([holder("review", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("prompt", transcript::on_boards::yours("Show me the smallest fix you’d make to the image script.")),
+                    frame("prompt", transcript::on_boards::sent_prompt("Show me the smallest fix you’d make to the image script.")),
                     frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
                 ]),
                 change("update"),
@@ -80,7 +59,7 @@ fn documents() -> Part {
                     stack().id("invitation").width(680).fill(Color::pane()).ink(Color::text()).pad(Space::XLarge).gap(Space::Large).of([
                         frame(
                             "request-plan",
-                            transcript::on_boards::yours("Plan a fix for the Linux image build. Cover both repositories and what happens if the rebuild fails."),
+                            transcript::on_boards::sent_prompt("Plan a fix for the Linux image build. Cover both repositories and what happens if the rebuild fails."),
                         ),
                         frame("log", transcript::call_line("log", Lucide::FileText, "Read the build log and image script")),
                         live("read-plan", Entry::Plan),
@@ -104,7 +83,7 @@ fn documents() -> Part {
 
 fn today() -> Part {
     section("In the app today").id("today").of([
-        says("The plan and failure currently tint the whole card. Questions and tool approvals take the composer’s place. A compaction opens at a rule. The last two windows show an account choice and a proposal that opens in its own tab, outside this first pass."),
+        says("Compare the current plan, tool approval and question flows. A compaction opens at a rule. An account choice and a proposal that opens in its own tab appear at the end."),
         grid(2).gap(Space::XXLarge).of([
             screen("plan-approval").window(),
             screen("approval").window(),
@@ -123,24 +102,14 @@ fn today() -> Part {
 }
 
 pub fn transcript_cards() -> Board {
-    board("Transcript cards").status(Status::Exploring).of([
-        says("What do you need to see while deciding, and what would you come back to tomorrow? The examples try a shared dark card with 16px at the sides and 12px above and below."),
+    board("Review in the transcript").status(Status::Exploring).of([
+        says("How you return to a request, review a change and open a plan. The amber indicator above the composer points back to a request outside the visible conversation."),
         decided(
             "2026-12-13",
             "Keep the divider where the agent compacted its context. It marks a boundary in the conversation without asking for a response. When a summary is available, the divider opens to it in the existing chat card.",
         )
         .name("Compaction"),
-        decided(
-            "2026-12-13",
-            "Use copper on the small icon beside the heading. It picks out the request among the tool calls. Keep the amber indicator above the composer when the request is out of sight.",
-        )
-        .name("Q1 · Request icons"),
-        decided(
-            "2026-12-13",
-            "B · Satin. Keep a broad, still highlight on the copper icon. It gives the thin strokes a metallic finish without movement while you read. This finish is specific to the request icon.",
-        )
-        .name("Q2 · Copper finish"),
-        stack().id("exploration").of([family(), question_in_chat(), review(), documents()]),
+        stack().id("exploration").of([question_in_chat(), review(), documents()]),
         today(),
     ])
 }

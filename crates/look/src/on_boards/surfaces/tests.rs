@@ -74,3 +74,54 @@ fn the_field_edge_changes_with_focus_and_the_selected_name_and_caret_stay_centre
         });
     }
 }
+
+struct Sample(crate::ButtonKind, super::ButtonState);
+
+impl Render for Sample {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use gpui_kit::{ParentElement as _, Styled as _};
+
+        // Keep the window’s pointer at the origin clear of the control.
+        gpui_kit::div().p(Space::Large).child(super::button_sample(self.0, ControlSize::Regular, self.1))
+    }
+}
+
+#[gpui_kit::test]
+fn a_waiting_main_action_loses_its_fill_and_focus_replaces_an_existing_edge(cx: &mut TestAppContext) {
+    use super::ButtonState;
+    use crate::ButtonKind;
+
+    cx.update(gpui_kit::init);
+    cx.update(|cx| crate::apply(Combination::COMPUTER, cx));
+    for (kind, state) in [
+        (ButtonKind::Main, ButtonState::Waiting),
+        (ButtonKind::Outlined, ButtonState::Focus),
+        (ButtonKind::Edged, ButtonState::Focus),
+    ] {
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            Combination::give_the_apps_to(window, cx);
+            Sample(kind, state)
+        });
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let quads = window.painted_quads();
+            let c = colors(cx);
+            if matches!(state, ButtonState::Waiting) {
+                // The kit dims the whole button while showing progress.
+                let painted = |fill: gpui_kit::Hsla| {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "match the kit's loading opacity in the painted frame"
+                    )]
+                    let dimmed: gpui_kit::Background = fill.opacity(0.8).into();
+                    quads.iter().any(|quad| quad.background == dimmed)
+                };
+                assert!(painted(c.button));
+                assert!(!painted(c.main));
+                assert!(!painted(Surfaces::from(c).main));
+            } else {
+                assert!(quads.iter().any(|quad| quad.border_color == c.brand), "{kind:?}");
+            }
+        });
+    }
+}

@@ -109,6 +109,12 @@ pub fn quiet_prompt(text: impl Into<SharedString>) -> Undecided {
     })
 }
 
+/// The prompt with its real column alignment and line wrapping.
+pub fn sent_prompt(text: impl Into<SharedString>) -> Undecided {
+    let prompt = quiet_prompt(text);
+    Undecided::new(move |_, _| prompt_row().child(narrowed(prompt)).into_any_element())
+}
+
 /// A prompt another chat's agent wrote, as the app draws one, with `from`, that chat's chip, as [`yours`] is drawn.
 pub fn from_a_chat(from: look::Chip, text: impl Into<SharedString>) -> Undecided {
     let text = text.into();

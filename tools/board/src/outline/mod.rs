@@ -19,7 +19,7 @@ mod each_tests;
 mod tests;
 
 pub use checked::Checked;
-pub use each::{Named, each};
+pub use each::{Named, Variant, each, variants};
 pub use frame::{frame, holder};
 pub use layout::{PartSize, Shape, across, grid, icon, mark, panel, shape, stack, text, words};
 pub use part::Part;

@@ -65,23 +65,8 @@ fn fields(_: Reach) -> Part {
 }
 
 pub fn surfaces() -> Board {
-    board("Surfaces").status(Status::ReadyForReview).of([
+    board("Surfaces").status(Status::Ready).of([
         says("Most of a window is for reading. A little warmth picks out what you wrote and a stronger copper shows what you can do next."),
-        decided(
-            "2026-12-15",
-            "Lighter copper. The words on Restart to update read more clearly on hover and still look warm. Keep the fill and the fine line as they were.",
-        )
-        .name("Q1 · Main action contrast"),
-        decided(
-            "2026-12-15",
-            "A · Soft copper. The edge keeps the active field easy to find among other fields without drawing attention away from the words.",
-        )
-        .name("Q2 · Field focus"),
-        decided(
-            "2026-12-15",
-            "Use Medium padding on both sides of regular and large boxed fields. This leaves room around the selection and keeps the text aligned across field sizes.",
-        )
-        .name("Q3 · Field padding"),
         section("What stands out").id("hierarchy").of([stack().of([
             explained(
                 "Start with space",
