@@ -12,6 +12,12 @@ use crate::{Config, hub_role, preflight, service_log, worker_role};
 #[derive(Parser)]
 #[command(name = protocol::paths::DAEMON_NAME, about = "Runs as a hub or a worker")]
 #[command(after_help = include_str!("../../../tools/package/minicbor.txt"))]
+// Standalone hub archives carry just the two programs. Keep the full notices in the daemon's long help.
+#[command(after_long_help = concat!(
+    include_str!("../../../tools/package/minicbor.txt"),
+    "\n",
+    include_str!("../../../tools/package/zstd.txt")
+))]
 struct Args {
     #[command(subcommand)]
     role: Role,

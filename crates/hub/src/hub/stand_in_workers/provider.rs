@@ -17,7 +17,7 @@ use super::super::base_images::Ages;
 use super::super::doubles::in_memory_dial;
 use super::super::tests::{claimed, described, hub_provided_in_memory, hub_reading_in_memory, reading_as_ada};
 use crate::hub::read_and_linked;
-use crate::worker_dial::InMemoryDial;
+use crate::incoming::InMemoryDial;
 
 pub(in super::super) fn hub_with_stand_in_workers(dir: &Path) -> (Arc<Hub>, Arc<Asked>) {
     hub_whose_stand_ins_answer_first(dir, vec![described()], |_| None)

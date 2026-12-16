@@ -7,12 +7,10 @@ mod subscribing;
 mod terminals;
 
 mod connection;
-pub use connection::serve_stream;
 use connection::{Closer, Connection, Outgoing};
-pub(crate) use connection::{PUMP_PAGE_EVENTS, accept_dialed_clients};
+pub(crate) use connection::{PUMP_PAGE_EVENTS, serve_dialed, serve_local};
 
-mod admit;
-mod counted;
+mod admin;
 mod dispatch;
 mod hello;
 mod replay;

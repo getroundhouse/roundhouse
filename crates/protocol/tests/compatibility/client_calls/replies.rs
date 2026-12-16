@@ -107,7 +107,7 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     answered(ClientResponse::Ok, r#"{"result":"ok"}"#);
     answered(
         ClientResponse::Hello(HelloReply {
-            rrpc_projects_v1: false,
+            rrpc: protocol::client::Rrpc::default(),
             durable_retries_v1: false,
             streams: false,
             protocol_version: 3,

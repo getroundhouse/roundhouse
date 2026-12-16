@@ -1,4 +1,5 @@
 pub(crate) use carrying_on::{Asked, Disconnected, LeftAtWork, NextAsk};
+pub(crate) use counted::Counted;
 pub(crate) use feed::Notices;
 pub(crate) use followers::{Followed, Following};
 pub(crate) use terminals::Watcher;
@@ -19,6 +20,7 @@ mod carrying_on;
 mod changes_watch;
 mod children;
 mod comments;
+mod counted;
 mod feed;
 mod followers;
 mod follows;

@@ -94,8 +94,10 @@ check() {
   for bin in "${BINARIES[@]}" UpdateNix; do
     grep -qE "^-rwxr-xr-x .* squashfs-root/usr/bin/$bin\$" <<< "$held" || die "$appimage doesn't hold $bin, executable"
   done
-  unsquashfs -o "$start" -cat "$releases/$appimage" usr/bin/minicbor.txt | cmp "$HERE/minicbor.txt" - \
-    || die "$appimage is missing the minicbor notice"
+  for file in "${NOTICES[@]}"; do
+    unsquashfs -o "$start" -cat "$releases/$appimage" "usr/bin/$file" | cmp "$HERE/$file" - \
+      || die "$appimage is missing $file"
+  done
   check_onnxruntime "$appimage" squashfs-root/usr/bin "$(unsquashfs -o "$start" -l "$releases/$appimage")"
 }
 

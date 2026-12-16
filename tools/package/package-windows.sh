@@ -61,7 +61,9 @@ check() {
     grep -q "/$bin\.exe\$" <<< "$held" || die "$full doesn't hold $bin.exe"
   done
   app="$(grep -x '.*/roundhouse-desktop\.exe' <<< "$held")"
-  unzip -p "$releases/$full" "${app%/*}/minicbor.txt" | cmp "$HERE/minicbor.txt" - || die "$full is missing the minicbor notice"
+  for file in "${NOTICES[@]}"; do
+    unzip -p "$releases/$full" "${app%/*}/$file" | cmp "$HERE/$file" - || die "$full is missing $file"
+  done
   check_onnxruntime "$full" "${app%/*}" "$held"
   # vpk writes the package's manifest beside the app, and Setup reads what to install first from it.
   spec="$(unzip -p "$releases/$full" "${app%/*}/sq.version")"

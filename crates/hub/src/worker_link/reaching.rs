@@ -11,7 +11,7 @@ use super::carrier::Carrier;
 use crate::child_process::{self, Spawned, Stderr};
 use crate::error::provider_failed;
 use crate::hub::{Asked, Hub, NextAsk};
-use crate::worker_dial::{Dialed, Endpoint};
+use crate::incoming::{Dialed, Endpoint};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Opening {
@@ -88,18 +88,18 @@ async fn dialed(
 ) -> Result<Reached, ApiError> {
     let within = match opening {
         Opening::Started => {
-            let ticket = hub.worker_ticket(instance_id, endpoint).await?;
+            let ticket = hub.incoming.worker_ticket(instance_id, endpoint).await?;
             let workers = hub.worker_builds();
             provider.start(instance_id, &workers, Some(&ticket)).await.map_err(|e| provider_failed(&e))?;
             provider.starts_or_stops_within()
         }
         Opening::LeftRunning => {
-            hub.dial.ensure_listening(endpoint).await?;
+            hub.incoming.ensure_listening(endpoint).await?;
             hub.timers.before_serving
         }
     };
     let dialed = match opening {
-        Opening::Started => hub.dial.worker(instance_id, within).await,
+        Opening::Started => hub.incoming.workers().take(instance_id, within).await,
         Opening::LeftRunning => dial_unless_gone(hub, provider, instance_id, within).await?,
     }
     .ok_or_else(|| didnt_dial(within, opening))?;
@@ -164,7 +164,7 @@ pub(crate) async fn dial_unless_gone(
         std::future::pending::<()>().await;
     };
     tokio::select! {
-        dialed = hub.dial.worker(instance_id, within) => Ok(dialed),
+        dialed = hub.incoming.workers().take(instance_id, within) => Ok(dialed),
         () = gone => Err(ApiError::new(ErrorCode::Worker, "the worker that isn't connected is gone")),
     }
 }

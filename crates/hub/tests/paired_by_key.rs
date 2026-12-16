@@ -26,8 +26,12 @@ struct Device {
 
 impl Device {
     async fn of(link: &PairingLink) -> Self {
+        Self::via(link, Route::Any).await
+    }
+
+    async fn via(link: &PairingLink, route: Route) -> Self {
         let (key, hub) = (ClientKey::make(), Running::address(link));
-        let endpoint = PairedEndpoint::of(&key, Route::Any, &hub).await.unwrap();
+        let endpoint = PairedEndpoint::of(&key, route, &hub).await.unwrap();
         Self { key, endpoint, hub }
     }
 
@@ -50,7 +54,7 @@ impl Asking {
     async fn hello(dialed: Dialed, device: Option<protocol::model::ClientDevice>) -> Self {
         let mut asking = Self { dialed, next: 1 };
         let hello = Hello {
-            rrpc_projects_v1: false,
+            rrpc: protocol::client::Rrpc::default(),
             durable_retries_v1: false,
             streams: false,
             protocol_version: CLIENT_PROTOCOL_VERSION,
@@ -348,7 +352,7 @@ async fn an_incomplete_call_doesnt_hold_up_another_call_or_control() {
     device.pair(pairing.code.as_str(), "phone").await.unwrap();
     let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
     let hello = Hello {
-        rrpc_projects_v1: false,
+        rrpc: protocol::client::Rrpc::default(),
         durable_retries_v1: false,
         streams: true,
         protocol_version: CLIENT_PROTOCOL_VERSION,

@@ -101,3 +101,18 @@ fn performance_stats_measure_an_exchange_with_the_local_hub() {
     );
     assert!(!call.timeout && !call.retry);
 }
+
+#[test]
+fn admin_restart_exits_for_the_service_manager_and_releases_the_lock() {
+    let mut daemon = TestDaemon::start();
+    daemon.stop_hub();
+    daemon.start_hub_with(&["--service"]);
+    let admin = local_hub::admin(&daemon.paths()).unwrap();
+    let status = admin.status().unwrap();
+    assert!(status.keeps_workers);
+    assert_eq!(status.pid, daemon.hub_pid());
+    assert_eq!(admin.restart().unwrap(), client_core::Restart::Exited);
+    assert_eq!(daemon.hub.take().unwrap().wait().unwrap().code(), Some(75));
+    daemon.start_hub();
+    assert_ne!(daemon.hub_pid(), status.pid);
+}

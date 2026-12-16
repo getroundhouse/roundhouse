@@ -14,11 +14,11 @@ use tokio::task::JoinHandle;
 use super::*;
 use crate::hub::HubDirs;
 use crate::hub::tests::NO_GITHUB;
+use crate::incoming::Endpoints;
 use crate::provider_set::ProviderSet;
 use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Store};
 use crate::timers::Timers;
-use crate::worker_dial::Endpoints;
 use crate::worker_link::WorkerLink;
 
 /// Says it made or destroyed what it's asked to, unless told to refuse. One that holds its first start says so on

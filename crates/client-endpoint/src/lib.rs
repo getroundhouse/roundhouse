@@ -7,6 +7,6 @@ mod client_endpoint;
 mod client_key;
 mod error;
 
-pub use client_endpoint::{ClientEndpoint, Closer, Dialed, PairedEndpoint, Route, not_listed};
+pub use client_endpoint::{ClientEndpoint, Closer, Dialed, Negotiated, Offer, PairedEndpoint, Route, not_listed};
 pub use client_key::ClientKey;
 pub use error::DialError;

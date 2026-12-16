@@ -12854,11 +12854,13 @@ version = "0.1.0"
 dependencies = [
  "minicbor",
  "parking_lot 0.12.5",
+ "proptest",
  "rrpc",
  "rrpc-core",
  "rrpc-views",
  "tokio",
  "uuid",
+ "zstd 0.14.5",
 ]
 
 [[package]]

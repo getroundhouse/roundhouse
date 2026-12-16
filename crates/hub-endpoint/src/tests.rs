@@ -83,7 +83,7 @@ fn roundhouses_relays_are_https_urls_of_relays() {
 }
 
 fn clients_on(dir: &std::path::Path) -> Clients {
-    Clients { list: dir.join("list"), pairing: false }
+    Clients { protocols: protocol::dialing::ClientProtocol::SUPPORTED, list: dir.join("list"), pairing: false }
 }
 
 async fn hub_admitting_clients(dir: &std::path::Path) -> HubEndpoint {
@@ -126,6 +126,8 @@ async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
 
 #[tokio::test]
 async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
+    use client_endpoint::{Negotiated, Offer};
+
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_admitting_clients(dir.path()).await;
     // So the list is there, and the refusal isn't for a missing one.
@@ -140,19 +142,24 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
             let _ = seen.send(admitted);
         }
     });
-    let dialed = client.dial(&dir.path().join("address.json")).await;
-    let refused = match dialed {
-        Err(e) => matches!(e, ClientDialError::NotListed),
-        Ok(dialed) => tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection.closed())
-            .await
-            .is_ok_and(|closed| not_listed(&closed)),
-    };
-    let saw = tokio::time::timeout(std::time::Duration::from_secs(5), hub_saw.recv()).await;
+    let address = dir.path().join("address.json");
+    for offer in [None, Some(Offer::Application), Some(Offer::Admin)] {
+        let dialed = match offer {
+            None => client.dial(&address).await.map(Negotiated::Client),
+            Some(offer) => client.negotiate(&address, offer).await,
+        };
+        let refused = match dialed {
+            Err(e) => matches!(e, ClientDialError::NotListed),
+            Ok(dialed) => tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection().closed())
+                .await
+                .is_ok_and(|closed| not_listed(&closed)),
+        };
+        let saw = tokio::time::timeout(std::time::Duration::from_secs(5), hub_saw.recv()).await;
+        assert!(refused, "the client was admitted");
+        assert!(matches!(saw, Ok(Some(Err(_)))), "the hub got a connection from the client: {saw:?}");
+    }
     client.close().await;
     accepting.abort();
-
-    assert!(refused, "the client was admitted");
-    assert!(matches!(saw, Ok(Some(Err(_)))), "the hub got a connection from the client: {saw:?}");
 }
 
 #[tokio::test]
@@ -232,4 +239,35 @@ fn listing_a_key_again_renames_it_in_place_and_leaves_the_rest_of_the_list_as_it
     let expected = [("first", "One"), ("second", "Two, renamed"), ("third", "Three"), ("fourth", "Four")];
     assert_eq!(listed, expected.map(|(key, name)| (key.to_string(), name.to_string())));
     assert!(client_list::set_name(&list, "fifth", "two\nlines").is_err());
+}
+
+#[tokio::test]
+async fn one_handshake_prefers_a_shared_version_then_admin_then_the_original_protocol() {
+    use client_endpoint::Offer::{Admin, Application};
+    use protocol::dialing::ClientProtocol::{self, Admin1, Legacy, V6};
+
+    for (protocols, offer, expected) in [
+        (ClientProtocol::SUPPORTED, Application, V6),
+        (ClientProtocol::SUPPORTED, Admin, Admin1),
+        (ClientProtocol::ADMIN, Application, Admin1),
+        (&[Legacy], Application, Legacy),
+        (&[Legacy], Admin, Legacy),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let address = dir.path().join("address.json");
+        let clients = Clients { protocols, ..clients_on(dir.path()) };
+        let hub =
+            HubEndpoint::bind(&dir.path().join("key"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
+        address_file::write(&address, &hub.address().await).unwrap();
+        let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+        client_list::add(&clients.list, &client.key(), "test").unwrap();
+        let (result, peer) =
+            tokio::join!(client.negotiate(&address, offer), async { hub.accept().await.unwrap().await.unwrap() });
+        let dialed = result.unwrap();
+        assert_eq!(dialed.connection().alpn(), expected.alpn());
+        assert_eq!(peer.alpn(), expected.alpn());
+        assert_eq!(remote_key(&peer), client.key());
+        client.close().await;
+        hub.close().await;
+    }
 }

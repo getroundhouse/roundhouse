@@ -8,7 +8,7 @@ use protocol::client::{
 use protocol::model::ByteRange;
 
 use super::Connection;
-use super::admit::Greeting;
+use super::hello::Greeting;
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
 use crate::session::{ReadingOn, Unready};

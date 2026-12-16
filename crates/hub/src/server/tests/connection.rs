@@ -8,10 +8,9 @@ use protocol::frame;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
 use tokio::time::timeout;
 
-use super::super::admit::Gate;
-use super::super::connection::serve_connection;
 use super::revised;
 use crate::hub::Hub;
+use crate::incoming::AdmittedClient;
 
 /// Long enough for anything here on a busy machine.
 pub(in crate::server) const WAIT: Duration = Duration::from_secs(10);
@@ -27,7 +26,7 @@ impl Connection {
     pub(in crate::server) fn open(hub: &Arc<Hub>) -> Self {
         let (client, served) = tokio::io::duplex(1 << 16);
         let (read, write) = tokio::io::split(served);
-        tokio::spawn(serve_connection(hub.clone(), read, write, Gate::on_this_machine(hub, "a-test-key", "test")));
+        tokio::spawn(AdmittedClient::for_test(hub).serve_local(hub.clone(), read, write));
         let (replies, frames) = tokio::io::split(client);
         Self { replies: BufReader::new(replies).lines(), frames, sent: Vec::new() }
     }
@@ -35,7 +34,7 @@ impl Connection {
     pub(in crate::server) async fn greeted(hub: &Arc<Hub>, version: u32) -> Self {
         let mut connection = Self::open(hub);
         let hello = ClientRequest::Hello(Hello {
-            rrpc_projects_v1: false,
+            rrpc: protocol::client::Rrpc::default(),
             durable_retries_v1: false,
             streams: false,
             protocol_version: version,
@@ -105,9 +104,9 @@ pub(super) fn call(id: u64, request: &str) -> String {
 
 /// The greeting of a client on [`unread_connection`], on the device its key names, asking the hub to keep the answer to
 /// `operation_id`, if any.
-pub(in crate::server) fn unread_greeting(operation_id: Option<&str>) -> crate::server::admit::Greeting {
+pub(in crate::server) fn unread_greeting(operation_id: Option<&str>) -> crate::server::hello::Greeting {
     let device = protocol::model::ClientDevice { id: "key".into(), name: "test".to_string() };
-    crate::server::admit::Greeting { operation_id: operation_id.map(Into::into), device }
+    crate::server::hello::Greeting { operation_id: operation_id.map(Into::into), device }
 }
 
 pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {

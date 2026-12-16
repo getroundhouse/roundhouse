@@ -1,14 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-use super::TicketSecret;
+use super::{ClientProtocol, TicketSecret};
 use crate::model::InstanceId;
 
 /// What a worker's connection to its hub says it speaks, as iroh's ALPN. The worker protocol's own hello says which
 /// version of it, so this changes only if what comes before the hello does.
 pub const WORKER_ALPN: &[u8] = b"roundhouse/worker";
 
-/// What a client on the hub's machine says it speaks, as iroh's ALPN. The hub admits it by the key it proves, so it
-/// says nothing before the client protocol's own hello.
+/// Original client ALPN, retained for hubs and clients that only negotiate versions in hello.
 pub const CLIENT_ALPN: &[u8] = b"roundhouse/client";
 
 /// QUIC application error code for refusing an unlisted key at admission, including a new dial after revocation.
@@ -19,8 +18,26 @@ pub const REVOKED: u32 = 3;
 
 /// What a device that is pairing says it speaks, as iroh's ALPN, which only the hub's endpoint with relays accepts. The
 /// hub doesn't admit the device's key by it: the device says [`PairRequest`] on its one stream, with the single-use
-/// code from the pairing link, and the hub lists its key so that it dials [`CLIENT_ALPN`] from then on.
+/// code from the pairing link, and the hub lists its key so that it can dial the client protocols from then on.
 pub const PAIR_ALPN: &[u8] = b"roundhouse/pair";
+
+/// The negotiated protocol selects which admission rule the hub applies to the authenticated key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HubProtocol {
+    Worker,
+    Pair,
+    Listed(ClientProtocol),
+}
+
+impl HubProtocol {
+    pub fn selected(alpn: &[u8]) -> Option<Self> {
+        match alpn {
+            WORKER_ALPN => Some(Self::Worker),
+            PAIR_ALPN => Some(Self::Pair),
+            _ => ClientProtocol::selected(alpn).map(Self::Listed),
+        }
+    }
+}
 
 /// The first frame a worker sends on its connection, with the secret from its ticket.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

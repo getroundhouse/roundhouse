@@ -167,7 +167,7 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
         match request.request {
             ClientRequest::Hello(_) if args.speaks_this_protocol => {
                 let answer = ClientResponse::Hello(HelloReply {
-                    rrpc_projects_v1: false,
+                    rrpc: protocol::client::Rrpc::default(),
                     durable_retries_v1: false,
                     streams: false,
                     protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,

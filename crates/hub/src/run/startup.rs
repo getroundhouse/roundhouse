@@ -16,6 +16,7 @@ use tracing::{info, warn};
 use crate::browser_sessions::BrowserBuilds;
 use crate::error::HubError;
 use crate::hub::{Hub, HubDirs, LeftAtWork, UpdateFeed};
+use crate::incoming::{Endpoint, Endpoints};
 use crate::machine_environment::{LoginShell, MachineEnvironment};
 use crate::provider_set::{Making, ProviderSet};
 use crate::published_providers::PublishedProviders;
@@ -24,7 +25,6 @@ use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
 use crate::watchers::Watchers;
-use crate::worker_dial::{Endpoint, Endpoints};
 
 pub struct HubConfig {
     pub build: Build,
@@ -277,9 +277,7 @@ async fn serve_clients_that_dial(
 ) -> Result<tokio::task::JoinHandle<()>, HubError> {
     let failed = |why: String| HubError::io("binding the endpoint clients dial", std::io::Error::other(why));
     endpoints.listen(Endpoint::Loopback).await.map_err(|e| failed(e.message))?;
-    let arrived =
-        endpoints.take_clients().ok_or_else(|| failed("its clients were already being served".to_string()))?;
-    Ok(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
+    endpoints.serve_clients(hub.clone()).ok_or_else(|| failed("its clients were already being served".to_string()))
 }
 
 /// Lets go of the hub's lock once every observation the hub changed is written to the cache file, so the next hub,

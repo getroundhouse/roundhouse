@@ -46,7 +46,7 @@ impl Default for StandIn {
 impl StandIn {
     pub fn of_build(build: &str) -> Self {
         let hello = HelloReply {
-            rrpc_projects_v1: false,
+            rrpc: protocol::client::Rrpc::default(),
             durable_retries_v1: false,
             streams: false,
             protocol_version: CLIENT_PROTOCOL_VERSION,

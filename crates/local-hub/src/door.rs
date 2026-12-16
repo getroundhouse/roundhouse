@@ -60,7 +60,11 @@ impl Door {
     fn opened(paths: &Paths, stand_in: &Path, lock: Option<File>) -> io::Result<Self> {
         let key_file = paths.data_dir.join(LOOPBACK_WORKER_ENDPOINT_FILE);
         let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
-        let clients = Clients { list: paths.authorized_clients.clone(), pairing: false };
+        let clients = Clients {
+            protocols: &[protocol::dialing::ClientProtocol::Legacy],
+            list: paths.authorized_clients.clone(),
+            pairing: false,
+        };
         let stand_in = stand_in.to_path_buf();
         let (opened, open) = mpsc::channel();
         let (stop, stopped) = oneshot::channel();

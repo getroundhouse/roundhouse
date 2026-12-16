@@ -8,7 +8,9 @@ use connection_iroh::{TransportError, address_file, direct_address, loopback_onl
 use iroh::endpoint::{ConnectOptions, Connection, ConnectionError, RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointAddr, RelayMap, RelayMode};
 use protocol::client::Outcome;
-use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED};
+use protocol::dialing::{
+    CLIENT_ALPN, ClientProtocol, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED,
+};
 
 use crate::{ClientKey, DialError};
 
@@ -65,6 +67,46 @@ impl Closer {
     }
 }
 
+/// Application dials can recover from a version mismatch. Explicit admin dials skip the application.
+#[derive(Clone, Copy)]
+pub enum Offer {
+    Application,
+    Admin,
+}
+
+impl Offer {
+    fn alpns(self) -> Vec<&'static [u8]> {
+        let protocols = match self {
+            // The hub can support more versions than this client implements during a rolling upgrade.
+            Self::Application => &[ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy][..],
+            Self::Admin => ClientProtocol::ADMIN,
+        };
+        protocols.iter().map(|protocol| protocol.alpn()).collect()
+    }
+}
+
+pub enum Negotiated {
+    Client(Dialed),
+    Admin(Connection),
+}
+
+impl Negotiated {
+    pub fn connection(&self) -> &Connection {
+        match self {
+            Self::Client(dialed) => &dialed.connection,
+            Self::Admin(connection) => connection,
+        }
+    }
+
+    async fn on(connection: Connection) -> Result<Self, DialError> {
+        match ClientProtocol::selected(connection.alpn()) {
+            Some(ClientProtocol::V6 | ClientProtocol::Legacy) => open(connection).await.map(Self::Client),
+            Some(ClientProtocol::Admin1) => Ok(Self::Admin(connection)),
+            None => Err(TransportError::Dial("unknown client protocol".into()).into()),
+        }
+    }
+}
+
 pub struct Dialed {
     /// Closes once it's dropped, so it's held as long as the streams are.
     pub connection: Connection,
@@ -90,11 +132,20 @@ impl ClientEndpoint {
         self.endpoint.id().to_string()
     }
 
-    /// Reads the address file each time, so a hub that came back on another port is found.
+    /// Open the original, unversioned protocol for a caller that speaks only that wire.
     pub async fn dial(&self, address_file: &Path) -> Result<Dialed, DialError> {
+        open(self.connect(address_file, &[CLIENT_ALPN]).await?).await
+    }
+
+    pub async fn negotiate(&self, address_file: &Path, offer: Offer) -> Result<Negotiated, DialError> {
+        Negotiated::on(self.connect(address_file, &offer.alpns()).await?).await
+    }
+
+    /// Read the address file each time, so a hub that came back on another port is found.
+    async fn connect(&self, address_file: &Path, alpns: &[&[u8]]) -> Result<Connection, DialError> {
         let hub = address_file::read(address_file)?;
         let addr = direct_address(&hub)?;
-        open(connect(&self.endpoint, addr, CLIENT_ALPN, HANDSHAKE_WITHIN, ConnectOptions::new()).await?).await
+        connect(&self.endpoint, addr, alpns, HANDSHAKE_WITHIN, ConnectOptions::new()).await
     }
 
     /// What closes this endpoint, once it's no longer in hand.
@@ -125,13 +176,17 @@ impl PairedEndpoint {
     /// Dials `hub` and opens the stream the client protocol runs on. A hub that doesn't list this client's key refuses
     /// it, which is [`DialError::NotListed`].
     pub async fn dial(&self, hub: &HubAddress) -> Result<Dialed, DialError> {
-        open(dial_paired(&self.0, hub, CLIENT_ALPN).await?).await
+        open(dial_paired(&self.0, hub, &[CLIENT_ALPN]).await?).await
+    }
+
+    pub async fn negotiate(&self, hub: &HubAddress, offer: Offer) -> Result<Negotiated, DialError> {
+        Negotiated::on(dial_paired(&self.0, hub, &offer.alpns()).await?).await
     }
 
     /// Pairs with `hub`, with the code from its pairing link, under `device_name`, and returns what the hub listed this
     /// client as. The hub then admits this key on [`PairedEndpoint::dial`].
     pub async fn pair(&self, hub: &HubAddress, request: &PairRequest) -> Result<DevicePaired, DialError> {
-        let connection = dial_paired(&self.0, hub, PAIR_ALPN).await?;
+        let connection = dial_paired(&self.0, hub, &[PAIR_ALPN]).await?;
         let (mut send, mut recv) = connection.open_bi().await.map_err(|e| dial_error(&e))?;
         connection_iroh::write_frame(&mut send, request).await?;
         let outcome = connection_iroh::read_frame::<Outcome<DevicePaired>>(&mut recv).await;
@@ -177,26 +232,27 @@ async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoin
 
 /// Through the relay `hub` names, and the direct addresses, if it names any, as a worker's ticket does. Only a hub with
 /// no relay is dialed directly, so it gets as long as one on loopback, and is kept alive as a worker with no relay is.
-async fn dial_paired(endpoint: &Endpoint, hub: &HubAddress, alpn: &[u8]) -> Result<Connection, DialError> {
+async fn dial_paired(endpoint: &Endpoint, hub: &HubAddress, alpns: &[&[u8]]) -> Result<Connection, DialError> {
     let addr = direct_address(hub)?;
     let (addr, within, options) = match hub.relay.as_deref() {
         Some(relay) => (addr.with_relay_url(relay_url(relay)?), RELAYED_HANDSHAKE_WITHIN, ConnectOptions::new()),
         None => (addr, HANDSHAKE_WITHIN, ConnectOptions::new().with_transport_config(no_relay_transport(IDLE_WITHIN)?)),
     };
-    connect(endpoint, addr, alpn, within, options).await
+    connect(endpoint, addr, alpns, within, options).await
 }
 
-/// Connects to `addr` on `alpn`, within `within`. A hub that refuses the client's key can close the connection before
-/// this returns, or just after: both are [`DialError::NotListed`].
+/// Connects to `addr` on one of `alpns`, within `within`. A hub that refuses the client's key can close the connection
+/// before this returns, or just after: both are [`DialError::NotListed`].
 async fn connect(
     endpoint: &Endpoint,
     addr: EndpointAddr,
-    alpn: &[u8],
+    alpns: &[&[u8]],
     within: Duration,
     options: ConnectOptions,
 ) -> Result<Connection, DialError> {
     let connecting = async {
-        let connecting = endpoint.connect_with_opts(addr, alpn, options).await.map_err(|e| dial_error(&e))?;
+        let options = options.with_additional_alpns(alpns[1..].iter().map(|alpn| alpn.to_vec()).collect());
+        let connecting = endpoint.connect_with_opts(addr, alpns[0], options).await.map_err(|e| dial_error(&e))?;
         connecting.await.map_err(|e| dial_error(&e))
     };
     tokio::time::timeout(within, connecting)

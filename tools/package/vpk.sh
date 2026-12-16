@@ -41,9 +41,13 @@ full_package() {
   echo "$full"
 }
 
-# The standalone CLI, daemon and provider carry this same notice in their help.
+# Standalone hub archives carry the notices in the daemon's long help.
+NOTICES=(minicbor.txt zstd.txt)
 stage_notice() {
-  cp "$HERE/minicbor.txt" "$1/minicbor.txt"
+  local file
+  for file in "${NOTICES[@]}"; do
+    cp "$HERE/$file" "$1/$file"
+  done
 }
 
 # Puts ONNX Runtime's files for NuGet's runtime ID `rid` in `bins`, beside `roundhouse-desktop`, where dictation's

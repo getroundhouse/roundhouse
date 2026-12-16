@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, Hello, HelloReply, HubRefusing};
+use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, Hello, HelloReply, HubRefusing, Rrpc};
 use protocol::model::ClientDevice;
 use protocol::versions::Versions;
 
@@ -45,20 +45,20 @@ impl Connection {
             let _ = self.inner.device.set(device.id.clone());
         }
         let projects = self.closer.streams().and_then(super::Streams::projects);
-        let HelloReply { rrpc_projects_v1, durable_retries_v1, streams, protocol_version, hub_version } = self
-            .call_until(
-                Hello {
-                    rrpc_projects_v1: projects.is_some(),
-                    durable_retries_v1: true,
-                    streams: self.closer.streams().is_some(),
-                    protocol_version: CLIENT_PROTOCOL_VERSION,
-                    client,
-                    // A client speaks only its own version, and a hub the one before its version as well after a break.
-                    oldest_protocol_version: Some(CLIENT_PROTOCOL_VERSION),
-                    device,
-                },
-                deadline,
-            )?;
+        let offer = Rrpc { projects_v1: projects.is_some(), zstd_v1: projects.is_some() && !self.closer.is_local() };
+        let HelloReply { rrpc, durable_retries_v1, streams, protocol_version, hub_version } = self.call_until(
+            Hello {
+                rrpc: offer,
+                durable_retries_v1: true,
+                streams: self.closer.streams().is_some(),
+                protocol_version: CLIENT_PROTOCOL_VERSION,
+                client,
+                // A client speaks only its own version, and a hub the one before its version as well after a break.
+                oldest_protocol_version: Some(CLIENT_PROTOCOL_VERSION),
+                device,
+            },
+            deadline,
+        )?;
         if protocol_version != CLIENT_PROTOCOL_VERSION {
             let message =
                 format!("the hub chose protocol {protocol_version}, and this client speaks {CLIENT_PROTOCOL_VERSION}");
@@ -76,11 +76,11 @@ impl Connection {
                 inner.upgrade().is_some_and(|inner| super::frames::feed(&inner, frame))
             }))?;
             let _ = self.inner.streams.set(());
-            if rrpc_projects_v1
+            if rrpc.projects_v1
                 && durable_retries_v1
                 && let Some(projects) = projects
             {
-                let _ = self.inner.projects.set(projects);
+                let _ = self.inner.projects.set(projects(offer.zstd_v1 && rrpc.zstd_v1));
             }
         }
         let _ = self.inner.hub_version.set(hub_version);

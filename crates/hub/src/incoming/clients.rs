@@ -1,0 +1,92 @@
+//! Both client protocols and admin use the same registration and revocation lifetime.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use connection_iroh::Connection;
+use protocol::dialing::ClientProtocol;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::watch;
+
+use super::Endpoint;
+use super::routing::CLOSED_WITHIN;
+use crate::hub::{Counted, Hub};
+use crate::remote::{DeviceLink, Revoke};
+use crate::server;
+
+/// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
+const STREAM_WITHIN: Duration = Duration::from_secs(10);
+
+pub(crate) struct AdmittedClient {
+    pub(crate) endpoint: Endpoint,
+    pub(crate) link: DeviceLink,
+    revoke: Revoke,
+    _counted: Counted,
+}
+
+impl AdmittedClient {
+    /// Check the list again while registering for revocation. The key can have been removed since the handshake.
+    async fn listed(hub: &Arc<Hub>, key: &str, endpoint: Endpoint) -> Option<Self> {
+        let (link, revoke) = hub.admit_listed(key).await.ok()?;
+        Some(Self { endpoint, link, revoke, _counted: Counted::client(hub) })
+    }
+
+    pub(crate) fn revoked(&self) -> watch::Receiver<bool> {
+        self.revoke.subscribe()
+    }
+
+    async fn disconnected(self, hub: &Hub) {
+        hub.device_disconnected(&self.link).await;
+    }
+
+    pub(crate) async fn serve_local(
+        self,
+        hub: Arc<Hub>,
+        read: impl AsyncRead + Unpin,
+        write: impl AsyncWrite + Unpin + Send + 'static,
+    ) {
+        server::serve_local(hub.clone(), read, write, &self).await;
+        self.disconnected(&hub).await;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(hub: &Arc<Hub>) -> Self {
+        Self {
+            endpoint: Endpoint::Loopback,
+            link: DeviceLink::named("a-test-key", "test"),
+            revoke: Arc::new(watch::Sender::new(false)),
+            _counted: Counted::client(hub),
+        }
+    }
+}
+
+/// Serves the client protocol over a stream from a client on the hub's machine, which is the device `key` is, as the
+/// loopback endpoint serves one it admits by `key`. One whose key isn't listed is closed at once, and revoking the
+/// key closes it.
+pub async fn serve_stream(
+    hub: Arc<Hub>,
+    key: &str,
+    read: impl AsyncRead + Unpin,
+    write: impl AsyncWrite + Unpin + Send + 'static,
+) {
+    let Some(client) = AdmittedClient::listed(&hub, key, Endpoint::Loopback).await else { return };
+    client.serve_local(hub, read, write).await;
+}
+
+pub(super) async fn serve(hub: Arc<Hub>, connection: Connection, endpoint: Endpoint, protocol: ClientProtocol) {
+    let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
+        connection.close(0u32.into(), b"no stream opened");
+        return;
+    };
+    let Some(client) = AdmittedClient::listed(&hub, &connection_iroh::remote_key(&connection), endpoint).await else {
+        connection.close(protocol::dialing::NOT_LISTED.into(), b"not listed");
+        return;
+    };
+    server::serve_dialed(&hub, &client, protocol, &connection, (send, recv)).await;
+    client.disconnected(&hub).await;
+    if connection.close_reason().is_some() {
+        return;
+    }
+    let _ = tokio::time::timeout(CLOSED_WITHIN, connection.closed()).await;
+    connection.close(0u32.into(), b"served");
+}

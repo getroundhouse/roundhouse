@@ -20,7 +20,7 @@ use crate::serve::serve_stream;
 
 const DUPLEX_BYTES: usize = 64 * 1024;
 
-/// Delivers the hub half of an in-memory worker stream to the hub's `WorkerDial` and returns `(stop_rx, ended_tx)`:
+/// Gives the hub its half of an in-memory worker stream and returns `(stop_rx, ended_tx)`.
 /// `stop_rx` signals when the hub closes the link, and `ended_tx` notifies the hub once the worker task exits.
 pub type ConnectWorker =
     Arc<dyn Fn(InstanceId, DuplexStream) -> (watch::Receiver<bool>, watch::Sender<bool>) + Send + Sync>;
@@ -175,8 +175,8 @@ impl ProviderAsked {
 }
 
 /// In-memory [`Provider`] that spawns a [`serve_stream`] stand-in worker over `tokio::io::duplex` and delivers the hub
-/// half through [`ConnectWorker`], exercising the hub's real `Provider`, `WorkerDial`, `WorkerLink::open`, `Hello`,
-/// and JSON-lines framing paths with zero OS processes or sockets.
+/// half through [`ConnectWorker`]. The hub links the worker and exchanges Hello and JSON lines as it would over a
+/// socket.
 pub struct InMemoryProvider {
     name: String,
     reach: WorkerReach,

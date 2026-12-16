@@ -13,6 +13,8 @@ targets:
       - path: Assets.xcassets
       - path: ../../../tools/package/minicbor.txt
         buildPhase: resources
+      - path: ../../../tools/package/zstd.txt
+        buildPhase: resources
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:

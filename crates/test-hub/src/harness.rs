@@ -153,8 +153,7 @@ impl TestHub {
         self.registry.worker(&workspace.instance_id)
     }
 
-    /// Ensures `workspace_id`'s stand-in worker has connected through the real provider + `WorkerDial` path and returns
-    /// its live [`WorkerHandle`].
+    /// Connects the stand-in worker through its provider and returns its live [`WorkerHandle`].
     pub fn connected_worker(&self, workspace_id: &WorkspaceId) -> WorkerHandle {
         let handle = self.worker(workspace_id);
         runtime::block_on(self.hub.ensure_workspace_worker(workspace_id)).unwrap();

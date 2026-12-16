@@ -11,10 +11,10 @@ use tokio::time::Instant;
 use tracing::{info, warn};
 
 use super::Hub;
+use crate::incoming::Endpoint;
 use crate::remote::codes::Waiting;
 use crate::remote::{DeviceLink, Revoke};
 use crate::store::Store;
-use crate::worker_dial::Endpoint;
 
 fn unauthorized(message: &str) -> ApiError {
     ApiError::new(ErrorCode::Unauthorized, message)
@@ -28,7 +28,7 @@ impl Hub {
         match self.blocking(Store::has_paired_devices).await {
             Ok(false) => {}
             Ok(true) => {
-                if let Err(e) = self.dial.ensure_listening(Endpoint::Relayed).await {
+                if let Err(e) = self.incoming.ensure_listening(Endpoint::Relayed).await {
                     warn!(
                         name: "device.not_listening",
                         error = %e,
