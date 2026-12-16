@@ -1,6 +1,6 @@
 # Every client dials its hub over iroh, and the hub admits it by its key
 
-**Status:** Decided, and built. The hub's socket and named pipe went on 2026-12-05, as the owner decided, so a client or hub from before the client endpoint can't reach the other.
+**Status:** Decided, and built. The hub's socket and named pipe went on 2026-12-05, as the owner decided, so a client or hub from before the client endpoint can't reach the other. Where each app keeps its key is in [`device-key-in-the-system-store.md`](device-key-in-the-system-store.md).
 **First recorded:** 2026-11-30.
 
 A client reaches a hub only over iroh, on the hub's machine or anywhere else, as a worker does. iroh's handshake makes both ends prove their key, so the hub knows which client dialed it before any stream opens. The hub admits a client whose key is on its list of clients, `authorized-clients`, and refuses any other in the handshake, on either of its endpoints. A key reaches the list in one of two ways:

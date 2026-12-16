@@ -12,6 +12,7 @@ use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, perfo
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::{self, AtTheTop, Side};
+use crate::warnings::separate_sentence;
 use crate::workspace_pane::WorkspacePane;
 use crate::{CloseSettings, OpenSettings, ToggleMenus};
 
@@ -91,6 +92,7 @@ impl AppView {
             Linking::Connecting if self.pane_to_draw().is_none() => {
                 look::nothing_to_show("Connecting…").into_any_element()
             }
+            Linking::Failed(ConnectionFailure::NoKey(detail)) if self.hub.remote.is_none() => without_a_key(detail, cx),
             Linking::Failed(ConnectionFailure::Local(reason)) => failed(reason, cx),
             Linking::Failed(failure) if self.pane_to_draw().is_none() => self.remote_failed(failure, cx),
             Linking::AcrossABreak(status) => {
@@ -210,6 +212,14 @@ pub(super) fn try_again(cx: &mut Context<AppView>) -> look::Button {
 fn failed(reason: &str, cx: &mut Context<AppView>) -> AnyElement {
     look::empty(look::EmptyKind::Failed, "Couldn't reach the hub")
         .says(reason.to_string())
+        .answer(try_again(cx))
+        .into_any_element()
+}
+
+/// This computer's hub, which the app can't reach without its key either, so there's no other hub to switch to.
+fn without_a_key(detail: &str, cx: &mut Context<AppView>) -> AnyElement {
+    look::empty(look::EmptyKind::Failed, "Can’t use this computer’s key")
+        .says(format!("{} The app needs it to connect to any hub.", separate_sentence(detail)))
         .answer(try_again(cx))
         .into_any_element()
 }

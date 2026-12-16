@@ -84,11 +84,9 @@ impl ConnectHub {
                 (None, Some(reading)) => reading.await,
                 (None, None) => unreachable!(),
             };
-            // The app's own key, which the hub lists: waited for from the credential store, and never read from a file.
             let paired = cx
                 .background_spawn(async move {
-                    let key =
-                        local_hub::paired_key().map_err(|e| client_core::ClientError::Unexpected(e.to_string()))?;
+                    let key = local_hub::paired_key()?;
                     client_dial::pair(&link, &key, Route::Any, &device)
                 })
                 .await;

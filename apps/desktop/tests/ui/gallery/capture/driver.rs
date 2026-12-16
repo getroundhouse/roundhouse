@@ -122,6 +122,7 @@ impl Driver {
             Step::AcrossABreak(older) => self.across_a_break(older()),
             Step::HubStopped => self.stop_the_hub(),
             Step::ServiceStopped => self.stop_the_service(),
+            Step::NoKey(detail) => self.without_a_key(detail),
             Step::About => self.cx.update(|cx| cx.dispatch_action(&desktop::About)),
             Step::OpenSettings => self.open_settings(),
             Step::Permissions(standings) => self.permissions(standings),

@@ -26,12 +26,12 @@ Give each kind a type that hides storage from callers. Share the type across app
 |---|---|
 | Settings (choices made in Settings) | Show changes immediately and report save failures |
 | Preferences (what the app remembers from use) | Save quietly. Forgetting which workspace was open costs little |
-| Paired hubs | Persist reliably. Forgetting a hub removes its secret |
-| Secrets | Encrypt the device key and pairing tokens for this device alone. The CLI keeps its key in a user-only file outside any hub's data directory |
+| Paired hubs | Persist reliably |
+| Secrets | Encrypt the device key for this device alone. The CLI keeps its key in a user-only file outside any hub's data directory |
 | Recordings | With consent, keep dictation, its context and the text sent. Write as the person speaks, restrict access to that user and never transmit it |
 | Downloads | Exclude from backups because they can be fetched again |
 
-*Unconfirmed:* the storage requirements, shared types and use of a trait. *Not built:* the secrets trait and a shared type for paired hubs. The desktop app keeps paired hubs and some preferences in settings. The iPhone app stores its hub separately.
+*Unconfirmed:* the storage requirements, shared types and use of a trait. *Not built:* a shared type for paired hubs. The desktop app keeps paired hubs and some preferences in settings. The iPhone app stores its hub separately.
 
 ## What's stored
 

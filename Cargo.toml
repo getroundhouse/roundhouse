@@ -21,6 +21,7 @@ members = [
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
+    "crates/device-key",
     "crates/connection-iroh",
     "crates/connection-rpc",
     "crates/hub-endpoint",
@@ -118,6 +119,7 @@ default-members = [
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
+    "crates/device-key",
     "crates/connection-iroh",
     "crates/connection-rpc",
     "crates/hub-endpoint",
@@ -214,6 +216,7 @@ agents-managed = { path = "crates/agents-managed" }
 providers = { path = "crates/providers" }
 client-dial = { path = "crates/client-dial" }
 client-endpoint = { path = "crates/client-endpoint" }
+device-key = { path = "crates/device-key" }
 connection-iroh = { path = "crates/connection-iroh" }
 connection-rpc = { path = "crates/connection-rpc" }
 hub-endpoint = { path = "crates/hub-endpoint" }
@@ -287,6 +290,12 @@ claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
 fastrand = "2.5.0"
+# The desktop app's key in the system's credential store, with the store each platform has.
+keyring-core = "1.1.0"
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+windows-native-keyring-store = { version = "1.1.0", default-features = false }
+# Pure Rust encryption of the secret on the bus, which reaches no system library.
+zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
 iroh = { version = "1.7.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
 iroh-relay = { version = "1.7.0", default-features = false }
@@ -409,7 +418,6 @@ rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"
 safetensors = { version = "0.8.0", default-features = false, features = ["alloc"] }
 # Whether two handles are the same file, on every platform.
 same-file = "1.0.6"
-security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
 sha1_smol = "1.0.1"

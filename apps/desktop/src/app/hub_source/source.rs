@@ -65,9 +65,7 @@ impl Stopped {
 
 /// Connects to a paired hub by this app's key.
 fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
-    // Waits for the credential store to give the key, since a key kept in a file would be one the hub never listed. One
-    // it refuses is for the person to fix, not for another try.
-    let key = local_hub::paired_key().map_err(|e| ClientError::NoKey(e.to_string()))?;
+    let key = local_hub::paired_key()?;
     client_dial::connect(hub, &key, Route::Any, "desktop")
 }
 

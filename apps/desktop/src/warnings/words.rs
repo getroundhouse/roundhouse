@@ -65,6 +65,11 @@ pub(crate) fn sentence(words: &str) -> String {
     if words.ends_with(['.', '!', '?', '…']) { words.to_string() } else { format!("{words}.") }
 }
 
+/// What another system said, as a separate sentence, however it began and ended.
+pub(crate) fn separate_sentence(said: &str) -> String {
+    capitalized(&sentence(said))
+}
+
 fn capitalized(words: &str) -> String {
     let mut letters = words.chars();
     letters.next().map_or_default(|first| first.to_uppercase().chain(letters).collect())

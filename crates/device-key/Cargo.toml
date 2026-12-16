@@ -1,0 +1,35 @@
+[package]
+name = "device-key"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+client-endpoint.workspace = true
+# The key in the system's credential store, through the store the keyring project maintains for each.
+keyring-core.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+# The data protection keychain, the only one a phone has.
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { workspace = true, features = ["protected"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store.workspace = true
+
+[target.'cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))'.dependencies]
+zbus-secret-service-keyring-store.workspace = true
+
+[dev-dependencies]
+# Where builds before this one kept the desktop app's key in a file.
+protocol.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

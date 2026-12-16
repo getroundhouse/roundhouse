@@ -31,8 +31,8 @@ pub enum ClientError {
     Disconnected,
     #[error("unexpected reply from the hub: {0}")]
     Unexpected(String),
-    /// This device's key, which a paired hub knows it by, couldn't be had, such as where the system's credential store
-    /// refuses it, so no hub could be dialed, and trying again won't change that.
+    /// This device's key, which every hub knows it by, couldn't be had, such as where the system's credential store is
+    /// locked or isn't running, so no hub can be dialed until a person fixes that.
     #[error("this device's key can't be had: {0}")]
     NoKey(String),
 }
