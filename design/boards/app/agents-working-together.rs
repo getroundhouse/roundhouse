@@ -45,8 +45,7 @@ fn calls(width: u16) -> Part {
                 "start-workspace",
                 transcript::call_line("start-workspace", Lucide::AppWindow, "Started")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::SettingUp, Work::NoPr))
-                    .summary("Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else.")
-                    .action(transcript::open_button("open-workspace")),
+                    .summary("Move the JSON parser to the new error type. You own crates/parsers/json, and nothing else."),
             )]),
         ),
         labelled(
@@ -55,8 +54,7 @@ fn calls(width: u16) -> Part {
                 "start-chat",
                 transcript::call_line("start-chat", Lucide::MessagesSquare, "Started")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr))
-                    .summary("Codex · Review what changed in the four parsers, and send what you find to their chats.")
-                    .action(transcript::open_button("open-chat")),
+                    .summary("Codex · Review what changed in the four parsers, and send what you find to their chats."),
             )]),
         ),
         labelled(
@@ -65,26 +63,21 @@ fn calls(width: u16) -> Part {
                 "message",
                 transcript::call_line("message", Lucide::MessagesSquare, "Message")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the TOML parser").doing(Signal::Failed, Work::NoPr))
-                    .summary("Keep the old error's name as an alias until the CLI moves too.")
-                    .action(transcript::open_button("open-message")),
+                    .summary("Keep the old error's name as an alias until the CLI moves too."),
             )]),
         ),
         labelled(
             "Following a chat",
             chat(width).of([frame(
                 "follow-on",
-                transcript::call_line("follow-on", Lucide::Bell, "Following")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-follow-on")),
+                transcript::call_line("follow-on", Lucide::Bell, "Following").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Working, Work::NoPr)),
             )]),
         ),
         labelled(
             "Cancelling it",
             chat(width).of([frame(
                 "unfollow",
-                transcript::call_line("unfollow", Lucide::BellOff, "Stopped following")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .action(transcript::open_button("open-unfollow")),
+                transcript::call_line("unfollow", Lucide::BellOff, "Stopped following").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
             )]),
         ),
         labelled(
@@ -93,26 +86,21 @@ fn calls(width: u16) -> Part {
                 "answer",
                 transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
-                    .summary("Chose Split it in two")
-                    .action(transcript::open_button("open-answer")),
+                    .summary("Chose Split it in two"),
             )]),
         ),
         labelled(
             "Stopping a chat's turn",
             chat(width).of([frame(
                 "stop",
-                transcript::call_line("stop", Lucide::MessagesSquare, "Stopped")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .action(transcript::open_button("open-stopped")),
+                transcript::call_line("stop", Lucide::MessagesSquare, "Stopped").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
             )]),
         ),
         labelled(
             "Closing a chat, which stops its agent",
             chat(width).of([frame(
                 "close",
-                transcript::call_line("close", Lucide::MessagesSquare, "Closed")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .action(transcript::open_button("open-closed")),
+                transcript::call_line("close", Lucide::MessagesSquare, "Closed").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
             )]),
         ),
         labelled(
@@ -131,18 +119,14 @@ fn changes(width: u16) -> Part {
             "Renaming a workspace",
             chat(width).of([frame(
                 "rename-workspace",
-                transcript::call_line("rename-workspace", Lucide::AppWindow, "Renamed")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser errors").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-renamed-workspace")),
+                transcript::call_line("rename-workspace", Lucide::AppWindow, "Renamed").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser errors").doing(Signal::Working, Work::NoPr)),
             )]),
         ),
         labelled(
             "Renaming a chat",
             chat(width).of([frame(
                 "rename-chat",
-                transcript::call_line("rename-chat", Lucide::MessagesSquare, "Renamed")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .action(transcript::open_button("open-renamed-chat")),
+                transcript::call_line("rename-chat", Lucide::MessagesSquare, "Renamed").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
             )]),
         ),
         labelled(
@@ -151,26 +135,21 @@ fn changes(width: u16) -> Part {
                 "change-chat",
                 transcript::call_line("change-chat", Lucide::MessagesSquare, "Changed")
                     .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .summary("gpt-5.5 · high · plan")
-                    .action(transcript::open_button("open-changed-chat")),
+                    .summary("gpt-5.5 · high · plan"),
             )]),
         ),
         labelled(
             "Reopening a chat",
             chat(width).of([frame(
                 "reopen-chat",
-                transcript::call_line("reopen-chat", Lucide::MessagesSquare, "Reopened")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .action(transcript::open_button("open-reopened-chat")),
+                transcript::call_line("reopen-chat", Lucide::MessagesSquare, "Reopened").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
             )]),
         ),
         labelled(
             "Restoring a workspace while setup runs",
             chat(width).of([frame(
                 "restore-workspace",
-                transcript::call_line("restore-workspace", Lucide::AppWindow, "Restored")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser errors").doing(Signal::SettingUp, Work::NoPr))
-                    .action(transcript::open_button("open-restored-workspace")),
+                transcript::call_line("restore-workspace", Lucide::AppWindow, "Restored").chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser errors").doing(Signal::SettingUp, Work::NoPr)),
             )]),
         ),
     ])
@@ -214,76 +193,78 @@ fn prompts_with_who_inside_outlined(width: u16) -> Part {
     )
 }
 
+fn news(id: &'static str, chat: &'static str, signal: Signal, work: Work, verb: &'static str, detail: Option<&'static str>) -> Part {
+    frame(
+        id,
+        transcript::on_boards::incoming(Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, chat).doing(signal, work)), verb, None, detail),
+    )
+}
+
 // What the hub tells a chat giving direction, `width` wide, each as a line built from what the hub records, as O5
 // decided.
 fn what_the_hub_tells(width: u16) -> Part {
     cases().id("hub-lines").of([
         labelled(
             "When a turn ends",
-            chat(width).of([frame(
-                "finished",
-                transcript::call_line("finished", Lucide::MessagesSquare, "Turn ended")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Idle, Work::Open))
-                    .action(transcript::open_button("open-finished")),
-            )]),
+            chat(width).of([news("finished", "Move the JSON parser", Signal::Idle, Work::Open, "finished its turn", None)]),
         ),
         labelled(
             "When a turn ends with work still running",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "turn-background",
-                transcript::call_line("turn-background", Lucide::MessagesSquare, "Turn ended")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the JSON parser").doing(Signal::Working, Work::Open))
-                    .summary("2 commands still running")
-                    .action(transcript::open_button("open-background")),
+                "Move the JSON parser",
+                Signal::Working,
+                Work::Open,
+                "finished its turn",
+                Some("2 commands still running"),
             )]),
         ),
         labelled(
             "As one asks a question",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "asked",
-                transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
-                    .summary("Should the YAML parser's errors stay one type, or split in two?")
-                    .action(transcript::open_button("open-asked")),
+                "Move the YAML parser",
+                Signal::Idle,
+                Work::NoPr,
+                "asked",
+                Some("Should the YAML parser's errors stay one type, or split in two?"),
             )]),
         ),
         labelled(
             "As one makes a proposal",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "proposed",
-                transcript::call_line("proposed", Lucide::MessagesSquare, "Proposed")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
-                    .summary("Splitting the YAML parser's errors")
-                    .action(transcript::open_button("open-proposed")),
+                "Move the YAML parser",
+                Signal::Idle,
+                Work::NoPr,
+                "proposed",
+                Some("Splitting the YAML parser's errors"),
             )]),
         ),
         labelled(
             "As one fails",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "failed",
-                transcript::call_line("failed", Lucide::MessagesSquare, "Failed")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the TOML parser").doing(Signal::Failed, Work::NoPr))
-                    .summary("The agent exited before its turn ended.")
-                    .action(transcript::open_button("open-failed")),
+                "Move the TOML parser",
+                Signal::Failed,
+                Work::NoPr,
+                "failed",
+                Some("The agent exited before its turn ended."),
             )]),
         ),
         labelled(
             "When the chat closes",
-            chat(width).of([frame(
-                "chat-closed",
-                transcript::call_line("chat-closed", Lucide::BellOff, "Stopped following")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .set_apart("chat closed")
-                    .action(transcript::open_button("open-closed-chat")),
-            )]),
+            chat(width).of([news("chat-closed", "Review the parsers", Signal::Idle, Work::NoPr, "closed", Some("Stopped following"))]),
         ),
         labelled(
             "When its workspace is archived",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "workspace-archived",
-                transcript::call_line("workspace-archived", Lucide::BellOff, "Stopped following")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .set_apart("workspace archived"),
+                "Review the parsers",
+                Signal::Idle,
+                Work::NoPr,
+                "can no longer be followed",
+                Some("Workspace archived"),
             )]),
         ),
     ])
@@ -292,20 +273,20 @@ fn what_the_hub_tells(width: u16) -> Part {
 // A chat giving direction, `width` wide, as another chat's question comes, and its agent answers it.
 fn answering_a_question(width: u16) -> Part {
     chat(width).id("round-trip").of([
-        frame(
+        news(
             "asked",
-            transcript::call_line("asked", Lucide::MessagesSquare, "Asked")
-                .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
-                .summary("Should the YAML parser's errors stay one type, or split in two?")
-                .action(transcript::open_button("open-asked")),
+            "Move the YAML parser",
+            Signal::Idle,
+            Work::NoPr,
+            "asked",
+            Some("Should the YAML parser's errors stay one type, or split in two?"),
         ),
         reply("Split in two, so a file that can't be read isn't taken for one that can't be parsed."),
         frame(
             "answer",
             transcript::call_line("answer", Lucide::MessagesSquare, "Answered")
                 .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Working, Work::NoPr))
-                .summary("Split in two")
-                .action(transcript::open_button("open-answer")),
+                .summary("Split in two"),
         ),
     ])
 }
@@ -313,10 +294,9 @@ fn answering_a_question(width: u16) -> Part {
 fn proposal_reply(width: u16, id: &'static str, verb: &'static str, proposal: &'static str, summary: &'static str) -> Part {
     chat(width).of([frame(
         id,
-        transcript::call_line(id, Lucide::Split, verb)
+        transcript::call_line(id, Lucide::Reply, verb)
             .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, proposal))
-            .note(summary)
-            .action(transcript::open_button("open")),
+            .note(summary),
     )])
 }
 
@@ -342,7 +322,19 @@ fn answering_a_proposal(width: u16) -> Part {
     ])
 }
 
-// A chat receiving direction names the chat that answered after the answer, as O6 decided.
+fn received(id: &'static str, chat: &'static str, verb: &'static str, title: &'static str, detail: &'static str) -> Part {
+    frame(
+        id,
+        transcript::on_boards::incoming(
+            Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, chat).doing(Signal::Working, Work::NoPr)),
+            verb,
+            Some(look::chip(ChipKind::Proposal, ChipSize::Regular, title)),
+            Some(detail),
+        ),
+    )
+}
+
+// A reply to a proposal arrives as its own update. An answer to a question stays on the question’s line.
 fn answered_by_words(width: u16) -> Part {
     cases().id("answered-by").of([
         labelled(
@@ -358,52 +350,20 @@ fn answered_by_words(width: u16) -> Part {
         ),
         labelled(
             "A proposal it made",
-            chat(width).of([frame(
-                "its-proposal",
-                transcript::call_line("its-proposal", Lucide::Split, "Answered")
-                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
-                    .note("Chose A, Split in two")
-                    .set_apart("by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-proposal")),
-            )]),
+            chat(width).of([received("its-proposal", "Move the parsers", "answered", "Splitting the errors", "A · Split in two")]),
         ),
         labelled(
             "A proposal it made, answered with a note",
-            chat(width).of([frame(
-                "its-proposal-noted",
-                transcript::call_line("its-proposal-noted", Lucide::Split, "Answered")
-                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Splitting the errors"))
-                    .note("Chose A, Split in two · with a note")
-                    .set_apart("by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-proposal-noted")),
-            )]),
+            chat(width).of([received("its-proposal-noted", "Move the parsers", "answered", "Splitting the errors", "A · Split in two · with a note")]),
         ),
         labelled(
             "Another chat answered two questions and left a note",
-            chat(width).of([frame(
-                "its-proposal-part",
-                transcript::call_line("its-proposal-part", Lucide::Split, "Answered")
-                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Build reports"))
-                    .note("2 of 3 questions · with a note")
-                    .set_apart("by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Release planning").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-proposal-part")),
-            )]),
+            chat(width).of([received("its-proposal-part", "Release planning", "answered", "Build reports", "2 of 3 questions · with a note")]),
         )
         .id("partial-answer"),
         labelled(
             "Another chat sent just a note",
-            chat(width).of([frame(
-                "its-proposal-note",
-                transcript::call_line("its-proposal-note", Lucide::Split, "Replied")
-                    .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Build reports"))
-                    .note("Note only")
-                    .set_apart("by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Release planning").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-proposal-note")),
-            )]),
+            chat(width).of([received("its-proposal-note", "Release planning", "replied to", "Build reports", "Note only")]),
         )
         .id("just-a-note"),
     ])
@@ -421,58 +381,62 @@ fn followed_chat_on_a_phone(_: Combination, _: Width) -> Part {
     followed_chat(362)
 }
 
-// What the hub tells a chat as one it follows waits for you, `width` wide, each line titled Waiting for you, with what
-// for after the chat's chip, as O12 decided.
+// A chat that needs the person’s attention, with the reason after its name.
 fn waiting_for_you(width: u16) -> Part {
     cases().id("waiting").of([
         labelled(
             "For its plan to be approved",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "plan",
-                transcript::call_line("plan", Lucide::MessagesSquare, "Waiting for you")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the YAML parser").doing(Signal::Idle, Work::NoPr))
-                    .summary("to approve its plan, Split the YAML parser's errors in two")
-                    .action(transcript::open_button("open-plan")),
+                "Move the YAML parser",
+                Signal::Idle,
+                Work::NoPr,
+                "is waiting for you",
+                Some("to approve its plan, Split the YAML parser's errors in two"),
             )]),
         ),
         labelled(
             "To run a command",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "command",
-                transcript::call_line("command", Lucide::MessagesSquare, "Waiting for you")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Release the parsers").doing(Signal::Idle, Work::Open))
-                    .summary("to run cargo publish -p parsers --dry-run")
-                    .action(transcript::open_button("open-command")),
+                "Release the parsers",
+                Signal::Idle,
+                Work::Open,
+                "is waiting for you",
+                Some("to run cargo publish -p parsers --dry-run"),
             )]),
         ),
         labelled(
             "To reach the network",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "network",
-                transcript::call_line("network", Lucide::MessagesSquare, "Waiting for you")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Update the lockfile").doing(Signal::Idle, Work::NoPr))
-                    .summary("to let it reach crates.io")
-                    .action(transcript::open_button("open-network")),
+                "Update the lockfile",
+                Signal::Idle,
+                Work::NoPr,
+                "is waiting for you",
+                Some("to let it reach crates.io"),
             )]),
         ),
         labelled(
             "To reach a file",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "file",
-                transcript::call_line("file", Lucide::MessagesSquare, "Waiting for you")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Update the lockfile").doing(Signal::Idle, Work::NoPr))
-                    .summary("to let it write to ~/.cargo/config.toml")
-                    .action(transcript::open_button("open-file")),
+                "Update the lockfile",
+                Signal::Idle,
+                Work::NoPr,
+                "is waiting for you",
+                Some("to let it write to ~/.cargo/config.toml"),
             )]),
         ),
         labelled(
             "To answer a tool server",
-            chat(width).of([frame(
+            chat(width).of([news(
                 "server",
-                transcript::call_line("server", Lucide::MessagesSquare, "Waiting for you")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "File the parser bugs").doing(Signal::Idle, Work::NoPr))
-                    .summary("to answer Linear: Which team should the issues go in?")
-                    .action(transcript::open_button("open-server")),
+                "File the parser bugs",
+                Signal::Idle,
+                Work::NoPr,
+                "is waiting for you",
+                Some("to answer Linear: Which team should the issues go in?"),
             )]),
         ),
     ])
@@ -489,21 +453,24 @@ fn stopped(width: u16) -> Part {
             "Stopped by you",
             chat(width).of([frame(
                 "by-you",
-                transcript::call_line("by-you", Lucide::MessagesSquare, "Stopped")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .set_apart("by you")
-                    .action(transcript::open_button("open-by-you")),
+                transcript::on_boards::incoming(
+                    None,
+                    "You stopped",
+                    Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
+                    None,
+                ),
             )]),
         ),
         labelled(
             "Stopped by another chat's agent",
             chat(width).of([frame(
                 "by-a-chat",
-                transcript::call_line("by-a-chat", Lucide::MessagesSquare, "Stopped")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr))
-                    .set_apart("by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr))
-                    .action(transcript::open_button("open-by-a-chat")),
+                transcript::on_boards::incoming(
+                    Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr)),
+                    "stopped",
+                    Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Review the parsers").doing(Signal::Idle, Work::NoPr)),
+                    None,
+                ),
             )]),
         ),
     ])
@@ -643,21 +610,17 @@ pub fn agents_working_together() -> Board {
                     .of([and_on_a_phone(changes(776), phone(changes_on_a_phone))]),
                     explained(
                         "On a phone, a line keeps to its column",
-                        "Its Open is only its arrow and its chip gives way, as O7 decided, and what follows what it names goes on the rows under it, as O8 decided.",
+                        "The name opens the chat or workspace. It shortens to fit and what follows it goes on the rows below.",
                     ),
                     explained(
                         "The hub tells it how a chat it follows goes",
-                        "Only a chat following another hears about it. Each line names the chat and says what happened. A turn can end with work still running. Open the chat to read the reply.",
+                        "Each update starts with the chat’s chip and has a line in the margin. A turn can end with work still running. Open the chat from its chip to read the reply.",
                     )
                     .of([and_on_a_phone(what_the_hub_tells(776), phone(what_the_hub_tells_on_a_phone))]),
-                    explained(
-                        "It answers a question with a call",
-                        "The hub tells of the question, and the answer is a call, as O2, O4 and O5 decided.",
-                    )
-                    .of([and_on_a_phone(reuse("answering", answering_a_question(776)), phone(answering_on_a_phone))]),
+                    explained("It answers a question with a call", "The question arrives as an update. The answer is a call.").of([and_on_a_phone(reuse("answering", answering_a_question(776)), phone(answering_on_a_phone))]),
                     explained(
                         "It replies to a proposal",
-                        "Answered includes choices and written answers. Replied means the agent sent just a note. Open shows the answers with their questions and the note separately.",
+                        "Answered includes choices and written answers. Replied means the agent sent just a note. The proposal title opens the answers with their questions and the note separately.",
                     )
                     .of([and_on_a_phone(answering_a_proposal(776), phone(answering_a_proposal_on_a_phone))]),
                 ]),
@@ -670,12 +633,12 @@ pub fn agents_working_together() -> Board {
                 .of([and_on_a_phone(followed_chat(776), phone(followed_chat_on_a_phone))]),
                 explained(
                     "A chat it follows, waiting for you",
-                    "The chat's chip, then what for, in the plan card's words: approving its plan, which only you can do for now, as #3670 says, or letting it run a command, reach the network or a file, or answer a tool server. Each opens the chat. As O12 decided, and #3677 adds it.",
+                    "The chat’s name opens that chat. The rest of the line says what it needs you to approve.",
                 )
                 .of([and_on_a_phone(waiting_for_you(776), phone(waiting_for_you_on_a_phone))]),
                 explained(
                     "A chat it follows, stopped",
-                    "Then who stopped it, after a dot: you, or the chat whose agent did. The agent is told which, since you stepping in means something else. A turn that finished or failed has O5's line. As in O6's lines, and #3677 adds it.",
+                    "The update names who stopped the turn and the chat whose turn stopped. Each chat name opens that chat.",
                 )
                 .of([and_on_a_phone(stopped(776), phone(stopped_on_a_phone))]),
             ])]),
@@ -689,7 +652,7 @@ pub fn agents_working_together() -> Board {
                     .of([and_on_a_phone(prompts_with_who_inside_outlined(776), phone(prompts_on_a_phone))]),
                     explained(
                         "An answer from another chat says who gave it",
-                        "A question it asked or a proposal it made ends with who answered, after a dot, as O6 decided.",
+                        "A question names the answering chat after the answer. A reply to a proposal starts with the answering chat. The two chips open the chat and the proposal separately.",
                     )
                     .of([and_on_a_phone(answered_by_words(776), phone(answered_on_a_phone))]),
                 ]),
