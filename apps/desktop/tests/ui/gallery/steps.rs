@@ -82,6 +82,8 @@ pub(crate) enum Step {
     StallDictationDownload,
     /// All of a made-up model is here, so dictation is ready at once.
     DictationModelHere,
+    /// The first microphone is the system default.
+    Microphones(&'static [&'static str]),
     /// Turns Keep recordings on, with recordings kept that take this many bytes.
     KeepRecordings {
         taking_bytes: u64,

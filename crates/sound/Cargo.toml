@@ -12,6 +12,7 @@ now-playing.workspace = true
 parking_lot.workspace = true
 thiserror.workspace = true
 cpal.workspace = true
+serde.workspace = true
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 block2.workspace = true
@@ -19,7 +20,7 @@ objc2.workspace = true
 objc2-av-foundation.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-core-audio.workspace = true
+objc2-core-audio = { workspace = true, features = ["block2", "dispatch2"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [

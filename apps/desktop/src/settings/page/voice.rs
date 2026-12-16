@@ -5,7 +5,8 @@ use gpui_kit::assets::IconName as Lucide;
 use super::{Body, Page, PageId};
 
 pub(super) fn page() -> Page {
-    let mut settings = vec![super::dictation_row::setting(), super::dictation_row::language()];
+    let mut settings =
+        vec![super::dictation_row::setting(), super::dictation_row::microphone(), super::dictation_row::language()];
     if dictation_ui::REACHES_OTHER_APPS {
         settings.push(super::dictation_row::elsewhere());
     }

@@ -8,7 +8,7 @@ pub(super) fn select(id: &'static str, label: impl Into<SharedString>) -> look::
     look::button(id, look::ButtonKind::Outlined, look::ControlSize::Regular, label)
 }
 
-pub(super) fn row(setting: &Setting, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyElement {
     let control = match &setting.control {
         Control::Switch { is_on, set } => {
             // One that can't be read or changed just now shows off and can't be flipped.
@@ -29,6 +29,7 @@ pub(super) fn row(setting: &Setting, window: &Window, cx: &App) -> AnyElement {
                 .menu(Anchor::TopRight, move |popup, window, cx| menu(popup, window, cx))
                 .into_any_element()
         }
+        Control::Microphone => return super::dictation_row::microphone_row(setting, window, cx),
         Control::Permission(permission) => super::permission_row::control(*permission, window, cx),
     };
     let status = setting.status_box.as_ref().and_then(|of| of(cx)).map(|status| status.draw(window, cx));

@@ -50,6 +50,9 @@ pub(crate) struct Settings {
     /// Asks first until the person chooses, since turning it on downloads a model of a gigabyte or so.
     #[serde(default)]
     pub(crate) dictation: Choice,
+    /// A named input stays selected while disconnected. None follows the system at recording time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) dictation_microphone: Option<sound::MicrophoneChoice>,
     /// The language what's dictated is heard in. Auto unless chosen, since the model hears any of its languages under
     /// Auto, and a wrong one far worse.
     #[serde(default)]
@@ -91,6 +94,7 @@ impl Default for Settings {
             play_sound: on(),
             sound: Sound::default(),
             dictation: Choice::default(),
+            dictation_microphone: None,
             dictation_language: dictation::Language::default(),
             dictate_elsewhere: false,
             mute_while_dictating: false,

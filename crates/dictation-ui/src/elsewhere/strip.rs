@@ -89,6 +89,11 @@ impl Strip {
         cx.notify();
     }
 
+    pub(crate) fn disconnected(&mut self, cx: &mut Context<Self>) {
+        self.line.update(cx, FineLine::hide);
+        self.show("Choose a mic in Roundhouse Settings › Voice".into(), cx);
+    }
+
     pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
         self.line.update(cx, FineLine::settle);
     }

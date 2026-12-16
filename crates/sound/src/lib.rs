@@ -4,15 +4,20 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod changes;
+#[cfg(target_os = "macos")]
+mod core_audio;
 mod media;
 mod microphone;
 mod muting;
 mod permission;
+mod playback;
 mod quieting;
 mod resample;
 mod speakers;
 
-pub use microphone::{InputDevice, Microphone, MicrophoneError, ask_for_microphone, microphone_permission};
+pub use microphone::{
+    InputDevice, Microphone, MicrophoneChoice, MicrophoneError, Microphones, ask_for_microphone, microphone_permission,
+};
 pub use permission::Permission;
 pub use quieting::{Quieted, Quieting, restored};
 pub use resample::Resampler;

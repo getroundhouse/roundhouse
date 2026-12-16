@@ -41,7 +41,7 @@ enum MobileData {
 /// Call once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
     let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron")));
-    begin(model, AudioIn::Microphone, network, cx);
+    begin(model, AudioIn::Microphone(None), network, cx);
 }
 
 fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) {
@@ -75,7 +75,7 @@ fn source() -> dictation_ui::Source {
     dictation_ui::Source {
         ready: |cx| dictating(cx).model.is_ready(),
         record,
-        uses_microphone: |cx| dictating(cx).audio == AudioIn::Microphone,
+        uses_microphone: |cx| matches!(dictating(cx).audio, AudioIn::Microphone(_)),
         quiets: |_, _| false,
         keep: |_, _| {},
         sent: |_, _| {},
@@ -84,7 +84,7 @@ fn source() -> dictation_ui::Source {
 
 fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> {
     let dictation_model::Dictating { model, audio, .. } = dictating(cx);
-    let (recording, updates) = model.record(*audio, hints, settings::get(cx).dictation_language)?;
+    let (recording, updates) = model.record(audio.clone(), hints, settings::get(cx).dictation_language)?;
     Some(dictation_ui::Listening { recording, updates, taken: None })
 }
 

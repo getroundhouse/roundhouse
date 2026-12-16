@@ -21,4 +21,6 @@ pub use system::{accessibility, ask_for_accessibility};
 pub use underway::dictate_elsewhere;
 pub(crate) use underway::end;
 #[cfg(any(test, feature = "testing"))]
+pub use underway::microphone_disconnected_elsewhere;
+#[cfg(any(test, feature = "testing"))]
 pub(crate) use underway::recording;

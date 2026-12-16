@@ -16,6 +16,7 @@ mod keeping;
 mod key;
 mod language;
 mod logged;
+mod microphone;
 mod proposals;
 mod queue;
 mod quieting;

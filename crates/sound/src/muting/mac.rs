@@ -1,23 +1,20 @@
-//! Each call waits on `coreaudiod`, another process, so only the thread in `holding` makes them.
-
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 
 use objc2_core_audio::{
-    AudioObjectGetPropertyData, AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertySelector,
-    AudioObjectSetPropertyData, kAudioDevicePropertyMute, kAudioHardwarePropertyDefaultOutputDevice,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput,
-    kAudioObjectSystemObject, kAudioObjectUnknown,
+    AudioObjectID, AudioObjectPropertyAddress, AudioObjectSetPropertyData, kAudioDevicePropertyMute,
+    kAudioObjectPropertyScopeOutput,
 };
+
+use crate::core_audio::{address, default_output, read_u32};
 
 pub(super) type Muted = AudioObjectID;
 
 /// `None` where nothing was muted, so nothing is to be unmuted: there's no output device, it's muted already, or it
 /// can't be muted, as a display's speakers often can't.
 pub(super) fn mute_default() -> Option<Muted> {
-    let system = AudioObjectID::try_from(kAudioObjectSystemObject).ok()?;
-    let device = read(system, address(kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal))?;
-    if device == kAudioObjectUnknown || read(device, mute())? != 0 {
+    let device = default_output()?;
+    if read_u32(device, mute())? != 0 {
         return None;
     }
     set_muted(device, true).then_some(device)
@@ -33,29 +30,6 @@ pub(super) fn unmute(device: Muted) {
 /// A `u32` that's 0 or 1, on the device as a whole rather than one of its channels.
 fn mute() -> AudioObjectPropertyAddress {
     address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput)
-}
-
-fn address(selector: AudioObjectPropertySelector, scope: u32) -> AudioObjectPropertyAddress {
-    AudioObjectPropertyAddress { mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain }
-}
-
-/// `None` when it has no such property, or gives something else.
-fn read(object: AudioObjectID, address: AudioObjectPropertyAddress) -> Option<u32> {
-    let mut value = 0_u32;
-    let mut size = SIZE;
-    // SAFETY: `value` is as big as `size` says, and Core Audio writes no more than that into it, and the address and
-    // the size are read and written only during the call.
-    let status = unsafe {
-        AudioObjectGetPropertyData(
-            object,
-            NonNull::from(&address),
-            0,
-            ptr::null(),
-            NonNull::from(&mut size),
-            NonNull::from(&mut value).cast::<c_void>(),
-        )
-    };
-    (status == 0 && size == SIZE).then_some(value)
 }
 
 fn set_muted(device: AudioObjectID, muted: bool) -> bool {

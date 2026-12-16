@@ -34,12 +34,15 @@ pub(crate) struct Dictating {
     pub(crate) live: String,
     pub(crate) stopping: bool,
     logged: Logged,
+    quiet: Vec<Quieting>,
+    keep: Option<Box<Keeping>>,
 }
 
 pub(crate) enum Heard {
+    Keep(Box<Keeping>),
     Final(String),
     Nothing,
-    Failed(String),
+    Failed(DictationError),
 }
 
 pub(crate) enum Refused {
@@ -69,35 +72,47 @@ impl Dictating {
     pub(crate) fn begin(recorded: Recorded, place: Place, cx: &mut App) -> (Self, flume::Receiver<Update>) {
         let Recorded { listening: source::Listening { recording, updates, taken }, about } = recorded;
         let mut logged = Logged::start(place, about.hints.words().len());
-        if let Some(taken) = taken {
+        let keep = taken.map(|taken| {
             let (id, said) = logged.keep();
-            source::keep(Keeping { id, place, about, taken, said }, cx);
+            Box::new(Keeping { id, place, about, taken, said })
+        });
+        let quiet = Quieting::ALL.into_iter().filter(|how| source::quiets(*how, cx)).collect();
+        let mut this = Self { recording, live: String::new(), stopping: false, logged, quiet, keep };
+        // A missing choice must neither interrupt playback nor leave an empty saved recording.
+        if !this.recording.has_chosen_microphone()
+            && let Some(kept) = this.opened()
+        {
+            source::keep(*kept, cx);
         }
-        // Only now, rather than as it starts to listen, so a press let go of before it dictates doesn't cut what's
-        // playing.
-        for how in Quieting::ALL.into_iter().filter(|how| source::quiets(*how, cx)) {
-            recording.quiet(how);
-        }
-        (Self { recording, live: String::new(), stopping: false, logged }, updates)
+        (this, updates)
     }
 
-    pub(crate) fn heard(&mut self, first: Update, more: &flume::Receiver<Update>, reach: Reach) -> Option<Heard> {
+    fn opened(&mut self) -> Option<Box<Keeping>> {
+        for how in self.quiet.drain(..) {
+            self.recording.quiet(how);
+        }
+        self.keep.take()
+    }
+
+    pub(crate) fn heard(&mut self, first: Update, more: &flume::Receiver<Update>) -> Option<Heard> {
         match latest(first, more, &self.logged) {
-            Update::Opened(device) => self.logged.opened(&device),
+            Update::Opened(device) => {
+                self.logged.opened(&device);
+                self.opened().map(Heard::Keep)
+            }
             Update::Transcript { final_text, live } => {
                 self.live = live;
-                return final_text.map(Heard::Final);
+                final_text.map(Heard::Final)
             }
             Update::Ended(ending) => {
                 self.logged.ended(ending);
-                return (ending == Ending::NothingHeard).then_some(Heard::Nothing);
+                (ending == Ending::NothingHeard).then_some(Heard::Nothing)
             }
             Update::Failed(error) => {
                 self.logged.failed(&error);
-                return Some(Heard::Failed(failure(&error, reach)));
+                Some(Heard::Failed(error))
             }
         }
-        None
     }
 
     /// Keeps what was heard for the last words. Returns whether it stopped now, rather than already.
@@ -120,11 +135,14 @@ impl Dictating {
     }
 }
 
-fn failure(error: &DictationError, reach: Reach) -> String {
+pub(crate) fn failure(error: &DictationError, reach: Reach) -> String {
     match error {
         DictationError::Microphone(MicrophoneError::Denied) => allow_the_microphone(reach).to_string(),
         DictationError::Microphone(MicrophoneError::NotAsked) => {
             "Dictate again, and allow Roundhouse to use the microphone when asked.".to_string()
+        }
+        DictationError::Microphone(MicrophoneError::Disconnected(name)) => {
+            format!("{name} is disconnected. Reconnect it or choose another microphone in Settings › Voice.")
         }
         DictationError::Microphone(MicrophoneError::Missing) => "There's no microphone to dictate with.".to_string(),
         DictationError::Microphone(MicrophoneError::Failed(_) | MicrophoneError::Interrupted)

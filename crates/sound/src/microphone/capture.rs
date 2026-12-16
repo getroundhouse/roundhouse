@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use cpal::traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _};
+use cpal::traits::{DeviceTrait as _, StreamTrait as _};
 use cpal::{ErrorKind, SampleFormat};
 use parking_lot::Mutex;
 
 use super::session::Session;
-use super::{InputDevice, MicrophoneError, microphone_permission};
+use super::{InputDevice, MicrophoneChoice, MicrophoneError, choice, microphone_permission};
 use crate::Permission;
 use crate::resample::Resampler;
 
@@ -21,6 +21,7 @@ impl Microphone {
     /// device stops working, such as when it's unplugged, or the system takes it for a call.
     pub fn open(
         rate: u32,
+        choice: Option<MicrophoneChoice>,
         mut heard: impl FnMut(Vec<f32>) + Send + 'static,
         failed: impl FnMut(MicrophoneError) + Send + 'static,
     ) -> Result<Self, MicrophoneError> {
@@ -33,16 +34,21 @@ impl Microphone {
         let failed = Arc::new(Mutex::new(failed));
         let taken = Arc::clone(&failed);
         let session = Session::start(move || (taken.lock())(MicrophoneError::Interrupted))?;
-        let device = cpal::default_host().default_input_device().ok_or(MicrophoneError::Missing)?;
+        let device = choice::device(choice.as_ref())?;
+        let failure = move |error: &cpal::Error| match (failure(error), &choice) {
+            (MicrophoneError::Missing, Some(input)) => MicrophoneError::Disconnected(input.name.clone()),
+            (error, _) => error,
+        };
         let config = device.default_input_config().map_err(|e| failure(&e))?;
         let mut resampler = Resampler::new(config.sample_rate(), config.channels(), rate);
         let name = device.description().ok().map(|description| description.name().to_string());
         let input = InputDevice { name, sample_rate: config.sample_rate(), channels: config.channels() };
+        let stream_failure = failure.clone();
         let on_error = move |e: cpal::Error| {
             // A few samples lost, and the stream carries on. Anything else ends it, a change of device included, since
             // the resampler is for this device's rate and channels.
             if e.kind() != ErrorKind::Xrun {
-                (failed.lock())(failure(&e));
+                (failed.lock())(stream_failure(&e));
             }
         };
         let format = config.sample_format();

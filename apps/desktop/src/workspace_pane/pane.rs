@@ -226,6 +226,7 @@ impl WorkspacePane {
 
     fn follow_settings(cx: &mut Context<Self>) -> Subscription {
         crate::settings::observe(cx, |this, cx| {
+            cx.notify();
             for transcript in this.every_transcript() {
                 transcript.update(cx, |t, cx| t.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx));
             }

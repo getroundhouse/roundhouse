@@ -1,5 +1,5 @@
-use client_ui::dictation_model::{Dictating, dictating};
-use dictation::{AudioIn, Copied};
+use client_ui::dictation_model::dictating;
+use dictation::{AudioIn, Copied, Language};
 use dictation_ui::{Keeping, Listening, Taken};
 use gpui_kit::App;
 
@@ -8,7 +8,7 @@ use super::readiness::ready;
 
 /// The system has to allow it first. Otherwise it hears audio a test gives it.
 fn hears_the_microphone(cx: &App) -> bool {
-    dictating(cx).audio == AudioIn::Microphone
+    matches!(dictating(cx).audio, AudioIn::Microphone(_))
 }
 
 fn quiets(how: sound::Quieting, cx: &App) -> bool {
@@ -22,14 +22,25 @@ pub(crate) fn source() -> dictation_ui::Source {
 /// Starts recording, or `None` until dictation is ready, with what's kept of it if the person chose to keep what they
 /// dictate.
 fn record(hints: dictation::Hints, cx: &App) -> Option<Listening> {
-    let Dictating { model, audio, .. } = dictating(cx);
-    let language = crate::settings::get(cx).dictation_language;
+    let model = &dictating(cx).model;
+    let (audio, language) = recording_settings(cx);
     if !keeping::keeps(cx) {
-        let (recording, updates) = model.record(*audio, hints, language)?;
+        let (recording, updates) = model.record(audio, hints, language)?;
         return Some(Listening { recording, updates, taken: None });
     }
-    let Copied { recording, updates, audio } = model.record_copying(*audio, hints, language)?;
+    let Copied { recording, updates, audio } = model.record_copying(audio, hints, language)?;
     Some(Listening { recording, updates, taken: Some(Taken { audio, language }) })
+}
+
+fn recording_settings(cx: &App) -> (AudioIn, Language) {
+    let settings = crate::settings::get(cx);
+    let microphone = settings.dictation_microphone;
+    let language = settings.dictation_language;
+    #[cfg(any(test, feature = "testing"))]
+    if !hears_the_microphone(cx) {
+        return (super::inputs::fed(microphone, cx), language);
+    }
+    (AudioIn::Microphone(microphone), language)
 }
 
 fn keep(kept: Keeping, cx: &mut App) {

@@ -86,7 +86,7 @@ impl Dictation {
     ) -> (Recording, flume::Receiver<Update>) {
         let (updates, read) = flume::unbounded();
         let cancelled = Cancelled::default();
-        let recording = Recording::new(input.clone(), audio, cancelled.clone());
+        let recording = Recording::new(input.clone(), audio.clone(), cancelled.clone());
         let asked = Asked { audio, hints, language, input, updates, cancelled };
         if let Err(flume::SendError(Request::Record(asked))) = self.requests.send(Request::Record(asked)) {
             let _ = asked.updates.send(Update::Failed(DictationError::Engine(stopped())));
@@ -146,8 +146,8 @@ fn record(
     // This guard releases capture on an engine error as well. Stop and cancellation wake capture directly even
     // while this thread is blocked in the model.
     let _microphone = match audio {
-        AudioIn::Microphone => {
-            let (capture, device) = Capture::start(input.clone(), capture.clone())?;
+        AudioIn::Microphone(choice) => {
+            let (capture, device) = Capture::start(input.clone(), choice, capture.clone())?;
             if let Some(device) = device {
                 cancelled.send_unless_set(&updates, Update::Opened(device));
             }
@@ -155,6 +155,11 @@ fn record(
         }
         #[cfg(any(test, feature = "testing"))]
         AudioIn::Fed => None,
+        #[cfg(any(test, feature = "testing"))]
+        AudioIn::FedFrom(opened) => {
+            cancelled.send_unless_set(&updates, Update::Opened(opened?));
+            None
+        }
     };
     let engine = loaded(engine, load)?;
     if cancelled.is_set() {

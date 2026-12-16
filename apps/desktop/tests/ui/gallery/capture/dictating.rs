@@ -11,6 +11,14 @@ use super::Driver;
 use crate::support::made_up_model::{made_up, put};
 
 impl Driver {
+    pub(super) fn microphones(&mut self, names: &[&str]) {
+        let devices = sound::Microphones {
+            default_name: names.first().map(|name| (*name).to_string()),
+            inputs: names.iter().map(|&name| sound::MicrophoneChoice { id: name.into(), name: name.into() }).collect(),
+        };
+        self.cx.update(|cx| desktop::dictating::show_microphones(devices, cx));
+    }
+
     pub(super) fn dictate(&mut self, with: &DictateWith, said: &str, shows: &str) {
         let words: Vec<&str> = said.split(' ').collect();
         let engine = FakeEngine::new(&words);

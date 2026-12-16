@@ -38,7 +38,7 @@ fn start_with(setup: Setup, data_dir: &Path, build: &'static str, cx: &mut App) 
     }
     keeping::start(data_dir, build, cx);
     super::elsewhere::start(cx);
-    begin(Model::new(setup), AudioIn::Microphone, cx);
+    begin(Model::new(setup), AudioIn::Microphone(None), cx);
 }
 
 fn begin(model: Model, audio: AudioIn, cx: &mut App) {

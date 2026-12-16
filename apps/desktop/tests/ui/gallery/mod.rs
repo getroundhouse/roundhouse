@@ -92,5 +92,6 @@ mod switch_kinds;
 mod tab_widths;
 
 mod menu_rows;
+mod microphone_screens;
 
 mod field_states;

@@ -58,12 +58,17 @@ pub(crate) fn microphone(field: &Entity<dictation_ui::Field>, cx: &mut App) -> O
                 return None;
             }
             let label = if underway { "Stop dictating" } else { "Dictate" };
-            let field = field.downgrade();
-            return Some(
+            let button =
                 look::icon_button(MICROPHONE, look::ButtonKind::Borderless, look::ControlSize::Small, Lucide::Mic)
                     .on(underway)
+                    .tooltip_with_action(label, &HoldToDictate, None);
+            if !underway && let Some(name) = field.read(cx).missing_microphone() {
+                return Some(replace_missing(button, field, name));
+            }
+            let field = field.downgrade();
+            return Some(
+                button
                     .accessibility_label(label)
-                    .tooltip_with_action(label, &HoldToDictate, None)
                     .on_click(move |_, window, cx| {
                         let _ = field.update(cx, |field, cx| field.toggle(window, cx));
                     })
@@ -84,6 +89,31 @@ pub(crate) fn microphone(field: &Entity<dictation_ui::Field>, cx: &mut App) -> O
             .content(|_, window, cx| popover(window, cx))
             .into_any_element(),
     )
+}
+
+/// Capture found that the selected input was gone. Open the menu on the button that asked to record.
+fn replace_missing(button: look::Button, field: &Entity<dictation_ui::Field>, name: &str) -> AnyElement {
+    let field = field.downgrade();
+    let heading = format!("{name} is disconnected");
+    Popover::new("replace-microphone")
+        .anchor(Anchor::BottomRight)
+        .appearance(false)
+        .default_open(true)
+        .overlay_closable(false)
+        .trigger(button.accessibility_label("Choose another microphone"))
+        .on_open_change(move |open, _, cx| {
+            if !open {
+                let _ = field.update(cx, dictation_ui::Field::close_microphones);
+            }
+        })
+        .content(move |_, window, cx| {
+            let heading = heading.clone();
+            look::Menu::in_popover("replacement-inputs", window, cx, move |menu, window, cx| {
+                let menu = menu.label(heading.clone()).label("Choose another microphone");
+                super::inputs::menu(menu, window, cx)
+            })
+        })
+        .into_any_element()
 }
 
 /// Kept while the popover is drawn, so it draws again as the model's download gets further, and only then.

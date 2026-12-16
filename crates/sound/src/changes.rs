@@ -9,6 +9,7 @@ pub(crate) struct Changes<D> {
     /// `None` where there's nothing to undo.
     make: fn() -> Option<D>,
     undo: fn(D),
+    before_undo: fn(&mut D, &flume::Receiver<Job>) -> Option<Job>,
     jobs: Mutex<Option<flume::Sender<Job>>>,
 }
 
@@ -17,8 +18,8 @@ pub(crate) struct Held {
     _release: flume::Sender<()>,
 }
 
-enum Job {
-    /// Make the change, and undo it once `released` disconnects, before any later job.
+pub(crate) enum Job {
+    /// Keep the change until `released` disconnects.
     Hold { released: flume::Receiver<()> },
     /// Answer once every job before it is done.
     Restored(flume::Sender<()>),
@@ -26,7 +27,13 @@ enum Job {
 
 impl<D: 'static> Changes<D> {
     pub(crate) const fn new(thread: &'static str, make: fn() -> Option<D>, undo: fn(D)) -> Self {
-        Self { thread, make, undo, jobs: Mutex::new(None) }
+        Self { thread, make, undo, before_undo: |_, _| None, jobs: Mutex::new(None) }
+    }
+
+    /// If another hold arrives while waiting, extend the change through it. Quitting ends the wait.
+    pub(crate) const fn before_undo(mut self, wait: fn(&mut D, &flume::Receiver<Job>) -> Option<Job>) -> Self {
+        self.before_undo = wait;
+        self
     }
 
     /// Doesn't wait for the change. `None` where the thread couldn't start.
@@ -35,9 +42,9 @@ impl<D: 'static> Changes<D> {
         let mut jobs = self.jobs.lock();
         if jobs.is_none() {
             let (sender, taken) = flume::unbounded();
-            let (make, undo) = (self.make, self.undo);
+            let (make, undo, wait) = (self.make, self.undo, self.before_undo);
             let thread = std::thread::Builder::new().name(self.thread.to_string());
-            thread.spawn(move || work(&taken, make, undo)).ok()?;
+            thread.spawn(move || work(&taken, make, undo, wait)).ok()?;
             *jobs = Some(sender);
         }
         let sent = jobs.as_ref().is_some_and(|jobs| jobs.send(Job::Hold { released }).is_ok());
@@ -61,15 +68,31 @@ impl<D: 'static> Changes<D> {
     }
 }
 
-fn work<D>(jobs: &flume::Receiver<Job>, make: impl Fn() -> Option<D>, undo: impl Fn(D)) {
+fn work<D>(
+    jobs: &flume::Receiver<Job>,
+    make: impl Fn() -> Option<D>,
+    undo: impl Fn(D),
+    wait: impl Fn(&mut D, &flume::Receiver<Job>) -> Option<Job>,
+) {
     for job in jobs {
         match job {
             Job::Hold { released } => {
                 let changed = make();
                 // Nothing is sent, so this returns once the `Held` is dropped.
                 let _ = released.recv();
-                if let Some(changed) = changed {
-                    undo(changed);
+                let Some(mut changed) = changed else { continue };
+                let restored = loop {
+                    match wait(&mut changed, jobs) {
+                        Some(Job::Hold { released }) => {
+                            let _ = released.recv();
+                        }
+                        Some(Job::Restored(answer)) => break Some(answer),
+                        None => break None,
+                    }
+                };
+                undo(changed);
+                if let Some(answer) = restored {
+                    let _ = answer.send(());
                 }
             }
             Job::Restored(answer) => {
@@ -103,8 +126,38 @@ mod tests {
             changed
         };
         let undo = move |change: u32| by_undo.lock().push(format!("undo {change}"));
-        std::thread::spawn(move || work(&taken, make, undo));
+        std::thread::spawn(move || work(&taken, make, undo, |_, _| None));
         (jobs, done, making)
+    }
+
+    #[test]
+    fn a_new_hold_keeps_the_pause_and_quitting_restores_it_without_waiting_for_the_device() {
+        let (jobs, taken) = flume::unbounded();
+        let (events, seen) = flume::unbounded();
+        let worker = std::thread::spawn(move || {
+            work(
+                &taken,
+                || events.send("pause").ok(),
+                |()| events.send("play").unwrap(),
+                |(), jobs| {
+                    events.send("waiting").unwrap();
+                    jobs.recv().ok()
+                },
+            );
+        });
+        for _ in 0..2 {
+            let (hold, released) = flume::bounded(0);
+            jobs.send(Job::Hold { released }).unwrap();
+            drop(hold);
+        }
+        let (answer, restored) = flume::bounded(1);
+        jobs.send(Job::Restored(answer)).unwrap();
+
+        restored.recv_timeout(TIMEOUT).unwrap();
+
+        assert_eq!(seen.try_iter().collect::<Vec<_>>(), ["pause", "waiting", "waiting", "play"]);
+        drop(jobs);
+        worker.join().unwrap();
     }
 
     #[test]

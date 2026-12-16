@@ -6,6 +6,8 @@ pub enum MicrophoneError {
     NotAsked,
     #[error("there's no microphone")]
     Missing,
+    #[error("{0} is disconnected")]
+    Disconnected(String),
     /// On an iPhone or an iPad, this ends what was heard with it.
     #[error("the microphone was taken for something else, such as a call")]
     Interrupted,

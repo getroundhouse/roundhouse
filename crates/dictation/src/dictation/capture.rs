@@ -4,14 +4,14 @@
 use std::any::Any;
 use std::sync::Arc;
 
-use sound::{InputDevice, Microphone, MicrophoneError};
+use sound::{InputDevice, Microphone, MicrophoneChoice, MicrophoneError};
 
 use super::buffer::Buffer;
 use super::recording::Input;
 use crate::{DictationError, SAMPLE_RATE};
 
 /// Tests supply a watched resource through the same path, without opening the person's microphone.
-pub(super) type Open = Arc<dyn Fn(Buffer) -> Result<Opened, DictationError> + Send + Sync>;
+pub(super) type Open = Arc<dyn Fn(Buffer, Option<MicrophoneChoice>) -> Result<Opened, DictationError> + Send + Sync>;
 
 /// What capture opened. Its concrete type matters only to its destructor.
 pub(super) struct Opened {
@@ -23,7 +23,11 @@ pub(super) struct Capture(Buffer);
 
 impl Capture {
     /// No device if the recording had ended before it opened one.
-    pub(super) fn start(buffer: Buffer, open: Open) -> Result<(Self, Option<InputDevice>), DictationError> {
+    pub(super) fn start(
+        buffer: Buffer,
+        choice: Option<MicrophoneChoice>,
+        open: Open,
+    ) -> Result<(Self, Option<InputDevice>), DictationError> {
         let (started, ready) = flume::bounded(1);
         let capture = buffer.clone();
         std::thread::Builder::new()
@@ -33,7 +37,7 @@ impl Capture {
                     let _ = started.send(Ok(None));
                     return;
                 }
-                match open(capture.clone()) {
+                match open(capture.clone(), choice) {
                     Ok(Opened { resource, device }) => {
                         let _ = started.send(Ok(Some(device)));
                         let _ = capture.closed().recv();
@@ -57,10 +61,11 @@ impl Drop for Capture {
     }
 }
 
-pub(super) fn microphone(buffer: Buffer) -> Result<Opened, DictationError> {
+pub(super) fn microphone(buffer: Buffer, choice: Option<MicrophoneChoice>) -> Result<Opened, DictationError> {
     let failed = buffer.clone();
     let microphone = Microphone::open(
         SAMPLE_RATE,
+        choice,
         move |audio| buffer.audio(audio),
         move |error| failed.end(Input::Failed(error.into())),
     )?;
