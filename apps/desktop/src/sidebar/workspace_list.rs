@@ -13,7 +13,7 @@ use look::{IconSizing as _, LineText, Lined as _, RowSize, Typeset as _};
 use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
 
 use super::{drag, fold, footer, heading, nav, project, row, unread};
-use crate::app::{AppView, Linking, TOP_STRIP};
+use crate::app::{AppView, Linking};
 use crate::reorder;
 use crate::settings::Settings;
 
@@ -300,8 +300,6 @@ pub(crate) fn render(
         .size_full()
         .bg(background)
         .line_right(cx)
-        // It stays put, so the list scrolls under its bottom edge rather than under the window's buttons.
-        .child(div().flex_none().h(TOP_STRIP.height(window)))
         .child(nav::nav(app, window, cx))
         .child(
             reorder::hears_the_pointer(

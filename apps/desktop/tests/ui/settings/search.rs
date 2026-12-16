@@ -33,6 +33,9 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
     let (_hub, mut ui) = in_a_workspace(cx);
     open_settings(&mut ui);
     assert_eq!(left(&mut ui), (true, false), "App settings opens on the device’s General page");
+    let app = ui.labelled("App settings");
+    assert_eq!(app[0].role(), Some(gpui_kit::Role::Button));
+    assert_eq!(app[0].selected(), None, "the page in the middle column carries the selection");
     let general = ui.labelled("General");
     assert_eq!(general.len(), 2, "the app and the hub each have a General page");
     assert_eq!(general.iter().filter(|row| row.selected() == Some(true)).count(), 1);
@@ -61,12 +64,18 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
     assert_eq!(left(&mut ui), (false, false), "a press on the strip: what's typed after it goes on in the search");
     assert!(ui.has("settings-nothing-found"), "a search that matches nothing says so");
     assert!(ui.labelled("General").is_empty(), "a search that matches nothing leaves no page's row either");
+    assert!(!ui.has("settings-app"));
 
     // Cmd-F selects what's typed on every platform, where the kit's own key for that is only Cmd-A on a Mac.
     ui.press("secondary-f");
     ui.press("backspace");
     assert!(!ui.has("settings-nothing-found"), "with the search emptied, nothing-found goes");
     assert_eq!(left(&mut ui), (true, false), "with the search emptied, the page shows again");
+
+    ui.click("settings-page-hub-general");
+    assert_eq!(left(&mut ui), (false, true));
+    ui.click("settings-app");
+    assert_eq!(left(&mut ui), (true, false), "App settings reopens the device’s General page");
 
     search_for(&mut ui, "awake");
     ui.click("settings-back");

@@ -6,7 +6,7 @@ use gpui_kit::{
     AnyElement, App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
     Styled as _, Window, div, px,
 };
-use look::{IconSizing as _, Lined as _, Typeset as _};
+use look::{IconSizing as _, InRegion as _, Lined as _, Typeset as _};
 
 use super::{FIND_KEY, Page, PageId, Section};
 use crate::app::TOP_STRIP;
@@ -14,6 +14,7 @@ use crate::app::TOP_STRIP;
 pub(super) const SECONDARY_WIDTH: Pixels = px(220.0);
 
 pub(super) const SEARCH_SAYS: &str = "Search settings";
+const APP_SETTINGS: &str = "App settings";
 /// A heading's inset, which lines its name up with a page's icon.
 const ROW_INSET: look::Space = look::Space::Small;
 
@@ -36,25 +37,11 @@ fn project(id: &PageId) -> Option<&protocol::model::ProjectId> {
     }
 }
 
-fn app_entry(
-    first: &Page,
-    shown: Option<&PageId>,
-    chosen: &Entity<Option<PageId>>,
-    window: &Window,
-    cx: &App,
-) -> look::ListRow {
+fn app_entry(first: &Page, chosen: &Entity<Option<PageId>>, window: &Window, cx: &App) -> look::ListRow {
     let colors = look::colors(cx);
-    row(
-        &first.id,
-        "settings-app".into(),
-        Lucide::AppWindow,
-        "App settings".into(),
-        shown.is_some_and(app),
-        chosen,
-        window,
-    )
-    .child(div().typeset(look::Type::Detail, window).text_color(colors.text_muted).child("This device"))
-    .child(Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window))
+    row(&first.id, "settings-app".into(), Lucide::AppWindow, APP_SETTINGS.into(), chosen, window)
+        .button(APP_SETTINGS)
+        .child(Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window).text_color(colors.text_faint))
 }
 
 pub(super) fn sidebar(
@@ -68,10 +55,7 @@ pub(super) fn sidebar(
 ) -> impl IntoElement {
     let colors = look::colors(cx);
     let headed = sections.iter().map(|section| {
-        let rows = v_flex().gap(look::Space::XSmall).mt(look::Space::Medium);
-        if let Some(first) = section.pages.first().filter(|p| app(&p.id)) {
-            return rows.child(app_entry(first, shown, chosen, window, cx));
-        }
+        let rows = v_flex().gap(look::Space::XSmall).mt(look::Space::Large);
         let heading = div()
             .h(look::RowSize::Small.height(window))
             .px(ROW_INSET)
@@ -82,6 +66,9 @@ pub(super) fn sidebar(
             .text_color(colors.text_muted)
             .child(section.heading)
             .children((section.heading == "Hub settings").then(|| scope.name.clone()));
+        if let Some(first) = section.pages.first().filter(|p| app(&p.id)) {
+            return rows.child(heading).child(app_entry(first, chosen, window, cx));
+        }
         let mut last = None;
         let pages = section.pages.iter().filter_map(|page| {
             let key = project(&page.id);
@@ -90,34 +77,30 @@ pub(super) fn sidebar(
             }
             last = key;
             let active = shown == Some(&page.id) || key.is_some() && key == shown.and_then(project);
-            let item = row(&page.id, page.id.row_id(), page.icon, page.name.clone(), active, chosen, window);
+            let item = row(&page.id, page.id.row_id(), page.icon, page.name.clone(), chosen, window)
+                .listed(page.name.clone())
+                .chosen(active);
             Some(item.children(key.map(|_| Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window))))
         });
-        rows.line_over(cx).pt(look::Space::Small).child(heading).children(pages)
+        rows.line_over(cx).pt(look::Space::Medium).child(heading).children(pages)
     });
-    // Search gets the first Tab from the page. The familiar hub control remains above it.
-    let strip = TOP_STRIP.height(window);
-    let control = if scope.switcher.is_some() { look::ControlSize::Large.height(window) } else { px(0.0) };
-    v_flex()
-        .relative()
-        .flex_none()
+    // Lay the switcher above search but keep search first in the Tab order.
+    crate::sidebar::navigation(window)
+        .region(look::Region::LeftSidebar)
+        .flex_col_reverse()
         .w(scope.width)
         .h_full()
-        .pt(strip + control)
+        .gap(look::Space::Medium)
         .bg(colors.sidebar)
         .line_right(cx)
         .child(
             v_flex()
-                .px(look::Space::Small)
-                .pt(look::Space::Medium)
                 .flex_1()
                 .min_h_0()
                 .child(search_field(search))
                 .child(v_flex().id("settings-pages").flex_1().min_h_0().children(headed).overflow_y_scrollbar()),
         )
-        .children(scope.switcher.map(|switcher| {
-            div().absolute().top(strip).left(look::Space::Small).right(look::Space::Small).child(switcher)
-        }))
+        .children(scope.switcher)
 }
 
 pub(super) fn secondary(
@@ -131,7 +114,7 @@ pub(super) fn secondary(
     let label = if in_project.is_some() {
         "Project settings"
     } else if app(&page.id) {
-        "App settings"
+        APP_SETTINGS
     } else {
         return None;
     };
@@ -160,7 +143,7 @@ pub(super) fn secondary(
             PageId::Machines(_) => ("Machines".into(), Lucide::Cpu, "project-providers".into()),
             _ => (p.name.clone(), p.icon, p.id.row_id()),
         };
-        Some(row(&p.id, id, icon, label, p.id == page.id, chosen, window))
+        Some(row(&p.id, id, icon, label.clone(), chosen, window).listed(label).chosen(p.id == page.id))
     });
     Some(
         v_flex()
@@ -186,14 +169,11 @@ fn row(
     id: SharedString,
     icon: Lucide,
     label: SharedString,
-    active: bool,
     chosen: &Entity<Option<PageId>>,
     window: &Window,
 ) -> look::ListRow {
     let (target, chosen) = (target.clone(), chosen.clone());
     look::list_row(id, look::RowSize::Regular)
-        .listed(label.clone())
-        .chosen(active)
         .on_click(move |_, _, cx| {
             chosen.update(cx, |chosen, cx| {
                 *chosen = Some(target.clone());

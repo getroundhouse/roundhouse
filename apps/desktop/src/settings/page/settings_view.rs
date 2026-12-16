@@ -320,7 +320,7 @@ pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     pages.push(voice::page());
     pages.push(notifications::page());
     pages.extend(permissions::page());
-    let mut sections = vec![Section { heading: "App settings", pages }];
+    let mut sections = vec![Section { heading: "This device", pages }];
     let pages = vec![general::hub(hub), agents::page(hub), git::page(hub), providers::page(hub)];
     sections.push(Section { heading: "Hub settings", pages });
     let pages = super::project::pages(hub);

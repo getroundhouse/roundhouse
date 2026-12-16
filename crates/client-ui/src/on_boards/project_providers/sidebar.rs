@@ -13,9 +13,10 @@ pub(super) fn navigation(settings: &SettingsWindow, chrome: Div, window: &mut Wi
     let search = look::field("search", &input, look::FieldKind::Boxed, ControlSize::Regular)
         .icon(gpui_kit::component::IconName::Search)
         .after(look::key(look::KeyKind::Capped, "secondary-f"));
+    let app = row("App settings", Lucide::AppWindow, window).child(chevron(window, cx));
     let hub = group("Hub settings", settings.hub_name(), window, cx)
         .line_over(cx)
-        .pt(Space::Small)
+        .pt(Space::Medium)
         .child(hub_pages(settings, window));
     // The open hub menu covers the first few rows without moving them.
     v_flex()
@@ -28,20 +29,14 @@ pub(super) fn navigation(settings: &SettingsWindow, chrome: Div, window: &mut Wi
         .pt(px(80.0))
         .child(
             v_flex()
-                .pt(Space::Medium)
+                .pt(Space::Large)
                 .px(Space::Small)
                 .child(search)
-                .child(v_flex().mt(Space::Medium).child(app_entry(settings.page, window, cx)).child(hub))
+                .child(group("This device", "", window, cx).child(app))
+                .child(hub)
                 .child(projects(settings, window, cx)),
         )
         .child(chrome.absolute().top_0().left_0())
-}
-
-fn app_entry(page: SettingsPage, window: &Window, cx: &App) -> look::ListRow {
-    row("App settings", Lucide::AppWindow, window)
-        .chosen(page == SettingsPage::App)
-        .child(div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child("This device"))
-        .child(chevron(window, cx))
 }
 
 fn group(label: &'static str, scope: &'static str, window: &Window, cx: &App) -> Div {
@@ -53,7 +48,7 @@ fn group(label: &'static str, scope: &'static str, window: &Window, cx: &App) ->
         .text_color(look::colors(cx).text_muted)
         .child(label)
         .child(scope);
-    v_flex().mt(Space::Medium).gap(Space::XSmall).child(heading)
+    v_flex().mt(Space::Large).gap(Space::XSmall).child(heading)
 }
 
 fn row(name: &'static str, icon: Lucide, window: &Window) -> look::ListRow {
@@ -102,7 +97,7 @@ fn projects(settings: &SettingsWindow, window: &Window, cx: &App) -> Div {
     } else {
         vec!["roundhouse", "signal-box"]
     };
-    group("Projects", "", window, cx).line_over(cx).pt(Space::Small).children(names.into_iter().map(|name| {
+    group("Projects", "", window, cx).line_over(cx).pt(Space::Medium).children(names.into_iter().map(|name| {
         row(name, Lucide::Folder, window)
             .chosen(settings.page.in_project() && name == project_name(settings))
             .child(chevron(window, cx))

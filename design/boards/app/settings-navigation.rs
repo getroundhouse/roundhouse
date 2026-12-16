@@ -41,6 +41,18 @@ pub fn settings_navigation() -> Board {
             "D2 · App settings gets its own row below search and opens its pages in the middle column. The separate row shows that these preferences affect only the app on this device. The selected hub’s pages stay visible above its projects.",
         )
         .name("Q3 · Where app settings belong"),
+        decided(
+            "2026-12-16, #4059",
+            "B · This device is a heading like Hub settings and Projects. All three sections keep the same layout even in the narrowest sidebar.",
+        )
+        .name("Q4 · How App settings sits below search"),
+        section("Open Settings").id("sidebar").of([
+            says("Give search 16 points of space above and below. App settings gets a background only on hover or press. Highlight the open page in the middle column."),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                part("The usual width").of([screen("settings").cut(0, 0, 510, 560)]),
+                part("The narrowest sidebar").of([screen("settings-sidebar-narrow").cut(0, 0, 220, 560)]),
+            ]),
+        ]),
         section("From a project to app settings").id("device").of([
             says("Choose App settings to open General. The hub’s pages and projects stay in place, so you can choose roundhouse to return to the project."),
             across().gap(Space::XXLarge).align(Align::Start).of([

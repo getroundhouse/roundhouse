@@ -1,19 +1,23 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, IconNamed, h_flex, v_flex};
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, Window};
+use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, Window};
 use look::Lined as _;
 
 use super::{LIST_PAD, ROW_SIZE, row_icon};
-use crate::app::AppView;
+use crate::app::{AppView, TOP_STRIP};
+
+/// The switcher starts at the same inset in the workspace list and Settings.
+pub(crate) fn navigation(window: &Window) -> Div {
+    v_flex().flex_none().pt(TOP_STRIP.height(window) + LIST_PAD.size()).px(LIST_PAD)
+}
 
 /// The hub, Home, Create and Search, with as much room around them as around the list, so their icons line up.
 pub(super) fn nav(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
     // The dialog opens while another workspace is being made, and its Create waits.
     let can_create = app.current_project().is_some();
-    v_flex()
-        .flex_none()
+    navigation(window)
         .w_full()
-        .p(LIST_PAD)
+        .pb(LIST_PAD)
         .gap(look::Space::XSmall)
         .line_under(cx)
         .child(super::hub::render(app, window, cx))

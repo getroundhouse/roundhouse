@@ -12,6 +12,7 @@ mod standing;
 mod unread;
 
 pub(crate) use kept::Kept;
+pub(crate) use nav::navigation;
 pub(crate) use row::{doing, lines};
 use standing::needs_a_look;
 pub(crate) use standing::{Standing, needing_a_look, standing};
