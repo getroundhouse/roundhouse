@@ -21,6 +21,7 @@ fn progress(status: SessionStatus, tasks: usize) -> Progress {
         turn_started_at_ms: Some(1_000),
         queue: QueueWatch::default(),
         outlives_this_hub: false,
+        archive_stop: None,
         opened_by: None,
         failing: None,
         stopped_by: None,
@@ -89,6 +90,34 @@ fn the_agent_going_away_mid_turn_ends_its_work_and_holds_the_queue_in_one_change
         (SessionStatus::Interrupted, TurnEdge::Neither, Some(Vec::new()))
     );
     assert_eq!(change.queue_held, Some(true));
+}
+
+#[test]
+fn only_the_requested_exit_of_the_run_stopped_for_archive_leaves_the_chat_idle() {
+    use SessionStatus::{Background, Idle, Interrupted, Running, WaitingApproval};
+
+    let after = |status, tasks, run, reason| {
+        let mut progress = progress(status, tasks);
+        progress.archive_stop = Some(RunId::new(1));
+        let exit = EventBody::AgentExited { reason, code: None, signal: Some(15), stderr_tail: Vec::new() };
+        let Step { change, .. } = progress.step(current(run), exit, true);
+        let status = change.status.unwrap();
+        (status.status, status.turn, change.queue_held)
+    };
+
+    let idle = (Idle, TurnEdge::Neither, None);
+    let interrupted = (Interrupted, TurnEdge::Neither, Some(true));
+    assert_eq!(after(Background, 1, 1, ExitReason::Requested), idle);
+    assert_eq!(after(Background, 0, 1, ExitReason::Requested), idle, "the agent listed nothing on its way out");
+    assert_eq!(after(Background, 1, 1, ExitReason::Unexpected), interrupted);
+    assert_eq!(after(Background, 1, 2, ExitReason::Requested), interrupted, "another run");
+    let cancelled = (Idle, TurnEdge::Ends(Some(TurnOutcome::Cancelled)), Some(true));
+    for status in [Running, WaitingApproval] {
+        assert_eq!(after(status, 1, 1, ExitReason::Requested), cancelled);
+        assert_eq!(after(status, 0, 1, ExitReason::Unexpected), interrupted);
+        assert_eq!(after(status, 0, 1, ExitReason::WorkerLost), interrupted);
+        assert_eq!(after(status, 0, 2, ExitReason::Requested), interrupted);
+    }
 }
 
 /// One at work on anything besides a wait is still cut off.

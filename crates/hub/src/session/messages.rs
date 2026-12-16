@@ -108,7 +108,7 @@ pub(crate) enum Command {
         server: ServerName,
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
-    Stop {
+    StopForArchive {
         reply: oneshot::Sender<Result<(), ApiError>>,
     },
     /// Sends the first queued prompt, if the agent is ready for it by the time this runs.

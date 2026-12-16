@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use protocol::event::{AgentRunState, AgentTask, ApprovalChange, EventBody};
+use protocol::event::{AgentRunState, AgentTask, ApprovalChange, EventBody, TurnOutcome};
 use protocol::model::{ApprovalId, RunId, SessionStatus};
 
 use crate::store::TurnEdge;
@@ -44,6 +44,8 @@ pub(crate) struct Known {
     /// Whether the event is the hub dropping the prompt, or the compaction asked for, that started the turn the
     /// session is in, before the agent has said anything of that turn.
     pub(crate) opening_dropped: bool,
+    /// The run exited at the request of an archive.
+    pub(crate) archive_stop: bool,
 }
 
 /// A prompt sent mid-turn folds into that turn, so `AgentState` is what says when the agent is really idle, and
@@ -75,6 +77,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         EventBody::ApprovalResolved { .. } if current == SessionStatus::WaitingApproval && open.approvals == 0 => {
             SessionStatus::Running
         }
+        EventBody::AgentExited { .. } if known.archive_stop && current.is_active() => SessionStatus::Idle,
         EventBody::AgentExited { .. } if current.is_active() => SessionStatus::Interrupted,
         EventBody::AgentState { state: AgentRunState::Unknown | AgentRunState::RequiresAction }
         | EventBody::PromptTaken { .. }
@@ -147,11 +150,14 @@ pub(crate) fn works_unattended(status: SessionStatus, background_tasks: usize) -
 }
 
 /// A turn starts when the agent starts working from anything else, and ends when it's between turns, which makes what
-/// it said its newest reply. A turn it was cut off from doesn't end, since it shows as interrupted, and nor does one
-/// whose prompt was dropped, which never started.
+/// it said its newest reply. An archive can stop a turn without the agent reporting its cancellation. An unexpected
+/// exit leaves it interrupted, and a dropped prompt never started a turn.
 pub(crate) fn turn_edge(current: SessionStatus, next: SessionStatus, body: &EventBody) -> TurnEdge {
     match (current.in_turn(), next.in_turn()) {
         (false, true) => TurnEdge::Starts,
+        (true, false) if next == SessionStatus::Idle && matches!(body, EventBody::AgentExited { .. }) => {
+            TurnEdge::Ends(Some(TurnOutcome::Cancelled))
+        }
         (true, false) if next.between_turns() && !matches!(body, EventBody::PromptDropped { .. }) => {
             let outcome = if let EventBody::TurnEnded { outcome, .. } = body { Some(*outcome) } else { None };
             TurnEdge::Ends(outcome)

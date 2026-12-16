@@ -27,6 +27,20 @@ impl LiveSession {
         done.await.map_err(|_| crate::error::internal("the session has stopped"))?
     }
 
+    /// The exit can arrive before the worker answers the stop. A later run after restore must still report
+    /// interruptions of its background work.
+    pub(super) async fn stop_for_archive(&self) -> Result<(), ApiError> {
+        {
+            let mut state = self.state.lock();
+            state.progress.archive_stop = state.agent.map(|agent| agent.run);
+        }
+        if let Err(error) = self.handle_stop().await {
+            self.state.lock().progress.archive_stop = None;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     /// Closing the chat already claimed the key. Only confirm once the worker has answered or there's no agent.
     pub(super) async fn stop_after_close(&self, hub: &Hub) -> Result<(), ApiError> {
         let delivery = self.handle_stop().await?;

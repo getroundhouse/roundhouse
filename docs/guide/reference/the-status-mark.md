@@ -40,7 +40,7 @@ Only the pull request changes a workspace's colour, so the colour always means o
 
 ## The turntable
 
-The centre turns red when the agent stopped short: it went away partway through a turn, or its turn failed, as when it reached a usage limit. It goes back once the chat's next turn starts.
+The centre turns red when the agent goes away unexpectedly or its turn fails, as when it reaches a usage limit. It goes back once the chat's next turn starts. [Archiving a workspace](../guides/archive-and-restore.md) can stop a turn without turning the centre red.
 
 ## What isn't on the mark
 

@@ -30,17 +30,17 @@ pub(super) struct Following {
 impl Following {
     /// With #7 open from the workspace's branch, its required check running, and the chat idle.
     pub(super) async fn new(dir: &Path) -> Self {
-        Self::with_archive_scripts(dir, Ok(())).await
+        Self::with_removal(dir, Ok(())).await
     }
 
-    /// As [`Following::new`], with each archive script going as `script` says.
-    pub(super) async fn with_archive_scripts(dir: &Path, script: Result<(), ApiError>) -> Self {
+    /// As [`Following::new`], with the worker answering `removal` when asked to remove the worktree.
+    pub(super) async fn with_removal(dir: &Path, removal: Result<(), ApiError>) -> Self {
         let github = PullRequests::default();
         github.set(7, PullRequestState::Open);
         let serving = StandIn::with(Script { pull_requests: Some(github.clone()), ..Script::default() }).await;
         let scripted = move |request: &WorkerRequest| {
-            let WorkerRequest::ArchiveScript(_) = request else { return None };
-            Some(script.clone().map(|()| WorkerResponse::Ok))
+            let WorkerRequest::RemoveWorkspace(_) = request else { return None };
+            Some(removal.clone().map(|()| WorkerResponse::Ok))
         };
         let (hub, asked) = hub_with_stand_in_workers_reading(dir, &serving.api(), false, scripted);
         let (workspace, chat) = a_chat(&hub).await;

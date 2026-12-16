@@ -369,6 +369,8 @@ These observations are from Codex 0.177.1 on macOS, with the scripted model, sep
 - **The completion reached the client without starting a turn.** In a trial with exit code 7, no turn or model request followed in the 30 seconds after the command ended. A new prompt started a turn. Calling `write_stdin` with empty input and the original session ID returned the remaining output and exit code, even though the command had left the terminal list.
 - **The output deltas can omit the start.** A command printed three lines with a pause between each. The model waited on the yielded session. Only the second and third lines came as `item/commandExecution/outputDelta`. The completed item's `aggregatedOutput` held all three.
 
+**A requested exit can leave a command without a result.** In two hub logs with no Codex version recorded, the last turn succeeded with a command still listed. The adapter reported idle and then a requested exit with code 0. Neither log had a result for the command or another task list before the exit.
+
 ## Where Codex lists models
 
 Codex 0.177.1 on a Mac answered `model/list` in an empty folder, before any thread or turn. With a fresh Codex home and no login, it returned the same 11 models and efforts there as in a trusted git checkout.

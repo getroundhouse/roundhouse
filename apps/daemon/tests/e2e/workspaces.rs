@@ -4,16 +4,17 @@ use std::path::PathBuf;
 
 use client_core::ClientError;
 use protocol::attachment::MediaType;
+use protocol::capability::settings::Settings;
 use protocol::client::{ErrorCode, HubNotice};
-use protocol::event::EventBody;
+use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{
-    ChangedFileAt, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched, FileVersion, PageLine,
-    SessionStatus, TextHash, WorkspaceStatus,
+    AgentKind, ChangedFileAt, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched, FileVersion,
+    PageLine, SessionStatus, TextHash, WorkspaceStatus,
 };
 
 use crate::support::{
-    TestDaemon, assistant_text, commit_settings, git, is_alive, next_notice_of, read_all, wait_for_setup,
-    wait_for_turn_end, wait_until, workspace_of,
+    TestDaemon, assistant_text, commit_settings, git, is_alive, next_notice_of, read_all, started_pid,
+    wait_for_approval, wait_for_setup, wait_for_status, wait_for_turn_end, wait_until, workspace_of,
 };
 
 #[test]
@@ -80,26 +81,71 @@ fn archiving_keeps_a_branch_the_agent_renamed_and_restoring_finds_it() {
 }
 
 #[test]
-fn a_forced_archive_stops_a_running_agent() {
+fn archiving_warns_before_stopping_a_turn_and_background_work_and_cancels_only_the_turn() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
+    let finished = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let server = format!("background:{}; say:preview ready", daemon.path("never").display());
+    client.session_prompt(&finished.id, &server, None).unwrap();
+    wait_for_status(&client, &finished.id, SessionStatus::Background);
+    let finished_pid = started_pid(&read_all(&client, &finished.id)).unwrap();
+    let reply = client.session_get(&finished.id).unwrap().reply_seq;
+
+    let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
+    assert!(refused.would_lose().unwrap().contains("background work"));
+    assert!(is_alive(finished_pid));
+    assert_eq!(client.session_get(&finished.id).unwrap().status, SessionStatus::Background);
+
     client.session_prompt(&session.id, "hang", None).unwrap();
     let mut agent_pid = None;
     wait_until("the tool to start", || {
         let events = read_all(&client, &session.id);
-        agent_pid = events.iter().find_map(|e| match &e.body {
-            EventBody::AgentStarted { pid, .. } => Some(*pid),
-            _ => None,
-        });
+        agent_pid = started_pid(&events);
         agent_pid.is_some() && events.iter().any(|e| matches!(e.body, EventBody::Assistant { .. }))
     });
     std::fs::write(PathBuf::from(workspace.path.clone().unwrap()).join("dirty.txt"), "x").unwrap();
+    let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
+    let warning = refused.would_lose().unwrap();
+    for risk in ["turns in progress", "background work", "uncommitted change"] {
+        assert!(warning.contains(risk), "{warning}");
+    }
+    assert!(is_alive(agent_pid.unwrap()) && is_alive(finished_pid));
     client.workspace_archive(&workspace.id, true).unwrap();
     assert!(!is_alive(agent_pid.unwrap()));
+    assert!(!is_alive(finished_pid));
     assert!(!PathBuf::from(workspace.path.unwrap()).exists());
     let session = client.session_get(&session.id).unwrap();
-    assert_eq!(session.status, SessionStatus::Interrupted);
+    assert_eq!(session.status, SessionStatus::Idle);
+    assert_eq!(session.reply_outcome, Some(TurnOutcome::Cancelled));
+    assert!(session.queue_held);
+    let finished = client.session_get(&finished.id).unwrap();
+    assert_eq!(finished.status, SessionStatus::Idle);
+    assert_eq!((finished.reply_seq, finished.reply_outcome), (reply, Some(TurnOutcome::Success)));
+    assert!(finished.background_tasks.is_empty());
+    assert!(!finished.queue_held);
+}
+
+#[test]
+fn archiving_leaves_an_approval_open_until_confirmed_then_cancels_the_turn() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, chat) = daemon.workspace_planning(&client);
+    client.session_prompt(&chat.id, "tool:echo approval", None).unwrap();
+    let approval = wait_for_approval(&client, &chat.id);
+    wait_for_status(&client, &chat.id, SessionStatus::WaitingApproval);
+
+    let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
+    assert!(refused.would_lose().unwrap().contains("waiting for approval"));
+    assert_eq!(client.session_get(&chat.id).unwrap().status, SessionStatus::WaitingApproval);
+    assert_eq!(wait_for_approval(&client, &chat.id), approval);
+
+    assert_eq!(client.workspace_archive(&workspace.id, true).unwrap().status, WorkspaceStatus::Archived);
+    let after = client.session_get(&chat.id).unwrap();
+    assert_eq!(after.status, SessionStatus::Idle);
+    assert_eq!(after.reply_outcome, Some(TurnOutcome::Cancelled));
+    assert!(after.open_approvals.is_empty());
+    assert!(after.queue_held);
 }
 
 /// Taking `a.txt` out of git's index leaves it in the worktree, so it's two files at one path: its deletion, and the

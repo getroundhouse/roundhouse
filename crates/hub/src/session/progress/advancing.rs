@@ -1,4 +1,4 @@
-use protocol::event::{AgentTask, EventBody};
+use protocol::event::{AgentTask, EventBody, ExitReason};
 use protocol::model::{ApprovalId, Interaction, RunId, Seq, Session, SessionId, SessionStatus};
 
 use super::super::Origin;
@@ -25,6 +25,7 @@ pub(crate) struct Progress {
     /// Whether the session's only work is a wait the hub keeps, as this hub stops, so its agent's exit cuts nothing
     /// off.
     pub(in super::super) outlives_this_hub: bool,
+    pub(in super::super) archive_stop: Option<RunId>,
     /// The prompt or compaction that opened the turn, until the agent says anything of that turn, so the hub dropping
     /// it before then is a turn that never started.
     pub(super) opened_by: Option<Seq>,
@@ -71,6 +72,7 @@ impl Progress {
             turn_started_at_ms: session.turn_started_at_ms,
             queue,
             outlives_this_hub: false,
+            archive_stop: None,
             opened_by: None,
             failing,
         }
@@ -105,12 +107,7 @@ impl Progress {
             *started_at_ms = self.turn_started_at_ms;
         }
         let open = Open { approvals: approvals.len(), tasks: background_tasks.len(), agent };
-        let known = Known {
-            idle_is_stale: self.queue.idle_is_stale(),
-            // Only a drop the hub records: an agent that drops a prompt itself says more, such as that it has exited.
-            opening_dropped: origin == Origin::Hub
-                && matches!(&body, EventBody::PromptDropped { prompt } if self.opened_by == Some(*prompt)),
-        };
+        let known = self.known(origin, &body);
         let status = next_status(self.status, &body, open, known);
         let turn = turn_edge(self.status, status, &body);
         let opens = turn == TurnEdge::Starts
@@ -143,6 +140,17 @@ impl Progress {
         let of_the_turn = origin.run().is_some() && of_the_turn(&body, known);
         let next = Next { status, turn, approvals, background_tasks, held, opens, of_the_turn, failing };
         Step { body, change, next, waits }
+    }
+
+    fn known(&self, origin: Origin, body: &EventBody) -> Known {
+        Known {
+            idle_is_stale: self.queue.idle_is_stale(),
+            // An agent that drops a prompt itself says more, such as that it has exited.
+            opening_dropped: origin == Origin::Hub
+                && matches!(body, EventBody::PromptDropped { prompt } if self.opened_by == Some(*prompt)),
+            archive_stop: matches!(body, EventBody::AgentExited { reason: ExitReason::Requested, .. })
+                && origin.run().is_some_and(|run| self.archive_stop == Some(run)),
+        }
     }
 
     /// Nothing but the log, since nobody waited on it. Taken one at a time by [`Progress::step`], the answer would end

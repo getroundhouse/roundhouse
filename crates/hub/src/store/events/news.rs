@@ -72,12 +72,17 @@ impl Change {
                     })
                 })?
             }
-            EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. } if self.ended => inform_on(tx, id, || {
-                Ok(ChatNews::TurnStopped {
-                    get_transcript_before: before,
-                    stopped_by: self.stopped_by.unwrap_or(StoppedBy::Unknown),
-                })
-            })?,
+            EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. }
+            | EventBody::AgentExited { reason: ExitReason::Requested, .. }
+                if self.ended =>
+            {
+                inform_on(tx, id, || {
+                    Ok(ChatNews::TurnStopped {
+                        get_transcript_before: before,
+                        stopped_by: self.stopped_by.unwrap_or(StoppedBy::Unknown),
+                    })
+                })?
+            }
             EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed, .. } if self.ended => {
                 inform_on(tx, id, || {
                     Ok(ChatNews::Failed {

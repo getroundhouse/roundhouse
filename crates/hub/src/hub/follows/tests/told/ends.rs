@@ -147,10 +147,7 @@ async fn closing_a_chat_stops_its_follow_and_its_agent_hears_of_it_if_it_goes_on
     let follow = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
 
     following.hub.session_close(following.chat.clone()).await.unwrap();
-    // As its CLI says once it's stopped, so the next prompt starts another.
-    let exited =
-        EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] };
-    the_agent_says(&following.hub, &following.asked, &following.chat, [exited]).await;
+    agent_stopped(&following).await;
     let kept = (following.queued(), following.said());
     following.hub.session_reopen(following.chat.clone()).await.unwrap();
     following.prompted("go on").await;
@@ -163,25 +160,37 @@ async fn closing_a_chat_stops_its_follow_and_its_agent_hears_of_it_if_it_goes_on
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::CalledOffByPerson));
 }
 
-/// Archiving calls the follow off before its script runs, sending nothing, so the news can't start a turn in a worktree
-/// that's about to go. Its agent hears of it if it goes on after the archive fails.
+/// Only a confirmed archive calls the follow off. The news waits until the agent goes on, so it can't start
+/// a turn in a worktree that's about to go.
 #[tokio::test]
 async fn archiving_stops_a_follow_and_its_agent_hears_of_it_if_it_goes_on_after_the_archive_fails() {
     let dir = tempfile::tempdir().unwrap();
-    let failing = Err(ApiError::new(ErrorCode::Worker, "the archive script failed"));
-    let following = Following::with_archive_scripts(dir.path(), failing).await;
+    let failing = Err(ApiError::new(ErrorCode::Worker, "the worktree couldn't be removed"));
+    let following = Following::with_removal(dir.path(), failing).await;
     following.prompted("follow #7").await;
     let follow = following.start("toolu_1", PullRequestWaitUntil::RequiredChecks).await;
 
-    let archived = following.hub.workspace_archive(following.workspace.clone(), false).await;
+    let refused = following.hub.workspace_archive(following.workspace.clone(), false).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::NeedsForce);
+    assert!(refused.message.contains("follows"));
+    assert!(following.follow(&follow).ended.is_none());
+    let failed = following.hub.workspace_archive(following.workspace.clone(), true).await.unwrap_err();
+    assert_eq!(failed.code, ErrorCode::Worker);
+    agent_stopped(&following).await;
     let kept = (following.queued(), following.said());
     following.prompted("go on").await;
     following.caught_up().await;
 
-    assert!(archived.is_err(), "{archived:?}");
     assert_eq!(kept, (vec![news(&follow, 1)], Vec::new()), "kept for it, and not sent");
     assert_eq!(following.hears().await, [news(&follow, 1)]);
     let id = follow.id.as_str();
     assert_eq!(following.said(), [format!("The person stopped following #7, which ended follow {id}.")]);
     assert_eq!(following.follow(&follow).ended.map(|ended| ended.how), Some(FollowEnd::CalledOffByPerson));
+}
+
+/// As its CLI says once it's stopped, so the next prompt starts another.
+async fn agent_stopped(following: &Following) {
+    let exited =
+        EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] };
+    the_agent_says(&following.hub, &following.asked, &following.chat, [exited]).await;
 }
