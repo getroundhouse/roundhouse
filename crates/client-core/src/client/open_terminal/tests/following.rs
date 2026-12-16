@@ -120,8 +120,11 @@ fn closing_a_view_sends_its_resize_and_paste_first_without_waiting_for_replies()
 
     let through_close =
         asked_until(&asked, "closing the tab", |request| matches!(request, ClientRequest::TerminalClose(_)));
-    let actions: Vec<_> =
-        through_close.iter().filter(|request| !matches!(request, ClientRequest::Subscribe(_))).collect();
+    // The records' feed follows the hub and reads its agents on another thread, so its requests come at any point.
+    let actions: Vec<_> = through_close
+        .iter()
+        .filter(|request| !matches!(request, ClientRequest::Subscribe(_) | ClientRequest::AgentList))
+        .collect();
     let [ClientRequest::TerminalFit(fit), ClientRequest::TerminalTyped(paste), ClientRequest::TerminalClose(close)] =
         actions.as_slice()
     else {
