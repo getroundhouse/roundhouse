@@ -5,10 +5,13 @@ use std::path::PathBuf;
 
 use client_core::ClientError;
 use gpui_kit::component::{Icon, IconName};
-use gpui_kit::{AnyElement, AppContext as _, Context, IntoElement as _, SharedString, Window};
+use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
-use protocol::client::ErrorCode;
+use protocol::attachment::Attachment;
+use protocol::client::attachments::{AttachmentLocate, AttachmentLocation};
 use protocol::client::files::WorkspaceFolderRead;
+use protocol::client::{ErrorCode, Request};
+use protocol::model::SessionId;
 use transcript::FileLink;
 
 use super::{PaneEvent, Showing, WorkspacePane, tab};
@@ -59,18 +62,54 @@ impl WorkspacePane {
         })
     }
 
+    fn prepare_file_tab(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.worktree_readable() {
+            cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
+            return false;
+        }
+        if self.diff.is_none() {
+            self.make_diff(cx);
+        }
+        true
+    }
+
+    /// Two attachments with the same name can have different paths, since the worker numbers them as it writes them.
+    pub(super) fn open_attachment(&mut self, chat: &SessionId, file: &Attachment, cx: &mut Context<Self>) {
+        if !self.prepare_file_tab(cx) {
+            return;
+        }
+        let locate = AttachmentLocate { session_id: chat.clone(), id: file.id.clone() };
+        let (name, round) = (file.name.clone(), self.linked.round());
+        self.follow(locate, cx, move |pane, result, cx| {
+            let path = match result {
+                Ok(AttachmentLocation { path: Some(path) }) => path,
+                Ok(AttachmentLocation { path: None }) => {
+                    return cx.emit(PaneEvent::Error(format!("{name} hasn't been saved in this workspace")));
+                }
+                Err(e) => {
+                    if e.is_unsupported() && pane.linked.round() == round {
+                        pane.set_attachment_links(false, cx);
+                    }
+                    return cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {name}"), &e)));
+                }
+            };
+            let link = FileLink::from_worker(&path, None);
+            let Some(path) = link.in_worktree(pane.workspace().path.as_deref(), None) else {
+                return cx.emit(PaneEvent::Error(format!("{name} isn't in this worktree")));
+            };
+            pane.open_file(path.into(), cx);
+        });
+    }
+
     /// A link doesn't say whether it names a file or a folder, so one without a line is read as a folder first, and
     /// opened as a file where the worker says it isn't one. A path ending in a slash is only ever a folder.
     fn follow_link(&mut self, link: &FileLink, folder: Option<&str>, cx: &mut Context<Self>) {
-        if !self.worktree_readable() {
-            return cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
+        if !self.prepare_file_tab(cx) {
+            return;
         }
         let Some(path) = link.in_worktree(self.workspace().path.as_deref(), folder) else {
             return cx.emit(PaneEvent::Error(format!("{} isn't in this worktree", link.path)));
         };
-        if self.diff.is_none() {
-            self.make_diff(cx);
-        }
         if link.line.is_some() {
             return self.go(TabTo::File(path.into(), link.line), cx);
         }
@@ -78,27 +117,35 @@ impl WorkspacePane {
         if path.is_empty() {
             return self.reveal_folder(&path, cx);
         }
+        let folder = WorkspaceFolderRead { id: self.workspace().id.clone(), path: path.clone() };
+        let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
+        self.follow(folder, cx, move |pane, read, cx| match read {
+            Ok(_) => pane.reveal_folder(&path, cx),
+            Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
+                if only_a_folder {
+                    cx.emit(PaneEvent::Error(format!("{named} isn't a folder in this worktree")));
+                } else {
+                    pane.open_file(path.into(), cx);
+                }
+            }
+            Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {named}"), &e))),
+        });
+    }
+
+    fn follow<R: Request + Send + 'static>(
+        &mut self,
+        request: R,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<R::Reply, ClientError>, &mut Context<Self>) + 'static,
+    ) {
         let Some(diff) = &mut self.diff else { return };
         diff.following += 1;
-        let (ask, hub, id) = (diff.following, self.linked.clone(), self.workspace().id.clone());
-        let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
+        let (ask, reply) = (diff.following, self.linked.ask(request));
         cx.spawn(async move |this, cx| {
-            let folder = WorkspaceFolderRead { id, path: path.clone() };
-            let read = cx.background_spawn(async move { hub.call(folder) }).await;
+            let read = reply.recv().await;
             let _ = this.update(cx, |pane, cx| {
-                if pane.diff.as_ref().is_none_or(|diff| diff.following != ask) {
-                    return;
-                }
-                match read {
-                    Ok(_) => pane.reveal_folder(&path, cx),
-                    Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
-                        if only_a_folder {
-                            cx.emit(PaneEvent::Error(format!("{named} isn't a folder in this worktree")));
-                        } else {
-                            pane.go(TabTo::File(path.into(), None), cx);
-                        }
-                    }
-                    Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {named}"), &e))),
+                if pane.diff.as_ref().is_some_and(|diff| diff.following == ask) {
+                    then(pane, read, cx);
                 }
             });
         })
@@ -109,6 +156,7 @@ impl WorkspacePane {
     fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         diff.leaving_for = None;
+        diff.following += 1;
         diff.all_files.update(cx, |all, cx| all.reveal_folder(path, cx));
         // Whether the sidebar shows is the app's, so it's opened only for the workspace on screen.
         if self.drawn() && !self.changes_open(cx) {

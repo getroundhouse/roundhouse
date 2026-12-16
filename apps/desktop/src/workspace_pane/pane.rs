@@ -90,6 +90,8 @@ pub struct WorkspacePane {
     pub(super) linked: Hub,
     /// When the pane last carried on on a connection, so it knows when the next has caught up.
     pub(super) round: Round,
+    /// Until this connection turns out to be to a hub that can't locate a sent file.
+    pub(super) attachment_links: bool,
     pub(super) records: RecordsFeed,
     pub(super) shown: InWorkspace,
     /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer
@@ -155,6 +157,7 @@ impl WorkspacePane {
         let mut this = Self {
             linked,
             round,
+            attachment_links: true,
             records,
             shown,
             showing_next: None,
@@ -257,6 +260,7 @@ impl WorkspacePane {
     /// worktree waits for [`Self::catch_up`], so a new connection doesn't start a worker for every pane at once.
     fn came_back(&mut self, cx: &mut Context<Self>) {
         self.hub = composer::Hub::Here;
+        self.set_attachment_links(true, cx);
         self.reload_request = ReloadRequest::Known;
         self.showing_changed(cx);
         self.bring_back_files(cx);

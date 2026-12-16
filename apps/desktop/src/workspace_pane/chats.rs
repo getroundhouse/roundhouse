@@ -161,9 +161,33 @@ impl WorkspacePane {
         }
     }
 
+    fn chat_file_links(&self, chat: &SessionId, cx: &Context<Self>) -> transcript::FileLinks {
+        let links = Self::file_links(cx);
+        if !self.attachment_links {
+            return links;
+        }
+        let (pane, session_id) = (cx.weak_entity(), chat.clone());
+        links.with_attachments(move |file, cx| {
+            let _ = pane.update(cx, |pane, cx| pane.open_attachment(&session_id, file, cx));
+        })
+    }
+
+    pub(super) fn set_attachment_links(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.attachment_links == enabled {
+            return;
+        }
+        self.attachment_links = enabled;
+        for (id, chat) in &self.chats {
+            if let Some((view, _)) = &chat.transcript {
+                let links = self.chat_file_links(id, cx);
+                view.update(cx, |view, cx| view.set_file_links(links, cx));
+            }
+        }
+    }
+
     fn make_transcript(&mut self, session: &Session, cx: &mut Context<Self>) {
         let (hub, records, feed) = (self.linked.clone(), self.shown.all().clone(), self.records.clone());
-        let links = Self::file_links(cx);
+        let links = self.chat_file_links(&session.id, cx);
         let view = cx.new(|cx| {
             let mut transcript = Transcript::new(hub, &feed, session, cx).with_file_links(links);
             transcript.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx);

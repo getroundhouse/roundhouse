@@ -260,6 +260,10 @@ fn every_request_about_files_and_drafts_keeps_its_form() {
         r#"{"method":"attachment_read_range","session_id":"s","id":"a1","start":4096,"length":1024}"#,
     );
     asked(
+        ClientRequest::AttachmentLocate(attachments::AttachmentLocate { session_id: "s".into(), id: "a1".into() }),
+        r#"{"method":"attachment_locate","session_id":"s","id":"a1"}"#,
+    );
+    asked(
         ClientRequest::AttachmentRemove(attachments::AttachmentRemove { session_id: "s".into(), id: "a1".into() }),
         r#"{"method":"attachment_remove","session_id":"s","id":"a1"}"#,
     );
