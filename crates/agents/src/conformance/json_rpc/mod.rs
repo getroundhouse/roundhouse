@@ -1,6 +1,7 @@
 mod agent;
 mod lines;
 mod live;
+#[cfg(unix)]
 mod replay;
 
 pub(crate) use agent::JsonRpcAgent;

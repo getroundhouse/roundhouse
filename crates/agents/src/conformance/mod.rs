@@ -3,13 +3,10 @@
 
 pub mod capture;
 pub mod driver;
-#[cfg(unix)]
 pub(crate) mod http;
-#[cfg(unix)]
 pub(crate) mod json_rpc;
-#[cfg(unix)]
 mod live;
-#[cfg(unix)]
+pub(crate) use live::scratch_home;
 pub use live::{scripted, vendor};
 pub mod lines;
 #[cfg(unix)]
@@ -22,5 +19,3 @@ pub mod trial;
 
 mod program;
 pub use program::quoted;
-#[cfg(unix)]
-pub(crate) use program::sandboxed;

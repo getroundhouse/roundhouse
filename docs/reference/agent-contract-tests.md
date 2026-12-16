@@ -2,11 +2,11 @@
 
 An agent contract test runs a scenario through the agent’s adapter and checks the behavior Roundhouse relies on. For example, after a person cancels a command, the agent must report the turn as cancelled and accept the next prompt.
 
-Every Mac CI run tests the pinned Claude Code, Codex and Antigravity packages through their Roundhouse adapters. Each CLI talks to a scripted model on the loopback interface. The tests need no login, make no paid requests and never update fixtures.
+[Linux and macOS CI](../../.github/workflows/ci.yml) test the pinned Claude Code, Codex and Antigravity packages through their Roundhouse adapters. [Windows CI](../../.github/workflows/windows.yml) runs the same contracts and remains advisory. Each CLI talks to a scripted model on the loopback interface. The tests need no login, make no paid requests and never update fixtures.
 
 ## Running the tests
 
-Run all 15 contracts on a Mac, or rerun one by its nextest name with either runner.
+Run all 15 contracts on Linux, macOS or Windows, or rerun one by its nextest name with either runner.
 
 ```sh
 cargo nextest run --locked -p agents-managed --test contracts
@@ -14,11 +14,13 @@ cargo nextest run --locked -p agents-managed --test contracts scripted::codex::r
 cargo test --locked -p agents-managed --test contracts scripted::codex::resume
 ```
 
-The tests use the [worker’s installer](../../crates/agents-managed/src/launch.rs) and its launch settings. A test fetches a missing package into `target/tmp/agent-clis`. [Mac CI](../../.github/workflows/ci.yml) runs [`agents_for_tests`](../../crates/agents-managed/examples/agents_for_tests.rs) first so downloads don’t count against individual tests’ time limits. The regular nextest run selects each contract separately.
+The tests use the [worker’s installer](../../crates/agents-managed/src/launch.rs) and its launch settings. A test fetches a missing package into `target/tmp/agent-clis`. CI runs [`agents_for_tests`](../../crates/agents-managed/examples/agents_for_tests.rs) first so downloads don’t count against individual tests’ time limits. The regular nextest run selects each contract separately.
 
 The [shared scenarios](../../crates/agents/src/conformance/scenarios.rs) cover command output, cancellation, resume, thinking and plan approval. The [managed agent tests](../../crates/agents-managed/tests/contracts/scripted.rs) run each scenario once per agent.
 
-Each scripted CLI gets a clean environment, scratch home and project. On macOS, `sandbox-exec` allows outbound connections only to that test’s model port and prevents binding Unix sockets. It denies access to the user’s home except for the scratch directory and read access to the executable or Codex package. Files outside the home, including system settings, still follow the machine’s permissions.
+Each scripted harness gets a clean environment, a temporary home and a scratch project. The tests point model requests at the local server and check that it received a request. They use synthetic keys where needed.
+
+**Running locally gives the harness and its commands your file and network permissions.** The tests apply no OS sandbox. The proxy settings discourage other HTTP requests only in clients that honor them.
 
 ## What a trial checks
 
@@ -35,7 +37,7 @@ Every trial whose steps all ran is also checked against the capability laws. The
 
 ## Inspecting a failure or recording fixtures
 
-The `conformance` example runs the same scenarios by hand. It finds a locally installed CLI by default. To reproduce a CI failure, pass the absolute path to the executable in the test cache with `--cli`. Select `claude` (the default), `codex` or `antigravity` with `--agent`. Omit scenario names to run all five.
+On Linux and macOS, the `conformance` example runs the same scenarios by hand. It finds a locally installed CLI by default. To reproduce a CI failure, pass the absolute path to the executable in the test cache with `--cli`. Select `claude` (the default), `codex` or `antigravity` with `--agent`. Omit scenario names to run all five.
 
 ```sh
 cargo run --locked -p agents --example conformance -- --agent codex --cli PATH --out .context/conformance resume
@@ -67,13 +69,13 @@ So a replay fails when a scenario's check doesn't hold of what the adapter made 
 
 `claude::conformance` scripts the Messages API and captures stream-json. It selects Haiku by full ID at the lowest effort because the alias can switch to Sonnet in [plan mode](claude-cli.md). Scripted trials use a scratch Git repository, a private `CLAUDE_CONFIG_DIR`, a synthetic key and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`.
 
-A vendor trial uses this machine’s login and settings. The example removes a parent Claude session’s variables before starting and cleans up the trial’s conversation and plans. Set `ROUNDHOUSE_CONFORMANCE_TOKEN` to a token from `claude setup-token` to use a separate home and config directory. Vendor trials run outside the sandbox.
+A vendor trial uses this machine’s login and settings. The example removes a parent Claude session’s variables before starting and cleans up the trial’s conversation and plans. Set `ROUNDHOUSE_CONFORMANCE_TOKEN` to a token from `claude setup-token` to use a separate home and config directory.
 
 ## Codex's binding
 
 Codex and Antigravity share the `conformance::json_rpc` driver for live trials and replays. Each binding supplies the scripted model, launch settings, fixture normalization and cleanup.
 
-`codex::conformance` scripts the HTTP Responses API and captures app-server JSON-RPC. It uses a scratch `CODEX_HOME`. The [adapter tests](../../crates/agents/src/codex/tests/plans.rs) also check that a plain reply in plan mode ends the turn without asking for approval. Vendor trials use the machine’s Codex sign-in, run `gpt-6-luna` at Low effort and delete the trial’s native thread afterward.
+`codex::conformance` scripts the HTTP Responses API and captures app-server JSON-RPC. The test writes the scripted provider’s URL and settings to `config.toml` in a temporary `CODEX_HOME`. The [adapter tests](../../crates/agents/src/codex/tests/plans.rs) also check that a plain reply in plan mode ends the turn without asking for approval. Vendor trials use the machine’s Codex sign-in, run `gpt-6-luna` at Low effort and delete the trial’s native thread afterward.
 
 ## Antigravity's binding
 

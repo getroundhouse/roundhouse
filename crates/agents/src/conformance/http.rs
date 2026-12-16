@@ -54,10 +54,6 @@ impl Server {
         &self.url
     }
 
-    pub(crate) fn port(&self) -> &str {
-        self.url.rsplit(':').next().unwrap_or_default()
-    }
-
     pub(crate) fn requests(&self) -> Vec<Value> {
         self.requests.lock().clone()
     }

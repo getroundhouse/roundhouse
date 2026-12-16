@@ -24,12 +24,10 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+agents = { workspace = true, features = ["testing"] }
 agents-managed = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-agents = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

@@ -1,5 +1,5 @@
 //! Prints the nextest filter for the tests CI runs on a Mac: those near code that compiles differently on a Mac, and
-//! every desktop UI test.
+//! all desktop UI and agent contract tests.
 //!
 //! ```sh
 //! cargo nextest run --profile mac --workspace -E "$(cargo run --quiet --locked -p mac-tests)"

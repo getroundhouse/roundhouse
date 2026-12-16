@@ -194,10 +194,10 @@ stream_max_retries = 0
 
 The stand-in needed no real key or sign-in. It answered HTTP POSTs with `text/event-stream`: a `response.created`, `response.output_item.added` and `response.output_item.done` for each item, text deltas for a message, then `response.completed` containing the response ID, output items and usage. A tool call caused another model request carrying its output. This was enough to run real CLI commands, steer, resume, ask questions and exercise approval and error paths. The HTTP-only provider had received no request when `thread/start` returned in the read-file trial; this doesn't establish that starting a thread on a real provider is free of model traffic.
 
-These trials used the same isolation as the [scripted agent contract tests](agent-contract-tests.md).
+These trials predate the [current scripted agent contract tests](agent-contract-tests.md).
 
 - Start the CLI with an allowlisted environment, a scratch `HOME` and an existing scratch `CODEX_HOME`. A missing `CODEX_HOME` directory makes app-server exit before initialization. Keep the scratch git repository outside all checkouts, so their instructions don't reach the model.
-- Use macOS `sandbox-exec` to deny outbound networking except the stand-in's loopback port, and to deny reading or writing the person's home except for reading the installed CLI release. Keep proxy variables pointed at a refusing loopback port, with only the scripted API bypassing them. The sandbox was checked to refuse access to the person's home directory and a separate listening loopback port while allowing the scripted API.
+- The trials used macOS `sandbox-exec`. A separate check confirmed that the CLI could reach the scripted API and couldn’t reach another loopback port or read the person’s home outside its own installation. Today the tests run the CLI directly with a temporary home and proxy settings.
 - The trial disabled both memories and goals. Roundhouse keeps memories off and enables [goals](#thread-goals) for chats at launch and in the thread config. Title generation keeps goals off. Use `analytics.enabled=false`, not `features.analytics`, which this CLI warns is unrecognized.
 - Keep synthetic wire captures apart from real trials. A scripted provider and isolated home are what make a capture synthetic; filtering a real capture for a few known fields doesn't establish that it's safe to keep.
 

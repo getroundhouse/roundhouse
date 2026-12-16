@@ -10,9 +10,8 @@ use tokio::sync::mpsc;
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::http::Server;
 use crate::conformance::json_rpc::{self, JsonRpcAgent};
-use crate::conformance::replay as replayer;
 use crate::conformance::scenario::{Against, Failed, Scenario};
-use crate::conformance::trial::{Live, Report};
+use crate::conformance::trial::Live;
 use crate::jsonrpc::Dialect;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 
@@ -22,8 +21,9 @@ pub(crate) async fn live(scenario: &'static Scenario, against: Against, options:
     json_rpc::live(&Antigravity, scenario, against, options).await
 }
 
-pub async fn replay(scenario: &'static Scenario, fixture: &str) -> Report {
-    replayer::replay(&Antigravity, scenario, fixture).await
+#[cfg(unix)]
+pub async fn replay(scenario: &'static Scenario, fixture: &str) -> crate::conformance::trial::Report {
+    crate::conformance::replay::replay(&Antigravity, scenario, fixture).await
 }
 
 #[async_trait]
@@ -75,17 +75,12 @@ impl JsonRpcAgent for Antigravity {
         let config_dir = home.join(".gemini").join("antigravity-cli");
         std::fs::create_dir_all(&config_dir)?;
         std::fs::write(config_dir.join("settings.json"), json!({ "modelProvider": "gemini" }).to_string())?;
-        Ok((
-            crate::conformance::sandboxed(room, &cli, options.binary.home.as_deref(), model.port(), None, "")?,
-            vec![
-                ("HOME".into(), home.display().to_string()),
-                ("GEMINI_API_KEY".into(), "scripted".into()),
-                ("GOOGLE_GEMINI_BASE_URL".into(), model.url().into()),
-                ("HTTPS_PROXY".into(), "http://127.0.0.1:9".into()),
-                ("HTTP_PROXY".into(), "http://127.0.0.1:9".into()),
-                ("NO_PROXY".into(), "127.0.0.1,localhost".into()),
-            ],
-        ))
+        let mut env = crate::conformance::scratch_home(&home);
+        env.extend([
+            ("GEMINI_API_KEY".into(), "scripted".into()),
+            ("GOOGLE_GEMINI_BASE_URL".into(), model.url().into()),
+        ]);
+        Ok((cli, env))
     }
 
     fn named(&self, room: &Path) -> Vec<(String, String)> {
