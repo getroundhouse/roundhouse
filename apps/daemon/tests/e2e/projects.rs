@@ -50,12 +50,18 @@ async fn dial(daemon: &TestDaemon, endpoint: &ClientEndpoint, pilot: bool) -> Di
         oldest_protocol_version: None,
         device: None,
     });
-    connection_iroh::write_frame(&mut peer.send, &ClientFrame { id: 1, request }).await.unwrap();
-    let reply: HubFrame = connection_iroh::read_frame(&mut peer.recv).await.unwrap();
-    let HubFrame::Reply { outcome: Outcome::Response(ClientResponse::Hello(answer)), .. } = reply else { panic!() };
+    let ClientResponse::Hello(answer) = call(&mut peer, 1, request).await else { panic!() };
     assert!(answer.streams && answer.durable_retries_v1);
     assert_eq!(answer.rrpc_projects_v1, pilot);
     peer
+}
+
+async fn call(peer: &mut Dialed, id: u64, request: ClientRequest) -> ClientResponse {
+    connection_iroh::write_frame(&mut peer.send, &ClientFrame { id, request }).await.unwrap();
+    let reply = tokio::time::timeout(TIMEOUT, connection_iroh::read_frame(&mut peer.recv)).await.unwrap().unwrap();
+    let HubFrame::Reply { id: answered, outcome: Outcome::Response(response) } = reply else { panic!("{reply:?}") };
+    assert_eq!(answered, id);
+    response
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -113,28 +119,19 @@ async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_r
     assert_eq!(caught_up.projects[0].revision, revision);
 }
 
-#[test]
-fn a_client_without_the_offer_still_renames_over_json() {
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_without_the_offer_still_renames_over_json() {
     use protocol::client::records::ProjectRename;
-
-    use crate::support::RawConnection;
 
     let daemon = TestDaemon::start();
     let cli = daemon.client();
     let project = cli.repo_add(daemon.repo().to_str().unwrap()).unwrap();
-    let mut old = RawConnection::open(&daemon);
-    let hello = ClientRequest::Hello(Hello {
-        rrpc_projects_v1: false,
-        durable_retries_v1: true,
-        streams: true,
-        protocol_version: CLIENT_PROTOCOL_VERSION,
-        client: "old".into(),
-        oldest_protocol_version: None,
-        device: None,
-    });
-    let Outcome::Response(ClientResponse::Hello(answer)) = old.call(1, &hello) else { panic!() };
-    assert!(answer.streams && !answer.rrpc_projects_v1);
+    let endpoint = ClientEndpoint::bind(&local_hub::paired_key().unwrap()).await.unwrap();
+    let mut old = dial(&daemon, &endpoint, false).await;
+
     let request = ClientRequest::ProjectRename(ProjectRename { id: project.id, name: "Older".into() });
-    assert!(matches!(old.call(2, &request), Outcome::Response(_)));
+    let ClientResponse::Repo(renamed) = call(&mut old, 2, request).await else { panic!() };
+
+    assert_eq!(renamed.name, "Older");
     assert_eq!(cli.project_summaries(project.rev).unwrap().projects[0].name, "Older");
 }
