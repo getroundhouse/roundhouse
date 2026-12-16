@@ -4,7 +4,7 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Icon, IconName, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
-    Styled as _, Window, div, px,
+    Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, InRegion as _, Lined as _, Typeset as _};
 
@@ -44,6 +44,30 @@ fn app_entry(first: &Page, chosen: &Entity<Option<PageId>>, window: &Window, cx:
         .child(Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window).text_color(colors.text_faint))
 }
 
+fn section_heading(
+    heading: &'static str,
+    archived: Option<look::Button>,
+    scope: &Scope,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
+    let colors = look::colors(cx);
+    div()
+        .id(format!("settings-heading-{heading}"))
+        .test_support()
+        .group("projects-heading")
+        .h(look::RowSize::Small.height(window))
+        .px(ROW_INSET)
+        .flex()
+        .items_center()
+        .justify_between()
+        .typeset(look::Type::Detail, window)
+        .text_color(colors.text_muted)
+        .child(heading)
+        .children(archived)
+        .children((heading == "Hub settings").then(|| scope.name.clone()))
+}
+
 pub(super) fn sidebar(
     search: &Entity<InputState>,
     sections: &[Section],
@@ -56,21 +80,20 @@ pub(super) fn sidebar(
     let colors = look::colors(cx);
     let headed = sections.iter().map(|section| {
         let rows = v_flex().gap(look::Space::XSmall).mt(look::Space::Large);
-        let heading = div()
-            .h(look::RowSize::Small.height(window))
-            .px(ROW_INSET)
-            .flex()
-            .items_center()
-            .justify_between()
-            .typeset(look::Type::Detail, window)
-            .text_color(colors.text_muted)
-            .child(section.heading)
-            .children((section.heading == "Hub settings").then(|| scope.name.clone()));
+        let archived = section
+            .pages
+            .iter()
+            .any(|p| p.id == PageId::ArchivedProjects)
+            .then(|| archive_link(chosen, shown, search, cx));
+        let heading = section_heading(section.heading, archived, &scope, window, cx);
         if let Some(first) = section.pages.first().filter(|p| app(&p.id)) {
             return rows.child(heading).child(app_entry(first, chosen, window, cx));
         }
         let mut last = None;
         let pages = section.pages.iter().filter_map(|page| {
+            if page.id == PageId::ArchivedProjects {
+                return None;
+            }
             let key = project(&page.id);
             if key.is_some() && key == last {
                 return None;
@@ -182,4 +205,26 @@ fn row(
         })
         .child(Icon::new(icon).sized(look::IconSize::Large, window))
         .child(div().flex_1().min_w_0().truncate().child(label))
+}
+
+fn archive_link(
+    chosen: &Entity<Option<PageId>>,
+    shown: Option<&PageId>,
+    search: &Entity<InputState>,
+    cx: &App,
+) -> look::Button {
+    let chosen = chosen.clone();
+    let active = shown == Some(&PageId::ArchivedProjects);
+    let button =
+        look::button("settings-archived-projects", look::ButtonKind::Quiet, look::ControlSize::Small, "Archived")
+            .icon(Lucide::Archive)
+            .accessibility_label("Archived projects")
+            .on(active)
+            .on_click(move |_, _, cx| {
+                chosen.update(cx, |chosen, cx| {
+                    *chosen = Some(PageId::ArchivedProjects);
+                    cx.notify();
+                });
+            });
+    if active || !search.read(cx).value().is_empty() { button } else { button.shown_while_over("projects-heading") }
 }

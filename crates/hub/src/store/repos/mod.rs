@@ -13,3 +13,8 @@ pub(crate) use add::AddedProject;
 
 mod rename;
 pub(crate) use rename::{RenameKey, Renaming, SavedRename, checked_name};
+
+mod archive;
+pub(super) use archive::check_membership;
+mod deletion;
+pub(crate) use deletion::Deleted;

@@ -264,6 +264,7 @@ async fn each_workspace_uses_its_repository_but_names_are_taken_across_the_proje
         id: name.into(),
         project_id: "site".into(),
         name: name.into(),
+        detached: false,
         short_name: None,
         origin: RepoOrigin::Checkout { path: format!("/{name}") },
         link: Linking::NoAddress,

@@ -2,6 +2,7 @@ use crate::model::{GithubRepositoryName, GithubRepositorySaid, Linking, Project,
 
 pub fn project(id: &str) -> Project {
     Project {
+        archived_at_ms: None,
         id: id.into(),
         name: id.into(),
         origin: RepoOrigin::Checkout { path: format!("/{id}") },

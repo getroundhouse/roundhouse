@@ -54,12 +54,13 @@ impl Hub {
         attempt: &Attempt,
         worker: Option<&WorkerLink>,
     ) -> Result<Vec<Checked>, ApiError> {
-        let held = self.project_repositories(id).await?;
+        let held = self.all_project_repositories(id).await?;
         let mut checked = Vec::<Checked>::new();
         let owners = super::owners::Owners::default();
         for (index, choice) in plan.repositories.iter().enumerate() {
             attempt.step(index, RepositoryStep::Checking);
             let repo = Repository {
+                detached: false,
                 id: new_id().into(),
                 project_id: id.clone(),
                 name: String::new(),
@@ -72,6 +73,10 @@ impl Hub {
             if let Err(error) = self.check_choice(&mut row, choice, plan, &held, &owners, worker).await {
                 attempt.failed(index, error);
                 continue;
+            }
+            if let Some(previous) = held.iter().find(|r| r.detached && same(r, &row.repo)) {
+                // The ID connects archived workspaces. The new selection determines where future ones start.
+                row.repo.id.clone_from(&previous.id);
             }
             let repo = &row.repo;
             let duplicate =

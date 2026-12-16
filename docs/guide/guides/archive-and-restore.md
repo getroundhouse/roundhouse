@@ -2,6 +2,8 @@
 
 A finished workspace doesn't need its worktree any more. Archiving puts it away, and keeps what matters.
 
+You can also [archive a whole project](archive-a-project.md). To [delete a workspace permanently](archive-a-project.md#delete-permanently), archive it first.
+
 ## Archive a workspace
 
 Any of these archives a workspace:
@@ -41,9 +43,11 @@ If another chat is working, a terminal is open, work is pending or archiving wou
 
 The repository's `archive` script runs, if it has one, and then its agents stop.
 
-## It won't lose your work
+On a temporary machine, Roundhouse saves unpushed commits before giving up the machine. If the backup is too large and you choose to discard work, those commits can be lost. Push them first to keep them.
 
-Archiving refuses if the worktree has uncommitted changes, or commits on no branch, and asks before it goes on. So committed work can't be lost, and uncommitted work can't be lost by accident. It asks too if the worktree has submodules, whose own commits would go with it, and if git can't read what's in it, as when its folder was deleted or moved by hand, since then nothing can say there's no work to lose.
+## When Roundhouse asks before archiving
+
+Archiving refuses if the worktree has uncommitted changes, or commits on no branch, and asks before it goes on. It asks too if the worktree has submodules, whose own commits would go with it, and if git can't read what's in it, as when its folder was deleted or moved by hand, since then nothing can say there's no work to lose.
 
 Archiving either finishes or leaves the worktree as it was. If it can't move the worktree out of the way, as on Windows while a program has a file in it open, it says so and changes nothing.
 

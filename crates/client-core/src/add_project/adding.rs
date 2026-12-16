@@ -213,7 +213,7 @@ impl AddProject {
     }
 
     pub fn add(&mut self, project: AddTo, clones: Option<CloneSettings>) -> Option<ProjectAdd> {
-        if !self.can_add() {
+        if self.adding || !self.can_add() && !matches!(&project, AddTo::Edit { remove, .. } if !remove.is_empty()) {
             return None;
         }
         let repositories = self.selected.iter().map(|r| r.choice.clone()).collect::<Vec<_>>();
@@ -245,7 +245,15 @@ impl AddProject {
 
     pub fn added(&mut self, reply: Result<ProjectAddition, ClientError>) -> Option<ProjectId> {
         self.adding = false;
-        let reply = reply.map_err(|e| self.failure = Some(refusals::couldnt("add the project", &e))).ok()?;
+        let editing = self.request.as_ref().is_some_and(|r| matches!(r.project, AddTo::Edit { .. }));
+        let reply = reply
+            .map_err(|e| {
+                if !editing || e.would_lose().is_none() {
+                    let action = if editing { "change the repositories" } else { "add the project" };
+                    self.failure = Some(refusals::couldnt(action, &e));
+                }
+            })
+            .ok()?;
         for (index, choice) in reply.prepared {
             if let Some(row) = self.selected.get_mut(index) {
                 row.choice = choice;

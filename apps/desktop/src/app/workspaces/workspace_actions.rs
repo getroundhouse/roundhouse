@@ -76,7 +76,10 @@ impl AppView {
         let home = self.home_project().filter(|_| self.home_showing());
         let selected = self.selected().and_then(|id| self.records.workspace(id));
         let selected = selected.map(|w| &w.project_id);
-        home.or(selected).or_else(|| self.records.projects().first().map(|r| &r.id)).cloned()
+        home.or(selected)
+            .filter(|id| self.records.project(id).is_some_and(|p| p.archived_at_ms.is_none()))
+            .or_else(|| self.records.projects().first().map(|r| &r.id))
+            .cloned()
     }
 
     pub(crate) fn new_workspace_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -268,6 +271,9 @@ impl AppView {
 
     pub(crate) fn restore(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         if !self.is_connected() || !self.busy.is_free() || self.status_of(&id) != Some(WorkspaceStatus::Archived) {
+            return;
+        }
+        if self.needs_membership(&id, cx) {
             return;
         }
         self.set_busy(Busy::Moving, cx);

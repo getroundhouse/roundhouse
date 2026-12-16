@@ -10,6 +10,10 @@ pub(in crate::store) fn start_move_on(
     id: &WorkspaceId,
     moving: Move,
 ) -> Result<Option<Workspace>, StoreError> {
+    if matches!(moving, Move::Restore) {
+        let workspace = workspace_on(tx, id)?;
+        super::super::repos::check_membership(tx, &workspace.project_id, workspace.repository_id.as_ref())?;
+    }
     let changed = tx.execute(
         "UPDATE workspaces SET status = ? WHERE id = ? AND status = ?",
         params![text_of(&moving.during()), id.as_str(), text_of(&moving.before())],

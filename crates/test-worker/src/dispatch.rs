@@ -99,6 +99,7 @@ fn sync_dispatch(
         | R::Received(_)
         | R::CancelSetup
         | R::ArchiveScript(_)
+        | R::RemoveProjectClones(_)
         | R::InitRepository(_)
         | R::LinkRepository(_)
         | R::RemoveWorkspace(_)

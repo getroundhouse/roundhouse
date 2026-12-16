@@ -105,6 +105,7 @@ async fn two_repositories(hub: &Arc<Hub>) -> Session {
         id: name.into(),
         project_id: "site".into(),
         name: name.into(),
+        detached: false,
         short_name: None,
         origin: RepoOrigin::Checkout { path: format!("/{name}") },
         link: Linking::NoAddress,

@@ -67,6 +67,10 @@ pub trait Client {
 
     #[call(stream = independent, retry = durable(client_request_id))]
     fn project_add(request: records::ProjectAdd) -> records::ProjectAddition;
+    #[call(stream = independent, retry = never)]
+    fn change_project(request: records::ChangeProject) -> Project;
+    #[call(stream = independent, retry = never)]
+    fn change_archive(request: records::ChangeArchive) -> Workspace;
     #[call(stream = independent, retry = safe)]
     fn check_project_folder(request: records::CheckProjectFolder) -> records::ProjectFolder;
     #[call(stream = independent, retry = safe)]

@@ -61,7 +61,21 @@ impl Store {
                     params![id.as_str(), name.trim(), request.as_str(), self.clock.now_ms()],
                 )?;
             }
+            if let AddTo::Edit { expected, .. } = &plan.project {
+                super::archive::checked(&tx, id, *expected, false)?;
+            } else if matches!(plan.project, AddTo::Existing { .. }) {
+                super::archive::check_membership(&tx, id, None)?;
+            }
             write_repositories(&tx, plan, id, repositories)?;
+            if !matches!(plan.project, AddTo::New { .. }) && !repositories.is_empty() {
+                tx.execute(
+                    "UPDATE projects SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = ?",
+                    [id.as_str()],
+                )?;
+            }
+            if let AddTo::Edit { remove, .. } = &plan.project {
+                super::archive::detach(&tx, id, remove)?;
+            }
             for (repo, name) in qualified {
                 tx.execute(
                     "UPDATE repositories SET short_name = name, name = ?1 WHERE id = ?2 AND project_id = ?3",
@@ -79,7 +93,7 @@ impl Store {
         let repositories = project_repositories(&tx, project_id)?;
         let settings = hub_settings(&tx)?;
         self.commit_rpc(tx, || Saved::Added(project_id.clone()))?;
-        if earlier.is_none() && matches!(plan.project, AddTo::New { .. }) {
+        if earlier.is_none() {
             self.project_changes.send_replace(());
         }
         Ok(AddedProject { project, repositories, settings })
@@ -98,7 +112,7 @@ fn write_repositories(
         [id.as_str()],
         OneValue::read::<i64>,
     )?;
-    let mut added_by = matches!(plan.project, AddTo::Existing { .. }).then(|| request.as_str());
+    let mut added_by = (!matches!(plan.project, AddTo::New { .. })).then(|| request.as_str());
     for ((position, repo), choice) in (first..).zip(repositories).zip(&plan.repositories) {
         let link = repo.link.link().map(serde_json::to_string).transpose()?;
         if let RepositoryChoice::SetUpFolder { repository: Some(existing), .. } = choice {
@@ -116,6 +130,22 @@ fn write_repositories(
             if changed != 1 {
                 return Err(StoreError::NotFound { kind: "local repository", id: existing.to_string() });
             }
+            continue;
+        }
+        if tx.execute(
+            "UPDATE repositories SET detached = 0, name = ?3, short_name = NULL, path = ?4,
+                    url = ?5, link = ?6, url_to_read = 0
+             WHERE id = ?1 AND project_id = ?2 AND detached = 1",
+            params![
+                repo.id.as_str(),
+                id.as_str(),
+                repo.name,
+                repo.origin.checkout(),
+                repo.origin.url().map(protocol::model::RepoUrl::as_str),
+                link,
+            ],
+        )? == 1
+        {
             continue;
         }
         tx.execute(

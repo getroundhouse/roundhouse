@@ -60,6 +60,7 @@ mod outline;
 mod pairing;
 mod palette;
 mod pickers;
+mod project_archive;
 mod prompt_links;
 mod proposal_rounds;
 mod proposals;

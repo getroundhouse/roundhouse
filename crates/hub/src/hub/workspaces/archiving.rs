@@ -290,7 +290,7 @@ impl Hub {
 
 /// The same confirmation covers the worktrees and everything archiving stops. A finished turn can leave both
 /// a command and a follow running, and a chat waiting for approval can have work in the background too.
-fn work_at_risk(chats: &[Session]) -> Option<String> {
+pub(super) fn work_at_risk(chats: &[Session]) -> Option<String> {
     let mut work = Vec::new();
     if chats.iter().any(|chat| chat.status == SessionStatus::Running) {
         work.push("turns in progress");

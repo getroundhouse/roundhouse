@@ -22,7 +22,7 @@ impl Store {
         let through = current_rev(&tx)?;
         let c = Names::at(0);
         let projects = tx
-            .prepare_cached(&format!("SELECT {} FROM projects ORDER BY name, id", Names::LIST))?
+            .prepare_cached(&format!("SELECT {} FROM projects WHERE archived IS NULL ORDER BY name, id", Names::LIST))?
             .query_map([], |row| {
                 Ok(Summary { id: row.at::<String>(c.id)?.into(), name: row.at(c.name)?, revision: rev_of(row, c.rev)? })
             })?

@@ -281,7 +281,7 @@ fn a_row_that_no_longer_names_a_file_is_written_before_the_file_goes() {
     let file = connected(&files, &two_parts("a-token"));
     let held = || matches!(files.read(&file), Ok(Stored::Secret(_)));
 
-    let failed = files.unname::<()>(|| Err(ApiError::new(ErrorCode::Internal, "stopped")));
+    let failed = files.unname::<(), Option<LoginFile>>(|| Err(ApiError::new(ErrorCode::Internal, "stopped")));
     let kept = held();
     let written = files.unname(|| Ok((held(), Some(file.clone())))).unwrap();
     let again = files.unname(|| Ok(((), None)));

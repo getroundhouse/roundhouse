@@ -96,7 +96,24 @@ fn searches_include_archived_chats_across_the_hub_or_in_one_project() {
     assert_eq!(page.hits[0].position.chat.as_str(), "closed");
     assert!(find(&store, &SearchTranscript { chat: Some("s".into()), ..ask.clone() }).hits.is_empty());
     assert_eq!(find(&store, &SearchTranscript { workspace: Some("closed".into()), ..ask.clone() }), page);
-    assert!(find(&store, &SearchTranscript { workspace: Some("w".into()), ..ask }).hits.is_empty());
+    assert!(find(&store, &SearchTranscript { workspace: Some("w".into()), ..ask.clone() }).hits.is_empty());
+
+    let project = store.get_project(&"other".into()).unwrap();
+    let archived = store.set_archived(&project.id, project.rev, true).unwrap();
+    let indexed = || {
+        lock(&store.reader)
+            .query_row(
+                "SELECT count(*) FROM transcript_grams WHERE transcript_grams MATCH 'sam'",
+                [],
+                OneValue::read::<i64>,
+            )
+            .unwrap()
+    };
+    assert_eq!(find(&store, &ask).hits.len(), 2);
+    assert_eq!(indexed(), 2);
+    store.delete_project(&project.id, archived.rev).unwrap();
+    assert_eq!(find(&store, &ask), page);
+    assert_eq!(indexed(), 1);
 }
 
 #[test]

@@ -47,6 +47,7 @@ mod reading;
 mod records;
 mod replies_heard;
 mod repos;
+pub(crate) use repos::Deleted;
 mod run_logins;
 #[cfg(test)]
 mod same_again;

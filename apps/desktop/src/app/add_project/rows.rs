@@ -6,9 +6,9 @@ use gpui_kit::{AnyElement, App, Image, IntoElement, ParentElement as _, Styled a
 use look::{IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
 use protocol::client::records::RepositoryStep;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) enum Selection {
-    Existing,
+    Existing { id: protocol::model::RepositoryId, checked: bool },
     Checked,
     Available { focused: bool, single: bool },
 }
@@ -44,11 +44,11 @@ impl Row {
                 .sized(IconSize::Regular, window)
                 .text_color(colors.text_muted)
                 .into_any_element(),
-            _ if self.selection == Selection::Existing => Icon::new(Lucide::Check)
-                .sized(IconSize::Regular, window)
-                .text_color(colors.text_muted)
-                .into_any_element(),
-            _ => look::checkbox(self.selection == Selection::Checked, window, cx),
+            _ => look::checkbox(
+                matches!(self.selection, Selection::Checked | Selection::Existing { checked: true, .. }),
+                window,
+                cx,
+            ),
         });
         let mut tooltip = self.place;
         let failure = if let Some(RepositoryStep::Failed { message }) = step {

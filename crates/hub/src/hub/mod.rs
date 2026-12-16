@@ -45,6 +45,9 @@ mod repo_links;
 #[cfg(test)]
 pub(crate) use repo_links::{linked_on_github, read_and_linked};
 mod project_add;
+mod project_archive;
+#[cfg(test)]
+mod project_archive_tests;
 mod project_git;
 pub(crate) mod projects;
 mod provider_feed;

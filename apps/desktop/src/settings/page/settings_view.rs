@@ -91,7 +91,8 @@ impl RenderOnce for SettingsView {
         });
         let chosen = self.chosen;
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
-        let sections = found(sections(&self.hub), &search.read(cx).value());
+        let pages = super::archive::sections(&self.hub, chosen.read(cx).as_ref());
+        let sections = found(pages, &search.read(cx).value());
         let shown = shown(&sections, chosen.read(cx).clone());
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &chosen, window, cx));
         let mut width = window.viewport_size().width - self.width - PAGE_INSET.size() * 2.0;
@@ -214,6 +215,7 @@ fn matches(search: &str, said: &[&str]) -> bool {
 pub(crate) enum PageId {
     General,
     HubGeneral,
+    ArchivedProjects,
     Voice,
     Notifications,
     Permissions,
@@ -232,6 +234,7 @@ impl PageId {
             PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) | PageId::ToolServers(id) => {
                 return format!("settings-page-project-{id}").into();
             }
+            PageId::ArchivedProjects => "settings-archived-projects",
             PageId::HubGeneral => "settings-page-hub-general",
             PageId::General => "settings-page-general",
             PageId::Voice => "settings-page-voice",

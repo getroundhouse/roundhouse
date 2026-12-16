@@ -81,6 +81,10 @@ fn every_request_names_its_source_alone() {
     let sources = [
         (RepoSource::Checkout { path: "/r".into() }, r#"{"kind":"checkout","path":"/r"}"#.to_string()),
         (RepoSource::Clone { url: URL.into() }, format!(r#"{{"kind":"clone","url":"{URL}"}}"#)),
+        (
+            RepoSource::ProjectClone { project_id: "a".into(), url: URL.into() },
+            format!(r#"{{"kind":"project_clone","project_id":"a","url":"{URL}"}}"#),
+        ),
     ];
 
     for (source, written) in sources {

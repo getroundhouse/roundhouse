@@ -50,8 +50,19 @@ pub struct ProjectAdd {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AddTo {
-    New { name: String },
-    Existing { id: ProjectId },
+    New {
+        name: String,
+    },
+    Existing {
+        id: ProjectId,
+    },
+    /// A single save. Older hubs reject this variant rather than applying only the additions.
+    Edit {
+        id: ProjectId,
+        expected: crate::model::Rev,
+        remove: Vec<crate::model::RepositoryId>,
+        force: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -171,4 +182,33 @@ pub enum RepositoryStep {
 pub struct ProjectRename {
     pub id: ProjectId,
     pub name: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangeProject {
+    pub id: ProjectId,
+    pub expected: crate::model::Rev,
+    pub change: ProjectChange,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ProjectChange {
+    Archive { force: bool },
+    Restore,
+    Delete,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChangeArchive {
+    pub id: crate::model::WorkspaceId,
+    pub expected: crate::model::Rev,
+    pub change: ArchiveChange,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ArchiveChange {
+    Restore { project: crate::model::Rev, repository: Option<crate::model::RepositoryId> },
+    Delete,
 }

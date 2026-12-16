@@ -118,21 +118,27 @@ impl Store {
         &self,
         write: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, StoreError> {
+        self.lasting_checked(|tx| Ok(write(tx)?))
+    }
+
+    /// Like `lasting`, with a precondition the writer can refuse in the same transaction.
+    pub(super) fn lasting_checked<T>(
+        &self,
+        write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
         let mut conn = lock(&self.writer);
-        if !self.durable {
-            let tx = conn.transaction()?;
-            let value = write(&tx)?;
-            tx.commit()?;
-            return Ok(value);
-        }
-        let set =
-            conn.pragma_update(None, "synchronous", "FULL").and_then(|()| conn.pragma_update(None, "fullfsync", true));
-        let written = set.and_then(|()| {
+        let commit = |conn: &mut Connection| {
             let tx = conn.transaction()?;
             let value = write(&tx)?;
             tx.commit()?;
             Ok(value)
-        });
+        };
+        if !self.durable {
+            return commit(&mut conn);
+        }
+        let set =
+            conn.pragma_update(None, "synchronous", "FULL").and_then(|()| conn.pragma_update(None, "fullfsync", true));
+        let written = set.map_err(StoreError::from).and_then(|()| commit(&mut conn));
         // Put back on every path, once either may have been set. Left as it is, the writer would only sync more than
         // it needs to, so what was written still counts.
         let fullfsync = conn.pragma_update(None, "fullfsync", false);
@@ -143,7 +149,7 @@ impl Store {
                 "Couldn't have the database sync as it usually does after a write that had to last"
             );
         }
-        Ok(written?)
+        written
     }
 
     /// `None` if there was nothing to remove.

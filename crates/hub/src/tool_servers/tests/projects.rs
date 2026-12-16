@@ -199,3 +199,63 @@ fn a_server_whose_projects_only_a_newer_build_knows_is_sent_to_no_worker_and_kee
     });
     assert!(said, "{}", logs.text());
 }
+
+#[test]
+fn project_deletion_forgets_only_private_credentials_and_the_last_project_removes_a_shared_one() {
+    use super::support::path;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, store) = servers_in(dir.path());
+    with_projects(&store, &["r", "r2"]);
+    let first = add_to_project(&servers, "r", with_key("one", "Docs", "Bearer first")).unwrap().server;
+    let other = add_to_project(&servers, "r2", with_key("two", "Docs", "Bearer second")).unwrap().server;
+    let shared = protocol::fixtures::tool_server("shared");
+    servers.seed_server(&shared, Some(&["r".into(), "r2".into()])).unwrap();
+    let first_file = path(dir.path(), &store, &first.id);
+    let other_file = path(dir.path(), &store, &other.id);
+    let shared_file = path(dir.path(), &store, &shared.id);
+    let second_sent = sent_to(&servers, "r2");
+    let project = store.get_project(&"r".into()).unwrap();
+    let archived = store.set_archived(&project.id, project.rev, true).unwrap();
+    assert!(servers.delete_project(&project.id, project.rev).is_err());
+    assert!(first_file.is_file() && shared_file.is_file() && other_file.is_file());
+
+    servers.delete_project(&project.id, archived.rev).unwrap();
+    assert!(!first_file.exists());
+    assert!(shared_file.is_file() && other_file.is_file());
+    assert_eq!(sent_to(&servers, "r2"), second_sent);
+    assert!(sent_to(&servers, "r").is_empty());
+    assert_eq!(projects_of(&store, "shared"), only(&["r2"]));
+
+    let remaining = store.get_project(&"r2".into()).unwrap();
+    let archived = store.set_archived(&remaining.id, remaining.rev, true).unwrap();
+    servers.delete_project(&remaining.id, archived.rev).unwrap();
+    assert!(!shared_file.exists() && !other_file.exists());
+}
+
+#[test]
+fn a_restart_after_project_deletion_finishes_removing_the_credential_file() {
+    use std::sync::Arc;
+
+    use super::support::path;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (servers, store) = servers_in(dir.path());
+    with_projects(&store, &["r"]);
+    let server = add_to_project(&servers, "r", with_key("one", "Docs", "Bearer first")).unwrap().server;
+    let file = path(dir.path(), &store, &server.id);
+    let project = store.get_project(&"r".into()).unwrap();
+    let archived = store.set_archived(&project.id, project.rev, true).unwrap();
+    // Stop after the database commit, before the credential owner can remove the file.
+    store.delete_project(&project.id, archived.rev).unwrap();
+    drop(servers);
+    drop(store);
+    assert!(file.is_file());
+
+    let reopened = Arc::new(Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap());
+    let servers = ToolServers::new(Arc::clone(&reopened), dir.path());
+    assert!(reopened.tool_server(&server.id).unwrap().is_none());
+    assert!(sent_to(&servers, "r").is_empty());
+    servers.tidy().unwrap();
+    assert!(!file.exists());
+}

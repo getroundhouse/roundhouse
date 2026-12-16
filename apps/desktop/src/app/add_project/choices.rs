@@ -38,8 +38,7 @@ impl Adding {
                 name: self.records.github_name(&repo.link).map_or_else(|| repo.name.clone(), ToString::to_string),
                 place: repo.origin.checkout().unwrap_or("Managed by Roundhouse").to_owned(),
                 linked: repo.link.github().is_some(),
-                selection: Selection::Existing,
-
+                selection: Selection::Existing { id: repo.id.clone(), checked: !self.remove.contains(&repo.id) },
                 warning: separate && repo.origin.url().is_none(),
             })
             .collect()
@@ -123,7 +122,20 @@ impl Adding {
                             cx,
                         )
                     });
-                    return row.clone().draw(None, picture, (None, action), window, cx).into_any_element();
+                    let Selection::Existing { id, .. } = row.selection.clone() else { return div().into_any_element() };
+                    return row
+                        .clone()
+                        .draw(None, picture, (None, action), window, cx)
+                        .off(self.state.adding())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.remove.contains(&id) {
+                                this.remove.retain(|repo| *repo != id);
+                            } else {
+                                this.remove.push(id.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .into_any_element();
                 }
                 let index = index - existing.len();
                 let Some(pick) = choices.get(index).cloned() else { return rows::reading_more(window, cx) };
@@ -198,6 +210,7 @@ impl Adding {
             .accessibility_label("Link to GitHub")
             .off(self.state.adding())
             .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
                 this.page = Page::Link(folder.clone());
                 cx.notify();
             }))
@@ -239,6 +252,7 @@ impl Adding {
             .off(self.state.adding())
             .on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(folder) = &linking {
+                    cx.stop_propagation();
                     this.page = Page::Link(folder.clone());
                     cx.notify();
                 } else {

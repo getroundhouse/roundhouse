@@ -77,7 +77,7 @@ impl Hub {
     }
 
     pub(crate) async fn add_project(self: &Arc<Self>, plan: ProjectAdd) -> Result<ProjectAddition, ApiError> {
-        if plan.repositories.is_empty() {
+        if plan.repositories.is_empty() && !matches!(&plan.project, AddTo::Edit { remove, .. } if !remove.is_empty()) {
             return Err(invalid("Choose a repository."));
         }
         if let AddTo::New { name } = &plan.project {
@@ -134,9 +134,16 @@ impl Hub {
         }
         let id = match &plan.project {
             AddTo::New { .. } => ProjectId::from(new_id()),
-            AddTo::Existing { id } => {
+            AddTo::Existing { id } | AddTo::Edit { id, .. } => {
                 let project = id.clone();
-                self.blocking(move |store| store.get_project(&project)).await?.id
+                let project = self.blocking(move |store| store.get_project(&project)).await?;
+                if project.archived_at_ms.is_some() {
+                    return Err(invalid("Restore the project first."));
+                }
+                if let AddTo::Edit { expected, remove, force, .. } = &plan.project {
+                    self.check_removal(&project, *expected, remove, &plan.repositories, *force).await?;
+                }
+                project.id
             }
         };
         let needs_git =
@@ -150,7 +157,7 @@ impl Hub {
     }
 
     async fn carry_out_add(
-        &self,
+        self: &Arc<Self>,
         id: ProjectId,
         attempt: &Attempt,
         worker: Option<&WorkerLink>,
@@ -171,12 +178,19 @@ impl Hub {
             return Err(invalid("Adding the project was cancelled."));
         }
         // Another client may have finished adding to the same project while we cloned.
-        let held = self.project_repositories(&id).await?;
+        let held = self.all_project_repositories(&id).await?;
         for (index, row) in checked.iter().enumerate() {
             if held.iter().any(|r| r.id != row.repo.id && checking::same(r, &row.repo)) {
                 attempt.failed(index, invalid(format!("{} is already in this project.", row.repo.name)));
                 return Ok(attempt.progress.lock().clone());
             }
+        }
+        if let AddTo::Edit { remove, force, expected, .. } = &plan.project {
+            let project = id.clone();
+            if self.blocking(move |store| store.get_project(&project)).await?.rev != *expected {
+                return Err(ApiError::new(ErrorCode::Conflict, "The project changed. Check it and try again."));
+            }
+            self.archive_affected(&id, Some(remove), *force).await?;
         }
         let unchanged = held.into_iter().filter(|r| !checked.iter().any(|c| c.repo.id == r.id)).collect::<Vec<_>>();
         let qualified = self.qualified_names(&unchanged, &checked);

@@ -18,6 +18,7 @@ pub(crate) mod pairing;
 mod palette;
 mod performance;
 mod presentation;
+mod project_archive;
 mod pull_requests;
 mod quit_question;
 mod quitting;

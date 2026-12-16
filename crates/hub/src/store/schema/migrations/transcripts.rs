@@ -63,3 +63,17 @@ fn text(row: &str) -> String {
         "transcript_lower(json_extract({row}.body, CASE {row}.kind WHEN 'user_prompt' THEN '$.text' ELSE '$.result' END))"
     )
 }
+
+/// A contentless FTS table needs the original words to delete a row.
+pub(super) fn remove_indexed(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(&format!(
+        "CREATE INDEX messages_by_chat ON transcript_messages(chat,seq);
+         CREATE TRIGGER unindex_transcript BEFORE DELETE ON events BEGIN
+            INSERT INTO transcript_grams(transcript_grams,rowid,text)
+            SELECT 'delete',id,{} FROM transcript_messages WHERE chat=OLD.session_id AND seq=OLD.seq;
+            DELETE FROM transcript_messages WHERE chat=OLD.session_id AND seq=OLD.seq;
+         END;",
+        text("OLD")
+    ))?;
+    Ok(())
+}

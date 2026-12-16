@@ -228,6 +228,9 @@ impl Adding {
     }
 
     fn stage(&mut self, row: PickedRepository, index: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if let RepositoryChoice::SetUpFolder { repository: Some(id), .. } = &row.choice {
+            self.remove.retain(|repo| repo != id);
+        }
         if let Some(index) = index {
             self.state.replace(index, row);
         } else if !self.state.selected().iter().any(|r| r.choice == row.choice) {

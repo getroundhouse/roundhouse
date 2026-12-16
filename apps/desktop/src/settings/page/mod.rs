@@ -1,5 +1,6 @@
 mod account_row;
 mod agents;
+mod archive;
 mod dictation_row;
 mod field;
 mod general;
@@ -13,6 +14,7 @@ mod panel;
 mod permission_row;
 mod permissions;
 mod project;
+pub(crate) use project::ProjectAction;
 mod provider_rows;
 mod providers;
 mod redraw;

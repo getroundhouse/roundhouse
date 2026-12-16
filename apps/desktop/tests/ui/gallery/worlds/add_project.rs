@@ -74,3 +74,21 @@ fn with_two_accounts(repositories: Option<GithubRepositories>) -> TestHub {
     hub.github().set_default(&ada().account.id);
     hub
 }
+
+pub(in crate::gallery) fn archived_projects() -> TestHub {
+    use protocol::client::records::{ChangeProject, ProjectChange};
+    let hub = several_repositories();
+    let client = hub.connect("desktop").unwrap();
+    for (name, workspaces) in [("field-notes", 1), ("timetable", 0)] {
+        let id = hub.project(name);
+        for _ in 0..workspaces {
+            let workspace = hub.workspace(&id, "birch");
+            hub.update_workspace(&workspace, |w| w.status = protocol::model::WorkspaceStatus::Archived);
+        }
+        let project = hub.projects().into_iter().find(|p| p.id == id).unwrap();
+        client
+            .call(ChangeProject { id, expected: project.rev, change: ProjectChange::Archive { force: false } })
+            .unwrap();
+    }
+    hub
+}

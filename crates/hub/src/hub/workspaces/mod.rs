@@ -2,6 +2,7 @@ mod after_turn;
 mod archiving;
 mod ephemeral;
 mod naming;
+mod project;
 mod settling;
 mod starts;
 #[cfg(test)]

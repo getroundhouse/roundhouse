@@ -6,6 +6,7 @@
 
 mod add_project_screens;
 mod approval_chats;
+mod archive_screens;
 mod background_chats;
 mod banner_kinds;
 mod bar_kinds;

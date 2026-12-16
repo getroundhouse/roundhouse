@@ -204,3 +204,33 @@ fn making_repositories_and_linking_a_folder_keep_their_forms() {
         ),
     );
 }
+
+#[test]
+fn archiving_and_removing_repositories_name_the_revision_the_person_saw() {
+    let expected = protocol::model::Rev::default();
+    asked(
+        ClientRequest::ChangeProject(records::ChangeProject {
+            id: "p".into(),
+            expected,
+            change: records::ProjectChange::Archive { force: false },
+        }),
+        r#"{"method":"change_project","id":"p","expected":0,"change":{"kind":"archive","force":false}}"#,
+    );
+    asked(
+        ClientRequest::ChangeArchive(records::ChangeArchive {
+            id: "w".into(),
+            expected,
+            change: records::ArchiveChange::Restore { project: expected, repository: Some("r".into()) },
+        }),
+        r#"{"method":"change_archive","id":"w","expected":0,"change":{"kind":"restore","project":0,"repository":"r"}}"#,
+    );
+    asked(
+        ClientRequest::ProjectAdd(records::ProjectAdd {
+            client_request_id: "edit".into(),
+            project: records::AddTo::Edit { id: "p".into(), expected, remove: vec!["r".into()], force: false },
+            repositories: vec![],
+            clones: None,
+        }),
+        r#"{"method":"project_add","client_request_id":"edit","project":{"kind":"edit","id":"p","expected":0,"remove":["r"],"force":false},"repositories":[]}"#,
+    );
+}

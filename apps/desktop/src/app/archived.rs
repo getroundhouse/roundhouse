@@ -207,7 +207,9 @@ impl AppView {
         } else {
             pane = pane.child(div().flex_1().child(look::nothing_to_show("No chats in this workspace")));
         }
-        pane.child(transcript::restore_panel(button, window, cx)).into_any_element()
+        let more = self.archive_menu(w, cx);
+        let actions = h_flex().gap(Space::Small).child(more).child(button);
+        pane.child(transcript::restore_panel(actions, window, cx)).into_any_element()
     }
 
     pub(super) fn history_keys(&self, root: gpui_kit::Div, cx: &mut Context<Self>) -> gpui_kit::Div {

@@ -22,13 +22,17 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
     let action = if state.failure().is_some() && state.can_add() { "Try again" } else { action };
     let confirming = adding.clone();
     let closing = adding.downgrade();
-    look::dialog(title)
+    let dialog = look::dialog(title)
         .width(DialogWidth::Regular)
         .child(adding.clone())
         .closes(look::button("cancel-add-project", ButtonKind::Edged, ControlSize::Large, "Cancel"))
         .confirms(
             look::button("add-project-confirm", ButtonKind::Main, ControlSize::Large, action)
-                .off(view.reading > 0 || !state.can_add() && !state.adding() && state.chosen().is_none())
+                .off(
+                    view.reading > 0
+                        || view.none_left()
+                        || view.remove.is_empty() && !state.can_add() && !state.adding() && state.chosen().is_none(),
+                )
                 .waiting(state.adding()),
         )
         .on_close(move |_, cx| {
@@ -37,7 +41,12 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
         .on_confirm(move |window, cx| {
             confirming.update(cx, |this, cx| this.add(window, cx));
             false
-        })
+        });
+    if view.none_left() {
+        dialog.start(div().text_color(look::colors(cx).text_muted).child("Choose at least one repository."))
+    } else {
+        dialog
+    }
 }
 
 impl Render for Adding {

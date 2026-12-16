@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{Project, RecordKey, ToolServer, ToolServerId};
+use protocol::model::{Project, RecordKey, Rev, ToolServer, ToolServerId};
 use tokio::sync::watch;
 use tracing::error;
 
@@ -27,10 +27,14 @@ impl Hub {
     pub(crate) async fn tool_server_remove(&self, id: ToolServerId) -> Result<ToolServer, ApiError> {
         let servers = Arc::clone(&self.tool_servers);
         let ToolServerRemoved { server, rev, projects } = off_thread(move || servers.remove(&id)).await?;
-        self.tool_sign_ins.in_doubt.settled(&server.id);
-        self.notify(HubNotice::Removed { record: RecordKey::ToolServer { id: server.id.clone() }, rev });
+        self.announce_removed_server(server.id.clone(), rev);
         self.announce_projects(projects);
         Ok(server)
+    }
+
+    pub(in crate::hub) fn announce_removed_server(&self, id: ToolServerId, rev: Rev) {
+        self.tool_sign_ins.in_doubt.settled(&id);
+        self.notify(HubNotice::Removed { record: RecordKey::ToolServer { id }, rev });
     }
 
     pub(in super::super) async fn tidy_tool_servers(&self) {

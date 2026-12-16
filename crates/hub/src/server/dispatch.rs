@@ -101,6 +101,8 @@ async fn perform<T: protocol::client::Respond>(
         }
         R::HubConfigure(admin::HubConfigure { settings }, reply) => reply(hub.hub_configure(settings).await?),
         R::CheckProjectFolder(asked, reply) => reply(hub.check_project_folder(asked.path).await?),
+        R::ChangeProject(asked, reply) => reply(hub.change_project(asked).await?),
+        R::ChangeArchive(asked, reply) => reply(hub.change_archive(asked).await?),
         R::ProjectAdd(plan, reply) => reply(hub.add_project(plan).await?),
         R::ProjectProgress(asked, reply) => reply(hub.project_progress(&asked)),
         R::StartImageSetup(asked, reply) => reply(hub.start_image_setup(asked).await?),

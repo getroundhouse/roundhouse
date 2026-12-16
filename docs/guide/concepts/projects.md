@@ -46,7 +46,9 @@ A project with more than one repository is a multi-repo project. Choose several 
 
 Add repositories to one project when they're parts of one thing, or when you want to work on them together: an app and its API, a service and the library it's built on, or everything you maintain for one client.
 
-You can add the same repository to more than one project.
+You can add the same repository to more than one project. With managed clones, each project has separate local branches, stashes and worktrees. If you choose the same folder for both projects, they share that folder’s git repository.
+
+Workspaces made before Roundhouse separated managed clones keep using their original clone, even after you archive and restore them. Push any branches you want to use in a new workspace.
 
 ### Workspaces in a multi-repo project
 
@@ -66,6 +68,10 @@ Roundhouse links a repository on github.com to GitHub once one of your GitHub ac
 You can rename a linked repository on GitHub, or move it to another owner, and do nothing in Roundhouse. The link follows the repository, not its name.
 
 A repository that isn't linked yet shows no pull requests. See [Troubleshooting](../help/troubleshooting.md#the-pull-requests-bar-says-it-cant-see-the-pull-request) for what to check.
+
+## Put a project away
+
+[Archive a project](../guides/archive-a-project.md) to hide it from the sidebar while keeping its settings, workspaces and chats. You can also take one repository out of a project and keep working in the others.
 
 ## Other git hosts
 

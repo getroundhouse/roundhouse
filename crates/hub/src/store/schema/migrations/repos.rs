@@ -162,3 +162,21 @@ pub(super) fn independent_ids(tx: &Transaction<'_>) -> Result<(), StoreError> {
     }
     Ok(())
 }
+
+/// Keep the repository row for archived workspaces. A membership change also changes the
+/// project, whose revision guards a save made from a possibly older list.
+pub(super) const ARCHIVES: &str = r"
+    ALTER TABLE projects ADD COLUMN archived INTEGER;
+    ALTER TABLE repositories ADD COLUMN detached INTEGER NOT NULL DEFAULT 0;
+    CREATE TRIGGER archived_project_rev AFTER UPDATE OF archived ON projects
+        WHEN NEW.archived IS NOT OLD.archived BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE projects SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER repository_membership_rev AFTER UPDATE OF detached ON repositories
+        WHEN NEW.detached != OLD.detached BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE repositories SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+        UPDATE projects SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.project_id;
+    END;
+";

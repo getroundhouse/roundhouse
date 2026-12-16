@@ -24,6 +24,7 @@ fn add_api(hub: &Hub) {
         id: "api".into(),
         project_id: "r".into(),
         name: "api".into(),
+        detached: false,
         short_name: None,
         origin: RepoOrigin::Checkout { path: "/api".into() },
         link: Linking::NoAddress,

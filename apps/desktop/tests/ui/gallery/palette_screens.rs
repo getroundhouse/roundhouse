@@ -183,6 +183,19 @@ pub(crate) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
+        name: "archived-workspace-menu",
+        hub: Some(searchable),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Press("secondary-k"),
+            Step::Type("maple"),
+            Step::Press("enter"),
+            Step::WaitFor("restore-workspace"),
+            Step::Click("archived-workspace-more"),
+        ],
+    },
+    Screen {
         name: "archived-workspace",
         hub: Some(searchable),
         frame: Frame::Layout,

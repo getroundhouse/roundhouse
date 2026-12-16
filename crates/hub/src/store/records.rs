@@ -39,7 +39,10 @@ impl Store {
     pub(crate) fn list_project_records(&self) -> Result<Projects, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
-        let listed = project_records(&tx)?;
+        let mut listed = project_records(&tx)?;
+        listed.projects.retain(|p| p.archived_at_ms.is_none());
+        let active = listed.projects.iter().map(|p| &p.id).collect::<std::collections::HashSet<_>>();
+        listed.repositories.retain(|r| !r.detached && active.contains(&r.project_id));
         tx.commit()?;
         Ok(listed)
     }

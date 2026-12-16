@@ -17,7 +17,7 @@ use crate::worker_link::WorkerLink;
 
 /// A workspace on a hub checkout never destroys the checkout, even if its provider declares `Ephemeral`.
 pub(super) fn uses_ephemeral_clone(placement: &WorkspacePlacement) -> bool {
-    placement.environment.clones == ClonePersistence::Ephemeral && matches!(placement.source, RepoSource::Clone { .. })
+    placement.environment.clones == ClonePersistence::Ephemeral && placement.source.checkout().is_none()
 }
 
 impl Hub {

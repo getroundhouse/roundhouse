@@ -39,7 +39,8 @@ pub use git_credential::{GitCredential, GitCredentialSet, GitIdentity, GithubCre
 pub use one_off::{AccountFor, TitleFor, TitleReply};
 pub use repo_source::RepoSource;
 pub use repo_url::{
-    CloneRepository, InitRepository, InspectRepository, LinkRepository, ReadRepoUrl, RepoUrlReply, RepositoryDetails,
+    CloneRepository, InitRepository, InspectRepository, LinkRepository, ReadRepoUrl, RemoveProjectClones, RepoUrlReply,
+    RepositoryDetails,
 };
 pub use terminals::{
     RunningTerminal, RunningTerminals, RunningTerminalsReply, TerminalBounds, TerminalFit, TerminalRows, TerminalStart,
