@@ -2,6 +2,7 @@
 
 mod disk;
 mod print;
+mod queue;
 mod setup;
 mod shop;
 
@@ -20,10 +21,14 @@ async fn endpoint() -> Endpoint {
 }
 
 async fn pair(caller: &Endpoint, owner: &Endpoint, shop: Shop, limits: Limits) -> Connection {
+    serve(caller, owner, Server::new(Storefront::server(shop), limits)).await
+}
+
+async fn serve(caller: &Endpoint, owner: &Endpoint, server: Server) -> Connection {
     let port = owner.bound_sockets().into_iter().find(SocketAddr::is_ipv4).unwrap().port();
     let address = EndpointAddr::new(owner.id()).with_ip_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
     let (a, b) = tokio::join!(caller.connect(address, ALPN), async { owner.accept().await.unwrap().await.unwrap() });
-    tokio::spawn(accept(b, Server::new(Storefront::server(shop), limits)));
+    tokio::spawn(accept(b, server));
     a.unwrap()
 }
 
@@ -42,7 +47,7 @@ async fn a_lost_rename_reply_replays_its_own_value_without_regressing_a_paged_wa
 
     let prepared = catalog.prepare_rename(title("Alpha")).unwrap();
     let committed = shop.interrupt_after_commit().await;
-    let (interrupted, ()) = tokio::join!(prepared.send(), async {
+    let (interrupted, ()) = tokio::join!(prepared.send_on(&catalog).into_future(), async {
         committed.await.unwrap();
         conn.close(0u32.into(), b"drop reply");
     });
@@ -55,7 +60,7 @@ async fn a_lost_rename_reply_replays_its_own_value_without_regressing_a_paged_wa
             break;
         }
     }
-    let beta = catalog.rename(title("Beta")).await.unwrap();
+    let beta = catalog.rename(title("Beta")).with_reply().await.unwrap();
     assert_eq!(beta.revision, Some(2));
     assert!(matches!(watch.next().await.unwrap(), Update::Value(value) if value == title("Beta")));
     assert_eq!(watch.through(), 2);
@@ -65,17 +70,17 @@ async fn a_lost_rename_reply_replays_its_own_value_without_regressing_a_paged_wa
     assert!(matches!(watch.next().await.unwrap(), Update::Replace(list) if list == vec![title("Beta")]));
     assert_eq!(watch.through(), 2);
 
-    let replay = prepared.send().await.unwrap();
+    let replay = prepared.send_on(&catalog).with_reply().await.unwrap();
     assert_eq!(replay, Reply::committed(Rename::Accepted(title("Alpha")), 1));
-    assert_eq!(catalog.current().await.unwrap().value, title("Beta"));
+    assert_eq!(catalog.current().await.unwrap(), title("Beta"));
     assert_eq!(catalog.titles().at_least(1).snapshot().await.unwrap(), [title("Beta")]);
     let changed = catalog.prepare_rename_with(prepared.id().clone(), title("Gamma")).unwrap();
-    assert_eq!(changed.send().await, Err(Error::Conflict));
+    assert_eq!(changed.send_on(&catalog).await, Err(Error::Conflict));
     let independent = labels.prepare_rename_with(prepared.id().clone(), title("Label")).unwrap();
-    assert_eq!(independent.send().await.unwrap().value, Rename::Accepted(title("Label")));
-    assert_eq!(catalog.current().await.unwrap().value, title("Beta"));
+    assert_eq!(independent.send_on(&labels).await.unwrap(), Rename::Accepted(title("Label")));
+    assert_eq!(catalog.current().await.unwrap(), title("Beta"));
     shop.revoke().await;
-    assert_eq!(prepared.send().await, Err(Error::Unauthorized));
+    assert_eq!(prepared.send_on(&catalog).await, Err(Error::Unauthorized));
 }
 
 #[test]
@@ -136,12 +141,13 @@ async fn pipes_keep_dispatching_both_ways_with_idle_watches_and_large_replies() 
     let mut idle = b.titles().watch().await.unwrap();
     let long = "A".repeat(70_000);
 
-    let (left, right) = tokio::try_join!(a.rename(title(&long)), b.rename(title("B"))).unwrap();
-    assert_eq!(left.value, Rename::Accepted(title(&long)));
-    assert_eq!(right.value, Rename::Accepted(title("B")));
-    assert_eq!(b.current().await.unwrap().value, title("B"));
+    let (left, right) =
+        tokio::try_join!(a.rename(title(&long)).into_future(), b.rename(title("B")).into_future()).unwrap();
+    assert_eq!(left, Rename::Accepted(title(&long)));
+    assert_eq!(right, Rename::Accepted(title("B")));
+    assert_eq!(b.current().await.unwrap(), title("B"));
     assert!(matches!(idle.next().await,Ok(Update::Value(value)) if value==title("B")));
     assert!(matches!(watch.next().await,Ok(Update::Value(value)) if value==title(&long)));
     drop(watch);
-    assert_eq!(a.current().await.unwrap().value, title(&long));
+    assert_eq!(a.current().await.unwrap(), title(&long));
 }

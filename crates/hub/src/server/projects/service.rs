@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use protocol::client::ErrorCode;
-use protocol::client::projects::{Change, ClientToHub, ProjectList, Projects, Rename, RenameOutcome};
+use protocol::client::projects::{Change, ProjectList, Projects, Rename, RenameOutcome};
+use protocol::client_to_hub::ClientToHub;
 use protocol::model::ClientDevice;
-use rrpc::{Context, Error, Feed, Reply, Result};
+use rrpc::{Context, Error, Feed, HandlerResult, Reply, Result};
 use rrpc_runtime::{Limits, Server};
 use tokio::sync::{Mutex, watch};
 
@@ -25,7 +26,7 @@ pub(in crate::server) fn server(hub: Arc<Hub>, access: ProjectAccess, said: Opti
 }
 
 impl Projects for Service {
-    async fn rename(&self, cx: Context, request: Rename) -> Result<Reply<RenameOutcome>> {
+    async fn rename(&self, cx: Context, request: Rename) -> HandlerResult<RenameOutcome> {
         let count = Counted::request(&self.hub);
         let id = cx.operation()?.id();
         let key = self
@@ -34,7 +35,7 @@ impl Projects for Service {
             .map_err(|e| failure(e.code))?;
         // Leave room for the largest revision and the numbered CBOR reply envelope.
         let accepted = RenameOutcome::Renamed { name: request.name.trim().to_owned() };
-        self.limits.check_reply(&Reply::committed(accepted, u64::MAX))?;
+        self.limits.check_reply(cx.method(), &Reply::committed(accepted, u64::MAX))?;
         let (hub, access, deadline) = (self.hub.clone(), self.access.clone(), cx.deadline());
         let result = off_thread(move || {
             // Shutdown must still see an admitted write while its caller is gone.
@@ -43,19 +44,19 @@ impl Projects for Service {
         })
         .await
         .map_err(|e| failure(e.code))?;
-        Ok(match result {
-            Renaming::TimedOut => return Err(Error::Timeout),
+        match result {
+            Renaming::TimedOut => Err(Error::Timeout),
             Renaming::Applied(project) => {
-                Reply::committed(RenameOutcome::Renamed { name: project.name }, project.rev.get())
+                cx.committed(RenameOutcome::Renamed { name: project.name }, project.rev.get())
             }
             Renaming::Recorded(SavedRename::Renamed { name, revision }) => {
-                Reply::committed(RenameOutcome::Renamed { name }, revision.get())
+                cx.committed(RenameOutcome::Renamed { name }, revision.get())
             }
-            Renaming::Recorded(SavedRename::EmptyName) => Reply::new(RenameOutcome::EmptyName),
-            Renaming::Recorded(SavedRename::ControlCharacter) => Reply::new(RenameOutcome::ControlCharacter),
-            Renaming::Recorded(SavedRename::ProjectMissing) => Reply::new(RenameOutcome::ProjectMissing),
-            Renaming::Historical => return Err(Error::Unavailable),
-        })
+            Renaming::Recorded(SavedRename::EmptyName) => cx.reply(RenameOutcome::EmptyName),
+            Renaming::Recorded(SavedRename::ControlCharacter) => cx.reply(RenameOutcome::ControlCharacter),
+            Renaming::Recorded(SavedRename::ProjectMissing) => cx.reply(RenameOutcome::ProjectMissing),
+            Renaming::Historical => Err(Error::Unavailable),
+        }
     }
 
     async fn summaries(&self, cx: Context) -> Result<Feed<ProjectList, Change>> {

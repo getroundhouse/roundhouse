@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rrpc::{Admission, Client, Context, Error, EventFeed, Feed, Reply, Result, Task};
+use rrpc::{Admission, Client, Context, Error, EventFeed, Feed, HandlerResult, Result, Task};
 use rrpc_jobs::{
     Access, Cancellable, Cancellation, HasOutput, Job, JobKind, Jobs, JobsClient, Ledger, Phase, Recovery, Refusal,
     Report, Run, Start,
@@ -80,26 +80,26 @@ impl Jobs for Desk {
         Ok(Admission::Accepted(desk.output.open(&cx)?))
     }
 
-    async fn cancel(&self, _: Context, run: Run) -> Result<Reply<Cancellation>> {
+    async fn cancel(&self, cx: Context, run: Run) -> HandlerResult<Cancellation> {
         let mut desk = self.0.lock().await;
         let job = desk.jobs.lookup(&run)?;
-        desk.jobs.cancel(job, Access::Controller, 4).map(Reply::new)
+        cx.reply(desk.jobs.cancel(job, Access::Controller, 4)?)
     }
 }
 
 impl Transfers for Desk {
-    async fn read_range(&self, _: Context, range: Range) -> Result<Reply<Part>> {
+    async fn read_range(&self, cx: Context, range: Range) -> HandlerResult<Part> {
         let mut desk = self.0.lock().await;
         desk.ranges.push(range.start);
-        Ok(Reply::new(desk.source.as_ref().map_or(Part::Failed(Failure::Expired), |source| source.read(range))))
+        cx.reply(desk.source.as_ref().map_or(Part::Failed(Failure::Expired), |source| source.read(range)))
     }
 
-    async fn checksum(&self, _: Context, object: Identity) -> Result<Reply<std::result::Result<Digest, Failure>>> {
+    async fn checksum(&self, cx: Context, object: Identity) -> HandlerResult<std::result::Result<Digest, Failure>> {
         let desk = self.0.lock().await;
-        Ok(Reply::new(desk.source.as_ref().ok_or(Failure::Expired).and_then(|s| s.checksum(&object))))
+        cx.reply(desk.source.as_ref().ok_or(Failure::Expired).and_then(|s| s.checksum(&object)))
     }
 
-    async fn stage(&self, _: Context, request: Upload) -> Result<Reply<Receipt>> {
+    async fn stage(&self, cx: Context, request: Upload) -> HandlerResult<Receipt> {
         let mut desk = self.0.lock().await;
         let start = request.chunk.start;
         desk.offsets.push(start);
@@ -112,7 +112,7 @@ impl Transfers for Desk {
             drop(desk);
             return std::future::pending().await;
         }
-        Ok(Reply::new(receipt))
+        cx.reply(receipt)
     }
 }
 

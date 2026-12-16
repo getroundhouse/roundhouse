@@ -33,6 +33,9 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
             #vis fn new(client: ::rrpc::Client) -> Self { Self(client) }
             #(#calls)*
         }
+        impl ::std::convert::AsRef<::rrpc::Client> for #client {
+            fn as_ref(&self) -> &::rrpc::Client { &self.0 }
+        }
         #vis struct #service;
         impl #service {
             #(#events)*
@@ -47,19 +50,21 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
 
 fn signature(m: &Method) -> TokenStream {
     let Method { name, args, inputs, response, docs, .. } = m;
-    let result = if m.reader.is_some() { quote!(#response) } else { quote!(::rrpc::Reply<#response>) };
+    let result =
+        if m.reader.is_some() { quote!(::rrpc::Result<#response>) } else { quote!(::rrpc::HandlerResult<#response>) };
     quote! {
         #(#docs)*
         fn #name(&self, cx: ::rrpc::Context, #(#args: #inputs),*)
-            -> impl ::std::future::Future<Output=::rrpc::Result<#result>> + Send;
+            -> impl ::std::future::Future<Output=#result> + Send;
     }
 }
 
 fn descriptor(service: &Ident, m: &Method) -> TokenStream {
     let Method { name, kind, inputs, output, timeout, .. } = m;
     let id = format!("{service}.{name}");
+    let ordered = m.order.is_some();
     quote! { ::rrpc::Method {
-        name: #id, kind: #kind, timeout: #timeout,
+        name: #id, kind: #kind, timeout: #timeout, ordered: #ordered,
         input: stringify!(#(#inputs),*), output: stringify!(#output)
     } }
 }
@@ -81,8 +86,12 @@ fn register(service: &Ident, m: &Method) -> TokenStream {
             });
         }
     });
+    let incoming = m.reader.is_none().then(|| {
+        let key = m.order.as_ref().map_or_else(|| quote!(None), |key| quote!(Some(#key?)));
+        quote!(let __rrpc_inbound = (cx.method().kind, cx.deadline(), #key);)
+    });
     let reply = match (m.reader.is_some(), m.refusal) {
-        (false, _) => quote!(Ok(::rrpc::Response::Reply(::rrpc::encode(result)?))),
+        (false, _) => quote!(result.dispatch(__rrpc_inbound)),
         (true, false) => quote!(result.response()),
         (true, true) => quote!(match result {
             ::rrpc::Admission::Accepted(feed) => feed.response(),
@@ -98,6 +107,7 @@ fn register(service: &Ident, m: &Method) -> TokenStream {
                 Box::pin(async move {
                     let (#(#args,)*) : (#(#inputs,)*) = ::rrpc::decode(&bytes).map_err(|_| ::rrpc::Error::Unsupported)?;
                     #check
+                    #incoming
                     let result = <H as #service>::#name(&*handler, cx, #(#args),*).await?;
                     #reply
                 })
@@ -124,7 +134,7 @@ fn caller(service: &Ident, vis: &Visibility, m: &Method) -> TokenStream {
         };
     }
     let mut prepare = quote!();
-    let mut call = quote!(self.0.call(#request?).await);
+    let keyed = m.key.as_ref().map(|k| quote!(.keyed(::rrpc::encode(&#k))));
     if m.dedup {
         let new = format_ident!("prepare_{name}");
         let with = format_ident!("prepare_{name}_with");
@@ -141,15 +151,14 @@ fn caller(service: &Ident, vis: &Visibility, m: &Method) -> TokenStream {
             #vis fn #with(&self, __rrpc_id: ::rrpc::OperationId, #(#args: #inputs),*)
                 -> ::rrpc::Result<::rrpc::Prepared<#response>> {
                 #verify
-                ::rrpc::Prepared::new(self.0.clone(), #request?, __rrpc_id)
+                ::rrpc::Prepared::new(#request?, __rrpc_id)
             }
         };
-        call = quote!(self.#new(#(#args),*)?.send().await);
     }
     quote! {
         #prepare
-        #(#docs)* #vis async fn #name(&self, #(#args: #inputs),*) -> ::rrpc::Result<::rrpc::Reply<#response>> {
-            #call
+        #(#docs)* #vis fn #name(&self, #(#args: #inputs),*) -> ::rrpc::Call<#response> {
+            ::rrpc::Call::new(self.0.clone(), (|| #request)()) #keyed
         }
     }
 }

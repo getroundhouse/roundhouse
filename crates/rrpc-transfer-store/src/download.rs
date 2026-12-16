@@ -175,7 +175,7 @@ async fn step<T: Blob>(
     }
     let checksum = match reference.identity().verification {
         Verification::Known(d) => d,
-        Verification::OnDownload => match api.checksum(reference.identity().clone()).await?.value {
+        Verification::OnDownload => match api.checksum(reference.identity().clone()).await? {
             Ok(d) => d,
             Err(e) => return Ok(Download::Incomplete(e)),
         },

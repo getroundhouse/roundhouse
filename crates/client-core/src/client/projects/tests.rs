@@ -1,9 +1,7 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Instant, SystemTime};
 
 use protocol::client::ClientRequest;
-use protocol::client::projects::{Change, Edit, ProjectList, Rename, Summary};
+use protocol::client::projects::{Change, Edit, ProjectList, RPC_TIMEOUT, Rename, Summary};
 use protocol::model::Rev;
 use rrpc::{Error, OperationId, Update};
 
@@ -41,39 +39,47 @@ fn apply_the_whole_batch_then_advance_and_keep_stale_edits_out_after_removal() {
     assert_eq!(opening.wait_through(Rev::new(1), Instant::now()), Err(Error::Timeout));
 }
 
-struct TimedOut(Arc<AtomicUsize>);
+struct TimedOut(flume::Sender<rrpc::Request>);
 
 impl rrpc::Link for TimedOut {
     fn identity(&self, _: Option<Vec<u8>>) -> rrpc::Result<OperationId> {
         let ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis();
-        OperationId::new(vec![1], ms.try_into().unwrap())
+        OperationId::new(uuid::Uuid::new_v4().as_bytes().to_vec(), ms.try_into().unwrap())
     }
 
-    fn exchange(&self, request: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
+    fn enqueue(&self, request: rrpc::Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
         assert_eq!(request.method.name, "Projects.rename");
-        self.0.fetch_add(1, Ordering::Relaxed);
-        Box::pin(async { Err(Error::Timeout) })
+        let deadline = request.deadline.unwrap();
+        assert!(deadline <= Instant::now() + RPC_TIMEOUT);
+        self.0.send(request).unwrap();
+        Ok(rrpc::Pending::new(deadline, Box::pin(async { Err(Error::Timeout) })))
+    }
+
+    fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
+        panic!("unexpected subscription")
     }
 }
 
-fn timed_out(calls: Arc<AtomicUsize>, hub: &str, caller: &str) -> ProjectLink {
-    ProjectLink::new(hub.into(), caller.into(), TimedOut(calls), |mut work| {
-        assert!(work.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_ready());
-        Ok(Box::new(()))
+fn timed_out(calls: flume::Sender<rrpc::Request>, hub: &str, caller: &str) -> ProjectLink {
+    ProjectLink::new(hub.into(), caller.into(), TimedOut(calls), |_| {
+        panic!("a rename must not use the subscription scheduler")
     })
 }
 
 #[test]
 fn only_a_fresh_call_on_an_older_connection_can_use_json() {
-    let calls = Arc::new(AtomicUsize::new(0));
+    let (calls, admitted) = flume::unbounded();
     let (client, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
     assert!(client.inner.projects.set(timed_out(calls.clone(), "hub", "cli")).is_ok());
-    let request = Rename { project: "a".into(), name: "Alpha".into() };
+    let request = Rename { project: "a".into(), name: " Alpha ".into() };
     let prepared = client.prepare_project_rename(request.clone()).unwrap();
     let stats = client.inner.lasting.lock().recorder.watch();
     let result = client.save_project_name(request.project.clone(), request.name.clone());
     assert!(matches!(result, Err(crate::ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
-    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    let save = admitted.try_recv().unwrap();
+    assert_ne!(save.id.unwrap().key(), prepared.id().key());
+    assert_eq!(save.input, rrpc::encode((&request,)).unwrap());
+    assert!(admitted.is_empty());
     assert_eq!(stats.pending().count, 0);
     let completed = stats.completed();
     assert_eq!(completed.len(), 1);
@@ -86,7 +92,7 @@ fn only_a_fresh_call_on_an_older_connection_can_use_json() {
         assert!(other.inner.projects.set(timed_out(calls.clone(), hub, caller)).is_ok());
         assert_eq!(other.send_project_rename(&prepared), Err(Error::Unauthorized));
     }
-    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert!(admitted.is_empty());
 
     let (older, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
     assert_eq!(older.send_project_rename(&prepared), Err(Error::Unsupported));
@@ -96,15 +102,23 @@ fn only_a_fresh_call_on_an_older_connection_can_use_json() {
     assert!(matches!(heard.try_recv(), Ok(ClientRequest::ProjectRename(_))));
 
     for retry in [false, true] {
+        let earliest_deadline = Instant::now() + RPC_TIMEOUT;
         assert_eq!(client.send_project_rename(&prepared), Err(Error::Timeout));
-        assert_eq!(stats.completed().last().unwrap().retry, retry);
+        let sent = admitted.try_recv().unwrap();
+        assert!(sent.deadline.unwrap() >= earliest_deadline);
+        assert!(sent.id.as_ref() == Some(prepared.id()));
+        assert_eq!(sent.input, save.input);
+        assert!(admitted.is_empty());
+        let attempt = *stats.completed().last().unwrap();
+        assert_eq!(attempt.retry, retry);
+        assert!(attempt.timeout);
     }
 }
 
 struct Negotiating {
     _open: crate::Open,
     close: crate::PipeClose,
-    typed: Arc<AtomicUsize>,
+    typed: flume::Sender<rrpc::Request>,
     json: flume::Sender<Vec<u8>>,
 }
 
@@ -151,8 +165,8 @@ fn a_supported_hub_can_accept_streams_and_ignore_the_pilot_offer() {
     let (reader, writer, open) = transport.into_parts();
     let control = server.into_channels();
     let (json, calls) = flume::unbounded();
-    let typed = Arc::new(AtomicUsize::new(0));
-    let link = Negotiating { _open: open, close: control.closer.clone(), typed: typed.clone(), json };
+    let (typed, admitted) = flume::unbounded();
+    let link = Negotiating { _open: open, close: control.closer.clone(), typed, json };
     let client = crate::Connection::over(crate::Transport::new(reader, writer, link)).unwrap();
     std::thread::scope(|scope| {
         scope.spawn(|| client.hello("test".into()).unwrap());
@@ -176,5 +190,5 @@ fn a_supported_hub_can_accept_streams_and_ignore_the_pilot_offer() {
     assert!(matches!(invocation.request, ClientRequest::ProjectRename(r) if r.name == "Beta"));
     assert!(invocation.operation_id.is_some());
     assert!(calls.is_empty());
-    assert_eq!(typed.load(Ordering::Relaxed), 0);
+    assert!(admitted.is_empty());
 }

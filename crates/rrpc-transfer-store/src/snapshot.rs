@@ -77,7 +77,7 @@ impl<T: Blob> RangeRead for Transfer<T> {
             return Ok(Part::Failed(Failure::InvalidRange));
         }
         let object = self.identity();
-        let result = api.read_range(Range { object: object.clone(), start, length }).await?.value;
+        let result = api.read_range(Range { object: object.clone(), start, length }).await?;
         let expected = object.size.saturating_sub(start).min(u64::from(length));
         match &result {
             Part::Data(id, chunk)

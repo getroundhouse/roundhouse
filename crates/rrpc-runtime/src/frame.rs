@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use minicbor::{Decode, Encode};
+use minicbor::{Decode, Decoder, Encode};
 use rrpc_core::{Error, OperationId, Request, Result, Task, decode, encode};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -9,7 +9,7 @@ pub trait Transport: Send + Sync + 'static {
     fn open(&self) -> Task<'_, Pipe>;
 }
 
-/// Each exchange owns an ordered byte stream. Dropping its writer ends the remote wait.
+/// Each exchange or ordered burst owns a byte stream. Dropping its writer ends the remote wait.
 pub struct Pipe {
     pub(crate) send: Option<Box<dyn AsyncWrite + Unpin + Send>>,
     pub(crate) recv: Box<dyn AsyncRead + Unpin + Send>,
@@ -18,6 +18,10 @@ pub struct Pipe {
 impl Pipe {
     pub fn new(send: impl AsyncWrite + Unpin + Send + 'static, recv: impl AsyncRead + Unpin + Send + 'static) -> Self {
         Self { send: Some(Box::new(send)), recv: Box::new(recv) }
+    }
+
+    pub(crate) fn writer(&mut self) -> Result<Self> {
+        Ok(Self::new(self.send.take().ok_or(Error::Disconnected)?, tokio::io::empty()))
     }
 
     pub(crate) async fn write(&mut self, value: impl Encode<()>, limit: usize) -> Result<()> {
@@ -35,30 +39,67 @@ impl Pipe {
 
     pub(crate) async fn read<T: for<'a> Decode<'a, ()>>(&mut self, limit: usize) -> Result<T> {
         let len = self.recv.read_u32().await.map_err(|_| Error::Disconnected)?;
-        self.body(len, limit).await
+        decode(&self.body(len, limit).await?)
     }
 
-    pub(crate) async fn watch(&mut self, limits: crate::Limits) -> Result<Frame> {
+    pub(crate) async fn next<T: for<'a> Decode<'a, ()>>(
+        &mut self,
+        limits: crate::Limits,
+    ) -> Result<(tokio::time::Instant, T)> {
+        self.next_with(limits, |bytes| decode(bytes)).await
+    }
+
+    pub(crate) async fn ordered_reply(&mut self, limits: crate::Limits, first: bool) -> Result<OrderedReply> {
+        let (_, reply) = self
+            .next_with(limits, |bytes| {
+                match decode(bytes) {
+                    Ok((ticket, frame)) => Ok(OrderedReply::Numbered(ticket, frame)),
+                    // Before reading a request the server can refuse the stream without a ticket.
+                    // Only the exact initial failure proves that no handler ran.
+                    Err(_) if first && bytes == encode(Frame::Failed(Error::Overloaded))? => Ok(OrderedReply::Refused),
+                    Err(error) => Err(error),
+                }
+            })
+            .await?;
+        Ok(reply)
+    }
+
+    async fn next_with<T>(
+        &mut self,
+        limits: crate::Limits,
+        parse: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Result<(tokio::time::Instant, T)> {
         let mut bytes = [0; 4];
         bytes[0] = self.recv.read_u8().await.map_err(|_| Error::Disconnected)?;
-        crate::limits::within(tokio::time::Instant::now() + limits.io_timeout, async {
+        let received = tokio::time::Instant::now();
+        crate::limits::within(received + limits.io_timeout, async {
             self.recv.read_exact(&mut bytes[1..]).await.map_err(|_| Error::Disconnected)?;
-            self.body(u32::from_be_bytes(bytes), limits.frame_bytes).await
+            let data = self.body(u32::from_be_bytes(bytes), limits.frame_bytes).await?;
+            Ok((received, parse(&data)?))
         })
         .await
     }
 
-    async fn body<T: for<'a> Decode<'a, ()>>(&mut self, len: u32, limit: usize) -> Result<T> {
+    pub(crate) async fn watch(&mut self, limits: crate::Limits) -> Result<Frame> {
+        self.next(limits).await.map(|(_, frame)| frame)
+    }
+
+    async fn body(&mut self, len: u32, limit: usize) -> Result<Vec<u8>> {
         if len as usize > limit {
             return Err(Error::TooLarge);
         }
         let mut data = vec![0; len as usize];
         self.recv.read_exact(&mut data).await.map_err(|_| Error::Disconnected)?;
-        decode(&data)
+        Ok(data)
     }
 }
 
-#[derive(Encode, Decode)]
+pub(crate) enum OrderedReply {
+    Numbered(u64, Frame),
+    Refused,
+}
+
+#[derive(Encode, Decode, minicbor::CborLen)]
 #[cbor(map)]
 pub(crate) struct Start {
     #[n(1)]
@@ -81,6 +122,18 @@ pub(crate) struct Start {
 }
 
 impl Start {
+    pub(crate) fn ordered(request: &Request, limit: usize) -> Result<Self> {
+        // As the budget shrinks the nanosecond component can grow. Reserve the largest
+        // ticket and fraction now so a local size error never interrupts a previous write.
+        let secs = request.method.timeout.ok_or(Error::Unsupported)?.as_secs();
+        let start = Self::new(request, Duration::new(secs, 999_999_999));
+        let len = minicbor::len((u64::MAX, &start));
+        if len > limit || u32::try_from(len).is_err() {
+            return Err(Error::TooLarge);
+        }
+        Ok(start)
+    }
+
     pub(crate) fn new(r: &Request, remaining: Duration) -> Self {
         Self {
             direction: r.spec.direction.to_owned(),
@@ -142,4 +195,25 @@ pub(crate) fn bounded(value: impl Encode<()>, limit: usize) -> Result<Vec<u8>> {
         return Err(Error::TooLarge);
     }
     Ok(data)
+}
+
+// Start is a CBOR map. The ordered pair is an array so a peer unaware of
+// pipelining cannot mistake the first command for a standalone exchange.
+pub(crate) enum First {
+    Single(Start),
+    Ordered(Start),
+}
+
+impl<'b> Decode<'b, ()> for First {
+    fn decode(d: &mut Decoder<'b>, cx: &mut ()) -> std::result::Result<Self, minicbor::decode::Error> {
+        if d.datatype()? == minicbor::data::Type::Array {
+            let (ticket, request) = <(u64, Start)>::decode(d, cx)?;
+            if ticket != 0 {
+                return Err(minicbor::decode::Error::message("missing first request"));
+            }
+            Ok(Self::Ordered(request))
+        } else {
+            Start::decode(d, cx).map(Self::Single)
+        }
+    }
 }

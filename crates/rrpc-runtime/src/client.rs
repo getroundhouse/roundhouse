@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rrpc_core::{Delivery, Error, Incoming, Kind, Opening, Request, Result, Task};
-use tokio::sync::{OwnedSemaphorePermit, mpsc, watch};
+use rrpc_core::{Delivery, Error, Incoming, Kind, Opening, Pending, Request, Result, Task};
+use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot, watch};
 use tokio::time::Instant;
 
 use crate::frame::{Frame, Start};
@@ -34,26 +34,47 @@ impl Budget {
 }
 
 impl Session {
-    pub(crate) async fn start(&self, mut request: Request) -> Result<Opening> {
-        let budget = Budget::new(&request)?;
-        let _permit = self.calls.try_acquire().map_err(|_| Error::Overloaded)?;
-        if let Some(key) = request.order.take() {
-            let (transport, lane) = {
-                let mut lanes = self.lanes.lock();
-                let lane = lanes.lane(key, self.limits.calls)?;
-                (self.connection.borrow().clone(), lane)
-            };
-            let mut guard = within(budget.read, async { Ok(lane.lock_owned().await) }).await?;
-            if *guard || !Arc::ptr_eq(&transport, &self.connection.borrow()) {
-                return Err(Error::Disconnected);
-            }
-            // If a caller goes away after submission, the next call cannot assume
-            // the handler stopped. Require a new connection for this key.
-            *guard = true;
-            let response = attempt(transport, &mut request, &budget, self.limits).await;
-            *guard = matches!(response, Err(Error::Disconnected | Error::Timeout | Error::Malformed));
-            return response.map(|(opening, _)| opening);
+    pub(crate) fn submit(&self, mut request: Request) -> Result<Pending<Vec<u8>>> {
+        if !matches!(request.method.kind, Kind::Query(_) | Kind::Command(_)) || request.watching {
+            return Err(Error::Unsupported);
         }
+        let executor =
+            self.executor.clone().or_else(|| tokio::runtime::Handle::try_current().ok()).ok_or(Error::Unavailable)?;
+        let _entered = executor.enter();
+        let budget = Budget::new(&request)?;
+        let deadline = budget.read;
+        if deadline <= Instant::now() {
+            return Err(Error::Timeout);
+        }
+        if request.input.len() > self.limits.frame_bytes {
+            return Err(Error::TooLarge);
+        }
+        let (tx, rx) = oneshot::channel();
+        if let Some(key) = request.order.take() {
+            self.ordered(&executor, key, &request, deadline, tx)?;
+        } else {
+            let permit = self.reserve()?;
+            let transport = self.connection.borrow().clone();
+            let limits = self.limits;
+            executor.spawn(async move {
+                let result = match attempt(transport, &mut request, &budget, limits).await {
+                    Ok((Opening::Reply(bytes), _)) => Ok(bytes),
+                    Ok(_) => Err(Error::Malformed),
+                    Err(e) => Err(e),
+                };
+                drop(permit);
+                let _ = tx.send(result);
+            });
+        }
+        Ok(Pending::new(deadline.into_std(), Box::pin(async move { rx.await.map_err(|_| Error::Disconnected)? })))
+    }
+
+    pub(crate) async fn start(&self, mut request: Request) -> Result<Opening> {
+        if matches!(request.method.kind, Kind::Query(_) | Kind::Command(_)) {
+            return self.submit(request)?.await.map(Opening::Reply);
+        }
+        let budget = Budget::new(&request)?;
+        let _permit = self.reserve()?;
         let mut connection = self.connection.subscribe();
         let watch = if request.watching {
             Some(self.watches.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?)

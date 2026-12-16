@@ -96,7 +96,7 @@ pub async fn upload<T: Blob>(
         };
         let chunk = Chunk { start: offset, checksum: digest(&data), bytes: data };
         let reply = api.stage(Upload { target: target.clone(), chunk }).await?;
-        match reply.value {
+        match reply {
             Receipt::Failed(e) => return Ok(Err(e)),
             Receipt::Complete(id) if id == target => return Transfer::bind(id).map(Ok),
             Receipt::Through(n) if n >= end && n < target.size => {

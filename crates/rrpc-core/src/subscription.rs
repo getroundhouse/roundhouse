@@ -70,6 +70,7 @@ impl<S: Message, U: Message> Feed<S, U> {
 
 pub enum Response {
     Reply(Vec<u8>),
+    Pending(crate::Pending<Vec<u8>>),
     Refused(Vec<u8>),
     Feed { initial: Vec<u8>, through: u64, next: Option<Source> },
 }

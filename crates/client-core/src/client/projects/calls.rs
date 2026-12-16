@@ -2,13 +2,12 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use protocol::client::projects::{
-    ClientToHub, INITIAL_READ, ProjectList, ProjectsClient, RPC_TIMEOUT, Rename, RenameOutcome,
-};
+use protocol::client::projects::{ProjectList, ProjectsClient, RPC_TIMEOUT, Rename, RenameOutcome};
 use protocol::client::records::ProjectRename;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::client_to_hub::{ClientToHub, INITIAL_READ};
 use protocol::model::{DeviceId, HubKey, ProjectId, Rev};
-use rrpc::{Error, OperationId, Reply, Result};
+use rrpc::{Error, Pending, Prepared, Reply, Result};
 
 use crate::{ClientError, Connection, Hub};
 
@@ -41,14 +40,11 @@ impl ProjectLink {
         (self.start)(work).map_err(|_| Error::Internal)
     }
 
-    fn wait<T: Send + 'static>(
-        &self,
-        until: Instant,
-        call: impl Future<Output = Result<T>> + Send + 'static,
-    ) -> Result<T> {
+    fn snapshot(&self, through: Rev, until: Instant) -> Result<ProjectList> {
+        let read = self.client(until).summaries().at_least(through.get());
         let (send, recv) = flume::bounded(1);
         let _running = self.schedule(Box::pin(async move {
-            let _ = send.try_send(call.await);
+            let _ = send.try_send(read.snapshot().await);
         }))?;
         recv.recv_deadline(until).map_err(|error| match error {
             flume::RecvTimeoutError::Timeout => Error::Timeout,
@@ -62,15 +58,14 @@ impl ProjectLink {
 pub struct PreparedRename {
     hub: HubKey,
     caller: DeviceId,
-    id: OperationId,
-    request: Rename,
+    rename: Prepared<RenameOutcome>,
     attempted: AtomicBool,
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl PreparedRename {
-    pub fn id(&self) -> &OperationId {
-        &self.id
+    pub fn id(&self) -> &rrpc::OperationId {
+        self.rename.id()
     }
 }
 
@@ -84,27 +79,29 @@ impl Connection {
 
     pub fn prepare_project_rename(&self, request: Rename) -> Result<PreparedRename> {
         let link = self.project_link()?;
-        let prepared = ProjectsClient::new(link.client.clone()).prepare_rename(request.clone())?;
+        let rename = ProjectsClient::new(link.client.clone()).prepare_rename(request)?;
         Ok(PreparedRename {
             hub: link.hub.clone(),
             caller: link.caller.clone(),
-            id: prepared.id().clone(),
-            request,
+            rename,
             attempted: AtomicBool::new(false),
         })
     }
 
+    /// Blocks a caller thread for one attempt. A later retry gets a fresh wait with the same operation ID.
     pub fn send_project_rename(&self, prepared: &PreparedRename) -> Result<Reply<RenameOutcome>> {
         let until = Instant::now() + RPC_TIMEOUT;
         let link = self.project_link()?;
         if link.caller != prepared.caller || link.hub != prepared.hub {
             return Err(Error::Unauthorized);
         }
-        let call = link.client(until).prepare_rename_with(prepared.id.clone(), prepared.request.clone())?;
+        // An edit already outside the retry window doesn't count as an attempt in Performance Stats.
+        prepared.rename.id().validate()?;
+        let call = prepared.rename.send_on(&link.client).until(until).with_reply();
         let retry = prepared.attempted.swap(true, Ordering::Relaxed);
         // Keep both transports under the same name in Performance Stats.
         let mut attempt = self.inner.lasting.lock().recorder.begin::<ProjectRename>(retry);
-        let result = link.wait(until, async move { call.send().await });
+        let result = call.enqueue().and_then(Pending::wait);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(&client_error(*error));
         }
@@ -114,9 +111,7 @@ impl Connection {
     /// A finite read with no watch. An older hub cannot prove a minimum revision for this list.
     pub fn project_summaries(&self, through: Rev) -> Result<ProjectList> {
         let until = Instant::now() + INITIAL_READ;
-        let link = self.project_link()?;
-        let read = link.client(until).summaries().at_least(through.get());
-        let list = link.wait(until, read.snapshot())?;
+        let list = self.project_link()?.snapshot(through, until)?;
         if list.through < through {
             return Err(Error::Lagged);
         }

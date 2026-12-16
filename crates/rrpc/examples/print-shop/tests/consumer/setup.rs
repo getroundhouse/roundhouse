@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use rrpc::{Admission, Context, Error, Feed, Reply, Result, Update, Watch};
+use rrpc::{Admission, Context, Error, Feed, HandlerResult, Result, Update, Watch};
 use rrpc_runtime::{Limits, Optional, Server, Session, register};
 use tokio::sync::Notify;
 
@@ -50,9 +50,9 @@ impl Stock for Warehouse {
         Ok(Admission::Refused(2))
     }
 
-    fn print(&self, _: Context) -> impl Future<Output = Result<Reply<()>>> + Send {
+    fn print(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> + Send {
         self.printed.fetch_add(1, Ordering::Relaxed);
-        std::future::ready(Ok(Reply::new(())))
+        std::future::ready(cx.reply(()))
     }
 }
 
@@ -81,7 +81,7 @@ impl Ready {
         if !self.trays.ready() || self.applied != self.trays.through() {
             return Err(Error::Unavailable);
         }
-        self.client.print().await.map(|reply| reply.value)
+        self.client.print().await
     }
 }
 

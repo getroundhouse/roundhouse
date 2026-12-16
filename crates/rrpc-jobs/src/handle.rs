@@ -56,7 +56,7 @@ impl<K: HasOutput> Job<K> {
 
 impl<K: Cancellable> Job<K> {
     pub async fn cancel(&self, client: &JobsClient) -> Result<Cancellation> {
-        Ok(client.cancel(self.run()).await?.value)
+        client.cancel(self.run()).await
     }
 }
 

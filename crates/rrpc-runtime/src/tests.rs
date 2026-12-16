@@ -16,6 +16,9 @@ trait Meter {
     #[subscription]
     fn gauge() -> State<u64, u64>;
 
+    #[subscription(read_timeout = READ)]
+    fn history() -> State<u64, u64>;
+
     #[rpc(timeout = READ, retry = safe)]
     fn measure() -> Query<u64>;
 }
@@ -32,11 +35,11 @@ impl Transport for Peer {
 
     fn open(&self) -> Task<'_, Pipe> {
         Box::pin(async {
-            let (a, b) = duplex(LIMIT);
-            let (reader, writer) = split(b);
-            self.0.send(Pipe::new(writer, reader)).await.map_err(|_| Error::Disconnected)?;
-            let (reader, writer) = split(a);
-            Ok(Pipe::new(writer, reader))
+            // The peer can close its request reader before its reply reaches the caller.
+            let (send, input) = duplex(LIMIT);
+            let (output, recv) = duplex(LIMIT);
+            self.0.send(Pipe::new(output, input)).await.map_err(|_| Error::Disconnected)?;
+            Ok(Pipe::new(send, recv))
         })
     }
 }
@@ -113,6 +116,34 @@ async fn registration_and_all_pages_share_the_original_deadline() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_finite_snapshot_with_a_read_override_frees_the_server_slot_at_the_open_deadline() {
+    let mut router = rrpc::Router::new(Panel::spec());
+    router.register("Meter.history", |cx, _| {
+        assert!(!cx.watching());
+        assert_eq!(cx.method().timeout, Some(READ));
+        Box::pin(std::future::pending())
+    });
+    router.register("Meter.measure", |_, _| Box::pin(async { Ok(rrpc::Response::Reply(encode(Reply::new(7_u64))?)) }));
+    let limits = Limits { calls: 1, ..Limits::default() };
+    let server = crate::Server::new(router, limits);
+    let (transport, mut incoming) = channel();
+    // Keep the first stream open so a client timeout cannot end the server's wait.
+    let mut pipe = transport.open().await.unwrap();
+    let client = Panel::client(Session::new(transport, limits));
+    let request = client.request("Meter.history", encode(()).unwrap(), None).unwrap();
+    pipe.write(Start::new(&request, READ), LIMIT).await.unwrap();
+    let start = tokio::time::Instant::now();
+    let serving = server.serve(incoming.recv().await.unwrap());
+    tokio::time::timeout(OPEN + Duration::from_millis(10), serving).await.unwrap().unwrap();
+    assert!(start.elapsed() >= OPEN);
+    assert!(matches!(pipe.read(LIMIT).await, Ok(Frame::Failed(Error::Timeout))));
+
+    let next = MeterClient::new(client).measure().enqueue().unwrap();
+    server.serve(incoming.recv().await.unwrap()).await.unwrap();
+    assert_eq!(next.await, Ok(7));
+}
+
+#[tokio::test(start_paused = true)]
 async fn replacement_preserves_a_partially_delivered_baselines_floor() {
     let (session, client, mut peer) = meter(Limits::default());
     let read = tokio::spawn(client.gauge().at_least(3).watch());
@@ -157,10 +188,8 @@ async fn malformed_or_missing_reply_releases_capacity_for_the_next_exchange() {
     assert_eq!(client.measure().await, Err(Error::Overloaded));
     assert_eq!(first.await.unwrap(), Err(Error::Timeout));
 
-    for (reply, expected) in
-        [(vec![255], Err(Error::Malformed)), (encode(Reply::new(7u64)).unwrap(), Ok(Reply::new(7)))]
-    {
-        let (result, ()) = tokio::join!(client.measure(), async {
+    for (reply, expected) in [(vec![255], Err(Error::Malformed)), (encode(Reply::new(7u64)).unwrap(), Ok(7))] {
+        let (result, ()) = tokio::join!(client.measure().into_future(), async {
             let mut pipe = peer.recv().await.unwrap();
             let _: Start = pipe.read(LIMIT).await.unwrap();
             pipe.write(Frame::Reply(reply), LIMIT).await.unwrap();
@@ -172,11 +201,15 @@ async fn malformed_or_missing_reply_releases_capacity_for_the_next_exchange() {
 #[test]
 fn checking_a_reply_accounts_for_the_envelope_at_a_length_boundary() {
     let reply = Reply::committed("x".repeat(256), 44);
-    let bytes = encode(Frame::Reply(encode(&reply).unwrap())).unwrap();
-    let mut limits = Limits { frame_bytes: bytes.len(), ..Limits::default() };
-    assert!(limits.check_reply(&reply).is_ok());
-    limits.frame_bytes -= 1;
-    assert_eq!(limits.check_reply(&reply), Err(Error::TooLarge));
+    let mut method = Panel::spec().method("Meter.measure").unwrap();
+    let frame = Frame::Reply(encode(&reply).unwrap());
+    for (ordered, bytes) in [(false, encode(&frame).unwrap()), (true, encode((u64::MAX, &frame)).unwrap())] {
+        method.ordered = ordered;
+        let mut limits = Limits { frame_bytes: bytes.len(), ..Limits::default() };
+        assert!(limits.check_reply(method, &reply).is_ok());
+        limits.frame_bytes -= 1;
+        assert_eq!(limits.check_reply(method, &reply), Err(Error::TooLarge));
+    }
 }
 
 #[rrpc::service]
