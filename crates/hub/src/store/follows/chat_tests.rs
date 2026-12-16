@@ -119,6 +119,19 @@ fn stopping_a_turn_does_not_stop_the_follow_but_closing_the_target_does() {
 }
 
 #[test]
+fn an_archive_stopping_a_turn_tells_followers_it_was_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_two_chats(dir.path());
+    follow(&store);
+    let exit =
+        EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] };
+    store.append(&"t".into(), None, &exit, None, None, Some(ended(TurnOutcome::Cancelled))).unwrap();
+    let notices = news(&store);
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0]["happened"], "turn_stopped");
+}
+
+#[test]
 fn the_launch_error_is_a_cause_but_the_last_line_before_an_unexpected_exit_isnt() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{BranchName, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{BranchName, Session, SessionStatus, Workspace, WorkspaceId, WorkspaceStatus};
 use protocol::worker::{ArchiveScript, CancelSetup, GitStatus, RemoveWorkspace, RestoreWorkspace};
 use tokio::sync::oneshot;
 use tracing::{error, warn};
@@ -92,6 +92,7 @@ impl Hub {
             // Every worktree's losses, so forcing past one worktree's losses doesn't lose another's untold.
             let own = archive_would_lose(&status);
             let mut losses: Vec<String> = own.into_iter().chain(would_lose(&link, &children).await).collect();
+            losses.extend(work_at_risk(&self.session_list(id.clone()).await?));
             if ephemeral
                 && !losses.is_empty()
                 && let Some(oversized) = Self::probe_oversized_archive(&link, &placement.source).await
@@ -148,11 +149,7 @@ impl Hub {
     }
 
     async fn stop_workspace_agents(self: &Arc<Self>, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
-        let sessions: Vec<_> = {
-            let owned = workspace_id.clone();
-            self.blocking(move |store| store.list_sessions(&owned)).await?
-        };
-        for session in sessions {
+        for session in self.session_list(workspace_id.clone()).await? {
             let live = self.live_session(&session.id).await?;
             if !live.agent_running() {
                 // Its waits were called off as archiving started. Archiving goes on whether or not they come off its
@@ -168,7 +165,7 @@ impl Hub {
                 continue;
             }
             let (reply, done) = oneshot::channel();
-            live.command(Command::Stop { reply }).await?;
+            live.command(Command::StopForArchive { reply }).await?;
             done.await.map_err(|_| internal("the session has stopped"))??;
         }
         Ok(())
@@ -289,6 +286,28 @@ impl Hub {
     pub(super) fn checked_out_branch(&self, id: &WorkspaceId) -> Option<BranchName> {
         self.branches_of(id).and_then(|branches| branches.checked_out().map(|branch| branch.name.clone()))
     }
+}
+
+/// The same confirmation covers the worktrees and everything archiving stops. A finished turn can leave both
+/// a command and a follow running, and a chat waiting for approval can have work in the background too.
+fn work_at_risk(chats: &[Session]) -> Option<String> {
+    let mut work = Vec::new();
+    if chats.iter().any(|chat| chat.status == SessionStatus::Running) {
+        work.push("turns in progress");
+    }
+    if chats.iter().any(|chat| chat.status == SessionStatus::WaitingApproval || !chat.open_approvals.is_empty()) {
+        work.push("turns waiting for approval");
+    }
+    if chats.iter().any(|chat| chat.status == SessionStatus::Background || !chat.background_tasks.is_empty()) {
+        work.push("background work");
+    }
+    if chats.iter().any(|chat| !chat.follows.is_empty()) {
+        work.push("follows");
+    }
+    let what = protocol::words::listed(work)?;
+    Some(format!(
+        "Archiving will stop {what}. You'll lose any changes left uncommitted, even those made while you decide."
+    ))
 }
 
 async fn run_archive_script(

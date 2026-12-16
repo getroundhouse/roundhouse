@@ -207,7 +207,7 @@ pub(crate) enum WorkspaceCmd {
     /// Remove the worktree and keep the branch and history.
     Archive {
         workspace: String,
-        /// Archive even if that loses uncommitted changes or commits on no branch.
+        /// Archive even if that stops work in a chat or loses uncommitted changes or commits on no branch.
         #[arg(long)]
         force: bool,
     },

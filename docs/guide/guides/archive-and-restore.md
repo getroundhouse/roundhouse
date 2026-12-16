@@ -13,6 +13,8 @@ Any of these archives a workspace:
 
 ![Pointing at a row shows the button that archives it](../../spec/screens/archive-button.png)
 
+If a chat is working, waiting for approval, running something in the background or following something, Roundhouse asks before stopping it. Choose **Keep working** to leave it running. **Archive anyway** cancels unfinished turns and stops background work. Completed turns keep their results.
+
 The row says `Archiving…` until it has gone. If it was the workspace showing, the window then shows the first one in the same project, or with none left there, the one at the top of the sidebar.
 
 ## Ask the agent to archive its workspace

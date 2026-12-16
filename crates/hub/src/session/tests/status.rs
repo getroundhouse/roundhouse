@@ -8,7 +8,7 @@ use crate::store::TurnEdge;
 const NOTHING: Open = Open { approvals: 0, tasks: 0, agent: true };
 const ONE_APPROVAL: Open = Open { approvals: 1, tasks: 0, agent: true };
 const ONE_TASK: Open = Open { approvals: 0, tasks: 1, agent: true };
-const NOTHING_KNOWN: Known = Known { idle_is_stale: false, opening_dropped: false };
+const NOTHING_KNOWN: Known = Known { idle_is_stale: false, opening_dropped: false, archive_stop: false };
 
 fn turn_ended() -> EventBody {
     EventBody::TurnEnded {

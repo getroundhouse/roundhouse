@@ -14,7 +14,7 @@ use super::{SessionChange, TurnEdge};
 
 #[derive(Default)]
 pub(super) struct Change {
-    ended: bool,
+    turn: TurnEdge,
     interrupted: bool,
     stopped_by: Option<StoppedBy>,
     request_error: Option<String>,
@@ -25,7 +25,7 @@ impl Change {
         let Some(change) = change else { return Self::default() };
         let Some(status) = &change.status else { return Self::default() };
         Self {
-            ended: matches!(status.turn, TurnEdge::Ends(_)),
+            turn: status.turn,
             interrupted: status.status == SessionStatus::Interrupted,
             stopped_by: change.stopped_by.clone(),
             request_error: change.request_error.clone(),
@@ -45,6 +45,7 @@ impl Change {
         let event = &appended.event;
         let id = &event.session_id;
         let before = event.seq.next();
+        let ended = matches!(self.turn, TurnEdge::Ends(_));
         #[expect(
             clippy::wildcard_enum_match_arm,
             reason = "Only open requests, failed launches, interruptions and turn boundaries send news"
@@ -72,13 +73,13 @@ impl Change {
                     })
                 })?
             }
-            EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. } if self.ended => inform_on(tx, id, || {
+            _ if self.turn == TurnEdge::Ends(Some(TurnOutcome::Cancelled)) => inform_on(tx, id, || {
                 Ok(ChatNews::TurnStopped {
                     get_transcript_before: before,
                     stopped_by: self.stopped_by.unwrap_or(StoppedBy::Unknown),
                 })
             })?,
-            EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed, .. } if self.ended => {
+            EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed, .. } if ended => {
                 inform_on(tx, id, || {
                     Ok(ChatNews::Failed {
                         get_transcript_before: Some(before),
@@ -86,7 +87,7 @@ impl Change {
                     })
                 })?
             }
-            body if self.ended => inform_on(tx, id, || {
+            body if ended => inform_on(tx, id, || {
                 let recorded = matches!(body, EventBody::TurnEnded { only_compacted: false, .. });
                 let tasks = session_on(tx, id)?.session.background_tasks;
                 Ok(ChatNews::TurnEnded {

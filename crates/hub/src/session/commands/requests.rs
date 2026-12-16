@@ -68,8 +68,8 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             Command::ReloadToolServer { server, reply } => {
                 let _ = reply.send(session.reload_tool_server(&server).await);
             }
-            Command::Stop { reply } => {
-                let _ = reply.send(session.handle_stop().await.map(drop));
+            Command::StopForArchive { reply } => {
+                let _ = reply.send(session.stop_for_archive().await);
             }
             Command::SendQueued => session.send_queued().await,
             Command::SendTheHubs => session.send_the_hubs().await,

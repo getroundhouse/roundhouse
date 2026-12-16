@@ -59,7 +59,8 @@ impl QueueWatch {
         to: SessionStatus,
         never_started: bool,
     ) -> Option<bool> {
-        let stopped = matches!(body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled | TurnOutcome::Error, .. });
+        let stopped = matches!(body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled | TurnOutcome::Error, .. })
+            || (from.in_turn() && matches!(body, EventBody::AgentExited { .. }));
         let went_away = to == SessionStatus::Interrupted && from != SessionStatus::Interrupted;
         // Only the person's prompt lets a held queue go on. One the hub wrote, such as an answer to a proposal, goes
         // from the queue once the queue's let go, or when the person sends it now, which sends only it.
