@@ -123,6 +123,26 @@ fn footer() -> Part {
     ])
 }
 
+fn download() -> Part {
+    section("Downloading an app update").id("download").of([
+        says("Automatic checks stay quiet. Once a download starts, the fan’s lights take the build number’s place. The whole percentage shows progress between dots."),
+        across().gap(Space::XLarge).align(Align::Start).of([
+            part("Starting").of([screen("update-download-start").cut(0, 815, 290, 45)]),
+            part("Downloading").of([screen("downloading-update").cut(0, 815, 290, 45)]),
+            part("Size unknown").of([screen("update-download-unknown").cut(0, 815, 290, 45)]),
+            part("Verifying").of([screen("verifying-update").cut(0, 815, 290, 45)]),
+        ]),
+        says("Each dot catches the light, then settles to copper. Ease to the share received over PANEL with ease-out cubic. Stop when the download pauses. Under Reduce Motion, jump to each value."),
+        across().gap(Space::XLarge).align(Align::Start).of([
+            part("Narrowest").of([screen("update-download-narrow").cut(0, 815, 220, 45)]),
+            part("Widest").of([screen("update-download-wide").cut(0, 815, 480, 45)]),
+        ]),
+        says("Center the label and dots together beside the buttons, with equal room above the letters and below the dots. Leave one dot’s spacing after the track and percentage to keep them clear of Help."),
+        says("A wider sidebar fits more dots. A narrow one shortens the label so 100% fits."),
+        says("Show Update ready only once the file passes verification. Never make a fast download wait for the motion."),
+    ])
+}
+
 pub fn workspace_sidebar() -> Board {
     board("Workspace sidebar").status(Status::Ready).of([
         says("Find a workspace, see which agents need you and reach unread replies beyond the visible list."),
@@ -139,5 +159,6 @@ pub fn workspace_sidebar() -> Board {
         navigation(),
         unread_replies(),
         footer(),
+        download(),
     ])
 }

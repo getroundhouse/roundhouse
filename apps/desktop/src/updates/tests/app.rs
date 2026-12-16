@@ -29,8 +29,9 @@ fn app_keeping(
     cx.add_window(|_, _| Blank);
     let state = tempfile::tempdir().unwrap();
     let out_of_reach = OutOfReach::in_dir(state.path());
-    let manager = manager_keeping(base, key, installed, &workers);
-    cx.update(|cx| keep_up_to_date(manager, workers, out_of_reach, cx));
+    let reports = flume::unbounded();
+    let manager = manager_keeping(base, key, installed, &workers, reports.0.clone());
+    cx.update(|cx| keep_up_to_date(manager, workers, out_of_reach, reports, cx));
     state
 }
 
@@ -54,6 +55,46 @@ fn answered_by_the_look(cx: &mut TestAppContext) {
     crate::executor_waits::until(cx, LOOK_TIMEOUT, "no answer", |cx| !cx.read(checking));
     cx.run_until_parked();
     assert!(!cx.has_pending_prompt(), "the sidebar answers, never an alert");
+}
+
+#[gpui_kit::test]
+fn a_background_download_keeps_its_progress_when_asked_to_check_again(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let pair = key_pair();
+    let package = b"0.1.6, packaged".as_slice();
+    let (held, release) = Reply::file(package).held_after(5);
+    let server = publish(&[("0.1.6", package, held)], &pair);
+    let _state = app_looking_at(&server.base, public(&pair), &installed, cx);
+    let third = |cx: &gpui_kit::App| said(cx) == Some(Said::Download(Download::Percent(33)));
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the first third never showed", |cx| cx.read(third));
+    assert!(!cx.read(checking));
+    assert!(cx.read(|cx| ready(cx).is_none()));
+
+    cx.update(check_now);
+    assert!(cx.read(third));
+    release.now();
+
+    ready_to_be(Some("0.1.6"), cx);
+    assert!(cx.read(|cx| said(cx).is_none()));
+}
+
+#[gpui_kit::test]
+fn a_bad_checksum_replaces_progress_with_the_refusal(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let pair = key_pair();
+    let (held, release) = Reply::file("changed").held_after(0);
+    let server = publish(&[("0.1.6", b"package", held)], &pair);
+    let _state = app_looking_at(&server.base, public(&pair), &installed, cx);
+    cx.update(check_now);
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the download never started", |cx| {
+        cx.read(|cx| said(cx) == Some(Said::Download(Download::Percent(0))))
+    });
+
+    release.now();
+    answered_by_the_look(cx);
+
+    assert!(cx.read(|cx| matches!(said(cx), Some(Said::Problem(p)) if p.kind == Kind::Refused(Refusal::NotAsListed))));
+    assert!(cx.read(|cx| ready(cx).is_none()));
 }
 
 #[gpui_kit::test]

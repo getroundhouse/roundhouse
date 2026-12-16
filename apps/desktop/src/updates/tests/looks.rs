@@ -72,7 +72,7 @@ pub(super) fn publish_speaking(releases: &[(&str, &[u8], Reply, Option<Versions>
 }
 
 fn manager(base: &str, key: UpdateFeedKey, installed: &VelopackLocatorConfig) -> UpdateManager {
-    manager_keeping(base, key, installed, &ToKeep::oldest_at(None))
+    manager_keeping(base, key, installed, &ToKeep::oldest_at(None), flume::unbounded().0)
 }
 
 pub(super) fn manager_keeping(
@@ -80,8 +80,9 @@ pub(super) fn manager_keeping(
     key: UpdateFeedKey,
     installed: &VelopackLocatorConfig,
     workers: &ToKeep,
+    reports: flume::Sender<Report>,
 ) -> UpdateManager {
-    let source = SignedSource::waiting(base, key, workers.clone(), Duration::ZERO);
+    let source = SignedSource::waiting(base, key, workers.clone(), Duration::ZERO, reports);
     UpdateManager::new(source, Some(options()), Some(installed.clone())).unwrap()
 }
 
@@ -99,10 +100,16 @@ fn a_newer_release_in_a_signed_feed_downloads_and_passes_its_checks() {
     let new = b"0.1.6, packaged".as_slice();
     let server = publish(&[("0.1.5", b"", Reply::file("")), ("0.1.6", new, Reply::file(new))], &pair);
 
-    let found = newest(&manager(&server.base, public(&pair), &installed)).unwrap().unwrap();
+    let (reports, reported) = flume::unbounded();
+    let manager = manager_keeping(&server.base, public(&pair), &installed, &ToKeep::oldest_at(None), reports);
+    let found = newest(&manager).unwrap().unwrap();
 
     assert_eq!(found.TargetFullRelease.Version, "0.1.6");
     assert_eq!(std::fs::read(installed.PackagesDir.join(package_name("0.1.6"))).unwrap(), new);
+    assert!(matches!(reported.drain().last(), Some(Report::Download(Download::Verifying))));
+
+    newest(&manager).unwrap();
+    assert!(reported.is_empty(), "no progress for a package already on disk");
 }
 
 #[test]
@@ -177,12 +184,10 @@ fn asking_looks_again_without_waiting_for_the_hour() {
     let (looks, looked) = flume::unbounded();
     let workers = ToKeep::oldest_at(None);
     std::thread::spawn(move || keep_looking(&manager, &workers, &asked, &looks, &OutOfReach::in_dir(state.path())));
-    let (on_launch, _) = looked.recv_timeout(LOOK_TIMEOUT).unwrap();
-    assert!(on_launch.unwrap().is_none());
+    assert!(matches!(looked.recv_timeout(LOOK_TIMEOUT).unwrap(), Report::Finished { found: Ok(None), .. }));
 
     look_now.send(()).unwrap();
 
-    let (asked_for, _) = looked.recv_timeout(LOOK_TIMEOUT).unwrap();
-    assert!(asked_for.unwrap().is_none());
+    assert!(matches!(looked.recv_timeout(LOOK_TIMEOUT).unwrap(), Report::Finished { found: Ok(None), .. }));
     assert_eq!(feeds_read(&server), 2);
 }

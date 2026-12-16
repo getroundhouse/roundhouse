@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use desktop::app::UpdateQuestion;
-use desktop::updates::{Kind, Problem};
+use desktop::updates::{Download, Kind, Problem, show_download};
 use gpui_kit::{App, Bounds, Pixels, TestAppContext};
 use protocol::client::ClientRequest;
 use protocol::model::{CommitId, GitDiff, SessionStatus};
@@ -37,11 +37,37 @@ fn what_a_check_says_takes_the_versions_place_without_moving_the_sidebar(cx: &mu
     }
 
     in_the_versions_place(&mut ui, &at_rest, "checking-for-updates", desktop::updates::show_checking);
+    for (id, step) in [
+        ("update-downloading", Download::UnknownSize),
+        ("update-download", Download::Percent(0)),
+        ("update-download", Download::Percent(100)),
+        ("update-verifying", Download::Verifying),
+    ] {
+        in_the_versions_place(&mut ui, &at_rest, id, |cx| show_download(step, cx));
+        assert!(!ui.has("update-card"));
+    }
     in_the_versions_place(&mut ui, &at_rest, "update-answer", desktop::updates::show_up_to_date);
     in_the_versions_place(&mut ui, &at_rest, "update-problem", |cx| {
         let problem = Problem { kind: Kind::Translocated, detail: "/private/var/folders/AppTranslocation".to_string() };
         desktop::updates::show_problem(problem, cx);
     });
+}
+
+#[gpui_kit::test]
+fn only_a_change_in_download_progress_animates_the_dots(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = on_a_hub(cx);
+    let step = look::motion::PANEL;
+    ui.cx.update(|cx| show_download(Download::Percent(0), cx));
+    ui.settle(step);
+    ui.cx.update(|cx| show_download(Download::Percent(12), cx));
+    assert_eq!(ui.play(step), 0, "Reduce Motion goes straight to the new value");
+
+    ui.allow_motion();
+    ui.cx.update(|cx| show_download(Download::Percent(64), cx));
+    assert!(ui.shows_label("update-download", "Downloading update"));
+    assert!(ui.play(step / 2) > 0);
+    assert!(ui.play(step / 2) > 0);
+    assert_eq!(ui.play(step), 0, "a stalled download stops asking for frames");
 }
 
 #[derive(Debug, PartialEq)]

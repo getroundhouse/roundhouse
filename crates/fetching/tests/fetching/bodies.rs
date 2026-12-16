@@ -136,13 +136,18 @@ fn a_server_that_isnt_there_says_so_and_names_its_address() {
 
 #[test]
 fn a_file_is_written_whole() {
-    let server = serve(vec![("package".to_string(), vec![Reply::gzipped(b"12345").unwrap()])]).unwrap();
+    let package = vec![b'a'; 200_000];
+    let server = serve(vec![("package".to_string(), vec![Reply::gzipped(&package).unwrap()])]).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("package");
 
-    fetcher().to_file(&format!("{}/package", server.base), &to, 5).unwrap();
+    let mut saved = Vec::new();
+    fetcher().to_file(&format!("{}/package", server.base), &to, 200_000, |bytes| saved.push(bytes)).unwrap();
 
-    assert_eq!(std::fs::read(to).unwrap(), b"12345");
+    assert!(saved.len() > 1);
+    assert!(saved.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(saved.last(), Some(&200_000));
+    assert_eq!(std::fs::read(to).unwrap(), package);
 }
 
 #[test]
@@ -155,8 +160,8 @@ fn a_file_shorter_or_longer_than_it_should_be_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("package");
 
-    let short = fetcher().to_file(&format!("{}/short", server.base), &to, 6);
-    let long = fetcher().to_file(&format!("{}/long", server.base), &to, 5);
+    let short = fetcher().to_file(&format!("{}/short", server.base), &to, 6, |_| {});
+    let long = fetcher().to_file(&format!("{}/long", server.base), &to, 5, |_| {});
 
     assert!(matches!(short, Err(FetchError::CutShort { expected_bytes: 6, got_bytes: 5, .. })), "{short:?}");
     assert!(matches!(long, Err(FetchError::TooLong { limit_bytes: 5, .. })), "{long:?}");
@@ -167,7 +172,7 @@ fn a_file_that_cant_be_saved_names_where() {
     let server = serve(vec![("package".to_string(), vec![Reply::file("12345")])]).unwrap();
     let to = tempfile::tempdir().unwrap().path().join("gone").join("package");
 
-    let fetched = fetcher().to_file(&format!("{}/package", server.base), &to, 5);
+    let fetched = fetcher().to_file(&format!("{}/package", server.base), &to, 5, |_| panic!("nothing saved"));
 
     assert!(matches!(&fetched, Err(FetchError::Save { path, .. }) if *path == to), "{fetched:?}");
 }
