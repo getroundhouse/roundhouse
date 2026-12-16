@@ -35,6 +35,21 @@ impl ChipFeed {
     pub fn shown(&self) -> Vec<ChipKey> {
         self.follow.read(ChipsShown::shown)
     }
+
+    /// The hub answers on a separate thread. A few identical frames can still show the placeholder for a chip.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn unsaid(&self, records: &crate::records::Snapshot) -> Vec<String> {
+        use protocol::model::Observed;
+
+        self.shown()
+            .into_iter()
+            .filter_map(|chip| match chip {
+                ChipKey::Github(ask) => matches!(records.reference_said(&ask), Observed::NotKnown)
+                    .then(|| format!("{}#{}", ask.repository, ask.number)),
+                ChipKey::Proposal(id) => records.proposal_listing(&id).is_none().then(|| id.to_string()),
+            })
+            .collect()
+    }
 }
 
 pub struct ChipView {

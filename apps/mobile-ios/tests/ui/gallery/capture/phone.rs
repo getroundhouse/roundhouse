@@ -302,7 +302,15 @@ impl Phone {
     }
 
     fn picture(&mut self) -> RgbaImage {
-        self.frame();
+        waiting::thread::until_ok(TIMEOUT, || {
+            self.frame();
+            let unsaid = self.cx.update(|cx| self.app.read(cx).unsaid_references(cx));
+            if unsaid.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("timed out waiting for the hub to say what {} is", unsaid.join(", ")))
+            }
+        });
         self.cx.capture_screenshot(self.handle).unwrap()
     }
 

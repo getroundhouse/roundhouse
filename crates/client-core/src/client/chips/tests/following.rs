@@ -98,8 +98,11 @@ fn what_views_show_is_followed_together_and_what_the_hub_sends_reaches_them() {
     first.show(chips(&[1, 2]));
     records.changed().recv_timeout(TIMEOUT).expect("the records' readers hear of what the chips' level sent");
     waiting::thread::until(TIMEOUT, "what the hub sent", || said(&records, &ask(2)) != Observed::NotKnown);
+    let before_third = records.snapshot();
     second.show(chips(&[2, 3]));
     waiting::thread::until(TIMEOUT, "the third", || said(&records, &ask(3)) != Observed::NotKnown);
+    assert_eq!(feed.unsaid(&before_third), ["o/r#3"]);
+    assert!(feed.unsaid(&records.snapshot()).is_empty());
     let both = asked.follows();
     drop(first);
     waiting::thread::until(TIMEOUT, "the first view to go", || !asked.follows().contains(&chip(1)));
