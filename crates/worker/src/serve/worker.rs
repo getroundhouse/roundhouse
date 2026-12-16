@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -49,11 +48,7 @@ pub struct Config {
     /// Shared by every worker its provider runs on the machine, and outlives any instance.
     pub clones_dir: PathBuf,
     pub home: Option<PathBuf>,
-    pub path: Option<OsString>,
-    /// An agent CLI to use without searching.
-    pub claude_bin: Option<PathBuf>,
-    pub codex_bin: Option<PathBuf>,
-    pub antigravity_bin: Option<PathBuf>,
+    pub clis: agents_managed::AgentClis,
     /// The machine's temporary directory. Each workspace and each one-off agent call gets its own folder here.
     pub scratch_dir: PathBuf,
     pub deleter: Deleter,

@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use agents::{AgentOptions, BinaryLookup};
+use agents_managed::AgentClis;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};
-use protocol::model::AgentKind;
+use protocol::model::{AgentKind, AgentLogin};
 use protocol::preflight::{Asked, Question};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
@@ -11,24 +11,7 @@ pub(crate) fn parse_agent(name: &str) -> Result<AgentKind, &'static str> {
     AgentKind::parse(name).ok_or("unknown agent")
 }
 
-pub(crate) fn run(
-    agent: AgentKind,
-    checkout: &Path,
-    claude: Option<PathBuf>,
-    codex: Option<PathBuf>,
-    antigravity: Option<PathBuf>,
-) -> anyhow::Result<()> {
-    let explicit = match agent {
-        AgentKind::Claude => claude,
-        AgentKind::Codex => codex,
-        AgentKind::Antigravity => antigravity,
-        AgentKind::Unknown => anyhow::bail!("unknown agent"),
-    };
-    let binary = BinaryLookup {
-        explicit,
-        home: std::env::var_os(protocol::paths::HOME_VAR).map(PathBuf::from),
-        path: std::env::var_os("PATH"),
-    };
+pub(crate) fn run(agent: AgentKind, checkout: &Path, clis: &AgentClis) -> anyhow::Result<()> {
     crate::runtime::run_to_end(async {
         let mut input = BufReader::new(tokio::io::stdin());
         let mut line = Vec::new();
@@ -40,9 +23,8 @@ pub(crate) fn run(
                 Outcome::Error(ApiError::new(ErrorCode::Unsupported, "a newer version of preflight"))
             }
             Question::Models { login } => {
-                let options = AgentOptions { binary, login, ..Default::default() };
                 tokio::select! {
-                    result = models_for(agent, &options, checkout) => Outcome::from(result),
+                    result = models_for(agent, clis, login, checkout) => Outcome::from(result),
                     // The hub closed the stream, so it no longer wants the answer.
                     _ = input.fill_buf() => return Ok(()),
                 }
@@ -56,9 +38,19 @@ pub(crate) fn run(
     })?
 }
 
-async fn models_for(agent: AgentKind, options: &AgentOptions, cwd: &Path) -> Result<ModelCatalog, ApiError> {
+async fn models_for(
+    agent: AgentKind,
+    clis: &AgentClis,
+    login: Option<AgentLogin>,
+    cwd: &Path,
+) -> Result<ModelCatalog, ApiError> {
     match agent {
-        AgentKind::Codex => Ok(agents::codex::models_for(options, cwd).await?),
+        AgentKind::Codex => {
+            let home = std::env::var_os(protocol::paths::HOME_VAR).map(PathBuf::from);
+            let mut options = clis.prepare(agent).await?.options(home.as_deref(), process::Environment::NONE);
+            options.login = login;
+            Ok(agents::codex::models_for(&options, cwd).await?)
+        }
         AgentKind::Claude | AgentKind::Antigravity | AgentKind::Unknown => {
             Err(ApiError::new(ErrorCode::Unsupported, "this agent doesn't discover its models"))
         }

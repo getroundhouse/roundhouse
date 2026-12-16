@@ -30,7 +30,7 @@ mod windows;
 
 pub use busy::{check_version, run_once_not_busy};
 pub use copying::{copy_folder, copy_program};
-pub use environment::{Environment, TakesEnvironment};
+pub use environment::{Environment, TakesEnvironment, runs as is_executable};
 #[cfg(unix)]
 pub use group::group_running;
 pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_group, signal_group};

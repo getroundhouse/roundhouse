@@ -26,6 +26,9 @@ pub struct BaseImagePrepared {
     pub base_ref: String,
     /// The commit the worktree is at.
     pub commit: CommitId,
+    /// Kept in the image output after another repository or the image script replaces the worker's setup log.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// Sent once after the last worktree is ready. An old worker must reject it instead of silently

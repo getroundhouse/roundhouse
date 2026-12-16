@@ -16,9 +16,7 @@ pub(crate) struct Given {
     pub workspaces_root: PathBuf,
     pub state_dir: PathBuf,
     pub clones_dir: PathBuf,
-    pub claude_bin: Option<PathBuf>,
-    pub codex_bin: Option<PathBuf>,
-    pub antigravity_bin: Option<PathBuf>,
+    pub clis: agents_managed::AgentClis,
     pub config: Config,
 }
 
@@ -51,10 +49,7 @@ pub(super) fn config(given: Given, refused: Option<String>) -> anyhow::Result<wo
         state_dir: given.state_dir,
         clones_dir: given.clones_dir,
         home: std::env::var_os(protocol::paths::HOME_VAR).map(PathBuf::from),
-        path: std::env::var_os("PATH"),
-        claude_bin: given.claude_bin,
-        codex_bin: given.codex_bin,
-        antigravity_bin: given.antigravity_bin,
+        clis: given.clis,
         scratch_dir: std::env::temp_dir(),
         deleter: worker::Deleter(process::Program::new(&exe, ["delete", "--"])),
         credential_helper: worker::CredentialHelper(process::Program::new(&exe, ["git-credential", "--"])),

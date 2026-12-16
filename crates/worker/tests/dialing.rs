@@ -51,10 +51,7 @@ impl Dialing {
             state_dir: dir.path().join("state"),
             clones_dir: dir.path().join("clones"),
             home: None,
-            path: None,
-            claude_bin: Some(cli),
-            codex_bin: None,
-            antigravity_bin: None,
+            clis: agents_managed::AgentClis::new(None, Some(cli), None, None),
             scratch_dir: dir.path().to_path_buf(),
             deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
             // Never run here, since nothing these start asks git for a credential.

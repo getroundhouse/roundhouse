@@ -1,0 +1,43 @@
+{
+  "datasource": "npm",
+  "depName": "@openai/codex",
+  "version": "0.177.4",
+  "platforms": {
+    "macos-aarch64": {
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-aarch64-apple-darwin.tar.gz",
+      "size": 170807262,
+      "sha256": "3bde8796924a26ba7a424aca76c739634bad495517d605b712dbf0a1c565c32c",
+      "installed": "c9016f67f7a15ab156336bccf1cafabed2d65439586359ddf047a70f8e7e2c15"
+    },
+    "macos-x86_64": {
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-apple-darwin.tar.gz",
+      "size": 184641345,
+      "sha256": "2e2ab7331ff23b58c2cb3a16d9e8b63ffdafe67f206b81b8f82702b06551f18b",
+      "installed": "255df43a2d239134ac8bcc869bb1171ded2a2bd08cbd6d8dbc3e80ddefe541e9"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-aarch64-unknown-linux-musl.tar.gz",
+      "size": 193796687,
+      "sha256": "708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94",
+      "installed": "4d0fc525d7aa0fd0daabd90fcb186bd9937a74572aa63285aab88bc647636c43"
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-unknown-linux-musl.tar.gz",
+      "size": 191915980,
+      "sha256": "5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9",
+      "installed": "cd1ae454daf8056c9912ab57b3c517026e9e39f3095d9c19f78a5519ddd80677"
+    },
+    "windows-aarch64": {
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-aarch64-pc-windows-msvc.tar.gz",
+      "size": 186376727,
+      "sha256": "67576390350bd029e3f7345a632eb777cde1ee2ac09c358a1fb0131b606410b0",
+      "installed": "78157085c8a64e3cd416d3444bd3539403c3759291c891e1fde6fcb426e314c4"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-pc-windows-msvc.tar.gz",
+      "size": 201811489,
+      "sha256": "16e5d6075f1df947e1df994eef322f18b5fadba095ea61ad60b70d4553c8526a",
+      "installed": "f46bda18a63020ce4731cca02a78b50f694623a34f81b1b9867045a480414fef"
+    }
+  }
+}

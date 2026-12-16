@@ -373,6 +373,8 @@ These observations are from Codex 0.177.1 on macOS, with the scripted model, sep
 
 ## Where Codex lists models
 
+Codex 0.177.4 [sends `client_version` when it requests a catalog](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/codex-api/src/endpoint/models.rs#L34-L42). It [rejects a cached catalog from a different client version](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/models-manager/src/manager.rs#L1063-L1100). The same CLI can pick up new models as the service changes its list.
+
 Codex 0.177.1 on a Mac answered `model/list` in an empty folder, before any thread or turn. With a fresh Codex home and no login, it returned the same 11 models and efforts there as in a trusted git checkout.
 
 In that checkout, setting `model` and `model_reasoning_effort` in `.codex/config.toml` changed what `config/read` returned and left the list and its default unchanged. Setting `model_catalog_json` there to the path of a catalog with one synthetic model changed the list to that model alone.

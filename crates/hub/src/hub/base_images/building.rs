@@ -137,8 +137,8 @@ impl Hub {
         .await?;
         let prepared = async {
             let names = repositories.iter().map(|(_, repo)| repo.repo_name.as_str()).collect::<Vec<_>>().join(", ");
-            let commits = prepare_repositories(&link, repositories).await?;
-            let prepared = format!("Prepared {names}.\n");
+            let mut prepared = format!("Prepared {names}.\n");
+            let commits = prepare_repositories(&link, repositories, &mut prepared).await?;
             let instance = id.clone();
             let status = prepared.clone();
             self.blocking(move |store| store.record_image_output(&instance, &status)).await?;
@@ -200,17 +200,23 @@ impl Hub {
 async fn prepare_repositories(
     link: &WorkerLink,
     repositories: Vec<(RepositoryId, PrepareBaseImage)>,
+    output: &mut String,
 ) -> Result<BTreeMap<RepositoryId, CommitId>, ApiError> {
     let mut commits = BTreeMap::new();
     for (id, prepare) in repositories {
         let name = prepare.repo_name.clone();
-        let BaseImagePrepared { code, commit, .. } = link.call(prepare).await.map_err(|mut error| {
+        let BaseImagePrepared { code, commit, warnings, .. } = link.call(prepare).await.map_err(|mut error| {
             error.message = format!("Couldn't prepare {name} for the base image. {}", error.message);
             error
         })?;
         if code != Some(0) {
             let ended = code.map_or_else(|| "was stopped".to_string(), |code| format!("exited with {code}"));
             return Err(ApiError::new(ErrorCode::Worker, format!("the image script for {name} {ended}")));
+        }
+        for warning in warnings {
+            output.push_str("Warning: ");
+            output.push_str(&warning);
+            output.push('\n');
         }
         commits.insert(id, commit);
     }

@@ -1,4 +1,4 @@
-//! Plays the conformance scenarios on the agent CLI the hub would find, or the one `--cli` names, through the
+//! Plays the conformance scenarios on a locally installed agent CLI, or the one `--cli` names, through the
 //! adapter, and says how each went.
 //!
 //! ```sh

@@ -17,6 +17,7 @@ connection-iroh.workspace = true
 connection-rpc.workspace = true
 protocol = { workspace = true, features = ["markdown"] }
 agents.workspace = true
+agents-managed.workspace = true
 base64.workspace = true
 computer.workspace = true
 http-body-util.workspace = true

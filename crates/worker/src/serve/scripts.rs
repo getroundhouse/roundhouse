@@ -122,8 +122,9 @@ pub(crate) async fn prepare_base_image(
     let _ = std::fs::remove_file(&log);
     let repo = state.clones.made_for(&given, &source).await?;
     let place = git::Place::of_repository(&state.config.workspaces_root, &repo_name);
-    let git::BaseImageWorktree { path, base, commit, warnings } =
+    let git::BaseImageWorktree { path, base, commit, mut warnings } =
         git::make_base_image_worktree(&given, place, &repo).await?;
+    warnings.extend(state.config.clis.prepare_image().await);
     for warning in &warnings {
         setup::append_log(&log, &format!("Warning: {warning}"));
     }
@@ -139,7 +140,7 @@ pub(crate) async fn prepare_base_image(
         setup::append_log(&log, "The project has no image script");
         Some(0)
     };
-    Ok(BaseImagePrepared { code, base_ref: base, commit })
+    Ok(BaseImagePrepared { code, base_ref: base, commit, warnings })
 }
 
 pub(crate) async fn run_image(state: &Arc<State>, script: &str) -> Result<SetupDone, ApiError> {

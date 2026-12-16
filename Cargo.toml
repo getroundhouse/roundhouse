@@ -17,6 +17,7 @@ members = [
     "crates/protocol-macros",
     "crates/patching",
     "crates/agents",
+    "crates/agents-managed",
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
@@ -112,6 +113,7 @@ default-members = [
     "crates/protocol-macros",
     "crates/patching",
     "crates/agents",
+    "crates/agents-managed",
     "crates/providers",
     "crates/client-dial",
     "crates/client-endpoint",
@@ -206,6 +208,7 @@ protocol = { path = "crates/protocol" }
 protocol-macros = { path = "crates/protocol-macros" }
 patching = { path = "crates/patching" }
 agents = { path = "crates/agents" }
+agents-managed = { path = "crates/agents-managed" }
 providers = { path = "crates/providers" }
 client-dial = { path = "crates/client-dial" }
 client-endpoint = { path = "crates/client-endpoint" }

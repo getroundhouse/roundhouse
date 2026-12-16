@@ -2,7 +2,7 @@
 
 How the worker runs the `claude` CLI, and how the CLI behaves.
 
-The worker drives the CLI directly from Rust, without an SDK sidecar. It runs the user's installed `claude`, so there's nothing to redistribute, and it picks up their login and settings. The price is that a CLI upgrade can break the adapter, which the captured fixtures and contract tests are there to catch.
+The worker drives the CLI directly from Rust, without an SDK sidecar. It [downloads the version its adapter pins](../decisions/workers-fetch-agent-clis.md) from Anthropic and sets `DISABLE_AUTOUPDATER=1`. Claude still picks up the user's login and settings. The price is that a CLI upgrade can break the adapter, which the captured fixtures and contract tests are there to catch.
 
 **Why.** The Agent SDK spawns this same CLI and talks to it over the same stdio protocol, as its flag list and `sdk.d.ts` show (read from `@anthropic-ai/claude-agent-sdk` 0.3.319, which isn't vendored here). Prompts, streaming, approvals, interrupts and resuming all work directly, with no JavaScript runtime to ship. Other features, such as `rewind_files` and hook callbacks, are control messages on the same stream, as `set_model` and `set_permission_mode` are. The SDK's in-process MCP servers are reached through control messages on the same stream too, and nothing here declares one.
 

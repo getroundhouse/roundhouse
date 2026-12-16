@@ -16,14 +16,22 @@ Every trial whose steps all ran is also checked against the capability laws. The
 ## Playing them
 
 ```sh
-cargo run -p agents --example conformance                    # Every scenario, against the scripted model, on the CLI the hub would find
+cargo run -p agents --example conformance                    # Every scenario, against the scripted model, on a locally installed CLI
 cargo run -p agents --example conformance -- --paid          # Then each that plays there, against the real model
 cargo run -p agents --example conformance -- --save          # Keeps each passing scripted trial's capture as its fixture
 cargo run -p agents --example conformance -- --out .context/conformance plan_approved   # Keeps a scripted trial's fixture, failed or not, and what the model was asked
 cargo test -p agents --test claude conformance               # Replays the fixtures through the adapter, with no CLI
 ```
 
-`--cli PATH` plays on another CLI than the one the hub would find, such as a version to qualify, and both models' trials play on the same one. Names after the options play only those scenarios.
+The runner looks for a locally installed CLI. Use `--cli PATH` to run both models’ trials on a specific executable, such as [the one a worker downloads](../decisions/workers-fetch-agent-clis.md). Names after the options play only those scenarios.
+
+### Choosing a CLI package
+
+The CLI's version alone can't identify what a trial ran. On an Apple silicon Mac, Codex 0.177.4 copied alone printed the expected version and completed a turn, but `plain_turn` failed because the CLI couldn't start `codex-code-mode-host`. Adding that executable beside `codex` let the command run.
+
+- **Claude Code.** Anthropic's [signed manifest](https://code.claude.com/docs/en/setup#verify-the-manifest-signature) gives the size and SHA-256 of each platform's executable. For [2.1.347](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.json), the [compressed files](https://downloads.claude.ai/claude-code-releases/2.1.347/manifest.zst.json) have separate checksums. Check the executable after decompression. The [installer](https://claude.ai/install.sh) fetches the latest CLI to perform the install even when asked for a particular version. The scripted trial sets [`DISABLE_AUTOUPDATER=1`](https://code.claude.com/docs/en/setup#disable-auto-updates).
+- **Codex.** In [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4), `codex-package_SHA256SUMS` covers `codex-package-<target>.tar.gz`. Keep the [package directory](https://github.com/openai/codex/blob/rust-v0.177.4/scripts/codex_package/README.md) intact and pass the path to `bin/codex`. The [single executable can list models but fail to run a command](codex-cli.md#code-mode-and-commands). The `plain_turn` scenario checks the command's output.
+- **Antigravity.** Google's [Unix](https://antigravity.google/cli/install.sh) and [Windows](https://antigravity.google/cli/install.ps1) installers read a manifest for the target. Its URL stays the same across updates. Save the URL **inside** the manifest, which names the build, and the accompanying SHA-512. For 1.5.32 the digest covers the archive on macOS and Linux, and the executable on Windows. The Unix installer extracts `antigravity` and names it `agy`. Google documents [`AGY_CLI_DISABLE_AUTO_UPDATE=true`](https://antigravity.google/docs/cli/troubleshooting/#resolve-self-updater-locks-and-failures) to disable background updates.
 
 ## Captures and replays
 

@@ -33,6 +33,13 @@
   },
   packageRules: [
     {
+      description: "Each worker downloads the agent CLI its adapter pins. Its package checksums move with it.",
+      matchFileNames: ['crates/agents/src/*/package.json'],
+      prBodyNotes: [
+        '> [!WARNING]\n> Run `cargo run --locked -p agents-managed --example refresh -- <agent>` with `claude`, `codex` or `antigravity` to refresh every platform before merging. Review the package URLs and checksums and run `cargo test --locked -p agents-managed --all-targets`.',
+      ],
+    },
+    {
       description: 'CI runs everything for a Cargo.lock change but the gallery, which is pixel for pixel.',
       matchManagers: [
         'cargo',
@@ -393,10 +400,11 @@
       ],
     },
     {
-      description: [
-        'The worker runs whichever Claude CLI the person has, so nothing pins it, but the fixtures say which release',
-        'they came from, so a newer one shows on the Dashboard as a reason to capture them again.',
+      description: 'A reminder to recapture Claude fixtures, independent of the CLI the adapter pins.',
+      matchFileNames: [
+        '/^crates/agents/tests/fixtures/claude[^/]*\\.jsonl$/',
       ],
+      additionalBranchPrefix: 'fixtures-',
       matchDepNames: [
         '@anthropic-ai/claude-code',
       ],
@@ -453,7 +461,23 @@
       enabled: false,
     },
   ],
+  customDatasources: {
+    antigravity: {
+      defaultRegistryUrlTemplate: 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json',
+      format: 'json',
+      transformTemplates: ['{"releases": [{"version": version}]}'],
+    },
+  },
   customManagers: [
+    {
+      customType: 'regex',
+      description: 'The release each agent adapter pins in its package manifest.',
+      managerFilePatterns: ['crates/agents/src/*/package.json'],
+      matchStrings: [
+        '"datasource": "(?<datasource>[^"]+)",\\s+"depName": "(?<depName>[^"]+)",\\s+"version": "(?<currentValue>[^"]+)"',
+      ],
+      versioningTemplate: 'semver',
+    },
     {
       customType: 'regex',
       description: 'Each mold release archive has a different SHA-256, which identifies the architecture to update.',

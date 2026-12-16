@@ -124,7 +124,9 @@ async fn one_image_holds_both_repositories_and_renewal_compares_the_selected_rep
     let (hub, asked) = hub_keeping_base_images(dir.path(), ages, |request| {
         if let Some(repo) = prepared(request) {
             let commit = if repo.repo_name == "api" { "bbb" } else { "aaa" };
-            let at = BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: commit.into() };
+            let warnings = if repo.repo_name == "api" { vec![] } else { vec!["couldn't download codex".into()] };
+            let at =
+                BaseImagePrepared { warnings, code: Some(0), base_ref: "origin/main".into(), commit: commit.into() };
             return Some(Ok(WorkerResponse::BaseImagePrepared(at)));
         }
         let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };
@@ -136,6 +138,8 @@ async fn one_image_holds_both_repositories_and_renewal_compares_the_selected_rep
     let first = make("birch").await.unwrap();
     assert!(!building(&hub, &first.provider));
     let image = hub.store.current_base_image(&first.project_id, &first.provider).unwrap().unwrap();
+    let output = hub.store.image_log(&first.project_id, &image.id).unwrap();
+    assert!(output.contains("Warning: couldn't download codex"), "{output}");
     assert_eq!(image.commits, [("repo-r".into(), "aaa".into()), ("api".into(), "bbb".into())].into());
     assert_eq!(asked.instances_made(), [(image.id.clone(), None), (first.instance_id, Some(image.id))]);
     let repos = asked.requests(prepared);
@@ -167,7 +171,12 @@ async fn a_local_only_addition_rules_out_a_separate_filesystem_even_with_an_imag
 async fn a_workspace_isn_t_made_where_its_project_s_image_can_t_be_built_and_the_image_s_machine_goes() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_keeping_base_images(dir.path(), Ages::DEFAULT, |request| {
-        let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
+        let failed = BaseImagePrepared {
+            warnings: vec![],
+            code: Some(3),
+            base_ref: "origin/main".into(),
+            commit: "abc123".into(),
+        };
         prepared(request).filter(|p| p.repo_name == "api").map(|_| Ok(WorkerResponse::BaseImagePrepared(failed)))
     });
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&remote_url())).unwrap();
@@ -270,7 +279,12 @@ async fn an_image_that_can_t_be_built_again_leaves_the_one_there_is_and_isn_t_tr
     let any_is_old = Ages { old: Duration::ZERO, ..Ages::DEFAULT };
     let builds = Arc::new(AtomicUsize::new(0));
     let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_old, move |request| {
-        let failed = BaseImagePrepared { code: Some(3), base_ref: "origin/main".into(), commit: "abc123".into() };
+        let failed = BaseImagePrepared {
+            warnings: vec![],
+            code: Some(3),
+            base_ref: "origin/main".into(),
+            commit: "abc123".into(),
+        };
         // Every build but the project's first fails.
         let later = prepared(request).is_some() && builds.fetch_add(1, Ordering::SeqCst) > 0;
         later.then_some(Ok(WorkerResponse::BaseImagePrepared(failed)))
@@ -310,7 +324,12 @@ async fn a_workspace_that_starts_past_the_commit_of_a_day_old_image_has_another_
     let any_is_a_day_old = Ages { behind: Duration::ZERO, ..Ages::DEFAULT };
     let (hub, asked) = hub_keeping_base_images(dir.path(), any_is_a_day_old, |request| {
         if prepared(request).is_some() {
-            let at = BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: "aaa".into() };
+            let at = BaseImagePrepared {
+                warnings: vec![],
+                code: Some(0),
+                base_ref: "origin/main".into(),
+                commit: "aaa".into(),
+            };
             return Some(Ok(WorkerResponse::BaseImagePrepared(at)));
         }
         let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };

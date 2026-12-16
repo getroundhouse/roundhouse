@@ -15,6 +15,16 @@ pub fn descriptions() -> Vec<AgentDescription> {
     vec![claude::description(), codex::description(), antigravity::description()]
 }
 
+/// The publisher's packages pinned by this build of the adapter.
+pub fn package_manifest(agent: AgentKind) -> Option<&'static str> {
+    match agent {
+        AgentKind::Claude => Some(include_str!("claude/package.json")),
+        AgentKind::Codex => Some(include_str!("codex/package.json")),
+        AgentKind::Antigravity => Some(include_str!("antigravity/package.json")),
+        AgentKind::Unknown => None,
+    }
+}
+
 pub async fn spawn(
     spec: AgentSpec,
     output: mpsc::Sender<AgentOutput>,

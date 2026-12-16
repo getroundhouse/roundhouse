@@ -15,17 +15,5 @@ pub(crate) fn resolve_binary(name: &str, extra: &[&str], lookup: &BinaryLookup) 
         std::iter::once(".local/bin").chain(extra.iter().copied()).map(|dir| home.join(dir).join(&file))
     });
     let system = ["/opt/homebrew/bin", "/usr/local/bin"].map(|dir| PathBuf::from(dir).join(&file));
-    on_path.chain(installed).chain(system).find(|path| is_executable(path))
-}
-
-#[cfg(unix)]
-fn is_executable(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-/// Windows goes by a file's extension, which the names looked for already have.
-#[cfg(windows)]
-fn is_executable(path: &std::path::Path) -> bool {
-    path.is_file()
+    on_path.chain(installed).chain(system).find(|path| process::is_executable(path))
 }
