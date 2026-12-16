@@ -3,9 +3,8 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window, px};
 
-use super::palette::Surfaces;
 use crate::colors::lc;
-use crate::{Colors, Combination, ControlSize, EDGE, FieldKind, Space, colors, field};
+use crate::{Colors, Combination, ControlSize, EDGE, FieldKind, Space, Surfaces, colors, field};
 
 #[test]
 fn the_same_ink_reads_on_every_enabled_fill() {
@@ -30,9 +29,8 @@ fn a_panel_is_quieter_than_a_raised_control_and_the_prompt_is_quieter_than_the_a
 struct Name(Entity<InputState>);
 
 impl Render for Name {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let name = field("name", &self.0, FieldKind::Boxed, ControlSize::Large);
-        Surfaces::from(colors(cx)).boxed(name, window, cx).into_any_element()
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        field("name", &self.0, FieldKind::Boxed, ControlSize::Large)
     }
 }
 
@@ -54,7 +52,7 @@ fn the_field_edge_changes_with_focus_and_the_selected_name_and_caret_stay_centre
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| {
             let frame = window.find("name").bounds();
-            let focused = Surfaces::from(colors(cx)).field_focus;
+            let focused = crate::surfaces(cx).field_focus;
             assert!(window.painted_quads().iter().any(|quad| quad.border_color == focused));
             let input = view.read(cx).0.read(cx);
             let text = input.text_bounds().unwrap();

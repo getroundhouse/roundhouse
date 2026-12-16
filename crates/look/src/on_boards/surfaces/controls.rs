@@ -2,10 +2,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{Hsla, IntoElement as _, ParentElement as _, Styled, div};
 
 use super::super::Undecided;
-use super::actions::{line, painted};
-use super::palette::Surfaces;
 use crate::theme::{PRESSED, UNDER_POINTER};
-use crate::{Button, ButtonKind, Colors, ControlSize, RowSize, colors, controls, list_row, list_rows, toggle};
+use crate::{ButtonKind, Colors, ControlSize, RowSize, Surfaces, colors, controls, list_row, list_rows, toggle};
 
 #[derive(Clone, Copy, Debug)]
 pub enum ButtonState {
@@ -41,7 +39,7 @@ impl ButtonState {
 pub fn button_sample(kind: ButtonKind, size: ControlSize, state: ButtonState) -> Undecided {
     Undecided::new(move |window, cx| {
         let c = colors(cx);
-        let s = Surfaces::from(c);
+        let s = crate::surfaces(cx);
         let title = match kind {
             ButtonKind::Main => "Save",
             ButtonKind::Borderless => "Open",
@@ -56,41 +54,14 @@ pub fn button_sample(kind: ButtonKind, size: ControlSize, state: ButtonState) ->
             .waiting(matches!(state, ButtonState::Waiting))
             .on(matches!(state, ButtonState::Selected))
             .drawn(window, cx);
-        let fill = state.fill(kind, &s, c);
-        let action = if kind == ButtonKind::Main && matches!(state, ButtonState::Waiting) {
-            action.bg(c.button).text_color(c.text_muted).border_color(c.control_edge)
-        } else if kind == ButtonKind::Main && !matches!(state, ButtonState::Disabled) {
-            painted(action, &s, fill.unwrap_or(s.main))
-        } else {
-            action.when_some(fill, Styled::bg)
-        };
-        let action = if matches!(state, ButtonState::Focus) {
-            let mut edges = Vec::new();
-            if kind == ButtonKind::Removes {
-                // Separate two warm colours with a dark hairline inside the focus outline.
-                edges.push(gpui_kit::BoxShadow { spread_radius: crate::EDGE * 2.0, ..line(s.on_light) });
-            }
-            edges.push(line(c.brand));
-            Styled::shadow(action.border_color(c.brand), edges)
-        } else {
-            action
-        };
+        let action = action.when_some(state.fill(kind, s, c), Styled::bg);
+        let action = action.when(matches!(state, ButtonState::Focus), |action| kind.focused(action, c));
         action.into_any_element()
     })
 }
 
 pub fn stop(size: ControlSize) -> Undecided {
-    Undecided::new(move |window, cx| {
-        let s = Surfaces::from(colors(cx));
-        let stop = controls::stop_with("stop", size, s.on_main);
-        painted(stop.drawn(window, cx), &s, s.main).into_any_element()
-    })
-}
-
-impl Surfaces {
-    pub(super) fn primary(&self, action: Button) -> Button {
-        action.kit(|kit| painted(kit, self, self.main))
-    }
+    Undecided::new(move |_, cx| crate::stop_button("stop", size, cx).into_any_element())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -112,13 +83,10 @@ pub enum ToggleValue {
 }
 
 pub fn toggle_sample(value: ToggleValue, state: Setting) -> Undecided {
-    Undecided::new(move |window, cx| {
-        let s = Surfaces::from(colors(cx));
+    Undecided::new(move |_, _| {
         toggle("awake", matches!(value, ToggleValue::On))
             .accessibility_label("Keep computer awake")
             .off(matches!(state, Setting::Disabled))
-            .sized(window)
-            .color(s.checked)
             .into_any_element()
     })
 }
@@ -126,11 +94,7 @@ pub fn toggle_sample(value: ToggleValue, state: Setting) -> Undecided {
 pub fn checkbox_row(value: Choice, size: RowSize) -> Undecided {
     Undecided::new(move |window, cx| {
         let c = colors(cx);
-        let s = Surfaces::from(c);
-        let check = match value {
-            Choice::Checked => list_rows::checkbox_on(s.checked, s.checked, Some(s.on_light), window),
-            Choice::Clear => list_rows::checkbox(false, window, cx),
-        };
+        let check = list_rows::checkbox(matches!(value, Choice::Checked), window, cx);
         div()
             .w_full()
             .text_color(c.text)

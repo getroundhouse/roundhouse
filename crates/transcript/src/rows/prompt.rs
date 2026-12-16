@@ -99,8 +99,8 @@ pub(crate) fn bubble(cx: &App) -> Div {
         .gap(look::Space::Medium)
         .px(look::Space::Large)
         .py(look::Space::Medium)
-        .corners(look::Corner::Control)
-        .bg(look::colors(cx).prompt)
+        .corners(look::Corner::Card)
+        .bg(look::surfaces(cx).prompt)
 }
 
 /// What a prompt another chat's agent wrote is set in: a bubble with an edge and no fill, so it reads apart from the

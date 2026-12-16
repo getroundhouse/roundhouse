@@ -25,8 +25,9 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Buttons
 
-- **Each area has at most one main action,** with a light fill and dark text, such as Create PR, Send or Add project. With one obvious next step per area, nothing competes with it.
-- **Every other button is borderless until hovered.** A button with an outline opens something, like the pull request. The button back down to a chat's end has an edge at rest, since it sits over the chat's text, as `chats.md` says.
+- **Each area has at most one main action.** Create PR, Send and Restart to update use a copper fill, a fine inner edge and light lettering or an icon. The fill lightens under the pointer and darkens on press. The edge and lettering stay the same so the label remains legible. A disabled or waiting action loses the copper fill. An action that takes its colour from a pull request keeps dark lettering.
+- **A solid copper outline shows keyboard focus.** It replaces the fine edge on a main action. A dark inner line separates the outline from a red fill.
+- **An ordinary button is borderless at rest.** An outline marks a button that opens something, such as a pull request. Cancel has a dark fill and an edge. The button back down to a chat's end has an edge because it sits over text.
 - **A borderless or outlined button lights with a wash of the text's colour:** `text` at 6% under the pointer, 12% pressed and 9% on. A wash shows on whatever ground the button is on, whether it's the pane, the sidebar or a card. An outlined button is clear at rest, so only its edge shows.
 
   **The workspace's header, with the pointer on the button that hides the sidebar of changes, which fills under it.** *Unconfirmed.*
@@ -40,21 +41,21 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 - **Every button is of a kind, for what it's for,** so two buttons that do the same kind of thing look the same, wherever they are. `look::ButtonKind` holds the kinds. A kind says everything about how a button looks but its size and its state, so a button's look is one of the names below, rather than a colour chosen where it's drawn. A Copy button is drawn by the kit, as below. *Unconfirmed.*
 
-- **The answer that removes or forgets what can't be had back from where it's asked is filled in the error's colour,** so it can't be taken for an ordinary yes. It has the main action's dark text, in the main action's place. The owner decided this from pictures of four. Disconnecting an account, removing a GitHub app and quitting with something unsent are such answers. Closing or moving a chat, whose history stays, or archiving a workspace, which can be had back, aren't. It's lighter under the pointer and darker pressed, as the main action is. Over its fill, the text's colour is washed at `XXSoft` and the pane's at `Soft`, as on a pull request's coloured main action, as the owner decided.
+- **An irreversible action takes the main action's place and uses dark text on red.** Examples include disconnecting an account, removing a GitHub app and quitting with an unsent message. Archiving a workspace can be undone, so it uses the usual main action. Like a pull request's coloured action, the red fill takes a wash of `text` at `XXSoft` on hover and `pane` at `Soft` on press.
 
 **Every kind of button, by its name.** Each is a kind in `look::ButtonKind`. *Unconfirmed.*
 
 | Name | For |
 |---|---|
-| `Main` | An area's one main action, with a light fill and dark text, such as Create PR, Send, Add project or Send to agent |
-| `Borderless` | An ordinary button, with no edge or fill until the pointer is on it, in the text's colour, such as the one that hides the sidebar, setup's or the update card's |
+| `Main` | An area's one main action, such as Create PR, Send or Restart to update. Copper with light text or an icon unless the action carries a status colour |
+| `Borderless` | An ordinary button, such as the one that hides the sidebar, with the text's colour and no edge or fill at rest |
 | `Quiet` | A borderless button whose words and icon are muted, among what it's beside, such as Home's choices of what to show, a row's own buttons or a project's `+` |
 | `Faint` | A borderless button whose words and icon are faint, in the heading over a list, such as the sidebar's Add project, or at the window's foot, such as Help and Settings |
 | `Outlined` | One that opens something, such as the pull request or a menu of choices, with an edge |
 | `Edged` | An answer that isn't the main one, to what stands on its own, such as a dialog's Not now, a plan's choices or a failed request's Retry, with an edge and a dark fill |
 | `Removes` | The answer that removes or forgets what can't be had back from where it's asked, such as Disconnect, Remove or Quit with something unsent, filled in the error's colour with dark text, in the main action's place |
 
-**Every kind of button in every state, at the regular size: at rest, under the pointer, pressed, on, as the button that opens a menu is while it's open, off, and waiting, as the app draws each.** The pointer is over each one under it, and presses each pressed one, one at a time, for real. *Unconfirmed.*
+**Regular buttons at rest, under the pointer, pressed, selected, disabled and waiting.** The gallery moves the pointer over each button and presses it to draw those states.
 
 ![Every kind of button in every state](screens/button-states.png)
 
@@ -72,7 +73,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 - **Every button is one of a control's sizes, for where it sits,** as the Space and shape board has them. So the buttons in the same kind of place are the same size, wherever it is. Its words are the kind of text its size says. An icon beside them has the size of the same name. So a small button has a small icon, a regular button a regular one and a large button a large one. A button that's only an icon is a square, as wide as it's tall. Its icon is regular, or large on a large button. *Unconfirmed.*
 - **An edged button is 2px wider than a filled one with the same words,** as the owner decided, since its edge is drawn inside it.
-- **A borderless button that's in line with text or marks under it or across from it stands out past its own room,** so its words or its icon line up with them, rather than that room in from them. Restart now does so under the update card's text. Setup's last button does so across from its message, as far in from the strip's end as the message is from its start. So do the arrows over a question, on the panel's edge inside, and the button that sets out Changes' files, over the marks of the rows under it. Its fill, as the pointer lights it, then reaches past them by that room. *Unconfirmed.*
+- **A borderless button that's in line with text or marks under it or across from it stands out past its own room,** so its words or its icon line up with them, rather than that room in from them. Setup's last button does so across from its message, as far in from the strip's end as the message is from its start. So do the arrows over a question, on the panel's edge inside, and the button that sets out Changes' files, over the marks of the rows under it. Its fill, as the pointer lights it, then reaches past them by that room. *Unconfirmed.*
 
 ## Keys
 
@@ -93,9 +94,9 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Toggles
 
-- **A setting that's on or off is a toggle, flipped where it's shown,** such as Settings' Keep computer awake. On is the main action's light fill under a knob in the pane's colour. Off is a dark track under a knob in the muted text's colour, so an off toggle still reads as one, as the owner decided. Its track is 36 by 20px at a desk and 44 by 24px on a handheld, larger by as much as the text beside it is. One that's greyed out can't be flipped, and still shows whether it's on, under the arrow, as anything greyed out is, as the owner decided. `look::Toggle` is it. *Unconfirmed:* the knob in the pane's colour while it's on.
+- **A toggle changes a setting in place,** such as Keep computer awake in Settings. When on, the knob sits on the right and the track takes the neutral colour of muted text. When off, the track is dark and the knob sits on the left. A disabled toggle dims and keeps the knob in place so the setting stays legible. The track measures 36 by 20px at a desk and 44 by 24px on a handheld.
 
-  **A toggle on, off, and each greyed out.** *Unconfirmed.*
+  **A toggle on and off, available and disabled.**
 
   ![Every state of a toggle](screens/toggle-states.png)
 
@@ -162,25 +163,26 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Fields
 
-- **A field on its own is boxed, and one in what frames it is bare,** as the owner decided. A boxed field has the edge of something to use and a faint fill, such as the rename dialog's, a setting's and Settings' search. A bare field is set in something that frames it already, such as Home's search in its bar and the find bar's, so it has none of them. `look::FieldKind` holds the kinds. *Unconfirmed:* the fill, `control_edge` at 30%.
-- **A field that has the keyboard shows it with a copper edge and the caret, in place of the ring,** as the owner decided on 2026-12-11. The ring round a field was the strongest thing in a dialog as it opened. A button keeps its ring, since it has no caret, and a bare field shows the caret alone.
-- **A field is one of a control's sizes, as tall as the buttons beside it,** as the owner decided. It's large in a dialog, regular in a setting's panel and Settings' search, and small in the find bar. What's typed is its size's kind of text, and it leaves its size's room at each end. An icon before what's typed, such as a search's, is as big as a square's icon of its size, in the muted text's colour. *Unconfirmed.*
+- **A field on its own has a box.** Rename and Settings search have an edge and a faint fill of `control_edge` at 30%. A bar that already frames its input, such as Home's search bar or the find bar, takes a bare field.
+- **A focused box has a soft copper edge and a full copper caret.** The edge replaces the idle edge at the same width. A bare field shows the caret alone. Text selection keeps its own colour.
+- **A field is as tall as the buttons beside it.** Regular and large boxes leave 12px at each end. Small boxes leave 8px. The text, selection and caret share a line height of 1.25 times the type size, centred in the box. A leading icon takes the size of a square button's icon and the colour of muted text. Bare fields keep the padding of their control size.
 - **What a field says while it's empty is faint, as a hint is,** such as Search settings, as the owner decided. So is what the composer says while it's empty.
 
 **Every kind of field, by its name.** Each is a kind in `look::FieldKind`. *Unconfirmed.*
 
 | Name | For |
 |---|---|
-| `Boxed` | On its own, with an edge and a faint fill, and a copper edge while it's typed in, such as a dialog's, a setting's or Settings' search |
+| `Boxed` | A field on its own, with a faint fill and an edge that turns soft copper on focus, as in Rename or Settings search |
 | `Bare` | Set in something that frames it already, with no edge or fill, such as Home's search in its bar or the find bar's |
 
-**Every kind of field in every state, at the regular size: empty, with something typed, typed in and off, as the app draws each.** Each typed in is pressed for real, one at a time. *Unconfirmed.*
+**Regular fields empty, filled, focused and disabled.**
 
 ![Every kind of field in every state](screens/field-states.png)
 
 ## A list's rows
 
 - **A list's row is washed in the text's colour under the pointer, while it's pressed and while it's chosen, as a borderless button is.** The wash is `text` at 6%, 12% and 9%. The row is rounded with a control's corners, 4px in from its list's edges. The owner chose this from pictures of three ways, so every list lights the same way, as a menu's rows and a button do. Each list had its own grey, and some ran edge to edge, so a row under the pointer was filled seven ways. `look::ListRow` draws one, in All files, Changes, Settings' pages, Home, the outline's list, a question's options, a web search's results and the sidebar's Home, Create, Search and workspaces. A row that's off for now, such as Create with no project, isn't washed. The sidebar sets its rows 8px in from its edges, where other lists set them 4px, so they line up under the hub switcher. *Unconfirmed:* all of it, which the owner wants to see across the app before confirming.
+- **A checkbox belongs to the whole row.** A dark check on a neutral square stays visible through the row's hover, selection and press. A copper outline shows which row has keyboard focus without changing the selection.
 - **A row's room, at its ends and between what's in it, is by its size:** 8px in a small or a regular row, and 12px in a large one, a table's, so its parts read apart across a pane. A row in a tree is set in by its depth after its start. *Unconfirmed.*
 - **A row that holds more than a line wraps,** such as a prompt of two lines in the outline, or a question's option with what it means under it. It's as tall as what it holds, and at least its size's height. Its room is above and below as well as at its ends, and what it holds sits at its top. *Unconfirmed.*
 - **A row that opens what it names has a faint chevron at its end,** as a phone's own lists do, where a row is the way to another screen: a page of Settings, or a file in a folder. What's in the row takes the room before it. Only a compact layout's rows have one, since in a wider one what a row opens shows beside the list. `opens` on a `look::ListRow` draws it, when `look::Width` says the layout is compact. *Unconfirmed:* only a compact layout's.
@@ -231,7 +233,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 - **Every dialog is laid out the same,** as the owner decided, from pictures of four: on the pane's colour, with a card's corners and the one thin edge, 24px in from its edge all round. Its title is a heading, with what it says under it in muted text, then what's in it, such as a field, 16px under, and its answers along its foot, at its end, with the one that confirms last. Anything else at its foot, such as a link to read more, is at the foot's start. It has no close button, since its answers, Escape and a click outside it close it. *Unconfirmed:* 4px between its title and what it says, and 16px between what's in it and its foot.
 
-  **Renaming a workspace: a field, Cancel and Rename.** *Unconfirmed.*
+  **The selected workspace name, Cancel and Rename.**
 
   ![Renaming a workspace](screens/rename.png)
 
@@ -295,9 +297,10 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Cards
 
-- **A card holds a few parts about one thing, apart from what's around it, and is drawn by where it sits,** as the owner decided, from pictures. So how a card looks says where it is. One that opens over the rest, such as a hover card, the workspace's card or a turn's, is filled as a menu is, with the one edge and the one shadow. A card that stays in place has an edge and no shadow. The update card and the checkout's card are raised. A form set into the page, such as Codex sign-in, uses the inset colour. One in the chat, such as a plan or a failed request, is a fill with no edge, since the chat's other boxes are fills too. A call's block is drawn the same way. `look::CardKind` holds the kinds.
-- **A card in the chat that needs you, or where the agent stopped short, is washed in its colour, with its heading in it,** as the owner chose, from six pictures. It's amber for a plan waiting to be approved and red for a failed request, as the Colours board says. It has no edge. The icon and words of the heading are at full strength, where the colour reads as itself rather than mixed into the pane. One of the chat's cards with nothing to say in a colour, such as the compaction's summary or a plan once it's answered, has a call's block's fill. *Unconfirmed:* the wash at 9%, a chat's card with no colour in a call's block's fill, and `Waiting for you` at a plan's heading's end.
-- **A card is 12px in from its edge, with its parts 12px apart, and what's in one part 4px apart,** such as a heading and what's said under it, as the owner decided. So the parts read as apart as the card is from what's around it. A rule between two parts is as far from each. A form set in place, such as a panel in Settings, is laid out as a dialog is, as the owner decided. It's 24px in, with 16px between its parts.
+- **A card's surface shows where it sits.** A hover card, workspace card or turn card opens over the page with a menu's fill, edge and shadow. A panel that stays in place, such as Update ready or a Settings panel, has a warm grey fill, a thin edge and no shadow. A form set into the page, such as Codex sign-in, uses the inset colour.
+- **A transcript request uses a full-width inset with a thin edge.** Its copper icon keeps 30% of the satin shading. A failure uses a red icon. A goal keeps its status colour. A summary can sit on the inset without an edge. A card asking for an account can still use an amber wash, and a stopped request can use a red wash.
+- **A prompt you send has a trace of copper and a card's corners.** The wash helps you find what you asked while scrolling through replies. The text stays at body size.
+- **An ordinary card leaves 12px around and between its parts.** Related lines within a part sit 4px apart. A transcript card leaves 16px at the sides and 12px above, below and between its parts. A roomy form in Settings follows a dialog's spacing, with 24px around its contents and 16px between parts.
 - **A card's heading is in body text and stronger.** At its start is the icon that stands for what the card is, such as a failed request's, muted unless the card is in a colour. After the icon comes what's said of it, such as a badge of how many times. What's said faint is at the heading's end, such as when a limit resets. Then comes a control, such as a faint ⋯ that opens a menu, centred on the heading's line without making it taller. *Unconfirmed.*
 - **A card over the rest has a set width, one of two, and one in place or in the chat fills what it's set in,** as the owner decided, since nothing around one over the rest sets a width. A turn's card is as wide as what it holds, as the owner chose, since its rows are short and a set width left a gap down its middle. A width is added once a card needs one, rather than guessed at. `look::CardWidth` holds them. What's raised over the rest and isn't a card is raised the same way. The find bar and the outline's list are at a card's regular width, as the owner decided, and an edit's preview and a dragged project at other widths.
 
@@ -306,10 +309,10 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 | Name | For |
 |---|---|
 | `Over` | What opens over what's there, filled as a menu is, with the one edge and the shadow, such as a hover card, the workspace's card, the context's or a turn's |
-| `InPlace` | What sits where it is, outside the chat, raised, with the one edge and no shadow, such as the update card, the checkout's card or a panel in Settings |
-| `Inset` | A form set into the page, such as Codex sign-in, with the inset fill, one edge and no shadow |
+| `InPlace` | A panel on warm grey with one edge and no shadow, such as the update card, the checkout's card or a panel in Settings |
+| `Inset` | A form set into the page or a transcript card, with the inset fill, one edge and no shadow |
 | `Chat` | What's set in the chat's column, in a call's block's fill, with no edge, such as the compaction's summary or a plan once it's answered |
-| `NeedsYou` | In the chat, waiting on you, washed in amber, with its heading in amber, such as a plan to approve |
+| `NeedsYou` | An amber wash and heading when the chat needs an account |
 | `Stopped` | In the chat, where the agent stopped short, washed in red, with its heading in red, such as a failed request |
 
 **Every width of a card, by its name.** Each is a width in `look::CardWidth`. *Unconfirmed.*

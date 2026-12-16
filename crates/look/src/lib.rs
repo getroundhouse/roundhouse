@@ -57,6 +57,7 @@ mod small_fan;
 mod space;
 #[cfg(test)]
 mod spec_table;
+mod surfaces;
 mod switches;
 mod tabs;
 mod task_ring;
@@ -131,6 +132,7 @@ pub use server_icons::BuiltInIcon;
 pub use shape::{Corner, EDGE, QUOTE_RULE, Shaped, TAB_LINE};
 pub use sheets::{ActionSheet, Sheet, action_sheet, sheet};
 pub use space::Space;
+pub use surfaces::{Surfaces, surfaces};
 pub use switches::{Switch, SwitchKind, switch};
 pub use tabs::{Tab, TabWidth, tab};
 pub use task_ring::{TaskRing, task_ring};

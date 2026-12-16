@@ -26,10 +26,10 @@ pub(crate) const WASH: Strength = Strength::XSoft;
 const LINE_ON_A_WASH: Strength = Strength::Medium;
 
 impl CardKind {
-    pub(super) fn surface(self, colors: &Colors) -> Hsla {
+    pub(super) fn surface(self, colors: &Colors, surfaces: &crate::Surfaces) -> Hsla {
         match self {
             CardKind::Over => colors.over,
-            CardKind::InPlace => colors.raised,
+            CardKind::InPlace => surfaces.panel,
             CardKind::Inset | CardKind::Chat => colors.inset,
             CardKind::NeedsYou => WASH.of(colors.needs_you),
             CardKind::Stopped => WASH.of(colors.stopped),

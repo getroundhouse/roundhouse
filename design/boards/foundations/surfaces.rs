@@ -7,17 +7,11 @@ fn hierarchy(_: Reach) -> Part {
     stack().align(Align::Start).gap(Space::Medium).of([
         across().align(Align::Center).gap(Space::Small).of([
             frame("cancel", look::button("cancel", ButtonKind::Edged, ControlSize::Regular, "Cancel")),
-            frame(
-                "create",
-                look::on_boards::main_action(look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").icon(Lucide::Plus)),
-            ),
+            frame("create", look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").icon(Lucide::Plus)),
         ]),
         across().align(Align::Center).gap(Space::Small).of([
             frame("attach", look::button("attach", ButtonKind::Quiet, ControlSize::Regular, "Attach").icon(Lucide::Paperclip)),
-            frame(
-                "send",
-                look::on_boards::main_action(look::icon_button("send", ButtonKind::Main, ControlSize::Regular, Lucide::ArrowUp).accessibility_label("Send")),
-            ),
+            frame("send", look::icon_button("send", ButtonKind::Main, ControlSize::Regular, Lucide::ArrowUp).accessibility_label("Send")),
         ]),
     ])
 }
@@ -30,13 +24,9 @@ fn samples(_: Reach) -> Part {
         ),
         frame(
             "panel",
-            look::on_boards::panel(
-                look::card(CardKind::InPlace, CardWidth::Small)
-                    .heading(look::card_heading("Update ready"))
-                    .child(look::on_boards::main_action(
-                        look::button("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width(),
-                    )),
-            ),
+            look::card(CardKind::InPlace, CardWidth::Small)
+                .heading(look::card_heading("Update ready"))
+                .child(look::button("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width()),
         ),
     ])
 }

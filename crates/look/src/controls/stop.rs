@@ -1,14 +1,10 @@
 use gpui_kit::{App, ElementId, Hsla, IntoElement, RenderOnce, Styled as _, Window};
 
 use super::{Button, ButtonKind, glyph_button};
-use crate::{ControlSize, Corner, Shaped as _, colors};
+use crate::{ControlSize, Corner, Shaped as _, surfaces};
 
 pub fn stop_button(id: impl Into<ElementId>, size: ControlSize, cx: &App) -> Button {
-    stop_with(id, size, colors(cx).on_main)
-}
-
-pub(crate) fn stop_with(id: impl Into<ElementId>, size: ControlSize, fill: Hsla) -> Button {
-    let square = StopSquare { of: size, fill };
+    let square = StopSquare { of: size, fill: surfaces(cx).on_main };
     glyph_button(id, ButtonKind::Main, size, square).accessibility_label("Stop")
 }
 

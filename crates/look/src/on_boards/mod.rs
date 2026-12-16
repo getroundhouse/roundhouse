@@ -15,9 +15,8 @@ pub use select::select;
 #[cfg(any(test, feature = "testing"))]
 pub use surfaces::dialog_sample;
 pub use surfaces::{
-    ButtonState, Choice, FieldState, Segment, Setting, Surfaces, ToggleValue, action_values, button_sample,
-    checkbox_row, choice_values, field_focus, field_sample, main_action, name_field, panel, stop, surface_values,
-    switch_sample, toggle_sample,
+    ButtonState, Choice, FieldState, Segment, Setting, ToggleValue, action_values, button_sample, checkbox_row,
+    choice_values, field_focus, field_sample, name_field, stop, surface_values, switch_sample, toggle_sample,
 };
 pub use undecided::Undecided;
 pub use well::{captioned, search_row, well, well_rows, well_rule};

@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::button::Button as KitButton;
 use gpui_kit::component::menu::DropdownMenu;
-use gpui_kit::component::{Disableable as _, Icon, Selectable};
+use gpui_kit::component::{Disableable as _, FocusableExt as _, Icon, Selectable};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Action, Anchor, App, ClickEvent, ElementId, FocusHandle, InteractiveElement, Interactivity, IntoElement,
@@ -10,7 +10,6 @@ use gpui_kit::{
 };
 
 use super::ButtonKind;
-use super::kinds::filled_states;
 use super::shows::Shows;
 use super::sizing::{Shape, Width};
 use crate::ControlSize;
@@ -228,12 +227,7 @@ impl Button {
         let pressable = !self.off && !self.waiting;
         let colors = colors(cx);
         let words = self.kind.words(colors);
-        let (off, kind) = (self.off, self.kind);
-        let fill = match (kind, self.work) {
-            (ButtonKind::Removes, _) => Some(colors.error),
-            (ButtonKind::Main, Some(work)) => work.hue(colors),
-            _ => None,
-        };
+        let kind = self.kind;
         let (kit, shape) = self.shows.given(self.kit, self.shape, window);
         let kit = match self.width {
             Some(Width::Of(width)) => shape.sized(kit, window).w(width),
@@ -254,33 +248,15 @@ impl Button {
             }
             None => kit,
         };
-        let kit = match (fill, self.work) {
-            // The kit draws a custom button's colour faintly, so the fill is set on the button itself, which hover and
-            // press still change. Not while it's off, since the kit lays the button's own style over its greyed-out
-            // one, which would keep the fill.
-            (Some(fill), _) => {
-                let (under_the_pointer, pressed) = filled_states(fill, colors);
-                let style = ButtonCustomVariant::new(cx)
-                    .color(fill)
-                    .foreground(colors.on_main)
-                    .hover(under_the_pointer)
-                    .active(pressed);
-                kit.custom(style).when(!off, |kit| kit.bg(fill))
-            }
-            (None, Some(work)) if kind == ButtonKind::Outlined => {
-                kit.border_color(work.edge(colors)).text_color(work.text(colors))
-            }
-            _ => kit,
-        };
+        let kit = kind.painted(kit, self.work, self.off, self.waiting, cx);
         let kit = match self.shown_while_over.filter(|_| Input::of(window) == Input::Pointer) {
             // Clear rather than not drawn, since what isn't drawn isn't one of Tab's stops.
-            Some(group) => kit
-                .opacity(0.0)
-                .group_hover(group, |style| style.opacity(1.0))
-                .focus_visible(|style| style.opacity(1.0)),
+            Some(group) => kit.opacity(0.0).group_hover(group, |style| style.opacity(1.0)),
             None => kit,
         };
-        kit.disabled(self.off)
+        kit.focus_ring(false)
+            .focus_visible(|style| kind.focused(style.opacity(1.0), colors))
+            .disabled(self.off)
             .loading(self.waiting)
             .when(pressable, Hand::hand)
             // Not while it's off, as with the fill.

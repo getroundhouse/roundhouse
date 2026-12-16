@@ -28,7 +28,9 @@ pub struct TranscriptCard {
 impl TranscriptCard {
     /// The same satin copper mark for requests with their own layout, such as a plan preview.
     pub fn request_icon(name: IconName, window: &Window) -> AnyElement {
-        crate::satin::icon(name, IconSize::Large, crate::satin::Finish::Copper, window)
+        crate::satin::icon_toned(name, IconSize::Large, crate::satin::Finish::Copper, window, |base, lit| {
+            base.blend(look::Strength::Strong.of(lit))
+        })
     }
 
     /// The line above the composer that takes the person back to a card that needs an answer.

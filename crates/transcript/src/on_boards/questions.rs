@@ -156,29 +156,15 @@ pub fn answer(example: Answer) -> Undecided {
         Complete => group(2, 3),
     };
     Undecided::new(move |window, cx| {
-        window.with_id(("question", example as usize), |window| {
-            card(forms, showing, std::convert::identity, window, cx).into_any_element()
-        })
+        window.with_id(("question", example as usize), |window| card(forms, showing, window, cx).into_any_element())
     })
 }
 
-pub(super) fn question<E: IntoElement>(
-    title: &'static str,
-    choices: Choices,
-    send_button: impl FnOnce(look::Button) -> E,
-    window: &mut Window,
-    cx: &mut App,
-) -> TranscriptCard {
-    card(vec![Form { title, choices, ..badge() }], 0, send_button, window, cx)
+pub(super) fn question(title: &'static str, choices: Choices, window: &mut Window, cx: &mut App) -> TranscriptCard {
+    card(vec![Form { title, choices, ..badge() }], 0, window, cx)
 }
 
-fn card<E: IntoElement>(
-    forms: Vec<Form>,
-    showing: usize,
-    send_button: impl FnOnce(look::Button) -> E,
-    window: &mut Window,
-    cx: &mut App,
-) -> TranscriptCard {
+fn card(forms: Vec<Form>, showing: usize, window: &mut Window, cx: &mut App) -> TranscriptCard {
     let writing = forms[showing].writing;
     let (items, answers): (Vec<_>, Vec<_>) = forms.into_iter().map(Form::sample).unzip();
     let pages = match QuestionPages::new(items, &answers) {
@@ -205,7 +191,7 @@ fn card<E: IntoElement>(
     } else {
         None
     };
-    view.update(cx, |card, cx| card.draw_with(speech, send_button, window, cx))
+    view.update(cx, |card, cx| card.draw(speech, window, cx))
 }
 
 impl Form {

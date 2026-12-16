@@ -100,13 +100,7 @@ impl ParentElement for Card {
 
 impl RenderOnce for Card {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fill = self.kind.surface(colors(cx));
-        self.drawn_on(fill, window, cx)
-    }
-}
-
-impl Card {
-    pub(crate) fn drawn_on(self, fill: gpui_kit::Hsla, window: &Window, cx: &App) -> AnyElement {
+        let fill = self.kind.surface(colors(cx), crate::surfaces(cx));
         let colors = colors(cx);
         let kind = self.kind;
         let (sides, ends, between) = match self.spacing {

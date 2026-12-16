@@ -2,7 +2,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::{AppContext as _, Div, IntoElement, ParentElement as _, SharedString, WeakEntity, Window, div};
 use look::on_boards::Undecided;
-use look::{LineText, Shaped as _, Signal, Size, Type, Typeset as _};
+use look::{LineText, Signal, Size, Type, Typeset as _};
 use protocol::capability::approvals::{Asks as Asking, Request};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::capability::calls::Call;
@@ -99,20 +99,10 @@ pub fn yours(text: impl Into<SharedString>) -> Undecided {
     })
 }
 
-/// The prompt with a card's corners on the lighter wash. Its text and spacing stay as they are in the chat.
+/// The bubble alone, so its surface can be seen away from the chat column.
 pub fn quiet_prompt(text: impl Into<SharedString>) -> Undecided {
     let text = text.into();
-    Undecided::new(move |window, cx| {
-        use gpui_kit::Styled as _;
-        let fill = look::on_boards::Surfaces::from(look::colors(cx)).prompt;
-        bubble(cx).corners(look::Corner::Card).bg(fill).child(said(text, window)).into_any_element()
-    })
-}
-
-/// The prompt with its real column alignment and line wrapping.
-pub fn sent_prompt(text: impl Into<SharedString>) -> Undecided {
-    let prompt = quiet_prompt(text);
-    Undecided::new(move |_, _| prompt_row().child(narrowed(prompt)).into_any_element())
+    Undecided::new(move |window, cx| bubble(cx).child(said(text, window)).into_any_element())
 }
 
 /// A prompt another chat's agent wrote, as the app draws one, with `from`, that chat's chip, as [`yours`] is drawn.

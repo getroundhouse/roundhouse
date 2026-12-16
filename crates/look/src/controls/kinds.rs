@@ -1,9 +1,13 @@
-use gpui_kit::Hsla;
-use gpui_kit::component::button::{Button as KitButton, ButtonVariants as _};
+use gpui_kit::component::Selectable as _;
+use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{App, Hsla, Styled};
 
 use crate::colors::Colors;
 use crate::named::named;
+use crate::surfaces::line;
 use crate::theme::{PRESSED, UNDER_POINTER};
+use crate::{Typeset as _, Work, colors};
 
 named! {
     /// What a button is for, which says how it's drawn.
@@ -26,6 +30,58 @@ named! {
 }
 
 impl ButtonKind {
+    pub(super) fn painted(self, kit: KitButton, work: Option<Work>, off: bool, waiting: bool, cx: &App) -> KitButton {
+        let colors = colors(cx);
+        let fill = match (self, work) {
+            (Self::Removes, _) => Some(colors.error),
+            (Self::Main, Some(work)) => work.hue(colors),
+            _ => None,
+        };
+        match (fill, work) {
+            // The kit draws a custom button's colour faintly, so the fill is set on the button itself, which hover and
+            // press still change. Not while it's off, since the kit lays the button's own style over its greyed-out
+            // one, which would keep the fill.
+            (Some(fill), _) => {
+                let (under_the_pointer, pressed) = filled_states(fill, colors);
+                let style = ButtonCustomVariant::new(cx)
+                    .color(fill)
+                    .foreground(crate::surfaces(cx).on_light)
+                    .hover(under_the_pointer)
+                    .active(pressed);
+                let active = kit.is_selected() || kit.is_open();
+                kit.custom(style).when(!off, |kit| kit.bg(if active { pressed } else { fill }))
+            }
+            (None, _) if self == ButtonKind::Main && waiting => {
+                kit.bg(colors.button).text_color(colors.text_muted).border_color(colors.control_edge)
+            }
+            (None, _) if self == ButtonKind::Main && !off => {
+                let s = crate::surfaces(cx);
+                let style = ButtonCustomVariant::new(cx)
+                    .color(s.main)
+                    .foreground(s.on_main)
+                    .hover(s.main_hover)
+                    .active(s.main_pressed);
+                let fill = if kit.is_selected() || kit.is_open() { s.main_pressed } else { s.main };
+                let kit = kit.custom(style).bg(fill).text_color(s.on_main).emphasis();
+                Styled::shadow(kit, vec![line(s.main_edge)])
+            }
+            (None, Some(work)) if self == ButtonKind::Outlined => {
+                kit.border_color(work.edge(colors)).text_color(work.text(colors))
+            }
+            _ => kit,
+        }
+    }
+
+    pub(crate) fn focused<B: Styled>(self, action: B, colors: &Colors) -> B {
+        let mut edges = Vec::new();
+        if self == Self::Removes {
+            // Separate two warm colours with a dark hairline inside the focus outline.
+            edges.push(gpui_kit::BoxShadow { spread_radius: crate::EDGE * 2.0, ..line(colors.inset) });
+        }
+        edges.push(line(colors.brand));
+        action.border_color(colors.brand).shadow(edges)
+    }
+
     /// Draws the kit's button as this kind, but for its words' colour, which [`Self::words`] gives.
     pub(super) fn drawn(self, button: KitButton) -> KitButton {
         match self {

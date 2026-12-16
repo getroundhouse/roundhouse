@@ -20,11 +20,8 @@ fn phone(value: Variant<ButtonState>, kind: ButtonKind, _: Combination) -> Part 
 
 fn shapes(size: ControlSize, _: Reach) -> Part {
     across().align(Align::Center).gap(Space::Small).of([
-        frame("create", look::on_boards::main_action(look::button("create", ButtonKind::Main, size, "Create").icon(Lucide::Plus))),
-        frame(
-            "send",
-            look::on_boards::main_action(look::icon_button("send", ButtonKind::Main, size, Lucide::ArrowUp).accessibility_label("Send")),
-        ),
+        frame("create", look::button("create", ButtonKind::Main, size, "Create").icon(Lucide::Plus)),
+        frame("send", look::icon_button("send", ButtonKind::Main, size, Lucide::ArrowUp).accessibility_label("Send")),
         frame("stop", look::on_boards::stop(size)),
     ])
 }

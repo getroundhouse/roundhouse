@@ -15,4 +15,3 @@ pub(crate) use kinds::filled_states;
 pub use select::select;
 pub use sizing::Sizing;
 pub use stop::stop_button;
-pub(crate) use stop::stop_with;

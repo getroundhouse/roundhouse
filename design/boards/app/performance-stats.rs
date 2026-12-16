@@ -62,13 +62,10 @@ fn relay() -> Part {
 }
 
 fn from_settings(_: Combination, _: Width) -> Part {
-    across().align(Align::Start).gap(Space::XXLarge).of([
-        screen("phone/workspaces").id("gear").ring(268, 62, 44, 44),
-        stack().width(402).of([
-            screen("phone/settings"),
-            stack().width(370).at(16, 480).of([frame("show-stats", client_ui::on_boards::performance_setting())]),
-        ]),
-    ])
+    across()
+        .align(Align::Start)
+        .gap(Space::XXLarge)
+        .of([screen("phone/workspaces").id("gear").ring(268, 62, 44, 44), screen("phone/settings").id("show-stats")])
 }
 
 fn shortcut(_: Combination, _: Width) -> Part {

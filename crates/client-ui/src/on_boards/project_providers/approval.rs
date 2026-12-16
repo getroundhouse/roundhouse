@@ -140,5 +140,5 @@ fn confirm(verb: &'static str, window: &Window, cx: &App) -> Div {
         .child(once)
         .child(div().flex_1())
         .child(look::button("deny", ButtonKind::Outlined, ControlSize::Regular, "Deny"))
-        .child(look::on_boards::main_action(look::button("allow", ButtonKind::Main, ControlSize::Regular, verb)))
+        .child(look::button("allow", ButtonKind::Main, ControlSize::Regular, verb))
 }

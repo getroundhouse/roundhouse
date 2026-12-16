@@ -5,7 +5,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div};
 use look::{Space, Type, Typeset as _};
 
-use super::{RequestCard, Response, TranscriptCard};
+use super::{Response, TranscriptCard};
 
 /// Roundhouse names the action and its target. Only the reason is in the agent's words.
 #[derive(IntoElement)]
@@ -43,11 +43,11 @@ impl RenderOnce for Approval {
         if let Some((who, reason)) = self.reason {
             body = body.child(explanation(who, reason));
         }
-        RequestCard(TranscriptCard {
+        TranscriptCard {
             icon: self.icon,
             title: self.question.into(),
             body: body.child(self.input).children(self.effect.map(|words| explanation("If you approve", words))),
             response: Response::Waiting(self.controls),
-        })
+        }
     }
 }
