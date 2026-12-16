@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod disk;
+mod duplex;
 mod print;
 mod queue;
 mod setup;
@@ -10,26 +11,26 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 use iroh::endpoint::{Connection, presets};
 use iroh::{Endpoint, EndpointAddr};
-use print_shop::{ALPN, CatalogClient, LabelsClient, Rename, Storefront, accept, connect};
+use print_shop::{ALPN, CatalogClient, LabelsClient, PrintShop, Rename, Storefront, connection};
 use rrpc::{Error, Reply, Update};
-use rrpc_iroh::Iroh;
-use rrpc_runtime::{Limits, Server};
+use rrpc_runtime::{Connection as Link, Limits, Server};
 use shop::{Shop, title};
 
 async fn endpoint() -> Endpoint {
     Endpoint::builder(presets::Minimal).alpns(vec![ALPN.to_vec()]).bind().await.unwrap()
 }
 
-async fn pair(caller: &Endpoint, owner: &Endpoint, shop: Shop, limits: Limits) -> Connection {
-    serve(caller, owner, Server::new(Storefront::server(shop), limits)).await
+async fn pair(caller: &Endpoint, owner: &Endpoint, shop: Shop, limits: Limits) -> (Connection, Link<PrintShop>) {
+    let (a, b) = peers(caller, owner).await;
+    let serving = connection(b).with_limits(limits).serve(Storefront::server(shop)).start().unwrap();
+    (a, serving)
 }
 
-async fn serve(caller: &Endpoint, owner: &Endpoint, server: Server) -> Connection {
+async fn peers(caller: &Endpoint, owner: &Endpoint) -> (Connection, Connection) {
     let port = owner.bound_sockets().into_iter().find(SocketAddr::is_ipv4).unwrap().port();
     let address = EndpointAddr::new(owner.id()).with_ip_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
     let (a, b) = tokio::join!(caller.connect(address, ALPN), async { owner.accept().await.unwrap().await.unwrap() });
-    tokio::spawn(accept(b, server));
-    a.unwrap()
+    (a.unwrap(), b)
 }
 
 #[tokio::test]
@@ -37,9 +38,9 @@ async fn a_lost_rename_reply_replays_its_own_value_without_regressing_a_paged_wa
     let (caller, owner) = tokio::join!(endpoint(), endpoint());
     let limits = Limits { page_bytes: 2, ..Limits::default() };
     let shop = Shop::default();
-    let conn = pair(&caller, &owner, shop.clone(), limits).await;
-    let session = connect(conn.clone(), limits).unwrap();
-    let client = Storefront::client(session.clone());
+    let (conn, _serving) = pair(&caller, &owner, shop.clone(), limits).await;
+    let mut link = connection(conn.clone()).with_limits(limits).start().unwrap();
+    let client = link.client::<Storefront>().unwrap();
     let catalog = CatalogClient::new(client.clone());
     let labels = LabelsClient::new(client);
     let mut watch = catalog.titles().watch().await.unwrap();
@@ -52,8 +53,8 @@ async fn a_lost_rename_reply_replays_its_own_value_without_regressing_a_paged_wa
         conn.close(0u32.into(), b"drop reply");
     });
     assert_eq!(interrupted, Err(Error::Disconnected));
-    let another = pair(&caller, &owner, shop.clone(), limits).await;
-    session.replace(Iroh::new(another)).unwrap();
+    let (another, _serving) = pair(&caller, &owner, shop.clone(), limits).await;
+    link.replace(connection(another).with_limits(limits)).unwrap();
     loop {
         if let Update::Replace(list) = watch.next().await.unwrap() {
             assert_eq!(list, [title("Alpha")]);
@@ -64,8 +65,8 @@ async fn a_lost_rename_reply_replays_its_own_value_without_regressing_a_paged_wa
     assert_eq!(beta.revision, Some(2));
     assert!(matches!(watch.next().await.unwrap(), Update::Value(value) if value == title("Beta")));
     assert_eq!(watch.through(), 2);
-    let new_connection = pair(&caller, &owner, shop.clone(), limits).await;
-    session.replace(Iroh::new(new_connection)).unwrap();
+    let (new_connection, _serving) = pair(&caller, &owner, shop.clone(), limits).await;
+    link.replace(connection(new_connection).with_limits(limits)).unwrap();
 
     assert!(matches!(watch.next().await.unwrap(), Update::Replace(list) if list == vec![title("Beta")]));
     assert_eq!(watch.through(), 2);

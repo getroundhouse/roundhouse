@@ -2,6 +2,8 @@
 
 mod bridge;
 mod packet;
+mod preface;
 mod transport;
 
-pub use transport::{Side, Stdio, negotiate};
+pub use rrpc_core::Side;
+pub use transport::{Stdio, negotiate, negotiate_profile};

@@ -2,6 +2,7 @@
 
 mod client;
 mod compression;
+mod connection;
 mod frame;
 mod limits;
 mod order;
@@ -11,6 +12,7 @@ mod server;
 mod session;
 
 pub use compression::Compression;
+pub use connection::{Connection, ConnectionBuilder, Duplex, IncomingPipe};
 pub use frame::{Pipe, Transport};
 pub use limits::Limits;
 pub use server::Server;

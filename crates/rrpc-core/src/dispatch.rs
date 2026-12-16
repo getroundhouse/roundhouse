@@ -33,6 +33,8 @@ pub struct Method {
 
 #[derive(Clone)]
 pub struct Spec {
+    pub profile: Option<crate::Wire>,
+    pub caller: Option<crate::Side>,
     pub direction: &'static str,
     pub methods: Vec<Method>,
     pub open_timeout: Duration,

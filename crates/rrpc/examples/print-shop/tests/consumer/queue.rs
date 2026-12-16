@@ -1,14 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use print_shop::connect;
+use print_shop::{PrintShop, connection};
 use rrpc::{Context, Domain, HandlerResult, Reply};
-use rrpc_runtime::{Limits, Server, Session};
-use rrpc_stdio::{Side, negotiate};
+use rrpc_runtime::{Connection, Limits};
+use rrpc_stdio::{Side, negotiate_profile};
 use tokio::io::{duplex, split};
 use tokio::sync::{Notify, mpsc};
 
-use super::{endpoint, serve};
+use super::{endpoint, peers};
 
 struct Printer;
 impl Domain for Printer {
@@ -23,10 +23,10 @@ trait Pages {
     fn print(printer: u64, page: u64) -> Command<u64>;
 }
 
-#[rrpc::protocol]
+#[rrpc::protocol(profile = PrintShop, caller = Side::Initiator)]
 trait ToDesk: Pages {}
 
-#[rrpc::protocol]
+#[rrpc::protocol(profile = PrintShop, caller = Side::Initiator)]
 trait ToPress: Pages {}
 
 struct Desk(PagesClient);
@@ -54,19 +54,23 @@ async fn one_printer_can_pause_while_another_finishes_across_iroh_and_stdio() {
     let limits = Limits { calls: 4, ..Limits::default() };
     let (sent, mut received) = mpsc::channel(4);
     let resume = Arc::new(Notify::new());
-    let press = || Server::new(ToPress::server(Press(sent.clone(), resume.clone())), limits);
+    let press = ToPress::server(Press(sent, resume.clone()));
     let (a, b) = duplex(512);
     let (ar, aw) = split(a);
     let (br, bw) = split(b);
-    let (link, _peer) = tokio::try_join!(
-        negotiate(ar, aw, Side::Initiator, vec![1], press(), limits),
-        negotiate(br, bw, Side::Responder, vec![2], press(), limits)
+    let (link, peer) = tokio::try_join!(
+        negotiate_profile::<PrintShop>(ar, aw, Side::Initiator, vec![1], limits),
+        negotiate_profile::<PrintShop>(br, bw, Side::Responder, vec![2], limits)
     )
     .unwrap();
-    let desk = Desk(PagesClient::new(ToPress::client(Session::new(link, limits))));
+    let _printing = Connection::<PrintShop>::builder(peer).with_limits(limits).serve(press).start().unwrap();
+    let link = Connection::<PrintShop>::builder(link).with_limits(limits).start().unwrap();
+    let desk = Desk(PagesClient::new(link.client::<ToPress>().unwrap()));
     let (caller, owner) = tokio::join!(endpoint(), endpoint());
-    let connection = serve(&caller, &owner, Server::new(ToDesk::server(desk), limits)).await;
-    let client = PagesClient::new(ToDesk::client(connect(connection, limits).unwrap()));
+    let (a, b) = peers(&caller, &owner).await;
+    let _serving = connection(b).with_limits(limits).serve(ToDesk::server(desk)).start().unwrap();
+    let counter = connection(a).with_limits(limits).start().unwrap();
+    let client = PagesClient::new(counter.client::<ToDesk>().unwrap());
 
     let first = client.print(1, 1).enqueue().unwrap();
     drop(client.print(1, 2).enqueue().unwrap());

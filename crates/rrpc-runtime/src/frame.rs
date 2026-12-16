@@ -8,6 +8,10 @@ use crate::Compression;
 
 pub trait Transport: Send + Sync + 'static {
     fn peer(&self) -> Vec<u8>;
+    /// Absent for unversioned transports, such as an in-memory test link.
+    fn protocol(&self) -> Option<&[u8]> {
+        None
+    }
     fn open(&self) -> Task<'_, Pipe>;
 }
 
@@ -15,28 +19,39 @@ pub trait Transport: Send + Sync + 'static {
 pub struct Pipe {
     pub(crate) send: Option<Box<dyn AsyncWrite + Unpin + Send>>,
     pub(crate) recv: Box<dyn AsyncRead + Unpin + Send>,
-    compression: Compression,
+    send_as: Compression,
+    receive_as: Compression,
 }
 
 impl Pipe {
     pub fn new(send: impl AsyncWrite + Unpin + Send + 'static, recv: impl AsyncRead + Unpin + Send + 'static) -> Self {
-        Self { send: Some(Box::new(send)), recv: Box::new(recv), compression: Compression::Plain }
+        Self {
+            send: Some(Box::new(send)),
+            recv: Box::new(recv),
+            send_as: Compression::Plain,
+            receive_as: Compression::Plain,
+        }
     }
 
     /// Enable only the framing agreed by both peers for this connection.
     #[must_use]
-    pub fn with_compression(mut self, compression: Compression) -> Self {
-        self.compression = compression;
+    pub fn with_compression(self, compression: Compression) -> Self {
+        self.framing(compression, compression)
+    }
+
+    pub(crate) fn framing(mut self, send: Compression, receive: Compression) -> Self {
+        self.send_as = send;
+        self.receive_as = receive;
         self
     }
 
     pub(crate) fn writer(&mut self) -> Result<Self> {
         Ok(Self::new(self.send.take().ok_or(Error::Disconnected)?, tokio::io::empty())
-            .with_compression(self.compression))
+            .framing(self.send_as, self.receive_as))
     }
 
     pub(crate) async fn write(&mut self, value: impl Encode<()>, limit: usize) -> Result<()> {
-        let (length, data) = self.compression.pack(bounded(value, limit)?).await?;
+        let (length, data) = self.send_as.pack(bounded(value, limit)?).await?;
         // Dropping a cancelled write closes this stream. Only a complete frame
         // returns the writer to the pipe for the next value or error.
         let mut send = self.send.take().ok_or(Error::Disconnected)?;
@@ -95,7 +110,7 @@ impl Pipe {
     }
 
     async fn body(&mut self, header: u32, limit: usize) -> Result<Vec<u8>> {
-        let (compression, len) = self.compression.body(header);
+        let (compression, len) = self.receive_as.body(header);
         if len > limit {
             return Err(Error::TooLarge);
         }

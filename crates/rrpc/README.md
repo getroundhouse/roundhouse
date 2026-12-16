@@ -6,13 +6,43 @@ Declare wire values with `#[rrpc::message]`. A field or variant keeps its number
 
 ## Connections
 
-Agree on framing and authenticate the peer before creating a session. [The example](examples/print-shop/src/connection.rs) negotiates with ALPN. One accept loop reads the four-byte prefix and hands each stream to the same server. A pipe transport uses `rrpc_stdio::negotiate` with complementary sides.
+The host authenticates and authorizes the peer. A profile names the wire contract, and each direction lists the services the caller can use. The wire crate needs only `rrpc`.
 
-**Compression is optional on each connection.** After both peers agree, use `Compression::Zstd` with `Iroh::with_compression` and `serve_stream`, or with `Pipe::with_compression` on a custom transport. Negotiate again before replacing a connection. Keep secrets separate from peer-controlled data in compressed frames.
+```rust
+use std::time::Duration;
+use rrpc::{Profile, Side, Wire};
+
+struct Shop;
+impl Profile for Shop {
+    const WIRE: Wire = Wire::new("shop/2", 8 << 20).zstd();
+}
+
+#[rrpc::service]
+trait Prices {
+    #[rpc(timeout = Duration::from_secs(3), retry = safe)]
+    fn price(id: u64) -> Query<u64>;
+}
+
+#[rrpc::protocol(profile = Shop, caller = Side::Initiator)]
+trait ToShop: Prices {}
+```
+
+Use `Side::Responder` for calls back to the initiator. Omit `caller` for a symmetric direction. Put application guarantees on the profile type as ordinary constants or traits.
+
+**Start once per transport.** Give `rrpc_runtime::Connection::<Shop>::builder(transport)` a negotiated transport. Attach the authorized router with `.serve(ToShop::server(handler))`, or omit it for an outgoing-only connection. Call `.start()?` on the runtime or `.start_on(handle)?` from another thread. The runtime checks the profile and side before dispatch. Keep the connection alive. Each `PricesClient::new(connection.client::<ToShop>()?)` shares the outgoing session and its admission limits. Either peer can serve and call at the same time.
+
+- Iroh supplies the authenticated key and selected ALPN. Pass `rrpc_iroh::Iroh::new(raw)` for a dedicated connection. The runtime accepts streams and checks each prefix independently.
+- For a trusted pair of pipes, use `rrpc_stdio::negotiate_profile::<Shop>` with complementary sides and a peer identity supplied by the host. Choose the preface before sending bytes. Version 2 checks the profile identifier. The original `negotiate` function keeps the version 1 preface for peers that only agree on multiplexing and sides.
+
+**Lifetime.** `connection.closed().await` returns the local reason once incoming tasks have ended. After transport loss the host can supply a new builder to `connection.replace(...)` for the same authorized peer, side, profile, limits and history. Attach the new router and choose the send policy again. Existing watches can follow a replacement. Pending commands stay on the old connection. A different scope or history needs a fresh connection and baseline. Explicit `connection.close(reason)` or dropping the owner ends recovery, even if a caller keeps a client.
+
+**Compression.** A profile with `.zstd()` requires both peers to read plain and Zstandard frames. Sending defaults to plain. Each side can choose `.with_compression(Compression::Zstd)` independently. Keep secrets separate from peer-controlled data. The [print shop tests](examples/print-shop/tests/consumer/duplex.rs) exercise the same profile over both adapters.
+
+For an existing protocol that dispatches its own streams, keep using `Session`, `Server` and the negotiated settings on each `Pipe`.
 
 Roundhouse offers `rrpc_zstd_v1` on paired connections, including direct LAN paths. The hub declines on loopback. Either peer can omit the field to keep the original framing.
 
-With this option, the high bit of the four-byte big-endian length marks one independent Zstandard frame. The other bits count the following bytes. The Zstandard header must give the decoded size. Both sizes must fit the frame limit. Snapshot pagination and retry fingerprints use the original bytes.
+With this option, the high bit of the four-byte big-endian length marks one independent Zstandard frame. The other bits count the following bytes. The Zstandard header must give the decoded size. Both sizes must fit the frame limit. Snapshot pagination and retry fingerprints use the original bytes. Profiles reserve the upper four bits for the encoding and limit frames to less than 256 MiB. Plain frames have tag 0 and Zstandard frames have tag 8. Compression and decompression share a process-wide limit of one blocking job per available CPU, including work that outlives a cancelled wait.
 
 ## Unary calls
 

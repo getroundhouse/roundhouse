@@ -161,7 +161,9 @@ impl<T: Message> Prepared<T> {
     pub fn send_on(&self, destination: &impl AsRef<Client>) -> Call<T> {
         let client = destination.as_ref();
         let original = &self.request;
-        let request = if original.spec.direction == client.spec.direction
+        let request = if original.spec.profile == client.spec.profile
+            && original.spec.caller == client.spec.caller
+            && original.spec.direction == client.spec.direction
             && client.spec.method(original.method.name) == Ok(original.method)
         {
             let mut request = original.clone();

@@ -8,7 +8,7 @@ use crate::frame::{Frame, Start};
 use crate::limits::within;
 use crate::{Limits, Pipe, Session, Transport};
 
-type Connection = watch::Receiver<Arc<dyn Transport>>;
+type Connection = watch::Receiver<Result<Arc<dyn Transport>>>;
 
 struct Budget {
     open: Instant,
@@ -53,7 +53,7 @@ impl Session {
             self.ordered(&executor, key, &request, deadline, tx)?;
         } else {
             let permit = self.reserve()?;
-            let transport = self.connection.borrow().clone();
+            let transport = self.connection.borrow().clone()?;
             let limits = self.limits;
             executor.spawn(async move {
                 let result = match attempt(transport, &mut request, &budget, limits).await {
@@ -92,7 +92,7 @@ impl Session {
 
 async fn open(conn: &mut Connection, r: &mut Request, budget: &Budget, limits: Limits) -> Result<(Opening, Pipe)> {
     loop {
-        let transport = conn.borrow_and_update().clone();
+        let transport = conn.borrow_and_update().clone()?;
         let result = tokio::select! {
             biased;
             changed = conn.changed(), if r.watching => {
