@@ -7,9 +7,9 @@ use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice, Observation
 use protocol::model::{Observation, ObservationKey, Observed, OwnPullRequestSaid, PrState};
 
 use super::given::{ok, start};
-use crate::hub::Hub;
 use crate::hub::tests::hub_on_github;
-use crate::server::tests::Connection;
+use crate::hub::{Hub, WorkspacePullRequestDetail};
+use crate::server::tests::{Connection, WAIT};
 
 async fn hub_with_a_pull_request(dir: &std::path::Path) -> (Arc<Hub>, PullRequests, StandIn) {
     let (hub, pull_requests, github) = hub_on_github(dir).await;
@@ -93,8 +93,15 @@ async fn a_client_that_follows_the_hub_alone_is_sent_no_checks() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _pull_requests, _github) = hub_with_a_pull_request(dir.path()).await;
     hub.workspace_pull_request("w".into()).await.unwrap();
+    // A separate task works out what to list from the read above.
+    waiting::task::until(WAIT, "the hub to have the pull request's checks", || {
+        hub.observation_value::<WorkspacePullRequestDetail>(&"w".into())
+            .is_some_and(|detail| detail.pull_request.is_some())
+    })
+    .await;
+
     let mut hub_alone = following(&hub, vec![start(1, Subject::Hub)]).await;
-    let mut both = following(&hub, vec![start(1, Subject::Hub), start(2, Subject::Workspace { id: "w".into() })]).await;
+    let both = following(&hub, vec![start(1, Subject::Hub), start(2, Subject::Workspace { id: "w".into() })]).await;
 
     let detail = |frame: &HubFrame| {
         let HubFrame::Listed { listed: Listed::Workspace(workspace), .. } = frame else { return None };
@@ -103,11 +110,10 @@ async fn a_client_that_follows_the_hub_alone_is_sent_no_checks() {
             Some(detail.clone())
         })
     };
-    both.until("the workspace's list", |sent| sent.iter().any(|frame| detail(frame).is_some())).await;
     after_the_rest(&hub);
     hub_alone.until("the notice after the rest", has_the_rest).await;
 
-    let checks = both.sent.iter().find_map(detail).unwrap();
+    let checks = both.sent.iter().find_map(detail).expect("the workspace list has the pull request detail");
     let (Observed::Current { value } | Observed::AsOf { value, .. }) = checks else { panic!("{checks:?}") };
     assert!(value.pull_request.and_then(|detail| detail.checks).is_some_and(|checks| !checks.checks.is_empty()));
     let sent_alone: Vec<_> = hub_alone.sent.iter().flat_map(observations).collect();

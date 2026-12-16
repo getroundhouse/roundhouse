@@ -109,6 +109,31 @@ fn allows_a_tool_use_in_the_composers_place(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn review_hides_when_a_tall_question_fills_the_phone_and_the_answer_buttons_stay_in_reach(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let month = protocol::model::ChatQuestion {
+        question: question("Which month should the report start with?", &months, false),
+        context: Some("The report will cover twelve months, starting with the one you choose.".into()),
+    };
+    let asked =
+        protocol::event::EventBody::QuestionAsked { question_id: "month".into(), questions: vec![month], reply: None };
+    hub.chat(&workspace.id, SessionStatus::Idle, vec![asked]);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.wait("the bottom of the question and Review", |phone| phone.has("skip") && phone.has("questions"));
+
+    phone.tap("questions");
+    assert!(!phone.has("questions"), "the card fills the chat after the jump");
+    assert!(phone.bounds("answer").bottom() <= phone.bounds("composer").top());
+    phone.tap(("choice", 0usize));
+    phone.tap("answer");
+    phone.wait("the answer to go through", |phone| !phone.has("questions") && !phone.has("skip"));
+    assert_eq!(hub.asked().count("chat_question_answer"), 1);
+}
+
+#[gpui_kit::test]
 fn answers_a_question_by_typing(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);

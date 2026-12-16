@@ -9,6 +9,7 @@ use velopack::bundle::Manifest;
 use velopack::sources::UpdateSource;
 use velopack::{VelopackAsset, VelopackAssetFeed};
 
+use super::super::{Download, Report};
 use super::{ToKeep, only_taking_over};
 
 /// Long enough for a slow connection, short enough that a stalled one doesn't hold up the next check.
@@ -52,17 +53,24 @@ pub(crate) struct SignedSource {
     pub(super) feeds: Fetcher,
     pub(super) packages: Fetcher,
     pub(super) retry_after: Duration,
+    reports: flume::Sender<Report>,
 }
 
 impl SignedSource {
-    pub(crate) fn new(base: &str, key: UpdateFeedKey, keeping: ToKeep) -> Self {
-        Self::waiting(base, key, keeping, RETRY_AFTER)
+    pub(crate) fn new(base: &str, key: UpdateFeedKey, keeping: ToKeep, reports: flume::Sender<Report>) -> Self {
+        Self::waiting(base, key, keeping, RETRY_AFTER, reports)
     }
 
-    pub(crate) fn waiting(base: &str, key: UpdateFeedKey, keeping: ToKeep, retry_after: Duration) -> Self {
+    pub(crate) fn waiting(
+        base: &str,
+        key: UpdateFeedKey,
+        keeping: ToKeep,
+        retry_after: Duration,
+        reports: flume::Sender<Report>,
+    ) -> Self {
         let base = base.trim_end_matches('/').to_string();
         let (feeds, packages) = (Fetcher::new(FEED_TIMEOUT), Fetcher::new(PACKAGE_TIMEOUT));
-        Self { base, key, keeping, feeds, packages, retry_after }
+        Self { base, key, keeping, feeds, packages, retry_after, reports }
     }
 
     pub(super) fn signed_feed(&self, name: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
@@ -78,7 +86,19 @@ impl SignedSource {
     }
 
     pub(super) fn download(&self, asset: &VelopackAsset, path: &Path) -> Result<(), SourceError> {
-        Ok(self.packages.to_file(&format!("{}/{}", self.base, asset.FileName), path, asset.Size)?)
+        // Velopack skips this call when it already has the package. Only an actual transfer takes the build line.
+        let mut last = None;
+        let mut progress = |bytes| {
+            let step = Download::received(bytes, asset.Size);
+            if last != Some(step) {
+                last = Some(step);
+                let _ = self.reports.send(Report::Download(step));
+            }
+        };
+        progress(0);
+        self.packages.to_file(&format!("{}/{}", self.base, asset.FileName), path, asset.Size, progress)?;
+        let _ = self.reports.send(Report::Download(Download::Verifying));
+        Ok(())
     }
 }
 

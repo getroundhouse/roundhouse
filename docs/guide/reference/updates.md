@@ -4,7 +4,7 @@ The app updates itself, and updating never stops a running agent unless you choo
 
 ## What an update does
 
-1. **The app downloads an update in the background.** A card at the bottom of the sidebar says `Update ready`.
+1. **The app downloads an update in the background.** Copper dots and a percentage at the bottom of the sidebar show how much has arrived. The app verifies the download before the `Update ready` card appears.
 2. **It installs when you quit, or when you click `Restart to update`,** which opens the app again. On a Mac that keeps Roundhouse in the menu bar, or Windows that keeps it in the system tray, quitting is Quit Roundhouse in its item there. Agents keep running meanwhile, since the hub outlives the app.
 3. **The new app restarts the hub at once,** even with agents at work. That stops no agent: each carries on where it was, on the version it started with. It does close every [browser session](../concepts/the-browser.md#each-workspace-has-its-own-session), so an agent that had signed in to a site signs in again.
 4. **Each workspace moves to the new version by itself,** once nothing is at work in it.
@@ -65,7 +65,7 @@ A problem updating shows in the build's place at the bottom of the sidebar. Poin
 
 ## The build line
 
-The bottom of the sidebar shows which build is running, except while a check, or a problem updating, is in its place, and About Roundhouse always says it. Give it when you [report a bug](../help/troubleshooting.md#report-a-bug).
+The bottom of the sidebar shows which build is running. While the app checks for updates, downloads one or shows a problem, you can still find the build in About Roundhouse. Give it when you [report a bug](../help/troubleshooting.md#report-a-bug).
 
 At its end are two buttons. The question mark's menu has Check for Updates, and Changelog, which opens what each version changed, on GitHub. The gear opens Settings, as `Cmd-,` does.
 

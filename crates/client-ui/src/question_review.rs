@@ -18,7 +18,7 @@ pub struct QuestionReview {
 }
 
 impl QuestionReview {
-    /// Each pending card's size and position. None means its controls are in view.
+    /// Each pending card's size and position. None means as much of the card as fits is in view.
     pub fn next(cards: impl IntoIterator<Item = (usize, Option<CardLocation>)>) -> Option<Self> {
         let mut oldest = None;
         let mut next = None;

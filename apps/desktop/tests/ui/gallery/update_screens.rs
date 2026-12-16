@@ -1,7 +1,8 @@
 #![cfg(test)]
 
 use client_core::OlderSide;
-use desktop::updates::{Kind, Refusal};
+use desktop::updates::{Download, Kind, Refusal};
+use gpui_kit::px;
 use look::Region;
 use protocol::client::ClientRequest;
 use protocol::event::EventBody;
@@ -60,6 +61,42 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         hub: Some(conversation),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::About, Step::WaitFor("told-ok"), Step::MoveAway],
+    },
+    Screen {
+        name: "update-download-start",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::UpdateDownload(Download::Percent(0))],
+    },
+    Screen {
+        name: "downloading-update",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::UpdateDownload(Download::Percent(64))],
+    },
+    Screen {
+        name: "update-download-narrow",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::LeftSidebarWidth(px(220.0)), Step::UpdateDownload(Download::Percent(100))],
+    },
+    Screen {
+        name: "update-download-wide",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::LeftSidebarWidth(px(480.0)), Step::UpdateDownload(Download::Percent(64))],
+    },
+    Screen {
+        name: "update-download-unknown",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::UpdateDownload(Download::UnknownSize)],
+    },
+    Screen {
+        name: "verifying-update",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Select(FOCUS), Step::UpdateDownload(Download::Verifying)],
     },
     Screen {
         name: "update-ready",

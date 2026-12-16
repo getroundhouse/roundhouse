@@ -14,7 +14,7 @@ pub struct QuestionCard {
     pub(super) sending: bool,
     pub(super) links: Links<()>,
     pub(super) transcript: Option<gpui_kit::WeakEntity<crate::Transcript>>,
-    pub(super) away: Option<std::rc::Rc<std::cell::Cell<Option<client_ui::CardLocation>>>>,
+    pub(super) drawn: Option<std::rc::Rc<std::cell::Cell<Option<client_ui::CardVisibility>>>>,
 }
 
 pub enum QuestionEdit {
@@ -89,7 +89,7 @@ impl QuestionCard {
             sending: false,
             links: Links::for_editor(cx),
             transcript: None,
-            away: None,
+            drawn: None,
         };
         card.ensure_field(window, cx);
         card
@@ -98,10 +98,10 @@ impl QuestionCard {
     pub(crate) fn in_chat(
         &mut self,
         transcript: gpui_kit::WeakEntity<crate::Transcript>,
-        away: std::rc::Rc<std::cell::Cell<Option<client_ui::CardLocation>>>,
+        drawn: std::rc::Rc<std::cell::Cell<Option<client_ui::CardVisibility>>>,
     ) {
         self.transcript = Some(transcript);
-        self.away = Some(away);
+        self.drawn = Some(drawn);
     }
 
     /// Keep the exact text, even spaces. An empty string also remembers an open field on a single question.

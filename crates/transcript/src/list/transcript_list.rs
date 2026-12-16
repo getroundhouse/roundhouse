@@ -26,7 +26,7 @@ use crate::texts::Of;
 use crate::transcript::Transcript;
 
 /// The space above the first row and below the last.
-const EDGE: look::Space = look::Space::Small;
+pub(crate) const EDGE: look::Space = look::Space::Small;
 
 /// How far the button back to the latest row rests above what's under the chat, such as the composer.
 const LATEST_BUTTON_ROOM: look::Space = look::Space::Small;

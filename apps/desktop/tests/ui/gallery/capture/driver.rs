@@ -72,9 +72,11 @@ impl Driver {
         });
     }
 
+    #[expect(clippy::too_many_lines, reason = "one call per step in the gallery")]
     pub(super) fn step(&mut self, step: &Step) {
         match step {
             Step::WindowWidth(width) => self.set_width(*width),
+            Step::LeftSidebarWidth(width) => self.drag_left_edge(*width),
             Step::Select(name) => self.select(name),
             Step::OpenFile(path) => self.open_file(path),
             Step::AllFiles => self.all_files(),
@@ -115,6 +117,7 @@ impl Driver {
             Step::UpdateReady(version) => self.cx.update(|cx| desktop::updates::show_ready(version, cx)),
             Step::UpdateProblem(kind, detail) => self.show_problem(*kind, detail),
             Step::UpdateChecking => self.cx.update(desktop::updates::show_checking),
+            Step::UpdateDownload(step) => self.cx.update(|cx| desktop::updates::show_download(*step, cx)),
             Step::UpToDate => self.cx.update(desktop::updates::show_up_to_date),
             Step::AcrossABreak(older) => self.across_a_break(older()),
             Step::HubStopped => self.stop_the_hub(),
@@ -210,6 +213,16 @@ impl Driver {
         let id = gpui_kit::ElementId::from(id.into());
         self.wait_for(&id);
         self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
+    }
+
+    fn drag_left_edge(&mut self, width: Pixels) {
+        self.cx
+            .update_window(self.handle, |_, window, cx| {
+                let from = window.find("left-sidebar-edge").bounds().center();
+                window.drag(from, point(width, from.y), cx);
+            })
+            .unwrap();
+        self.move_away();
     }
 
     /// Moves the pointer a little way down to start the drag, as GPUI waits for, without letting go.

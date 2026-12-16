@@ -3,6 +3,7 @@ use update_feed::{Feed, HubRelease, Running, UpdateFeedKey, fixture};
 
 use super::*;
 use crate::updates::signing::{key_pair, public};
+use crate::updates::{Download, Report};
 
 const FEED: &str = r#"{"Assets":[{"PackageId":"Roundhouse","Version":"0.1.50","Type":"Full","FileName":"Roundhouse-0.1.50-macos-arm64-full.nupkg","SHA1":"AD4CF1813CB4589407AEEB7DA69063A25FF84566","SHA256":"0F568A995C5F5474207B3A3225F7B4059D2A268C35ED32310F1083E59CA286B7","Size":18889777}]}"#;
 
@@ -20,7 +21,8 @@ fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
 }
 
 fn read_feed(server: &Server, key: UpdateFeedKey) -> Result<VelopackAssetFeed, velopack::Error> {
-    let source = SignedSource::waiting(&server.base, key, ToKeep::oldest_at(None), Duration::ZERO);
+    let source =
+        SignedSource::waiting(&server.base, key, ToKeep::oldest_at(None), Duration::ZERO, flume::unbounded().0);
     source.get_release_feed("macos-arm64", &Manifest::default(), "")
 }
 
@@ -133,42 +135,63 @@ fn a_redirect_is_not_followed() {
     assert!(elsewhere.asked().is_empty());
 }
 
-fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir) {
+fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir, Vec<Download>) {
     let name = "Roundhouse-0.1.50-macos-arm64-full.nupkg";
     let server = serve(vec![(name.to_string(), vec![reply])]).unwrap();
     let asset = VelopackAsset { FileName: name.to_string(), Size: size, ..VelopackAsset::default() };
     let dir = tempfile::tempdir().unwrap();
-    let source = SignedSource::new(&server.base, public(&key_pair()), ToKeep::oldest_at(None));
-    (source.download_release_entry(&asset, &dir.path().join("package.partial"), None), dir)
+    let (reports, reported) = flume::unbounded();
+    let source = SignedSource::new(&server.base, public(&key_pair()), ToKeep::oldest_at(None), reports);
+    let result = source.download_release_entry(&asset, &dir.path().join("package.partial"), None);
+    let steps = reported
+        .try_iter()
+        .map(|report| match report {
+            Report::Download(step) => step,
+            Report::Finished { .. } => panic!("only the worker finishes a check"),
+        })
+        .collect();
+    (result, dir, steps)
 }
 
 #[test]
 fn a_package_downloads_as_long_as_the_feed_says() {
-    let (downloaded, dir) = download(5, Reply::gzipped(b"12345").unwrap());
+    let (downloaded, dir, steps) = download(5, Reply::gzipped(b"12345").unwrap());
 
     downloaded.unwrap();
+    assert_eq!(steps.first(), Some(&Download::Percent(0)));
+    assert!(steps.ends_with(&[Download::Percent(100), Download::Verifying]));
     assert_eq!(std::fs::read(dir.path().join("package.partial")).unwrap(), b"12345");
 }
 
 #[test]
 fn a_package_longer_than_the_feed_says_once_decompressed_is_refused_and_not_kept() {
-    let (downloaded, dir) = download(5, Reply::gzipped(&vec![b'0'; 10 * 1024 * 1024]).unwrap());
+    let (downloaded, dir, steps) = download(5, Reply::gzipped(&vec![b'0'; 10 * 1024 * 1024]).unwrap());
 
     assert!(matches!(
         source_error(downloaded),
         SourceError::Fetch(fetching::FetchError::TooLong { limit_bytes: 5, .. })
     ));
+    assert!(!steps.contains(&Download::Verifying));
     assert!(!dir.path().join("package.partial").exists());
 }
 
 #[test]
+fn a_missing_size_shows_no_percentage_and_still_limits_the_download() {
+    let (downloaded, _, steps) = download(0, Reply::file("12345"));
+
+    assert_eq!(steps, [Download::UnknownSize]);
+    assert!(matches!(source_error(downloaded), SourceError::Fetch(fetching::FetchError::TooLong { .. })));
+}
+
+#[test]
 fn a_package_cut_short_is_not_kept() {
-    let (downloaded, dir) = download(6, Reply::file("12345"));
+    let (downloaded, dir, steps) = download(6, Reply::file("12345"));
 
     assert!(matches!(
         source_error(downloaded),
         SourceError::Fetch(fetching::FetchError::CutShort { expected_bytes: 6, got_bytes: 5, .. })
     ));
+    assert!(!steps.contains(&Download::Verifying));
     assert!(!dir.path().join("package.partial").exists());
 }
 
@@ -245,7 +268,7 @@ fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
         Hub::Heard(hub) => _ = keeping.set(Heard { workers: None, hub: hub.to_owned() }),
         Hub::FailedToStart => _ = keeping.failed_to_start(app),
     }
-    let source = SignedSource::waiting(&server.base, key, keeping, Duration::ZERO);
+    let source = SignedSource::waiting(&server.base, key, keeping, Duration::ZERO, flume::unbounded().0);
     let app = Manifest { version: app.parse().unwrap(), ..Manifest::default() };
     let releases = source.get_release_feed("macos-arm64", &app, "").unwrap();
     releases.Assets.iter().map(|package| format!("{} {}", package.Version, package.Type)).collect()

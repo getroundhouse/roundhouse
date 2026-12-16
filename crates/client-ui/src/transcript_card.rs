@@ -13,8 +13,15 @@ pub enum Response {
     Summary,
     Waiting(Div),
     /// A row of regular buttons that stays visible when the card extends below the chat.
-    Pinned(Div, Box<dyn FnOnce(Option<CardLocation>)>),
+    Pinned(Div, Box<dyn FnOnce(CardVisibility)>),
     Retry(AnyElement),
+}
+
+#[derive(Clone, Copy)]
+pub struct CardVisibility {
+    pub card: Bounds<Pixels>,
+    pub view: Bounds<Pixels>,
+    pub(crate) actions_away: Option<CardLocation>,
 }
 
 #[derive(IntoElement)]
@@ -92,23 +99,25 @@ fn footer_height(window: &Window) -> Pixels {
     look::EDGE + Space::Medium.size() + ControlSize::Regular.height(window)
 }
 
-fn pinned(
-    card: look::Card,
-    actions: Div,
-    report: Box<dyn FnOnce(Option<CardLocation>)>,
-    window: &Window,
-) -> look::Card {
+fn pinned(card: look::Card, actions: Div, report: Box<dyn FnOnce(CardVisibility)>, window: &Window) -> look::Card {
     let height = footer_height(window);
     let footer = canvas(
         move |bounds, window, cx| {
-            // Use the same measurement for the pinned actions and the jump button above the composer.
-            let away = CardLocation::outside(bounds, window);
-            report(away);
-            if away.is_some() {
+            let view = window.content_mask().bounds;
+            let showing = bounds.intersect(&view);
+            let inset = Space::Medium.size();
+            let actions_away = if showing.size.height >= height + inset * 2.0 {
+                None
+            } else if bounds.center().y < view.center().y {
+                Some(CardLocation::Above)
+            } else {
+                Some(CardLocation::Below)
+            };
+            // The absolute footer fills the space inside the card's border.
+            report(CardVisibility { card: bounds.dilate(look::EDGE), view, actions_away });
+            if actions_away.is_some() {
                 return None;
             }
-            let showing = bounds.intersect(&window.content_mask().bounds);
-            let inset = Space::Medium.size();
             let top = showing.bottom() - height - inset;
             let mut row = v_flex()
                 .w_full()
@@ -133,18 +142,6 @@ fn pinned(
 }
 
 impl CardLocation {
-    /// A sliver of the card doesn't count if its buttons would be clipped.
-    fn outside(card: Bounds<Pixels>, window: &Window) -> Option<Self> {
-        let view = window.content_mask().bounds;
-        if card.intersect(&view).size.height >= footer_height(window) + Space::Medium.size() * 2.0 {
-            None
-        } else if card.center().y < view.center().y {
-            Some(Self::Above)
-        } else {
-            Some(Self::Below)
-        }
-    }
-
     pub(crate) fn arrow(self) -> IconName {
         match self {
             Self::Above => IconName::ArrowUp,

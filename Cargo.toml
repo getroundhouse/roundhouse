@@ -276,15 +276,15 @@ base64 = "0.23.1"
 block2 = "0.6.2"
 cargo-platform = "0.3.3"
 cargo_metadata = "0.23.1"
-cc = { version = "1.13.0", features = ["parallel"] }
+cc = { version = "1.14.0", features = ["parallel"] }
 clap = { version = "4.6.10", features = ["derive"] }
 claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
 fastrand = "2.5.0"
-iroh = { version = "1.6.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
+iroh = { version = "1.7.0", default-features = false, features = ["tls-aws-lc-rs", "fast-apple-datapath"] }
 # Moves with iroh.
-iroh-relay = { version = "1.6.0", default-features = false }
+iroh-relay = { version = "1.7.0", default-features = false }
 # Our copy, as `third_party/README.md` says.
 cua-driver-contract = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-contract" }
 cua-driver-sdk = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-sdk" }
@@ -340,8 +340,8 @@ http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["aws-lc-rs", "http1", "native-tokio", "tls12"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
-jiff = "1.1.0"
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+jiff = "1.1.1"
 jsonschema = { version = "0.46.10", default-features = false }
 libc = "0.2.191"
 log = "0.4.35"
@@ -357,7 +357,7 @@ usvg = { version = "0.49.0", default-features = false, features = ["text"] }
 # 1.0.0 panics on some texts, as wooorm/markdown-rs#275 says, so each call into it, directly or through the kit's
 # `parse_markdown`, catches a panic.
 markdown = "1.0.0"
-matroska-demuxer = "0.8.1"
+matroska-demuxer = "0.8.2"
 # Only the kinds of diagram the transcript draws, since each adds to the build.
 merman = { version = "0.10.0", default-features = false }
 memchr = "2.8.4"
@@ -406,7 +406,7 @@ safetensors = { version = "0.8.0", default-features = false, features = ["alloc"
 same-file = "1.0.6"
 security-framework = "3.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
 sha1_smol = "1.0.1"
 similar = "2.7.0"
 # The names nearest a misspelt one, which a board's check suggests.
@@ -417,7 +417,7 @@ tar = { version = "0.4.46", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 toml = "1.2.3"
-tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
@@ -440,7 +440,7 @@ tree-sitter-prisma = "0.2.2"
 tree-sitter-r = "1.3.0"
 tree-sitter-starlark = "1.3.0"
 tree-sitter-xml = "0.7.0"
-unicode-segmentation = "1.13.3"
+unicode-segmentation = "1.14.0"
 ureq = "3.6.0"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
@@ -452,7 +452,7 @@ windows = "0.62.2"
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
-rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 qrcode = { version = "0.14.1", default-features = false }
 # On the version gpui_platform_web pins exactly, since a lockfile holds one, until #3563.

@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use client_core::OlderSide;
-use desktop::updates::Kind;
+use desktop::updates::{Download, Kind};
 use gpui_kit::Pixels;
 use test_hub::TestHub;
 
@@ -20,6 +20,7 @@ pub(crate) struct Screen {
 /// Each is done once the one before it has finished.
 pub(crate) enum Step {
     WindowWidth(Pixels),
+    LeftSidebarWidth(Pixels),
     /// Waits for its chat, its diff and its pull request to load.
     Select(&'static str),
     /// Opens this file from the sidebar of changes, and waits for the file tab to show it.
@@ -111,6 +112,7 @@ pub(crate) enum Step {
     /// Shows an update problem of this kind, with this detail for when the pointer rests on it.
     UpdateProblem(Kind, &'static str),
     UpdateChecking,
+    UpdateDownload(Download),
     UpToDate,
     /// A paired hub shares no protocol version with the app, with which side is older.
     AcrossABreak(fn() -> OlderSide),

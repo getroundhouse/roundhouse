@@ -7,8 +7,9 @@ use std::sync::Arc;
 use client_core::records::Snapshot;
 use client_core::session_log::Position;
 use client_core::{DraftChange, Drafts, KeptDraft};
-use client_ui::{CardLocation, FrontReminder, QuestionReview};
-use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Window};
+use client_ui::{CardLocation, CardVisibility, FrontReminder, QuestionReview};
+use gpui_kit::base::ScrollbarHandle as _;
+use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Pixels, Window, px};
 use protocol::client::drafts::ChatQuestionAnswers;
 use protocol::model::{OpenQuestion, QuestionReply, Seq, Session};
 
@@ -20,6 +21,7 @@ pub(crate) struct ChatQuestions {
     groups: Vec<Group>,
     composer: Cell<Option<EntityId>>,
     reported: Cell<Option<QuestionReview>>,
+    room: Cell<ReviewRoom>,
     pub(super) front: Cell<FrontReminder>,
 }
 
@@ -28,8 +30,43 @@ pub(crate) struct Group {
     pub(crate) queued: Option<QuestionReply>,
     pub(crate) card: Option<Entity<QuestionCard>>,
     row: usize,
-    away: Rc<Cell<Option<CardLocation>>>,
+    drawn: Rc<Cell<Option<CardVisibility>>>,
+    away: Cell<Option<CardLocation>>,
     showing: usize,
+}
+
+// Review shortens the chat. If that alone made a tall card fill it, Review would disappear and reappear every frame.
+#[derive(Clone, Copy, Default)]
+enum ReviewRoom {
+    #[default]
+    Hidden,
+    Adding(Pixels),
+    Shown(Pixels),
+}
+
+impl ReviewRoom {
+    fn reserved(self, height: Pixels) -> Pixels {
+        match self {
+            Self::Hidden => px(0.0),
+            Self::Adding(before) => (before - height).max(px(0.0)),
+            Self::Shown(space) => space,
+        }
+    }
+}
+
+fn location(shown: CardVisibility, reserved: Pixels) -> Option<CardLocation> {
+    let CardVisibility { card, view, .. } = shown;
+    let bottom = view.bottom() + reserved;
+    // A jump leaves the chat's usual gap above the card.
+    if card.top() <= view.top() + crate::list::EDGE.size() && card.bottom() >= bottom {
+        None
+    } else if card.top() < view.top() {
+        Some(CardLocation::Above)
+    } else if card.bottom() > bottom {
+        Some(CardLocation::Below)
+    } else {
+        None
+    }
 }
 
 impl ChatQuestions {
@@ -48,14 +85,26 @@ impl ChatQuestions {
         Some((review, group.row, group.open.questions.first()?.question.text.clone()))
     }
 
-    pub(super) fn after_draw(&self, list: &crate::list::TranscriptList, cx: &mut App) {
+    pub(super) fn after_draw(&self, list: &crate::list::TranscriptList, recorded: usize, cx: &mut App) {
+        let height = list.viewport_bounds().size.height;
+        let reserved = self.room.get().reserved(height);
+        // With another question outside the chat the shortcut stays in place anyway.
+        let extra = if self.pending().nth(1).is_none() { reserved } else { px(0.0) };
         for g in self.pending() {
-            if !list.shows(g.row) {
-                let side = if list.below_view(g.row) { CardLocation::Below } else { CardLocation::Above };
-                g.away.set(Some(side));
-            }
+            g.away.set(match g.drawn.take() {
+                Some(shown) => location(shown, extra),
+                // The question can arrive before its row. There is nowhere to jump until the log catches up.
+                None if g.row >= recorded => None,
+                None if list.below_view(g.row) => Some(CardLocation::Below),
+                None => Some(CardLocation::Above),
+            });
         }
         let now = QuestionReview::next(self.pending().map(|g| (g.open.questions.len(), g.away.get())));
+        self.room.set(match (self.reported.get(), now) {
+            (_, None) => ReviewRoom::Hidden,
+            (None, Some(_)) => ReviewRoom::Adding(height),
+            (Some(_), Some(_)) => ReviewRoom::Shown(reserved),
+        });
         if self.reported.replace(now) != now {
             self.notify(cx);
         }
@@ -95,7 +144,9 @@ impl ChatQuestions {
                         queued: queued.cloned(),
                         card: None,
                         row,
-                        away: Rc::new(Cell::new(Some(CardLocation::Above))),
+                        // Measure first. Reserving space for Review can itself push the card out of view.
+                        drawn: Rc::default(),
+                        away: Cell::default(),
                         showing: 0,
                     });
                 }
@@ -144,7 +195,7 @@ impl Transcript {
             let Ok(pages) = QuestionPages::new(q.questions.clone(), &draft) else { continue };
             let card = cx.new(|cx| {
                 let mut card = QuestionCard::new(pages, group.showing, window, cx);
-                card.in_chat(this.clone(), group.away.clone());
+                card.in_chat(this.clone(), group.drawn.clone());
                 card
             });
             let seq = q.seq;
