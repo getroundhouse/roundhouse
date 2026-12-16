@@ -1,0 +1,13 @@
+[package]
+name = "rrpc-transfers"
+description = "Immutable byte references and verified resumable transfers."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rrpc.workspace = true
+
+[lints]
+workspace = true

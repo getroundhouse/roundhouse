@@ -1,0 +1,13 @@
+[package]
+name = "rrpc-jobs"
+description = "Typed job identity, observation and cancellation."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rrpc.workspace = true
+
+[lints]
+workspace = true

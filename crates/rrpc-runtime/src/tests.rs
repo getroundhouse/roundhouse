@@ -1,0 +1,299 @@
+use std::time::Duration;
+
+use rrpc::{Error, Reply, Task, Update, encode};
+use tokio::io::{AsyncWriteExt, duplex, split};
+use tokio::sync::mpsc;
+
+use crate::frame::{Frame, Start};
+use crate::{Limits, Pipe, Session, Transport};
+
+const OPEN: Duration = Duration::from_secs(3);
+const READ: Duration = Duration::from_secs(5);
+const LIMIT: usize = 4096;
+
+#[rrpc::service]
+trait Meter {
+    #[subscription]
+    fn gauge() -> State<u64, u64>;
+
+    #[rpc(timeout = READ, retry = safe)]
+    fn measure() -> Query<u64>;
+}
+
+#[rrpc::protocol(subscription_open_timeout = OPEN, subscription_read_timeout = READ)]
+trait Panel: Meter {}
+
+pub(crate) struct Peer(mpsc::Sender<Pipe>);
+
+impl Transport for Peer {
+    fn peer(&self) -> Vec<u8> {
+        vec![1]
+    }
+
+    fn open(&self) -> Task<'_, Pipe> {
+        Box::pin(async {
+            let (a, b) = duplex(LIMIT);
+            let (reader, writer) = split(b);
+            self.0.send(Pipe::new(writer, reader)).await.map_err(|_| Error::Disconnected)?;
+            let (reader, writer) = split(a);
+            Ok(Pipe::new(writer, reader))
+        })
+    }
+}
+
+pub(crate) fn channel() -> (Peer, mpsc::Receiver<Pipe>) {
+    let (tx, rx) = mpsc::channel(2);
+    (Peer(tx), rx)
+}
+
+fn meter(limits: Limits) -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
+    let (transport, peer) = channel();
+    let session = Session::new(transport, limits);
+    (session.clone(), MeterClient::new(Panel::client(session)), peer)
+}
+
+async fn begin(peer: &mut mpsc::Receiver<Pipe>, through: u64, size: u64) -> (Start, Pipe) {
+    let mut stream = peer.recv().await.unwrap();
+    let request = stream.read(LIMIT).await.unwrap();
+    stream.write(Frame::Accepted { through, size }, LIMIT).await.unwrap();
+    (request, stream)
+}
+
+async fn baseline(peer: &mut mpsc::Receiver<Pipe>, through: u64) -> (Start, Pipe) {
+    let (request, mut stream) = begin(peer, through, 1).await;
+    stream.write(Frame::Page(vec![1]), LIMIT).await.unwrap();
+    (request, stream)
+}
+
+#[tokio::test(start_paused = true)]
+async fn quiet_watch_outlives_its_client_but_partial_frames_time_out() {
+    for partial in [vec![0], vec![0, 0, 0, 4, 1]] {
+        let (session, client, mut peer) = meter(Limits::default());
+        let (watch, (_, mut pipe)) = tokio::join!(client.gauge().watch(), baseline(&mut peer, 1));
+        let mut watch = watch.unwrap();
+        drop(client);
+        drop(session);
+        tokio::time::advance(READ * 100).await;
+
+        pipe.write(Frame::Progress(3), LIMIT).await.unwrap();
+        assert!(matches!(watch.next().await, Ok(Update::Progress)));
+        pipe.send.as_mut().unwrap().write_all(&partial).await.unwrap();
+        assert!(matches!(watch.next().await, Err(Error::Timeout)));
+        assert_eq!(watch.through(), 3);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn malformed_update_invalidates_the_watch_before_later_progress() {
+    let (_session, client, mut peer) = meter(Limits::default());
+    let (watch, (_, mut pipe)) = tokio::join!(client.gauge().watch(), baseline(&mut peer, 1));
+    let mut watch = watch.unwrap();
+    pipe.write(Frame::Value(vec![0xff], 2), LIMIT).await.unwrap();
+    pipe.write(Frame::Progress(3), LIMIT).await.unwrap();
+
+    assert!(matches!(watch.next().await, Err(Error::Malformed)));
+    assert!(watch.next().await.is_err());
+    assert_eq!(watch.through(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn registration_and_all_pages_share_the_original_deadline() {
+    let (_session, client, mut peer) = meter(Limits::default());
+    let read = tokio::spawn(client.gauge().snapshot());
+    let mut pipe = peer.recv().await.unwrap();
+    let _: Start = pipe.read(LIMIT).await.unwrap();
+    tokio::time::advance(OPEN.checked_sub(Duration::from_millis(10)).unwrap()).await;
+    pipe.write(Frame::Accepted { through: 5, size: 2 }, LIMIT).await.unwrap();
+    pipe.write(Frame::Page(vec![24]), LIMIT).await.unwrap();
+    tokio::task::yield_now().await;
+    tokio::time::advance(READ.checked_sub(OPEN).unwrap() + Duration::from_millis(20)).await;
+    tokio::task::yield_now().await;
+    let _ = pipe.write(Frame::Page(vec![42]), LIMIT).await;
+    assert_eq!(read.await.unwrap(), Err(Error::Timeout));
+}
+
+#[tokio::test(start_paused = true)]
+async fn replacement_preserves_a_partially_delivered_baselines_floor() {
+    let (session, client, mut peer) = meter(Limits::default());
+    let read = tokio::spawn(client.gauge().at_least(3).watch());
+    let (request, mut first) = begin(&mut peer, 7, 2).await;
+    assert_eq!(request.minimum, Some(3));
+    first.write(Frame::Page(vec![24]), LIMIT).await.unwrap();
+    tokio::task::yield_now().await;
+
+    let (replacement, mut peer) = channel();
+    session.replace(replacement).unwrap();
+    let (request, _second) = begin(&mut peer, 6, 1).await;
+    assert_eq!(request.minimum, Some(7));
+    assert!(matches!(read.await.unwrap(), Err(Error::Lagged)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_gap_relists_from_the_last_progress_and_refuses_oversized_snapshots() {
+    let (_session, client, mut peer) = meter(Limits { snapshot_bytes: 2, ..Limits::default() });
+    let (watch, (_, mut first)) = tokio::join!(client.gauge().watch(), baseline(&mut peer, 1));
+    let mut watch = watch.unwrap();
+    first.write(Frame::Progress(5), LIMIT).await.unwrap();
+    assert!(matches!(watch.next().await, Ok(Update::Progress)));
+    first.write(Frame::Failed(Error::Lagged), LIMIT).await.unwrap();
+    let (request, mut second) = baseline(&mut peer, 6).await;
+    assert_eq!(request.minimum, Some(5));
+    assert!(matches!(watch.next().await, Ok(Update::Replace(1))));
+
+    second.write(Frame::Failed(Error::Lagged), LIMIT).await.unwrap();
+    let (_, _third) = begin(&mut peer, 7, 3).await;
+    assert!(matches!(watch.next().await, Err(Error::TooLarge)));
+    assert_eq!(watch.through(), 6);
+}
+
+#[tokio::test(start_paused = true)]
+async fn malformed_or_missing_reply_releases_capacity_for_the_next_exchange() {
+    let (_session, client, mut peer) = meter(Limits { calls: 1, ..Limits::default() });
+    let first = tokio::spawn({
+        let c = client.clone();
+        async move { c.measure().await }
+    });
+    let _stalled = peer.recv().await.unwrap();
+    assert_eq!(client.measure().await, Err(Error::Overloaded));
+    assert_eq!(first.await.unwrap(), Err(Error::Timeout));
+
+    for (reply, expected) in
+        [(vec![255], Err(Error::Malformed)), (encode(Reply::new(7u64)).unwrap(), Ok(Reply::new(7)))]
+    {
+        let (result, ()) = tokio::join!(client.measure(), async {
+            let mut pipe = peer.recv().await.unwrap();
+            let _: Start = pipe.read(LIMIT).await.unwrap();
+            pipe.write(Frame::Reply(reply), LIMIT).await.unwrap();
+        });
+        assert_eq!(result, expected);
+    }
+}
+
+#[test]
+fn checking_a_reply_accounts_for_the_envelope_at_a_length_boundary() {
+    let reply = Reply::committed("x".repeat(256), 44);
+    let bytes = encode(Frame::Reply(encode(&reply).unwrap())).unwrap();
+    let mut limits = Limits { frame_bytes: bytes.len(), ..Limits::default() };
+    assert!(limits.check_reply(&reply).is_ok());
+    limits.frame_bytes -= 1;
+    assert_eq!(limits.check_reply(&reply), Err(Error::TooLarge));
+}
+
+#[rrpc::service]
+trait Pictures {
+    #[subscription]
+    fn frame() -> Admission<Live<String, String>, u8>;
+}
+
+#[rrpc::protocol(subscription_open_timeout = OPEN, subscription_read_timeout = READ)]
+trait Display: Pictures {}
+
+struct Camera(std::sync::atomic::AtomicUsize);
+
+impl Pictures for Camera {
+    fn frame(
+        &self,
+        _: rrpc::Context,
+    ) -> impl Future<Output = rrpc::Result<rrpc::Admission<rrpc::Feed<String, String>, u8>>> + Send {
+        use rrpc::{Admission, Change, Feed};
+        std::future::ready(Ok(match self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+            0 => Admission::Refused(7),
+            1 => Admission::Accepted(
+                Feed::new("initial".to_owned(), 1)
+                    .follow(|| async { Ok(Change::Value { value: "x".repeat(LIMIT), through: 2 }) }),
+            ),
+            _ => Admission::Accepted(Feed::new("recovered".to_owned(), 2)),
+        }))
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refusal_creates_no_reader_and_a_large_delta_requests_a_fresh_picture() {
+    let limits = Limits { frame_bytes: 256, watches: 1, ..Limits::default() };
+    let (transport, mut peer) = channel();
+    let client = PicturesClient::new(Display::client(Session::new(transport, limits)));
+    let server = crate::Server::new(Display::server(Camera(std::sync::atomic::AtomicUsize::new(0))), limits);
+    tokio::spawn(async move {
+        while let Some(pipe) = peer.recv().await {
+            let server = server.clone();
+            tokio::spawn(async move { server.serve(pipe).await.unwrap() });
+        }
+    });
+    assert!(matches!(client.frame().watch().await.unwrap(), rrpc::Admission::Refused(7)));
+    let rrpc::Admission::Accepted(mut watch) = client.frame().watch().await.unwrap() else { panic!() };
+    assert_eq!(watch.initial, "initial");
+    assert!(matches!(watch.next().await, Ok(Update::Replace(image)) if image=="recovered"));
+    assert_eq!(watch.through(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_reply_closes_the_stream_without_completing_it_with_an_error_frame() {
+    use rrpc::{Response, Router};
+
+    let body = encode(Reply::new(42u64)).unwrap();
+    let capacity = 4 + encode(Frame::Reply(body.clone())).unwrap().len() - 1;
+    let mut router = Router::new(Panel::spec());
+    router.register("Meter.measure", move |_, _| {
+        let body = body.clone();
+        Box::pin(async { Ok(Response::Reply(body)) })
+    });
+    let server = crate::Server::new(router, Limits::default());
+    for name in ["Meter.measure", "Meter.unknown"] {
+        // Leave the last byte of the reply blocked until the server times out.
+        let (a, b) = duplex(capacity);
+        let (rx, tx) = split(a);
+        let mut client = Pipe::new(tx, rx);
+        let (rx, tx) = split(b);
+        let server = server.clone();
+        let mut serving = tokio::spawn(async move { server.serve(Pipe::new(tx, rx)).await });
+        let request = Start {
+            direction: "Panel".to_owned(),
+            name: name.to_owned(),
+            input: vec![],
+            id: None,
+            minimum: None,
+            watching: false,
+            remaining: READ,
+            incremental: None,
+        };
+        client.write(request, LIMIT).await.unwrap();
+        let done = tokio::time::timeout(READ + Duration::from_secs(1), &mut serving).await;
+        let result = client.read::<Frame>(LIMIT).await;
+        if name == "Meter.measure" {
+            assert!(matches!(result, Err(Error::Disconnected)), "truncated frame was completed");
+            assert_eq!(done.unwrap().unwrap(), Err(Error::Timeout));
+        } else {
+            assert!(matches!(result, Ok(Frame::Failed(Error::Unsupported))));
+            done.unwrap().unwrap().unwrap();
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recovery_refusal_ends_the_watch_without_advancing_and_a_new_open_returns_the_reason() {
+    let (transport, mut peer) = channel();
+    let session = Session::new(transport, Limits::default());
+    let camera = PicturesClient::new(Display::client(session.clone()));
+    let (opened, _original) = tokio::join!(camera.frame().watch(), async {
+        let bytes = encode("ready").unwrap();
+        let (_, mut pipe) = begin(&mut peer, 4, bytes.len() as u64).await;
+        pipe.write(Frame::Page(bytes), LIMIT).await.unwrap();
+        pipe
+    });
+    let rrpc::Admission::Accepted(mut watch) = opened.unwrap() else { panic!() };
+    let (replacement, mut peer) = channel();
+    session.replace(replacement).unwrap();
+    assert!(!watch.ready());
+    tokio::spawn(async move {
+        for _ in 0..2 {
+            let mut pipe = peer.recv().await.unwrap();
+            let _: Start = pipe.read(LIMIT).await.unwrap();
+            pipe.write(Frame::Refused(encode(9u8).unwrap()), LIMIT).await.unwrap();
+        }
+    });
+    assert!(matches!(watch.next().await, Err(Error::Unavailable)));
+    assert!(!watch.ready());
+    assert!(matches!(watch.next().await, Err(Error::Disconnected)));
+    assert_eq!(watch.through(), 4);
+    assert!(matches!(camera.frame().watch().await.unwrap(), rrpc::Admission::Refused(9)));
+}
