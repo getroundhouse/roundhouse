@@ -34,7 +34,7 @@ pub fn surface_values() -> Undecided {
         let edges = group("Edges and ink")
             .child(role("edge", c.edge))
             .child(role("control_edge", c.control_edge))
-            .child(role("field_focus", s.field_focus))
+            .child(role("field_focus", super::fields::focus_edge(cx)))
             .child(role("brand", c.brand))
             .child(role("on_light", s.on_light))
             .child(role("on_main", s.on_main))

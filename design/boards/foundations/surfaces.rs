@@ -69,7 +69,7 @@ pub fn surfaces() -> Board {
             .of([each(Reach::ALL).draws(hierarchy)]),
             explained(
                 "A large area needs less colour",
-                "Set a prompt in body text on a trace of copper. Let the wash end at the corners. A panel that stays in place has a warm grey fill and one thin edge. Its action stands out even at full width.",
+                "Set a prompt in body text on a trace of copper. Let the wash end at the corners. A stationary panel has a warm grey fill. Surface composition shows the softer border for the panel pictured here.",
             )
             .of([each(Reach::ALL).draws(samples)]),
             explained(
@@ -95,7 +95,7 @@ pub fn surfaces() -> Board {
             ),
             explained(
                 "A softer edge where you type",
-                "A focused text field takes a soft copper edge. Keep the caret full copper and the selection unchanged. The name has focus here and the search below it is idle.",
+                "Keep the edge quiet on a long field so the words stand out. Use full copper for the caret and keep the selection unchanged. The name has focus here and the search below it is idle.",
             )
             .of([each(Reach::ALL).draws(fields)]),
             explained(
@@ -123,12 +123,16 @@ pub fn surfaces() -> Board {
                 "The pane is the ground. The sidebar sits one step up. An inset holds writing and an overlay opens over the page. For a stationary panel, blend inset at XStrong over raised. Keep raised for small pieces such as a pill or a file header.",
             ),
             explained(
+                "The edge of a stationary panel",
+                "Blend edge at XStrong over panel. Keep the line the same width as a pane divider. Keep the divider, the controls inside the panel and any popup above it at their usual contrast.",
+            ),
+            explained(
                 "Two amounts of copper",
                 "For a prompt, lay brand at XSoft over pane. For the main action, lay brand at Strong over inset. Use the resulting solid colour so the action looks the same on a pane, a panel or a transcript card.",
             ),
             explained(
                 "The edge of a focused field",
-                "Blend brand at XXStrong over control_edge to make field_focus. It replaces the existing edge at the same width.",
+                "Blend brand at Strong over control_edge to make field_focus. It replaces the existing edge at the same width.",
             ),
             explained(
                 "Measure on the lightest fill",

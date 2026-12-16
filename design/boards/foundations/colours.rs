@@ -29,8 +29,8 @@ pub fn colours() -> Board {
                 "Near-black greys with a little of the brand's copper, so the app is one calm surface with a few things raised on it. It's dark only.",
             ),
             explained(
-                "Lighter than what it's on",
-                "What's set into something, or opens over it, is lighter, never darker. What opens over the rest stays darker than what's raised beside it, since a large light warm grey reads as brown.",
+                "Lighter inside a surface",
+                "A distinct inner surface is lighter than its container. Neighbouring panes can differ in either direction. A menu keeps one fill as it crosses darker and lighter backgrounds.",
             )
             .of([screen("model-picker").id("over").cut(30, 0, 300, 230)]),
             explained(
@@ -43,8 +43,8 @@ pub fn colours() -> Board {
             )
             .of([screen("diff").id("diff").cut(0, 162, 560, 102), pull_requests()]),
             explained(
-                "Two edges",
-                "A thin edge separates, between rows or round a card. What can be used, such as a field, has a lighter edge.",
+                "Dividers and outlines",
+                "One thin edge separates adjacent panes. Soften that edge around a stationary panel. A control such as a text field has a lighter outline.",
             )
             .of([screen("field-states").id("edges").cut(0, 0, 500, 176)]),
             explained("One soft shadow", "Only what opens over the rest has a shadow, and it's always the same one.").of([frame("shadow", values::shadow())]),
