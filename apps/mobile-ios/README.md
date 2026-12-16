@@ -39,7 +39,9 @@ TEAM_ID=<team> BUNDLE_ID=<id> ASC_KEY_PATH=<.p8> ASC_KEY_ID=<id> ASC_ISSUER_ID=<
 
 It archives the app for any iPhone, unsigned, then has Xcode sign it for the App Store with the key and upload it. Then it waits for App Store Connect to process the build, which can reject it after the upload, and fails if it does. `--notes` gives testers a file's text as what to try, which `what-to-test --since <commit>` writes from the titles of the commits since then that changed the app. The version is the desktop's for the same commit, so it needs the whole history, and the build number is the minute it was made, so two uploads need a minute between them.
 
-CI runs the tool in two halves. The job with no keys runs `changed-since` against the last run that passed, then `compile` and `what-to-test`. The job with the keys runs the tool it built with `upload --binary`, so no dependency compiles beside the keys.
+On a schedule, the build job runs `changed-since` against the last successful run on `main`, if there is one. It skips the build when the command prints `false`. A failed comparison fails the job.
+
+The build job runs `compile` and `what-to-test` without keys. The job with the keys runs the tool it built with `upload --binary`, so no dependency compiles beside the keys.
 
 ## Running it in the Simulator
 

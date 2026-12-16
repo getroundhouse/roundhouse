@@ -24,22 +24,16 @@ concurrency:
   group: testflight
   cancel-in-progress: false
 
-env:
-  CARGO_TERM_COLOR: always
-  # Pinned, since App Store Connect checks its iOS SDK. Only the `xcode-27` image, a preview, has Xcode 27.
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app
-  # Renovate updates these two pins together.
-  XCODEGEN_VERSION: 2.49.0
-  XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
-
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on:
+      - homelab-macos=${{ github.run_id }}
+      - cpu=12
+      - ram=16
+      - sticky=testflight:80gb:work
     timeout-minutes: 60
     env:
-      RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+      CARGO_TERM_COLOR: always
     permissions:
       contents: read
       # To find the last run that passed.
@@ -52,44 +46,37 @@ jobs:
           # The version counts the commits, and the last run's commit is compared with this one.
           fetch-depth: 0
           persist-credentials: false
+          # Keep the helper's target/ on the Studio's disk between runs.
+          clean: false
+      - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
+        with:
+          # The action prunes each target directory separately. Keep the iOS build in its own
+          # directory so a run that builds only the helper leaves the app's dependencies intact.
+          sticky_cache: |
+            rustup
+            cargo-target
+      - run: .github/mac-tools/rust.sh
       - run: rustup target add aarch64-apple-ios
-      - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: testflight-ios-arm64-xcode-27-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: testflight-ios-arm64-xcode-27-
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
-      - id: changes
+      - name: Find the last successful TestFlight run on main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          changed=true
           last="$(gh run list --workflow testflight.yml --branch main --status success --limit 1 \
             --json headSha --jq '.[0].headSha // empty')"
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$last" ]; then
-            status=0
-            cargo run --locked -q -p iphone -- changed-since "$last" || status=$?
-            case "$status" in
-              0) ;;
-              1) changed=false ;;
-              *) exit "$status" ;;
-            esac
+          echo "LAST=$last" >> "$GITHUB_ENV"
+      - run: cargo build --locked -p iphone --target-dir target
+      - id: changes
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$LAST" ]; then
+            changed="$(target/debug/iphone changed-since "$LAST")"
           fi
-          { echo "changed=$changed"; echo "last=$last"; } >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       # What TestFlight tells testers to try is written here, where the crates are fetched.
       - if: steps.changes.outputs.changed == 'true'
-        env:
-          LAST: ${{ steps.changes.outputs.last }}
+        shell: bash
         run: |
           mkdir "$RUNNER_TEMP/app"
-          cargo build --locked -p iphone
           cp target/debug/iphone "$RUNNER_TEMP/app/iphone"
           target/debug/iphone compile "$RUNNER_TEMP/app/roundhouse-ios"
           target/debug/iphone what-to-test ${LAST:+--since "$LAST"} | tee "$RUNNER_TEMP/app/what-to-test.txt"
@@ -100,29 +87,6 @@ jobs:
           path: ${{ runner.temp }}/app/
           if-no-files-found: error
           retention-days: 1
-      # Only after a build, since a target/ saved without one would hold nothing for its key, and a key is never saved
-      # twice.
-      - if: >-
-          steps.changes.outputs.changed == 'true' && github.ref == 'refs/heads/main' &&
-          steps.cache.outputs.cache-hit != 'true'
-        run: |
-          cargo clean --workspace --release --target aarch64-apple-ios
-          cargo clean --workspace
-      - if: >-
-          steps.changes.outputs.changed == 'true' && github.ref == 'refs/heads/main' &&
-          steps.cache.outputs.cache-hit != 'true'
-        uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
-      - if: >-
-          steps.changes.outputs.changed == 'true' && github.ref == 'refs/heads/main' &&
-          steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The key is only in the step that uses it, which removes it.
   upload:
@@ -130,6 +94,12 @@ jobs:
     if: needs.build.outputs.changed == 'true'
     environment: release
     runs-on: xcode-27
+    env:
+      # This path is specific to GitHub's image. The Studio selects Xcode when it builds the VM image.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app
+      # Renovate updates these two pins together.
+      XCODEGEN_VERSION: 2.49.0
+      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
     # The tool waits up to 30 minutes for App Store Connect to process the build.
     timeout-minutes: 60
     steps:

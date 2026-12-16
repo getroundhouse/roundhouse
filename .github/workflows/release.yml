@@ -35,11 +35,11 @@ on:
       - apps/desktop/icons/**
       - crates/update-feed/update-feed.*
       - .github/workflows/release.yml
-      - .github/actions/mac-tools/**
       - .github/actions/nasm/**
       - .github/actions/zig/**
       - .github/install-linux-packages.sh
-      - .github/install-mac-tools.sh
+      - .github/mac-tools/rust.sh
+      - .github/mac-tools/zig.sh
   workflow_dispatch:
 
 permissions:
@@ -86,9 +86,14 @@ jobs:
           version="$(curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/Sdk/$channel/latest.version")"
           [[ "$version" == "$channel".* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/mac-tools
+      - uses: zlangbert/homelab-ci-action@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
         with:
-          extra-cache: custom, path=${{ env.DOTNET_INSTALL_DIR }}, version=${{ steps.sdk.outputs.version }}
+          sticky_cache: |
+            rustup
+            zig
+            custom, path=${{ env.DOTNET_INSTALL_DIR }}, version=${{ steps.sdk.outputs.version }}
+      - run: .github/mac-tools/rust.sh
+      - run: .github/mac-tools/zig.sh
       - name: Build
         id: build
         run: |
