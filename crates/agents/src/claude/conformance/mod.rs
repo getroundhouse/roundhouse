@@ -1,4 +1,4 @@
-//! `docs/reference/conformance.md` says what a trial is for, and how to play one.
+//! `docs/reference/agent-contract-tests.md` explains how to run a trial.
 
 mod fixture;
 mod live;
@@ -7,10 +7,8 @@ mod replay;
 mod scripts;
 mod stream_json;
 
-pub use live::{KEPT_ENV, Options, find_cli, live};
+pub(crate) use live::live;
 pub use replay::replay;
-
-pub use crate::conformance::trial::Live;
 
 mod launch_spec;
 use launch_spec::{MODEL, project_folder, spec};

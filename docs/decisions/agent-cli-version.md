@@ -7,13 +7,13 @@ When Roundhouse manages an agent's CLI, the adapter in the worker determines whi
 
 A [worker can outlive a hub update](../principles/versions.md). If two workspaces have workers from different builds, each keeps using the CLI its adapter pins. Changing the pin takes effect when the worker with the new adapter takes over.
 
-[Managed delivery](workers-fetch-agent-clis.md) comes first. The worker checks that the downloaded package matches the pin. [Conformance](../reference/conformance.md) checks how that CLI behaves through the adapter. Making those checks a condition of accepting a new pin is separate work.
+[Managed delivery](workers-fetch-agent-clis.md) comes first. The worker checks that the downloaded package matches the pin. In Mac CI, the [agent contract tests](../reference/agent-contract-tests.md) run the pinned CLI through its adapter against a scripted model.
 
 ## Changing a pin
 
 Run `cargo run --locked -p agents-managed-sync -- codex 0.177.4` from the repository root, with the agent (`claude`, `codex` or `antigravity`) and release you want. Omit the version if Renovate has already changed it. Review the URLs and hashes in the adapter’s `package.json` and run `cargo test --locked -p agents-managed -p agents-managed-sync`.
 
-The [refresh tool](../../tools/agents-managed-sync/) reads Anthropic’s manifest or downloads the other publishers’ packages and checks them against [their release metadata](../reference/conformance.md#choosing-a-cli-package). Google publishes only its current manifest for each platform. Wait for all platforms to reach the same version before updating Antigravity.
+The [refresh tool](../../tools/agents-managed-sync/) reads Anthropic’s manifest or downloads the other publishers’ packages and checks them against [their release metadata](../reference/agent-contract-tests.md#choosing-a-cli-package). Google publishes only its current manifest for each platform. Wait for all platforms to reach the same version before updating Antigravity.
 
 ## Chosen over
 

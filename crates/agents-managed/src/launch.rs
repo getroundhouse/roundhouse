@@ -31,6 +31,13 @@ impl From<Option<PathBuf>> for Cli {
 }
 
 impl AgentClis {
+    /// The Mac CI job fills this cache before timing tests. A test run alone can fill it on demand.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn for_tests() -> Self {
+        let cache = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/agent-clis");
+        Self::new(Some(cache), None, None, None)
+    }
+
     pub fn new(
         cache: Option<PathBuf>,
         claude: Option<PathBuf>,

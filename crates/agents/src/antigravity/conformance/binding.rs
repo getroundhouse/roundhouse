@@ -9,20 +9,16 @@ use tokio::sync::mpsc;
 
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::http::Server;
-use crate::conformance::json_rpc::{self, JsonRpcAgent, Options};
+use crate::conformance::json_rpc::{self, JsonRpcAgent};
 use crate::conformance::replay as replayer;
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Report};
 use crate::jsonrpc::Dialect;
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, BinaryLookup};
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 
 struct Antigravity;
 
-pub fn find_cli(lookup: &BinaryLookup) -> Option<PathBuf> {
-    crate::binary::resolve_binary("agy", &[], lookup)
-}
-
-pub async fn live(scenario: &'static Scenario, against: Against, options: &Options) -> Live {
+pub(crate) async fn live(scenario: &'static Scenario, against: Against, options: &AgentOptions) -> Live {
     json_rpc::live(&Antigravity, scenario, against, options).await
 }
 
@@ -53,11 +49,12 @@ impl JsonRpcAgent for Antigravity {
         bin: PathBuf,
         spec: AgentSpec,
         output: mpsc::Sender<AgentOutput>,
+        options: AgentOptions,
         tap: Option<Tap>,
     ) -> Result<Arc<dyn AgentProcess>, AgentError> {
         match tap {
-            Some(tap) => crate::antigravity::spawn_tapped(bin, spec, output, AgentOptions::default(), tap).await,
-            None => crate::antigravity::spawn_at(bin, spec, output, AgentOptions::default()).await,
+            Some(tap) => crate::antigravity::spawn_tapped(bin, spec, output, options, tap).await,
+            None => crate::antigravity::spawn_at(bin, spec, output, options).await,
         }
     }
 
@@ -68,16 +65,18 @@ impl JsonRpcAgent for Antigravity {
     fn prepare(
         &self,
         room: &Path,
-        options: &Options,
+        options: &AgentOptions,
         model: Option<&Server>,
     ) -> std::io::Result<(PathBuf, Vec<(String, String)>)> {
-        let Some(model) = model else { return Ok((options.cli.clone(), Vec::new())) };
+        let cli = crate::binary::resolve_binary("agy", &[], &options.binary)
+            .ok_or_else(|| std::io::Error::other("antigravity CLI not found"))?;
+        let Some(model) = model else { return Ok((cli, Vec::new())) };
         let home = room.join("home");
         let config_dir = home.join(".gemini").join("antigravity-cli");
         std::fs::create_dir_all(&config_dir)?;
         std::fs::write(config_dir.join("settings.json"), json!({ "modelProvider": "gemini" }).to_string())?;
         Ok((
-            options.cli.clone(),
+            crate::conformance::sandboxed(room, &cli, options.binary.home.as_deref(), model.port(), None, "")?,
             vec![
                 ("HOME".into(), home.display().to_string()),
                 ("GEMINI_API_KEY".into(), "scripted".into()),
@@ -116,9 +115,15 @@ impl JsonRpcAgent for Antigravity {
         }
     }
 
-    async fn forget(&self, options: &Options, _work: &Path, id: &AgentSessionId) -> Result<(), Failed> {
+    async fn forget(
+        &self,
+        _bin: &Path,
+        options: &AgentOptions,
+        _work: &Path,
+        id: &AgentSessionId,
+    ) -> Result<(), Failed> {
         if let Some(files) =
-            options.home.as_deref().and_then(|home| super::super::files::ConversationFiles::of(home, id))
+            options.binary.home.as_deref().and_then(|home| super::super::files::ConversationFiles::of(home, id))
         {
             files.remove().await;
         }

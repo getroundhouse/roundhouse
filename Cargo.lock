@@ -242,6 +242,7 @@ name = "agents-managed"
 version = "0.1.0"
 dependencies = [
  "agents",
+ "agents-managed",
  "fetching",
  "flate2",
  "private-files",

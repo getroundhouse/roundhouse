@@ -9,7 +9,7 @@ use super::lines::JsonRpc;
 use crate::conformance::lines::Lines;
 use crate::conformance::replay::{Binding, Launch};
 use crate::conformance::scenario::Failed;
-use crate::{AgentOutput, AgentProcess};
+use crate::{AgentOptions, AgentOutput, AgentProcess};
 
 #[async_trait]
 impl<A: JsonRpcAgent> Binding for A {
@@ -35,6 +35,6 @@ impl<A: JsonRpcAgent> Binding for A {
             Start::New { conversation: None }
         };
         let spec = spec(self, launch.scenario, launch.run, &cwd, start, Vec::new())?;
-        self.start(launch.bin, spec, output, None).await.map_err(|e| Failed(e.to_string()))
+        self.start(launch.bin, spec, output, AgentOptions::default(), None).await.map_err(|e| Failed(e.to_string()))
     }
 }
