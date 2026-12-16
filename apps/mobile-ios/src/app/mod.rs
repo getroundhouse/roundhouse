@@ -15,4 +15,4 @@ pub use mobile_app::open_window_connecting;
 use mobile_app::{Creating, Followed, Pairing};
 pub use mobile_app::{MobileApp, open_window};
 use open::{Open, Panel};
-pub use settings_screen::{DICTATION, LANGUAGE};
+pub use settings_screen::{DICTATION, LANGUAGE, PAUSE_MEDIA};

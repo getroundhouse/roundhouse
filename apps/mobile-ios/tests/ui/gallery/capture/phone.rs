@@ -36,7 +36,7 @@ const HUB_RELAY: &str = "https://usw1.relay.getroundhouse.dev/";
 pub(in crate::gallery) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut phone = Phone::open(&screen.hub, device, text_system);
     // The app holds dictation, asking first, as it does once it starts, unless the screen gives it a model.
-    let own_model = screen.steps.iter().any(|step| matches!(step, Step::Model(_)));
+    let own_model = screen.steps.iter().any(Step::gives_model);
     if matches!(screen.hub, Hub::Holds(_)) && !own_model {
         phone.give_dictation(&Model::NoneOfIt);
     }
@@ -152,6 +152,11 @@ impl Phone {
 
     pub(super) fn step(&mut self, step: &Step) {
         match step {
+            Step::Sequence(steps) => {
+                for step in *steps {
+                    self.step(step);
+                }
+            }
             Step::Tap(id) => self.tap(id),
             Step::OpenChat(row) => {
                 self.tap(row);
@@ -186,6 +191,7 @@ impl Phone {
             Step::TapStarting(part) => self.tap_starting(part),
             Step::Choose(label) => self.choose(label),
             Step::Model(model) => self.give_dictation(model),
+            Step::Microphones(headset) => self.cx.update(|cx| crate::support::microphones(*headset, cx)),
             Step::OnMobileData => self.network.set_on_mobile_data(true),
             Step::UntilReady => self.until("dictation to be ready", |phone| {
                 phone.cx.update(|cx| matches!(mobile::readiness(cx), dictation::Readiness::Ready))

@@ -17,9 +17,11 @@ fn main() {
     println!("permission: {:?}", microphone_permission());
     let (heard, hearing) = flume::unbounded();
     let (failed, failing) = flume::unbounded();
+    let (_stop, closed) = flume::bounded(1);
     let microphone = match Microphone::open(
         RATE,
-        None,
+        sound::MicrophoneOptions::default(),
+        &closed,
         move |buffer| {
             let _ = heard.send(buffer);
         },

@@ -146,8 +146,8 @@ fn record(
     // This guard releases capture on an engine error as well. Stop and cancellation wake capture directly even
     // while this thread is blocked in the model.
     let _microphone = match audio {
-        AudioIn::Microphone(choice) => {
-            let (capture, device) = Capture::start(input.clone(), choice, capture.clone())?;
+        AudioIn::Microphone(options) => {
+            let (capture, device) = Capture::start(input.clone(), options, capture.clone())?;
             if let Some(device) = device {
                 cancelled.send_unless_set(&updates, Update::Opened(device));
             }
@@ -161,6 +161,9 @@ fn record(
             None
         }
     };
+    if cancelled.is_set() {
+        return Ok(None);
+    }
     let engine = loaded(engine, load)?;
     if cancelled.is_set() {
         return Ok(None);

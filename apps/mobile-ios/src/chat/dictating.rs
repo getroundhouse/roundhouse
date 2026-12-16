@@ -1,9 +1,9 @@
 use client_core::hints::{Around, Field as HintsField, Workspace};
 use client_core::this_device::Choice;
-use dictation_ui::{Event, Field, Pending};
+use dictation_ui::{Event, Field, Pending, inputs};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
-use gpui_kit::{AnyElement, App, Context, IntoElement as _, ParentElement as _, Styled as _, Window, div};
+use gpui_kit::{AnyElement, App, Context, IntoElement as _, ParentElement as _, Styled as _, Task, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::model::Observed;
 
@@ -39,7 +39,13 @@ enum Microphone {
 pub(super) struct Dictation {
     then_send: Pending<()>,
     sheet: bool,
+    replacement: Option<Replacement>,
     said: Option<String>,
+}
+
+struct Replacement {
+    devices: Option<Result<sound::Microphones, sound::MicrophoneError>>,
+    _reading: Task<()>,
 }
 
 impl ChatView {
@@ -129,13 +135,13 @@ impl ChatView {
         }
     }
 
-    pub(super) fn microphone(&self, cx: &mut Context<Self>) -> Option<look::Button> {
+    pub(super) fn microphone(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let does = self.microphone_does(cx)?;
         let colors = look::colors(cx);
         let color = if does == Microphone::NotReady { colors.text_faint } else { colors.text_muted };
         let icon = Icon::new(IconName::Mic).text_color(color);
         let button = look::icon_button(MICROPHONE, ButtonKind::Borderless, TAPPED, icon).accessibility_label("Dictate");
-        Some(match does {
+        let button = match does {
             Microphone::Dictates => {
                 let field = self.composer.dictation.downgrade();
                 button.on_click(move |_, window, cx| {
@@ -146,7 +152,8 @@ impl ChatView {
                 chat.dictation.sheet = true;
                 cx.notify();
             })),
-        })
+        };
+        Some(settings::INPUTS.on_button(button, window))
     }
 
     pub(super) fn dictation_controls(&self, window: &Window, cx: &App) -> Option<AnyElement> {
@@ -165,6 +172,10 @@ impl ChatView {
     }
 
     pub(super) fn dictation_sheet(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if let Some(name) = self.composer.dictation.read(cx).missing_microphone().map(str::to_owned) {
+            return Some(self.replacement(&name, window, cx));
+        }
+        self.dictation.replacement = None;
         if !self.dictation.sheet {
             return None;
         }
@@ -202,6 +213,59 @@ impl ChatView {
             }))
             .child(holds);
         Some(sheet.into_any_element())
+    }
+
+    fn replacement(&mut self, name: &str, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let replacement = self.dictation.replacement.get_or_insert_with(|| {
+            let list = inputs::list(cx);
+            let reading = cx.spawn(async move |this, cx| {
+                let devices = list.await;
+                let _ = this.update(cx, |chat, cx| {
+                    if let Some(open) = &mut chat.dictation.replacement {
+                        open.devices = Some(devices);
+                        cx.notify();
+                    }
+                });
+            });
+            Replacement { devices: None, _reading: reading }
+        });
+        let mut sheet = look::action_sheet(format!("{name} disconnected"))
+            .choice(
+                "replace-default",
+                inputs::DEFAULT,
+                cx.listener(|chat, _, _, cx| {
+                    settings::select_microphone(None, cx);
+                    chat.close_replacement(cx);
+                }),
+            )
+            .on_cancel(cx.listener(|chat, _, _, cx| chat.close_replacement(cx)))
+            .clear(crate::safe_area::insets(window, cx).effective().bottom);
+        sheet = match &replacement.devices {
+            None => sheet.says(inputs::LOADING),
+            Some(Err(_)) => sheet.says(inputs::UNAVAILABLE),
+            Some(Ok(devices)) => {
+                let mut sheet = sheet.says("Reconnect or choose another microphone.");
+                for (index, mic) in devices.inputs.iter().enumerate() {
+                    let mic = mic.clone();
+                    sheet = sheet.choice(
+                        ("replace-input", index),
+                        mic.name.clone(),
+                        cx.listener(move |chat, _, _, cx| {
+                            settings::select_microphone(Some(mic.clone()), cx);
+                            chat.close_replacement(cx);
+                        }),
+                    );
+                }
+                sheet
+            }
+        };
+        sheet.into_any_element()
+    }
+
+    fn close_replacement(&mut self, cx: &mut Context<Self>) {
+        self.dictation.replacement = None;
+        self.composer.dictation.update(cx, Field::close_microphones);
+        cx.notify();
     }
 
     fn choose(&mut self, choice: Choice, cx: &mut Context<Self>) {

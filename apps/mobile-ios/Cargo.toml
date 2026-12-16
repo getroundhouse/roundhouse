@@ -30,6 +30,7 @@ client-ui.workspace = true
 code-view.workspace = true
 dictation.workspace = true
 dictation-ui.workspace = true
+sound.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
 flume.workspace = true

@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use client_core::this_device::Choice;
 use client_ui::dictation_model::{self, dictating};
-use dictation::{AudioIn, Model, Readiness, Setup};
+use dictation::{Model, Readiness, Setup};
+use dictation_ui::inputs::AudioSource;
 use gpui_kit::{App, Global, Subscription};
 
 use super::keeping;
@@ -38,10 +39,10 @@ fn start_with(setup: Setup, data_dir: &Path, build: &'static str, cx: &mut App) 
     }
     keeping::start(data_dir, build, cx);
     super::elsewhere::start(cx);
-    begin(Model::new(setup), AudioIn::Microphone(None), cx);
+    begin(Model::new(setup), AudioSource::Microphone, cx);
 }
 
-fn begin(model: Model, audio: AudioIn, cx: &mut App) {
+fn begin(model: Model, audio: AudioSource, cx: &mut App) {
     dictation_ui::unavailable(cx);
     dictation_model::hold(model, audio, HERE, cx);
     let following = crate::settings::observe_in_app(cx, follow_the_choice);
@@ -107,7 +108,7 @@ pub fn use_model(
     let load: dictation::Load = std::sync::Arc::new(move |dir| Ok(Box::new(load(dir)?) as Box<dyn dictation::Engine>));
     let runs_here = dictation::RunsHere::Known(Ok(()));
     let setup = Setup { files, dir: model_dir, from, load, runs_here };
-    begin(Model::new(setup), AudioIn::Fed, cx);
+    begin(Model::new(setup), AudioSource::Fed, cx);
 }
 
 /// Prepared as soon as the thread starts, since it has no files. Each recording hears only what a test gives it.

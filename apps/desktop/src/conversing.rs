@@ -185,7 +185,8 @@ pub fn is_ready(cx: &App) -> bool {
 mod tests {
     use std::sync::Arc;
 
-    use dictation::{AudioIn, DoesntRunHere, EngineError, Model, RunsHere, Setup};
+    use dictation::{DoesntRunHere, EngineError, Model, RunsHere, Setup};
+    use dictation_ui::inputs::AudioSource;
     use gpui_kit::TestAppContext;
 
     /// With Dictation and Speech as they start, Ask first.
@@ -198,7 +199,7 @@ mod tests {
             let model =
                 Model::new(Setup { files: model_asr_nemotron::MODEL, dir, from: String::new(), load, runs_here });
 
-            cx.update(|cx| client_ui::dictation_model::hold(model, AudioIn::Fed, crate::names::HERE, cx));
+            cx.update(|cx| client_ui::dictation_model::hold(model, AudioSource::Fed, crate::names::HERE, cx));
 
             cx.update(|cx| {
                 let speaks = conversation::speaks_here();

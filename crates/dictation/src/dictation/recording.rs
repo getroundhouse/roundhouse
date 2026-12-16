@@ -71,7 +71,7 @@ impl Recording {
     /// A named input has to be found before dictation can assume it will hear anything.
     pub fn has_chosen_microphone(&self) -> bool {
         match self.audio {
-            AudioIn::Microphone(ref choice) => choice.is_some(),
+            AudioIn::Microphone(ref options) => options.choice.is_some(),
             #[cfg(any(test, feature = "testing"))]
             AudioIn::Fed => false,
             #[cfg(any(test, feature = "testing"))]

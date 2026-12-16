@@ -85,7 +85,7 @@ impl ChatView {
         let typed = h_flex().items_end().gap(Space::Small).child(field).children(actions);
         let under = self.dictation_controls(window, cx).or_else(|| {
             let settings = self.settings_row(window, cx);
-            let microphone = self.microphone(cx);
+            let microphone = self.microphone(window, cx);
             (!settings.is_empty() || microphone.is_some()).then(|| {
                 h_flex()
                     .items_center()

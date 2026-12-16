@@ -4,14 +4,14 @@
 use std::any::Any;
 use std::sync::Arc;
 
-use sound::{InputDevice, Microphone, MicrophoneChoice, MicrophoneError};
+use sound::{InputDevice, Microphone, MicrophoneError, MicrophoneOptions};
 
 use super::buffer::Buffer;
 use super::recording::Input;
 use crate::{DictationError, SAMPLE_RATE};
 
 /// Tests supply a watched resource through the same path, without opening the person's microphone.
-pub(super) type Open = Arc<dyn Fn(Buffer, Option<MicrophoneChoice>) -> Result<Opened, DictationError> + Send + Sync>;
+pub(super) type Open = Arc<dyn Fn(Buffer, MicrophoneOptions) -> Result<Opened, DictationError> + Send + Sync>;
 
 /// What capture opened. Its concrete type matters only to its destructor.
 pub(super) struct Opened {
@@ -25,7 +25,7 @@ impl Capture {
     /// No device if the recording had ended before it opened one.
     pub(super) fn start(
         buffer: Buffer,
-        choice: Option<MicrophoneChoice>,
+        options: MicrophoneOptions,
         open: Open,
     ) -> Result<(Self, Option<InputDevice>), DictationError> {
         let (started, ready) = flume::bounded(1);
@@ -37,7 +37,12 @@ impl Capture {
                     let _ = started.send(Ok(None));
                     return;
                 }
-                match open(capture.clone(), choice) {
+                match open(capture.clone(), options) {
+                    // Stop or Cancel can arrive while the system is switching microphones. The buffer already
+                    // holds the ending, even if opening consumed the wake-up.
+                    _ if !capture.accepting() => {
+                        let _ = started.send(Ok(None));
+                    }
                     Ok(Opened { resource, device }) => {
                         let _ = started.send(Ok(Some(device)));
                         let _ = capture.closed().recv();
@@ -61,11 +66,13 @@ impl Drop for Capture {
     }
 }
 
-pub(super) fn microphone(buffer: Buffer, choice: Option<MicrophoneChoice>) -> Result<Opened, DictationError> {
+pub(super) fn microphone(buffer: Buffer, options: MicrophoneOptions) -> Result<Opened, DictationError> {
     let failed = buffer.clone();
+    let closed = buffer.closed().clone();
     let microphone = Microphone::open(
         SAMPLE_RATE,
-        choice,
+        options,
+        &closed,
         move |audio| buffer.audio(audio),
         move |error| failed.end(Input::Failed(error.into())),
     )?;
