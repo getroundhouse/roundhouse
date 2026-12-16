@@ -101,6 +101,8 @@ fn dictating_on_a_chat_card_keeps_the_answer_separate_from_the_composer(cx: &mut
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test. / in hub");
     hearing(&mut ui, "in");
+    ui.press("secondary-enter");
+    assert_eq!(hub.asked().count("chat_question_answer"), 0);
     let_go(&mut ui);
 
     ui.wait("the complete answer to reach the hub", |_| {

@@ -1,5 +1,6 @@
 use client_ui::{Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::component::input::{Enter, MoveLeft, MoveRight};
 use gpui_kit::component::{Icon, Size, h_flex, v_flex};
 use gpui_kit::{
     Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
@@ -18,6 +19,9 @@ impl Render for QuestionCard {
 }
 
 impl QuestionCard {
+    pub const KEY_CONTEXT: &str = "QuestionCard";
+    pub const SEND: Enter = Enter { secondary: true, shift: false };
+
     pub(crate) fn draw(
         &self,
         recording: Option<(Div, Div)>,
@@ -26,6 +30,14 @@ impl QuestionCard {
     ) -> TranscriptCard {
         let page = &self.pages[self.showing];
         let mut body = v_flex().gap(Space::Medium);
+        if Reach::of(window) == Reach::Desk {
+            body = body
+                .track_focus(&self.focus)
+                .key_context(Self::KEY_CONTEXT)
+                .on_action(cx.listener(Self::enter))
+                .on_action(cx.listener(|card, _: &MoveLeft, window, cx| card.arrow(-1, window, cx)))
+                .on_action(cx.listener(|card, _: &MoveRight, window, cx| card.arrow(1, window, cx)));
+        }
         if let Some(context) = &page.item.context {
             body = body.child(div().text_color(look::colors(cx).text_muted).child(context.clone()));
         }
@@ -62,6 +74,24 @@ impl QuestionCard {
             } else {
                 Response::Waiting(actions)
             },
+        }
+    }
+
+    fn enter(&mut self, action: &Enter, _: &mut Window, cx: &mut Context<Self>) {
+        if *action != Self::SEND {
+            cx.propagate();
+            return;
+        }
+        if !self.dictating(cx) {
+            self.submit(false, cx);
+        }
+    }
+
+    fn arrow(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focus.is_focused(window) && self.pages.len() > 1 {
+            self.step(by, window, cx);
+        } else {
+            cx.propagate();
         }
     }
 
@@ -111,11 +141,18 @@ impl QuestionCard {
     }
 
     fn pager(&self, answered: usize, window: &Window, cx: &Context<Self>) -> Div {
-        let arrow = |id: &'static str, icon, off: bool, by, label| {
-            look::icon_button(id, ButtonKind::Quiet, ControlSize::Small, icon)
-                .off(off || self.sending)
+        let arrow = |id: &'static str, icon, off: bool, by, label: &'static str| {
+            let off = off || self.sending;
+            let button = look::icon_button(id, ButtonKind::Quiet, ControlSize::Small, icon)
+                .off(off)
                 .accessibility_label(label)
-                .on_click(cx.listener(move |card, _, window, cx| card.step(by, window, cx)))
+                .on_click(cx.listener(move |card, _, window, cx| card.step(by, window, cx)));
+            if !off && self.focus.is_focused(window) {
+                let action: &dyn gpui_kit::Action = if by < 0 { &MoveLeft } else { &MoveRight };
+                button.tooltip_with_action(label, action, Some(Self::KEY_CONTEXT))
+            } else {
+                button.tooltip(label)
+            }
         };
         let total = self.pages.len();
         let number = self.showing + 1;
@@ -153,6 +190,13 @@ impl QuestionCard {
             1 => "Send 1 answer".to_owned(),
             count => format!("Send {count} answers"),
         };
+        let enabled = !self.sending && answered > 0;
+        let mut button = look::button("answer", ButtonKind::Main, size, send)
+            .off(!enabled)
+            .on_click(cx.listener(|card, _, _, cx| card.submit(false, cx)));
+        if enabled && self.focus.contains_focused(window, cx) {
+            button = button.tooltip_with_action("Send this card", &Self::SEND, Some(Self::KEY_CONTEXT));
+        }
         h_flex()
             .gap(Space::Small)
             .children(free)
@@ -162,11 +206,7 @@ impl QuestionCard {
                     .off(self.sending)
                     .on_click(cx.listener(|card, _, _, cx| card.submit(true, cx))),
             )
-            .child(
-                look::button("answer", ButtonKind::Main, size, send)
-                    .off(self.sending || answered == 0)
-                    .on_click(cx.listener(|card, _, _, cx| card.submit(false, cx))),
-            )
+            .child(button)
     }
 }
 

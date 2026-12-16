@@ -70,9 +70,9 @@ impl Choice {
 }
 
 /// Going round to the start, or `from` itself if it's the only one. `None` once everything has an answer.
-pub(crate) fn next_unanswered<T>(answered: &[Option<T>], from: usize) -> Option<usize> {
-    let count = answered.len();
-    (1..=count).map(|step| (from + step) % count).find(|&at| answered[at].is_none())
+pub(super) fn next_unanswered<T>(questions: &[T], from: usize, answered: impl Fn(&T) -> bool) -> Option<usize> {
+    let count = questions.len();
+    (1..=count).map(|step| (from + step) % count).find(|&at| !answered(&questions[at]))
 }
 
 #[cfg(test)]
@@ -162,7 +162,7 @@ mod tests {
 
         #[test]
         fn the_next_is_the_first_without_an_answer_going_round((answered, from) in some_answered()) {
-            match next_unanswered(&answered, from) {
+            match next_unanswered(&answered, from, Option::is_some) {
                 None => prop_assert!(answered.iter().all(Option::is_some)),
                 Some(next) => {
                     prop_assert!(answered[next].is_none());

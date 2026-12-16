@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::capability::asking::TypedAnswer;
 use protocol::event::EventBody;
 use protocol::fixtures::events::text;
 use protocol::fixtures::question;
@@ -16,6 +17,67 @@ pub(crate) fn ask(key: &str) -> EventBody {
         context: Some("Choose a base.".into()),
     };
     EventBody::QuestionAsked { question_id: key.into(), questions: vec![q], reply: None }
+}
+
+#[gpui_kit::test]
+fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx: &mut TestAppContext) {
+    let fixed = |text| {
+        let mut question = question(text, &["Yes", "No"], false);
+        question.typed = TypedAnswer::No;
+        ChatQuestion { question, context: None }
+    };
+    let checks = EventBody::QuestionAsked {
+        question_id: "checks".into(),
+        questions: vec![fixed("Run tests?"), fixed("Check formatting?")],
+        reply: None,
+    };
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![checks, ask("branch")]);
+    hub.update_session(&chat, |s| s.queue_held = true);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the question with a write button", |ui| ui.visible("write"));
+    ui.input("Keep this draft.");
+    ui.press("right");
+    assert!(ui.off("back"));
+
+    let no = ui.labelled("No")[0].bounds().center();
+    ui.click_at(no);
+    assert!(ui.off("next"));
+    ui.press("right");
+    assert!(ui.off("next"));
+    ui.press("left");
+    assert!(ui.off("back"));
+    ui.press("right");
+    assert!(ui.off("next"));
+    ui.click("back");
+
+    ui.click("write");
+    ui.press("secondary-enter");
+    ui.input("Main");
+    ui.press("right");
+    assert!(ui.off("back"));
+    ui.press("enter");
+    ui.input("After tests.");
+    ui.press_at_once(&["secondary-enter", "secondary-enter"]);
+
+    ui.wait("one answer and the other card", |ui| queued(ui).len() == 1 && !ui.visible("write"));
+    let first = queued(&ui).pop().unwrap();
+    let PromptFrom::QuestionReply { question_id, reply, .. } = &first.from else { panic!("wrong prompt") };
+    assert_eq!(question_id.as_str(), "branch");
+    assert_eq!(reply.answers[0].typed.as_deref(), Some("Main\nAfter tests."));
+
+    ui.click(("choice", 0usize));
+    ui.press("secondary-enter");
+    ui.wait("the choices to be sent", |ui| queued(ui).len() == 2 && !ui.visible("skip"));
+    let second = queued(&ui).pop().unwrap();
+    let PromptFrom::QuestionReply { question_id, reply, .. } = &second.from else { panic!("wrong prompt") };
+    assert_eq!(question_id.as_str(), "checks");
+    assert_eq!(reply.answers[0].picked, [0]);
+    assert!(reply.answers[1].is_empty());
+    assert_eq!(hub.asked().count("chat_question_answer"), 2);
+    assert_eq!(ui.composer_text(), "Keep this draft.");
+    ui.press("escape");
+    ui.input(" More.");
+    assert_eq!(ui.composer_text(), "Keep this draft. More.");
 }
 
 #[gpui_kit::test]

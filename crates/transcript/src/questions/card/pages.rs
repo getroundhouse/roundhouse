@@ -1,10 +1,14 @@
 use client_ui::MessageEditor;
 use client_ui::references::Links;
-use gpui_kit::{App, Context, EventEmitter, ScrollHandle, Window};
+use gpui_kit::{App, Context, EventEmitter, FocusHandle, ScrollHandle, Window};
+use look::Reach;
 use protocol::capability::asking::{QuestionAnswer, TypedAnswer};
 use protocol::model::{ChatQuestion, QuestionProblem};
 
+use super::super::choice::next_unanswered;
+
 pub struct QuestionCard {
+    pub(super) focus: FocusHandle,
     pub(super) pages: Vec<Page>,
     pub(super) showing: usize,
     pub(super) sending: bool,
@@ -79,6 +83,7 @@ impl QuestionCard {
     pub fn new(pages: QuestionPages, showing: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let showing = showing.min(pages.0.len() - 1);
         let mut card = Self {
+            focus: cx.focus_handle(),
             pages: pages.0,
             showing,
             sending: false,
@@ -135,17 +140,38 @@ impl QuestionCard {
         if let Some(editor) = &page.writing {
             editor.input.update(cx, |input, cx| input.set_placeholder(page.placeholder(), window, cx));
         }
+        if !page.item.question.several()
+            && !page.picked.is_empty()
+            && let Some(next) = next_unanswered(&self.pages, self.showing, |page| page.answered(cx))
+        {
+            self.show(next, window, cx);
+        }
         Self::changed(cx);
     }
 
     pub(super) fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(next) = self.showing.checked_add_signed(by).filter(|&i| i < self.pages.len()) else { return };
+        if let Some(next) = self.showing.checked_add_signed(by).filter(|&i| i < self.pages.len()) {
+            self.show(next, window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn dictating(&self, cx: &App) -> bool {
+        self.pages[self.showing].writing.as_ref().is_some_and(|editor| editor.dictation.read(cx).is_dictating())
+    }
+
+    fn show(&mut self, next: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sending || self.dictating(cx) {
+            return;
+        }
         if let Some(editor) = &self.pages[self.showing].writing {
             editor.dictation.update(cx, |field, cx| field.set_enabled(false, cx));
         }
         self.showing = next;
         self.ensure_field(window, cx);
-        cx.notify();
+        if Reach::of(window) == Reach::Desk {
+            window.focus(&self.focus, cx);
+        }
     }
 
     pub(super) fn changed(cx: &mut Context<Self>) {

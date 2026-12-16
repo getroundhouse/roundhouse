@@ -8,7 +8,13 @@ An agent can ask you a question and keep working. Answer where it asked, or send
 
 Choose an option or write your own answer. You can add a note to a choice. On desktop, click the answer field and hold Space to [dictate](dictate-a-prompt.md). Your draft in the composer stays separate.
 
-When several questions share a card, use the arrows to move between them. **Send answers** submits the whole card and skips the questions you left blank. You can answer separate cards in any order.
+When several questions share a card, choosing a numbered option takes you to the next unanswered question, going back to the start if needed. Checkboxes keep you on the same question so you can choose more than one.
+
+Use the arrows on the card to review your answers or add a note. On desktop, the left and right arrow keys move between questions while the card has focus. In a text field, they move the cursor.
+
+**Send answers** submits the whole card and skips the questions you left blank. You can answer separate cards in any order.
+
+On desktop, after choosing an option or typing an answer, press **`Cmd-Enter`** to send that card. On Windows and Linux, press **`Ctrl-Enter`**. `Enter` starts a new line.
 
 If a question scrolls out of view, choose **Review** above the composer to return to it. On a phone, if a blocked goal covers the questions, tap their title to bring them forward.
 
