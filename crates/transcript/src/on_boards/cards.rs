@@ -1,6 +1,6 @@
 //! Requests in the transcript and what stays there once answered.
 
-use client_ui::on_boards::{Approval, RequestCard, Response, TranscriptCard};
+use client_ui::on_boards::{Approval, Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
 use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div};
@@ -37,16 +37,15 @@ pub fn entry(entry: Entry) -> Undecided {
             controls: actions("Run once", true),
         }
         .into_any_element(),
-        Entry::Question => RequestCard(question(
+        Entry::Question => question(
             REPOS,
             &[
                 (BOTH, "Check that the same image works for both builds."),
                 ("Only signals", "Focus on the repository that failed."),
             ],
-            look::on_boards::main_action,
             window,
             cx,
-        ))
+        )
         .into_any_element(),
         Entry::Failure => failure().into_any_element(),
     })
@@ -54,7 +53,7 @@ pub fn entry(entry: Entry) -> Undecided {
 
 pub fn badge_question(steer: Option<&'static str>) -> Undecided {
     Undecided::new(move |window, cx| {
-        let card = question(BADGE, BADGE_CHOICES, std::convert::identity, window, cx);
+        let card = question(BADGE, BADGE_CHOICES, window, cx);
         v_flex()
             .gap(Space::Large)
             .typeset(Type::Body, window)

@@ -17,10 +17,6 @@ pub enum StatsTime {
     Paused,
 }
 
-pub fn performance_setting() -> Undecided {
-    Undecided::new(|window, cx| performance::setting(window, cx, |_, _, _| {}))
-}
-
 pub fn performance_stats(area: StatsArea, time: StatsTime) -> Undecided {
     Undecided::new(move |window, cx| {
         let view = View::new(area, example(Path::DirectV4), (time == StatsTime::Paused).then_some(SELECTED), cx);

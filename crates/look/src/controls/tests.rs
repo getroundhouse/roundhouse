@@ -171,7 +171,7 @@ fn a_button_made_before_its_drawn_takes_the_size_of_the_reach_its_drawn_for(cx: 
     }
     // A square is painted in several pieces, each to a whole pixel of the screen.
     let mut squares: Vec<Pixels> = cx.update(|window, cx| {
-        let fill: gpui_kit::Background = crate::colors::colors(cx).on_main.into();
+        let fill: gpui_kit::Background = crate::surfaces(cx).on_main.into();
         let quads = window.painted_quads();
         let squares = quads.iter().filter(|quad| quad.background == fill);
         squares.map(|quad| px(quad.bounds.size.width.0 / window.scale_factor())).collect()
@@ -259,4 +259,50 @@ fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(
 
         assert_eq!(tooltip, shown, "{input:?}");
     }
+}
+
+struct Actions(gpui_kit::FocusHandle);
+
+impl Render for Actions {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let save = button("save", ButtonKind::Main, ControlSize::Regular, "Save").on_click(|_, _, _| {});
+        let review = button("review", ButtonKind::Outlined, ControlSize::Regular, "Review").track_focus(&self.0);
+        div().p(px(40.0)).child(save).child(review)
+    }
+}
+
+#[gpui_kit::test]
+fn the_main_fill_follows_the_pointer_and_the_keyboard_edge_follows_focus(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, MouseButton, point};
+
+    cx.update(gpui_kit::init);
+    cx.update(|cx| crate::apply(Combination::COMPUTER, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        Actions(cx.focus_handle())
+    });
+    let check = |cx: &mut VisualTestContext, fill: fn(&crate::Surfaces) -> gpui_kit::Hsla, focus| {
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let quads = window.painted_quads();
+            let expected: gpui_kit::Background = fill(crate::surfaces(cx)).into();
+            assert!(quads.iter().any(|quad| quad.background == expected), "expected {expected:?}");
+            let edge = crate::colors(cx).brand;
+            assert_eq!(quads.iter().any(|quad| quad.border_color == edge), focus);
+        });
+    };
+    check(cx, |s| s.main, false);
+    let over = point(px(50.0), px(50.0));
+    cx.simulate_mouse_move(over, None, Modifiers::default());
+    check(cx, |s| s.main_hover, false);
+    cx.simulate_mouse_down(over, MouseButton::Left, Modifiers::default());
+    check(cx, |s| s.main_pressed, false);
+    cx.simulate_mouse_up(over, MouseButton::Left, Modifiers::default());
+    check(cx, |s| s.main_hover, false);
+    cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
+    cx.simulate_keystrokes("a");
+    cx.update(|window, cx| view.read(cx).0.clone().focus(window, cx));
+    check(cx, |s| s.main, true);
+    cx.update(Window::blur);
+    check(cx, |s| s.main, false);
 }

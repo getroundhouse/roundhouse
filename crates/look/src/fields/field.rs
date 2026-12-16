@@ -2,7 +2,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ElementId, Entity, Focusable as _, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    AnyElement, App, ElementId, Entity, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, RenderOnce, SharedString, Styled, TestSupportExt as _, Window, div,
 };
 
@@ -72,18 +72,12 @@ impl Field {
 
 impl RenderOnce for Field {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.drawn(window, cx, colors(cx).brand, std::convert::identity)
+        self.drawn(window, cx)
     }
 }
 
 impl Field {
-    pub(crate) fn drawn(
-        self,
-        window: &Window,
-        cx: &App,
-        focus_edge: Hsla,
-        layout: impl FnOnce(Input) -> Input,
-    ) -> impl IntoElement + Styled {
+    pub(crate) fn drawn(self, window: &Window, cx: &App) -> impl IntoElement + Styled + use<> {
         let colors = colors(cx);
         let size = self.size;
         let focused = !self.off && self.input.read(cx).focus_handle(cx).contains_focused(window, cx);
@@ -100,7 +94,8 @@ impl Field {
             .py_0()
             .h_full()
             .typeset(size.text(), window)
-            .map(layout);
+            // Fit the selection and caret to the type, even in a taller box.
+            .when(self.kind == FieldKind::Boxed, |input| input.size_full().line_height(gpui_kit::relative(1.25)));
         let text = div().flex_1().min_w_0().h_full().flex().items_center().child(input);
         let icon = self.icon.map(|icon| Icon::new(icon).sized(size.icon(), window).text_color(colors.text_muted));
         // A press on the icon or what's at the end puts the cursor in it too, as a press on the text does.
@@ -110,13 +105,16 @@ impl Field {
             .test_support()
             .map(|field| if self.grows { field.flex_1().min_w_0() } else { field.w_full() })
             .h(size.height(window))
-            .px(size.padding())
+            .px(match (self.kind, size) {
+                (FieldKind::Boxed, ControlSize::Regular | ControlSize::Large) => Space::Medium.size(),
+                _ => size.padding(),
+            })
             .gap(gap)
             .when(self.kind == FieldKind::Boxed, |field| {
                 field
                     .corners(Corner::Control)
                     .border(EDGE)
-                    .border_color(if focused { focus_edge } else { colors.control_edge })
+                    .border_color(if focused { crate::surfaces(cx).field_focus } else { colors.control_edge })
                     .bg(Strength::Strong.of(colors.control_edge))
             })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {

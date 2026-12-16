@@ -16,7 +16,7 @@ fn question_in_chat() -> Part {
         says("The question keeps its answer choices in the chat. The composer is free for a separate message."),
         holder("ask", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
             stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                frame("ask-prompt", transcript::on_boards::sent_prompt("Can you work out why the Linux image stopped building?")),
+                frame("ask-prompt", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
                 frame("ask-read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
             ]),
             live("choice", Entry::Question),
@@ -31,7 +31,7 @@ fn review() -> Part {
         across().gap(Space::XLarge).align(Align::Start).of([
             part("While you look back").of([holder("away", transcript::on_boards::approval_chat(Placement::AboveComposer, 514)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("request", transcript::on_boards::sent_prompt("Can you work out why the Linux image stopped building?")),
+                    frame("request", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
                     frame("agreed", transcript::on_boards::history(History::BeforeChange)),
                 ]),
                 holder("indicator", look::on_boards::transcript_card()).of([frame("waiting", transcript::on_boards::waiting_to_review("Approval needed", "Save the base image script and rebuild"))]),
@@ -39,7 +39,7 @@ fn review() -> Part {
             ])]),
             part("Back at the change").of([holder("review", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("prompt", transcript::on_boards::sent_prompt("Show me the smallest fix you’d make to the image script.")),
+                    frame("prompt", transcript::on_boards::yours("Show me the smallest fix you’d make to the image script.")),
                     frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
                 ]),
                 change("update"),
@@ -59,7 +59,7 @@ fn documents() -> Part {
                     stack().id("invitation").width(680).fill(Color::pane()).ink(Color::text()).pad(Space::XLarge).gap(Space::Large).of([
                         frame(
                             "request-plan",
-                            transcript::on_boards::sent_prompt("Plan a fix for the Linux image build. Cover both repositories and what happens if the rebuild fails."),
+                            transcript::on_boards::yours("Plan a fix for the Linux image build. Cover both repositories and what happens if the rebuild fails."),
                         ),
                         frame("log", transcript::call_line("log", Lucide::FileText, "Read the build log and image script")),
                         live("read-plan", Entry::Plan),

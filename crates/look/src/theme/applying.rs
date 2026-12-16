@@ -28,6 +28,7 @@ pub fn apply(combination: Combination, cx: &mut App) {
     crate::clock::start(cx);
     let colors = Colors::dark();
     let config = Rc::new(config(&colors, reach));
+    cx.set_global(crate::Surfaces::from(&colors));
     cx.set_global(colors);
     if !cx.has_global::<Theme>() {
         Theme::change(ThemeMode::Dark, None, cx);

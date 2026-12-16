@@ -18,7 +18,7 @@ fn sized(_: Reach) -> Part {
 fn pressed_by(_: Combination) -> Part {
     frame(
         "create",
-        look::on_boards::main_action(look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").after(look::key(KeyKind::Plain, "enter"))),
+        look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").after(look::key(KeyKind::Plain, "enter")),
     )
 }
 

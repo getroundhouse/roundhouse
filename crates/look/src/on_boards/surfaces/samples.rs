@@ -2,18 +2,12 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{IntoElement, ParentElement as _, Styled as _, div};
 
 use super::super::Undecided;
-use super::palette::Surfaces;
-use crate::{Card, Corner, EDGE, Shaped as _, Space, Type, Typeset as _, colors, hex};
-
-/// Draw the same card with only its ground changed.
-pub fn panel(card: Card) -> Undecided {
-    Undecided::new(move |window, cx| card.drawn_on(Surfaces::from(colors(cx)).panel, window, cx))
-}
+use crate::{Corner, EDGE, Shaped as _, Space, Type, Typeset as _, colors, hex};
 
 pub fn surface_values() -> Undecided {
     Undecided::new(|window, cx| {
         let c = colors(cx);
-        let s = Surfaces::from(c);
+        let s = crate::surfaces(cx);
         let role = |name: &'static str, color| {
             let swatch = div()
                 .w(Space::XXLarge)

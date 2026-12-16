@@ -4,13 +4,9 @@ use board::prelude::*;
 fn update(_: Reach) -> Part {
     stack().width(300).of([frame(
         "update",
-        look::on_boards::panel(
-            look::card(CardKind::InPlace, CardWidth::Fills)
-                .heading(look::card_heading("Update ready"))
-                .child(look::on_boards::main_action(
-                    look::button("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width(),
-                )),
-        ),
+        look::card(CardKind::InPlace, CardWidth::Fills)
+            .heading(look::card_heading("Update ready"))
+            .child(look::button("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width()),
     )])
 }
 
@@ -21,7 +17,7 @@ fn form(_: Reach) -> Part {
             .roomy()
             .heading(look::card_heading("Project name"))
             .child(look::on_boards::name_field("Signals"))
-            .child(look::on_boards::main_action(look::button("save", ButtonKind::Main, ControlSize::Regular, "Save").full_width())),
+            .child(look::button("save", ButtonKind::Main, ControlSize::Regular, "Save").full_width()),
     )])
 }
 

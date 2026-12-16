@@ -19,15 +19,13 @@ pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
-pub use performance::{
-    RelayUse, StatsArea, StatsTime, network_relay, performance_setting, performance_stats, relay_hover,
-};
+pub use performance::{RelayUse, StatsArea, StatsTime, network_relay, performance_stats, relay_hover};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
     project_image_approval, provider_page, settings_window,
 };
 pub use protocol::model::ImageState as HistoryImage;
-pub use request_icons::{RequestCard, request_icons};
+pub use request_icons::request_icons;
 pub use settings_rows::{AccountLayout, account_rows, build_rows, image_actions};
 pub use stations::{StationView, station_view};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};

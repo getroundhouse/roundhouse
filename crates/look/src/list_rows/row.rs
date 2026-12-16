@@ -222,7 +222,7 @@ impl RenderOnce for ListRow {
             .when(!self.chosen && on, |row| row.hover(|row| row.bg(UNDER_POINTER.of(colors.text))))
             .when(clickable, |row| row.active(|row| row.bg(PRESSED.of(colors.text))))
             .when_some(self.focus.filter(|_| clickable), |row, focus| {
-                row.track_focus(&focus).focus_visible(|style| style.bg(UNDER_POINTER.of(colors.text)))
+                row.track_focus(&focus).focus_visible(|style| style.shadow(vec![crate::surfaces::line(colors.brand)]))
             })
             .when_some(self.role, |row, (role, label)| {
                 let row = row.role(role).aria_label(label);
@@ -263,11 +263,12 @@ impl RenderOnce for ListRow {
 /// The leading checkbox of a row where several choices can be made.
 pub fn checkbox(checked: bool, window: &Window, cx: &App) -> gpui_kit::AnyElement {
     let c = colors(cx);
-    let (fill, edge) = if checked { (c.main, c.main) } else { (c.inset, c.control_edge) };
-    checkbox_on(fill, edge, checked.then_some(c.on_main), window)
+    let s = crate::surfaces(cx);
+    let (fill, edge) = if checked { (s.checked, s.checked) } else { (c.inset, c.control_edge) };
+    checkbox_on(fill, edge, checked.then_some(s.on_light), window)
 }
 
-pub(crate) fn checkbox_on(
+fn checkbox_on(
     fill: gpui_kit::Hsla,
     edge: gpui_kit::Hsla,
     check: Option<gpui_kit::Hsla>,
