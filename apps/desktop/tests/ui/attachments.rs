@@ -264,7 +264,7 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
 }
 
 #[gpui_kit::test]
-fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once(cx: &mut TestAppContext) {
+fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx: &mut TestAppContext) {
     let (hub, mut ui) = open_scripted_attached_chat(cx);
     hub.wire().refuse(
         |request| matches!(request, ClientRequest::AttachmentLocate(_)),
@@ -281,6 +281,14 @@ fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once(cx: &mut TestAppC
     assert_eq!(ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.file_tab()), None);
     click_only_attachment(&mut ui);
     crate::catching_up::throughout(&mut ui, "the card stays off", |_| hub.asked().count("attachment_locate") == 1);
+
+    let before = ui.view().hub().round();
+    crate::catching_up::connect_again(&mut ui);
+    ui.wait("the new connection to catch up", |ui| {
+        ui.view().hub().round() != before && matches!(ui.view().linking(), desktop::app::Linking::Ready)
+    });
+    click_only_attachment(&mut ui);
+    ui.wait("the new hub to be asked", |_| hub.asked().count("attachment_locate") == 2);
 }
 
 /// The kit doesn't expose the card to tests. It's the only thing in this prompt.

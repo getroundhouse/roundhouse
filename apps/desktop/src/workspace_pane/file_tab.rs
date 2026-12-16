@@ -88,7 +88,8 @@ impl WorkspacePane {
                 }
                 Err(e) => {
                     if e.is_unsupported() && pane.linked.round() == round {
-                        pane.set_attachment_links(false, cx);
+                        pane.attachment_links_unsupported = Some(round);
+                        pane.refresh_chat_file_links(cx);
                     }
                     return cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {name}"), &e)));
                 }

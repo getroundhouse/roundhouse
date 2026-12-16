@@ -163,7 +163,7 @@ impl WorkspacePane {
 
     fn chat_file_links(&self, chat: &SessionId, cx: &Context<Self>) -> transcript::FileLinks {
         let links = Self::file_links(cx);
-        if !self.attachment_links {
+        if self.attachment_links_unsupported.is_some() {
             return links;
         }
         let (pane, session_id) = (cx.weak_entity(), chat.clone());
@@ -172,11 +172,7 @@ impl WorkspacePane {
         })
     }
 
-    pub(super) fn set_attachment_links(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if self.attachment_links == enabled {
-            return;
-        }
-        self.attachment_links = enabled;
+    pub(super) fn refresh_chat_file_links(&self, cx: &mut Context<Self>) {
         for (id, chat) in &self.chats {
             if let Some((view, _)) = &chat.transcript {
                 let links = self.chat_file_links(id, cx);
