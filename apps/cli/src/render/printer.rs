@@ -2,10 +2,8 @@ use std::collections::HashMap;
 use std::io::Write;
 
 use client_core::calls::{Recorded, Returned, first_line};
-use client_core::follows::Subject;
 use client_core::records::Snapshot;
 use client_core::tool_servers::ToolServerNames;
-use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::asking::Question;
 use protocol::capability::turns::{GoalAction, OwnTurn};
@@ -13,7 +11,6 @@ use protocol::event::{
     AgentTask, CompactionOutcome, ContentBlock, Denied, EventBody, SessionEvent, TaskOutcome, TurnOutcome,
 };
 use protocol::model::{ApprovalId, MessageId, Seq, SessionId, SubagentId, TaskId, ToolUseId};
-use protocol::prompt::PromptFrom;
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
 
 use super::turns::{named, own_turn, request_failed};
@@ -64,10 +61,6 @@ impl Printer {
         }
     }
 
-    pub(super) fn prompt(&mut self, seq: Seq, from: &PromptFrom, text: &str, attachments: &[Attachment]) {
-        self.line(seq, &prompted(&self.records, from, text, attachments));
-    }
-
     pub(super) fn ready(&mut self, seq: Seq, model: Option<&str>, mode: Option<ApprovalMode>, cwd: Option<&str>) {
         let mode = mode.map_or("?", crate::modes::mode_name);
         let (model, cwd) = (model.unwrap_or("?"), cwd.unwrap_or("?"));
@@ -101,6 +94,11 @@ impl Printer {
                 // Whatever was still streaming, such as when the turn was cancelled, won't finish.
                 self.printed.clear();
                 self.turn_ended(event.seq, *outcome, *duration_ms, *cost_usd, errors);
+            }
+            EventBody::QuestionAsked { questions, .. } => {
+                for line in super::questions::in_chat(questions) {
+                    self.line(event.seq, &line);
+                }
             }
             EventBody::ApprovalRequested { .. } => self.approval_requested(event),
             EventBody::ApprovalResolved { .. } => self.approval_resolved(event),
@@ -377,22 +375,4 @@ pub(super) fn how_it_ended(outcome: TaskOutcome) -> &'static str {
         TaskOutcome::Stopped => "stopped",
         TaskOutcome::Unknown => "ended",
     }
-}
-
-pub(super) fn prompted(records: &Snapshot, from: &PromptFrom, text: &str, attachments: &[Attachment]) -> String {
-    let names: Vec<&str> = attachments.iter().map(|a| a.name.as_str()).collect();
-    let carried = if names.is_empty() { String::new() } else { format!(" [attached: {}]", names.join(", ")) };
-    let chat = |id: &SessionId| format!("chat {}", Subject::Chat(id.clone()).with_link(records));
-    let who = match from {
-        PromptFrom::Person => "you".to_string(),
-        PromptFrom::ProposalResponse { by: Some(id), .. } => format!("hub, with a response from {}", chat(id)),
-        PromptFrom::ProposalResponse { by: None, .. } => "hub, with your response".to_string(),
-        // In the app's words, which name what happened, rather than in what the hub told the agent.
-        PromptFrom::Follow { news, .. } if let Some(words) = client_core::follows::words(news) => {
-            return format!("hub: {}{carried}", words.with_link(records));
-        }
-        PromptFrom::Session { session } => chat(session),
-        PromptFrom::Follow { .. } | PromptFrom::Unknown => "hub".to_string(),
-    };
-    format!("{who}: {text}{carried}")
 }

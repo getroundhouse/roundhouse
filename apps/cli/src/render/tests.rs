@@ -260,10 +260,46 @@ fn a_failed_request_that_repeats_the_one_before_says_how_many_times_in_a_row() {
 }
 
 #[test]
+fn chat_questions_show_context_and_direct_the_person_to_the_app_once_per_card() {
+    use protocol::model::ChatQuestion;
+
+    let color = ChatQuestion {
+        question: fixtures::question("Which color?", &["Red", "Blue"], false),
+        context: Some("This sets the background.".into()),
+    };
+    let note = ChatQuestion { question: fixtures::question("What should the label say?", &[], false), context: None };
+    assert_eq!(
+        super::questions::in_chat(&[color, note]),
+        [
+            "QUESTION: Which color?",
+            "  This sets the background.",
+            "  1. Red",
+            "  2. Blue",
+            "QUESTION: What should the label say?",
+            "  Answer in the app.",
+        ]
+    );
+}
+
+#[test]
 fn a_prompt_says_whether_the_person_wrote_it_another_chats_agent_did_or_the_hub_did() {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::model::{Place, QuestionReply};
+
+    let reply = |by| PromptFrom::QuestionReply {
+        question_id: "q".into(),
+        asked: Seq::FIRST,
+        asked_at: Place::new(1),
+        reply: Box::new(QuestionReply { by, answers: vec![QuestionAnswer::default()] }),
+    };
     let answer = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
 
     assert_eq!(prompted(&Snapshot::default(), &PromptFrom::Person, "Fix it", &[]), "you: Fix it");
+    assert_eq!(prompted(&Snapshot::default(), &reply(None), "Skipped", &[]), "hub, with your response: Skipped");
+    assert_eq!(
+        prompted(&Snapshot::default(), &reply(Some("s-split".into())), "Skipped", &[]),
+        "hub, with a response from chat roundhouse://chat/s-split: Skipped"
+    );
     assert_eq!(prompted(&Snapshot::default(), &answer, "I chose B", &[]), "hub, with your response: I chose B");
     assert_eq!(
         prompted(&Snapshot::default(), &PromptFrom::Unknown, "Go on", &[]),
