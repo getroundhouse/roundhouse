@@ -69,8 +69,8 @@ impl QuestionCard {
             title: question.text.clone().into(),
             icon: Lucide::MessageCircleQuestionMark,
             body,
-            response: if let Some(away) = self.away.clone() {
-                Response::Pinned(actions, Box::new(move |side| away.set(side)))
+            response: if let Some(drawn) = self.drawn.clone() {
+                Response::Pinned(actions, Box::new(move |shown| drawn.set(Some(shown))))
             } else {
                 Response::Waiting(actions)
             },

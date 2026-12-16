@@ -11,7 +11,7 @@ use protocol::model::MessageId;
 
 use super::heading::{Controls, detail};
 use super::{Action, Bar, Indicator, Usage};
-use crate::{CardLocation, CardReview, Response, TranscriptCard};
+use crate::{CardLocation, CardReview, CardVisibility, Response, TranscriptCard};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Blocked {
@@ -21,7 +21,7 @@ pub struct Blocked {
 }
 
 enum Place {
-    InChat(Box<dyn FnOnce(Option<CardLocation>)>),
+    InChat(Box<dyn FnOnce(CardVisibility)>),
     AboveComposer,
 }
 
@@ -91,7 +91,12 @@ impl Blocked {
         window: &Window,
         cx: &App,
     ) -> look::Card {
-        self.full(&Controls::new(press, self.waiting, window), Place::InChat(Box::new(report)), window, cx)
+        self.full(
+            &Controls::new(press, self.waiting, window),
+            Place::InChat(Box::new(move |shown| report(shown.actions_away))),
+            window,
+            cx,
+        )
     }
 
     fn full(&self, controls: &Controls, place: Place, window: &Window, cx: &App) -> look::Card {

@@ -72,7 +72,7 @@ impl Render for Transcript {
             if let Some(goal) = &goal {
                 goal.after_draw(&list, cx);
             }
-            model.borrow().questions.after_draw(&list, cx);
+            model.borrow().questions.after_draw(&list, recorded, cx);
         });
         with_step_keys(self.selection.with_keys(chat), cx)
     }
