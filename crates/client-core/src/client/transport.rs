@@ -35,6 +35,12 @@ pub trait Ends: Send + Sync {
         None
     }
 
+    /// The key this client dialed as, which the hub admitted it by, and so the device it's on. A transport that dials
+    /// by no key has none, and its client is on no device.
+    fn client_key(&self) -> Option<String> {
+        None
+    }
+
     fn network(&self) -> Option<crate::diagnostics::Network> {
         None
     }
@@ -91,6 +97,10 @@ pub(super) struct Closer(Box<dyn Ends>);
 impl Closer {
     pub(super) fn hub_key(&self) -> Option<String> {
         self.0.hub_key()
+    }
+
+    pub(super) fn client_key(&self) -> Option<String> {
+        self.0.client_key()
     }
 
     pub(crate) fn network(&self) -> Option<crate::diagnostics::Network> {

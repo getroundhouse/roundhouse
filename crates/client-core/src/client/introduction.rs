@@ -6,22 +6,24 @@ use protocol::versions::Versions;
 
 use super::{Connection, Result};
 
-/// What a client says of itself in its hello. The command line and tests give only a name, which says no device.
+/// What a client says of itself in its hello: its name, and the name of the device it's on, such as the computer's.
+/// The device is the key the client dialed as, which the hub admitted it by, so the hello names it by that key and
+/// only says what it's called. The command line gives only its own name, which says no device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Introduction {
     pub client: String,
-    pub device: Option<ClientDevice>,
+    pub device_name: Option<String>,
 }
 
 impl Introduction {
-    pub fn on(client: impl Into<String>, device: ClientDevice) -> Self {
-        Self { client: client.into(), device: Some(device) }
+    pub fn on(client: impl Into<String>, device_name: impl Into<String>) -> Self {
+        Self { client: client.into(), device_name: Some(device_name.into()) }
     }
 }
 
 impl From<&str> for Introduction {
     fn from(client: &str) -> Self {
-        Self { client: client.to_string(), device: None }
+        Self { client: client.to_string(), device_name: None }
     }
 }
 
@@ -35,10 +37,10 @@ impl Connection {
     /// Says hello as [`Connection::hello`] does, giving up on the connection if the hub's reply hasn't come by
     /// `deadline`.
     pub fn hello_until(&self, introduction: Introduction, deadline: Option<Instant>) -> Result<()> {
-        let Introduction { client, device } = introduction;
+        let Introduction { client, device_name } = introduction;
+        let device = self.closer.client_key().zip(device_name).map(|(key, name)| ClientDevice { id: key.into(), name });
         // Remembered as the device this connection is on, which the hub's records of a conversation name, so what
-        // follows them knows which records are this device's. Over iroh the hub takes it to be the device its key
-        // proves, which the client names by that key in its hello.
+        // follows them knows which records are this device's.
         if let Some(device) = &device {
             let _ = self.inner.device.set(device.id.clone());
         }

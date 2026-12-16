@@ -32,7 +32,6 @@ mod settings;
 pub(crate) mod share_hub;
 mod shortcuts;
 mod stopped_hub;
-mod this_device;
 mod this_hub;
 mod title_bar;
 mod updating_hub;

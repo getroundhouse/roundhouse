@@ -56,7 +56,7 @@ pub use client::{
     restart_hub, stop_hub_by, stop_hub_if_idle, stop_hub_if_still_by,
 };
 #[cfg(any(test, feature = "testing"))]
-pub use client::{Open, PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe};
+pub use client::{Open, PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};
 pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, NotReadBack, ReadBack};
 #[cfg(any(test, feature = "testing"))]
 pub use hub::LinkHeld;

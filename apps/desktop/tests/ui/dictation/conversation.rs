@@ -18,7 +18,7 @@ use super::support::{
     use_model,
 };
 use crate::support::made_up_model::{made_up, put};
-use crate::support::{Ui, direct_source, one_chat, open_on_the_chat};
+use crate::support::{Ui, direct_source_as, one_chat, open_on_the_chat};
 
 pub(super) fn in_conversation_mode(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, FakeEngine, Asked) {
     in_conversation_mode_with(cx, &[], Vec::new())
@@ -345,8 +345,7 @@ fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: 
         |req| matches!(req, protocol::client::ClientRequest::SessionConversationEnd(_)),
         protocol::client::ApiError::new(protocol::client::ErrorCode::Unsupported, "not supported"),
     );
-    let (_dir, source) = direct_source(&hub);
-    std::fs::write(source.paths.data_dir.join("device-id"), this_mac.id.to_string()).unwrap();
+    let (_dir, source) = direct_source_as(&hub, this_mac.id.as_str());
     let mut ui = Ui::open_on_source(cx, source);
     ui.wait("the bar, since the conversation is on this Mac", |ui| ui.has(CONVERSATION_BAR));
     ui.wait("the conversation to be here", here);

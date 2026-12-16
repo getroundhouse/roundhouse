@@ -15,7 +15,7 @@ use protocol::client::{
 };
 use protocol::frame;
 
-use crate::{Connection, Introduction, PipeClose, PipeEnd, PipeWriter, pipe as client_pipe};
+use crate::{Connection, Introduction, PipeClose, PipeEnd, PipeWriter, pipe as client_pipe, pipe_dialed_as};
 #[cfg(unix)]
 use crate::{Ends, Transport};
 
@@ -33,6 +33,8 @@ pub struct StandIn {
     hello: ReplyOutcome,
     #[cfg(unix)]
     every_connection: bool,
+    /// The key a connection over a pipe is taken to have dialed as, which is the device it's on.
+    dialed_as: Option<String>,
 }
 
 impl Default for StandIn {
@@ -58,7 +60,14 @@ impl StandIn {
             hello: ReplyOutcome::Response(hello),
             #[cfg(unix)]
             every_connection: false,
+            dialed_as: None,
         }
+    }
+
+    /// Takes a connection over a pipe to have dialed as `key`, so it's on the device `key` names.
+    #[must_use]
+    pub fn dialed_as(self, key: &str) -> Self {
+        Self { dialed_as: Some(key.to_string()), ..self }
     }
 
     /// Serves every connection, rather than only the first. What it's told to do with a request is done for one
@@ -76,7 +85,10 @@ impl StandIn {
         introduction: impl Into<Introduction>,
         does: impl FnMut(ClientRequest) -> Does + Send + 'static,
     ) -> crate::Result<(Connection, flume::Receiver<ClientRequest>)> {
-        let (transport, server_end) = client_pipe();
+        let (transport, server_end) = match &self.dialed_as {
+            Some(key) => pipe_dialed_as(key),
+            None => client_pipe(),
+        };
         let (asked, heard) = flume::unbounded();
         let hub = Arc::new(Hub { hello: self.hello, does: Mutex::new(Box::new(does)), asked });
         std::thread::spawn(move || hub.serve_pipe(server_end));
@@ -157,8 +169,14 @@ pub fn connect(socket: &Path, does: impl FnMut(ClientRequest) -> Does + Send + '
 /// If nothing listens there.
 #[cfg(unix)]
 pub fn open_at(socket: &Path) -> crate::Result<Connection> {
+    opened(socket, None)
+}
+
+#[cfg(unix)]
+fn opened(socket: &Path, key: Option<&str>) -> crate::Result<Connection> {
     let stream = UnixStream::connect(socket)?;
-    Connection::over(Transport::new(stream.try_clone()?, stream.try_clone()?, Stream(stream)))
+    let ends = Stream { stream: stream.try_clone()?, key: key.map(str::to_string) };
+    Connection::over(Transport::new(stream.try_clone()?, stream, ends))
 }
 
 /// Says hello on a connection [`open_at`] makes.
@@ -173,14 +191,33 @@ pub fn connect_at(socket: &Path, introduction: impl Into<Introduction>) -> crate
     Ok(connection)
 }
 
-/// Shut down to end the connection, as a hub's going does.
+/// Says hello as [`connect_at`] does, on a connection taken to have dialed as `key`, so it's on the device `key` names.
+///
+/// # Errors
+///
+/// If nothing listens there, or it refuses the hello.
 #[cfg(unix)]
-struct Stream(UnixStream);
+pub fn connect_as(socket: &Path, key: &str, introduction: impl Into<Introduction>) -> crate::Result<Connection> {
+    let connection = opened(socket, Some(key))?;
+    connection.hello(introduction.into())?;
+    Ok(connection)
+}
+
+/// Shut down to end the connection, as a hub's going does. `key` is what the client is taken to have dialed as.
+#[cfg(unix)]
+struct Stream {
+    stream: UnixStream,
+    key: Option<String>,
+}
 
 #[cfg(unix)]
 impl Ends for Stream {
     fn end(&self) {
-        let _ = self.0.shutdown(std::net::Shutdown::Both);
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+    }
+
+    fn client_key(&self) -> Option<String> {
+        self.key.clone()
     }
 
     fn on_this_machine(&self) -> bool {

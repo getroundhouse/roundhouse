@@ -17,12 +17,13 @@ struct Served {
 }
 
 impl Connections {
-    pub(crate) fn open(&self) -> client_core::Result<(Transport, AsyncPipeReader, AsyncPipeWriter)> {
+    /// A connection whose client dialed as `key`.
+    pub(crate) fn open(&self, key: &str) -> client_core::Result<(Transport, AsyncPipeReader, AsyncPipeWriter)> {
         let mut served = self.0.lock();
         if served.gone {
             return Err(ClientError::Disconnected);
         }
-        let (transport, read, write, end) = closable_pipe();
+        let (transport, read, write, end) = closable_pipe(key);
         served.ends.push(end);
         Ok((transport, read, write))
     }

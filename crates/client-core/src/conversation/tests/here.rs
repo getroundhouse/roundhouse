@@ -36,11 +36,12 @@ fn ends(typing: Session) -> Does {
 /// Where the hub answers each end with what `does` makes of the chat's record with the mode ended.
 fn here_where_ending_does(does: impl Fn(Session) -> Does + Send + 'static) -> Here {
     let this = ClientDevice { id: "mac".into(), name: "Mac".into() };
-    let chat = Session { interaction: Interaction::Conversation { device: Box::new(this.clone()) }, ..session("s") };
+    let chat = Session { interaction: Interaction::Conversation { device: Box::new(this) }, ..session("s") };
     let (tell, ended) = flume::unbounded();
     let typing = Session { interaction: Interaction::Typing, ..chat.clone() };
     let (connection, _) = StandIn::default()
-        .connect_pipe(Introduction::on("desktop", this), move |request| {
+        .dialed_as("mac")
+        .connect_pipe(Introduction::on("desktop", "Mac"), move |request| {
             if !matches!(request, ClientRequest::SessionConversationEnd(_)) {
                 return Does::Nothing;
             }

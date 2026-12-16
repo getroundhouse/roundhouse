@@ -7,15 +7,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{Ends, Transport};
 
-/// Creates a connected in-memory pair of `(client_transport, server_end)`.
+/// Creates a connected in-memory pair of `(client_transport, server_end)`, whose client dialed by no key.
 pub fn pipe() -> (Transport, PipeEnd) {
+    piped(None)
+}
+
+/// Creates a pair as [`pipe`] does, whose client is taken to have dialed as `key`, so it's on the device `key` names.
+pub fn pipe_dialed_as(key: &str) -> (Transport, PipeEnd) {
+    piped(Some(key.into()))
+}
+
+fn piped(key: Option<Arc<str>>) -> (Transport, PipeEnd) {
     let (c2s_tx, c2s_rx) = flume::unbounded();
     let (s2c_tx, s2c_rx) = flume::unbounded();
     let closed = Arc::new(AtomicBool::new(false));
 
     let client_read = PipeReader::new(s2c_rx, Arc::clone(&closed));
     let client_write = PipeWriter::new(c2s_tx.clone(), Arc::clone(&closed));
-    let ends = PipeClose { closed: Arc::clone(&closed), c2s_wake: c2s_tx.clone(), s2c_wake: s2c_tx.clone() };
+    let ends = PipeClose { closed: Arc::clone(&closed), c2s_wake: c2s_tx.clone(), s2c_wake: s2c_tx.clone(), key };
     let transport = Transport::new(client_read, client_write, ends.clone());
 
     let server = PipeEnd { rx: c2s_rx, tx: s2c_tx, closed, closer: ends };
@@ -55,6 +64,7 @@ pub struct PipeClose {
     closed: Arc<AtomicBool>,
     c2s_wake: flume::Sender<Vec<u8>>,
     s2c_wake: flume::Sender<Vec<u8>>,
+    key: Option<Arc<str>>,
 }
 
 impl PipeClose {
@@ -68,6 +78,10 @@ impl PipeClose {
 impl Ends for PipeClose {
     fn end(&self) {
         self.close();
+    }
+
+    fn client_key(&self) -> Option<String> {
+        self.key.as_deref().map(str::to_string)
     }
 
     fn on_this_machine(&self) -> bool {

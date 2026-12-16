@@ -147,17 +147,25 @@ fn a_write_that_fails_ends_the_connection() {
     assert!(client.is_disconnected());
 }
 
+/// The device is the key the client dialed as, and the hello only says what it's called. A client that names no device,
+/// or dialed by no key, is on none.
 #[test]
-fn a_connection_knows_the_device_its_hello_named() {
+fn a_connection_is_on_the_device_its_key_names() {
     let dir = tempfile::tempdir().unwrap();
-    let (on, off) = (dir.path().join("on.sock"), dir.path().join("off.sock"));
-    stand_in_hub::listen(&on, |_| Does::Nothing);
-    stand_in_hub::listen(&off, |_| Does::Nothing);
-    let device = protocol::model::ClientDevice { id: "mac".into(), name: "Mac Studio".into() };
+    let [on, unnamed, keyless] = ["on", "unnamed", "keyless"].map(|name| dir.path().join(format!("{name}.sock")));
+    let heard = stand_in_hub::listen(&on, |_| Does::Nothing);
+    stand_in_hub::listen(&unnamed, |_| Does::Nothing);
+    stand_in_hub::listen(&keyless, |_| Does::Nothing);
 
-    let client = stand_in_hub::connect_at(&on, Introduction::on("desktop", device)).unwrap();
-    assert_eq!(client.device().map(protocol::model::DeviceId::as_str), Some("mac"));
-    assert_eq!(stand_in_hub::connect_at(&off, "cli").unwrap().device(), None);
+    let client = stand_in_hub::connect_as(&on, "the-key", Introduction::on("desktop", "Mac Studio")).unwrap();
+    assert_eq!(client.device().map(protocol::model::DeviceId::as_str), Some("the-key"));
+    let Ok(ClientRequest::Hello(hello)) = heard.recv() else { panic!("the hello wasn't heard first") };
+    let said = protocol::model::ClientDevice { id: "the-key".into(), name: "Mac Studio".into() };
+    assert_eq!(hello.device, Some(said));
+
+    assert_eq!(stand_in_hub::connect_as(&unnamed, "the-key", "cli").unwrap().device(), None);
+    let without_a_key = stand_in_hub::connect_at(&keyless, Introduction::on("desktop", "Mac Studio")).unwrap();
+    assert_eq!(without_a_key.device(), None);
 }
 
 #[test]
