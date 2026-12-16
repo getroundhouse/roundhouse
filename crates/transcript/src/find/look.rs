@@ -8,8 +8,10 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::{ElementId, HighlightStyle, Hsla};
+#[cfg(test)]
 use protocol::find::Needle;
 
+use super::Pattern;
 use crate::item_key::ItemKey;
 use crate::reveal::Reveal;
 use crate::texts::Leaf;
@@ -140,7 +142,7 @@ pub(crate) struct Spot {
 /// it was then.
 #[derive(Default)]
 pub(crate) struct FindLook {
-    needle: Option<Needle>,
+    needle: Option<Box<dyn Pattern>>,
     here: Option<Spot>,
     /// A palette jump marks only the chosen text. Find in chat marks every matching text.
     pub(crate) only_here: bool,
@@ -160,8 +162,14 @@ struct MatchColors {
 type Seen = HashMap<TextId, (usize, Rc<[Range<usize>]>)>;
 
 impl FindLook {
-    pub(crate) fn new(needle: Option<Needle>, here: Option<Spot>, reveal: Reveal, colors: &look::Colors) -> Self {
+    pub(crate) fn new(
+        needle: Option<impl Pattern + 'static>,
+        here: Option<Spot>,
+        reveal: Reveal,
+        colors: &look::Colors,
+    ) -> Self {
         let colors = MatchColors { found: colors.found(), here: colors.found_here() };
+        let needle = needle.map(|p| Box::new(p) as Box<dyn Pattern>);
         Self { needle, here, only_here: false, found: RefCell::default(), reveal, colors }
     }
 
@@ -188,7 +196,7 @@ impl FindLook {
             return Marks::default();
         }
         let text = text();
-        self.marks_found(id, text.len(), |needle| needle.ranges(&text).collect())
+        self.marks_found(id, text.len(), |needle| needle.highlights(&text).into())
     }
 
     /// No match runs from one leaf into the next. They're counted as one text, as find counts them, each leaf a line
@@ -204,7 +212,7 @@ impl FindLook {
         let all = self.marks_found(id, len, |needle| {
             (leaves.iter().zip(&starts))
                 .flat_map(|(leaf, start)| {
-                    leaf.found(|said| needle.ranges(said).collect())
+                    leaf.found(|said| needle.highlights(said))
                         .into_iter()
                         .map(move |at| at.start + start..at.end + start)
                 })
@@ -214,13 +222,13 @@ impl FindLook {
     }
 
     /// Worked out once for each length it's drawn at.
-    fn marks_found(&self, id: &TextId, len: usize, find: impl FnOnce(&Needle) -> Rc<[Range<usize>]>) -> Marks {
+    fn marks_found(&self, id: &TextId, len: usize, find: impl FnOnce(&dyn Pattern) -> Rc<[Range<usize>]>) -> Marks {
         let Some(needle) = &self.needle else { return Marks::default() };
         let mut found = self.found.borrow_mut();
         let ranges = match found.get(id) {
             Some((was, ranges)) if *was == len => ranges.clone(),
             Some(_) | None => {
-                let ranges = find(needle);
+                let ranges = find(needle.as_ref());
                 found.insert(id.clone(), (len, ranges.clone()));
                 ranges
             }

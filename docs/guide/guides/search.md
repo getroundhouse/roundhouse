@@ -26,7 +26,11 @@ To work there again, choose **Restore workspace** where the composer usually sit
 
 The **Search transcripts** row stays visible below the results. Choose it or press `Cmd-Enter` to search for the words you already typed, keeping the project and archive filters. If nothing else matches, the palette selects that row so you can press Enter. To start in transcript search, use `Cmd-Shift-K` or choose Search in the sidebar.
 
-Search looks for the text you typed, ignoring case, in prompts, proposal responses and final replies. It includes closed chats. Each workspace has one row. The age under the match count tells you how long ago someone sent the newest matching message.
+Search looks in prompts, proposal responses and final replies, including closed chats. Type words in any order. They must all appear in the same message. When you type several words, those with one to three letters must match whole words. For example, `MCP hub` finds “MCP on the hub” and “the hub’s MCP tools”. It skips “MCP on GitHub”. A single word can match part of a longer word.
+
+Search ignores case and tries your spelling first. If fewer than three workspaces match within your project and archive filters, search also checks for typos. For example, `MPC hub` can find “MCP hub” and `workspce` can find “workspace”. Put the whole query in double quotes, as in `"MCP hub"`, to require that spelling, spacing and word order.
+
+Each workspace has one row, with active workspaces first. Within each set, search favors the exact phrase, then whole words close together, then partial words and spelling corrections. The preview starts at the best match. The age under the count tells you when someone sent the newest match.
 
 Click a row to preview the exchange around a match. Use the arrows in the preview or `Cmd-G` and `Cmd-Shift-G` to move between matching messages in that workspace. The age and local time beside the author follow the highlighted message.
 

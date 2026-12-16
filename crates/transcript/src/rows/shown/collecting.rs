@@ -31,7 +31,7 @@ pub(crate) fn of_row(log: &SessionLog, m: &Model, needle: &Needle, ix: usize) ->
 }
 
 /// The palette can also point to a recorded prompt still waiting at the end of the chat.
-pub(crate) fn in_message(log: &SessionLog, m: &Model, needle: &Needle, event: &SessionEvent) -> Vec<Found> {
+pub(crate) fn in_message(log: &SessionLog, m: &Model, needle: &dyn find::Pattern, event: &SessionEvent) -> Vec<Found> {
     let mut gather = Gather { needle, found: Vec::new(), opens: Vec::new() };
     let around = Around::read_as(log, m, event.seq, &event.body, Opening::All);
     of_event(event, &around, &mut gather);
@@ -77,14 +77,14 @@ pub(crate) fn count(log: &SessionLog, needle: &str, ix: usize) -> usize {
 }
 
 pub(in crate::rows) struct Gather<'n> {
-    pub(super) needle: &'n Needle,
+    pub(super) needle: &'n dyn find::Pattern,
     pub(super) found: Vec<Found>,
     pub(super) opens: Vec<(ItemKey, Fold)>,
 }
 
 impl Gather<'_> {
     pub(in crate::rows) fn plain(&mut self, key: &ItemKey, part: Part, text: &str) {
-        self.add(key, part, self.needle.ranges(text).count());
+        self.add(key, part, self.needle.count(text));
     }
 
     /// Recorded Markdown, if what it renders has matches, as `super::super::written` draws it.

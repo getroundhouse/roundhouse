@@ -165,8 +165,8 @@ fn dropping_an_answer_restores_it_once_and_an_old_delivery_cannot_replace_a_retr
 
 #[test]
 fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
-    use protocol::client::log::TranscriptPreview;
-    use protocol::find::Needle;
+    use protocol::client::log::{TranscriptPreview, TranscriptScope};
+    use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
     use protocol::fixtures::events;
 
     let dir = tempfile::tempdir().unwrap();
@@ -177,12 +177,18 @@ fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
     assert_eq!((open.seq, open.place), (Seq::new(2), Place::new(1)));
     store.seed_events(&id, &vec![(3, events::text("b", "Other work")); 600]).unwrap();
     let prompt = send(&store, &open, "first");
-    let preview = TranscriptPreview { workspace: "w".into(), query: "main".into(), offset: 0, newest_ms: i64::MAX };
-    let needle = Needle::new("main").unwrap();
+    let preview = TranscriptPreview {
+        mode: TranscriptMode::AllowTypos,
+        workspace: "w".into(),
+        query: "main".into(),
+        offset: 0,
+        newest_ms: i64::MAX,
+    };
+    let needle = TranscriptQuery::new("main").unwrap();
     let hit = || store.transcript_preview(&preview, &needle).unwrap().exchange;
     let exchange = hit().unwrap();
     assert_eq!((exchange.seq, exchange.place), (open.seq, open.place));
-    assert_eq!(store.transcript_groups(&needle).unwrap().groups[0].count, 1);
+    assert_eq!(store.transcript_groups(&needle, &TranscriptScope::default()).unwrap().groups[0].count, 1);
     store.append(&id, None, &EventBody::PromptDropped { prompt }, None, None, None).unwrap();
     assert!(hit().is_none());
     store.append(&id, None, &EventBody::PromptTaken { prompt }, None, None, None).unwrap();

@@ -19,3 +19,5 @@ mod tests;
 
 mod search;
 pub use search::{Found, MARKS, Needle, NeedleError};
+
+pub mod transcript;

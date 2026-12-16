@@ -22,6 +22,30 @@ pub enum WorkspaceStatus {
     Unknown,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum ArchiveFilter {
+    Hide,
+    #[default]
+    Show,
+    Only,
+}
+
+impl ArchiveFilter {
+    pub const ALL: [ArchiveFilter; 3] = [ArchiveFilter::Show, ArchiveFilter::Hide, ArchiveFilter::Only];
+
+    /// One still being made isn't listed, since there's nothing to open yet. One being archived is listed as it was
+    /// until it's gone, and one being restored until it's back.
+    pub fn lists(self, status: WorkspaceStatus) -> bool {
+        use ArchiveFilter::{Hide, Only, Show};
+        use WorkspaceStatus::{Archived, Archiving, Creating, Ready, Restoring, Unknown};
+        match (self, status) {
+            (Hide | Show, Ready | Archiving) | (Show | Only, Archived | Restoring) => true,
+            (_, Creating | Unknown) | (Hide, Archived | Restoring) | (Only, Ready | Archiving) => false,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Workspace {
     pub id: WorkspaceId,

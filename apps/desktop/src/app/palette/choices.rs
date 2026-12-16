@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 
-use protocol::model::{Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ArchiveFilter, Workspace, WorkspaceId};
 
 use super::Palette;
 use super::commands::Group;
@@ -15,7 +15,7 @@ pub(super) enum Choice {
 }
 
 pub(super) fn archived(w: &Workspace) -> bool {
-    matches!(w.status, WorkspaceStatus::Archived | WorkspaceStatus::Restoring)
+    ArchiveFilter::Only.lists(w.status)
 }
 
 impl Palette {

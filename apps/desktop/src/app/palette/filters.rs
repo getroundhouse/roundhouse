@@ -5,7 +5,7 @@ use look::{ButtonKind, ControlSize, Space};
 use protocol::model::ProjectId;
 
 use super::{Palette, Search};
-use crate::home::ArchiveFilter;
+use crate::home::{ArchiveFilter, archive_label};
 
 #[derive(Clone)]
 enum Filter {
@@ -29,11 +29,11 @@ impl Palette {
             });
         let current = self.archive;
         let this = cx.weak_entity();
-        let archive = look::button("palette-archive", ButtonKind::Quiet, ControlSize::Small, current.label())
+        let archive = look::button("palette-archive", ButtonKind::Quiet, ControlSize::Small, archive_label(current))
             .icon(Lucide::Archive)
             .menu(Anchor::TopRight, move |menu, _, _| {
                 ArchiveFilter::ALL.into_iter().fold(menu, |menu, scope| {
-                    menu.row(item(&this, scope.label(), scope == current, Filter::Archive(scope)))
+                    menu.row(item(&this, archive_label(scope), scope == current, Filter::Archive(scope)))
                 })
             });
         h_flex().flex_none().gap(Space::XSmall).child(project).child(archive)
@@ -44,9 +44,10 @@ impl Palette {
             Filter::Project(id) => self.project.clone_from(id),
             Filter::Archive(scope) => self.archive = *scope,
         }
-        let keep = self.rows.get(self.at).cloned();
+        let mut keep = self.rows.get(self.at).cloned();
         if let Some(search) = &mut self.search {
-            *search = Search { groups: search.groups.take(), ..Search::default() };
+            // The list stays empty until the hub replies, even if another filter changes first.
+            *search = Search { keep: keep.take().or_else(|| search.keep.take()), ..Search::default() };
         }
         self.rebuild(keep.as_ref(), cx);
         self.field.update(cx, |input, cx| input.focus(window, cx));

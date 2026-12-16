@@ -1,17 +1,19 @@
 use std::cmp::Reverse;
-use std::collections::HashMap;
 
 use client_core::ClientError;
 use gpui_kit::Context;
-use protocol::client::log::{Exchange, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptSearch};
+use protocol::client::log::{
+    Exchange, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope, TranscriptSearch,
+};
 use protocol::find::Needle;
-use protocol::model::WorkspaceId;
+use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
 
 use super::{Choice, Palette, choices};
 
 #[derive(Default)]
 pub(super) struct Search {
-    pub groups: Option<HashMap<WorkspaceId, TranscriptGroup>>,
+    pub matches: Option<Matches>,
+    pub keep: Option<Choice>,
     pub error: Option<String>,
     pub offset: u64,
     pub exchange: Option<Exchange>,
@@ -29,23 +31,22 @@ enum Answer {
     Preview(Option<Exchange>),
 }
 
-impl Palette {
-    pub(super) fn grouped(&self, search: &Search) -> Vec<Choice> {
-        let Some(groups) = &search.groups else { return Vec::new() };
-        let mut matching: Vec<_> = self
-            .records
-            .workspaces()
-            .iter()
-            .filter(|w| self.accepts(w))
-            .filter_map(|w| Some((choices::archived(w), Reverse(groups.get(&w.id)?.newest_ms), w.id.clone())))
-            .collect();
-        matching.sort();
-        matching.into_iter().map(|(_, _, id)| Choice::Workspace(id)).collect()
-    }
+pub(super) struct Matches {
+    pub query: TranscriptQuery,
+    mode: TranscriptMode,
+    groups: Vec<TranscriptGroup>,
+}
 
+impl Search {
+    pub(super) fn rows(&self) -> Vec<Choice> {
+        let Some(found) = &self.matches else { return Vec::new() };
+        found.groups.iter().map(|g| Choice::Workspace(g.workspace.clone())).collect()
+    }
+}
+
+impl Palette {
     pub(super) fn group(&self, index: usize) -> Option<&TranscriptGroup> {
-        let Choice::Workspace(id) = self.rows.get(index)? else { return None };
-        self.search.as_ref()?.groups.as_ref()?.get(id)
+        self.search.as_ref()?.matches.as_ref()?.groups.get(index)
     }
 
     pub(super) fn preview(&mut self, offset: u64, cx: &mut Context<Self>) {
@@ -53,7 +54,7 @@ impl Palette {
             search.offset = offset;
             search.exchange = None;
             search.open_when_ready = false;
-            if search.groups.is_some() {
+            if search.matches.is_some() {
                 search.error = None;
             }
             self.request(cx);
@@ -80,11 +81,13 @@ impl Palette {
         if search.error.is_some() || query.is_empty() || search.exchange.is_some() {
             return None;
         }
-        if search.groups.is_none() {
-            return Some(Ask::Groups(TranscriptSearch { query: query.to_owned() }));
-        }
+        let Some(found) = &search.matches else {
+            let scope = TranscriptScope { project_id: self.project.clone(), archive: self.archive };
+            return Some(Ask::Groups(TranscriptSearch { query: query.to_owned(), scope: Some(scope) }));
+        };
         let group = self.group(self.at)?;
         Some(Ask::Preview(TranscriptPreview {
+            mode: found.mode,
             query: query.to_owned(),
             workspace: group.workspace.clone(),
             newest_ms: group.newest_ms,
@@ -122,12 +125,27 @@ impl Palette {
         .detach();
     }
 
-    fn received(&mut self, answer: Result<Answer, String>, cx: &mut Context<Self>) {
+    fn received(&mut self, mut answer: Result<Answer, String>, cx: &mut Context<Self>) {
+        // Goes at client protocol 7. Older hubs return unfiltered groups in workspace ID order.
+        if let Ok(Answer::Groups(TranscriptGroups { mode: TranscriptMode::Literal, groups })) = &mut answer {
+            groups.retain(|g| self.records.workspace(&g.workspace).is_some_and(|w| self.accepts(w)));
+            groups.sort_by_key(|g| {
+                (self.records.workspace(&g.workspace).is_some_and(choices::archived), Reverse(g.newest_ms))
+            });
+        }
         let Some(search) = &mut self.search else { return };
         match answer {
-            Ok(Answer::Groups(reply)) => {
-                search.groups = Some(reply.groups.into_iter().map(|g| (g.workspace.clone(), g)).collect());
-                self.rebuild(None, cx);
+            Ok(Answer::Groups(TranscriptGroups { mode, mut groups })) => {
+                // A workspace created after the palette opened has no row in its snapshot.
+                groups.retain(|g| self.records.workspace(&g.workspace).is_some());
+                match mode.parse(self.text.trim()) {
+                    Ok(query) => {
+                        search.matches = Some(Matches { query, mode, groups });
+                        let keep = search.keep.take();
+                        self.rebuild(keep.as_ref(), cx);
+                    }
+                    Err(e) => search.error = Some(e.to_string()),
+                }
             }
             Ok(Answer::Preview(Some(exchange))) => {
                 search.exchange = Some(exchange);

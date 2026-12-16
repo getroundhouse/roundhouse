@@ -9,9 +9,10 @@ use look::{
     ButtonKind, ControlSize, Corner, Lined as _, ListRow, RowSize, Shaped as _, Size, Space, Type, Typeset as _,
 };
 use protocol::client::log::Exchange;
+use protocol::find::transcript::TranscriptQuery;
 use protocol::model::Workspace;
 
-use super::controls::{detail, icon, key, matched};
+use super::controls::{detail, highlighted, icon, key, matched};
 use super::{Choice, Palette, choices};
 
 impl Palette {
@@ -132,7 +133,7 @@ impl Palette {
                 "Search prompts and replies across workspaces"
             } else if let Some(error) = &search.error {
                 error.as_str()
-            } else if search.groups.is_none() {
+            } else if search.matches.is_none() {
                 "Searching transcripts…"
             } else {
                 "No matching messages"
@@ -146,8 +147,8 @@ impl Palette {
             let position = format!("{} of {}", search.offset + 1, group.count);
             let head = self.preview_header(w, position, group.count > 1, window, cx);
             preview = preview.child(head);
-            if let Some(exchange) = &search.exchange {
-                let body = exchange_text(exchange, self.text.trim(), window, cx);
+            if let (Some(exchange), Some(found)) = (&search.exchange, &search.matches) {
+                let body = exchange_text(exchange, &found.query, window, cx);
                 let jump = look::button("go-to-message", ButtonKind::Outlined, ControlSize::Small, "Go to message")
                     .on_click(cx.listener(|p, _, window, cx| p.choose(window, cx)));
                 let footer = h_flex()
@@ -237,7 +238,11 @@ impl Palette {
     }
 }
 
-fn exchange_text(exchange: &Exchange, query: &str, window: &Window, cx: &App) -> Div {
+fn exchange_text(exchange: &Exchange, query: &TranscriptQuery, window: &Window, cx: &App) -> Div {
+    let message = |text: &str, hit: bool| {
+        let ranges = if hit { query.highlights(text) } else { Vec::new() };
+        highlighted(text, ranges.into_iter(), cx)
+    };
     let speaker = |name: &'static str, hit: bool| {
         if !hit {
             return detail(window, cx).child(name);
@@ -253,18 +258,21 @@ fn exchange_text(exchange: &Exchange, query: &str, window: &Window, cx: &App) ->
                 v_flex()
                     .gap(Space::Small)
                     .child(speaker(if exchange.from_agent { "Agent" } else { "You" }, !exchange.matched_reply))
-                    .child(div().p(Space::Medium).corners(Corner::Card).bg(look::colors(cx).prompt).child(matched(
-                        text,
-                        if exchange.matched_reply { "" } else { query },
-                        cx,
-                    ))),
+                    .child(
+                        div()
+                            .p(Space::Medium)
+                            .corners(Corner::Card)
+                            .bg(look::colors(cx).prompt)
+                            .child(message(text, !exchange.matched_reply)),
+                    ),
             )
         })
         .when_some(exchange.reply.as_deref(), |col, text| {
-            col.child(v_flex().gap(Space::Small).child(speaker("Agent", exchange.matched_reply)).child(matched(
-                text,
-                if exchange.matched_reply { query } else { "" },
-                cx,
-            )))
+            col.child(
+                v_flex()
+                    .gap(Space::Small)
+                    .child(speaker("Agent", exchange.matched_reply))
+                    .child(message(text, exchange.matched_reply)),
+            )
         })
 }

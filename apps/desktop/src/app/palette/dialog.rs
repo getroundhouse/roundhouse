@@ -106,7 +106,7 @@ impl Palette {
     }
 
     pub(super) fn rebuild(&mut self, keep: Option<&Choice>, cx: &mut Context<Self>) {
-        self.rows = if let Some(search) = &self.search { self.grouped(search) } else { self.quick() };
+        self.rows = if let Some(search) = &self.search { search.rows() } else { self.quick() };
         self.at = keep
             .and_then(|c| self.rows.iter().position(|row| row == c))
             .or_else(|| self.rows.iter().position(|row| !matches!(row, Choice::Heading(_))))
@@ -216,12 +216,13 @@ impl Palette {
             search.open_when_ready = search.error.is_none();
             return;
         };
+        let Some(found) = &search.matches else { return };
         let jump = Jump {
             workspace: id.clone(),
             chat: exchange.chat.clone(),
             seq: exchange.seq,
             place: exchange.place,
-            query: self.text.trim().to_owned(),
+            query: found.query.clone(),
         };
         cx.emit(Visit { workspace: id.clone(), jump: Some(jump) });
     }

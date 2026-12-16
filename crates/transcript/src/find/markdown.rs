@@ -2,19 +2,20 @@
 //! never runs from one leaf into the next. Counting parses a text again rather than asking `crate::texts` for it, since
 //! it runs on another thread too.
 
-use protocol::find::Needle;
-
+use super::Pattern;
 use crate::texts::leaves;
 
-pub(crate) fn count(needle: &Needle, source: &str) -> usize {
+pub(crate) fn count(needle: &dyn Pattern, source: &str) -> usize {
     if !needle.may_be_in_markdown(source) {
         return 0;
     }
-    leaves(source).iter().map(|leaf| needle.ranges(&leaf.said()).count()).sum()
+    leaves(source).iter().map(|leaf| needle.count(&leaf.said())).sum()
 }
 
 #[cfg(test)]
 mod tests {
+    use protocol::find::Needle;
+
     use super::*;
 
     fn needle(query: &str) -> Needle {

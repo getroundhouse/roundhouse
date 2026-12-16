@@ -1,27 +1,12 @@
-use protocol::event::{EventBody, TurnOutcome};
+use protocol::event::EventBody;
 use protocol::fixtures::{self, events};
 use protocol::model::{Seq, WorkspaceStatus};
-use protocol::worker::reads::{MOST_HITS, MessageKind, SearchTranscript, Speaker, TranscriptMatches};
+use protocol::worker::reads::{MOST_HITS, MessageKind, SearchTranscript, Speaker};
 use serde_json::json;
 
+use super::fixtures::{find, query, reply};
 use crate::store::tests::{idle_session, open_in, store_with_session};
 use crate::store::{OneValue, Store, WorkspacePlacement, lock};
-
-fn query(text: &str) -> SearchTranscript {
-    serde_json::from_value(json!({"query":text})).unwrap()
-}
-
-fn find(store: &Store, ask: &SearchTranscript) -> TranscriptMatches {
-    store.search_transcript(ask, &ask.needle().unwrap()).unwrap()
-}
-
-fn reply(text: &str) -> EventBody {
-    let mut ended = fixtures::turn_ended(TurnOutcome::Success);
-    if let EventBody::TurnEnded { result, .. } = &mut ended {
-        *result = Some(text.into());
-    }
-    ended
-}
 
 #[test]
 fn trigrams_can_occur_apart_and_only_a_literal_match_in_the_original_message_counts() {
@@ -147,9 +132,9 @@ fn a_scan_seeks_both_message_kinds_and_an_index_read_looks_up_only_candidate_pos
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let conn = lock(&store.finder);
-    let scan = plan(&conn, &super::query::scan_sql());
+    let scan = plan(&conn, &super::super::query::scan_sql());
     assert!(scan.iter().any(|s| s.contains("events_by_kind (session_id=? AND kind=?)")), "{scan:?}");
-    let indexed = plan(&conn, &super::query::candidates_sql());
+    let indexed = plan(&conn, &super::super::query::candidates_sql());
     assert!(indexed.iter().any(|s| s.contains("transcript_grams VIRTUAL TABLE INDEX")), "{indexed:?}");
     assert!(indexed.iter().any(|s| s.starts_with("SEARCH e ") && s.contains("session_id=? AND seq=?")), "{indexed:?}");
 }
@@ -253,84 +238,4 @@ fn a_restored_chat_can_reuse_a_position_for_new_text() {
     assert_eq!(find(&store, &query("kept")).hits.len(), 1);
     assert!(find(&store, &query("apples")).hits.is_empty());
     assert_eq!(find(&store, &query("pears")).hits[0].position.seq, seq);
-}
-
-#[test]
-fn desktop_counts_past_the_agents_page_and_jumps_to_the_rendered_reply() {
-    use protocol::client::log::TranscriptPreview;
-    use protocol::model::Place;
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.add_project(&"other".into(), &"other".into(), "other", "/other", 0).unwrap();
-    let mut w = fixtures::workspace("old");
-    w.project_id = "other".into();
-    w.status = WorkspaceStatus::Archived;
-    w.archived_at_ms = Some(4);
-    store.insert_workspace(&w, &WorkspacePlacement::local_checkout("/other"), None).unwrap();
-    let mut chat = idle_session(1);
-    chat.session.id = "closed".into();
-    chat.session.workspace_id = w.id.clone();
-    chat.session.closed_at_ms = Some(4);
-    store.insert_session(&chat, None).unwrap();
-    store
-        .seed_events(
-            &chat.session.id,
-            &[
-                (1, events::user_prompt("where?")),
-                (2, events::taken(Seq::new(1))),
-                (3, events::within("child", events::text("hidden", "in the sidebar"))),
-                (4, events::text("a", "in the sidebar")),
-                (5, reply("in the sidebar")),
-            ],
-        )
-        .unwrap();
-    store.seed_events(&"s".into(), &vec![(8, events::user_prompt("sidebar sidebar")); 33]).unwrap();
-    store.seed_events(&"s".into(), &[(9, EventBody::PromptDropped { prompt: Seq::new(1) })]).unwrap();
-    for text in ["si", "Sidebar"] {
-        let needle = query(text).needle().unwrap();
-        assert_eq!(find(&store, &query(text)).hits.len(), MOST_HITS);
-        let groups = store.transcript_groups(&needle).unwrap().groups;
-        assert_eq!(groups.len(), 2);
-        assert_eq!((groups[0].workspace.as_str(), groups[0].count, groups[1].count), ("old", 1, 32));
-        let ask = TranscriptPreview { workspace: w.id.clone(), query: text.into(), newest_ms: 5, offset: 0 };
-        let exchange = store.transcript_preview(&ask, &needle).unwrap().exchange.unwrap();
-        assert_eq!(exchange.chat, chat.session.id);
-        assert_eq!((exchange.seq, exchange.place), (Seq::new(4), Place::new(3)));
-        assert_eq!(exchange.prompt.as_deref(), Some("where?"));
-        assert_eq!(exchange.reply.as_deref(), Some("in the sidebar"));
-        let older = TranscriptPreview { workspace: "w".into(), newest_ms: 8, offset: 31, ..ask };
-        assert_eq!(store.transcript_preview(&older, &needle).unwrap().exchange.unwrap().place, Place::new(2));
-    }
-}
-
-#[test]
-fn the_preview_pairs_a_queued_prompt_with_the_turn_that_took_it() {
-    use protocol::client::log::TranscriptPreview;
-    use protocol::model::Place;
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store
-        .seed_events(
-            &"s".into(),
-            &[
-                (1, events::user_prompt("first")),
-                (2, events::taken(Seq::new(1))),
-                (3, events::user_prompt("queued")),
-                (4, reply("first response")),
-                (5, events::taken(Seq::new(3))),
-                (6, events::user_prompt("waiting")),
-                (7, reply("second response")),
-            ],
-        )
-        .unwrap();
-    let preview = |text: &str| {
-        let ask = TranscriptPreview { workspace: "w".into(), query: text.into(), newest_ms: 7, offset: 0 };
-        store.transcript_preview(&ask, &query(text).needle().unwrap()).unwrap().exchange.unwrap()
-    };
-    assert_eq!(preview("first response").prompt.as_deref(), Some("first"));
-    assert!(preview("waiting").reply.is_none());
-    let queued = preview("queued");
-    assert_eq!((queued.seq, queued.place), (Seq::new(3), Place::new(3)));
-    assert_eq!(queued.reply.as_deref(), Some("second response"));
-    assert_eq!(preview("second response").prompt.as_deref(), Some("queued"));
 }
