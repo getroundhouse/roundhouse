@@ -12,7 +12,7 @@ use crate::{Limits, Transport};
 #[derive(Clone)]
 pub struct Session {
     pub(crate) executor: Option<Handle>,
-    pub(crate) connection: watch::Sender<Arc<dyn Transport>>,
+    pub(crate) connection: watch::Sender<Result<Arc<dyn Transport>>>,
     pub(crate) limits: Limits,
     pub(crate) calls: Arc<Semaphore>,
     pub(crate) watches: Arc<Semaphore>,
@@ -32,7 +32,7 @@ impl Session {
     fn create(transport: impl Transport, limits: Limits, executor: Option<Handle>) -> Self {
         Self {
             executor,
-            connection: watch::channel(Arc::new(transport) as Arc<dyn Transport>).0,
+            connection: watch::channel(Ok(Arc::new(transport) as Arc<dyn Transport>)).0,
             limits,
             calls: Arc::new(Semaphore::new(limits.calls)),
             watches: Arc::new(Semaphore::new(limits.watches)),
@@ -48,12 +48,27 @@ impl Session {
     /// Ordering is scoped to a connection. Serialize replacement with admission
     /// and reconcile pending operations before allowing dependent calls.
     pub fn replace(&self, transport: impl Transport) -> Result<()> {
-        let current = self.connection.borrow().clone();
+        let current = self.connection.borrow().clone()?;
         if current.peer() != transport.peer() {
             return Err(Error::Unauthorized);
         }
-        let mut next: Arc<dyn Transport> = Arc::new(transport);
+        if current.protocol() != transport.protocol() {
+            return Err(Error::Incompatible);
+        }
+        self.swap(Ok(Arc::new(transport)));
+        Ok(())
+    }
+
+    /// End recovery as well as transport I/O. A watch may already be waiting for a replacement.
+    pub(crate) fn end(&self, reason: Error) {
+        self.swap(Err(reason));
+    }
+
+    fn swap(&self, mut next: Result<Arc<dyn Transport>>) {
         let mut lanes = self.lanes.lock();
+        if self.connection.borrow().is_err() {
+            return;
+        }
         let detached = std::mem::take(&mut *lanes);
         // Swap under the admission lock, then unlock before watch wakes its readers.
         self.connection.send_modify(|connection| {
@@ -61,7 +76,6 @@ impl Session {
             drop(lanes);
         });
         detached.disconnect();
-        Ok(())
     }
 }
 

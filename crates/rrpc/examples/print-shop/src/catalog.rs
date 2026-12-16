@@ -33,7 +33,7 @@ pub trait Catalog {
     fn titles() -> State<Vec<Title>, Title>;
 }
 
-#[protocol(subscription_open_timeout = Duration::from_secs(3), subscription_read_timeout = INTERACTIVE)]
+#[protocol(profile = crate::PrintShop, subscription_open_timeout = Duration::from_secs(3), subscription_read_timeout = INTERACTIVE)]
 pub trait Storefront: Catalog + Labels {}
 
 #[service]

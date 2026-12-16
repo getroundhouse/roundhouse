@@ -5,7 +5,7 @@ use tokio::time::{Instant, timeout_at};
 
 use crate::frame::Frame;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub calls: usize,
     pub watches: usize,

@@ -115,6 +115,8 @@ mod tests {
     async fn missing_credit_retires_only_the_stalled_route() {
         let limits = Limits { calls: 0, ..Limits::default() };
         let spec = Spec {
+            profile: None,
+            caller: None,
             direction: "Printer",
             methods: vec![],
             open_timeout: Duration::from_secs(3),

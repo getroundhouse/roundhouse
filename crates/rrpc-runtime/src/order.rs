@@ -76,6 +76,7 @@ impl Session {
                 return Err(Error::Overloaded);
             }
         }
+        let transport = self.connection.borrow().clone()?;
         let permit = self.reserve()?;
         let burst = lanes.0.entry(key.clone()).or_insert_with(|| Some(Burst::default()));
         let burst = burst.as_mut().ok_or(Error::Disconnected)?;
@@ -84,7 +85,6 @@ impl Session {
         let signals = burst.signals.clone();
         if start {
             let driver = Driver { lanes: self.lanes.clone(), key, signals };
-            let transport = self.connection.borrow().clone();
             drop(lanes);
             executor.spawn(driver.run(transport, self.limits));
         } else {

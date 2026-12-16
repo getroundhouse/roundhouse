@@ -8,6 +8,7 @@ mod error;
 mod events;
 mod pending;
 mod processing;
+mod profile;
 mod receipt;
 mod replay;
 mod subscription;
@@ -21,6 +22,7 @@ pub use events::{Cursor, Event, EventPolicy, Handling, History, Inbox, Processin
 pub use minicbor;
 pub use pending::Pending;
 pub use processing::{AdmittedProcessing, ProcessedWatch, ProcessingRead, Processor};
+pub use profile::{Direction, Profile, Side, Wire};
 pub use receipt::{Operation, OperationId, RETENTION, Receipt, Reply, Transaction};
 pub use replay::{AdmittedEvents, EventFeed, EventRead, EventWatch};
 pub use subscription::{

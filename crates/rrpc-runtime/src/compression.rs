@@ -1,4 +1,7 @@
+use std::sync::LazyLock;
+
 use rrpc_core::{Error, Result};
+use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
 use zstd::{bulk, zstd_safe};
 
@@ -23,7 +26,7 @@ impl Compression {
         if len >= ZSTD {
             return Err(Error::TooLarge);
         }
-        spawn_blocking(move || {
+        codec(&SLOTS, move || {
             let packed = bulk::compress(&data, 1).map_err(|_| Error::Internal)?;
             if saves_tenth(data.len(), packed.len()) {
                 let size = u32::try_from(packed.len()).map_err(|_| Error::TooLarge)?;
@@ -33,7 +36,6 @@ impl Compression {
             }
         })
         .await
-        .map_err(|_| Error::Internal)?
     }
 
     pub(crate) fn body(self, header: u32) -> (Self, usize) {
@@ -51,7 +53,7 @@ fn saves_tenth(plain: usize, packed: usize) -> bool {
 }
 
 pub(crate) async fn unpack(data: Vec<u8>, limit: usize) -> Result<Vec<u8>> {
-    spawn_blocking(move || {
+    codec(&SLOTS, move || {
         let Ok(Some(size)) = zstd_safe::get_frame_content_size(&data) else {
             return Err(Error::Malformed);
         };
@@ -71,6 +73,23 @@ pub(crate) async fn unpack(data: Vec<u8>, limit: usize) -> Result<Vec<u8>> {
         Ok(plain)
     })
     .await
+}
+
+// A timed-out exchange cannot stop a running blocking job. Hold its place until the CPU work finishes,
+// across all connections using the process's blocking pool.
+static SLOTS: LazyLock<Semaphore> =
+    LazyLock::new(|| Semaphore::new(std::thread::available_parallelism().map_or(1, usize::from)));
+
+async fn codec<T: Send + 'static>(
+    slots: &'static Semaphore,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let slot = slots.acquire().await.map_err(|_| Error::Internal)?;
+    spawn_blocking(move || {
+        let _slot = slot;
+        work()
+    })
+    .await
     .map_err(|_| Error::Internal)?
 }
 
@@ -86,6 +105,26 @@ mod tests {
     use super::*;
     use crate::frame::{Frame, OrderedReply};
     use crate::{Limits, Pipe};
+
+    #[tokio::test]
+    async fn cancelling_the_wait_does_not_free_a_running_codecs_slot() {
+        static ONE: Semaphore = Semaphore::const_new(1);
+        let (entered, started) = tokio::sync::oneshot::channel();
+        let (release, waiting) = tokio::sync::oneshot::channel();
+        let first = tokio::spawn(codec(&ONE, move || {
+            entered.send(()).unwrap();
+            waiting.blocking_recv().map_err(|_| Error::Disconnected)
+        }));
+        started.await.unwrap();
+
+        first.abort();
+        assert!(first.await.unwrap_err().is_cancelled());
+        let full = ONE.try_acquire().is_err();
+        release.send(()).unwrap();
+
+        assert!(full);
+        assert_eq!(codec(&ONE, || Ok(2)).await, Ok(2));
+    }
 
     #[tokio::test]
     async fn only_negotiated_frames_of_at_least_four_kib_that_save_ten_percent_are_compressed() {
