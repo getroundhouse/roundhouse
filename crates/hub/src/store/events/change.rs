@@ -13,13 +13,14 @@ pub struct StatusChange {
     pub background_tasks: Option<Vec<AgentTask>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TurnEdge {
     /// Its time becomes when the newest turn started.
     Starts,
     /// It becomes the session's newest reply, which ended as it says, if it says.
     Ends(Option<TurnOutcome>),
     /// Such as the agent stopping to ask, or going away mid-turn.
+    #[default]
     Neither,
 }
 
