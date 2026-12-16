@@ -75,6 +75,14 @@ mod tests {
         assert!(input.contains("If you're a subagent, bring these decisions to your parent agent"), "{input}");
         assert!(input.contains("**Use a Roundhouse proposal** if any option takes more than a sentence"), "{input}");
         assert!(input.contains("If the appropriate tool isn't available, ask in chat."), "{input}");
+        assert!(input.contains("continue work that doesn't depend on the answer"), "{input}");
+        assert!(input.contains("Replies arrive as prompts. Question replies include the full answers."), "{input}");
+        assert!(
+            input.contains("`get_proposal` to read the full reply for the revision named in the prompt"),
+            "{input}"
+        );
+        assert!(input.contains("whether the person or another agent replied"), "{input}");
+        assert!(input.contains("Unanswered questions remain undecided."), "{input}");
         assert!(input.contains("Withdraw pending proposals"), "{input}");
     }
 
