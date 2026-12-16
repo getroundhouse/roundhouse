@@ -18,6 +18,8 @@ The tests use the [worker’s installer](../../crates/agents-managed/src/launch.
 
 The [shared scenarios](../../crates/agents/src/conformance/scenarios.rs) cover command output, cancellation, resume, thinking and plan approval. The [managed agent tests](../../crates/agents-managed/tests/contracts/scripted.rs) run each scenario once per agent.
 
+On Windows the harness can use Git Bash or PowerShell. Both evaluate the arithmetic in `plain_turn` directly. For `cancel_command`, both can redirect a loopback ping to the file the test waits for before interrupting the command.
+
 Each scripted harness gets a clean environment, a temporary home and a scratch project. The tests point model requests at the local server and check that it received a request. They use synthetic keys where needed.
 
 **Running locally gives the harness and its commands your file and network permissions.** The tests apply no OS sandbox. The proxy settings discourage other HTTP requests only in clients that honor them.
@@ -74,6 +76,8 @@ A vendor trial uses this machine’s login and settings. The example removes a p
 ## Codex's binding
 
 Codex and Antigravity share the `conformance::json_rpc` driver for live trials and replays. Each binding supplies the scripted model, launch settings, fixture normalization and cleanup.
+
+Codex can return a session ID from `exec_command` while the command is still running. When that happens, the script waits for output with `write_stdin`. Otherwise the turn can finish before the adapter receives the command result.
 
 `codex::conformance` scripts the HTTP Responses API and captures app-server JSON-RPC. The test writes the scripted provider’s URL and settings to `config.toml` in a temporary `CODEX_HOME`. The [adapter tests](../../crates/agents/src/codex/tests/plans.rs) also check that a plain reply in plan mode ends the turn without asking for approval. Vendor trials use the machine’s Codex sign-in, run `gpt-6-luna` at Low effort and delete the trial’s native thread afterward.
 
