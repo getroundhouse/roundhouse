@@ -98,8 +98,8 @@ jobs:
       # This path is specific to GitHub's image. The Studio selects Xcode when it builds the VM image.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app
       # Renovate updates these two pins together.
-      XCODEGEN_VERSION: 2.49.0
-      XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
+      XCODEGEN_VERSION: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
     # The tool waits up to 30 minutes for App Store Connect to process the build.
     timeout-minutes: 60
     steps:
