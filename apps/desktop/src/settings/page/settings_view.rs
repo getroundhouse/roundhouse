@@ -91,8 +91,7 @@ impl RenderOnce for SettingsView {
         });
         let chosen = self.chosen;
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
-        let pages = super::archive::sections(&self.hub, chosen.read(cx).as_ref());
-        let sections = found(pages, &search.read(cx).value());
+        let sections = found(sections(&self.hub, chosen.read(cx).as_ref()), &search.read(cx).value());
         let shown = shown(&sections, chosen.read(cx).clone());
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &chosen, window, cx));
         let mut width = window.viewport_size().width - self.width - PAGE_INSET.size() * 2.0;
@@ -318,15 +317,14 @@ pub(super) struct Section {
     pub(super) pages: Vec<Page>,
 }
 
-pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
-    let mut pages = vec![general::app()];
-    pages.push(voice::page());
-    pages.push(notifications::page());
+pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>) -> Vec<Section> {
+    let mut pages = vec![general::app(), voice::page(), notifications::page()];
     pages.extend(permissions::page());
     let mut sections = vec![Section { heading: "This device", pages }];
     let pages = vec![general::hub(hub), agents::page(hub), git::page(hub), providers::page(hub)];
     sections.push(Section { heading: "Hub settings", pages });
-    let pages = super::project::pages(hub);
+    let mut pages = super::project::pages(hub);
+    pages.extend(super::archive::page(hub, chosen));
     if !pages.is_empty() {
         sections.push(Section { heading: "Projects", pages });
     }

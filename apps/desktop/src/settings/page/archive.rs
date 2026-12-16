@@ -10,15 +10,14 @@ use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Lined as _, Space
 use protocol::model::Project;
 
 use super::project::{Manage, ProjectAction};
-use super::{Body, OfHub, Page, PageId, Section, account_row, layout};
+use super::{Body, OfHub, Page, PageId, account_row, layout};
 
-pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>) -> Vec<Section> {
-    let mut sections = super::settings_view::sections(hub);
+pub(super) fn page(hub: &OfHub, chosen: Option<&PageId>) -> Option<Page> {
     if hub.records.archived_projects().is_empty() && chosen != Some(&PageId::ArchivedProjects) {
-        return sections;
+        return None;
     }
     let page = Archive { records: hub.records.clone(), manage: hub.manage.clone(), disabled: hub.asking.is_none() };
-    let archived = Page {
+    Some(Page {
         id: PageId::ArchivedProjects,
         name: "Archived projects".into(),
         icon: Lucide::Archive,
@@ -28,13 +27,7 @@ pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>) -> Vec<Section> {
                 ArchivePage { page: page.clone(), compact: within.width < px(650.0) }.into_any_element()
             }),
         },
-    };
-    if let Some(projects) = sections.iter_mut().find(|section| section.heading == "Projects") {
-        projects.pages.push(archived);
-    } else {
-        sections.push(Section { heading: "Projects", pages: vec![archived] });
-    }
-    sections
+    })
 }
 
 #[derive(Clone)]
