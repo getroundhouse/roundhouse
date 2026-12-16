@@ -48,7 +48,7 @@ async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
         state.usage.model = Some(state.settings.model.clone());
         (state.thread.clone().ok_or(AgentError::Exited)?, state.settings.clone(), state.last_ended.clone())
     };
-    let mut params = settings_for(shared, &thread, &settings);
+    let mut params = settings_for(&thread, &settings);
     params["input"] = Value::Array(input);
     let response = shared.rpc.ask("turn/start", params).await?;
     let id: TurnId = serde_json::from_value(response["turn"]["id"].clone())?;
@@ -61,19 +61,12 @@ async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
 }
 
 /// The same settings must reach turns that Codex starts for a goal, without a turn/start from here.
-pub(super) fn settings_for(
-    shared: &Shared,
-    thread: &super::state::ThreadId,
-    settings: &crate::registry::Launch,
-) -> Value {
+pub(super) fn settings_for(thread: &super::state::ThreadId, settings: &crate::registry::Launch) -> Value {
     let plan = settings.mode.plan;
-    let question_tool = if shared.questions.enabled() { "Roundhouse's ask_question" } else { "request_user_input" };
-    let instructions = plan.then(|| {
-        format!(
-            "Present your finished plan inside <proposed_plan>...</proposed_plan>. \
-        Ask any blocking questions with {question_tool}. Do not carry out the plan until it is approved."
-        )
-    });
+    let instructions = plan.then_some(
+        "Present your finished plan inside <proposed_plan>...</proposed_plan>. \
+         Do not carry out the plan until it is approved.",
+    );
     json!({
         "threadId":thread,"model":settings.model.as_str(),"effort":settings.effort.as_str(),"summary":"auto",
         "approvalPolicy":if plan {"on-request"} else {"never"},
